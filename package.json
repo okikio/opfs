@@ -170,7 +170,8 @@
     "./dataset/fits": "./src/dataset/fits.ts",
     "./content/unixfs": "./src/content/unixfs.ts",
     "./dataset/netcdf": "./src/dataset/netcdf.ts",
-    "./lakefs": "./src/lakefs.ts"
+    "./lakefs": "./src/lakefs.ts",
+    "./dataset/zarr": "./src/dataset/zarr.ts"
   },
   "dependencies": {
     "@std/async": "npm:@jsr/std__async@^1.5.0",
