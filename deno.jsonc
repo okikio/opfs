@@ -135,7 +135,8 @@
     "./archive/rar": "./src/archive/rar.ts",
     "./nextcloud": "./src/nextcloud.ts",
     "./restic": "./src/restic.ts",
-    "./dataset/fits": "./src/dataset/fits.ts"
+    "./dataset/fits": "./src/dataset/fits.ts",
+    "./content/unixfs": "./src/content/unixfs.ts"
   },
   "imports": {
     "zod": "npm:zod@^4.6.7",
