@@ -137,7 +137,8 @@
     "./restic": "./src/restic.ts",
     "./dataset/fits": "./src/dataset/fits.ts",
     "./content/unixfs": "./src/content/unixfs.ts",
-    "./dataset/netcdf": "./src/dataset/netcdf.ts"
+    "./dataset/netcdf": "./src/dataset/netcdf.ts",
+    "./lakefs": "./src/lakefs.ts"
   },
   "imports": {
     "zod": "npm:zod@^4.6.7",

@@ -170,7 +170,8 @@
     "./restic": "./src/restic.ts",
     "./dataset/fits": "./src/dataset/fits.ts",
     "./content/unixfs": "./src/content/unixfs.ts",
-    "./dataset/netcdf": "./src/dataset/netcdf.ts"
+    "./dataset/netcdf": "./src/dataset/netcdf.ts",
+    "./lakefs": "./src/lakefs.ts"
   },
   "dependencies": {
     "@std/async": "npm:@jsr/std__async@^1.5.0",
