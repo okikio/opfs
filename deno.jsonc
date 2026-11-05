@@ -123,7 +123,8 @@
     "./content/git": "./src/content/git.ts",
     "./pcloud": "./src/pcloud.ts",
     "./archive/iso": "./src/archive/iso.ts",
-    "./archive/xar": "./src/archive/xar.ts"
+    "./archive/xar": "./src/archive/xar.ts",
+    "./yandex": "./src/yandex.ts"
   },
   "imports": {
     "drizzle-orm": "npm:drizzle-orm@^0.45.2",
