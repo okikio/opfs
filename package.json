@@ -134,7 +134,8 @@
     "./drive": "./src/drive.ts",
     "./driver/d1": "./src/driver/d1.ts",
     "./adapter/d1": "./src/adapter/d1.ts",
-    "./archive/cab": "./src/archive/cab.ts"
+    "./archive/cab": "./src/archive/cab.ts",
+    "./archive/warc": "./src/archive/warc.ts"
   },
   "dependencies": {
     "@std/async": "npm:@jsr/std__async@^1.5.0",
