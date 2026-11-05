@@ -130,7 +130,8 @@
     "./firebase": "./src/firebase.ts",
     "./archive/xz": "./src/archive/xz.ts",
     "./content/lfs": "./src/content/lfs.ts",
-    "./pocketbase": "./src/pocketbase.ts"
+    "./pocketbase": "./src/pocketbase.ts",
+    "./archive/bzip": "./src/archive/bzip.ts"
   },
   "imports": {
     "drizzle-orm": "npm:drizzle-orm@^0.45.2",
