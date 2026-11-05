@@ -114,7 +114,8 @@
     "./archive/ar": "./src/archive/ar.ts",
     "./archive/bagit": "./src/archive/bagit.ts",
     "./sftp": "./src/sftp.ts",
-    "./archive/ocfl": "./src/archive/ocfl.ts"
+    "./archive/ocfl": "./src/archive/ocfl.ts",
+    "./dropbox": "./src/dropbox.ts"
   },
   "imports": {
     "drizzle-orm": "npm:drizzle-orm@^0.45.2",
