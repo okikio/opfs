@@ -160,7 +160,8 @@
     "./archive/lzma": "./src/archive/lzma.ts",
     "./firebase": "./src/firebase.ts",
     "./archive/xz": "./src/archive/xz.ts",
-    "./content/lfs": "./src/content/lfs.ts"
+    "./content/lfs": "./src/content/lfs.ts",
+    "./pocketbase": "./src/pocketbase.ts"
   },
   "dependencies": {
     "@std/async": "npm:@jsr/std__async@^1.5.0",
