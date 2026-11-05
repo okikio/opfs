@@ -175,7 +175,9 @@
     "./dataset/zarr": "./src/dataset/zarr.ts",
     "./dataset/las": "./src/dataset/las.ts",
     "./seafile": "./src/seafile.ts",
-    "./content/arfs": "./src/content/arfs.ts"
+    "./content/arfs": "./src/content/arfs.ts",
+    "./arweave": "./src/arweave.ts",
+    "./content/arweave": "./src/content/arweave.ts"
   },
   "dependencies": {
     "@std/async": "npm:@jsr/std__async@^1.5.0",

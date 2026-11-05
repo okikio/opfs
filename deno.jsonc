@@ -142,7 +142,9 @@
     "./dataset/zarr": "./src/dataset/zarr.ts",
     "./dataset/las": "./src/dataset/las.ts",
     "./seafile": "./src/seafile.ts",
-    "./content/arfs": "./src/content/arfs.ts"
+    "./content/arfs": "./src/content/arfs.ts",
+    "./arweave": "./src/arweave.ts",
+    "./content/arweave": "./src/content/arweave.ts"
   },
   "imports": {
     "zod": "npm:zod@^4.6.7",
