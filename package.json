@@ -144,7 +144,8 @@
     "./archive/mbox": "./src/archive/mbox.ts",
     "./archive/ar": "./src/archive/ar.ts",
     "./archive/bagit": "./src/archive/bagit.ts",
-    "./sftp": "./src/sftp.ts"
+    "./sftp": "./src/sftp.ts",
+    "./archive/ocfl": "./src/archive/ocfl.ts"
   },
   "dependencies": {
     "@std/async": "npm:@jsr/std__async@^1.5.0",
