@@ -212,6 +212,7 @@ try {
     import { openIso } from '@okikio/opfs/archive/iso';
     import { openXar } from '@okikio/opfs/archive/xar';
     import { openWim } from '@okikio/opfs/archive/wim';
+    import { createLzmaDecoder } from '@okikio/opfs/archive/lzma';
     import { PcloudClient } from '@okikio/opfs/pcloud';
     import { YandexClient } from '@okikio/opfs/yandex';
     import { openGitObject, encodeGitTree } from '@okikio/opfs/content/git';
@@ -471,6 +472,22 @@ try {
     const iso = await openIso(createByteSource(Uint8Array.from(atob(isoFixture.archive), (byte) => byte.charCodeAt(0))), { namespace: 'joliet' });
     const isoHello = iso.entries.find((entry) => entry.parentId === -1 && entry.name === 'hello.txt');
     assertBytes((await iso.read(isoHello.id)).bytes, Uint8Array.from(atob(isoFixture.body), (byte) => byte.charCodeAt(0)));
+    const lzmaFixture = ${
+      JSON.stringify(
+        await (async () => {
+          const fixture = JSON.parse(
+            await readFile(new URL("../fixtures/lzma/independent.json", import.meta.url), "utf8"),
+          ).cases.find((entry) => entry.name === "lzma2-literal");
+          return { packed: fixture.packed, body: fixture.body, dictionary: fixture.dictionary };
+        })(),
+      )
+    };
+    const lzma = createLzmaDecoder(createByteSource(Uint8Array.from(atob(lzmaFixture.packed), (byte) => byte.charCodeAt(0))), { format: 'raw-lzma2', dictionary: lzmaFixture.dictionary });
+    const lzmaChunks = [];
+    for await (const bytes of lzma.stream) lzmaChunks.push(...bytes);
+    assertBytes(Uint8Array.from(lzmaChunks), Uint8Array.from(atob(lzmaFixture.body), (byte) => byte.charCodeAt(0)));
+    const lzmaEnd = await lzma.finished;
+    if (lzmaEnd.status !== 'complete' || lzmaEnd.termination !== 'lzma2-end' || lzmaEnd.integrity !== 'none') throw new Error('Packed LZMA terminal scope changed');
     const wimFixture = ${
       JSON.stringify(
         await (async () => {
@@ -700,6 +717,7 @@ try {
     import { openIso } from '@okikio/opfs/archive/iso';
     import { openXar } from '@okikio/opfs/archive/xar';
     import { openWim } from '@okikio/opfs/archive/wim';
+    import { createLzmaDecoder } from '@okikio/opfs/archive/lzma';
     import { PcloudClient } from '@okikio/opfs/pcloud';
     import { YandexClient } from '@okikio/opfs/yandex';
     import { openGitObject, encodeGitTree } from '@okikio/opfs/content/git';
@@ -762,6 +780,9 @@ try {
     const pcloudId: string = (await pcloud.statFile('7')).id;
     const iso = await openIso(createByteSource(new Uint8Array()));
     const isoParents: import('@okikio/opfs/archive/iso').IsoParentMismatchType[] = [...iso.parents.mismatches];
+    const lzma: import('@okikio/opfs/archive/lzma').LzmaDecoderType = createLzmaDecoder(createByteSource(new Uint8Array()), { format: 'raw-lzma2', dictionary: 8 });
+    const lzmaEnd: import('@okikio/opfs/archive/lzma').LzmaResultType = await lzma.finished;
+    void lzmaEnd;
     const wim = await openWim(createByteSource(new Uint8Array()), { subtle: globalThis.crypto.subtle });
     const wimProfile: 'uncompressed-1.13' = wim.profile;
     const wimImage: import('@okikio/opfs/archive/wim').WimImageViewType = await wim.image(1);
