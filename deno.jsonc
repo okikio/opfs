@@ -145,7 +145,8 @@
     "./content/arfs": "./src/content/arfs.ts",
     "./arweave": "./src/arweave.ts",
     "./content/arweave": "./src/content/arweave.ts",
-    "./cmis": "./src/cmis.ts"
+    "./cmis": "./src/cmis.ts",
+    "./archive/lha": "./src/archive/lha.ts"
   },
   "imports": {
     "zod": "npm:zod@^4.6.7",
