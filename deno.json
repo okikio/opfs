@@ -116,7 +116,8 @@
     "./sftp": "./src/sftp.ts",
     "./archive/ocfl": "./src/archive/ocfl.ts",
     "./dropbox": "./src/dropbox.ts",
-    "./archive/lz4": "./src/archive/lz4.ts"
+    "./archive/lz4": "./src/archive/lz4.ts",
+    "./box": "./src/box.ts"
   },
   "imports": {
     "drizzle-orm": "npm:drizzle-orm@^0.45.2",
