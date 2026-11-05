@@ -165,7 +165,8 @@
     "./archive/bzip": "./src/archive/bzip.ts",
     "./archive/udf": "./src/archive/udf.ts",
     "./supabase": "./src/supabase.ts",
-    "./archive/rar": "./src/archive/rar.ts"
+    "./archive/rar": "./src/archive/rar.ts",
+    "./nextcloud": "./src/nextcloud.ts"
   },
   "dependencies": {
     "@std/async": "npm:@jsr/std__async@^1.5.0",
