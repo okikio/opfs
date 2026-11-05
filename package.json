@@ -168,7 +168,8 @@
     "./archive/rar": "./src/archive/rar.ts",
     "./nextcloud": "./src/nextcloud.ts",
     "./restic": "./src/restic.ts",
-    "./dataset/fits": "./src/dataset/fits.ts"
+    "./dataset/fits": "./src/dataset/fits.ts",
+    "./content/unixfs": "./src/content/unixfs.ts"
   },
   "dependencies": {
     "@std/async": "npm:@jsr/std__async@^1.5.0",
