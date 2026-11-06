@@ -170,7 +170,8 @@
     "./dataset/orc": "./src/dataset/orc.ts",
     "./dataset/arrow": "./src/dataset/arrow.ts",
     "./amqp": "./src/amqp.ts",
-    "./kafka": "./src/kafka.ts"
+    "./kafka": "./src/kafka.ts",
+    "./netlify": "./src/netlify.ts"
   },
   "imports": {
     "zod": "npm:zod@^4.6.7",
