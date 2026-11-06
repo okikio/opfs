@@ -54,7 +54,7 @@ Dispatch **Release** on `main` with `operation: publish`. Three conditions gate 
 - **No pending changesets.** The version must already be prepared and merged.
 
 The npm job builds the tarball at the release version, checks that exact tarball from a clean consumer
-(`tests/package/verify.mjs`), and publishes it with provenance through npm trusted publishing. The JSR job runs
+(`tests/package/verify.ts`), and publishes it with provenance through npm trusted publishing. The JSR job runs
 `deno publish`. Both authenticate with the workflow's OIDC token; no registry token is stored. Each job then installs
 the published version in a fresh consumer (`tools/releases/consumer.ts`). A registry that already has the version is
 skipped, so a partial failure can be retried with `target: npm` or `target: jsr` at the same commit. After both succeed,
