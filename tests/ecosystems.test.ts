@@ -3,9 +3,9 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 
 import { createFileSystem } from "../mod.ts";
-import { createDb0Adapter } from "../src/adapter/db0.ts";
-import { createMemoryAdapter } from "../src/adapter/memory.ts";
-import { createRxDbAdapter, RxDbRecordJsonSchema } from "../src/adapter/rxdb.ts";
+import { createDb0Adapter } from "../src/backend/db0/adapter.ts";
+import { createMemoryAdapter } from "../src/backend/memory/adapter.ts";
+import { createRxDbAdapter, RxDbRecordJsonSchema } from "../src/backend/rxdb/adapter.ts";
 import { createKeyValueBridge } from "../src/bridge/kv.ts";
 import { createUnstorageBridge } from "../src/bridge/unstorage.ts";
 import { Db0Integration, RxDbIntegration, UnstorageIntegration } from "../src/integration/mod.ts";
