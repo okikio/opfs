@@ -53,7 +53,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
-        run: node tools/workspace/evidence.ts release --sha "$SHA"
+        run: node tools/ci/evidence.ts release --sha "$SHA"
 
   tested:
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.operation == 'validate' || inputs.operation == 'publish')
@@ -94,7 +94,7 @@ jobs:
       - name: Publish the verified npm tarball
         run: |
           version=$(node -p 'require("./package.json").version')
-          mise run release -- --operation publish --target npm --archive ".tmp/release-candidate/okikio-opfs-$version.tgz"
+          mise run release:publish -- --target npm --archive ".tmp/release-candidate/okikio-opfs-$version.tgz"
 
   jsr:
     if: inputs.operation == 'publish' && inputs.target != 'npm'
@@ -117,7 +117,7 @@ jobs:
       - uses: $/.github/actions/dependency-cache
       - run: mise run prepare:deps
       - name: Publish the source package for this revision
-        run: mise run release -- --operation publish --target jsr
+        run: mise run release:publish -- --target jsr
 
   verify:
     name: Verify exact public registry packages
@@ -134,7 +134,7 @@ jobs:
         with:
           version: 2026.12.8
       - run: mise run prepare:deps
-      - run: mise run release -- --operation verify --target both
+      - run: mise run release:verify -- both
       - name: Retain public consumer evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
