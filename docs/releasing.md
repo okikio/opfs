@@ -32,14 +32,14 @@ workload, runtime, input size, units, baseline, variability, and correctness evi
 specification in a standards family because one profile passed.
 
 For this pre-1.0 package, compatible repairs are patch releases; new capabilities and intentional programming-model
-replacements use a minor increment with an explicit migration note. `mise run release -- --operation plan` previews the
-next version and changelog; pull requests run it too.
+replacements use a minor increment with an explicit migration note. `mise run release:plan` previews the next version
+and changelog; pull requests run it too.
 
 ## Prepare the version
 
 A push to `main` that adds changesets starts the **Release** workflow's `prepare` job. It runs
-`mise run release -- --operation version`: Sampo consumes the changesets into `package.json` and `CHANGELOG.md`, and
-`tools/releases/versions.ts` copies the version into `deno.jsonc`. The job pushes the result to `release/versions` and
+`mise run release:version`: Sampo consumes the changesets into `package.json` and `CHANGELOG.md`, and
+`tools/release/manifest.ts` copies the version into `deno.jsonc`. The job pushes the result to `release/versions` and
 opens a pull request. A pull request opened by the workflow token does not start CI by itself; dispatch **CI** on
 `release/versions`, review the changelog, then merge.
 
@@ -48,7 +48,7 @@ opens a pull request. A pull request opened by the workflow token does not start
 Dispatch **Publish Registries** on `main` with `operation: publish`. Three conditions gate both registry jobs:
 
 - **Recorded evidence.** The latest CI run for a push to `main` on this exact commit must have succeeded
-  (`tools/workspace/evidence.ts release`). An older pass does not count when a newer run on the same commit failed.
+  (`tools/ci/evidence.ts release`). An older pass does not count when a newer run on the same commit failed.
 - **This run's checks.** The full Quality workflow runs on the same commit; lanes whose exact inputs already passed skip
   their steps through the result cache.
 - **No pending changesets.** The version must already be prepared and merged.

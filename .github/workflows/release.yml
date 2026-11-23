@@ -42,7 +42,7 @@ jobs:
       - name: Write versions and changelog from the pending changesets
         env:
           SAMPO_RELEASE_BRANCH: main
-        run: mise run release -- --operation version
+        run: mise run release:version
       - name: Propose the generated release
         env:
           GH_TOKEN: ${{ github.token }}
