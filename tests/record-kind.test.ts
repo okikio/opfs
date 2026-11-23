@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 
 import { createFileSystem } from "../mod.ts";
 import { createRecordAdapter } from "../src/adapter/record.ts";
-import { Db0Backend, type Db0DatabaseType, type Db0StatementType } from "../src/driver/db0.ts";
+import { Db0Backend, type Db0DatabaseType, type Db0StatementType } from "../src/backend/db0/driver.ts";
 import { defineRecordDriver } from "../src/driver/record.ts";
 import type { RecordDriverType } from "../src/driver/record.ts";
 import { withReleases } from "./close.ts";
