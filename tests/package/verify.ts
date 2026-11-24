@@ -96,24 +96,31 @@ try {
   if (manifest.name !== "@okikio/opfs") {
     throw new Error(`Unexpected npm package name: ${manifest.name}`);
   }
-  const sourceManifest: { exports: Record<string, string> } = JSON.parse(
-    await readFile(new URL("../../deno.json", import.meta.url), "utf8"),
+  // The reviewed export record (`mise run build:exports`) is the one list of public subpaths. The packed
+  // manifest must expose exactly those, so a subpath cannot be added or dropped by packaging alone.
+  const recorded: Record<string, readonly string[]> = JSON.parse(
+    await readFile(fileURLToPath(new URL("./exports.json", import.meta.url)), "utf8"),
   );
-  const npmSource: { exports: Record<string, string>; devDependencies?: Record<string, string> } = JSON.parse(
+  const packed = Object.keys(manifest.exports ?? {}).filter((path) => path !== "./package.json").sort();
+  const expected = Object.keys(recorded).sort();
+  const missing = expected.filter((path) => !packed.includes(path));
+  const extra = packed.filter((path) => !expected.includes(path));
+  if (missing.length || extra.length) {
+    throw new Error(
+      `Packed subpaths differ from tests/package/exports.json. Missing: ${missing.join(", ") || "none"}. Extra: ${
+        extra.join(", ") || "none"
+      }.`,
+    );
+  }
+  const npmSource: { devDependencies?: Record<string, string> } = JSON.parse(
     await readFile(new URL("../../package.json", import.meta.url), "utf8"),
   );
-  const expectedExports = Object.keys(sourceManifest.exports).sort();
-  const packedExports = Object.keys(manifest.exports ?? {}).sort();
-  if (
-    JSON.stringify(Object.keys(npmSource.exports).sort()) !== JSON.stringify(expectedExports) ||
-    JSON.stringify(packedExports) !== JSON.stringify(expectedExports)
-  ) {
-    throw new Error("The npm source, Deno source and packed export maps must expose the same subpaths.");
-  }
   const leaked = Object.keys(npmSource.devDependencies ?? {}).filter((name) =>
     Object.hasOwn(manifest.dependencies ?? {}, name)
   );
   if (leaked.length) throw new Error("Development dependencies in the packed runtime graph: " + leaked.join(", "));
+  // Internal AWS signing is never public, whatever the record says.
+  if ("./aws" in (manifest.exports ?? {})) throw new Error("Internal AWS signing must not be a public subpath.");
   if (manifest.dependencies?.["drizzle-orm"]) {
     throw new Error("drizzle-orm must not be a normal npm dependency.");
   }
@@ -3020,6 +3027,9 @@ try {
   const specs = Object.keys(manifest.exports ?? {}).map((key) =>
     key === "." ? "@okikio/opfs" : `@okikio/opfs/${key.slice(2)}`
   );
+  if (specs.length !== expected.length) {
+    throw new Error(`Expected all ${expected.length} recorded public entrypoints, found ${specs.length}.`);
+  }
   if (Object.keys(manifest.exports ?? {}).some((key) => key === "./aws" || key.includes("*"))) {
     throw new Error("Internal AWS signing must remain outside the explicit public export map.");
   }
