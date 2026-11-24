@@ -1,5 +1,5 @@
 /** Private Snappy block grammar shared by framing and Parquet. @module */
-import { invalid } from "./record.ts";
+import { invalid } from "./error.ts";
 
 /** Decode a complete stream block after admitting its declared size. */
 export function unpackSnappy(

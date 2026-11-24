@@ -1,6 +1,7 @@
 /** Open a plain CDXJ index and its stored gzip records inside one WACZ package. @module */
 import { z } from "zod";
-import { ArchiveError, assertInteger, invalid, unsupported } from "./record.ts";
+import { ArchiveError, invalid, unsupported } from "./error.ts";
+import { assertInteger } from "./budget.ts";
 import { Sha256 } from "../hash.ts";
 import { openZip } from "./zip/mod.ts";
 import { parseCdxj } from "./wacz/cdxj.ts";

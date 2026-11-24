@@ -2,11 +2,14 @@
 import { createLzmaDecoder } from "./lzma.ts";
 import type { LzmaLimitsType } from "./lzma.ts";
 import { crc32 } from "../hash.ts";
-import { ArchiveBudget, ArchiveError, createView, invalid, unsupported } from "./record.ts";
+import { ArchiveBudget } from "./budget.ts";
+import { ArchiveError, invalid, unsupported } from "./error.ts";
+import { createView } from "./field.ts";
 import type { ByteSourceType } from "../source.ts";
 
-export { ArchiveError } from "./record.ts";
-export type { ArchiveErrorCodeType, ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./record.ts";
+export { ArchiveError } from "./error.ts";
+export type { ArchiveErrorCodeType } from "./error.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
 export type { LzmaLimitsType } from "./lzma.ts";
 export type { ByteSourceType, SourceReadOptionsType } from "../source.ts";
 

@@ -12,7 +12,8 @@
  *
  * @module
  */
-import { ArchiveError, assertInteger, invalid } from "../record.ts";
+import { ArchiveError, invalid } from "../error.ts";
+import { assertInteger } from "../budget.ts";
 
 /** One CDXJ line, parsed. */
 export interface CdxjRecordType {
