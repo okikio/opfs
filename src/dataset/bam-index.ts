@@ -1,5 +1,7 @@
 /** Bounded BAI and CSI interval selection over a caller-asserted BAM/index pair. @module */
-import { assertInteger, createView, invalid, unsupported } from "../archive/record.ts";
+import { assertInteger } from "../archive/budget.ts";
+import { createView } from "../archive/field.ts";
+import { invalid, unsupported } from "../archive/error.ts";
 import { assertEndMarker, Budget, Cursor } from "./bam/bgzf.ts";
 import { openHeader } from "./bam/header.ts";
 import { parseRecord } from "./bam/record.ts";
@@ -7,7 +9,7 @@ import type { BamHeaderType, BamOptionsType, BamRecordType, BamWorkType, ByteSou
 
 export type { BamHeaderType, BamOptionsType, BamRecordType, BamWorkType, ByteSourceType };
 export type { BamAuxiliaryType, BamLimitsType, BamReferenceType, SourceReadOptionsType } from "./bam.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/record.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
 
 /** The caller obtained the index for this stable BAM and trusts its chunk boundaries. */
 export interface IndexedBamOptionsType extends BamOptionsType {
