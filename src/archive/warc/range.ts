@@ -1,0 +1,91 @@
+/** Read one record from a caller-supplied compressed WARC extent. @module */
+import { collectBytes } from "../../stream.ts";
+import { createByteSource, assertExtent } from "../../source.ts";
+import type { ByteSourceType } from "../../source.ts";
+import { decompressStream } from "../compress.ts";
+import type { CompressionOptionsType } from "../compress.ts";
+import { ArchiveBudget } from "../budget.ts";
+import { invalid, unsupported } from "../error.ts";
+import { openWarc } from "./mod.ts";
+import type { WarcArchiveType } from "./mod.ts";
+
+export type { ByteSourceType, SourceReadOptionsType } from "../../source.ts";
+export type { CompressionOptionsType } from "../compress.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../budget.ts";
+export type {
+  WarcArchiveType,
+  WarcEntryType,
+  WarcFieldType,
+  WarcReadOptionsType,
+  WarcReadType,
+  WarcVerificationType,
+  WarcVerifyOptionsType,
+} from "./mod.ts";
+
+/** Exact gzip coordinates from a trusted CDXJ index or another index provider. */
+export interface WarcGzipRangeType {
+  /** Compressed offset within the WARC file. */
+  readonly offset: number;
+  /** Complete compressed record extent in bytes. */
+  readonly length: number;
+}
+
+/**
+ * Open one indexed gzip record without scanning preceding records.
+ *
+ * The supplied extent must contain one complete gzip record. The bounded decoded
+ * record is retained to provide the existing WARC metadata and block operations.
+ * Gzip checks finish before the record is exposed. Keep the source stable across
+ * reads. The source remains borrowed.
+ */
+export async function openWarcGzipRecord(
+  source: ByteSourceType,
+  range: WarcGzipRangeType,
+  options: CompressionOptionsType = {},
+): Promise<WarcArchiveType> {
+  const { offset, length } = range;
+  const policy = { ...options };
+  if (source.stability === undefined) unsupported("Indexed WARC gzip requires stable source evidence.");
+  assertExtent(source.size, offset, length);
+  if (length < 20) invalid("Truncated WARC gzip member.");
+  const budget = new ArchiveBudget(source, policy, policy.signal);
+  const { ledger, ...limits } = policy;
+  // The input owner charges physical reads. The codec charges decoded and output
+  // bytes before passing them to the collector.
+  const codecPolicy: CompressionOptionsType = ledger === undefined ? limits : {
+    ...limits,
+    ledger: {
+      reserve(kind: Parameters<typeof ledger.reserve>[0], count: number) {
+        if (kind === "decodedBytes" || kind === "outputBytes") ledger.reserve(kind, count);
+      },
+      inspect: () => ledger.inspect(),
+    },
+  };
+  const quantum = policy.maxChunkBytes ?? 65536;
+  let remaining = length;
+  const compressed = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (remaining === 0) {
+        controller.close();
+        return;
+      }
+      const size = Math.min(remaining, quantum);
+      const bytes = await budget.read(offset + length - remaining, size);
+      remaining -= size;
+      controller.enqueue(bytes);
+    },
+  }, { highWaterMark: 0 });
+  const record = await collectBytes(
+    decompressStream(compressed, "gzip", codecPolicy),
+    budget.limits.maxOutputBytes,
+    policy.signal,
+    "read",
+    "WARC gzip record",
+  );
+  const archive = await openWarc(createByteSource(record), {
+    ...(policy.signal === undefined ? {} : { signal: policy.signal }),
+    maxEntries: 1,
+  });
+  if (archive.entries.length !== 1) invalid("WARC gzip extent must contain exactly one record.");
+  return archive;
+}

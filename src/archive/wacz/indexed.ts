@@ -1,17 +1,17 @@
 /** Open a plain CDXJ index and its stored gzip records inside one WACZ package. @module */
 import { z } from "zod";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import { assertInteger } from "./budget.ts";
-import { Sha256 } from "../hash.ts";
-import { openZip } from "./zip/mod.ts";
-import { parseCdxj } from "./wacz/cdxj.ts";
-import type { CdxjRecordType } from "./wacz/cdxj.ts";
-import { openWarcGzipRecord } from "./warc/gzip.ts";
-import type { WarcArchiveType } from "./warc.ts";
-import type { ByteSourceType } from "../source.ts";
+import { ArchiveError, invalid, unsupported } from "../error.ts";
+import { assertInteger } from "../budget.ts";
+import { Sha256 } from "../../hash.ts";
+import { openZip } from "../zip/mod.ts";
+import { parseCdxj } from "./cdxj.ts";
+import type { CdxjRecordType } from "./cdxj.ts";
+import { openWarcGzipRecord } from "../warc/gzip.ts";
+import type { WarcArchiveType } from "../warc/mod.ts";
+import type { ByteSourceType } from "../../source.ts";
 
-export type { ByteSourceType, SourceReadOptionsType } from "../source.ts";
-export type { CdxjRecordType } from "./wacz/cdxj.ts";
+export type { ByteSourceType, SourceReadOptionsType } from "../../source.ts";
+export type { CdxjRecordType } from "./cdxj.ts";
 export type {
   ArchiveLedgerType,
   ArchiveLimitsType,
@@ -23,7 +23,7 @@ export type {
   WarcReadType,
   WarcVerificationType,
   WarcVerifyOptionsType,
-} from "./warc/gzip.ts";
+} from "../warc/gzip.ts";
 
 /** Directories and resources remain a bounded set owned by the opened ZIP. */
 const ManifestSchema = z.object({
@@ -67,7 +67,7 @@ export interface WaczIndexType {
  * Call verifyResource to check a complete manifest resource. The manifest itself
  * is not authenticated. Pages, compressed indexes, and revisit records are separate profiles.
  */
-export async function openWacz(
+export async function openWaczIndex(
   source: ByteSourceType,
   indexPath: string,
   options: WaczOptionsType = {},
