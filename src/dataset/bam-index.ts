@@ -1,5 +1,5 @@
 /** Bounded BAI and CSI interval selection over a caller-asserted BAM/index pair. @module */
-import { integer, invalid, unsupported, view } from "../archive/record.ts";
+import { assertInteger, invalid, unsupported, createView } from "../archive/record.ts";
 import { Budget, Cursor, marker } from "./bam/bgzf.ts";
 import { openHeader } from "./bam/header.ts";
 import { record } from "./bam/record.ts";
@@ -71,11 +71,11 @@ async function indexBytes(source: ByteSourceType, options: BamOptionsType) {
 /** Parse only the two native-qualified CSI geometries and the fixed BAI hierarchy. */
 function parse(bytes: Uint8Array, compressed: boolean, references: number, bamSize: number) {
   const magic = String.fromCharCode(...bytes.subarray(0, 4));
-  if (magic !== (compressed ? "CSI\x01" : "BAI\x01")) invalid("Invalid BAM index envelope.");
-  const data = view(bytes);
+  if (magic !== (compressed ? "CSI\x01" : "BAI\x01")) throw invalid("Invalid BAM index envelope.");
+  const data = createView(bytes);
   let offset = 4;
   const read = (width: 4 | 8): number => {
-    if (width > bytes.length - offset) invalid("Truncated BAM index field.");
+    if (width > bytes.length - offset) throw invalid("Truncated BAM index field.");
     const start = offset;
     offset += width;
     return start;
@@ -83,14 +83,14 @@ function parse(bytes: Uint8Array, compressed: boolean, references: number, bamSi
   const u32 = (): number => data.getUint32(read(4), true);
   const u64 = (): bigint => data.getBigUint64(read(8), true);
   const position = (value: bigint): bigint => {
-    if (value > BigInt(bamSize) << 16n) invalid("BAM index offset exceeds its paired source.");
+    if (value > BigInt(bamSize) << 16n) throw invalid("BAM index offset exceeds its paired source.");
     return value;
   };
   const shift = compressed ? u32() : 14, depth = compressed ? u32() : 5;
   if (compressed && (shift !== 14 || (depth !== 3 && depth !== 6) || u32() !== 0)) {
-    unsupported("CSI geometry is outside the qualified BAM profile.");
+    throw unsupported("CSI geometry is outside the qualified BAM profile.");
   }
-  if (u32() !== references) invalid("BAM index reference count differs from its paired header.");
+  if (u32() !== references) throw invalid("BAM index reference count differs from its paired header.");
   const domain = 2 ** (shift + 3 * depth);
   const bins = Array.from({ length: depth + 2 }, (_, level) => (8 ** level - 1) / 7);
   const metadataBin = bins[depth + 1]! + 1;
@@ -99,25 +99,25 @@ function parse(bytes: Uint8Array, compressed: boolean, references: number, bamSi
   for (let ref = 0; ref < references; ref++) {
     const count = u32();
     totalBins += count;
-    if (totalBins > 65536) invalid("BAM index bin ceiling exceeded.");
+    if (totalBins > 65536) throw invalid("BAM index bin ceiling exceeded.");
     const seen = new Set<number>(), table: BinType[] = [];
     for (let bin = 0; bin < count; bin++) {
       const id = u32();
-      if (seen.has(id)) invalid("Duplicate BAM index bin.");
+      if (seen.has(id)) throw invalid("Duplicate BAM index bin.");
       seen.add(id);
       if (compressed) position(u64());
       const chunks = u32();
       totalChunks += chunks;
-      if (totalChunks > 262144) invalid("BAM index chunk ceiling exceeded.");
+      if (totalChunks > 262144) throw invalid("BAM index chunk ceiling exceeded.");
       if (id === metadataBin) {
-        if (chunks !== 2) invalid("Invalid BAM index metadata bin.");
+        if (chunks !== 2) throw invalid("Invalid BAM index metadata bin.");
         position(u64());
         position(u64());
         u64();
         u64();
         continue;
       }
-      if (id >= bins[depth + 1]!) invalid("BAM index bin is outside its hierarchy.");
+      if (id >= bins[depth + 1]!) throw invalid("BAM index bin is outside its hierarchy.");
       let level = depth;
       while (id < bins[level]!) level--;
       const width = 2 ** (shift + 3 * (depth - level));
@@ -125,7 +125,7 @@ function parse(bytes: Uint8Array, compressed: boolean, references: number, bamSi
       const ranges: ChunkType[] = [];
       for (let i = 0; i < chunks; i++) {
         const start = position(u64()), end = position(u64());
-        if (start >= end) invalid("Invalid BAM index chunk extent.");
+        if (start >= end) throw invalid("Invalid BAM index chunk extent.");
         ranges.push({ start, end });
       }
       table.push({ lower, upper: lower + width, chunks: ranges });
@@ -133,13 +133,13 @@ function parse(bytes: Uint8Array, compressed: boolean, references: number, bamSi
     if (!compressed) {
       const count = u32();
       totalLinear += count;
-      if (totalLinear > 262144) invalid("BAI linear table ceiling exceeded.");
+      if (totalLinear > 262144) throw invalid("BAI linear table ceiling exceeded.");
       for (let i = 0; i < count; i++) position(u64());
     }
     tables.push(table);
   }
   if (bytes.length - offset === 8) u64();
-  if (offset !== bytes.length) invalid("Unexpected bytes after the BAM index.");
+  if (offset !== bytes.length) throw invalid("Unexpected bytes after the BAM index.");
   return { domain, tables };
 }
 
@@ -148,7 +148,7 @@ function select(bins: readonly BinType[], start: number, end: number): ChunkType
   for (const bin of bins) {
     if (bin.upper <= start || bin.lower >= end) continue;
     for (const { start, end } of bin.chunks) {
-      if (selected.length === 4096) invalid("Selected BAM index chunk ceiling exceeded.");
+      if (selected.length === 4096) throw invalid("Selected BAM index chunk ceiling exceeded.");
       selected.push({ start, end });
     }
   }
@@ -181,9 +181,9 @@ export async function openIndexedBam(
     completeness: "index-dependent",
     inspect: () => ({ bam: budget.inspect(), index: indexBudget.inspect() }),
     async *query({ referenceId, start, end, signal }) {
-      integer(referenceId, "Reference ordinal");
-      integer(start, "Region start");
-      integer(end, "Region end");
+      assertInteger(referenceId, "Reference ordinal");
+      assertInteger(start, "Region start");
+      assertInteger(end, "Region end");
       const reference = header.references[referenceId];
       if (!reference || start >= end || end > Math.min(reference.length, domain)) {
         throw new RangeError("BAM region is outside its indexed reference.");
@@ -195,7 +195,7 @@ export async function openIndexedBam(
         let ordinal = 0, last = -1n;
         const cursor = new Cursor(budget, signal);
         for (const chunk of select(tables[referenceId]!, start, end)) {
-          if (first === null || chunk.start < first) invalid("BAM index chunk starts before the first alignment.");
+          if (first === null || chunk.start < first) throw invalid("BAM index chunk starts before the first alignment.");
           await cursor.seek(chunk.start);
           for (
             let location = await cursor.location();
@@ -203,8 +203,8 @@ export async function openIndexedBam(
             location = await cursor.location()
           ) {
             budget.record();
-            const length = view(await cursor.take(4)).getInt32(0, true);
-            if (length < 32) invalid("Invalid indexed BAM record extent.");
+            const length = createView(await cursor.take(4)).getInt32(0, true);
+            if (length < 32) throw invalid("Invalid indexed BAM record extent.");
             if (length > budget.limits.maxRecordBytes) budget.refuse("indexed record");
             budget.reserve("outputBytes", length * 16 + 256);
             const bytes = await cursor.take(length);

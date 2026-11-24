@@ -1,6 +1,6 @@
 /** Read one record from a caller-supplied compressed WARC extent. @module */
 import { collectBytes } from "../../stream.ts";
-import { createByteSource, sourceRange } from "../../source.ts";
+import { createByteSource, assertExtent } from "../../source.ts";
 import type { ByteSourceType } from "../../source.ts";
 import { decompressStream } from "../compress.ts";
 import type { CompressionOptionsType } from "../compress.ts";
@@ -45,7 +45,7 @@ export async function openWarcGzipRecord(
   const { offset, length } = range;
   const policy = { ...options };
   if (source.stability === undefined) unsupported("Indexed WARC gzip requires stable source evidence.");
-  sourceRange(source.size, offset, length);
+  assertExtent(source.size, offset, length);
   if (length < 20) invalid("Truncated WARC gzip member.");
   const budget = new ArchiveBudget(source, policy, policy.signal);
   const { ledger, ...limits } = policy;

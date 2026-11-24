@@ -6,7 +6,7 @@ import { open, own } from "./container/staging.ts";
 import { capture, diagnostic, observation, retain } from "./command.ts";
 import type { DiagnosticType } from "./command.ts";
 import { discover, type FamilyType, runtimes, type RuntimeType, select } from "./discover.ts";
-import { command as testCommand, external } from "./suite.ts";
+import { createCommand as testCommand, external } from "./suite.ts";
 
 /** Each lane retains transport, authority and command observations independently. */
 type LaneType = {
