@@ -20,6 +20,7 @@
     "./adapter/object": "./src/adapter/object.ts",
     "./adapter/s3": "./src/backend/s3/adapter.ts",
     "./adapter/azure": "./src/backend/azure/adapter.ts",
+    "./adapter/extension": "./src/backend/extension/adapter.ts",
     "./adapter/localstorage": "./src/backend/localstorage/adapter.ts",
     "./adapter/indexeddb": "./src/backend/indexeddb/adapter.ts",
     "./adapter/cache": "./src/backend/cache/adapter.ts",
@@ -40,6 +41,7 @@
     "./driver/deno-kv/_generation": "./src/backend/deno-kv/generation.ts",
     "./driver/node": "./src/backend/node/driver.ts",
     "./driver/bun": "./src/backend/bun/driver.ts",
+    "./driver/extension": "./src/backend/extension/driver.ts",
     "./driver/localstorage": "./src/backend/localstorage/driver.ts",
     "./driver/indexeddb": "./src/backend/indexeddb/driver.ts",
     "./driver/indexeddb/_store": "./src/backend/indexeddb/store.ts",
@@ -243,6 +245,7 @@
     "./upyun": "./src/upyun.ts"
   },
   "imports": {
+    "@okikio/observables": "jsr:@okikio/observables@^1.4.0",
     "zod": "npm:zod@^4.6.7",
     "@std/async": "jsr:@std/async@^1.5.0",
     "@std/bytes": "jsr:@std/bytes@^1.0.6",
