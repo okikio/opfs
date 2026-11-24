@@ -2,11 +2,13 @@
 import { unpackSnappy } from "./snappy-block.ts";
 import { checksum32c } from "../crc32c.ts";
 import type { ByteSourceType } from "../source.ts";
-import { ArchiveBudget, invalid, unsupported, view } from "./record.ts";
-import type { ArchiveLimitsType } from "./record.ts";
+import { ArchiveBudget, type ArchiveLimitsType } from "./budget.ts";
+import { invalid, unsupported } from "./error.ts";
+import { createView } from "./field.ts";
 
-export { ArchiveError } from "./record.ts";
-export type { ArchiveErrorCodeType, ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./record.ts";
+export { ArchiveError } from "./error.ts";
+export type { ArchiveErrorCodeType } from "./error.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
 export type { ByteSourceType, SourceReadOptionsType } from "../source.ts";
 
 /** Finite read and output budgets for one framed stream. */
@@ -42,7 +44,7 @@ export async function* readSnappy(source: ByteSourceType, options: SnappyOptions
     } else if (type === 0 || type === 1) {
       if (length < 4 || (type === 1 && length > 65540)) invalid("Invalid Snappy chunk size.");
       const chunk = await budget.read(at, length);
-      const expected = view(chunk).getUint32(0, true);
+      const expected = createView(chunk).getUint32(0, true);
       const payload = chunk.subarray(4);
       let bytes: Uint8Array;
       if (type === 0) {
