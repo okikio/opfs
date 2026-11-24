@@ -1,7 +1,7 @@
 /** Indexed and verified Lzip version 1 reads over a borrowed byte source. @module */
 import { createLzmaDecoder } from "./lzma.ts";
 import type { LzmaLimitsType } from "./lzma.ts";
-import { ArchiveBudget, ArchiveError, crc32, invalid, unsupported, view } from "./record.ts";
+import { ArchiveBudget, ArchiveError, crc32, invalid, unsupported, createView } from "./record.ts";
 import type { ByteSourceType } from "../source.ts";
 
 export { ArchiveError } from "./record.ts";
@@ -17,22 +17,22 @@ export type { ByteSourceType, SourceReadOptionsType } from "../source.ts";
 export async function readLzip(source: ByteSourceType, options: LzmaLimitsType = {}): Promise<Uint8Array> {
   const policy = { ...options };
   const { size, stability } = source;
-  if (!stability && !policy.allowUnverifiedSource) unsupported("Lzip requires stable source evidence.");
-  if (size < 36) invalid("Truncated Lzip member.");
+  if (!stability && !policy.allowUnverifiedSource) throw unsupported("Lzip requires stable source evidence.");
+  if (size < 36) throw invalid("Truncated Lzip member.");
   const envelope = new ArchiveBudget(source, policy, policy.signal);
   const dictionary = dictionarySize(await envelope.read(0, 6));
-  const trailer = view(await envelope.read(size - 20, 20));
+  const trailer = createView(await envelope.read(size - 20, 20));
   const expected = trailer.getUint32(0, true);
   const decodedSize = trailer.getBigUint64(4, true);
   if (trailer.getBigUint64(12, true) !== BigInt(size)) {
-    invalid("Lzip member extent differs from the source size.");
+    throw invalid("Lzip member extent differs from the source size.");
   }
   if (decodedSize > BigInt(envelope.limits.maxOutputBytes) || decodedSize > BigInt(envelope.limits.maxDecodedBytes)) {
     throw new ArchiveError("budget-exceeded", "Lzip decoded size exceeds the output policy.");
   }
   const properties = new Uint8Array(5);
   properties[0] = 93;
-  view(properties).setUint32(1, dictionary, true);
+  createView(properties).setUint32(1, dictionary, true);
   const packedSize = size - 26;
   const packed: ByteSourceType = {
     size: packedSize,
@@ -58,19 +58,19 @@ export async function readLzip(source: ByteSourceType, options: LzmaLimitsType =
     written += bytes.length;
   }
   const result = await decoder.finished;
-  if (result.termination !== "end-marker" || written !== output.length) invalid("Incomplete Lzip member.");
+  if (result.termination !== "end-marker" || written !== output.length) throw invalid("Incomplete Lzip member.");
   if (((crc ^ 0xffffffff) >>> 0) !== expected) throw new ArchiveError("checksum-mismatch", "Lzip CRC32 mismatch.");
   return output;
 }
 
 /** Validate the member framing and return the exact LZMA dictionary size. */
 function dictionarySize(header: Uint8Array): number {
-  if (String.fromCharCode(...header.subarray(0, 4)) !== "LZIP") invalid("Missing Lzip member signature.");
-  if (header[4] !== 1) unsupported("Only Lzip member version 1 is supported.");
+  if (String.fromCharCode(...header.subarray(0, 4)) !== "LZIP") throw invalid("Missing Lzip member signature.");
+  if (header[4] !== 1) throw unsupported("Only Lzip member version 1 is supported.");
   const code = header[5]!, exponent = code & 31;
   const base = 2 ** exponent;
   const dictionary = base - base / 16 * (code >>> 5);
-  if (dictionary < 4096 || dictionary > 512 * 1048576) invalid("Invalid Lzip dictionary size.");
+  if (dictionary < 4096 || dictionary > 512 * 1048576) throw invalid("Invalid Lzip dictionary size.");
   return dictionary;
 }
 
@@ -106,16 +106,16 @@ export interface LzipIndexType {
 export async function openLzip(source: ByteSourceType, options: LzmaLimitsType = {}): Promise<LzipIndexType> {
   const policy = { ...options };
   const { size, stability } = source;
-  if (!stability && !policy.allowUnverifiedSource) unsupported("Lzip requires stable source evidence.");
+  if (!stability && !policy.allowUnverifiedSource) throw unsupported("Lzip requires stable source evidence.");
   const budget = new ArchiveBudget(source, policy, policy.signal);
-  if (size < 36) invalid("Truncated Lzip member.");
+  if (size < 36) throw invalid("Truncated Lzip member.");
   const members: LzipMemberType[] = [];
   let end = size;
   while (end > 0) {
-    if (end < 36) invalid("Truncated Lzip member.");
-    const trailer = view(await budget.read(end - 20, 20));
+    if (end < 36) throw invalid("Truncated Lzip member.");
+    const trailer = createView(await budget.read(end - 20, 20));
     const extent = trailer.getBigUint64(12, true);
-    if (extent < 36n || extent > BigInt(end)) invalid("Invalid Lzip member extent.");
+    if (extent < 36n || extent > BigInt(end)) throw invalid("Invalid Lzip member extent.");
     const packedBytes = Number(extent);
     const offset = end - packedBytes;
     const decodedBytes = trailer.getBigUint64(4, true);

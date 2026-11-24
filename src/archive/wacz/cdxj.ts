@@ -12,7 +12,7 @@
  *
  * @module
  */
-import { ArchiveError, integer, invalid } from "../record.ts";
+import { ArchiveError, assertInteger, invalid } from "../record.ts";
 
 /** One CDXJ line, parsed. */
 export interface CdxjRecordType {
@@ -134,7 +134,7 @@ export function createCdxj(records: Iterable<CdxjInputType>): string {
 function toCount(value: unknown, label: string): number {
   const number = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
   if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 0) {
-    invalid(`CDXJ ${label} must be a non-negative integer.`);
+    throw invalid(`CDXJ ${label} must be a non-negative integer.`);
   }
   return number;
 }
@@ -156,8 +156,8 @@ export interface CdxjLimitsType {
  */
 export function parseCdxj(text: string, options: CdxjLimitsType = {}): CdxjRecordType[] {
   const { maxCharacters = 4 * 1024 * 1024, maxRecords = 10_000 } = options;
-  integer(maxCharacters, "CDXJ character limit");
-  integer(maxRecords, "CDXJ record limit");
+  assertInteger(maxCharacters, "CDXJ character limit");
+  assertInteger(maxRecords, "CDXJ record limit");
   if (text.length > maxCharacters) throw new ArchiveError("budget-exceeded", "CDXJ character limit exceeded.");
   const records: CdxjRecordType[] = [];
   for (const [index, line] of text.split("\n").entries()) {
@@ -165,21 +165,21 @@ export function parseCdxj(text: string, options: CdxjLimitsType = {}): CdxjRecor
     if (records.length >= maxRecords) throw new ArchiveError("budget-exceeded", "CDXJ record limit exceeded.");
     const first = line.indexOf(" ");
     const second = line.indexOf(" ", first + 1);
-    if (first < 1 || second < 0) invalid(`CDXJ line ${index + 1} needs a key, a timestamp and JSON.`);
+    if (first < 1 || second < 0) throw invalid(`CDXJ line ${index + 1} needs a key, a timestamp and JSON.`);
     const timestamp = line.slice(first + 1, second);
-    if (!/^\d{4,14}$/.test(timestamp)) invalid(`CDXJ line ${index + 1} has an invalid timestamp.`);
+    if (!/^\d{4,14}$/.test(timestamp)) throw invalid(`CDXJ line ${index + 1} has an invalid timestamp.`);
     let fields: unknown;
     try {
       fields = JSON.parse(line.slice(second + 1));
     } catch {
-      invalid(`CDXJ line ${index + 1} has invalid JSON.`);
+      throw invalid(`CDXJ line ${index + 1} has invalid JSON.`);
     }
     if (typeof fields !== "object" || fields === null || Array.isArray(fields)) {
-      invalid(`CDXJ line ${index + 1} JSON must be an object.`);
+      throw invalid(`CDXJ line ${index + 1} JSON must be an object.`);
     }
     const json = fields as Record<string, unknown>;
     if (typeof json.url !== "string" || typeof json.filename !== "string") {
-      invalid(`CDXJ line ${index + 1} needs url and filename.`);
+      throw invalid(`CDXJ line ${index + 1} needs url and filename.`);
     }
     records.push(Object.freeze({
       key: line.slice(0, first),

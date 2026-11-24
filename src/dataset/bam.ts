@@ -2,9 +2,9 @@
 import type { ByteSourceType } from "../source.ts";
 import type { BamLimitsType, BamWorkType } from "./bam/bgzf.ts";
 import type { BamRecordType, BamReferenceType } from "./bam/record.ts";
-import { integer, invalid, view } from "../archive/record.ts";
+import { assertInteger, invalid, createView } from "../archive/record.ts";
 import { Cursor } from "./bam/bgzf.ts";
-import { record } from "./bam/record.ts";
+import { parseRecord } from "./bam/record.ts";
 import { openHeader } from "./bam/header.ts";
 export { ArchiveError } from "../archive/record.ts";
 export type { ArchiveErrorCodeType, ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/record.ts";
@@ -94,8 +94,8 @@ export async function openBam(source: ByteSourceType, options: BamOptionsType = 
     inspect: () => budget.inspect(),
     async *records(readOptions: BamReadOptionsType = {}): AsyncGenerator<BamPageType> {
       const maxRecords = readOptions.maxRecords ?? 20, pageRecords = readOptions.pageRecords ?? 20;
-      integer(maxRecords, "BAM preview record count");
-      integer(pageRecords, "BAM page record count");
+      assertInteger(maxRecords, "BAM preview record count");
+      assertInteger(pageRecords, "BAM page record count");
       if (pageRecords < 1 || pageRecords > 256) throw new RangeError("BAM pageRecords must be 1..256.");
       readOptions.signal?.throwIfAborted();
       if (busy) throw new TypeError("BAM permits only one active record iterator.");
@@ -116,13 +116,15 @@ export async function openBam(source: ByteSourceType, options: BamOptionsType = 
             return;
           }
           budget.record();
-          const length = view(await input.take(4)).getInt32(0, true);
-          if (length < 32) invalid(`BAM record at ${location} has an invalid body length.`);
+          const length = createView(await input.take(4)).getInt32(0, true);
+          if (length < 32) throw invalid(`BAM record at ${location} has an invalid body length.`);
           if (length > budget.limits.maxRecordBytes) budget.refuse(`record at ${location}`);
           // Conservative storage charge covers decoded strings, arrays and bounded operation/auxiliary objects.
           budget.reserve("outputBytes", length * 16 + 256);
           const bytes = await input.take(length);
-          page.push(record(bytes, references, ordinal++, location, budget.limits.maxCigar, budget.limits.maxAuxiliary));
+          page.push(
+            parseRecord(bytes, references, ordinal++, location, budget.limits.maxCigar, budget.limits.maxAuxiliary),
+          );
           if (ordinal === maxRecords) {
             yield result("preview");
             return;

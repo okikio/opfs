@@ -2,7 +2,7 @@
 import { unpackSnappy } from "./snappy-block.ts";
 import { checksum32c } from "../crc32c.ts";
 import type { ByteSourceType } from "../source.ts";
-import { ArchiveBudget, invalid, unsupported, view } from "./record.ts";
+import { ArchiveBudget, invalid, unsupported, createView } from "./record.ts";
 import type { ArchiveLimitsType } from "./record.ts";
 
 export { ArchiveError } from "./record.ts";
@@ -32,17 +32,17 @@ export async function* readSnappy(source: ByteSourceType, options: SnappyOptions
     const header = await budget.read(at, 4);
     const type = header[0]!, length = header[1]! + header[2]! * 256 + header[3]! * 65536;
     at += 4;
-    if (length > size - at) invalid("Truncated Snappy frame.");
-    if (!identified && type !== 255) invalid("Snappy stream identifier must come first.");
+    if (length > size - at) throw invalid("Truncated Snappy frame.");
+    if (!identified && type !== 255) throw invalid("Snappy stream identifier must come first.");
     if (type === 255) {
-      if (length !== 6) invalid("Invalid Snappy identifier length.");
+      if (length !== 6) throw invalid("Invalid Snappy identifier length.");
       const signature = await budget.read(at, length);
-      if (String.fromCharCode(...signature) !== "sNaPpY") invalid("Invalid Snappy identifier.");
+      if (String.fromCharCode(...signature) !== "sNaPpY") throw invalid("Invalid Snappy identifier.");
       identified = true;
     } else if (type === 0 || type === 1) {
-      if (length < 4 || (type === 1 && length > 65540)) invalid("Invalid Snappy chunk size.");
+      if (length < 4 || (type === 1 && length > 65540)) throw invalid("Invalid Snappy chunk size.");
       const chunk = await budget.read(at, length);
-      const expected = view(chunk).getUint32(0, true);
+      const expected = createView(chunk).getUint32(0, true);
       const payload = chunk.subarray(4);
       let bytes: Uint8Array;
       if (type === 0) {
@@ -57,14 +57,14 @@ export async function* readSnappy(source: ByteSourceType, options: SnappyOptions
       }
       const crc = checksum32c(bytes);
       if ((((crc >>> 15) | (crc << 17)) + 0xa282ead8) >>> 0 !== expected) {
-        invalid("Snappy chunk CRC32C mismatch.");
+        throw invalid("Snappy chunk CRC32C mismatch.");
       }
       signal?.throwIfAborted();
       yield bytes;
     } else if (type < 128) {
-      unsupported("Unrecognized mandatory Snappy chunk.");
+      throw unsupported("Unrecognized mandatory Snappy chunk.");
     }
     at += length;
   }
-  if (!identified) invalid("Missing Snappy stream identifier.");
+  if (!identified) throw invalid("Missing Snappy stream identifier.");
 }
