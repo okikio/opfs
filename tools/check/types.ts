@@ -1,16 +1,17 @@
 /**
- * Type-check tracked TypeScript files and prove browser and worker OPFS contracts.
+ * Type-check tracked repository TypeScript programs in their target environments.
  *
  * Deno checks the repository with `deno.jsonc`'s compiler options, which include the DOM and Deno namespaces.
  * Files that load Bun's type definitions are checked in a second `deno check` call: Bun's globals redeclare
  * `URL`, `fetch` and others, and checking them together with everything else reports false errors in files
- * that never run on Bun. A file joins the Bun group by importing `@types/bun` or a `bun:` module, so a new
+ * that never run on Bun. A file joins the Bun group by importing `bun-types` or a `bun:` module, so a new
  * Bun benchmark needs no edit here.
  *
- * Workspace members share the root lockfile. Standalone configurations own separate compiler groups.
+ * A folder with its own `deno.json` (the npm build tool, for example) is checked with that configuration, since
+ * its import map is not the package's. Copied guidance owns its examples and configurations upstream, so the
+ * four maintained guidance folders under `.agents/` are inert here. Local agent validation remains checked.
  *
- * TypeScript itself then checks the browser and worker projects (`tsconfig.opfs-dom.json` and
- * `tsconfig.opfs-worker.json`), which pin the exact DOM and worker library sets the OPFS driver supports.
+ * The browser and worker type contracts use the same root `tsconfig.json` with isolated ambient libraries.
  *
  * @module
  */
@@ -22,23 +23,47 @@ import { spawn } from "../spawn.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
-/** Inert copies of upstream sources and generated declarations are data, not programs to check. */
-const inert = [/^tests\/upstream\/original\//u, /\.d\.ts$/u];
+/** Upstream snapshots, copied guidance and generated declarations are data, not repository programs. */
+const inert = [
+  /^tests\/upstream\/original\//u,
+  /^\.agents\/(?:guides|references|skills|handbook)\//u,
+  /\.d\.ts$/u,
+];
 
 /** Matches a file that loads Bun's type definitions. */
-const bun = /["'](?:@types\/bun|bun:[a-z]+)["']/u;
+const bun = /["'](?:@types\/bun|bun-types|bun:[a-z]+)["']/u;
 
-/** Tracked TypeScript files grouped by whether they load Bun's conflicting globals. */
-function groupFiles(): string[][] {
-  const files = execFileSync("git", ["-C", root, "ls-files", "-z", "--", "*.ts", "*.mts"], { encoding: "utf8" })
-    .split("\0").filter(Boolean);
-  const standard: string[] = [];
-  const bunFiles: string[] = [];
-  for (const file of files) {
+/** Files to check together, and the Deno configuration they use (`undefined` means the root `deno.jsonc`). */
+export interface GroupType {
+  readonly config?: string;
+  readonly bun: boolean;
+  readonly files: string[];
+}
+
+/** Paths tracked by Git, including staged additions, that match `patterns`. */
+const list = (base: string, ...patterns: string[]) =>
+  execFileSync("git", ["-C", base, "ls-files", "-z", "--", ...patterns], { encoding: "utf8" }).split("\0")
+    .filter(Boolean);
+
+/** Tracked repository programs, grouped by their owned Deno configuration and whether they load Bun's types. */
+export function groupFiles(base = root): GroupType[] {
+  const configs = list(base, "*/deno.json", "*/deno.jsonc")
+    .filter((file) => !inert.some((pattern) => pattern.test(file)))
+    .map((file) => file.slice(0, file.lastIndexOf("/") + 1));
+  const result = new Map<string, GroupType>();
+  for (const file of list(base, "*.ts", "*.mts")) {
     if (inert.some((pattern) => pattern.test(file))) continue;
-    (bun.test(readFileSync(`${root}/${file}`, "utf8")) ? bunFiles : standard).push(file);
+    const folder = configs.find((prefix) => file.startsWith(prefix));
+    const config = folder && list(base, `${folder}deno.json`).length
+      ? `${folder}deno.json`
+      : folder && `${folder}deno.jsonc`;
+    const usesBun = bun.test(readFileSync(`${base}/${file}`, "utf8"));
+    const key = `${config ?? ""}|${usesBun}`;
+    const group = result.get(key) ?? { ...(config ? { config } : {}), bun: usesBun, files: [] };
+    group.files.push(file);
+    result.set(key, group);
   }
-  return [standard, bunFiles].filter((files) => files.length > 0);
+  return [...result.values()];
 }
 
 /** Share compiler options while keeping Node, Window and Worker ambient types out of each other's checks. */
@@ -64,7 +89,15 @@ function passes(program: string, args: readonly string[]): boolean {
 
 if (import.meta.main) {
   const results = [
-    ...groupFiles().map((files) => passes("deno", ["check", "--quiet", "--frozen", "--unstable-kv", ...files])),
+    ...groupFiles().map((group) =>
+      passes("deno", [
+        "check",
+        "--quiet",
+        // A nested configuration has no lockfile of its own; `--no-lock` keeps the check from writing one.
+        ...(group.config ? ["--config", group.config, "--no-lock"] : ["--frozen", "--unstable-kv"]),
+        ...group.files,
+      ])
+    ),
     browser("tests/browser/opfs-types.ts", "tests/browser/fixtures/app.ts"),
     browser("tests/browser/fixtures/opfs-worker-types.ts"),
   ];
