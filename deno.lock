@@ -33,6 +33,7 @@
     "npm:@types/node@^26.2.0": "26.2.0",
     "npm:mitata@^1.0.34": "1.0.34",
     "npm:playwright@1.62.1": "1.62.1",
+    "npm:rolldown@1.4.0": "1.4.0",
     "npm:sampo@0.24.1": "0.24.1",
     "npm:testcontainers@12.1.0": "12.1.0",
     "npm:typescript@^7.0.2": "7.0.2",
