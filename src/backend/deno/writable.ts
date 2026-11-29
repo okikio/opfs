@@ -1,4 +1,3 @@
-/// <reference types="deno" />
 /** Queued positional access owns one Deno file until the winning close or abort retires it. @module */
 import { toView } from "../../bytes.ts";
 import type { FileDriverWritableFileType } from "../../driver/file.ts";

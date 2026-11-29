@@ -1,4 +1,3 @@
-/// <reference types="deno" />
 /** Synchronous random access owns one Deno descriptor and its logical byte cursor. @module */
 import { toView } from "../../bytes.ts";
 import type { FileDriverSyncFileType } from "../../driver/file.ts";

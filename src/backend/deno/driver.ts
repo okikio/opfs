@@ -1,4 +1,3 @@
-/// <reference types="deno" />
 /** Deno host operations compose explicit range, stream, positional and synchronous resource owners. @module */
 import {
   admitHost,
