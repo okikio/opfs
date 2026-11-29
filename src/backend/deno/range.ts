@@ -1,4 +1,3 @@
-/// <reference types="deno" />
 /** Finite byte ranges own their Deno descriptor through EOF, failure or joined cancellation. @module */
 import { aggregate, close } from "../../close.ts";
 
