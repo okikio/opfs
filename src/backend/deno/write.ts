@@ -1,4 +1,3 @@
-/// <reference types="deno" />
 /** Stream writes own the input reader while the backend retains its opened Deno descriptor. @module */
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
