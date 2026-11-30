@@ -6,6 +6,7 @@ import { createFormatLedger, createZarrLedger, openZarr } from "../../src/datase
 import type { ZarrStore } from "../../src/dataset/zarr/mod.ts";
 import type { ByteSource } from "../../src/source.ts";
 import fixture from "../fixtures/zarr/independent.json" with { type: "json" };
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 
 function same(actual: Uint8Array, expected: Uint8Array): void {
   expect(actual.length).toBe(expected.length);
@@ -65,6 +66,13 @@ describe("bounded Zarr v2 uncompressed arrays", () => {
         expect(result.fillMask.reduce((a, b) => a + b, 0)).toBe(12);
       } else expect(result.fillMask.some(Boolean)).toBe(false);
     }
+  });
+  it("shares its read method between arrays through the prototype", async () => {
+    const item = fixture.fixtures[0]!;
+    const first = await openZarr(store(nativeObjects(item))), second = await openZarr(store(nativeObjects(item)));
+    expectShared(first, second, ["read"]);
+    await expectDetached(first.read);
+    expect((await first.read.bind(first)()).values.length).toBe(first.elements);
   });
   it("reads only selected chunk extents, with full-shaped edge chunks and numeric nonzero booleans", async () => {
     const calls: string[] = [];

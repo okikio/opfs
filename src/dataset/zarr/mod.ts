@@ -1,36 +1,15 @@
 /** Bounded read-only Zarr v2 uncompressed numeric arrays over a snapshot store. @module */
 import { resolveLimit } from "../../integer.ts";
 import { parseJson } from "../../json.ts";
-import { assertInteger, createFormatLedger, FormatBudget, toSafeInteger } from "../../format/budget.ts";
-import type { ByteSource } from "../../source.ts";
+import { assertInteger, createFormatLedger, toSafeInteger } from "../../format/budget.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
-import { createView } from "../../format/field.ts";
-import type { FormatLedger, FormatWorkType } from "../../format/budget.ts";
-import type {
-  ZarrArray,
-  ZarrLimitsType,
-  ZarrObjectLedger,
-  ZarrOpenOptionsType,
-  ZarrStore,
-  ZarrValuesType,
-  ZarrWorkType,
-} from "./types.ts";
+import type { ZarrArray, ZarrOpenOptionsType, ZarrStore } from "./types.ts";
+import { createZarrLedger } from "./ledger.ts";
+import { operate, Reader } from "./reader.ts";
+export { createZarrLedger } from "./ledger.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
-/** Creates a finite explicit lookup owner. No cache, registration or I/O. */
-export function createZarrLedger(maxObjects = 4096): ZarrObjectLedger {
-  assertInteger(maxObjects, "Zarr object limit");
-  let used = 0;
-  return {
-    reserve(count) {
-      assertInteger(count, "Zarr object count");
-      if (count > maxObjects - used) throw new FormatError("budget-exceeded", "Zarr object lookup limit exceeded.");
-      used += count;
-    },
-    inspect: () => used,
-  };
-}
 
 /** Root fields whose numbers, and the numbers in their arrays, must be exact unsigned integers. */
 const integerFields = new Set(["shape", "chunks", "zarr_format"]);
@@ -70,20 +49,6 @@ function metadata(text: string): { value: unknown; fillToken: string | undefined
   return { value, fillToken };
 }
 
-/** Snapshot one returned descriptor. The store contract supplies cross-key stability;
- * optional per-object identity remains evidence only, never authentication. */
-function capture(input: ByteSource, stability: "immutable" | "caller"): ByteSource {
-  const size = input.size, identity = input.identity, declared = input.stability, read = input.read;
-  assertInteger(size, "Zarr object size");
-  if (identity !== undefined && (typeof identity !== "string" || identity.length > 8192)) {
-    throw new TypeError("Invalid Zarr object identity.");
-  }
-  if (declared !== undefined && declared !== "immutable" && declared !== "provider" && declared !== "caller") {
-    throw new TypeError("Invalid Zarr object stability.");
-  }
-  return { size, stability, ...(identity === undefined ? {} : { identity }), read: read.bind(input) };
-}
-
 /** Opens a borrowed whole-store snapshot and validates one .zarray before any chunk lookup. */
 export async function openZarr(store: ZarrStore, options: ZarrOpenOptionsType = {}): Promise<ZarrArray> {
   options = { ...options };
@@ -115,60 +80,16 @@ export async function openZarr(store: ZarrStore, options: ZarrOpenOptionsType = 
     external = options.ledger,
     lifetimeObjects = createZarrLedger(options.maxObjects),
     externalObjects = options.objectLedger;
-  /** Known physical byte/request cost is reserved before output. Read credits ensure
-   * FormatBudget still checks exact extents without charging aggregate owners twice. */
-  const operation = (opts: ZarrLimitsType) => {
-    opts = { ...opts };
-    const signal = options.signal && opts.signal
-      ? AbortSignal.any([options.signal, opts.signal])
-      : options.signal ?? opts.signal;
-    const own = createFormatLedger(opts),
-      objects = createZarrLedger(opts.maxObjects),
-      extra = opts.ledger,
-      extraObjects = opts.objectLedger;
-    let byteCredit = 0, requestCredit = 0;
-    const reserve = (kind: keyof FormatWorkType, count: number): void => {
-      own.reserve(kind, count);
-      lifetime.reserve(kind, count);
-      external?.reserve(kind, count);
-      if (extra && extra !== external) extra.reserve(kind, count);
-    };
-    const admit = (bytes: number, requests: number): void => {
-      reserve("sourceBytes", bytes);
-      reserve("requests", requests);
-      byteCredit += bytes;
-      requestCredit += requests;
-    };
-    const relay: FormatLedger = {
-      reserve(kind, count) {
-        if (kind === "sourceBytes") {
-          if (count > byteCredit) throw new Error("Zarr source credit invariant.");
-          byteCredit -= count;
-        } else if (kind === "requests") {
-          if (count > requestCredit) throw new Error("Zarr request credit invariant.");
-          requestCredit -= count;
-        } else reserve(kind, count);
-      },
-      inspect: own.inspect,
-    };
-    return {
-      signal,
-      reserve,
-      admit,
-      budget: (source: ByteSource) => new FormatBudget(source, { ...opts, ledger: relay }, signal),
-      inspect: (): ZarrWorkType => ({ ...own.inspect(), objects: objects.inspect() }),
-      async lookup(key: string): Promise<ByteSource | undefined> {
-        signal?.throwIfAborted();
-        objects.reserve(1);
-        lifetimeObjects.reserve(1);
-        externalObjects?.reserve(1);
-        if (extraObjects && extraObjects !== externalObjects) extraObjects.reserve(1);
-        const source = await open(key, signal ? { signal } : {});
-        signal?.throwIfAborted();
-        return source === undefined ? undefined : capture(source, stability);
-      },
-    };
+  const scope = {
+    open,
+    stability,
+    signal: options.signal,
+    lifetime,
+    external,
+    lifetimeObjects,
+    externalObjects,
   };
+  const operation = (opts: Parameters<typeof operate>[1]) => operate(scope, opts);
   const opening = operation(options), metaSource = await opening.lookup(prefix + ".zarray");
   if (!metaSource) throw invalid("Zarr .zarray metadata is missing; groups/v3 metadata are not interpreted.");
   if (metaSource.size > maxMetadata) throw new FormatError("budget-exceeded", "Zarr metadata byte limit exceeded.");
@@ -260,143 +181,32 @@ export async function openZarr(store: ZarrStore, options: ZarrOpenOptionsType = 
     stride *= BigInt(chunks[axis]!);
   }
   opening.signal?.throwIfAborted();
-  return {
-    path,
-    shape: Object.freeze(shape),
-    chunks: Object.freeze(chunks),
-    dtype,
-    order,
-    separator,
-    elements,
-    chunkBytes,
-    fillValue,
-    work: opening.inspect(),
-    async read(opts = {}) {
-      opts = { ...opts };
-      const offset = opts.offset ?? 0, count = opts.count ?? elements - offset;
-      assertInteger(offset, "Zarr element offset");
-      assertInteger(count, "Zarr element count");
-      if (offset > elements || count > elements - offset) throw new RangeError("Zarr selection exceeds array.");
-      if (count > maxElements || BigInt(count) * BigInt(shape.length) > BigInt(maxPlanSteps)) {
-        throw new FormatError("budget-exceeded", "Zarr selection element/planning limit exceeded.");
-      }
-      const current = operation(opts);
-      current.signal?.throwIfAborted();
-      const coordinates: number[] = new Array(shape.length);
-      let remainder = BigInt(offset);
-      for (let axis = shape.length - 1; axis >= 0; axis--) {
-        const length = BigInt(shape[axis]!);
-        coordinates[axis] = length ? Number(remainder % length) : 0;
-        if (length) remainder /= length;
-      }
-      // Output order follows logical C coordinates. Stored strides alone encode F
-      // layout, so a caller never needs to transpose the returned typed array.
-      const keys = new Map<string, ByteSource | undefined>(),
-        segments: { readonly key: string; readonly offset: number; count: number; readonly output: number }[] = [];
-      for (let index = 0; index < count; index++) {
-        const keyParts: string[] = [];
-        let stored = 0n;
-        for (let axis = 0; axis < shape.length; axis++) {
-          const coordinate = BigInt(coordinates[axis]!), chunk = BigInt(chunks[axis]!);
-          keyParts.push((coordinate / chunk).toString());
-          stored += (coordinate % chunk) * strides[axis]!;
-        }
-        const key = prefix + (keyParts.length ? keyParts.join(separator) : "0"),
-          position = toSafeInteger(stored * BigInt(width), "Zarr extent");
-        if (!keys.has(key)) {
-          if (keys.size >= maxChunks) throw new FormatError("budget-exceeded", "Zarr selected chunk limit exceeded.");
-          keys.set(key, undefined);
-        }
-        const last = segments.at(-1);
-        if (last && last.key === key && last.offset + last.count * width === position && last.count * width < 65536) {
-          last.count++;
-        } else {
-          if (segments.length >= maxSegments) {
-            throw new FormatError("budget-exceeded", "Zarr selected segment limit exceeded.");
-          }
-          segments.push({ key, offset: position, count: 1, output: index });
-        }
-        for (let axis = shape.length - 1; axis >= 0; axis--) {
-          coordinates[axis] = coordinates[axis]! + 1;
-          if (coordinates[axis]! < shape[axis]!) break;
-          coordinates[axis] = 0;
-        }
-      }
-      for (const key of keys.keys()) {
-        const source = await current.lookup(key);
-        if (source && source.size !== chunkBytes) {
-          throw invalid("Zarr uncompressed chunk size differs from its full declared shape.");
-        }
-        if (!source && fillValue === null) {
-          throw unsupported("Missing Zarr chunk has null/undefined fill; no numeric values are fabricated.");
-        }
-        keys.set(key, source);
-      }
-      let bytes = 0, requests = 0;
-      for (const segment of segments) {
-        if (keys.get(segment.key)) {
-          bytes += segment.count * width;
-          requests++;
-        }
-      }
-      current.admit(bytes, requests);
-      current.reserve("decodedBytes", toSafeInteger(BigInt(count) * BigInt(width), "Zarr extent"));
-      current.reserve("outputBytes", toSafeInteger(BigInt(count) * BigInt(width + 1), "Zarr extent"));
-      current.signal?.throwIfAborted();
-      const values: ZarrValuesType = kind === "f"
-        ? width === 4 ? new Float32Array(count) : new Float64Array(count)
-        : width === 8
-        ? kind === "i" ? new BigInt64Array(count) : new BigUint64Array(count)
-        : kind === "b" || (kind === "u" && width === 1)
-        ? new Uint8Array(count)
-        : kind === "i" && width === 1
-        ? new Int8Array(count)
-        : width === 2
-        ? kind === "i" ? new Int16Array(count) : new Uint16Array(count)
-        : kind === "i"
-        ? new Int32Array(count)
-        : new Uint32Array(count);
-      const fillMask = new Uint8Array(count), budgets = new Map<string, FormatBudget>();
-      for (const segment of segments) {
-        const source = keys.get(segment.key);
-        let data: DataView | undefined;
-        if (source) {
-          let budget = budgets.get(segment.key);
-          if (!budget) {
-            budget = current.budget(source);
-            budgets.set(segment.key, budget);
-          }
-          data = createView(await budget.read(segment.offset, segment.count * width));
-        }
-        for (let item = 0; item < segment.count; item++) {
-          const output = segment.output + item, at = item * width;
-          if (width === 8 && kind !== "f") {
-            (values as BigInt64Array | BigUint64Array)[output] = data
-              ? kind === "i" ? data.getBigInt64(at, endian === "<") : data.getBigUint64(at, endian === "<")
-              : fillValue as bigint;
-          } else {
-            const value = !data
-              ? fillValue as number
-              : kind === "b"
-              ? data.getUint8(at) ? 1 : 0
-              : kind === "f"
-              ? width === 4 ? data.getFloat32(at, endian === "<") : data.getFloat64(at, endian === "<")
-              : width === 1
-              ? kind === "i" ? data.getInt8(at) : data.getUint8(at)
-              : width === 2
-              ? kind === "i" ? data.getInt16(at, endian === "<") : data.getUint16(at, endian === "<")
-              : kind === "i"
-              ? data.getInt32(at, endian === "<")
-              : data.getUint32(at, endian === "<");
-            (values as Exclude<ZarrValuesType, BigInt64Array | BigUint64Array>)[output] = value;
-          }
-          if (!source) fillMask[output] = 1;
-        }
-      }
-      current.signal?.throwIfAborted();
-      return { values, fillMask, integrity: "not-provided", work: current.inspect() };
-    },
-  };
+  return Object.freeze(
+    new Reader({
+      ...scope,
+      prefix,
+      maxElements,
+      maxChunks,
+      maxSegments,
+      maxPlanSteps,
+      endian,
+      kind,
+      width,
+      strides,
+      info: {
+        path,
+        shape: Object.freeze(shape),
+        chunks: Object.freeze(chunks),
+        dtype,
+        order,
+        separator,
+        elements,
+        chunkBytes,
+        fillValue,
+        work: opening.inspect(),
+      },
+    }),
+  );
 }
 
 export type {
