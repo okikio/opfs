@@ -1,49 +1,16 @@
 /** Bounded classic GeoTIFF metadata and uncompressed raw raster windows. @module */
 import { resolveLimit } from "../../integer.ts";
-import { assertAtMost, assertInteger, createFormatLedger } from "../../format/budget.ts";
-import { isBytes, toView } from "../../bytes.ts";
+import { assertAtMost, assertInteger } from "../../format/budget.ts";
 import type { ByteSource } from "../../source.ts";
 import { invalid, unsupported } from "../../format/error.ts";
 import { createView } from "../../format/field.ts";
-import type { FormatLedger, FormatWorkType } from "../../format/budget.ts";
-import type {
-  Geotiff,
-  GeotiffCallOptionsType,
-  GeotiffGeoType,
-  GeotiffImageType,
-  GeotiffKeyType,
-  GeotiffOpenOptionsType,
-  GeotiffPlanType,
-  GeotiffReadType,
-  GeotiffSampleType,
-  GeotiffValuesType,
-  GeotiffWindowType,
-} from "./types.ts";
+import type { Geotiff, GeotiffGeoType, GeotiffImageType, GeotiffKeyType, GeotiffOpenOptionsType } from "./types.ts";
+import { Raster } from "./raster.ts";
+import { authority, collect, extent, fresh, product, reserve, sampleOf } from "./work.ts";
+import type { ImageType, SourceStateType } from "./work.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
-/** The work counters that the reader changes. */
-interface WorkType {
-  sourceBytes: number;
-  requests: number;
-  decodedBytes: number;
-  outputBytes: number;
-  images: number;
-  entries: number;
-  chunks: number;
-  spans: number;
-  metadataBytes: number;
-}
-/** One owner of a read: its ledger and its limits. */
-interface OwnerType {
-  identity: FormatLedger;
-  reserve: FormatLedger["reserve"];
-}
-/** The limits of one read and of each parent read that composes it. */
-interface AuthorityType {
-  owners: readonly OwnerType[];
-  signal: AbortSignal | undefined;
-}
 /** One IFD entry: its tag, type, count and value location. */
 interface FieldType {
   tag: number;
@@ -51,117 +18,6 @@ interface FieldType {
   count: number;
   offset: number;
   length: number;
-}
-/** Private details of one image that reads need. */
-interface ImageType {
-  public: GeotiffImageType;
-  offsets: Float64Array;
-  lengths: Float64Array;
-  bytes: number;
-  across: number;
-}
-/** One row span to copy from a strip or tile into the window. */
-interface SpanType {
-  offset: number;
-  length: number;
-  output: number;
-}
-/** Returns work counters with every count at zero. */
-function fresh(): WorkType {
-  return {
-    sourceBytes: 0,
-    requests: 0,
-    decodedBytes: 0,
-    outputBytes: 0,
-    images: 0,
-    entries: 0,
-    chunks: 0,
-    spans: 0,
-    metadataBytes: 0,
-  };
-}
-/** Reject unsafe products before they become an offset, table size or typed-array allocation. */
-function product(...values: number[]): number {
-  let n = 1;
-  for (const v of values) {
-    assertInteger(v, "GeoTIFF extent");
-    if (v && n > Number.MAX_SAFE_INTEGER / v) throw invalid("GeoTIFF extent exceeds safe integer range.");
-    n *= v;
-  }
-  return n;
-}
-/** Combines two optional signals into one that aborts when either aborts. */
-function combined(a: AbortSignal | undefined, b: AbortSignal | undefined): AbortSignal | undefined {
-  return a && b && a !== b ? AbortSignal.any([a, b]) : a ?? b;
-}
-/** Bind each foreign callback once and retain every ancestor's finite budget. */
-function authority(options: GeotiffCallOptionsType, parent?: AuthorityType): AuthorityType {
-  const owners = [...(parent?.owners ?? [])];
-  for (const ledger of [createFormatLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
-    if (owners.some((o) => o.identity === ledger)) continue;
-    const { reserve, inspect } = ledger;
-    if (typeof reserve !== "function" || typeof inspect !== "function") {
-      throw new TypeError("GeoTIFF ledger requires reserve and inspect.");
-    }
-    owners.push({ identity: ledger, reserve: reserve.bind(ledger) });
-  }
-  assertAtMost(owners.length, 16, "GeoTIFF inherited budget owners");
-  return { owners, signal: combined(parent?.signal, options.signal) };
-}
-/** Charges work to the counters and to each ledger of the read. */
-function charge(auth: AuthorityType, work: WorkType, key: keyof FormatWorkType, n: number): void {
-  assertInteger(n, "GeoTIFF work");
-  auth.signal?.throwIfAborted();
-  for (const owner of auth.owners) {
-    owner.reserve(key, n);
-    auth.signal?.throwIfAborted();
-  }
-  work[key] += n;
-}
-/** Allocates the typed array for `count` samples of the sample format. */
-function valuesOf(kind: GeotiffSampleType, count: number): GeotiffValuesType {
-  switch (kind) {
-    case "u8":
-      return new Uint8Array(count);
-    case "u16":
-      return new Uint16Array(count);
-    case "i16":
-      return new Int16Array(count);
-    case "u32":
-      return new Uint32Array(count);
-    case "i32":
-      return new Int32Array(count);
-    case "f32":
-      return new Float32Array(count);
-    case "f64":
-      return new Float64Array(count);
-  }
-}
-/** Keep TIFF sample representation separate from photometric rendering and nodata policy. */
-function sampleOf(bits: number, format: number): GeotiffSampleType {
-  if (format === 1 && [8, 16, 32].includes(bits)) return bits === 8 ? "u8" : bits === 16 ? "u16" : "u32";
-  if (format === 2 && [16, 32].includes(bits)) return bits === 16 ? "i16" : "i32";
-  if (format === 3 && [32, 64].includes(bits)) return bits === 32 ? "f32" : "f64";
-  throw unsupported("Unsupported GeoTIFF sample width or format.");
-}
-/** Reads one sample of the sample format. */
-function numberAt(v: DataView, offset: number, sample: GeotiffSampleType, little: boolean): number {
-  switch (sample) {
-    case "u8":
-      return v.getUint8(offset);
-    case "u16":
-      return v.getUint16(offset, little);
-    case "i16":
-      return v.getInt16(offset, little);
-    case "u32":
-      return v.getUint32(offset, little);
-    case "i32":
-      return v.getInt32(offset, little);
-    case "f32":
-      return v.getFloat32(offset, little);
-    case "f64":
-      return v.getFloat64(offset, little);
-  }
 }
 /** Inspect only explicitly admitted classic, uncompressed geospatial raster storage. */
 export async function openGeotiff(input: ByteSource, inputOptions: GeotiffOpenOptionsType): Promise<Geotiff> {
@@ -195,42 +51,16 @@ export async function openGeotiff(input: ByteSource, inputOptions: GeotiffOpenOp
     images: ImageType[] = [],
     seen = new Set<number>(),
     protectedExtents: { offset: number; end: number }[] = [{ offset: 0, end: 8 }];
-  function extent(offset: number, length: number): void {
-    assertInteger(offset, "GeoTIFF offset");
-    assertInteger(length, "GeoTIFF length");
-    if (offset > size || length > size - offset) throw invalid("GeoTIFF extent exceeds source.");
+  const source: SourceStateType = { size, read };
+  async function fetch(offset: number, length: number): Promise<Uint8Array> {
+    extent(source, offset, length);
+    reserve(opening, opened, length, Math.ceil(length / 65536));
+    return await collect(source, offset, length, opening);
   }
   function meta(n: number): void {
     assertInteger(n, "GeoTIFF metadata");
     assertAtMost(n, policy.metadata - opened.metadataBytes, "GeoTIFF retained metadata");
     opened.metadataBytes += n;
-  }
-  function reserve(auth: AuthorityType, work: WorkType, sourceBytes: number, requests: number, output = 0): void {
-    charge(auth, work, "sourceBytes", sourceBytes);
-    charge(auth, work, "requests", requests);
-    charge(auth, work, "decodedBytes", sourceBytes);
-    charge(auth, work, "outputBytes", output);
-    auth.signal?.throwIfAborted();
-  }
-  /** Copy before the next callback can reuse a provider's scratch view. Reservations precede allocation. */
-  async function collect(offset: number, length: number, auth: AuthorityType): Promise<Uint8Array> {
-    const out = new Uint8Array(length);
-    for (let at = 0; at < length; at += 65536) {
-      auth.signal?.throwIfAborted();
-      const n = Math.min(65536, length - at),
-        value = await read(offset + at, n, auth.signal ? { signal: auth.signal } : {});
-      auth.signal?.throwIfAborted();
-      if (!isBytes(value)) throw invalid("GeoTIFF source returned non-bytes.");
-      const bytes = toView(value);
-      if (bytes.byteLength !== n) throw invalid("GeoTIFF source returned an incomplete extent.");
-      out.set(bytes, at);
-    }
-    return out;
-  }
-  async function fetch(offset: number, length: number): Promise<Uint8Array> {
-    extent(offset, length);
-    reserve(opening, opened, length, Math.ceil(length / 65536));
-    return await collect(offset, length, opening);
   }
   const header = await fetch(0, 8);
   const little = header[0] === 73 && header[1] === 73;
@@ -269,7 +99,7 @@ export async function openGeotiff(input: ByteSource, inputOptions: GeotiffOpenOp
       const width = widths[type];
       if (!width) throw unsupported("Unknown TIFF field type.");
       const length = product(n, width), offset = length <= 4 ? next + 2 + at + 8 : tv.getUint32(at + 8, little);
-      extent(offset, length);
+      extent(source, offset, length);
       if (length > 4 && (offset < 8 || offset % 2)) throw invalid("Unaligned TIFF field extent.");
       if (length > 4) protectedExtents.push({ offset, end: offset + length });
       fields.set(tag, { tag, type, count: n, offset, length });
@@ -363,7 +193,7 @@ export async function openGeotiff(input: ByteSource, inputOptions: GeotiffOpenOp
       if (!offsets[i] || lengths[i] !== expected) {
         throw unsupported("Sparse or non-exact uncompressed TIFF blocks are outside this profile.");
       }
-      extent(offsets[i]!, expected);
+      extent(source, offsets[i]!, expected);
     }
     // Sorting a bounded copied index detects ambiguous reuse without changing physical block order.
     const order = Uint32Array.from({ length: offsets.length }, (_, i) => i);
@@ -542,134 +372,18 @@ export async function openGeotiff(input: ByteSource, inputOptions: GeotiffOpenOp
       }
     }
   }
-
-  function image(id: number): ImageType {
-    assertInteger(id, "GeoTIFF image ID");
-    const result = images[id];
-    if (!result) throw new RangeError("Unknown GeoTIFF image.");
-    return result;
-  }
-  /** Fixed per-row spans keep plan and read costs identical, even across padded boundary tiles. */
-  function spansOf(
-    img: ImageType,
-    input: GeotiffWindowType,
-  ): { window: GeotiffWindowType; spans: SpanType[]; plan: GeotiffPlanType } {
-    const window = { ...input };
-    for (const [key, n] of Object.entries(window)) assertInteger(n, `GeoTIFF window ${key}`);
-    const { x, y, width, height } = window, d = img.public;
-    if (
-      ![x, y, width, height].every((n) => Number.isSafeInteger(n) && n >= 0) || x > d.width || y > d.height ||
-      width > d.width - x || height > d.height - y
-    ) throw new RangeError("GeoTIFF window exceeds image.");
-    const pixels = product(width, height), output = product(pixels, d.samplesPerPixel, img.bytes);
-    assertAtMost(pixels, policy.pixels, "GeoTIFF selected pixels");
-    assertAtMost(output, policy.output, "GeoTIFF window output");
-    const spans: SpanType[] = [];
-    let sourceBytes = 0, requests = 0;
-    const chunks = new Set<number>();
-    if (width && height) {
-      for (let row = y; row < y + height; row++) {
-        for (let col = x; col < x + width;) {
-          assertAtMost(spans.length + 1, policy.spans, "GeoTIFF planned row spans");
-          const bx = Math.floor(col / d.blockWidth),
-            by = Math.floor(row / d.blockHeight),
-            block = by * img.across + bx,
-            n = Math.min(x + width - col, d.blockWidth - col % d.blockWidth),
-            length = product(n, d.samplesPerPixel, img.bytes),
-            offset = img.offsets[block]! +
-              product((row % d.blockHeight) * d.blockWidth + col % d.blockWidth, d.samplesPerPixel, img.bytes),
-            out = product((row - y) * width + col - x, d.samplesPerPixel);
-          extent(offset, length);
-          spans.push({ offset, length, output: out });
-          sourceBytes += length;
-          requests += Math.ceil(length / 65536);
-          chunks.add(block);
-          col += n;
-        }
-      }
-    }
-    return {
-      window,
-      spans,
-      plan: Object.freeze({
-        sourceBytes,
-        requests,
-        decodedBytes: sourceBytes,
-        outputBytes: output,
-        pixels,
-        spans: spans.length,
-        chunks: chunks.size,
-      }),
-    };
-  }
-  return Object.freeze({
-    images: Object.freeze(images.map((i) => i.public)),
-    cog: "not-evaluated",
-    work: Object.freeze({ ...opened }),
-    plan(id: number, window: GeotiffWindowType): GeotiffPlanType {
-      opening.signal?.throwIfAborted();
-      const result = spansOf(image(id), window).plan;
-      opening.signal?.throwIfAborted();
-      return result;
-    },
-    async read(id: number, window: GeotiffWindowType, call: GeotiffCallOptionsType = {}): Promise<GeotiffReadType> {
-      const auth = authority({ ...call }, opening);
-      auth.signal?.throwIfAborted();
-      const img = image(id), selected = spansOf(img, window), work = fresh(), cost = selected.plan;
-      reserve(auth, work, cost.sourceBytes, cost.requests, cost.outputBytes);
-      const result = valuesOf(img.public.sample, cost.outputBytes / img.bytes);
-      for (const span of selected.spans) {
-        const bytes = await collect(span.offset, span.length, auth), v = createView(bytes);
-        for (let i = 0; i < span.length / img.bytes; i++) {
-          result[span.output + i] = numberAt(v, i * img.bytes, img.public.sample, little);
-        }
-        auth.signal?.throwIfAborted();
-      }
-      work.spans = cost.spans;
-      work.chunks = cost.chunks;
-      return Object.freeze({
-        values: result,
-        width: selected.window.width,
-        height: selected.window.height,
-        samplesPerPixel: img.public.samplesPerPixel,
-        integrity: "not-provided",
-        work: Object.freeze(work),
-      });
-    },
-    source(id: number, block: number, call: GeotiffCallOptionsType = {}): ByteSource {
-      const auth = authority({ ...call }, opening);
-      auth.signal?.throwIfAborted();
-      const img = image(id);
-      assertInteger(block, "GeoTIFF block ID");
-      if (block >= img.public.blocks) {
-        throw new RangeError("Unknown GeoTIFF block.");
-      }
-      const offset = img.offsets[block]!, length = img.lengths[block]!;
-      const provenance = identity === undefined
-        ? undefined
-        : JSON.stringify(["geotiff", identity, "physical-block", offset, length]);
-      if (provenance !== undefined && provenance.length > 8192) {
-        throw new TypeError("GeoTIFF composed block identity exceeds 8192 UTF-16 code units.");
-      }
-      return Object.freeze({
-        size: length,
-        ...(provenance !== undefined ? { identity: provenance } : {}),
-        ...(stability !== undefined ? { stability } : {}),
-        async read(at: number, n: number, next: GeotiffCallOptionsType = {}): Promise<Uint8Array> {
-          const child = authority({ ...next }, auth), work = fresh();
-          child.signal?.throwIfAborted();
-          assertInteger(at, "GeoTIFF block offset");
-          assertInteger(n, "GeoTIFF block length");
-          if (at > length || n > length - at) {
-            throw new RangeError("GeoTIFF block range exceeds stored extent.");
-          }
-          assertAtMost(n, policy.output, "GeoTIFF raw source interval bytes");
-          reserve(child, work, n, Math.ceil(n / 65536), n);
-          return await collect(offset + at, n, child);
-        },
-      });
-    },
-  });
+  return Object.freeze(
+    new Raster({
+      source,
+      identity,
+      stability,
+      little,
+      opening,
+      images,
+      work: Object.freeze({ ...opened }),
+      policy: { pixels: policy.pixels, output: policy.output, spans: policy.spans },
+    }),
+  );
 }
 
 export type {

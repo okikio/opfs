@@ -1,163 +1,15 @@
 /** Bounded 2D Shapefile geometry and explicitly supplied raw DBF rows. @module */
 import { resolveLimit } from "../../integer.ts";
-import { assertAtMost, assertInteger, createFormatLedger } from "../../format/budget.ts";
-import { isBytes, toView } from "../../bytes.ts";
-import type { ByteSource } from "../../source.ts";
+import { assertAtMost, assertInteger } from "../../format/budget.ts";
 import { invalid, unsupported } from "../../format/error.ts";
 import { createView } from "../../format/field.ts";
-import type { FormatLedger, FormatWorkType } from "../../format/budget.ts";
-import type {
-  Shapefile,
-  ShapefileCallOptionsType,
-  ShapefileFeatureType,
-  ShapefileFieldType,
-  ShapefileKindType,
-  ShapefileOpenOptionsType,
-  ShapefilePageOptionsType,
-  ShapefileReadType,
-  ShapefileSourcesType,
-} from "./types.ts";
+import type { Shapefile, ShapefileFieldType, ShapefileOpenOptionsType, ShapefileSourcesType } from "./types.ts";
+import { Layer } from "./layer.ts";
+import { authority, box, capture, collect, finite, fresh, kind, plan, words, zeros } from "./work.ts";
+import type { ColumnsType, SourceType } from "./work.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
-/** A captured component source: its size, identity and reader. */
-interface SourceType {
-  size: number;
-  read: ByteSource["read"];
-  identity: string | undefined;
-  stability: ByteSource["stability"];
-}
-/** One owner of a read: its ledger and its limits. */
-interface OwnerType {
-  identity: FormatLedger;
-  reserve: FormatLedger["reserve"];
-}
-/** The limits of one read and of each parent read that composes it. */
-interface AuthorityType {
-  owners: readonly OwnerType[];
-  signal: AbortSignal | undefined;
-}
-/** The work counters that the reader changes. */
-interface WorkType {
-  sourceBytes: number;
-  requests: number;
-  decodedBytes: number;
-  outputBytes: number;
-  metadataBytes: number;
-  records: number;
-  points: number;
-  parts: number;
-  indexChecks: number;
-}
-/** Record index columns, as typed arrays. */
-interface ColumnsType {
-  offset: Float64Array;
-  length: Float64Array;
-  type: Uint8Array;
-  points: Uint32Array;
-  parts: Uint32Array;
-  bounds: Float64Array;
-}
-/** Returns work counters with every count at zero. */
-function fresh(): WorkType {
-  return {
-    sourceBytes: 0,
-    requests: 0,
-    decodedBytes: 0,
-    outputBytes: 0,
-    metadataBytes: 0,
-    records: 0,
-    points: 0,
-    parts: 0,
-    indexChecks: 0,
-  };
-}
-/** Maps a shape type number to its kind. */
-function kind(type: number): ShapefileKindType {
-  switch (type) {
-    case 0:
-      return "null";
-    case 1:
-      return "point";
-    case 3:
-      return "polyline";
-    case 5:
-      return "polygon";
-    case 8:
-      return "multipoint";
-    default:
-      throw unsupported("Only Null, Point, PolyLine, Polygon and MultiPoint 2D Shapefile types are supported.");
-  }
-}
-/** Combines two optional signals into one that aborts when either aborts. */
-function combined(a: AbortSignal | undefined, b: AbortSignal | undefined): AbortSignal | undefined {
-  return a && b && a !== b ? AbortSignal.any([a, b]) : a ?? b;
-}
-/** Each distinct borrowed ledger is bound once; local ancestor quotas cannot be reset by children. */
-function authority(options: ShapefileCallOptionsType, parent?: AuthorityType): AuthorityType {
-  const owners = [...(parent?.owners ?? [])];
-  for (const ledger of [createFormatLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
-    if (owners.some((o) => o.identity === ledger)) continue;
-    const { reserve, inspect } = ledger;
-    if (typeof reserve !== "function" || typeof inspect !== "function") {
-      throw new TypeError("Shapefile ledger requires reserve and inspect.");
-    }
-    owners.push({ identity: ledger, reserve: reserve.bind(ledger) });
-  }
-  assertAtMost(owners.length, 16, "Shapefile inherited budget owners");
-  return { owners, signal: combined(parent?.signal, options.signal) };
-}
-/** Charges work to the counters and to each ledger of the read. */
-function charge(auth: AuthorityType, work: WorkType, key: keyof FormatWorkType, n: number): void {
-  assertInteger(n, "Shapefile work");
-  auth.signal?.throwIfAborted();
-  for (const owner of auth.owners) {
-    owner.reserve(key, n);
-    auth.signal?.throwIfAborted();
-  }
-  work[key] += n;
-}
-/** Copies the size, identity and reader of a source. An unverified source fails unless `allow` is true. */
-function capture(source: ByteSource, allow: boolean): SourceType {
-  const { size, identity, stability } = source, read = source.read.bind(source);
-  assertInteger(size, "Shapefile component size");
-  if (identity !== undefined && (typeof identity !== "string" || !identity.length || identity.length > 8192)) {
-    throw new TypeError("Shapefile component identity must contain 1–8192 UTF-16 code units.");
-  }
-  if (stability !== undefined && !["immutable", "provider", "caller"].includes(stability)) {
-    throw new TypeError("Unknown Shapefile source stability.");
-  }
-  if (stability === undefined && !allow) {
-    throw unsupported("Shapefile composition requires source stability evidence or allowUnverifiedSource.");
-  }
-  return { size, identity, stability, read };
-}
-/** Fails when a coordinate is not finite. */
-function finite(n: number): number {
-  if (!Number.isFinite(n)) throw invalid("Shapefile coordinates/bounds must be finite.");
-  return n;
-}
-/** Reads a bounding box of four little-endian doubles. */
-function box(data: DataView, at: number): [number, number, number, number] {
-  const b: [number, number, number, number] = [
-    finite(data.getFloat64(at, true)),
-    finite(data.getFloat64(at + 8, true)),
-    finite(data.getFloat64(at + 16, true)),
-    finite(data.getFloat64(at + 24, true)),
-  ];
-  if (b[0] > b[2] || b[1] > b[3]) throw invalid("Shapefile bounds are reversed.");
-  return b;
-}
-/** Signed 32-bit management fields count 16-bit words, unlike geometry's little-endian fields. */
-function words(data: DataView, at: number): number {
-  const n = data.getInt32(at, false);
-  if (n < 0) throw invalid("Negative Shapefile word extent.");
-  return n * 2;
-}
-/** Fails when a reserved field has a byte that is not zero. */
-function zeros(bytes: Uint8Array, label: string): void {
-  if (bytes.some((n) => n !== 0)) throw unsupported(`Nonzero ${label} is outside the selected writer profile.`);
-}
 
 /** Index supplied components without following paths, converting CRS or silently decoding DBF values. */
 export async function openShapefile(
@@ -187,46 +39,6 @@ export async function openShapefile(
     assertAtMost(n, policy.metadata - opened.metadataBytes, "Shapefile retained metadata");
     opened.metadataBytes += n;
   }
-  /** Reserve full work before callbacks or output allocation, including raw stored bytes materialized by parsing. */
-  function plan(
-    auth: AuthorityType,
-    work: WorkType,
-    source: SourceType,
-    offset: number,
-    length: number,
-    output = 0,
-  ): void {
-    assertInteger(offset, "Shapefile offset");
-    assertInteger(length, "Shapefile length");
-    if (offset > source.size || length > source.size - offset) {
-      throw invalid("Shapefile extent exceeds supplied component.");
-    }
-    charge(auth, work, "sourceBytes", length);
-    charge(auth, work, "requests", Math.ceil(length / 65536));
-    charge(auth, work, "decodedBytes", length);
-    charge(auth, work, "outputBytes", output);
-    auth.signal?.throwIfAborted();
-  }
-  async function extent(auth: AuthorityType, source: SourceType, offset: number, length: number): Promise<Uint8Array> {
-    auth.signal?.throwIfAborted();
-    const value = await source.read(offset, length, auth.signal ? { signal: auth.signal } : {});
-    auth.signal?.throwIfAborted();
-    if (!isBytes(value)) throw invalid("Shapefile source returned non-bytes.");
-    const bytes = toView(value);
-    if (bytes.byteLength !== length) throw invalid("Shapefile source returned an incomplete extent.");
-    return bytes;
-  }
-  /** The destination is allocated only after all source/decoded/output owners admitted its complete cost. */
-  async function collect(auth: AuthorityType, source: SourceType, offset: number, length: number): Promise<Uint8Array> {
-    auth.signal?.throwIfAborted();
-    const out = new Uint8Array(length);
-    for (let n = 0; n < length; n += 65536) {
-      const b = await extent(auth, source, offset + n, Math.min(65536, length - n));
-      out.set(b, n);
-    }
-    auth.signal?.throwIfAborted();
-    return out;
-  }
   async function metadata(source: SourceType, offset: number, length: number): Promise<Uint8Array> {
     plan(opening, opened, source, offset, length);
     return await collect(opening, source, offset, length);
@@ -254,40 +66,6 @@ export async function openShapefile(
     bounds = Object.freeze(box(hd, 36));
   const columns: ColumnsType[] = [];
   let count = 0;
-  function physical(
-    id: number,
-  ): {
-    offset: number;
-    length: number;
-    type: number;
-    points: number;
-    parts: number;
-    bounds: [number, number, number, number];
-  } {
-    assertInteger(id, "Shapefile feature id");
-    if (id >= count) throw new RangeError("Unknown Shapefile feature id.");
-    const c = columns[Math.floor(id / 256)]!, i = id % 256;
-    return {
-      offset: c.offset[i]!,
-      length: c.length[i]!,
-      type: c.type[i]!,
-      points: c.points[i]!,
-      parts: c.parts[i]!,
-      bounds: [c.bounds[i * 4]!, c.bounds[i * 4 + 1]!, c.bounds[i * 4 + 2]!, c.bounds[i * 4 + 3]!],
-    };
-  }
-  function descriptor(id: number): ShapefileFeatureType {
-    const p = physical(id);
-    return Object.freeze({
-      id,
-      recordNumber: id + 1,
-      kind: kind(p.type),
-      size: p.length,
-      pointCount: p.points,
-      partCount: p.parts,
-      ...(p.type === 0 ? {} : { bounds: Object.freeze(p.bounds) }),
-    });
-  }
   let at = 100;
   while (at < shp.size) {
     assertAtMost(++opened.records, policy.records, "Shapefile record visits");
@@ -360,8 +138,8 @@ export async function openShapefile(
     for (let n = 0; n < count; n += 8192) {
       const raw = await collect(opening, shx, 100 + n * 8, Math.min(8192, count - n) * 8), d = createView(raw);
       for (let j = 0; j < raw.length / 8; j++) {
-        const p = physical(n + j);
-        if (words(d, j * 8) !== p.offset - 8 || words(d, j * 8 + 4) !== p.length) {
+        const c = columns[Math.floor((n + j) / 256)]!, i = (n + j) % 256;
+        if (words(d, j * 8) !== c.offset[i]! - 8 || words(d, j * 8 + 4) !== c.length[i]!) {
           throw invalid("Shapefile index tuple differs from main record.");
         }
         opened.indexChecks++;
@@ -422,145 +200,24 @@ export async function openShapefile(
     if (width !== rowLength) throw invalid("DBF3 field widths do not sum to its row length.");
   }
   const fieldList = Object.freeze(fields);
-  /** Admit complete stored geometry and returned typed columns before any selected payload allocation. */
-  async function selected(id: number, call: ShapefileCallOptionsType): Promise<ShapefileReadType> {
-    const auth = authority({ ...call }, opening), work = fresh(), p = physical(id);
-    assertAtMost(p.length, policy.feature, "Shapefile selected geometry bytes");
-    assertAtMost(p.points, policy.points, "Shapefile selected points");
-    assertAtMost(p.parts, policy.parts, "Shapefile selected parts");
-    plan(auth, work, shp, p.offset, p.length, p.points * 16 + p.parts * 4);
-    const bytes = await collect(auth, shp, p.offset, p.length), d = createView(bytes);
-    if (d.getInt32(0, true) !== p.type) throw invalid("Shapefile selected record type changed.");
-    const xy = new Float64Array(p.points * 2),
-      parts = new Uint32Array(p.parts),
-      pointAt = p.type === 1 ? 4 : p.type === 8 ? 40 : 44 + p.parts * 4;
-    for (let i = 0; i < p.parts; i++) {
-      auth.signal?.throwIfAborted();
-      const start = d.getInt32(44 + i * 4, true);
-      if (start < 0 || start >= p.points || i === 0 && start !== 0 || i > 0 && start <= parts[i - 1]!) {
-        throw invalid("Shapefile part starts are not strictly increasing from zero.");
-      }
-      parts[i] = start;
-      work.parts++;
-    }
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (let i = 0; i < p.points; i++) {
-      auth.signal?.throwIfAborted();
-      const x = finite(d.getFloat64(pointAt + i * 16, true)), y = finite(d.getFloat64(pointAt + i * 16 + 8, true));
-      xy[i * 2] = x;
-      xy[i * 2 + 1] = y;
-      minX = Math.min(minX, x);
-      minY = Math.min(minY, y);
-      maxX = Math.max(maxX, x);
-      maxY = Math.max(maxY, y);
-      work.points++;
-    }
-    if (p.points && [minX, minY, maxX, maxY].some((v, i) => v !== p.bounds[i])) {
-      throw invalid("Shapefile selected bounds do not match complete coordinates.");
-    }
-    for (let i = 0; i < p.parts; i++) {
-      const start = parts[i]!, stop = parts[i + 1] ?? p.points;
-      if (stop - start < (p.type === 5 ? 4 : 2)) throw invalid("Shapefile line/ring has too few points.");
-      if (p.type === 5 && (xy[start * 2] !== xy[(stop - 1) * 2] || xy[start * 2 + 1] !== xy[(stop - 1) * 2 + 1])) {
-        throw invalid("Shapefile polygon ring is not closed.");
-      }
-    }
-    auth.signal?.throwIfAborted();
-    return { id, kind: kind(p.type), xy, parts, integrity: "not-provided", work: { ...work } };
-  }
   opening.signal?.throwIfAborted();
-  const result: Shapefile = {
-    profile: "shp2d-dbf3",
-    scope: dbf ? "geometry-and-raw-attributes" : "geometry",
-    featureCount: count,
-    kind: kind(type),
-    bounds,
-    index: shx ? "cross-checked" : "absent",
-    fields: fieldList,
-    work: Object.freeze({ ...opened }),
-    integrity: "not-provided",
-    diagnostics: Object.freeze([
-      "CRS and DBF text encoding are unknown; no sidecars are discovered or interpreted.",
-      "Main header bounds and polygon topology are not recomputed/validated across the complete dataset.",
-      "Component byte/row consistency is not proof of an atomic publication or common owner.",
-    ]),
-    features(inputCall: ShapefilePageOptionsType = {}) {
-      const call = { ...inputCall }, auth = authority(call, opening);
-      auth.signal?.throwIfAborted();
-      let at = call.cursor ?? 0;
-      assertInteger(at, "Shapefile cursor");
-      if (at > count) throw new RangeError("Shapefile cursor exceeds features.");
-      const take = resolveLimit(call.limit, 256, 4096, "Shapefile page results"),
-        scan = resolveLimit(call.maxScanned, 8192, 65536, "Shapefile page scans");
-      if (!take || !scan) throw new RangeError("Shapefile page bounds must be positive.");
-      if (call.kind !== undefined && !["null", "point", "polyline", "polygon", "multipoint"].includes(call.kind)) {
-        throw new TypeError("Unknown Shapefile kind filter.");
-      }
-      const features: ShapefileFeatureType[] = [];
-      let scanned = 0;
-      while (at < count && features.length < take && scanned < scan) {
-        auth.signal?.throwIfAborted();
-        const f = descriptor(at++);
-        scanned++;
-        if (call.kind !== undefined && f.kind !== call.kind) continue;
-        features.push(f);
-      }
-      return Object.freeze({ features: Object.freeze(features), scanned, ...(at < count ? { cursor: at } : {}) });
-    },
-    read(id, call = {}) {
-      return selected(id, { ...call });
-    },
-    async attributes(id, inputCall = {}) {
-      const auth = authority({ ...inputCall }, opening), work = fresh();
-      physical(id);
-      auth.signal?.throwIfAborted();
-      if (!dbf) return undefined;
-      plan(auth, work, dbf, rowStart + id * rowLength, rowLength, rowLength);
-      const bytes = await collect(auth, dbf, rowStart + id * rowLength, rowLength);
-      if (bytes[0] !== 0x20 && bytes[0] !== 0x2a) {
-        throw invalid("DBF3 row deletion flag is neither active nor deleted.");
-      }
-      let at = 1;
-      const values = fieldList.map((field) => {
-        const value = { field, bytes: bytes.subarray(at, at + field.width) };
-        at += field.width;
-        return Object.freeze(value);
-      });
-      auth.signal?.throwIfAborted();
-      return {
-        id,
-        deleted: bytes[0] === 0x2a,
-        bytes,
-        fields: Object.freeze(values),
-        integrity: "not-provided",
-        work: { ...work },
-      };
-    },
-    source(id, call = {}) {
-      const auth = authority({ ...call }, opening);
-      auth.signal?.throwIfAborted();
-      const p = physical(id);
-      return {
-        size: p.length,
-        ...(shp.identity === undefined
-          ? {}
-          : { identity: JSON.stringify(["shapefile", shp.identity, "geometry-record", p.offset, p.length]) }),
-        ...(shp.stability === undefined ? {} : { stability: shp.stability }),
-        async read(offset, length, inputRead = {}) {
-          const child = authority({ ...inputRead }, auth), work = fresh();
-          assertInteger(offset, "Shapefile stored interval offset");
-          assertInteger(length, "Shapefile stored interval length");
-          if (offset > p.length || length > p.length - offset) {
-            throw new RangeError("Shapefile stored interval exceeds record.");
-          }
-          assertAtMost(length, policy.feature, "Shapefile source interval bytes");
-          plan(child, work, shp, p.offset + offset, length, length);
-          return await collect(child, shp, p.offset + offset, length);
-        },
-      };
-    },
-  };
-  return Object.freeze(result);
+  return Object.freeze(
+    new Layer({
+      shp,
+      dbf,
+      indexed: shx !== undefined,
+      opening,
+      policy: { feature: policy.feature, points: policy.points, parts: policy.parts },
+      count,
+      columns,
+      type,
+      bounds,
+      fields: fieldList,
+      rowStart,
+      rowLength,
+      work: Object.freeze({ ...opened }),
+    }),
+  );
 }
 
 export type {

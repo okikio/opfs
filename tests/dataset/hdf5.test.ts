@@ -5,6 +5,7 @@ import { createFormatLedger, openHdf5 } from "../../src/dataset/hdf5/mod.ts";
 import { createByteSource } from "../../src/source.ts";
 import type { ByteSource } from "../../src/source.ts";
 import fixture from "../fixtures/hdf5/independent.json" with { type: "json" };
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 const decode = (value: string): Uint8Array => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
 const native = fixture.files[0]!;
 const original = decode(native.bytesBase64);
@@ -82,6 +83,16 @@ describe("HDF5 classic contiguous preview", () => {
     expect((await f.dataset("empty")).elements).toBe(0);
     expect((await (await f.dataset("empty")).read()).values.length).toBe(0);
     expect((await f.dataset("scalar")).shape).toEqual([]);
+  });
+  it("keeps file and dataset methods on shared prototypes and fails a detached call", async () => {
+    const first = await open(), second = await open();
+    expectShared(first, second, ["list", "dataset"]);
+    await expectDetached(first.dataset, "i64_be");
+    const a = await first.dataset("i64_be"), b = await second.dataset("u64_le");
+    expectShared(a, b, ["read", "source"]);
+    await expectDetached(a.read);
+    expect((await a.read.bind(a)()).values).toBeInstanceOf(BigInt64Array);
+    expect(Object.isFrozen(a.work)).toBe(true);
   });
   it("rejects genuine unsupported layouts without inventing fill or traversing another tree profile", async () => {
     for (const entry of fixture.unsupported) {
