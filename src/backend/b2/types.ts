@@ -4,7 +4,10 @@ import { B2AuthorizationSchema, B2FileSchema } from "./client.ts";
 import type { FetchType } from "../../client/request.ts";
 import type { ObjectBackend, ObjectGetOptionsType } from "../../driver/object.ts";
 
-/** Metadata received from the B2 native protocol. */
+/**
+ * The file record the Backblaze B2 native API returns after an upload: the file ID and name, bucket, length,
+ * SHA-1, content type, upload time and custom file info. The file ID names this exact version.
+ */
 export type B2FileType = z.infer<typeof B2FileSchema>;
 
 /** Secrets must be stored and rotated by the caller. */

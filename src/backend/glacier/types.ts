@@ -12,7 +12,10 @@ import {
 import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import type { ByteSource } from "../../source.ts";
 
-/** A supplier is called again for each admitted attempt. */
+/**
+ * Glacier credentials, or a function that returns them. A function is called again for each request attempt, so
+ * rotated or refreshed credentials take effect without a new client.
+ */
 export type GlacierCredentialSourceType =
   | GlacierCredentialsType
   | (() => GlacierCredentialsType | PromiseLike<GlacierCredentialsType>);

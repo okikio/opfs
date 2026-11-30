@@ -59,7 +59,10 @@ export interface SeafileDownloadType {
   readonly evidence: "server-trusted";
 }
 
-/** Cancellation for one Seafile request. */
+/**
+ * Options shared by every Seafile client call. Only `signal` exists now; aborting it cancels the request, and the
+ * caller keeps the signal.
+ */
 export interface SeafileOperationType {
   /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
