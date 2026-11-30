@@ -5,7 +5,9 @@ import { createLzmaDecoder } from "../../codec/lzma/mod.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import { createView } from "../../format/field.ts";
 import type { FormatLedger } from "../../format/budget.ts";
-import { crc32, Crc64, Sha256 } from "../../hash.ts";
+import { crc32 } from "../../hash.ts";
+import { resolveKernels } from "../../native/mod.ts";
+import type { Crc64Check, KernelsType, Sha256Digest } from "../../native/types.ts";
 import type {
   XzArchive,
   XzBlockType,
@@ -88,6 +90,8 @@ function policy(options: XzLzmaOptionsType = {}): XzLzmaOptionsType {
  * supported. */
 export async function openXz(input: ByteSource, supplied: XzOpenOptionsType = {}): Promise<XzArchive> {
   const options = { ...supplied, lzma: policy(supplied.lzma) };
+  // Block checks use the caller's native kernels; the small header, index and footer CRCs stay in TypeScript.
+  const kernels = resolveKernels(supplied.native);
   const { size, identity, stability } = input;
   assertInteger(size, "XZ source size");
   if (stability !== undefined && !["immutable", "provider", "caller"].includes(stability)) {
@@ -272,38 +276,45 @@ export async function openXz(input: ByteSource, supplied: XzOpenOptionsType = {}
       let decisions = 0;
       let steps = 0;
       let chunks = 0;
-      let crc64: Crc64 | undefined;
-      let sha256: Sha256 | undefined;
-      for (const block of blocks) {
-        const from = Math.max(offset, block.decodedOffset);
-        const until = Math.min(offset + length, block.decodedOffset + block.decodedBytes);
-        if (
-          until <= from && !(offset === 0 && length === decoded && (opts.verify ?? true) && block.decodedBytes === 0)
-        ) continue;
-        if (block.checkBytes === 8 && !crc64) crc64 = new Crc64();
-        if (block.checkBytes === 32 && !sha256) sha256 = new Sha256();
-        const result = await readBlock(
-          snapshot,
-          block,
-          from - block.decodedOffset,
-          until - block.decodedOffset,
-          output.subarray(from - offset, until - offset),
-          opts.verify ?? true,
-          work,
-          {
-            ...codec,
-            maxDecisions: (codec.maxDecisions ?? 64 * 1024 * 1024) - decisions,
-            maxSteps: (codec.maxSteps ?? 128 * 1024 * 1024) - steps,
-            maxChunks: (codec.maxChunks ?? 100000) - chunks,
-          },
-          signal,
-          crc64,
-          sha256,
-        );
-        decisions += result.decisions;
-        steps += result.steps;
-        chunks += result.chunks;
-        checks.push(Object.freeze(result.check));
+      let crc64: Crc64Check | undefined;
+      let sha256: Sha256Digest | undefined;
+      try {
+        for (const block of blocks) {
+          const from = Math.max(offset, block.decodedOffset);
+          const until = Math.min(offset + length, block.decodedOffset + block.decodedBytes);
+          if (
+            until <= from && !(offset === 0 && length === decoded && (opts.verify ?? true) && block.decodedBytes === 0)
+          ) continue;
+          if (block.checkBytes === 8 && !crc64) crc64 = kernels.createCrc64();
+          if (block.checkBytes === 32 && !sha256) sha256 = kernels.createSha256();
+          const result = await readBlock(
+            snapshot,
+            block,
+            from - block.decodedOffset,
+            until - block.decodedOffset,
+            output.subarray(from - offset, until - offset),
+            opts.verify ?? true,
+            work,
+            {
+              ...codec,
+              maxDecisions: (codec.maxDecisions ?? 64 * 1024 * 1024) - decisions,
+              maxSteps: (codec.maxSteps ?? 128 * 1024 * 1024) - steps,
+              maxChunks: (codec.maxChunks ?? 100000) - chunks,
+            },
+            signal,
+            kernels.crc32,
+            crc64,
+            sha256,
+          );
+          decisions += result.decisions;
+          steps += result.steps;
+          chunks += result.chunks;
+          checks.push(Object.freeze(result.check));
+        }
+      } finally {
+        // A Wasm or native state closes now; the TypeScript kernels have nothing to close.
+        crc64?.[Symbol.dispose]?.();
+        sha256?.[Symbol.dispose]?.();
       }
       signal?.throwIfAborted();
       return { bytes: output, checks: Object.freeze(checks), work: work.inspect(), decisions, steps, chunks };
@@ -323,9 +334,10 @@ async function readBlock(
   verify: boolean,
   work: FormatBudget,
   options: XzLzmaOptionsType,
-  signal?: AbortSignal,
-  crc64?: Crc64,
-  sha256?: Sha256,
+  signal: AbortSignal | undefined,
+  checksum: KernelsType["crc32"],
+  crc64?: Crc64Check,
+  sha256?: Sha256Digest,
 ): Promise<{ check: XzCheckType; decisions: number; steps: number; chunks: number }> {
   let state = 0xffffffff;
   crc64?.reset();
@@ -375,7 +387,7 @@ async function readBlock(
       const bytes = result.value;
       if (crc64) crc64.update(bytes);
       else if (sha256) sha256.update(bytes);
-      else if (block.checkBytes === 4) state = crc32(bytes, state);
+      else if (block.checkBytes === 4) state = checksum(bytes, state);
       const end = add(at, bytes.length);
       const begin = Math.max(at, from);
       const finish = Math.min(end, until);
