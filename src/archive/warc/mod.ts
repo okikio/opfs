@@ -23,7 +23,10 @@ export type { FormatErrorCodeType } from "../../format/error.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 export type { WarcFieldType } from "./header.ts";
 
-/** How the records are stored in the source. */
+/**
+ * How a WARC source stores its records: `none` for `.warc`, `gzip` for `.warc.gz` with one gzip member per
+ * record.
+ */
 export type WarcCompressionType = "none" | "gzip";
 
 /** Physical stored record identity is its ordinal, never its potentially duplicate WARC ID. */

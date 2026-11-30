@@ -10,7 +10,11 @@ import { createZipnum, ZIPNUM_MIN_BYTES } from "./zipnum.ts";
 import type { WaczPageType, WaczResourceType } from "./types.ts";
 import { hex } from "../../bytes.ts";
 
-/** One file to place in the WACZ. */
+/**
+ * One file to put into a WACZ: a name, the bytes or a stream, and the size when known. WARC files are always
+ * stored without compression, because CDXJ offsets point at their raw bytes; extra files are deflated unless you
+ * ask for `store`.
+ */
 export interface WaczFileType {
   /** File name. For `warcs` this is the name under `archive/`; for `files` it is the full path. */
   readonly name: string;
@@ -29,7 +33,11 @@ export interface WaczFileType {
   readonly compression?: "store" | "deflate";
 }
 
-/** What to put in the WACZ. */
+/**
+ * Everything that goes into one WACZ: the WARC files, the pages, the CDXJ index and any extra files. WARCs can be
+ * an async iterable, so segments from `createSegments` can stream in while a crawl runs. The index is read after the
+ * last WARC, so records that `onRecord` collects during the write are complete in time.
+ */
 export interface WaczWriteInputType {
   /**
    * WARC files for `archive/`. Names must end in `.warc` or `.warc.gz`. At least one is required.

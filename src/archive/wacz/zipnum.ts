@@ -28,7 +28,9 @@ import { Sha256 } from "../../hash.ts";
 import { FormatError, invalid } from "../../format/error.ts";
 import { hex } from "../../bytes.ts";
 
-/** The `format` value of the `!meta` line. */
+/**
+ * The `format` value that {@link createZipnum} writes on the `!meta` line of `index.idx`: `cdxj-gzip-1.0`.
+ */
 export const ZIPNUM_FORMAT = "cdxj-gzip-1.0";
 
 /** CDXJ lines per gzip block when the caller does not choose. Browsertrix Crawler uses the same number. */
@@ -55,7 +57,10 @@ export interface ZipnumBlockType {
   readonly filename: string;
 }
 
-/** A parsed `index.idx`. */
+/**
+ * A parsed `index.idx`: the data file name and the blocks, in key order. A lookup finds the block whose key range
+ * holds the URL and reads only that gzip member.
+ */
 export interface ZipnumIndexType {
   /** Data file named by the `!meta` line. Each block may name its own file too. */
   readonly filename: string;
@@ -73,7 +78,10 @@ export interface ZipnumFilesType {
   readonly blocks: readonly ZipnumBlockType[];
 }
 
-/** Options for {@link createZipnum}. */
+/**
+ * Options for {@link createZipnum}. `blockLines` trades index size against read size: fewer lines per block mean
+ * more `index.idx` lines and smaller reads per lookup.
+ */
 export interface ZipnumOptionsType {
   /** CDXJ lines per gzip block. Default {@link ZIPNUM_BLOCK_LINES}. Fewer lines mean smaller reads per lookup. */
   readonly blockLines?: number;

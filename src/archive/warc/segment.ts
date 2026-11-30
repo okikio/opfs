@@ -24,7 +24,10 @@ import {
   type WarcWrittenType,
 } from "./write.ts";
 
-/** One WARC file in the sequence. */
+/**
+ * One WARC file that {@link createSegments} yields. Read `source` to the end before you ask for the next
+ * segment, because the segments share one record input.
+ */
 export interface WarcSegmentType {
   /** Position in the sequence, from 1. */
   readonly sequence: number;
@@ -34,7 +37,10 @@ export interface WarcSegmentType {
   readonly source: ReadableStream<Uint8Array>;
 }
 
-/** Where one record landed, with the file it landed in. */
+/**
+ * Where one record landed in a segmented write: the segment's file name and number, and the record's offset and
+ * length in that file. These are the values a CDXJ index line needs.
+ */
 export interface WarcSegmentRecordType extends WarcWrittenType {
   /** The segment's file name. A CDXJ line's `filename` is this value. */
   readonly filename: string;
@@ -42,7 +48,11 @@ export interface WarcSegmentRecordType extends WarcWrittenType {
   readonly sequence: number;
 }
 
-/** Options for {@link createSegments}. */
+/**
+ * Options for {@link createSegments}, which splits one record stream into a numbered series of WARC files. A new
+ * file starts after the record that reaches `maxSegmentBytes`, so one large record never splits. Each file opens with
+ * its own `warcinfo` record unless you pass `null`.
+ */
 export interface WarcSegmentOptionsType extends Omit<WarcWriteOptionsType, "onRecord" | "compression"> {
   /**
    * Starts a new segment after the record that brings the current one to this

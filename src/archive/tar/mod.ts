@@ -53,7 +53,10 @@ export interface TarOpenOptionsType extends FormatLimitsType {
   readonly allowUnverifiedSource?: boolean;
 }
 
-/** Limits and cancellation for reading one tar member. */
+/**
+ * Options for reading one TAR member: an optional byte range of its data, limits and a signal. TAR has no content
+ * checksum, so a read cannot detect changed file bytes.
+ */
 export interface TarReadOptionsType extends FormatLimitsType {
   /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
@@ -245,7 +248,29 @@ export async function openTar(input: ByteSource, supplied: TarOpenOptionsType = 
   });
 }
 
-/** @internal Shared framing state for indexed and one-shot readers; not a filesystem projection. */
+/**
+ * Reads TAR headers one at a time and keeps the framing state between them.
+ *
+ * The indexed reader (`openTar`) and the one-shot stream reader both use this class, so they check headers the same
+ * way. It joins PAX (`x`, `g`) and GNU long-name (`L`, `K`) records to the member that follows them, checks each header
+ * checksum, and stops at the two zero blocks that end the archive. It is not a filesystem view: it returns members in
+ * archive order and does not merge repeated paths.
+ *
+ * Limits and their defaults:
+ *
+ * - `maxEntries`: 100,000 headers.
+ * - `maxMetadataBytes`: 1 MiB of PAX and long-name data.
+ * - `maxSparseExtents`: 100,000.
+ * - `maxSparseBytes`: 64 MiB.
+ *
+ * A limit that is passed gives `FormatError("budget-exceeded")`. A bad checksum gives `"checksum-mismatch"`. A header
+ * that is not POSIX ustar or GNU gives an `unsupported` error.
+ *
+ * Sparse members are rebuilt only when `sparse` is `true`. Without that opt-in, a one-shot reader could return the
+ * short physical payload as if it were the whole file.
+ *
+ * @internal
+ */
 export class TarHeaders {
   readonly #maximum: number;
   readonly #metadataMaximum: number;
@@ -278,7 +303,16 @@ export class TarHeaders {
     assertInteger(this.#logicalMaximum, "Sparse logical byte limit");
   }
 
-  /** The caller consumes each returned payload and its padding before requesting another header. */
+  /**
+   * Reads the next member header and any extension records before it.
+   *
+   * `read` is a forward-only cursor. The caller must read the returned member's payload and its padding before the
+   * next call.
+   *
+   * @param read Reads exactly `length` bytes from the current position.
+   * @param decoded Charges `length` decoded metadata bytes to the caller's budget.
+   * @returns The next member, or `null` at the end marker.
+   */
   async next(
     read: (length: number) => Promise<Uint8Array>,
     decoded: (length: number) => void,
