@@ -1,0 +1,232 @@
+/**
+ * Checksum and digest kernels in the `opfs` C ABI library, through `Deno.dlopen`, `bun:ffi` or `node:ffi`.
+ *
+ * FFI is experimental in Bun and in Node.js (`node:ffi`, Stability 1, added in 26.1.0), so treat this path as best
+ * effort; the Node-API addon and the Wasm module are the supported native paths. This module never imports a
+ * host FFI module. The caller passes the library path and the host's FFI handle:
+ *
+ * ```ts ignore
+ * import { createFfiNative } from "@okikio/opfs/native/ffi";
+ *
+ * using native = createFfiNative("./libopfs.so", { deno: Deno });           // deno run --allow-ffi
+ * // createFfiNative(path, { bun: await import("bun:ffi") });
+ * // createFfiNative(path, { node: process.getBuiltinModule("node:ffi") }); // node --allow-ffi under permissions
+ * ```
+ *
+ * Native code has the full access of the process, outside any permission sandbox. Inputs are borrowed only for the
+ * call. Disposing closes every open state and the library.
+ *
+ * @module
+ */
+import { toHex } from "./mod.ts";
+import type { Crc64Check, Native, Sha256Digest } from "./types.ts";
+
+/** The protocol version of `crates/ffi` that this adapter speaks. */
+export const FFI_ABI_VERSION = 1;
+
+/** The FFI handle of one host. Pass exactly one. */
+export type FfiHostType =
+  | { readonly deno: { dlopen(path: string, symbols: Record<string, unknown>): FfiLibraryType } }
+  | {
+    readonly bun: {
+      dlopen(path: string, symbols: Record<string, unknown>): FfiLibraryType;
+      readonly FFIType: Readonly<Record<string, unknown>>;
+    };
+  }
+  | {
+    readonly node: {
+      dlopen(path: string, definitions: Record<string, unknown>): {
+        readonly functions: FfiSymbolsType;
+        readonly lib: { close(): void };
+      };
+    };
+  };
+
+/** A loaded library as Deno and Bun return it. */
+export interface FfiLibraryType {
+  /** The library's functions. */
+  readonly symbols: FfiSymbolsType;
+  /** Unloads the library. */
+  close(): void;
+}
+
+/** The C ABI of `crates/ffi`, protocol version 1, as the host's FFI exposes it. */
+export interface FfiSymbolsType {
+  /** The protocol version of the library. */
+  opfs_abi_version(): number;
+  /** Advances a CRC-32 register over `length` bytes. */
+  opfs_crc32(bytes: Uint8Array, length: number, state: number): number;
+  /** Opens a CRC-64/XZ state and returns its handle, or 0 when the table is full. */
+  opfs_crc64_open(): number;
+  /** Opens a SHA-256 state and returns its handle, or 0 when the table is full. */
+  opfs_sha256_open(): number;
+  /** Adds `length` bytes to a state. A negative result is an error code. */
+  opfs_update(handle: number, bytes: Uint8Array, length: number): number;
+  /** Starts a new message in a state. */
+  opfs_reset(handle: number): number;
+  /** Writes the state's result into `out`. */
+  opfs_finish(handle: number, out: Uint8Array, capacity: number): number;
+  /** Closes a state. A closed or stale handle returns an error code. */
+  opfs_close(handle: number): number;
+}
+
+/** Kernels in one loaded C ABI library. Dispose it to close its states and the library. */
+export interface FfiNative extends Native, Disposable {
+  /** Where the kernels run. */
+  readonly backend: "ffi";
+  /** Advances a CRC-32 register over `bytes`, as `crc32` in `src/hash.ts` does. */
+  readonly crc32: (bytes: Uint8Array, state?: number) => number;
+  /** Opens a CRC-64/XZ check. */
+  readonly createCrc64: () => Crc64Check;
+  /** Opens a SHA-256 digest. */
+  readonly createSha256: () => Sha256Digest;
+}
+
+/** The symbol table in one host's notation: parameter types, then the result type. */
+function definitions(
+  types: { pointer: unknown; size: unknown; u32: unknown; i32: unknown },
+  shape: (parameters: unknown[], result: unknown) => unknown,
+) {
+  const { pointer, size, u32, i32 } = types;
+  return {
+    opfs_abi_version: shape([], u32),
+    opfs_crc32: shape([pointer, size, u32], u32),
+    opfs_crc64_open: shape([], u32),
+    opfs_sha256_open: shape([], u32),
+    opfs_update: shape([u32, pointer, size], i32),
+    opfs_reset: shape([u32], i32),
+    opfs_finish: shape([u32, pointer, size], i32),
+    opfs_close: shape([u32], i32),
+  };
+}
+
+/** Opens the library at `path` with the host's FFI and returns its kernels. Throws when the protocol differs. */
+export function createFfiNative(path: string, host: FfiHostType): FfiNative {
+  let symbols: FfiSymbolsType;
+  let close: () => void;
+  if ("deno" in host) {
+    const library = host.deno.dlopen(
+      path,
+      definitions(
+        { pointer: "buffer", size: "usize", u32: "u32", i32: "i32" },
+        (parameters, result) => ({ parameters, result }),
+      ),
+    );
+    ({ symbols } = library);
+    close = () => library.close();
+  } else if ("bun" in host) {
+    const { FFIType } = host.bun;
+    const library = host.bun.dlopen(
+      path,
+      definitions(
+        { pointer: FFIType.ptr, size: FFIType.u64, u32: FFIType.u32, i32: FFIType.i32 },
+        (args, returns) => ({ args, returns }),
+      ),
+    );
+    ({ symbols } = library);
+    close = () => library.close();
+  } else {
+    const library = host.node.dlopen(
+      path,
+      definitions(
+        { pointer: "buffer", size: "uint64", u32: "uint32", i32: "int32" },
+        (parameters, result) => ({ arguments: parameters, return: result }),
+      ),
+    );
+    symbols = library.functions;
+    close = () => library.lib.close();
+  }
+  const version = symbols.opfs_abi_version();
+  if (version !== FFI_ABI_VERSION) {
+    close();
+    throw new TypeError(`The library speaks protocol ${version}; this adapter needs ${FFI_ABI_VERSION}.`);
+  }
+
+  const open = new Set<number>();
+  let disposed = false;
+  const collected = new FinalizationRegistry<number>((handle) => {
+    if (!disposed && open.delete(handle)) symbols.opfs_close(handle);
+  });
+  const live = () => {
+    if (disposed) throw new TypeError("The FFI kernels were disposed.");
+  };
+  const status = (code: number) => {
+    if (code === -1) throw new TypeError("The kernel state is closed.");
+    if (code === -3) throw new Error("The native kernel panicked.");
+    if (code < 0) throw new TypeError("The native kernel refused a range.");
+    return code;
+  };
+  const state = (handle: number, size: number) => {
+    if (handle === 0) throw new RangeError("The library has too many open states.");
+    open.add(handle);
+    let closed = false;
+    const alive = () => {
+      live();
+      if (closed) throw new TypeError("The kernel state is closed.");
+    };
+    const shut = () => {
+      if (closed || disposed) return;
+      closed = true;
+      if (open.delete(handle)) symbols.opfs_close(handle);
+    };
+    return {
+      reset: () => {
+        alive();
+        status(symbols.opfs_reset(handle));
+      },
+      update: (bytes: Uint8Array) => {
+        alive();
+        status(symbols.opfs_update(handle, bytes, bytes.length));
+      },
+      finish: () => {
+        alive();
+        const out = new Uint8Array(size);
+        status(symbols.opfs_finish(handle, out, size));
+        return out;
+      },
+      shut,
+    };
+  };
+
+  return {
+    backend: "ffi",
+    crc32(bytes, start = 0xffffffff) {
+      live();
+      return symbols.opfs_crc32(bytes, bytes.length, start >>> 0) >>> 0;
+    },
+    createCrc64() {
+      live();
+      const handle = symbols.opfs_crc64_open();
+      const { reset, update, finish, shut } = state(handle, 8);
+      const check: Crc64Check = {
+        reset,
+        update,
+        [Symbol.dispose]: shut,
+        hex: () => new DataView(finish().buffer).getBigUint64(0, true).toString(16).padStart(16, "0"),
+      };
+      collected.register(check, handle);
+      return check;
+    },
+    createSha256() {
+      live();
+      const handle = symbols.opfs_sha256_open();
+      const { reset, update, finish, shut } = state(handle, 32);
+      const digest: Sha256Digest = {
+        reset,
+        update,
+        digest: finish,
+        hex: () => toHex(finish()),
+        [Symbol.dispose]: shut,
+      };
+      collected.register(digest, handle);
+      return digest;
+    },
+    [Symbol.dispose]() {
+      if (disposed) return;
+      disposed = true;
+      for (const handle of open) symbols.opfs_close(handle);
+      open.clear();
+      close();
+    },
+  };
+}

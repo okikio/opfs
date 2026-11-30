@@ -1,0 +1,39 @@
+import { join } from "node:path";
+import process from "node:process";
+import { describe, it } from "node:test";
+import { expect } from "@std/expect";
+import { createFfiNative, type FfiHostType } from "../../src/native/ffi.ts";
+import { equivalence } from "./kernels.ts";
+
+/** `mise run build:native` writes the library here; CI sets `OPFS_NATIVE_DIR` to the downloaded build. */
+const folder = process.env.OPFS_NATIVE_DIR ?? join(process.cwd(), ".tmp", "native");
+const library = join(
+  folder,
+  process.platform === "win32" ? "opfs.dll" : process.platform === "darwin" ? "libopfs.dylib" : "libopfs.so",
+);
+
+/** This runtime's FFI, or `undefined` where it has none. */
+async function host(): Promise<FfiHostType> {
+  const deno = (globalThis as { Deno?: { dlopen: never } }).Deno;
+  if (deno) return { deno } as FfiHostType;
+  if ((globalThis as { Bun?: unknown }).Bun) return { bun: await import("bun:ffi" as string) } as FfiHostType;
+  return { node: process.getBuiltinModule("node:ffi") } as FfiHostType;
+}
+
+describe("C ABI kernels through this runtime's FFI", () => {
+  const opened: Disposable[] = [];
+  equivalence(async () => {
+    const native = createFfiNative(library, await host());
+    opened.push(native);
+    return native;
+  });
+
+  it("closes states and the library once, and refuses later calls", async () => {
+    const native = createFfiNative(library, await host());
+    const digest = native.createSha256();
+    native[Symbol.dispose]();
+    native[Symbol.dispose]();
+    expect(() => digest.update(Uint8Array.of(1))).toThrow(TypeError);
+    for (const value of opened.splice(0)) value[Symbol.dispose]();
+  });
+});

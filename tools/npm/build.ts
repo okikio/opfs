@@ -156,6 +156,8 @@ await build({
       join(root, "CHANGELOG.md"),
       join(output, "CHANGELOG.md"),
     );
+    // The Wasm kernels ship beside the module that documents them, so `new URL("./opfs.wasm", import.meta.url)` works.
+    await Deno.copyFile(join(root, "src", "native", "opfs.wasm"), join(output, "esm", "src", "native", "opfs.wasm"));
     // Ship the documents referenced by the installed README, in their folders, with the images they embed.
     await copyDocs(join(root, "docs"), join(output, "docs"));
     await assertNoJsrDependencies(join(output, "package.json"));

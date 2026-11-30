@@ -157,6 +157,7 @@
   ],
   "./_hash": [
     "function crc32",
+    "function crc32Bitwise",
     "class Crc64",
     "class Sha256"
   ],
@@ -2321,6 +2322,48 @@
     "interface MetricRecordType",
     "class Metrics",
     "interface MetricsType"
+  ],
+  "./native": [
+    "reference Checksum",
+    "reference Crc64Check",
+    "function inspectNative",
+    "reference KernelsType",
+    "reference Native",
+    "reference NativeBackendType",
+    "reference NativeOptionsType",
+    "variable pure",
+    "function resolveKernels",
+    "reference Sha256Digest",
+    "function toHex"
+  ],
+  "./native/ffi": [
+    "function createFfiNative",
+    "variable FFI_ABI_VERSION",
+    "typeAlias FfiHostType",
+    "interface FfiLibraryType",
+    "interface FfiNative",
+    "interface FfiSymbolsType"
+  ],
+  "./native/node": [
+    "function createNodeNative",
+    "variable NODE_ABI_VERSION",
+    "interface NodeAddon",
+    "interface NodeNative"
+  ],
+  "./native/types": [
+    "interface Checksum",
+    "interface Crc64Check",
+    "interface KernelsType",
+    "interface Native",
+    "typeAlias NativeBackendType",
+    "interface NativeOptionsType",
+    "interface Sha256Digest"
+  ],
+  "./native/wasm": [
+    "function createWasmNative",
+    "variable WASM_ABI_VERSION",
+    "interface WasmNative",
+    "typeAlias WasmSourceType"
   ],
   "./nats": [
     "typeAlias NatsAuthType",
