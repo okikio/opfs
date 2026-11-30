@@ -51,6 +51,7 @@ function getChecks(): StepType[] {
     "check:exports",
     "check:versions",
     "check:tasks",
+    "check:lock",
     "check:shell",
     "check:actions",
     "check:secrets",
