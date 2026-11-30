@@ -6,6 +6,7 @@ import native from "../../fixtures/geotiff/independent.json" with { type: "json"
 import { createFormatLedger, openGeotiff } from "../../../src/dataset/geotiff/mod.ts";
 import type { ByteSource } from "../../../src/source.ts";
 import type { FormatLedger } from "../../../src/format/budget.ts";
+import { expectDetached, expectShared } from "../../harness/prototype.ts";
 
 /** Authored TIFF6 byte grammar, independent of the candidate reader. No native producer claim. */
 function fixture(
@@ -227,6 +228,13 @@ describe("classic GeoTIFF authored grammar", () => {
     expect(() => Object.defineProperty(r.images[0]!.geo.pixelScale, 0, { value: 999 })).toThrow();
     expect(() => Object.defineProperty(r.images[0]!.geo.keys[0]!.values, 0, { value: 999 })).toThrow();
     expect((await r.read(0, { x: 0, y: 0, width: 1, height: 1 })).values[0]).toBe(0);
+  });
+  it("keeps raster methods on a shared prototype and fails a detached call", async () => {
+    const f = fixture(), first = await openGeotiff(source(f.bytes), options);
+    const second = await openGeotiff(source(f.bytes), options), w = { x: 0, y: 0, width: 1, height: 1 };
+    expectShared(first, second, ["plan", "read", "source"]);
+    await expectDetached(first.read, 0, w);
+    expect((await first.read.bind(first)(0, w)).values[0]).toBe(0);
   });
   it("returns zero-work empty windows and refuses rectangles beyond the image", async () => {
     const f = fixture(), r = await openGeotiff(source(f.bytes), options);
