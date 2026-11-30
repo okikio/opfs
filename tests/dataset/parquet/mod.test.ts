@@ -6,6 +6,7 @@ import type { ParquetValuesType } from "../../../src/dataset/parquet/mod.ts";
 import { runInNewContext } from "node:vm";
 import { createFormatLedger, FormatError, openParquet } from "../../../src/dataset/parquet/mod.ts";
 import type { ByteSource } from "../../../src/source.ts";
+import { expectDetached, expectShared } from "../../harness/prototype.ts";
 
 // Authored wire controls exercise the pinned grammar. They are not native
 // interoperability fixtures and do not serve as the independent value oracle.
@@ -217,6 +218,14 @@ describe("Parquet physical numeric preview", () => {
     ) {
       await refusal(() => openParquet(source(fixture(options).bytes)), "invalid-archive");
     }
+  });
+  it("shares its read method between datasets through the prototype", async () => {
+    const bytes = decodeBase64(native.fixtures.find((item) => item.supported)!.file.base64);
+    const first = await openParquet(source(bytes)), second = await openParquet(source(bytes));
+    expectShared(first, second, ["read"]);
+    const id = first.columns.findIndex((column) => column.readable);
+    await expectDetached(first.read, id);
+    expect((await first.read.bind(first)(id)).integrity).toBe("selected-pages");
   });
   it("matches all twenty reciprocal native originals across all five physical columns", async () => {
     const positives = native.fixtures.filter((item) => item.supported);
