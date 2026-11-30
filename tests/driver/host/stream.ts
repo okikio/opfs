@@ -214,7 +214,7 @@ export async function verifyFileAdmission(
     releases.push(() => finish.resolve());
     await within(entered.promise, "initial absent native file stat");
     const bytes = new Uint8Array([7, 8, 9]);
-    if (appeared === "directory") await native.createDir("/target");
+    if (appeared === "directory") await native.mkdir("/target");
     else await native.writeFile("/target", bytes, { mode: "replace" });
     finish.resolve();
     const outcome = await within(pending, "locked file-kind recheck");

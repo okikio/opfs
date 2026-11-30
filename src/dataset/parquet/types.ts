@@ -126,7 +126,7 @@ export interface ParquetDataset {
 }
 
 /** Limits for one Parquet reader. Each limit has its own unit. */
-export interface PolicyType {
+export interface ParquetPolicyType {
   /** Largest file footer, in bytes. */
   footer: number;
   /** Largest page header, in bytes. */

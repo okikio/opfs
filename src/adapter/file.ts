@@ -87,8 +87,8 @@ class FileAdapter implements Adapter {
     return this.driver.readDir(path, options);
   }
 
-  createDir(path: PathType, options?: FileDriverSignalOptionsType) {
-    return this.driver.createDir(path, options);
+  mkdir(path: PathType, options?: FileDriverSignalOptionsType) {
+    return this.driver.mkdir(path, options);
   }
 
   remove(path: PathType, options?: FileDriverSignalOptionsType) {

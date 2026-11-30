@@ -12,9 +12,9 @@ import type {
   NetlifyOperationType,
   NetlifyOptionsType,
   NetlifyPageType,
+  NetlifyPolicyType,
   NetlifyPutOptionsType,
   NetlifyPutType,
-  PolicyType,
 } from "./types.ts";
 import { decodeBase64, encodeBase64 } from "@std/encoding/base64";
 import { isBytes, toView } from "../../bytes.ts";
@@ -43,7 +43,7 @@ export class NetlifyClient {
   readonly #token: string;
   readonly #authorize: NetlifyOptionsType["authorizeDataURL"];
   readonly #http: boolean;
-  readonly #policy: PolicyType;
+  readonly #policy: NetlifyPolicyType;
   /** Capture explicit application authority and policy without provider I/O or capability authorization. */
   constructor(options: NetlifyOptionsType) {
     const captured = { ...options };

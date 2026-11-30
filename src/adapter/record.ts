@@ -342,7 +342,7 @@ class RecordAdapter<Backend = unknown> implements Adapter<Backend> {
   }
 
   /** Creates one empty directory record when the path is not already present. */
-  async createDir(path: PathType, options: FileDriverSignalOptionsType = {}): Promise<void> {
+  async mkdir(path: PathType, options: FileDriverSignalOptionsType = {}): Promise<void> {
     const signal = signalSettings(options, "mkdir", path);
     assertWritable(this.#readOnly, "mkdir", path);
     const stat = this.#driver.stat, get = this.#driver.get, set = this.#driver.set;

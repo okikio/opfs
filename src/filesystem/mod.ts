@@ -268,7 +268,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
               `'${normalized}' is a file.`,
             );
           }
-          if (existing === null) await this.adapter.createDir(normalized, signalOptions(options.signal));
+          if (existing === null) await this.adapter.mkdir(normalized, signalOptions(options.signal));
         }
       } finally {
         lock.release();
@@ -441,7 +441,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
           `Parent directory '${dirname(normalized)}' does not exist.`,
         );
       }
-      await this.adapter.createDir(normalized, signalOptions(options.signal));
+      await this.adapter.mkdir(normalized, signalOptions(options.signal));
     } finally {
       lock.release();
     }

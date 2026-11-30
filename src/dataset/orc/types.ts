@@ -142,7 +142,7 @@ export interface OrcDataset {
 }
 
 /** Limits for one ORC reader. Each limit has its own unit. */
-export interface PolicyType {
+export interface OrcPolicyType {
   /** Largest file footer, in bytes. */
   footer: number;
   /** Largest stripe footer, in bytes. */

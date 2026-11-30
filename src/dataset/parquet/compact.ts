@@ -7,7 +7,7 @@
  *
  * @module
  */
-import type { PolicyType } from "./types.ts";
+import type { ParquetPolicyType } from "./types.ts";
 import { toSafeInteger } from "../../format/budget.ts";
 import { FormatError, invalid } from "../../format/error.ts";
 
@@ -18,9 +18,9 @@ export class NeedMore extends Error {}
 export class Meter {
   #compact = 0;
   #retained = 0;
-  readonly policy: PolicyType;
+  readonly policy: ParquetPolicyType;
   readonly signal: AbortSignal | undefined;
-  constructor(policy: PolicyType, signal?: AbortSignal) {
+  constructor(policy: ParquetPolicyType, signal?: AbortSignal) {
     this.policy = policy;
     this.signal = signal;
   }

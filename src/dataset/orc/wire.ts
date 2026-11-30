@@ -7,7 +7,7 @@
  *
  * @module
  */
-import type { PolicyType } from "./types.ts";
+import type { OrcPolicyType } from "./types.ts";
 import { toSafeInteger } from "../../format/budget.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 
@@ -17,12 +17,12 @@ export function limit(label: string): never {
 
 /** Count wire and expanded work independently of returned bytes. No global parser or allocation state exists. */
 export class Meter {
-  readonly policy: PolicyType;
+  readonly policy: OrcPolicyType;
   readonly signal: AbortSignal | undefined;
   #steps = 0;
   #retained = 0;
   streams = 0;
-  constructor(policy: PolicyType, signal?: AbortSignal) {
+  constructor(policy: OrcPolicyType, signal?: AbortSignal) {
     this.policy = policy;
     this.signal = signal;
   }

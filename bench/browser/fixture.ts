@@ -222,7 +222,7 @@ async function run(kind: BrowserAdapterType | "opfs", iterations: number, size: 
     cleanups.push(() => fs.close());
     const instrumented = createFileSystem(measured, { coordination: "none", metrics: "basic" });
     cleanups.push(() => instrumented.close());
-    if (await direct.stat("/") === null) await direct.createDir("/");
+    if (await direct.stat("/") === null) await direct.mkdir("/");
     await fs.ensureDir("/");
     await instrumented.ensureDir("/");
     const lanes: Record<keyof typeof samples, LaneType> = {

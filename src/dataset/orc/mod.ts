@@ -15,12 +15,12 @@ import type {
   OrcColumnType,
   OrcDataset,
   OrcOpenOptionsType,
+  OrcPolicyType,
   OrcReadOptionsType,
   OrcReadType,
   OrcStripeReadType,
   OrcStripeType,
   OrcValuesType,
-  PolicyType,
 } from "./types.ts";
 import { assertInteger, createFormatLedger, FormatBudget, toSafeInteger } from "../../format/budget.ts";
 import type { ByteSource } from "../../source.ts";
@@ -58,7 +58,7 @@ export async function openOrc(input: ByteSource, supplied: OrcOpenOptionsType = 
     ...(stability === undefined ? {} : { stability }),
     read: input.read.bind(input),
   });
-  const policy: PolicyType = {
+  const policy: OrcPolicyType = {
     footer: options.maxFooterBytes ?? 8 * 1024 * 1024,
     stripeFooter: options.maxStripeFooterBytes ?? 1024 * 1024,
     input: options.maxSelectedStreamBytes ?? 16 * 1024 * 1024,

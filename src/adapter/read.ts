@@ -49,7 +49,7 @@ export function defineReadAdapter(definition: ReadAdapter): Adapter {
     readDir: definition.readDir.bind(definition),
     ...(definition.openReadStream === undefined ? {} : { openReadStream: definition.openReadStream.bind(definition) }),
     writeFile: refuse,
-    createDir: refuse,
+    mkdir: refuse,
     remove: refuse,
     ...(definition.dispose === undefined ? {} : { dispose: definition.dispose.bind(definition) }),
   });

@@ -167,7 +167,7 @@ describe("injected Workers KV contract", () => {
       return put(key, bytes, options);
     };
     const adapter = createCloudflareKvAdapter(f.binding, { prefix: "owned/", expirationTtl: 60 });
-    await adapter.createDir("/dir");
+    await adapter.mkdir("/dir");
     expect(f.entries.has("owned/dir/")).toBe(true);
     expect(f.entries.get("owned/dir/")?.metadata).toMatchObject({
       opfs: 1,
