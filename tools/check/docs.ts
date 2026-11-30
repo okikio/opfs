@@ -58,7 +58,7 @@ export function accepted(finding: FindingType): boolean {
 
 if (import.meta.main) {
   const map = (JSON.parse(readFileSync(`${root}deno.jsonc`, "utf8")) as { exports: Record<string, string> }).exports;
-  const files = [...new Set(Object.values(map))].sort();
+  const files = [...new Set(Object.values(map))].filter((file) => file.endsWith(".ts")).sort();
   const result = spawnSync("deno", ["doc", "--lint", ...files], {
     cwd: root,
     encoding: "utf8",
