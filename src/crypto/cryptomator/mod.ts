@@ -3,6 +3,7 @@ import { isBytes, toView } from "../../bytes.ts";
 import { assertExtent } from "../../source.ts";
 import type { ByteSource } from "../../source.ts";
 import { assertInteger, createFormatLedger, resolveLimits } from "../../format/budget.ts";
+import { parseJson } from "../../json.ts";
 import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 import type {
   CryptomatorOpenOptionsType,
@@ -95,7 +96,14 @@ function unbase64(value: string, padded: boolean): Uint8Array<ArrayBuffer> {
   if ((padded ? canonical : canonical.replace(/=+$/, "")) !== value) fail("format", "Noncanonical base64url value.");
   return bytes;
 }
-/** The selected JWT profile has only primitive fields. This avoids duplicate-key and nested-JSON ambiguity. */
+/**
+ * Parses one JWT part of the vault configuration.
+ *
+ * The selected profile has only primitive fields in one flat object, which
+ * avoids nested-JSON and duplicate-key ambiguity: a repeated `kid` or
+ * `format` is refused. Numbers keep their raw spelling as `{ numeric }` until
+ * {@link numberField} admits them, so `1.0` cannot pass for `1`.
+ */
 function fields(bytes: Uint8Array): Record<string, unknown> {
   let text: string;
   try {
@@ -103,47 +111,28 @@ function fields(bytes: Uint8Array): Record<string, unknown> {
   } catch {
     return fail("format", "Configuration JSON is not UTF-8.");
   }
-  let at = 0;
-  const whitespace = () => {
-    while (/[\t\r\n ]/.test(text[at] ?? "x")) at++;
-  };
-  const token =
-    /"(?:[^"\\]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y;
-  const next = (): unknown => {
-    whitespace();
-    token.lastIndex = at;
-    const match = token.exec(text);
-    if (!match) fail("format", "Configuration must contain primitive JSON fields.");
-    at = token.lastIndex;
-    if (/^-?\d/.test(match[0])) return { numeric: match[0] };
-    try {
-      return JSON.parse(match[0]);
-    } catch {
-      return fail("format", "Invalid configuration JSON primitive.");
-    }
-  };
-  const result: Record<string, unknown> = Object.create(null);
-  whitespace();
-  if (text[at++] !== "{") fail("format", "Configuration must be a JSON object.");
-  whitespace();
-  if (text[at] !== "}") {
-    for (;;) {
-      const key = next();
-      if (typeof key !== "string" || Object.hasOwn(result, key)) {
-        fail("format", "Duplicate or invalid configuration key.");
-      }
-      whitespace();
-      if (text[at++] !== ":") fail("format", "Invalid configuration field.");
-      result[key] = next();
-      whitespace();
-      if (text[at] !== ",") break;
-      at++;
+  const parsed = parseJson(text, {
+    label: "Cryptomator configuration",
+    maxDepth: 1,
+    maxTokens: Number.MAX_SAFE_INTEGER,
+    maxString: Number.MAX_SAFE_INTEGER,
+    maxScalar: Number.MAX_SAFE_INTEGER,
+    reserved: () => false,
+    number: (raw) => ({ numeric: raw }),
+    error: (_kind, message) => new CryptomatorError("format", message),
+  });
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    fail("format", "Configuration must be a JSON object.");
+  }
+  // parseJson builds objects with a null prototype; a `{ numeric }` wrapper has Object.prototype.
+  for (const value of Object.values(parsed)) {
+    if (
+      Array.isArray(value) || (typeof value === "object" && value !== null && Object.getPrototypeOf(value) === null)
+    ) {
+      fail("format", "Configuration must contain primitive JSON fields.");
     }
   }
-  if (text[at++] !== "}") fail("format", "Invalid configuration object.");
-  whitespace();
-  if (at !== text.length) fail("format", "Trailing configuration JSON.");
-  return result;
+  return parsed as Record<string, unknown>;
 }
 /** Selected integers retain their signed JSON spelling until canonical, exact admission. */
 function numberField(value: unknown, name: string): number {
