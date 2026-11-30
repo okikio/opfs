@@ -3,13 +3,13 @@
  *
  * Every subpath in `deno.json` `exports` becomes an entry point, so npm consumers import the same subpaths as JSR
  * consumers. The output directory is emptied first. dnt's own test step is off: `tests/package/verify.ts` checks
- * the packed tarball from a clean consumer instead. `tools/npm/pack.ts` calls this with its own config
- * (`tools/npm/deno.json`), because dnt needs import-map entries the package itself does not.
+ * the packed tarball from a clean consumer instead. dnt is a dependency of the tools package (`tools/deno.json`),
+ * not of the library.
  *
  * @module
  */
 import { build, emptyDir } from "@deno/dnt";
-import { fromFileUrl, join, resolve } from "jsr:@std/path@1.1.6";
+import { fromFileUrl, join, resolve } from "@std/path";
 import { preserveDenoDeclarations } from "./declarations.ts";
 
 interface DenoConfigType {

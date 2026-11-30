@@ -1,16 +1,11 @@
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import process from "node:process";
 import { describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { expect } from "@std/expect";
+import { packagesOf, prepare, type Runner, sourcesOf, urisOf } from "./browser.ts";
 
-/** Exercise the maintained task; the fixture replaces only its external package and browser commands. */
-const task = fileURLToPath(new URL("../../.mise/tasks/prepare/browser.sh", import.meta.url));
-
-/** Package-state transitions and failures supplied by the disposable command fixture. */
+/** Package-state transitions and failures that the fake commands supply. */
 interface ScenarioType {
   readonly cached?: boolean;
   readonly partial?: boolean;
@@ -20,161 +15,154 @@ interface ScenarioType {
   readonly installStatus?: number;
 }
 
-/** Every privileged command resolves inside the fixture. Only temporary files represent package state. */
-const command = `#!/usr/bin/env bash
-set -euo pipefail
-state="$OPFS_BROWSER_TEST_ROOT"
-record() { printf '%s\\n' "$1" >> "$state/events"; }
-case "\${0##*/}" in
-  sudo)
-    while [[ \${1:-} == *=* ]]; do export "$1"; shift; done
-    if [[ $1 == chown ]]; then exit 0; fi
-    exec "$@"
-    ;;
-  dpkg)
-    record dpkg
-    if [[ $OPFS_BROWSER_TEST_PARTIAL == true ]]; then
-      touch "$state/broken"
-      exit 100
-    fi
-    ;;
-  sed)
-    # GitHub's mirror list does not exist on every Linux development host.
-    case "$*" in
-      */etc/apt/apt-mirrors.txt) printf 'https://mirror.fixture.invalid/\\n' ;;
-      *) exec /usr/bin/sed "$@" ;;
-    esac
-    ;;
-  apt-get)
-    if [[ $1 == update ]]; then
-      record apt:update
-    elif [[ " $* " == *" --print-uris "* ]]; then
-      record apt:uris
-    elif [[ " $* " == *" libfixture1 "* ]]; then
-      record apt:install
-      if (( OPFS_BROWSER_TEST_INSTALL_STATUS != 0 )); then exit "$OPFS_BROWSER_TEST_INSTALL_STATUS"; fi
-      touch "$state/installed" "$OPFS_PLAYWRIGHT_APT/libfixture1.deb"
-    elif [[ " $* " == *" --fix-broken "* ]]; then
-      record apt:repair
-      if (( OPFS_BROWSER_TEST_REPAIR_STATUS != 0 )); then exit "$OPFS_BROWSER_TEST_REPAIR_STATUS"; fi
-      rm -f "$state/broken"
-      touch "$OPFS_PLAYWRIGHT_APT/repaired.deb"
-    else
-      printf 'Unexpected apt operation: %s\\n' "$*" >&2
-      exit 99
-    fi
-    ;;
-  node)
-    case "$2" in
-      install-deps)
-        record plan
-        if [[ -f "$state/broken" ]]; then
-          printf 'Package state still needs repair.\\n' >&2
-          exit 1
-        fi
-        if (( OPFS_BROWSER_TEST_PLAN_STATUS != 0 )); then
-          printf 'Package simulation failed.\\n' >&2
-          exit "$OPFS_BROWSER_TEST_PLAN_STATUS"
-        fi
-        if [[ $OPFS_BROWSER_TEST_MISSING == true && ! -f "$state/installed" ]]; then
-          printf 'Missing system dependencies (1):\\n  libfixture1\\n'
-          exit 1
-        fi
-        printf 'All system dependencies are installed.\\n'
-        ;;
-      install)
-        if [[ " $* " == *" --with-deps "* ]]; then record browser:fallback; else record browser:install; fi
-        ;;
-      *) exit 98 ;;
-    esac
-    ;;
-  *) exit 97 ;;
-esac
-`;
-
-/** Invoke the real shell task with isolated cache files and a command trace, then remove the fixture. */
-function prepare(scenario: ScenarioType = {}) {
+/** Runs `prepare()` with fake apt, dpkg and Playwright commands, and returns the command trace and the cache. */
+async function run(scenario: ScenarioType = {}) {
   const root = mkdtempSync(join(tmpdir(), "opfs-browser-prepare-"));
+  const cache = join(root, "cache");
+  mkdirSync(cache);
+  if (scenario.cached) writeFileSync(join(cache, "cached.deb"), "fixture");
+  const events: string[] = [];
+  const state = { broken: false, installed: false };
+  const runner: Runner = {
+    run(program, args) {
+      const line = [program, ...args].join(" ");
+      if (program === "sudo" && args[0] === "dpkg") {
+        events.push("dpkg");
+        if (scenario.partial) {
+          state.broken = true;
+          return { status: 100, stdout: "" };
+        }
+        return { status: 0, stdout: "" };
+      }
+      if (program === "sudo" && args[0] === "apt-get" && args[1] === "update") {
+        events.push("apt:update");
+        return { status: 0, stdout: "" };
+      }
+      if (program === "apt-get" && args.includes("--print-uris")) {
+        events.push("apt:uris");
+        return { status: 0, stdout: "" };
+      }
+      if (program === "sudo" && args[0] === "apt-get" && args.includes("libfixture1")) {
+        events.push("apt:install");
+        if (scenario.installStatus) return { status: scenario.installStatus, stdout: "" };
+        state.installed = true;
+        writeFileSync(join(cache, "libfixture1.deb"), "fixture");
+        return { status: 0, stdout: "" };
+      }
+      if (program === "sudo" && args[0] === "apt-get" && args.includes("--fix-broken")) {
+        events.push("apt:repair");
+        if (scenario.repairStatus) return { status: scenario.repairStatus, stdout: "" };
+        state.broken = false;
+        writeFileSync(join(cache, "repaired.deb"), "fixture");
+        return { status: 0, stdout: "" };
+      }
+      if (program === "sudo" && (args[0] === "rm" || args[0] === "chown")) {
+        if (args[0] === "rm") { for (const path of args.slice(2)) rmSync(path, { recursive: true, force: true }); }
+        return { status: 0, stdout: "" };
+      }
+      if (program === "playwright" && args[0] === "install-deps") {
+        events.push("plan");
+        if (state.broken) return { status: 1, stdout: "Package state still needs repair.\n" };
+        if (scenario.planStatus) return { status: scenario.planStatus, stdout: "Package simulation failed.\n" };
+        if (scenario.missing && !state.installed) {
+          return { status: 1, stdout: "Missing system dependencies (1):\n  libfixture1\n" };
+        }
+        return { status: 0, stdout: "All system dependencies are installed.\n" };
+      }
+      if (program === "playwright" && args[0] === "install") {
+        events.push(args.includes("--with-deps") ? "browser:fallback" : "browser:install");
+        return { status: 0, stdout: "" };
+      }
+      throw new Error(`Unexpected command: ${line}`);
+    },
+  };
   try {
-    const bin = join(root, "bin");
-    const cache = join(root, "cache");
-    mkdirSync(bin);
-    mkdirSync(cache);
-    writeFileSync(join(root, "events"), "");
-    for (const name of ["sudo", "dpkg", "apt-get", "node", "sed"]) {
-      writeFileSync(join(bin, name), command, { mode: 0o755 });
-    }
-    if (scenario.cached) writeFileSync(join(cache, "cached.deb"), "fixture");
-    const result = spawnSync("bash", [task], {
-      cwd: root,
-      encoding: "utf8",
-      timeout: 10_000,
-      env: {
-        ...process.env,
-        PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}`,
-        OPFS_PLAYWRIGHT_APT: cache,
-        OPFS_BROWSER_TEST_ROOT: root,
-        OPFS_BROWSER_TEST_PARTIAL: String(scenario.partial ?? false),
-        OPFS_BROWSER_TEST_MISSING: String(scenario.missing ?? false),
-        OPFS_BROWSER_TEST_PLAN_STATUS: String(scenario.planStatus ?? 0),
-        OPFS_BROWSER_TEST_REPAIR_STATUS: String(scenario.repairStatus ?? 0),
-        OPFS_BROWSER_TEST_INSTALL_STATUS: String(scenario.installStatus ?? 0),
-      },
-    });
-    if (result.error) throw result.error;
+    const status = await prepare(["chromium"], { debs: cache, apt: true, runner, log: () => {} });
     return {
-      status: result.status,
-      events: readFileSync(join(root, "events"), "utf8").trim().split("\n"),
-      cached: readdirSync(cache).filter((name) => name.endsWith(".deb")).sort(),
+      status,
+      events,
+      cached: existsSync(cache) ? readdirSync(cache).filter((name) => name.endsWith(".deb")).sort() : [],
     };
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 }
 
-// Only apt-based Linux uses this task branch. Other hosts let Playwright own dependency installation.
-describe("Playwright Ubuntu package preparation", { skip: process.platform !== "linux" }, () => {
-  it("uses a complete cached installation without updating package indexes", () => {
-    expect(prepare({ cached: true })).toEqual({
+describe("Playwright Ubuntu package preparation", () => {
+  it("uses a complete cached installation without updating package indexes", async () => {
+    expect(await run({ cached: true })).toEqual({
       status: 0,
       events: ["dpkg", "plan", "browser:install"],
       cached: ["cached.deb"],
     });
   });
 
-  it("repairs a partial cached installation before asking for the dependency plan", () => {
-    expect(prepare({ cached: true, partial: true })).toEqual({
+  it("repairs a partial cached installation before asking for the dependency plan", async () => {
+    expect(await run({ cached: true, partial: true })).toEqual({
       status: 0,
       events: ["dpkg", "apt:update", "apt:repair", "plan", "plan", "browser:install"],
       cached: ["repaired.deb"],
     });
   });
 
-  it("installs a valid missing-package plan on a cache miss", () => {
-    expect(prepare({ missing: true })).toEqual({
+  it("installs a valid missing-package plan on a cache miss", async () => {
+    expect(await run({ missing: true })).toEqual({
       status: 0,
       events: ["apt:update", "plan", "apt:uris", "apt:install", "plan", "browser:install"],
       cached: ["libfixture1.deb"],
     });
   });
 
-  it("propagates a failed simulation instead of treating it as an empty plan", () => {
-    expect(prepare({ planStatus: 1 })).toEqual({
-      status: 1,
-      events: ["apt:update", "plan"],
-      cached: [],
-    });
+  it("propagates a failed simulation instead of treating it as an empty plan", async () => {
+    expect(await run({ planStatus: 1 })).toEqual({ status: 1, events: ["apt:update", "plan"], cached: [] });
   });
 
-  it("stops before planning when repair fails", () => {
-    const result = prepare({ cached: true, partial: true, repairStatus: 100 });
+  it("stops before planning when repair fails", async () => {
+    const result = await run({ cached: true, partial: true, repairStatus: 100 });
     expect(result.status).toBe(100);
     expect(result.events).toEqual(["dpkg", "apt:update", "apt:repair"]);
   });
 
-  it("stops before browser installation when the package installation fails", () => {
-    const result = prepare({ missing: true, installStatus: 100 });
+  it("stops before browser installation when the package installation fails", async () => {
+    const result = await run({ missing: true, installStatus: 100 });
     expect(result.status).toBe(100);
     expect(result.events).toEqual(["apt:update", "plan", "apt:uris", "apt:install"]);
+  });
+
+  it("lets Playwright install everything without a cache folder or apt", async () => {
+    const events: string[] = [];
+    const runner: Runner = {
+      run(program, args) {
+        events.push([program, ...args].join(" "));
+        return { status: 0, stdout: "" };
+      },
+    };
+    expect(await prepare(["webkit"], { debs: undefined, apt: true, runner })).toBe(0);
+    expect(await prepare(["webkit"], { debs: "/unused", apt: false, runner })).toBe(0);
+    expect(events).toEqual(["playwright install --with-deps webkit", "playwright install --with-deps webkit"]);
+  });
+});
+
+describe("apt and Playwright output parsing", () => {
+  it("reads package names from a dry-run report", () => {
+    expect(packagesOf("Missing system dependencies (2):\n  libone1\n  libtwo2\nOther text\n")).toEqual([
+      "libone1",
+      "libtwo2",
+    ]);
+  });
+
+  it("reads URIs and file names from --print-uris and maps mirror-list URIs onto each mirror", () => {
+    const text = "'http://archive/pool/main/a/a.deb' a_1_amd64.deb 10 SHA256:00\n" +
+      "'mirror+file:/etc/apt/apt-mirrors.txt/pool/main/b/b.deb' b_1_amd64.deb 20 SHA256:11\n";
+    expect(urisOf(text)).toEqual([
+      ["http://archive/pool/main/a/a.deb", "a_1_amd64.deb"],
+      ["mirror+file:/etc/apt/apt-mirrors.txt/pool/main/b/b.deb", "b_1_amd64.deb"],
+    ]);
+    expect(sourcesOf("http://archive/pool/main/a/a.deb", ["https://m/"])).toEqual(["http://archive/pool/main/a/a.deb"]);
+    expect(sourcesOf("mirror+file:/etc/apt/apt-mirrors.txt/pool/main/b/b.deb", ["https://one/", "https://two"]))
+      .toEqual([
+        "https://one/pool/main/b/b.deb",
+        "https://two/pool/main/b/b.deb",
+      ]);
   });
 });

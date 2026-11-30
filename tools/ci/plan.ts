@@ -12,7 +12,7 @@
  *                                                    └► tools/ci/lane.ts in each job ─► mise tasks
  * ```
  *
- * Lanes are also the unit of the CI result cache (`.github/actions/result-cache`): a lane whose exact inputs
+ * Lanes are also the unit of the CI result cache (`.github/actions/cache/result`): a lane whose exact inputs
  * already passed on a trusted run skips its steps. That cache never decides which lanes are selected.
  *
  * @module

@@ -1,0 +1,11 @@
+{
+  "name": "@okikio/opfs-tools",
+  "version": "0.0.0",
+  "publish": false,
+  "exports": {
+    "./spawn": "./spawn.ts"
+  },
+  "imports": {
+    "@deno/dnt": "jsr:@deno/dnt@0.43.2"
+  }
+}

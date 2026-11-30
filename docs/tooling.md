@@ -32,14 +32,19 @@ Task files live in `.mise/tasks/<family>/<kind>.sh`. Each one selects a program 
 `check:types` runs `tools/check/types.ts` and `ci:plan` runs `tools/ci/plan.ts`. `mise tasks` lists every task with its
 description.
 
+`tools/` is a package of its own, `@okikio/opfs-tools`. It is a member of the root `deno.json` workspace and of the
+`package.json` workspaces, and it is never published. Its `deno.json` and `package.json` own the dependencies that only
+the programs need, such as dnt, rolldown and Sampo. It shares the root `deno.lock`, so `deno ci` installs the programs'
+dependencies with everything else, and the library package does not depend on them.
+
 ```text
 tools/
   check/     types, exports, commits, examples, security   (check:* tasks with a program of their own)
   test/      suite, discover, netlify, ecosystems, linux, command, attest, container/ (staging, tree, archive, catalog, verify)
   bench/     local                                    (bench:local)
-  ci/        plan, lane, result, stack, evidence      (ci:plan, ci:lane and the Quality workflow)
-  release/   plan, version, publish, verify, manifest, sampo
-  fixtures/  store                                    (prepare:fixtures, check:fixtures, build:fixtures)
+  ci/        plan, lane, result, stack, evidence, act (ci:plan, ci:lane, ci:result, ci:evidence, ci:act)
+  release/   plan, version, propose, publish, verify, tag, manifest, sampo
+  fixtures/  store, publish                           (prepare:fixtures, check:fixtures, build:fixtures, release:fixtures)
   npm/       build, pack                              (build:npm, check:package)
   schema/    types, compiler                          (build:schema, check:schema)
   security/  secrets and native Git scan verification (check:secrets, test:secrets)
@@ -48,37 +53,37 @@ tools/
 
 ## Tasks
 
-| Task                                       | What it runs                                                                                      |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `prepare:deps`                             | `deno ci`: the dependency graph exactly as `deno.lock` records it                                 |
-| `prepare:fixtures`                         | Downloads the [stored fixtures](fixtures.md) and checks each SHA-256                              |
-| `prepare:browser`                          | The pinned Playwright browsers and their system packages                                          |
-| `check:types`                              | `deno check` on tracked repository TypeScript programs, then `tsc` on the DOM and worker projects |
-| `check:format`, `check:lint`, `check:docs` | `deno fmt --check`, `deno lint`, `deno doc --lint mod.ts`                                         |
-| `check:examples`                           | Type-checks the complete examples in Markdown                                                     |
-| `check:schema`                             | JSON Schemas match their Zod sources (`build:schema` rewrites them)                               |
-| `check:fixtures`                           | No tracked fixture is over 256 KiB, and the fixture manifest is consistent                        |
-| `check:jsr`, `check:package`               | JSR dry run; npm tarball built and tested from a clean consumer                                   |
-| `check:exports`                            | Public symbols per subpath match `tests/package/exports.json` (`build:exports` rewrites it)       |
-| `check:versions`                           | `package.json` and `deno.json` carry the same version                                             |
-| `check:actions`                            | Workflows and local actions: jactionlint, zizmor and pinact                                       |
-| `check:shell`, `check:tasks`               | shellcheck on shell scripts; `mise tasks validate`                                                |
-| `check:secrets`                            | gitleaks on Git history, with reviewed exceptions and native Git traversal status checks          |
-| `check:security`                           | `deno audit` and osv-scanner, with reviewed, expiring exceptions in `osv-scanner.toml`            |
-| `check:commits`                            | Conventional Commit subjects between `BASE_SHA` and `HEAD_SHA`                                    |
-| `test:deno`, `test:node`, `test:bun`       | The discovered tests for that runtime; accepts files, `--family` and `--shard i/n`                |
-| `test:providers`                           | Provider tests against containers started by Testcontainers (Docker required)                     |
-| `test:secrets`                             | The pinned Gitleaks scanner against disposable native Git repositories                            |
-| `test:interop`                             | Archive output compared with installed 7-Zip, bsdtar and unzip                                    |
-| `test:netlify`                             | The Netlify Blobs client against the frozen SDK closure                                           |
-| `test:browser`                             | Playwright browser tests (Chromium, Firefox, WebKit)                                              |
-| `test:stress`, `test:coverage`             | Shuffled repeats of the portable suite; Deno coverage                                             |
-| `test:ecosystems`                          | unstorage, db0, Drizzle and RxDB installed fresh at pinned versions                               |
-| `bench:local`                              | Every container-free benchmark once, as a correctness check; reports in `.tmp/reports/bench/`     |
-| `bench:providers`, `bench:browser`         | Provider baselines and browser OPFS benchmarks                                                    |
-| `release:plan`, `release:version`          | Preview, then write, the next version from Sampo changesets; see [releasing](releasing.md)        |
-| `release:publish`, `release:verify`        | Publish to one registry (`--target npm\|jsr`); install it back in a fresh consumer                |
-| `ci:plan`, `ci:lane`                       | Select the lanes a change needs; run one lane's tasks in order                                    |
+| Task                                       | What it runs                                                                                               |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `prepare:deps`                             | `deno ci`: the dependency graph exactly as `deno.lock` records it                                          |
+| `prepare:fixtures`                         | Downloads the [stored fixtures](fixtures.md) and checks each SHA-256                                       |
+| `prepare:browser`                          | The pinned Playwright browsers and their system packages                                                   |
+| `check:types`                              | `deno check` on tracked repository TypeScript programs, then `tsc` on `tsconfig.json` and each worker file |
+| `check:format`, `check:lint`, `check:docs` | `deno fmt --check`, `deno lint`, `deno doc --lint mod.ts`                                                  |
+| `check:examples`                           | Type-checks the complete examples in Markdown                                                              |
+| `check:schema`                             | JSON Schemas match their Zod sources (`build:schema` rewrites them)                                        |
+| `check:fixtures`                           | No tracked fixture is over 256 KiB, and the fixture manifest is consistent                                 |
+| `check:jsr`, `check:package`               | JSR dry run; npm tarball built and tested from a clean consumer                                            |
+| `check:exports`                            | Public symbols per subpath match `tests/package/exports.json` (`build:exports` rewrites it)                |
+| `check:versions`                           | `package.json` and `deno.json` carry the same version                                                      |
+| `check:actions`                            | Workflows and local actions: jactionlint, zizmor and pinact                                                |
+| `check:shell`, `check:tasks`               | shellcheck on shell scripts; `mise tasks validate`                                                         |
+| `check:secrets`                            | gitleaks on Git history, with reviewed exceptions and native Git traversal status checks                   |
+| `check:security`                           | `deno audit` and osv-scanner, with reviewed, expiring exceptions in `osv-scanner.toml`                     |
+| `check:commits`                            | Conventional Commit subjects between `BASE_SHA` and `HEAD_SHA`                                             |
+| `test:deno`, `test:node`, `test:bun`       | The discovered tests for that runtime; accepts files, `--family` and `--shard i/n`                         |
+| `test:providers`                           | Provider tests against containers started by Testcontainers (Docker required)                              |
+| `test:secrets`                             | The pinned Gitleaks scanner against disposable native Git repositories                                     |
+| `test:interop`                             | Archive output compared with installed 7-Zip, bsdtar and unzip                                             |
+| `test:netlify`                             | The Netlify Blobs client against the frozen SDK closure                                                    |
+| `test:browser`                             | Playwright browser tests (Chromium, Firefox, WebKit)                                                       |
+| `test:stress`, `test:coverage`             | Shuffled repeats of the portable suite; Deno coverage                                                      |
+| `test:ecosystems`                          | unstorage, db0, Drizzle and RxDB installed fresh at pinned versions                                        |
+| `bench:local`                              | Every container-free benchmark once, as a correctness check; reports in `.tmp/reports/bench/`              |
+| `bench:providers`, `bench:browser`         | Provider baselines and browser OPFS benchmarks                                                             |
+| `release:plan`, `release:version`          | Preview, then write, the next version from Sampo changesets; see [releasing](releasing.md)                 |
+| `release:publish`, `release:verify`        | Publish to one registry (`--target npm\|jsr`); install it back in a fresh consumer                         |
+| `ci:plan`, `ci:lane`                       | Select the lanes a change needs; run one lane's tasks in order                                             |
 
 Secret scanning preserves Gitleaks' native arguments, including `--log-opts=base..HEAD` and `--staged`, and its standard
 output and error streams. A successful scan also requires Git's own successful traversal exit. Missing history objects
@@ -148,7 +153,7 @@ long suites are split into shards.
   longer fit the runner image, it fetches the same files over 8 parallel connections first, because a slow mirror limits
   each connection, then has apt install from that folder; apt checks every file against the signed index and downloads
   anything missing itself. A local `.deb` has no signature for apt to check, so only trusted refs write this cache. See
-  `.github/actions/playwright-cache`. GitHub scopes caches by ref: a pull request reads its own entries and `main`'s, so
+  `.github/actions/cache/playwright`. GitHub scopes caches by ref: a pull request reads its own entries and `main`'s, so
   the first run of a new pull request misses until `main` has saved an entry.
 - **Evidence.** A push to `main` selects work changed since the last commit whose CI passed. Release requires a passing
   main-push CI run on the exact commit being published.

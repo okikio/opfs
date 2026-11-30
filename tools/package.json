@@ -1,0 +1,12 @@
+{
+  "name": "@okikio/opfs-tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Repository programs that the mise tasks run: checks, CI lanes, fixtures, the npm build and releases.",
+  "devDependencies": {
+    "@commitlint/cli": "21.2.1",
+    "rolldown": "1.2.19",
+    "sampo": "0.24.1"
+  }
+}

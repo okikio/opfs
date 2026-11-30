@@ -50,7 +50,7 @@ jobs:
         with:
           version: 2026.11.12
           cache: true
-      - uses: $/.github/actions/dependency-cache
+      - uses: $/.github/actions/cache/dependency
       - run: mise run prepare:deps
       - name: Check Conventional Commit subjects in this pull request
         env:
