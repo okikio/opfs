@@ -21,13 +21,30 @@ export const PathSchema: z.ZodType<PathType, PathType> = z.string().refine(
   "Expected a canonical virtual filesystem path.",
 );
 
-/** A validated canonical virtual filesystem path. */
+/**
+ * A canonical virtual path, as {@link PathSchema} accepts it: `/`, or `/` followed by non-empty segments
+ * with no `.`, `..`, `//`, backslash, NUL or trailing slash.
+ *
+ * Public calls accept looser input and normalize it first. Use this type at adapter and storage seams, where a value
+ * must already be canonical.
+ *
+ * @example
+ * ```ts
+ * import { PathSchema } from "@okikio/opfs/schema";
+ *
+ * console.log(PathSchema.safeParse("/docs/a.txt").success); // true
+ * console.log(PathSchema.safeParse("/docs/../a.txt").success); // false
+ * ```
+ */
 export type PathType = import("./types.ts").PathType;
 
 /** Stable non-empty diagnostic name assigned to one adapter implementation. */
 export const AdapterNameSchema: z.ZodType<AdapterNameType, AdapterNameType> = z.string().min(1);
 
-/** A validated adapter diagnostic name. */
+/**
+ * A non-empty adapter name, such as `memory` or `node`. Errors and inspection reports use it to say which
+ * adapter acted.
+ */
 export type AdapterNameType = import("./types.ts").AdapterNameType;
 
 /**
@@ -38,7 +55,10 @@ export type AdapterNameType = import("./types.ts").AdapterNameType;
  */
 export const EntryKindSchema: z.ZodType<EntryKindType, EntryKindType> = z.enum(["file", "directory"]);
 
-/** A validated filesystem entry kind. */
+/**
+ * `file` or `directory`, the same two kinds as the File System API. A link or a provider-specific object is not
+ * a third kind: adapters show it as one of these two, or not at all.
+ */
 export type EntryKindType = import("./types.ts").EntryKindType;
 
 /**
@@ -58,7 +78,11 @@ export const OpfsContextSchema: z.ZodType<OpfsContextType, OpfsContextType> = z.
   "unknown",
 ]);
 
-/** A validated browser execution context classification. */
+/**
+ * The browser context the code runs in, as {@link OpfsContextSchema} names it. `worker` means a worker whose kind
+ * cannot be proven; `unknown` means no supported browser context. Synchronous OPFS access needs
+ * `dedicated-worker`.
+ */
 export type OpfsContextType = import("./types.ts").OpfsContextType;
 
 /**
@@ -75,7 +99,10 @@ export const CoordinationModeSchema: z.ZodType<CoordinationModeType, Coordinatio
   "none",
 ]);
 
-/** A validated mutation coordination policy. */
+/**
+ * How {@link createFileSystem} serializes mutations: `auto` (Web Locks when present, else an in-realm lock),
+ * `web-locks`, `local` or `none`. With `none`, the caller or the adapter owns all concurrency.
+ */
 export type CoordinationModeType = import("./types.ts").CoordinationModeType;
 
 /**
@@ -86,7 +113,10 @@ export type CoordinationModeType = import("./types.ts").CoordinationModeType;
  */
 export const WriteModeSchema: z.ZodType<WriteModeType, WriteModeType> = z.enum(["replace", "append", "update"]);
 
-/** A validated file write mode. */
+/**
+ * How a write meets the existing bytes: `replace` starts from an empty file, `append` starts at the current end,
+ * and `update` keeps the existing bytes and starts at the requested offset.
+ */
 export type WriteModeType = import("./types.ts").WriteModeType;
 
 /**
@@ -105,7 +135,11 @@ export const SupportModeSchema: z.ZodType<SupportModeType, SupportModeType> = z.
   "unsupported",
 ]);
 
-/** A validated storage support mode. */
+/**
+ * How the storage stack provides one operation: `native` (the backend does it), `emulated` (the facade composes
+ * it), `partitioned` (one value is split over several provider records or blocks) or `unsupported`. Plans and
+ * metrics report it, so a caller can see the cost before and after a call.
+ */
 export type SupportModeType = import("./types.ts").SupportModeType;
 
 /**
@@ -117,7 +151,10 @@ export type SupportModeType = import("./types.ts").SupportModeType;
  */
 export const MetricsModeSchema: z.ZodType<MetricsModeType, MetricsModeType> = z.enum(["none", "basic", "timing"]);
 
-/** A validated metrics collection mode. */
+/**
+ * The metrics cost a filesystem pays: `none`, `basic` (counts, bytes, failures and routes) or `timing` (also
+ * durations). Pass it as the `metrics` option of {@link createFileSystem}; the default is `basic`.
+ */
 export type MetricsModeType = import("./types.ts").MetricsModeType;
 
 /**
@@ -126,7 +163,10 @@ export type MetricsModeType = import("./types.ts").MetricsModeType;
  */
 export const PartitionModeSchema: z.ZodType<PartitionModeType, PartitionModeType> = z.enum(["never", "auto", "always"]);
 
-/** A validated physical partition policy. */
+/**
+ * When an adapter splits a large value into parts: `never`, `auto` (from the layout's threshold) or
+ * `always`. It matters for backends whose value limit is smaller than the files you store.
+ */
 export type PartitionModeType = import("./types.ts").PartitionModeType;
 
 /**
@@ -152,7 +192,11 @@ export const AdapterPartitionSchema: z.ZodType<AdapterPartitionType, AdapterPart
   layout: z.string().min(1),
 }).strict();
 
-/** A validated physical partition layout. */
+/**
+ * The partitioned layout an adapter reports: the policy, the part size, the threshold where `auto` starts, the
+ * part-count limit and the layout name. `stream: true` means streamed writes use the layout too, so the facade does
+ * not have to buffer the whole input.
+ */
 export type AdapterPartitionType = import("./types.ts").AdapterPartitionType;
 
 /**
@@ -257,7 +301,10 @@ export const AdapterCapabilitiesSchema: z.ZodType<AdapterCapabilitiesType, Adapt
   revisions: z.boolean().optional(),
 });
 
-/** Native operations implemented by one adapter. */
+/**
+ * The operations one adapter implements natively. The facade reads these flags to choose a route: a missing native
+ * operation is emulated from simpler calls or refused, and {@link FileSystem.plan} reports which one.
+ */
 export type AdapterCapabilitiesType = import("./types.ts").AdapterCapabilitiesType;
 
 /**
@@ -283,13 +330,32 @@ export const ErrorCodeSchema: z.ZodType<ErrorCodeType, ErrorCodeType> = z.enum([
   "unknown",
 ]);
 
-/** A validated package error category. */
+/**
+ * The category of a filesystem error, as `FileSystemError.code` reports it. Adapters map runtime, SQL and
+ * provider errors into these codes, so one `switch` handles every backend.
+ *
+ * @example Treat a missing file as empty.
+ * ```ts
+ * import { createFileSystem, FileSystemError } from "@okikio/opfs";
+ * import { createMemoryAdapter } from "@okikio/opfs/adapter/memory";
+ *
+ * await using files = createFileSystem(createMemoryAdapter(), { disposeAdapter: true });
+ * const text = await files.readText("/missing.txt").catch((error) => {
+ *   if (error instanceof FileSystemError && error.code === "not-found") return "";
+ *   throw error;
+ * });
+ * console.log(JSON.stringify(text)); // ""
+ * ```
+ */
 export type ErrorCodeType = import("./types.ts").ErrorCodeType;
 
 /** Version stored with record-backed filesystem entries. */
 export const RecordVersionSchema: z.ZodType<RecordVersionType, RecordVersionType> = z.literal(1);
 
-/** Persisted record format version. */
+/**
+ * The format version stored in every record of a record-store adapter, now always `1`. A record with another
+ * version fails validation instead of being read with the wrong layout.
+ */
 export type RecordVersionType = import("./types.ts").RecordVersionType;
 
 /**
@@ -344,7 +410,10 @@ const DirectoryRecordObjectSchema = RecordBaseSchema.extend({
 export const DirectoryRecordSchema: z.ZodType<DirectoryRecordType, DirectoryRecordType> = DirectoryRecordObjectSchema
   .refine(recordIdentity, "Record path, parent and name must agree.");
 
-/** A validated persisted directory record. */
+/**
+ * One directory row of a record-store adapter (RxDB, unstorage, db0 or Drizzle). `path`, `parent` and
+ * `name` must agree, so a hostile row cannot claim one path and list under another.
+ */
 export type DirectoryRecordType = import("./types.ts").DirectoryRecordType;
 
 /** Persisted file record used by record-store adapters. */
@@ -373,7 +442,10 @@ export const RecordMetadataSchema: z.ZodType<RecordMetadataType, RecordMetadataT
 /** Validated listing metadata with no file body. */
 export type RecordMetadataType = import("./types.ts").RecordMetadataType;
 
-/** A validated persisted file record. */
+/**
+ * One file row of a record-store adapter. `data` holds the bytes as canonical base64, and `size` is their
+ * decoded length; a row whose data does not decode to exactly `size` bytes fails validation.
+ */
 export type FileRecordType = import("./types.ts").FileRecordType;
 
 /**
@@ -392,7 +464,29 @@ const RecordUnionSchema = z.discriminatedUnion("kind", [
 /** Persisted record validator with an explicit public type boundary. */
 export const RecordSchema: z.ZodType<RecordType, RecordType> = RecordUnionSchema;
 
-/** A validated record-store filesystem entry. */
+/**
+ * One row of a record-store adapter: a {@link DirectoryRecordType} or a {@link FileRecordType}, told apart by
+ * `kind`. Base64 file data costs about one third more space than raw bytes, but every target store keeps JSON
+ * strings.
+ *
+ * @example
+ * ```ts
+ * import { RecordSchema } from "@okikio/opfs/schema";
+ *
+ * const row = RecordSchema.parse({
+ *   version: 1,
+ *   kind: "file",
+ *   path: "/a.txt",
+ *   parent: "/",
+ *   name: "a.txt",
+ *   lastModified: 0,
+ *   data: "aGk=",
+ *   size: 2,
+ *   mediaType: "text/plain",
+ * });
+ * if (row.kind === "file") console.log(row.size); // 2
+ * ```
+ */
 export type RecordType = import("./types.ts").RecordType;
 
 /** SQL dialects currently exposed by db0's public Database contract. */
@@ -403,7 +497,10 @@ export const Db0DialectSchema: z.ZodType<Db0DialectType, Db0DialectType> = z.enu
   "libsql",
 ]);
 
-/** A validated db0 SQL dialect. */
+/**
+ * A SQL dialect that db0's `Database` reports: `mysql`, `postgresql`, `sqlite` or `libsql`. The db0
+ * driver uses it to choose identifier quoting and table DDL.
+ */
 export type Db0DialectType = import("./types.ts").Db0DialectType;
 
 /** Safe unqualified SQL identifier used for adapter-owned table names. */
@@ -411,22 +508,38 @@ export const SqlIdentifierSchema: z.ZodType<SqlIdentifierType, SqlIdentifierType
   /^[A-Za-z_][A-Za-z0-9_]*$/,
 );
 
-/** A validated unqualified SQL identifier. */
+/**
+ * An unqualified SQL table name: a letter or `_`, then letters, digits or `_`. The db0 and D1 drivers check
+ * the `table` option against it before they put the name into SQL, because SQL parameters cannot bind identifiers.
+ */
 export type SqlIdentifierType = import("./types.ts").SqlIdentifierType;
 
-/** Storage family owned by one backend driver. */
+/**
+ * The storage family of a driver: `file` (host or browser files), `record` (one row per entry) or `object`
+ * (object stores such as S3). The family decides which adapter can wrap the driver.
+ */
 export const DriverKindSchema: z.ZodType<DriverKindType, DriverKindType> = z.enum(["file", "record", "object"]);
 
-/** A validated backend driver family. */
+/**
+ * The storage family of a driver. See {@link DriverKindSchema}.
+ */
 export type DriverKindType = import("./types.ts").DriverKindType;
 
-/** Why one driver limit exists. */
+/**
+ * Why a limit exists: `hard` (the provider or format cannot go past it), `policy` (a caller or implementation
+ * choice you can change) or `dynamic` (known only after a probe, so it may have no value yet).
+ */
 export const LimitKindSchema: z.ZodType<LimitKindType, LimitKindType> = z.enum(["hard", "policy", "dynamic"]);
 
-/** A validated limit kind. */
+/**
+ * Why a limit exists. See {@link LimitKindSchema}.
+ */
 export type LimitKindType = import("./types.ts").LimitKindType;
 
-/** Layer that supplied one limit value. */
+/**
+ * Who set a limit's value: the `provider`, this `implementation`, the `user` through an option, or a live
+ * `probe`. Use it to tell a ceiling you must accept from one you can raise.
+ */
 export const LimitSourceSchema: z.ZodType<LimitSourceType, LimitSourceType> = z.enum([
   "provider",
   "implementation",
@@ -434,10 +547,14 @@ export const LimitSourceSchema: z.ZodType<LimitSourceType, LimitSourceType> = z.
   "probe",
 ]);
 
-/** A validated limit source. */
+/**
+ * Who set a limit's value. See {@link LimitSourceSchema}.
+ */
 export type LimitSourceType = import("./types.ts").LimitSourceType;
 
-/** Unit used by one numeric limit. */
+/**
+ * The unit of a limit's value: `bytes`, `count`, `milliseconds` or `operations`.
+ */
 export const LimitUnitSchema: z.ZodType<LimitUnitType, LimitUnitType> = z.enum([
   "bytes",
   "count",
@@ -445,7 +562,9 @@ export const LimitUnitSchema: z.ZodType<LimitUnitType, LimitUnitType> = z.enum([
   "operations",
 ]);
 
-/** A validated limit unit. */
+/**
+ * The unit of a limit's value. See {@link LimitUnitSchema}.
+ */
 export type LimitUnitType = import("./types.ts").LimitUnitType;
 
 /**
@@ -474,17 +593,25 @@ export const LimitSchema: z.ZodType<LimitType, LimitType> = z.object({
   }
 });
 
-/** A validated storage limit. */
+/**
+ * One limit a driver reports from `inspect()` or attaches to a plan problem. Only a `dynamic` limit may omit its
+ * `value`. Match limits by `code`; `detail` is for people.
+ */
 export type LimitType = import("./types.ts").LimitType;
 
-/** Current state of one driver requirement. */
+/**
+ * Whether a driver requirement is met: `available`, `missing` or `unknown` (not checked yet, for example before
+ * a probe).
+ */
 export const RequirementStateSchema: z.ZodType<RequirementStateType, RequirementStateType> = z.enum([
   "available",
   "missing",
   "unknown",
 ]);
 
-/** A validated requirement state. */
+/**
+ * Whether a driver requirement is met. See {@link RequirementStateSchema}.
+ */
 export type RequirementStateType = import("./types.ts").RequirementStateType;
 
 /**
@@ -506,7 +633,10 @@ export const RequirementSchema: z.ZodType<RequirementType, RequirementType> = z.
   }
 });
 
-/** A validated driver requirement. */
+/**
+ * One thing a driver needs, such as a runtime API, a permission or a credential, and whether it is there. A
+ * `missing` requirement always has a `reason`.
+ */
 export type RequirementType = import("./types.ts").RequirementType;
 
 /** Ownership state for one configured driver backend resource. */
@@ -543,5 +673,8 @@ export const DriverOptimizationSchema: z.ZodType<DriverOptimizationType, DriverO
   }
 });
 
-/** A validated driver optimization declaration. */
+/**
+ * One optimization a driver reports, and whether it is on. An optimization that changes observable behavior, such
+ * as request count, layout or atomicity, must be one you can turn off.
+ */
 export type DriverOptimizationType = import("./types.ts").DriverOptimizationType;
