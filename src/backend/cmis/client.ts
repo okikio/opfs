@@ -1,6 +1,6 @@
 /** Native CMIS 1.1 Browser Binding operations. Repository objects are not filesystem paths. @module */
 import { checkInteger } from "../../integer.ts";
-import { type JsonLimitsType, parseJson } from "../../client/json.ts";
+import { type JsonLimitsType, parseJson } from "../../json.ts";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
 import { sendRequest } from "../../client/request.ts";
 import type { FetchType, RequestPolicyType } from "../../client/request.ts";

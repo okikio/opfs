@@ -1,7 +1,7 @@
 /** Native unencrypted Seafile library files, with API tokens isolated from capability URLs. @module */
 import { checkInteger } from "../../integer.ts";
 import { exactLength } from "../../client/body.ts";
-import { type JsonLimitsType, parseJson } from "../../client/json.ts";
+import { type JsonLimitsType, parseJson } from "../../json.ts";
 import { z } from "zod";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
