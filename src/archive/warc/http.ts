@@ -14,7 +14,10 @@ import { Sha256 } from "../../hash.ts";
 import { base32 } from "./header.ts";
 import type { WarcWriteRecordType, WarcWrittenType } from "./write.ts";
 
-/** Input for {@link createResponseRecord}. */
+/**
+ * One HTTP response for {@link createResponseRecord}. The record's block is the status line, the headers and the
+ * body, as received, so give the headers and body you got, not decoded ones.
+ */
 export interface HttpResponseInputType {
   /** The URL that was fetched. It becomes `WARC-Target-URI`. */
   readonly url: string;
@@ -32,7 +35,10 @@ export interface HttpResponseInputType {
   readonly version?: string;
 }
 
-/** Input for {@link createRequestRecord}. */
+/**
+ * One HTTP request for {@link createRequestRecord}. Write it next to its response record, so a replay tool can see
+ * what was asked.
+ */
 export interface HttpRequestInputType {
   /** The URL that was requested. It becomes `WARC-Target-URI`. */
   readonly url: string;

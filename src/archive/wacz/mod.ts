@@ -57,7 +57,9 @@ export type {
   WaczVerifyOptionsType,
 } from "./types.ts";
 
-/** Zod schema for one page line. */
+/**
+ * The schema of one line of `pages/pages.jsonl`: a `url` and a `ts` timestamp. It keeps unknown fields.
+ */
 export const WaczPageSchema: z.ZodType<WaczPageType> = z.object({
   url: z.string(),
   ts: z.string(),

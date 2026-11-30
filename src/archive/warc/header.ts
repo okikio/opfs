@@ -19,7 +19,10 @@ export interface WarcFieldType {
   readonly value: string;
 }
 
-/** Header limits for one record. */
+/**
+ * Limits on one WARC record header: total header bytes, bytes per line and field count. A header past any limit is
+ * refused before it is kept, so a broken or hostile file cannot make the reader hold a huge header.
+ */
 export interface HeaderLimitsType {
   /** Bytes in one header, including the version line and CRLFs. */
   readonly maxHeaderBytes: number;

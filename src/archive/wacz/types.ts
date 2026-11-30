@@ -33,7 +33,11 @@ export interface WaczPageType {
   readonly [field: string]: unknown;
 }
 
-/** Result of {@link WaczArchive.verify}. */
+/**
+ * What {@link WaczArchive.verify} found. `valid` is true only when no part is missing and no check failed;
+ * `errors` say which check failed. The counts show how much was checked, so a `valid` result with 0 records means
+ * no index line was tested.
+ */
 export interface WaczVerificationType {
   /** True when nothing is missing and no check failed. */
   readonly valid: boolean;
@@ -54,7 +58,10 @@ export interface WaczVerificationType {
   readonly digests: number;
 }
 
-/** Options for {@link WaczArchive.verify}. */
+/**
+ * Options for {@link WaczArchive.verify}. Without `digests`, verification checks sizes, hashes, indexes and
+ * record framing, but not record digests.
+ */
 export interface WaczVerifyOptionsType {
   /**
    * Also hash each indexed record and compare its `WARC-Block-Digest` and

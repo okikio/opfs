@@ -14,7 +14,10 @@ export interface TarScanOptionsType extends Omit<TarOpenOptionsType, "allowUnver
   readonly bodyChunkBytes?: number;
 }
 
-/** The result of one `scanTar()` scan. */
+/**
+ * The result of one `scanTar()` pass. `complete` is false when the visitor stopped early. TAR has only header
+ * checksums, so the scan does not prove the file contents are intact.
+ */
 export interface TarScanType {
   /** Entries delivered to the visitor. */
   readonly entries: number;
@@ -208,7 +211,10 @@ class TarCursor {
   }
 }
 
-/** One entry for `createTarStream()`. */
+/**
+ * One entry for `createTarStream()`. `size` must equal the body's length; the writer refuses a body that is
+ * longer or shorter, because TAR writes the size before the body. Long or non-ASCII names get a PAX record.
+ */
 export interface TarWriteEntryType {
   /** Relative archive name. A directory name ends in `/`. Long or non-ASCII names get a PAX `path` record. */
   readonly name: string;
@@ -222,7 +228,10 @@ export interface TarWriteEntryType {
   readonly body?: ReadableStream<Uint8Array>;
 }
 
-/** Limits for `createTarStream()`. */
+/**
+ * Limits and cancellation for `createTarStream()`: at most 100,000 entries and 1 MiB of PAX metadata by default.
+ * Aborting the signal cancels the output, the current body and the entry iterator.
+ */
 export interface TarWriteOptionsType extends FormatLimitsType {
   /** Cancels the output stream, the current body reader and the entry iterator. */
   readonly signal?: AbortSignal;

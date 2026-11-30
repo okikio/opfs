@@ -36,7 +36,11 @@ export interface WarcStreamBlockType {
   readonly stream: ReadableStream<Uint8Array>;
 }
 
-/** One record to write. */
+/**
+ * One record for {@link createWarcStream}. The writer fills `WARC-Date`, `WARC-Record-ID` and the length when you
+ * leave them out. A block can be bytes or a stream; only a byte block gets digests, because the header is written
+ * before a stream is read.
+ */
 export interface WarcWriteRecordType {
   /** `WARC-Type`, such as `response`, `request`, `resource`, `metadata`, `warcinfo` or `revisit`. */
   readonly type: string;
@@ -88,7 +92,11 @@ export interface WarcWrittenType {
   readonly mime: string | undefined;
 }
 
-/** Options for {@link createWarcStream}. */
+/**
+ * Options for {@link createWarcStream}. With `compression: "gzip"`, each record is its own gzip member, so an
+ * index can point at one record. `onRecord` reports each record's offset and length as it is written. Digests are on
+ * by default.
+ */
 export interface WarcWriteOptionsType {
   /** `gzip` writes one gzip member per record, the `.warc.gz` layout. Default `none`. */
   readonly compression?: "none" | "gzip";

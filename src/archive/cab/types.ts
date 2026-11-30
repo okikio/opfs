@@ -75,7 +75,10 @@ export interface CabOpenOptionsType extends FormatLimitsType {
   readonly allowUnverifiedSource?: boolean;
 }
 
-/** Limits and cancellation for reading one CAB member. */
+/**
+ * Options for reading one CAB member: an optional byte range, limits and a signal. With `verify` (the default),
+ * the reader checks every data block it needs, including earlier MSZIP blocks the range depends on.
+ */
 export interface CabReadOptionsType extends FormatLimitsType {
   /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;

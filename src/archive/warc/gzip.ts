@@ -50,7 +50,10 @@ export async function findMember(budget: FormatBudget, size: number, from: numbe
   return size;
 }
 
-/** Decoded facts from one member. */
+/**
+ * What decoding one gzip member gives: the requested slice of decoded bytes, the full decoded size, and the last 4
+ * decoded bytes, which must be the record separator.
+ */
 export interface InflateType {
   /** Decoded bytes in `[from, from + take)`, or fewer when the member is shorter. */
   readonly bytes: Uint8Array;

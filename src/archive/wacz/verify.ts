@@ -37,7 +37,10 @@ export interface ReplaySource {
   getWarc(filename: string): { readonly method: number; readonly size: number } | undefined;
 }
 
-/** What {@link checkReplay} counted. */
+/**
+ * What {@link checkReplay} counted: index lines whose WARC record matched, and records whose digests were hashed
+ * and matched.
+ */
 export interface ReplayResultType {
   /** CDXJ lines that passed every check. */
   readonly records: number;
