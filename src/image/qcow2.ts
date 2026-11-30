@@ -109,7 +109,27 @@ interface ExtentType {
   readonly role: string;
 }
 
-/** Read a stable physical image. No backing paths, codecs, repair, mounts, or source disposal occur. */
+/**
+ * Opens a QCOW2 virtual disk image (version 2 or 3) and reads guest bytes from it.
+ *
+ * Opening reads the header and the active L1 table and checks that the active mapping stays inside the file. A read
+ * looks up only the clusters it needs; unallocated and zero clusters read as zeros without a source read. `source()` returns the guest disk as a
+ * {@link ByteSource}, so you can open a filesystem image or archive inside the disk without copying it.
+ *
+ * An image with a backing file or with compressed clusters is refused with `FormatError` code `unsupported-profile`.
+ * The reader does not repair the image, mount anything or close the source. Reference counts are not checked (`refcountValidation: "not-checked"`), and guest bytes have no checksum
+ * (`integrity: "none"`). The source must declare its stability, or you must set `allowUnverifiedSource`.
+ *
+ * @example Read the first sector of the guest disk.
+ * ```ts
+ * import { openQcow2 } from "@okikio/opfs/image/qcow2";
+ * import { createBlobSource } from "@okikio/opfs/source";
+ *
+ * const image = await openQcow2(createBlobSource(file));
+ * console.log(image.size, image.clusterSize);
+ * const { bytes } = await image.read({ offset: 0, length: 512 });
+ * ```
+ */
 export async function openQcow2(input: ByteSource, supplied: Qcow2OpenOptionsType = {}): Promise<Qcow2Image> {
   const options = { ...supplied };
   const { size: physicalSize, stability, identity } = input;

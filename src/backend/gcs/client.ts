@@ -576,7 +576,28 @@ class Client implements GcsClient {
   }
 }
 
-/** Creates an import-safe native JSON API client; credentials remain application-owned. */
+/**
+ * Creates a Google Cloud Storage client for one bucket, using the JSON API over Web Fetch.
+ *
+ * The client does not use the Google SDK, so it runs in browsers, workers, Deno, Bun and Node without Node built-ins.
+ * Construction and import send no request and read no credential. You own the token: pass a string, or a function
+ * that returns a fresh token, which the client calls before each request. Leave `token` out for public objects or an
+ * emulator.
+ *
+ * Reads, metadata and status requests follow the `request` retry policy. Writes and copies are never replayed
+ * blindly, because a request that timed out may already have changed the object. Stream uploads use a resumable
+ * session with `chunkSize` buffers (default 8 MiB, a multiple of 256 KiB). Object metadata keeps the generation and
+ * the CRC32C that the service reports, so a conditional write can name the exact generation it replaces.
+ *
+ * @example Write and read one object with a token from your own auth code.
+ * ```ts
+ * import { createGcsClient } from "@okikio/opfs/gcs";
+ *
+ * const client = createGcsClient({ bucket: "my-bucket", token: () => getAccessToken() });
+ * await client.put("reports/2026.csv", new TextEncoder().encode("a,b\n1,2\n"));
+ * const stream = await client.get("reports/2026.csv");
+ * ```
+ */
 export function createGcsClient(options: GcsClientOptionsType): GcsClient {
   return new Client(options);
 }

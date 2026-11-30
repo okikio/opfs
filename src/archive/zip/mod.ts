@@ -51,7 +51,34 @@ export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatErrorCodeType } from "../../format/error.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 
-/** Open a single-disk ZIP/ZIP64 directory without extracting its members. */
+/**
+ * Indexes a single-disk ZIP or ZIP64 file from its central directory, without extracting any member.
+ *
+ * Opening reads the end records and the central directory, then returns the entry list. Member bytes are read only
+ * when you call `read`, and decoding stops after the requested interval, so listing a large archive reads its
+ * directory and not its members. Names must be UTF-8 or plain ASCII unless you pass `decodeName`; a legacy name that
+ * could decode more than one way is refused instead of guessed. Links are reported as `kind: "symbolic-link"` and never
+ * followed, and no path is written anywhere.
+ *
+ * The source must declare its stability (as {@link createBlobSource} does), or you must set
+ * `allowUnverifiedSource`: the index holds byte offsets, and a source that changes later would make them point at
+ * other bytes. `maxDirectoryBytes`, `maxEntries` and the format work limits bound the work of opening and of every
+ * later read; a passed limit throws `FormatError` with code `budget-exceeded`.
+ *
+ * @example List a ZIP file and read the first 100 bytes of one member.
+ * ```ts
+ * import { openZip } from "@okikio/opfs/archive/zip";
+ * import { createBlobSource } from "@okikio/opfs/source";
+ *
+ * const zip = await openZip(createBlobSource(file), { maxEntries: 10_000 });
+ * const readme = zip.entries.find((entry) => entry.name === "README.md");
+ * if (readme) {
+ *   // A range past the end of the member is refused, so cap it at the member size.
+ *   const { bytes } = await zip.read(readme.id, { length: Math.min(100, readme.size) });
+ *   console.log(new TextDecoder().decode(bytes));
+ * }
+ * ```
+ */
 export async function openZip(source: ByteSource, options: ZipOpenOptionsType = {}): Promise<ZipArchive> {
   options = { ...options };
   const size = source.size, identity = source.identity, stability = source.stability, read = source.read.bind(source);

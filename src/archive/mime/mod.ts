@@ -44,8 +44,29 @@ const mimeToken = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const interpreted = new Set(["content-type", "content-transfer-encoding", "content-disposition", "mime-version"]);
 
 /**
- * Inspect strict CRLF EML and MIME without rendering HTML, authenticating signatures or decrypting opaque bodies.
- * Multipart indexing scans stored wire bytes once; leaf transfer decoding occurs only on explicit read/prefix.
+ * Indexes an email message (`.eml`) or any MIME document, part by part, without decoding a body.
+ *
+ * Opening reads the headers of every part and scans multipart bodies for their boundaries once. It records each
+ * part's media type, charset, transfer encoding, file name and byte extent. A part's body is decoded only when you
+ * call `read` or `prefix`; `readRaw` and `readHeaders` return the stored bytes. Lines must end in CRLF.
+ *
+ * The reader never renders HTML, follows a `cid:` or URL reference, checks a signature or decrypts a body. It marks
+ * signed and encrypted parts in `protection` instead, so you can tell an unverified signature from a verified one.
+ * Header bytes that are not ASCII are refused unless you set `utf8Headers`. The `max*` options bound part count,
+ * nesting, header size and boundary padding; a passed limit throws `FormatError` with code `budget-exceeded`.
+ *
+ * @example List the attachments of a message and read the first 200 bytes of each.
+ * ```ts
+ * import { openMime } from "@okikio/opfs/archive/mime";
+ * import { createBlobSource } from "@okikio/opfs/source";
+ *
+ * const message = await openMime(createBlobSource(file));
+ * for (const part of message.entries) {
+ *   if (part.filename === undefined) continue;
+ *   const preview = await message.prefix(part.id, 200);
+ *   console.log(part.filename, part.type, preview.bytes.byteLength);
+ * }
+ * ```
  */
 export async function openMime(input: ByteSource, options: MimeOpenOptionsType = {}): Promise<MimeArchive> {
   // Preserve the admitted source capabilities even if its descriptor is later mutated.

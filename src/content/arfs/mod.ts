@@ -172,7 +172,29 @@ function parseMetadata(
   });
 }
 
-/** Inspect explicitly selected public ArFS 0.15 revisions without acquiring a gateway or file payload. */
+/**
+ * Builds a view of a public ArFS 0.15 drive (the Arweave file system) from metadata revisions you selected.
+ *
+ * ArFS stores each drive, folder and file as JSON metadata in Arweave transactions, and a newer transaction can
+ * replace an older one. This reader does not fetch, query a gateway or pick the newest revision: you pass exactly one
+ * metadata revision per entity, with its transaction ID, owner, tags and bytes. Opening checks each document within
+ * the limits, refuses a repeated JSON key, and requires `size` and `lastModifiedDate` to be exact integers. It then
+ * links folders and files to their parents. A missing root folder or parent is reported in `issues`, not guessed.
+ *
+ * The result says what it is: `integrity: "caller-supplied-metadata"` and `scope: "supplied-selected-revisions"`.
+ * The reader does not authenticate the transactions you supply. `list` and `file` read only metadata; reading a
+ * file's data needs the data transaction you bind with `file.read(data)`. Private (encrypted) drives are not
+ * supported.
+ *
+ * @example
+ * ```ts
+ * import { openArfs } from "@okikio/opfs/content/arfs";
+ *
+ * const view = await openArfs({ drive: driveRevision, entities: [folderRevision, fileRevision] });
+ * console.log(view.drive.name, view.issues.length);
+ * for (const entity of view.entities) console.log(entity.kind, entity.name);
+ * ```
+ */
 export async function openArfs(input: ArfsInputType, options: ArfsOptionsType = {}): Promise<ArfsView> {
   options = { ...options };
   const policy = {
