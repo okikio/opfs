@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { PathType } from "../path.ts";
 import type { DirectoryRecordType, FileRecordType, RecordType, WriteModeType } from "../schema/mod.ts";
 import { RecordMetadataSchema, RecordSchema, WriteModeSchema } from "../schema/mod.ts";
-import type { FileDriverReadOptionsType, FileDriverWriteOptionsType } from "./file.ts";
+import type { FileDriverReadOptionsType, FileDriverWriteOptionsType } from "./file/mod.ts";
 import {
   defineDriver,
   type DefineDriverOptionsType,

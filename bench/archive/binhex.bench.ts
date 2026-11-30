@@ -1,6 +1,6 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
-import { openBinHex } from "../../src/archive/binhex.ts";
+import { openBinHex } from "../../src/archive/binhex/mod.ts";
 import { createBlobSource } from "../../src/source.ts";
 import { expectBytes, report } from "../harness/result.ts";
 import native from "../../tests/fixtures/binhex/independent.json" with { type: "json" };

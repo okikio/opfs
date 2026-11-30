@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
-import { createFormatLedger, openNetcdf } from "../../src/dataset/netcdf.ts";
+import { createFormatLedger, openNetcdf } from "../../src/dataset/netcdf/mod.ts";
 import type { ByteSource } from "../../src/source.ts";
 import fixture from "../fixtures/netcdf/independent.json" with { type: "json" };
 

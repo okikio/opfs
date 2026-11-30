@@ -4,8 +4,8 @@ import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
 import { createByteSource } from "../../src/source.ts";
 import type { ByteSource } from "../../src/source.ts";
-import { createFormatLedger, openShapefile } from "../../src/dataset/shapefile.ts";
-import type { ShapefileOpenOptionsType } from "../../src/dataset/shapefile.ts";
+import { createFormatLedger, openShapefile } from "../../src/dataset/shapefile/mod.ts";
+import type { ShapefileOpenOptionsType } from "../../src/dataset/shapefile/mod.ts";
 const encoder = new TextEncoder();
 function join(...parts: Uint8Array[]): Uint8Array {
   const result = new Uint8Array(parts.reduce((n, b) => n + b.length, 0));

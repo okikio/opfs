@@ -7,7 +7,7 @@
  * @module
  */
 import { FileSystemError, toFileSystemError } from "../error.ts";
-import type { DriverSyncFile } from "../driver/file.ts";
+import type { DriverSyncFile } from "../driver/file/mod.ts";
 import type { HeldLock } from "./lock.ts";
 
 /**

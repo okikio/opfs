@@ -1,5 +1,5 @@
 import type { Adapter } from "../../adapter/definition.ts";
-import { createObjectAdapter, type ObjectAdapterOptionsType } from "../../adapter/object.ts";
+import { createObjectAdapter, type ObjectAdapterOptionsType } from "../../adapter/object/mod.ts";
 import type { AzureClient } from "./client.ts";
 import { createAzureDriver } from "./driver.ts";
 

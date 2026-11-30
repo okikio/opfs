@@ -1,8 +1,8 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
-import { openWim } from "../../src/archive/wim.ts";
-import type { WimReadType } from "../../src/archive/wim.ts";
+import { openWim } from "../../src/archive/wim/mod.ts";
+import type { WimReadType } from "../../src/archive/wim/mod.ts";
 import { expectBytes, report } from "../harness/result.ts";
 import storedFixture from "../../tests/fixtures/wim/independent.json" with { type: "json" };
 import lzxFixture from "../../tests/fixtures/wim/lzx-independent.json" with { type: "json" };

@@ -4,8 +4,8 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { deflateSync } from "node:zlib";
 import { createBlobSource } from "../../src/source.ts";
 import type { ByteSource } from "../../src/source.ts";
-import type { XarOpenOptionsType } from "../../src/archive/xar.ts";
-import { createFormatLedger, openXar } from "../../src/archive/xar.ts";
+import type { XarOpenOptionsType } from "../../src/archive/xar/mod.ts";
+import { createFormatLedger, openXar } from "../../src/archive/xar/mod.ts";
 import fixture from "../fixtures/xar/independent.json" with { type: "json" };
 const open = (input: ByteSource, options: XarOpenOptionsType = {}) =>
   openXar(input, { subtle: crypto.subtle, ...options });

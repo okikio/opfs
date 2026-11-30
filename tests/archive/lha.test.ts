@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import type { ByteSource } from "../../src/source.ts";
-import { createFormatLedger, openLha } from "../../src/archive/lha.ts";
+import { createFormatLedger, openLha } from "../../src/archive/lha/mod.ts";
 import fixtures from "../fixtures/lha/independent.json" with { type: "json" };
 
 const encode = (text: string) => new TextEncoder().encode(text);

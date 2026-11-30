@@ -1,7 +1,7 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
-import { openNetcdf } from "../../src/dataset/netcdf.ts";
+import { openNetcdf } from "../../src/dataset/netcdf/mod.ts";
 import { expectBytes, report } from "../harness/result.ts";
 import receipt from "../../tests/fixtures/netcdf/independent.json" with { type: "json" };
 

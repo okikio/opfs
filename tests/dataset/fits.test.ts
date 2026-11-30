@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
 import type { ByteSource } from "../../src/source.ts";
-import { createFormatLedger, openFits } from "../../src/dataset/fits.ts";
+import { createFormatLedger, openFits } from "../../src/dataset/fits/mod.ts";
 import fixture from "../fixtures/fits/independent.json" with { type: "json" };
 
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));

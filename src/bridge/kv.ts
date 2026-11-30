@@ -3,7 +3,7 @@ import type { InspectionType } from "../capability.ts";
 import type { FileSystem } from "../filesystem/types.ts";
 import type { MetricsType } from "../metrics.ts";
 import { joinPath, normalizePath, ROOT_PATH } from "../path.ts";
-import type { PlanInputType, PlanType } from "../plan.ts";
+import type { PlanInputType, PlanType } from "../plan/mod.ts";
 
 /** Metadata returned by the generic key-value bridge. */
 export interface KeyValueMetaType {

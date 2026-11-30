@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
 import type { ByteSource } from "../../src/source.ts";
-import { createFormatLedger, openCab } from "../../src/archive/cab.ts";
+import { createFormatLedger, openCab } from "../../src/archive/cab/mod.ts";
 import fixtures from "../fixtures/cab/independent.json" with { type: "json" };
 import vectors from "../fixtures/cab/vectors.json" with { type: "json" };
 import mszip from "../fixtures/cab/mszip.json" with { type: "json" };

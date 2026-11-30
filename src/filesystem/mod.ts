@@ -64,7 +64,7 @@ import { CoordinationModeSchema, EntryKindSchema, MetricsModeSchema, WriteModeSc
 import type { MetricsModeType, OptimizationType, SupportModeType } from "../schema/types.ts";
 import { type InspectionType, resolveSupport } from "../capability.ts";
 import { Metrics, type MetricsType } from "../metrics.ts";
-import { createPlan, type PlanInputType, type PlanType } from "../plan.ts";
+import { createPlan, type PlanInputType, type PlanType } from "../plan/mod.ts";
 import {
   collectBytes,
   isAsyncIterable,

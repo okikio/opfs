@@ -8,8 +8,8 @@ import {
   LfsPublicationError,
   LfsVerificationError,
   toLfsObject,
-} from "../../../src/content/lfs.ts";
-import type { LfsOptionsType } from "../../../src/content/lfs.ts";
+} from "../../../src/content/lfs/mod.ts";
+import type { LfsOptionsType } from "../../../src/content/lfs/mod.ts";
 const bytes = new TextEncoder().encode("hello\n");
 // Independently produced by the native `printf 'hello\n' | shasum -a256` tool.
 const oid = "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03";

@@ -3,8 +3,14 @@ import { expect } from "@std/expect";
 import { decodeBase64Url, encodeBase64Url } from "@std/encoding/base64url";
 import { decodeBase64 } from "@std/encoding/base64";
 import { runInNewContext } from "node:vm";
-import { createFormatLedger, JweError, JweProfileSchema, JweProtectedSchema, openJwe } from "../../src/crypto/jwe.ts";
-import type { JweOpenOptionsType } from "../../src/crypto/jwe.ts";
+import {
+  createFormatLedger,
+  JweError,
+  JweProfileSchema,
+  JweProtectedSchema,
+  openJwe,
+} from "../../src/crypto/jwe/mod.ts";
+import type { JweOpenOptionsType } from "../../src/crypto/jwe/mod.ts";
 import type { ByteSource } from "../../src/source.ts";
 import { openZip } from "../../src/archive/zip/mod.ts";
 import official from "../fixtures/jwe/rfc7520.json" with { type: "json" };

@@ -4,7 +4,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
 import type { ByteSource } from "../../src/source.ts";
 import { createFormatLedger } from "../../src/format/budget.ts";
-import { openMime } from "../../src/archive/mime.ts";
+import { openMime } from "../../src/archive/mime/mod.ts";
 import fixture from "../fixtures/mime/independent.json" with { type: "json" };
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);

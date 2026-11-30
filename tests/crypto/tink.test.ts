@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createNativeTink, createTink, TinkError } from "../../src/crypto/tink.ts";
+import { createNativeTink, createTink, TinkError } from "../../src/crypto/tink/mod.ts";
 import { createByteSource } from "../../src/source.ts";
 import { openZip } from "../../src/archive/zip/mod.ts";
 import vectors from "../fixtures/tink/vectors.json" with { type: "json" };

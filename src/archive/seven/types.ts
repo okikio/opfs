@@ -3,7 +3,7 @@
  *
  * @module
  */
-import type { LzmaLimitsType } from "../../codec/lzma.ts";
+import type { LzmaLimitsType } from "../../codec/lzma/mod.ts";
 import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 
 /** Method and properties are inert hex metadata; no codec is loaded or invoked. */

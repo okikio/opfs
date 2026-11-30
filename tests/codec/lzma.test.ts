@@ -3,8 +3,8 @@ import { expect } from "@std/expect";
 import { expectBytes } from "../harness/bytes.ts";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
-import { createFormatLedger, createLzmaDecoder } from "../../src/codec/lzma.ts";
-import type { LzmaOptionsType } from "../../src/codec/lzma.ts";
+import { createFormatLedger, createLzmaDecoder } from "../../src/codec/lzma/mod.ts";
+import type { LzmaOptionsType } from "../../src/codec/lzma/mod.ts";
 import fixtures from "../fixtures/lzma/independent.json" with { type: "json" };
 
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));

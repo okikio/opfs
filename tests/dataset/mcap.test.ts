@@ -4,8 +4,8 @@ import { runInNewContext } from "node:vm";
 import { createByteSource } from "../../src/source.ts";
 import type { ByteSource } from "../../src/source.ts";
 import nativeFixture from "../fixtures/mcap/independent.json" with { type: "json" };
-import { createFormatLedger, openMcap } from "../../src/dataset/mcap.ts";
-import type { McapOpenOptionsType } from "../../src/dataset/mcap.ts";
+import { createFormatLedger, openMcap } from "../../src/dataset/mcap/mod.ts";
+import type { McapOpenOptionsType } from "../../src/dataset/mcap/mod.ts";
 const utf8 = new TextEncoder();
 const join = (...parts: Uint8Array[]): Uint8Array => {
   const result = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));

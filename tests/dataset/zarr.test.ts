@@ -2,8 +2,8 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
-import { createFormatLedger, createZarrLedger, openZarr } from "../../src/dataset/zarr.ts";
-import type { ZarrStore } from "../../src/dataset/zarr.ts";
+import { createFormatLedger, createZarrLedger, openZarr } from "../../src/dataset/zarr/mod.ts";
+import type { ZarrStore } from "../../src/dataset/zarr/mod.ts";
 import type { ByteSource } from "../../src/source.ts";
 import fixture from "../fixtures/zarr/independent.json" with { type: "json" };
 
