@@ -1,7 +1,7 @@
 /** Native CouchDB attachments. Document revisions are not attachment digests or filesystem paths. @module */
 import { checkInteger } from "../../integer.ts";
 import { exactLength } from "../../client/body.ts";
-import { type JsonLimitsType, parseJson } from "../../client/json.ts";
+import { type JsonLimitsType, parseJson } from "../../json.ts";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
 import { assertRangeResponse, resolveRange } from "../../client/range.ts";
 import { sendRequest } from "../../client/request.ts";

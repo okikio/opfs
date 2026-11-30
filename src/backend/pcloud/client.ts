@@ -1,7 +1,7 @@
 /** pCloud ID-based native HTTP operations with explicit account and download authority. @module */
 import { checkInteger } from "../../integer.ts";
 import { exactLength } from "../../client/body.ts";
-import { type JsonLimitsType, parseJson } from "../../client/json.ts";
+import { type JsonLimitsType, parseJson } from "../../json.ts";
 import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";

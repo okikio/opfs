@@ -1,7 +1,7 @@
 /** PocketBase record-file operations with explicit API and protected-file authority. @module */
 import { checkInteger } from "../../integer.ts";
 import { exactLength } from "../../client/body.ts";
-import { type JsonLimitsType, parseJson, readFiniteNumber } from "../../client/json.ts";
+import { type JsonLimitsType, parseJson, readFiniteNumber } from "../../json.ts";
 import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
