@@ -35,6 +35,18 @@ interface PackageSourceType {
 /** Native Deno declarations are part of the published leaf API, not a runtime polyfill. */
 const DENO_TYPES_VERSION = "2.7.0";
 
+/** Copies every Markdown page and every file under `assets/` folders, keeping the folder layout. */
+async function copyDocs(source: string, target: string, assets = false): Promise<void> {
+  await Deno.mkdir(target, { recursive: true });
+  for await (const entry of Deno.readDir(source)) {
+    if (entry.isDirectory) {
+      await copyDocs(join(source, entry.name), join(target, entry.name), assets || entry.name === "assets");
+    } else if (entry.isFile && (assets || entry.name.endsWith(".md"))) {
+      await Deno.copyFile(join(source, entry.name), join(target, entry.name));
+    }
+  }
+}
+
 /** Reads one JSON object without leaking an inferred filesystem shape into the public package. */
 async function readJson<Type>(path: string): Promise<Type> {
   return JSON.parse(await Deno.readTextFile(path)) as Type;
@@ -144,26 +156,8 @@ await build({
       join(root, "CHANGELOG.md"),
       join(output, "CHANGELOG.md"),
     );
-    // Ship the documents referenced by the installed README alongside the release story.
-    await Deno.mkdir(join(output, "docs"), { recursive: true });
-    for await (const entry of Deno.readDir(join(root, "docs"))) {
-      if (entry.isFile && entry.name.endsWith(".md")) {
-        await Deno.copyFile(
-          join(root, "docs", entry.name),
-          join(output, "docs", entry.name),
-        );
-      }
-    }
-    // Images the documents embed, such as the layer diagram, travel with them.
-    await Deno.mkdir(join(output, "docs", "assets"), { recursive: true });
-    for await (const entry of Deno.readDir(join(root, "docs", "assets"))) {
-      if (entry.isFile) {
-        await Deno.copyFile(
-          join(root, "docs", "assets", entry.name),
-          join(output, "docs", "assets", entry.name),
-        );
-      }
-    }
+    // Ship the documents referenced by the installed README, in their folders, with the images they embed.
+    await copyDocs(join(root, "docs"), join(output, "docs"));
     await assertNoJsrDependencies(join(output, "package.json"));
   },
 });
