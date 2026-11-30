@@ -14,8 +14,8 @@ it does not certify every provider, cloud deployment, browser policy, or operati
 | Google Cloud Storage | Primary XML interoperability documentation informs capability questions.                                                                                                   | There is no dedicated GCS client/driver/export or live GCS test lane. Using a generic S3 endpoint is not GCS conformance evidence.                                                                                                                                                                                                                    |
 
 Mountpoint and BlobFuse tests cover their exercised mounted operation set. Their object-store translation does not add
-general POSIX rename, append, directory deletion, transaction or locking guarantees. See
-[provider tests](providers.md) and [adapter limits](../adapters.md) for the tested clients and observed errors.
+general POSIX rename, append, directory deletion, transaction or locking guarantees. See [provider tests](providers.md)
+and [adapter limits](../adapters.md) for the tested clients and observed errors.
 
 This register records the external contracts used to design and test the implementation. Source code and provider
 behavior can change, so a release review should recheck current primary sources rather than assuming this date remains
@@ -396,9 +396,9 @@ upstream contracts are the implementation authority for this pass.
 
 ## Client protocol handoffs
 
-The detailed implementation contracts live in [s3.md](../provider/s3.md) and [azure.md](../provider/azure.md). The Testcontainers-backed
-interoperability matrix is documented in [providers.md](providers.md). These files separate protocol requirements from
-emulator evidence and record the unsupported surface explicitly.
+The detailed implementation contracts live in [s3.md](../provider/s3.md) and [azure.md](../provider/azure.md). The
+Testcontainers-backed interoperability matrix is documented in [providers.md](providers.md). These files separate
+protocol requirements from emulator evidence and record the unsupported surface explicitly.
 
 ## Filesystem-client baselines
 

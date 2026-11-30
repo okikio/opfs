@@ -1,6 +1,6 @@
 import type { StartedTestContainer } from "testcontainers";
 
-/** Same immutable multi-architecture Silo image qualified by Core's disposable-store fixture.
+/** The immutable multi-architecture Silo image for the disposable-store fixture.
  * Silo is PGSTY's S3-compatible server, not a Google Cloud emulator. Its AGPL
  * server runs only in tests and is never imported or distributed by OPFS.
  */

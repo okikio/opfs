@@ -147,17 +147,19 @@ if (values["input-dir"]) {
     "formats.json": "formats-and-profiles.json",
     "implementations.json": "implementation-matrix.json",
     "crosswalk.json": "catalog-crosswalk.json",
-    "archive-research.md": "archive-encryption-review.md",
+    "archive.md": "archive-encryption-review.md",
   });
 }
 if (values["original-plan"]) {
   await compare(
     values["original-plan"],
-    Object.fromEntries(
-      ["catalog.json", "routing.json", "routing.csv", "catalog-research.md", "protocol-research.md"].map((
-        name,
-      ) => [name, name]),
-    ),
+    {
+      "catalog.json": "catalog.json",
+      "routing.json": "routing.json",
+      "routing.csv": "routing.csv",
+      "catalog.md": "catalog-research.md",
+      "protocol.md": "protocol-research.md",
+    },
   );
 }
 const files: Record<string, string> = {};

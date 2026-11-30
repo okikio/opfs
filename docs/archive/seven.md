@@ -31,11 +31,11 @@ paths.
 Payload reads support one coder, one packed input, one output and one unpacked substream: COPY (`00`) with no
 properties, LZMA1 (`030101`) with five property bytes, or LZMA2 (`21`) with one dictionary property byte. COPY packed
 and unpacked sizes must agree. Empty regular files are also readable. The local pure LZMA engine requires
-`lc + lp <= 4`; see [codec limits and termination](../codec/lzma.md). Encrypted, solid, symbolic-link, reparse and special-file
-payloads are not readable. Linear one-input/one-output coder graphs can be indexed; every binding must be in range,
-connected and acyclic. Multiple-coder filters and other graph forms do not become readable merely because one coder is
-LZMA. Unknown methods remain inert hex data and report encryption status `"unknown"`; no plugin or runtime SDK is
-loaded.
+`lc + lp <= 4`; see [codec limits and termination](../codec/lzma.md). Encrypted, solid, symbolic-link, reparse and
+special-file payloads are not readable. Linear one-input/one-output coder graphs can be indexed; every binding must be
+in range, connected and acyclic. Multiple-coder filters and other graph forms do not become readable merely because one
+coder is LZMA. Unknown methods remain inert hex data and report encryption status `"unknown"`; no plugin or runtime SDK
+is loaded.
 
 An encoded header requires one supported LZMA coder, pack, folder and substream. Its packed extent must end exactly
 where the outer next header begins. Its decoded bytes must fit the shared header-byte allowance and decoded-work ledger
@@ -79,10 +79,10 @@ name/method/property copies.
 
 The optional `lzma` object on opening and reading accepts `maxDictionaryBytes`, `maxMemoryBytes`, `maxDecisions`,
 `maxSteps`, `maxChunks`, `inputChunkBytes`, and an injected `yield` scheduler. Opening codec policy is inherited;
-operation fields can override it. Defaults and hard ceilings match [the raw decoder](../codec/lzma.md). These CPU and memory
-limits apply to each decode, while archive ledgers aggregate logical byte work across operations. A prefix still pays
-for every model reset and preceding decoded byte. The reader retains the selected output plus bounded codec state, not a
-complete decoded file. Encoded metadata is an explicit bounded full materialization.
+operation fields can override it. Defaults and hard ceilings match [the raw decoder](../codec/lzma.md). These CPU and
+memory limits apply to each decode, while archive ledgers aggregate logical byte work across operations. A prefix still
+pays for every model reset and preceding decoded byte. The reader retains the selected output plus bounded codec state,
+not a complete decoded file. Encoded metadata is an explicit bounded full materialization.
 
 The source is borrowed and never closed. Its read function, size, identity and declared stability are captured at open.
 Source stability must be declared, or the caller must explicitly pass `allowUnverifiedSource: true`. Identity alone

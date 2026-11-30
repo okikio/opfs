@@ -2,8 +2,8 @@
 
 ## Purpose
 
-The [review inventory](review.md) records the purpose and disposition of every test, fixture, benchmark, and
-supporting validation area. Keep that inventory aligned when adding or retiring a suite.
+The [review inventory](review.md) records the purpose and disposition of every test, fixture, benchmark, and supporting
+validation area. Keep that inventory aligned when adding or retiring a suite.
 
 Validation follows the storage layers. A memory test is not evidence for browser OPFS interoperability. A fake HTTP test
 is not evidence that an S3-compatible server accepts the request. A facade benchmark is not enough to identify whether
@@ -97,12 +97,12 @@ GitHub Actions owns only GitHub-specific orchestration: triggers, permissions, m
 release refs, and calls those same Mise tasks.
 
 `node tools/check/examples.ts` executes five complete examples directly from their Markdown fences: both examples in
-[the storage model](../model.md), the four-byte range example in [sources](../source.md), the authenticated-range example in
-[encryption](../crypto/README.md), and the truncate/seek example in [the API reference](../api.md). The task selects exact
-headings and fails if a selected example is missing or duplicated. It resolves public OPFS imports through `deno.json`
-exports to the current local TypeScript files, then runs each literal body in a separate Node process. A local console
-captures the printed arguments; the parent compares their exact JSON values with independent expectations. This catches
-documentation drift without maintaining copied example implementations.
+[the storage model](../model.md), the four-byte range example in [sources](../source.md), the authenticated-range
+example in [encryption](../crypto/README.md), and the truncate/seek example in [the API reference](../api.md). The task
+selects exact headings and fails if a selected example is missing or duplicated. It resolves public OPFS imports through
+`deno.json` exports to the current local TypeScript files, then runs each literal body in a separate Node process. A
+local console captures the printed arguments; the parent compares their exact JSON values with independent expectations.
+This catches documentation drift without maintaining copied example implementations.
 
 Use the repository's configured Node runtime with dependencies installed. Each example has a 10-second deadline and a 64
 KiB captured-output budget. The task creates a unique directory under `.tmp/reports` and removes that exact directory in
@@ -117,14 +117,13 @@ boundary are explained in [Provider benchmarks](benchmarks.md).
 The expansion has focused commands: `mise run test:deno`, `test:transfer:recovery`, `test:expansion:providers` and
 `bench:archive`. The first covers portable protocol/source/archive/encryption behavior; recovery starts separate Node
 processes around an acknowledged-write/checkpoint gap. Provider tests use disposable fake-gcs-server and PGSTY Silo
-containers, independent SDK writes and revision-bound ZIP preview. Their factories follow Core's Testkit pattern: lazy
-explicit acquisition, unique test namespaces, bounded container resources and awaited cleanup after partial acquisition
-or failure. They do not import Core or its private test packages.
+containers, independent SDK writes and revision-bound ZIP preview. Their factories use lazy explicit acquisition, unique
+test namespaces, bounded container resources and awaited cleanup after partial acquisition or failure.
 
 Silo exercises S3 semantics; it is not a GCS substitute. GCS emulator status-query behavior has an explicitly documented
-exclusion in [the GCS guide](../provider/gcs.md). No test discovers cloud credentials or claims live IAM/CORS verification. The
-provider CI lane runs these commands after the existing SeaweedFS/Azurite suite. Tink fixtures come from an
-independently pinned official producer; see their
+exclusion in [the GCS guide](../provider/gcs.md). No test discovers cloud credentials or claims live IAM/CORS
+verification. The provider CI lane runs these commands after the existing SeaweedFS/Azurite suite. Tink fixtures come
+from an independently pinned official producer; see their
 [provenance](https://github.com/okikio/opfs/blob/5e6df7db78e14d6eef2dcd0e2e7c6be2ae822ae2/tests/fixtures/tink/README.md).
 A fixture match is not a cryptographic security audit.
 
@@ -621,9 +620,9 @@ targets belong to that workload and deployment; this package does not invent a u
 
 ## Provider benchmarks
 
-See [provider publication workloads](benchmarks.md) for the acknowledgement contract, untimed HTTP-call
-oracles, and the extra namespace admission provided by adapters and the facade. Primitive and projected publication
-lanes have different guarantees; their latency difference is not pure wrapper overhead.
+See [provider publication workloads](benchmarks.md) for the acknowledgement contract, untimed HTTP-call oracles, and the
+extra namespace admission provided by adapters and the facade. Primitive and projected publication lanes have different
+guarantees; their latency difference is not pure wrapper overhead.
 
 `bench/provider/object.bench.ts` uses the Testcontainers provider fixture and compares:
 
@@ -887,8 +886,8 @@ readonly source used by release preparation.
 
 Linux and FUSE runners admit owned source archives instead of binding a Git checkout into Docker. Complete copied
 membership and outer source/dependency/cache identities are checked before and after work. Copy and hashing costs are
-setup overhead outside timed library callbacks. See [container source admission](containers.md) for permissions,
-alias limits, exact receipts, ordinary Linux runtime users and cleanup boundaries.
+setup overhead outside timed library callbacks. See [container source admission](containers.md) for permissions, alias
+limits, exact receipts, ordinary Linux runtime users and cleanup boundaries.
 
 Permission fixtures distinguish an observed preservation contract from a deliberately established mode. A directory
 created with a requested `0755` mode can actually have `0700` permissions under the private Linux supervisor's `077`

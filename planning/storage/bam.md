@@ -9,7 +9,7 @@ and the remaining BAM profiles are separate work.
 The [native fixture recipe](../../tests/fixtures/bam/README.md) passed native Samtools and bundled HTSlib 1.25
 production/readback in receipt `86ab95db-79e3-4541-9095-0f171e5ae0f0`. Its hash-pinned corpus retains original text,
 native bytes, source identity and proof limits. The preserved `format-bam`, `format-cram` and `codec-bgzf` catalog
-records remain separate planning records. This slice follows the dataset-view owner in [GROUPS](GROUPS.md#dataset-view).
+records remain separate planning records. This slice follows the dataset-view owner in [GROUPS](groups.md#dataset-view).
 
 A preview should show the header and first few alignments without loading a complete sequencing file. An alignment
 describes how one read relates to a reference sequence. BAM stores those records inside independently compressed BGZF
@@ -81,10 +81,10 @@ sections 4 and 5. Keep these checks distinct:
 Empty blocks inside a BGZF sequence are not end-of-file. Check physical completion separately, and do not stop at an
 embedded empty marker. Require a qualified final-marker policy without describing that marker as proof of intact middle
 blocks. Ordinary gzip decoding does not supply block addressing or BAM record boundaries. The existing
-[compression stream](../../src/archive/compress.ts) is therefore an input to investigation, not an existing BGZF reader.
+[compression stream](../../src/codec/native.ts) is therefore an input to investigation, not an existing BGZF reader.
 
 Reuse exact-range checks and a shared physical request ledger from [source.ts](../../src/source.ts). The existing
-[CRC32 primitive](../../src/archive/record.ts) uses incremental state; its final complement must be applied correctly.
+[CRC32 primitive](../../src/hash.ts) uses incremental state; its final complement must be applied correctly.
 Kafka CRC32C has a different polynomial and cannot replace gzip CRC32. A Web `deflate-raw` decoder is a candidate only
 after native fixtures qualify exact input termination, trailing-input rejection, bounded output and retirement across
 the supported runtimes. If those properties cannot be established, implement or isolate a checked decoder rather than
@@ -103,7 +103,7 @@ output. It does not locate the DEFLATE end or establish single-member consumptio
 by a valid member can leave the same output and final trailer, so those independent checks alone cannot detect it.
 Existing generic gzip tests are useful regression coverage but do not settle this specific admission.
 
-The source-only [codec admission tests](../../tests/fixtures/bam/codec.test.ts) add stored/fixed authored bytes, a
+The source-only [codec admission tests](../../tests/dataset/bam/codec.node.test.ts) add stored/fixed authored bytes, a
 native Node-zlib dynamic block with its actual BTYPE asserted, complete single-member framing, empty-member
 concatenation in both orders, raw trailing input, an extra empty DEFLATE stream inside one member, truncation, CRC/ISIZE
 corruption, abort and consumer cleanup. Node's permissive `gunzip` is explicitly not the oracle for WHATWG's stricter

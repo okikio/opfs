@@ -2,8 +2,9 @@
 
 Use native gzip, zlib-framed `deflate`, unframed `deflate-raw`, or optional Brotli/Zstandard codecs without collecting
 an archive. `compressStream()` and `decompressStream()` return Web byte streams. `createCompressedTar()` and
-`scanCompressedTar()` compose those codecs with the [TAR writer and visitor](../archive/tar.md). A late TAR member still requires
-sequential decompression of preceding bytes; these APIs do not provide compressed random access or resume checkpoints.
+`scanCompressedTar()` compose those codecs with the [TAR writer and visitor](../archive/tar.md). A late TAR member still
+requires sequential decompression of preceding bytes; these APIs do not provide compressed random access or resume
+checkpoints.
 
 This example writes a gzip TAR, then consumes a selected member. Both layers have explicit byte limits:
 

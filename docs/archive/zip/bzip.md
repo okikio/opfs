@@ -36,8 +36,8 @@ export async function previewBzipZip(archiveBytes: ArrayBuffer, memberName: stri
 
 `result.bytes` contains the selected plaintext. The source remains borrowed; no provider, native executable, SDK,
 worker, registry or background connection is acquired. The production decoder is the same pure bounded kernel as
-[`codec/bzip`](../../codec/bzip.md). The example's `verify` parameter controls complete-member verification, not extraction to the
-host filesystem. Parsed member names remain inert strings.
+[`codec/bzip`](../../codec/bzip.md). The example's `verify` parameter controls complete-member verification, not
+extraction to the host filesystem. Parsed member names remain inert strings.
 
 ## Block checks and complete-member checks have different scopes
 
@@ -72,10 +72,10 @@ bound; it cannot know transformed-block costs before reading the stream. Executi
 admissible when an exact block or work limit becomes known.
 
 The `bzip` object exposes the kernel's optional block, memory, block-count, step, input/output quantum and `yield`
-policies; its [documented defaults and hard ceilings](../../codec/bzip.md) apply. A transformed block capacity is not a plaintext
-limit because BZip2's final run-length expansion can be much larger. Typed scratch memory and caller-returned output
-have separate limits. `result.codec.steps` and `memoryBytes` report kernel work and its typed-buffer accounting; they do
-not claim a JavaScript heap ceiling, hard time deadline or consumer memory bound.
+policies; its [documented defaults and hard ceilings](../../codec/bzip.md) apply. A transformed block capacity is not a
+plaintext limit because BZip2's final run-length expansion can be much larger. Typed scratch memory and caller-returned
+output have separate limits. `result.codec.steps` and `memoryBytes` report kernel work and its typed-buffer accounting;
+they do not claim a JavaScript heap ceiling, hard time deadline or consumer memory bound.
 
 Prefix completion cancels the owned decoder reader and awaits its terminal result, including in-flight borrowed reads
 and scheduling callbacks. Abort and provider failures remain observable; reader cleanup failures retain the primary

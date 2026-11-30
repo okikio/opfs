@@ -18,9 +18,9 @@ try {
 ```
 
 The following host guarantees require the admitted primitives for the configured root. The default native profile
-assumes an ordinary volume; known mounted-client modes need an explicit [host profile](provider/host.md). A declared unsupported
-strong route rejects before metadata or staging. Explicit host `preserve:false` copy selects a direct writer and can
-expose partial destination changes; it never retries a failed strong route.
+assumes an ordinary volume; known mounted-client modes need an explicit [host profile](provider/host.md). A declared
+unsupported strong route rejects before metadata or staging. Explicit host `preserve:false` copy selects a direct writer
+and can expose partial destination changes; it never retries a failed strong route.
 
 `copy()` and `move()` validate the source before changing an existing destination. Native host copy reserves a random
 sibling with exclusive creation, copies into it, and publishes by rename when overwriting or by hard link for
@@ -50,7 +50,8 @@ must also be admitted.
 `inspect().adapter.publication` distinguishes copy and move preservation, operation-specific no-replace support, and
 acknowledgement durability. Host mutation acknowledgement does not fsync both data and directory entries. Calling a
 positional resource's `flush()` is useful but is not a universal crash-durable rename protocol. Provider guarantees are
-also scoped to their own operation; see [publication receipts](provider/s3.md) and [Azure upload behavior](provider/azure.md).
+also scoped to their own operation; see [publication receipts](provider/s3.md) and
+[Azure upload behavior](provider/azure.md).
 
 ## Positional resource ownership
 

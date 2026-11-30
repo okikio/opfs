@@ -399,8 +399,8 @@ Native runtime function availability does not prove that a particular mount supp
 validate an immutable profile and derive publication/capability facts from it. The same hard admission owns native
 entrypoints and facade preflight, before metadata, parents, stages, locks, or producer acquisition. Driver requests
 retain overwrite/preserve/exclusive and logical publication intent across physical write fallbacks. Advisory custom
-plans cannot override backend hard admission. See [host profiles](provider/host.md); plans remain pure and declarations remain
-separate from runtime observations.
+plans cannot override backend hard admission. See [host profiles](provider/host.md); plans remain pure and declarations
+remain separate from runtime observations.
 
 ## File drivers
 

@@ -604,9 +604,9 @@ a known size, identity and exact range reads. An archive reader interprets its h
 then project the admitted archive namespace into `FileSystem` if a consumer actually needs file handles.
 
 Use [sources](source.md) to learn the byte contract, [archives](archive/README.md) for bounded member previews, and
-[transfer recovery](transfer/README.md) for acknowledged upload checkpoints. A `ReadableStream` supplies incremental bytes and
-backpressure; it does not by itself supply random access, replay after a crash or durable upload progress. Those
-properties require explicit source and protocol support.
+[transfer recovery](transfer/README.md) for acknowledged upload checkpoints. A `ReadableStream` supplies incremental
+bytes and backpressure; it does not by itself supply random access, replay after a crash or durable upload progress.
+Those properties require explicit source and protocol support.
 
 ## Find the owner when changing behavior
 

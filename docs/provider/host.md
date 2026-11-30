@@ -99,8 +99,8 @@ Unknown roots retain genuine runtime errors: EPERM remains permission-denied wit
 a filesystem from a path or changes its profile after a native failure. Permissions, quota, mounts, and network
 availability can change after admission. Staging cleanup remains best effort after a process interruption. These
 profiles do not establish crash durability, cross-process writer locks, hostile path-swap confinement, complete POSIX
-conformance, or visibility to every remote client. See [storage ownership](../storage.md) for the publication boundary and
-[validation](../development/validation.md) for actual runtime evidence.
+conformance, or visibility to every remote client. See [storage ownership](../storage.md) for the publication boundary
+and [validation](../development/validation.md) for actual runtime evidence.
 
 ## Windows entry names
 

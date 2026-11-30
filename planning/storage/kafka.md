@@ -63,7 +63,7 @@ direction, not a claim that a published dependency has been installed or qualifi
 ## Lifecycle, result and parsing decisions
 
 The implementation reader should be able to trace one append without guessing who closes a socket or whether an error
-permits a retry. Use `src/amqp.ts` and `src/nats.ts` as the lifecycle reference, and their cancellation/cleanup tests as
+permits a retry. Use `src/backend/amqp/client.ts` and `src/backend/nats/client.ts` as the lifecycle reference, and their cancellation/cleanup tests as
 behavioral precedents. Reuse the contract, not a transport pool: each Kafka call acquires a new exclusive channel,
 serializes its requests, accepts no unsolicited frames, and retires that channel before it settles. Concurrent calls may
 acquire different channels; they share no session, correlation counter or background refresh task.
