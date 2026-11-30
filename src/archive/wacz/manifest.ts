@@ -8,7 +8,10 @@ import { Sha256 } from "../../hash.ts";
 import type { ZipArchive, ZipEntryType } from "../zip/types.ts";
 import { hex } from "../../bytes.ts";
 
-/** One file listed in `datapackage.json`. */
+/**
+ * One file that `datapackage.json` lists: its path in the ZIP, its `sha256:` hash and its size. Verification
+ * compares each one with the file's real bytes.
+ */
 export interface WaczResourceType {
   /** Path inside the ZIP, such as `archive/data.warc.gz`. */
   readonly path: string;
@@ -46,7 +49,9 @@ export interface WaczPackageType {
   readonly [field: string]: unknown;
 }
 
-/** Zod schema for one `datapackage.json` resource. */
+/**
+ * The schema of one {@link WaczResourceType} in `datapackage.json`. It keeps unknown fields.
+ */
 export const WaczResourceSchema: z.ZodType<WaczResourceType> = z.object({
   path: z.string().min(1),
   hash: z.string().min(1),
@@ -54,14 +59,20 @@ export const WaczResourceSchema: z.ZodType<WaczResourceType> = z.object({
   name: z.string().optional(),
 }).passthrough() as z.ZodType<WaczResourceType>;
 
-/** Zod schema for `datapackage.json`. */
+/**
+ * The schema of `datapackage.json`, the WACZ manifest. It needs `profile: "data-package"`, a `wacz_version` and
+ * the resource list, and it keeps unknown fields.
+ */
 export const WaczPackageSchema: z.ZodType<WaczPackageType> = z.object({
   profile: z.literal("data-package"),
   wacz_version: z.string(),
   resources: z.array(WaczResourceSchema),
 }).passthrough() as z.ZodType<WaczPackageType>;
 
-/** Zod schema for `datapackage-digest.json`. */
+/**
+ * The schema of `datapackage-digest.json`, which holds the hash of `datapackage.json`. It keeps unknown fields,
+ * such as a signature.
+ */
 export const WaczDigestSchema: z.ZodType<{ readonly path: string; readonly hash: string }> = z.object({
   path: z.string(),
   hash: z.string(),

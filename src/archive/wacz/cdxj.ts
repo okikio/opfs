@@ -15,7 +15,10 @@
 import { FormatError, invalid } from "../../format/error.ts";
 import { assertInteger } from "../../format/budget.ts";
 
-/** One CDXJ line, parsed. */
+/**
+ * One parsed CDXJ index line. `filename`, `offset` and `length` locate the WARC record; for a `.warc.gz` file
+ * they locate its gzip member.
+ */
 export interface CdxjRecordType {
   /** The sort key, normally the URL in SURT form. */
   readonly key: string;

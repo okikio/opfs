@@ -58,7 +58,10 @@ export interface CpioOpenOptionsType extends FormatLimitsType {
   readonly allowUnverifiedSource?: boolean;
 }
 
-/** Limits and cancellation for reading one cpio member. */
+/**
+ * Options for reading one cpio member: an optional byte range, limits and a signal. With `verify` (the default),
+ * a CRC member is checked over its whole data, even when you read only a prefix.
+ */
 export interface CpioReadOptionsType extends FormatLimitsType {
   /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
