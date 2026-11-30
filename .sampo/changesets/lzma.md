@@ -27,5 +27,5 @@ async function previewAlone(file: Blob): Promise<Uint8Array> {
 
 Early cancellation reports pending structural termination, and every profile reports no checksum or authentication. The
 pure codec owns finite dictionary/model/cursor storage, CPU work and source/output budgets. It does not yet parse 7z or
-XZ framing, accept preset dictionaries or implement filters. See the [LZMA guide](../docs/lzma.md) for complete stream
+XZ framing, accept preset dictionaries or implement filters. See the [LZMA guide](../docs/codec/lzma.md) for complete stream
 consumption, explicit raw properties, independent producer evidence and caller-owned scheduling/cancellation.

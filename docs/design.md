@@ -17,8 +17,8 @@ can be implemented correctly.
 One addressable object does not need a filesystem projection. `source` owns exact byte-range and replay identity
 contracts; archive readers borrow those sources, and `view/zip` applies a separately validated read-only namespace.
 `transfer` owns acknowledged offsets and checkpoint admission while each native client owns its upload protocol and
-publication receipt. [Sources](source.md), [archives](archive.md), [extensions](extensions.md) and
-[transfer recovery](transfer.md) explain these independently useful paths and their limits.
+publication receipt. [Sources](source.md), [archives](archive/README.md), [extensions](extensions.md) and
+[transfer recovery](transfer/README.md) explain these independently useful paths and their limits.
 
 The defining composition path is **client → driver → adapter → FileSystem → bridge**. It separates two directions: an
 adapter brings backend storage into the file API, while a bridge lets an external consumer use the file API. The client
@@ -399,7 +399,7 @@ Native runtime function availability does not prove that a particular mount supp
 validate an immutable profile and derive publication/capability facts from it. The same hard admission owns native
 entrypoints and facade preflight, before metadata, parents, stages, locks, or producer acquisition. Driver requests
 retain overwrite/preserve/exclusive and logical publication intent across physical write fallbacks. Advisory custom
-plans cannot override backend hard admission. See [host profiles](host.md); plans remain pure and declarations remain
+plans cannot override backend hard admission. See [host profiles](provider/host.md); plans remain pure and declarations remain
 separate from runtime observations.
 
 ## File drivers

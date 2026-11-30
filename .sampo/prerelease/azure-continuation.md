@@ -9,7 +9,7 @@ caller-owned unique token. Restart reads the uncommitted block list instead of t
 publication applies the captured condition and session metadata atomically; a matching marker and extent distinguish an
 acknowledged publication from fully staged bytes after a lost final receipt.
 
-See [the complete continuation example](docs/azure-transfer.md) for application-owned atomic persistence, immutable
+See [the complete continuation example](docs/transfer/azure.md) for application-owned atomic persistence, immutable
 source identity and exclusive writer ownership. The first profile admits at most 10,000 blocks of 4 MiB each; these
 implementation bounds are narrower than modern Azure service limits. Cancellation retains staged blocks. No terminate
 operation is invented because deleting a blob cannot safely stand in for aborting only its uncommitted blocks.

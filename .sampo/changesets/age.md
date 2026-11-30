@@ -43,4 +43,4 @@ uses an explicit sanitized `AgeError("authentication", message)`. Other provider
 reasons, so missing crypto support is not reported as a bad tag. Native ChaCha20-Poly1305 availability remains a caller
 capability, including when using the optional injected Node factory.
 
-See the [guide](../docs/age.md) for supported profiles, costs, ownership and verification limits.
+See the [guide](../docs/crypto/age.md) for supported profiles, costs, ownership and verification limits.

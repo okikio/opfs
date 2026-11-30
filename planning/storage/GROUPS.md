@@ -1,6 +1,6 @@
 # Expansion groups and remaining work
 
-This index is for maintainers continuing the full expansion. Start with [current support](../../docs/expansion.md), then
+This index is for maintainers continuing the full expansion. Start with [current support](../../docs/development/expansion.md), then
 use a row below to locate the next kind of work. The 895 historical catalog records are grouped by their proposed owner,
 not by additive driver count. All original IDs and their constraints remain in [routing.json](research/routing.json). No
 group is complete merely because it has one implemented member. References and tooling are inputs to verification, not
@@ -90,12 +90,12 @@ limit.
 ARJ now indexes selected single-volume headers and previews STORED members. Native ARJ and 7-Zip compare every original
 byte and the complete file set, including explicit directories and comments. Default prefix reads scan the whole member
 for CRC32; unchecked partial reads retain pending integrity. Compressed decoding, encryption, multivolume archives and
-nonzero extended headers remain unsupported. See [the ARJ guide](../../docs/arj.md).
+nonzero extended headers remain unsupported. See [the ARJ guide](../../docs/archive/arj.md).
 
-The `db-memcached` record now has a [native classic ASCII client](../../docs/memcached.md), qualified against the
+The `db-memcached` record now has a [native classic ASCII client](../../docs/provider/memcached.md), qualified against the
 official server and independent native libmemcached full-byte/CAS operations. The earlier pymemcache captures remain
 historical evidence, not the current executable oracle. A cache miss, eviction and unconditional deletion do not supply
-filesystem semantics. The `format-mcap` record now has an [uncompressed recording view](../../docs/mcap.md): physical
+filesystem semantics. The `format-mcap` record now has an [uncompressed recording view](../../docs/dataset/mcap.md): physical
 enumeration, exact timestamps and separate summary/data/chunk/attachment CRC evidence. Compressed chunks, optional-index
 semantics and application message decoders remain unsupported.
 
@@ -103,27 +103,27 @@ The `archive-binhex` profile preserves both forks through bounded replay and exp
 preview does not verify the resource fork. The `format-shapefile` profile reads explicitly supplied 2D components and
 preserves raw attributes at their physical row ordinals. These profiles do not infer host paths, encodings, CRS or
 application decoders. The `queue-google-pubsub` route preserves native message IDs and delivery tokens rather than
-creating a filesystem adapter. See the [BinHex](../../docs/binhex.md), [Shapefile](../../docs/shapefile.md) and
-[Pub/Sub](../../docs/pubsub.md) guides for exact limits and current native evidence.
+creating a filesystem adapter. See the [BinHex](../../docs/archive/binhex.md), [Shapefile](../../docs/dataset/shapefile.md) and
+[Pub/Sub](../../docs/provider/pubsub.md) guides for exact limits and current native evidence.
 
 The `format-geotiff` catalog route now has a bounded classic uncompressed raster profile. The focused `image-qcow2`
 record and catalog `format-qcow2` route share the standalone guest-byte reader. The `db-redis` and `db-valkey` routes
 have separate native server evidence behind one RESP2 client; no generic record driver or filesystem adapter is
-inferred. See [GeoTIFF](../../docs/geotiff.md), [QCOW2](../../docs/qcow2.md) and [Redis/Valkey](../../docs/redis.md) for
+inferred. See [GeoTIFF](../../docs/dataset/geotiff.md), [QCOW2](../../docs/image/qcow2.md) and [Redis/Valkey](../../docs/provider/redis.md) for
 selected profiles, native evidence and remaining boundaries.
 
 The focused `enc-jwe` record adds bounded compact direct-AES-GCM message previews. Whole-message authentication precedes
 plaintext publication, so it does not offer streaming ciphertext decryption or cheap encrypted random access. The
 `log-nats-jetstream` route preserves native message publication/sequence reads rather than filesystem operations. The
 `format-parquet` route exposes selected flat physical numeric columns; logical conversions, nesting and arbitrary codecs
-remain outside that profile. See [JWE](../../docs/jwe.md), [NATS](../../docs/nats.md) and
-[Parquet](../../docs/parquet.md) for ownership, exact costs and verification limits.
+remain outside that profile. See [JWE](../../docs/crypto/jwe.md), [NATS](../../docs/provider/nats.md) and
+[Parquet](../../docs/dataset/parquet.md) for ownership, exact costs and verification limits.
 
 The age v1 caller-file-key profile authenticates selected covering chunks and exposes a borrowed nested-preview source;
 recipient unlocking and armored files remain separate. ORC adds flat uncompressed physical numeric columns with
 DIRECT/RLEv1 stripe decoding and separate null masks; RLEv2 and generic codecs remain unsupported. AMQP 0-9-1 adds
 mandatory confirmed publication and explicitly destructive auto-acknowledged queue reads over fresh injected channels.
-See [age](../../docs/age.md), [ORC](../../docs/orc.md) and [AMQP](../../docs/amqp.md) for exact scope and evidence;
+See [age](../../docs/crypto/age.md), [ORC](../../docs/dataset/orc.md) and [AMQP](../../docs/provider/amqp.md) for exact scope and evidence;
 these profiles do not complete the encryption, dataset or record-store groups.
 
 ## Present scope by group
@@ -142,13 +142,13 @@ GCS, B2, Swift, S3 and Azure have selected native clients. GCS retains exact pro
 metadata and constructs paired generation/metageneration conditions; neither a checksum field nor emulator reciprocity
 proves byte validation or live Google guard enforcement. JSON support does not establish XML or gRPC support.
 
-`amazon-glacier-vaults` now has an optional [native vault client](../../docs/glacier.md), covering bounded archive
+`amazon-glacier-vaults` now has an optional [native vault client](../../docs/provider/glacier.md), covering bounded archive
 uploads, explicit retrieval jobs, completed-output byte sources, native multipart operations and bounded part
 reconciliation. Applications own cost approval, polling and durable receipts. SDK differential execution,
 provider-native behavior and eligible-account proof remain separate qualifications; this profile supplies no OPFS
 adapter, automatic transfer checkpoint, Select initiation or S3 Glacier storage-class support.
 
-[Netlify Blobs](../../docs/netlify.md) adds a bounded first-party client for the SDK 11.1.7 API exchange. Account and
+[Netlify Blobs](../../docs/provider/netlify.md) adds a bounded first-party client for the SDK 11.1.7 API exchange. Account and
 capability credentials remain separate, full objects are copied under explicit budgets, and uncertain writes require
 reconciliation. Local SDK reciprocity qualifies this profile; the local server's prefix-list defect, production
 consistency, remote ranges, metadata writes and filesystem semantics remain separate boundaries.
@@ -197,17 +197,17 @@ for remaining bindings.
 ### record-store
 
 Existing SQL/record families, Workers KV and bounded D1 binding records cover selected stores.
-[CouchDB](../../docs/couchdb.md) adds a native attachment client with whole-document revisions; it does not impose a
-record layout or filesystem semantics. [etcd](../../docs/etcd.md) adds native byte keys, modification-revision
+[CouchDB](../../docs/provider/couchdb.md) adds a native attachment client with whole-document revisions; it does not impose a
+record layout or filesystem semantics. [etcd](../../docs/provider/etcd.md) adds native byte keys, modification-revision
 conditions, explicit lease policy and historical prefix cursors without a record layout. Remaining databases, queues,
 logs and vector stores need different contracts. Redis/Valkey add independently qualified native RESP2 byte commands
 with explicit expiry; record-driver revisions and filesystem semantics remain separate. JetStream adds bounded native
 message publication and sequence reads, preserving retention and deduplication as stream policy.
-[Memcached](../../docs/memcached.md), the `db-memcached` record, adds classic ASCII byte/CAS commands with explicit
-expiry and flags; misses and eviction are not authoritative filesystem absence. [AMQP](../../docs/amqp.md) adds 0-9-1
+[Memcached](../../docs/provider/memcached.md), the `db-memcached` record, adds classic ASCII byte/CAS commands with explicit
+expiry and flags; misses and eviction are not authoritative filesystem absence. [AMQP](../../docs/provider/amqp.md) adds 0-9-1
 confirmed queue publication and explicitly destructive auto-acknowledged reads over injected channels. This is a
 selected queue profile for `log-rabbitmq`; RabbitMQ Streams, manual settlement and other queue policies remain separate.
-[Kafka](../../docs/kafka.md) adds the `log-kafka` explicit-partition profile: uncompressed CreateTime append, bounded
+[Kafka](../../docs/provider/kafka.md) adds the `log-kafka` explicit-partition profile: uncompressed CreateTime append, bounded
 whole-page reads and earliest/latest offsets over fresh injected channels. Java SDK comparisons cover both record
 directions on one plaintext broker. Compression, idempotent-producer batches, consumer groups, transactions, TLS/SASL
 and multibroker behavior remain outside the qualified profile; no filesystem adapter follows from log retention.
@@ -278,7 +278,7 @@ Pending transaction submission, finality/reorganization and on-chain/off-chain d
 
 ### transfer
 
-GCS/tus and S3/Azure continuation cover selected profiles. [HTTP upload draft 15](../../docs/upload.md) adds interop10
+GCS/tus and S3/Azure continuation cover selected profiles. [HTTP upload draft 15](../../docs/transfer/upload.md) adds interop10
 descriptors, native offset reconciliation and explicit terminal receipts with fresh-client process-loss proof. Peer
 exchange remains separate work; no generic transfer bridge or final-RFC claim is made.
 
@@ -320,7 +320,7 @@ remain format-specific.
 
 ### encrypted-view
 
-[Cryptomator](../../docs/cryptomator.md) adds a selected format-8 SIV_GCM source with authenticated names and covering
+[Cryptomator](../../docs/crypto/cryptomator.md) adds a selected format-8 SIV_GCM source with authenticated names and covering
 chunks under caller-unlocked keys. Original EOF, freshness, name/content binding, directory traversal and unlocking
 remain separate; WNFS still needs its own layout and key contract.
 
@@ -349,9 +349,9 @@ annotations that preserve the physical representation are accepted; other logica
 nested records remain separate. ORC adds selected uncompressed numeric stripe columns with explicit null masks. Arrow
 IPC adds indexed file and forward-stream batches for six flat uncompressed V5 little-endian types, including UTF8 and
 binary columns. Its selected-payload scope does not establish whole-file integrity; dictionary, nested and compressed
-Arrow profiles remain separate. See the [Arrow guide](../../docs/arrow.md) and [remaining profile plan](ARROW.md).
+Arrow profiles remain separate. See the [Arrow guide](../../docs/dataset/arrow.md) and [remaining profile plan](ARROW.md).
 
-The first [BAM prefix reader](../../docs/bam.md) is implemented for bounded sequential previews with checked BGZF
+The first [BAM prefix reader](../../docs/dataset/bam.md) is implemented for bounded sequential previews with checked BGZF
 members and ordered scalar auxiliary values. Focused Deno/Node/Bun candidate tests passed in receipt
 `e1990cbe-7cea-4255-8b5d-4089c5f6aa33`; installed-package consumers passed in receipt
 `eb663979-e1bf-4c92-b91b-b10c3a770916`; all 42 CI checks passed on exact pushed commit `191d439`. Its four native
@@ -378,7 +378,7 @@ parts remain pending.
 
 ### backup-service
 
-The `restic-rest-backend` record has a [native REST client](../../docs/restic.md) for bounded opaque repository objects
+The `restic-rest-backend` record has a [native REST client](../../docs/provider/restic.md) for bounded opaque repository objects
 and separate whole-object SHA-256 checks. It does not list files inside a backup or implement repository decryption and
 restore; those belong to [backup-view](#backup-view). Other service retention, job state and restore APIs remain
 pending; an initiated backup is not a file write receipt.

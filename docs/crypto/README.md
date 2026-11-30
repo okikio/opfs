@@ -121,7 +121,7 @@ export async function previewEncryptedZip(
 
 This uses the default Tink profile on both sides. Persist the chosen parameters when encrypting if an application uses
 other segment or key sizes. A password-protected ZIP needs its own entry-encryption reader instead: see
-[ZipCrypto](password.md) and [WinZip AES](aes.md). Those formats have different security and selected-read boundaries;
+[ZipCrypto](../archive/zip/password.md) and [WinZip AES](../archive/zip/aes.md). Those formats have different security and selected-read boundaries;
 changing an import does not make their ciphertext interchangeable.
 
 One preview signal reaches both the envelope's opening reads and ZIP's later selected reads. Tink's `open()` signal

@@ -67,7 +67,7 @@ Trusted sources require a strong HTTP ETag by default. An explicit `assumeStable
 ## Inspect a CAR without decoding the whole graph
 
 A CAR (Content Addressable aRchive) stores length-prefixed blocks, each preceded by a CID. `openCar` borrows any
-known-size [byte source](source.md), including an HTTP source or a local file source supplied by an application. The
+known-size [byte source](../source.md), including an HTTP source or a local file source supplied by an application. The
 index reads framing, CIDs and bounded lookahead, rather than every payload. Reading a block allocates its complete
 payload and checks its digest before returning it.
 

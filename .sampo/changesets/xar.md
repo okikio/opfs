@@ -18,4 +18,4 @@ export async function previewXar(bytes: ArrayBuffer, subtle: SubtleCrypto): Prom
 }
 ```
 
-See the [xar guide](../docs/xar.md) for caller-owned resources, finite work and unsupported profiles.
+See the [xar guide](../docs/archive/xar.md) for caller-owned resources, finite work and unsupported profiles.

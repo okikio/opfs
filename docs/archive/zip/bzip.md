@@ -36,7 +36,7 @@ export async function previewBzipZip(archiveBytes: ArrayBuffer, memberName: stri
 
 `result.bytes` contains the selected plaintext. The source remains borrowed; no provider, native executable, SDK,
 worker, registry or background connection is acquired. The production decoder is the same pure bounded kernel as
-[`codec/bzip`](bzip.md). The example's `verify` parameter controls complete-member verification, not extraction to the
+[`codec/bzip`](../../codec/bzip.md). The example's `verify` parameter controls complete-member verification, not extraction to the
 host filesystem. Parsed member names remain inert strings.
 
 ## Block checks and complete-member checks have different scopes
@@ -62,7 +62,7 @@ prefix of a nonempty member returns no bytes and performs no BZip2 payload read;
 
 The opening limits, ledger and abort signal remain authoritative for every member read. A per-read limit can narrow the
 remaining allowance and cannot raise it. Additional ledgers and cancellation signals add authority. See the
-[ZIP ownership contract](archive.md) for cumulative accounting and snapshot requirements.
+[ZIP ownership contract](../README.md) for cumulative accounting and snapshot requirements.
 
 `result.work.sourceBytes` and `requests` count local-header and compressed-member reads once. Internal codec output is
 not charged as caller output: `outputBytes` counts only the selected returned interval. `decodedBytes` includes the
@@ -72,7 +72,7 @@ bound; it cannot know transformed-block costs before reading the stream. Executi
 admissible when an exact block or work limit becomes known.
 
 The `bzip` object exposes the kernel's optional block, memory, block-count, step, input/output quantum and `yield`
-policies; its [documented defaults and hard ceilings](bzip.md) apply. A transformed block capacity is not a plaintext
+policies; its [documented defaults and hard ceilings](../../codec/bzip.md) apply. A transformed block capacity is not a plaintext
 limit because BZip2's final run-length expansion can be much larger. Typed scratch memory and caller-returned output
 have separate limits. `result.codec.steps` and `memoryBytes` report kernel work and its typed-buffer accounting; they do
 not claim a JavaScript heap ceiling, hard time deadline or consumer memory bound.

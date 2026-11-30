@@ -21,7 +21,7 @@ matching alignment. It is a dataset reader, not a driver, adapter, filesystem pr
 
 ## First consumer and implementation boundary
 
-The implemented consumer contract uses the following operations; see the [BAM guide](../../docs/bam.md) for a complete
+The implemented consumer contract uses the following operations; see the [BAM guide](../../docs/dataset/bam.md) for a complete
 TypeScript example and current support boundaries:
 
 ```text

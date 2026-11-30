@@ -13,4 +13,4 @@ Teach the consumer what changed, why it matters, and how to migrate.
 
 Write each entry for the reader of the changelog: the scenario, the behavior change, any migration and the limits. Show
 complete examples for new or changed APIs. Attach workload, runtime and units to any performance claim.
-[Releasing](../docs/releasing.md) explains how changesets become a version and a publication.
+[Releasing](../docs/development/releasing.md) explains how changesets become a version and a publication.

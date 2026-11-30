@@ -51,7 +51,7 @@ Read `README.md` and `docs/design.md` before changing architecture or public API
 - Use mise as the repository command authority: `mise run <family>:<kind>`. Task files live in `.mise/tasks/` and their
   programs in `tools/`. GitHub Actions owns triggers, permissions, matrices, outputs, and secrets, then calls the same
   mise tasks. Tests and benchmarks are discovered from file names; do not list files in manifests or workflows. See
-  `docs/tooling.md`.
+  `docs/development/tooling.md`.
 - Keep one root config per tool. Put a package-specific config in that package only when it owns a distinct build
   contract. Use triple-slash `lib` references for host-specific TypeScript entrypoints.
 - Run Deno runtime tests with `--no-check`; `mise run test:deno` already supplies it. Type checking is a separate gate.

@@ -18,7 +18,7 @@ try {
 ```
 
 The following host guarantees require the admitted primitives for the configured root. The default native profile
-assumes an ordinary volume; known mounted-client modes need an explicit [host profile](host.md). A declared unsupported
+assumes an ordinary volume; known mounted-client modes need an explicit [host profile](provider/host.md). A declared unsupported
 strong route rejects before metadata or staging. Explicit host `preserve:false` copy selects a direct writer and can
 expose partial destination changes; it never retries a failed strong route.
 
@@ -50,7 +50,7 @@ must also be admitted.
 `inspect().adapter.publication` distinguishes copy and move preservation, operation-specific no-replace support, and
 acknowledgement durability. Host mutation acknowledgement does not fsync both data and directory entries. Calling a
 positional resource's `flush()` is useful but is not a universal crash-durable rename protocol. Provider guarantees are
-also scoped to their own operation; see [publication receipts](s3.md) and [Azure upload behavior](azure.md).
+also scoped to their own operation; see [publication receipts](provider/s3.md) and [Azure upload behavior](provider/azure.md).
 
 ## Positional resource ownership
 

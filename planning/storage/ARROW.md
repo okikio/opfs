@@ -198,7 +198,7 @@ The remaining extension and qualification sequence is:
 3. Exercise chunk splits across every frame boundary, tiny/empty chunks, clean versus partial EOF, aborts, iteration
    stop, mutation and request/byte budgets. Verify failure before excess allocation or source reads. Qualify same-source
    behavior in Deno, Node, Bun and browser environments with repository tasks.
-4. Retain public package-consumer examples and import-safe export checks. The [user guide](../../docs/arrow.md) explains
+4. Retain public package-consumer examples and import-safe export checks. The [user guide](../../docs/dataset/arrow.md) explains
    indexed versus forward access and validity masks. Broaden primitive types only after new native originals, full
    values/masks and refusal controls are qualified; retain the first corpus.
 5. Benchmark metadata inspection, first/last batch, projected columns, full scans, row slicing, memory retained by

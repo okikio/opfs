@@ -114,10 +114,10 @@ This may exceed a preview budget and fail. CRC32 detects accidental corruption; 
 protect against a maliciously constructed archive. Parsed directory fields are not authenticated.
 
 Legacy ZipCrypto STORED and DEFLATE members accept explicit password bytes; see the complete
-[password preview guide](password.md). A partial read can return plaintext with a pending CRC, and even a verified CRC
-provides no authentication. The optional [WinZip AES STORED/DEFLATE profile](aes.md) authenticates the complete bounded
+[password preview guide](zip/password.md). A partial read can return plaintext with a pending CRC, and even a verified CRC
+provides no authentication. The optional [WinZip AES STORED/DEFLATE profile](zip/aes.md) authenticates the complete bounded
 ciphertext before decrypting selected blocks. Unencrypted BZip2 method 12 and EOS-marked LZMA1 method 14 have explicit
-bounded policies; see [ZIP BZip2](zip-bzip.md) and [ZIP LZMA](zip-lzma.md) for their work and integrity boundaries.
+bounded policies; see [ZIP BZip2](zip/bzip.md) and [ZIP LZMA](zip/lzma.md) for their work and integrity boundaries.
 These codecs do not extend password support to those methods. Other strong encryption profiles, split volumes, extra
 directory records/signatures and unsupported compression methods return `FormatError` with `code: "unsupported-profile"`
 when requested. ZIP64 values above `Number.MAX_SAFE_INTEGER` are refused instead of rounded. Data-descriptor members can
@@ -201,7 +201,7 @@ payloads are drained under the same budget. `createTarStream()` writes determini
 additionally reconstruct the exact GNU PAX sparse 1.0 profile: recorded extents supply data and omitted holes supply
 zeros. The one-shot stream reader and writer still refuse sparse records. Other sparse layouts, base-256 sizes without a
 PAX size override and unsupported special records remain refused. Compressed TAR needs an explicitly bounded
-decompression strategy. The [ZIP writer](zip.md) creates a narrower STORED ZIP32 profile than `openZip()` reads.
+decompression strategy. The [ZIP writer](zip/write.md) creates a narrower STORED ZIP32 profile than `openZip()` reads.
 
 ## Where streaming APIs live
 
@@ -220,7 +220,7 @@ a property of the format for others:
 | ZIP                         | Not reliable           | The authoritative directory is at the end, and a local header can defer its sizes to a later record |
 | 7z                          | No                     | The header that lists members is at the end of the file                                             |
 | ISO, UDF                    | No                     | Directory records point at extents anywhere in the image, so reading needs random access            |
-| gzip, DEFLATE, Brotli, zstd | Yes, as codecs         | These are compression streams, not archives; see [compression](compression.md)                      |
+| gzip, DEFLATE, Brotli, zstd | Yes, as codecs         | These are compression streams, not archives; see [compression](../codec/native.md)                      |
 
 If a second sequential format gets a streaming reader, a shared visitor contract could then live at a format-neutral
 path. Until then, the format path is the honest name.

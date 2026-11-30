@@ -38,4 +38,4 @@ MSZIP/LZX/Quantum payload decoding, cabinet sets and nonzero CFDATA reserved-are
 Independent gcab/cabextract fixtures and accepted mathematical vectors verify the narrow profile; reserved-byte
 diagnostics explain its explicit refusal.
 
-See [the complete profile and limits guide](docs/cab.md).
+See [the complete profile and limits guide](docs/archive/cab.md).

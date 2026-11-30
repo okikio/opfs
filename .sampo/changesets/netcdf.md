@@ -18,7 +18,7 @@ export async function firstValues(file: Blob) {
 
 CDF-1/CDF-2 raw numeric types retain their stored signedness and source missing-value mask; physical scaling is
 explicit. Record selection reads the chosen variable's slabs, with bounded segments and retained opening
-budgets/cancellation. There is no built-in checksum or authenticity claim. The [guide](../docs/netcdf.md) explains
+budgets/cancellation. There is no built-in checksum or authenticity claim. The [guide](../docs/dataset/netcdf.md) explains
 packed-domain masking, unsigned-convention limits and the explicit, observable compatibility option for independently
 observed SciPy sole-record size declarations. Default parsing remains strict. Reciprocal netCDF-C/SciPy fixtures compare
 complete original values and native record subsets. HDF5/netCDF-4, CDF-5, streaming record counts and overflow

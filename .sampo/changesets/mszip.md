@@ -22,5 +22,5 @@ Late MSZIP ranges replay the required folder history, even with checksum verific
 history prerequisites separately from selected covering blocks, and only present matching parity checks contribute
 verified evidence. Local decoding admits exact packed termination, decoded size, Huffman trees and match distances
 without a runtime codec dependency. Opening cancellation and cumulative budgets remain active across reads. The
-[CAB guide](../docs/cab.md) explains work costs, finite CPU policies and independent producer/consumer limits. Quantum,
+[CAB guide](../docs/archive/cab.md) explains work costs, finite CPU policies and independent producer/consumer limits. Quantum,
 LZX, spanning and reserved-area payload profiles remain unsupported.

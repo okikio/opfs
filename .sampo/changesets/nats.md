@@ -33,4 +33,4 @@ message bytes are copied and timestamps retain their original server spelling.
 Publication is not retried automatically. Native deduplication is limited to the configured stream window. An unknown
 publication outcome and an admitted result followed by cleanup failure have distinct errors; a later read failure must
 not erase an already acknowledged publication. This is a native message client, with no filesystem projection or
-background consumer. The [guide](../docs/nats.md) explains transport ownership, receipts, bounded framing and recovery.
+background consumer. The [guide](../docs/provider/nats.md) explains transport ownership, receipts, bounded framing and recovery.
