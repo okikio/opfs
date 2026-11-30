@@ -1,12 +1,12 @@
 /** Bounded native etcd v3 JSON gateway operations. Byte keys and MVCC revisions are not filesystem paths. @module */
-import { toInteger } from "../../check.ts";
-import { type JsonLimitsType, parseJson } from "../../json.ts";
+import { toInteger } from "../../integer.ts";
+import { type JsonLimitsType, parseJson } from "../../client/json.ts";
 import { z } from "zod";
 import { decodeBase64, encodeBase64 } from "@std/encoding/base64";
 import { isBytes, toView } from "../../bytes.ts";
-import { sendRequest } from "../../request.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 
 /** Implementation policies, independent of server request/quota limits. Values are materialized because the JSON gateway uses base64. */
 export const ETCD_VALUE_BYTES = 1024 * 1024;

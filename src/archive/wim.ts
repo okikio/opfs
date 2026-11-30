@@ -1,17 +1,17 @@
 /** Ordinary stored/XPRESS/LZX WIM resource and selected-image inspection; no Windows restoration. @module */
-import { ArchiveBudget, assertAtMost, assertInteger, createArchiveLedger } from "./budget.ts";
+import { ArchiveBudget, assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
 import type { XmlElement } from "@std/xml/types";
 import type { ByteSourceType } from "../source.ts";
 import { assertExtent } from "../source.ts";
 import { parseXmlRoot } from "../xml.ts";
-import { decodeXpress } from "./xpress.ts";
-import { decodeLzx } from "./lzx.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { decodeXpress } from "../codec/xpress.ts";
+import { decodeLzx } from "../codec/lzx.ts";
+import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { ArchiveError } from "../format/error.ts";
+export { createArchiveLedger } from "../format/budget.ts";
+export type { ArchiveErrorCodeType } from "../format/error.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Physical resource identity is independent of filenames and image indices. */
 export interface WimResourceType {

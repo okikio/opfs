@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { decodeLzx } from "../../src/archive/lzx.ts";
+import { decodeLzx } from "../../src/codec/lzx.ts";
 import { createArchiveLedger, openWim } from "../../src/archive/wim.ts";
 import { createBlobSource } from "../../src/source.ts";
 import type { ByteSourceType } from "../../src/source.ts";

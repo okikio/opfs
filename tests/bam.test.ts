@@ -5,8 +5,8 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { ArchiveError, openBam } from "../src/dataset/bam.ts";
-import type { BamDatasetType, BamRecordType } from "../src/dataset/bam.ts";
+import { ArchiveError, openBam } from "../src/dataset/bam/mod.ts";
+import type { BamDatasetType, BamRecordType } from "../src/dataset/bam/mod.ts";
 import type { ByteSourceType } from "../src/source.ts";
 import { createByteSource } from "../src/source.ts";
 

@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { OciClient, OciError } from "../src/backend/oci/client.ts";
-import type { FetchType } from "../src/request.ts";
+import type { FetchType } from "../src/client/request.ts";
 
 const image = "application/vnd.oci.image.manifest.v1+json";
 const index = "application/vnd.oci.image.index.v1+json";

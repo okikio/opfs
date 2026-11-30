@@ -1,13 +1,13 @@
 /** Bounded BagIt 1.0 metadata and selected-file fixity over an explicit inventory. @module */
-import { ArchiveBudget, assertAtMost, assertInteger, createChildLedger } from "./budget.ts";
+import { ArchiveBudget, assertAtMost, assertInteger, createChildLedger } from "../format/budget.ts";
 import type { ByteSourceType } from "../source.ts";
 import { assertExtent } from "../source.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { ArchiveError } from "../format/error.ts";
+export { createArchiveLedger } from "../format/budget.ts";
+export type { ArchiveErrorCodeType } from "../format/error.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Literal decoded inventory names, not host paths. Directories make an empty data/ explicit. */
 export type BagitInputType = { readonly kind: "file"; readonly path: string; readonly source: ByteSourceType } | {

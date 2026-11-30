@@ -1,14 +1,14 @@
 /** Native lakeFS repository/ref operations; staged uploads and commits have separate receipts. @module */
-import { toInteger } from "../../check.ts";
-import { exactLength } from "../../body.ts";
-import { type JsonLimitsType, parseJson } from "../../json.ts";
+import { toInteger } from "../../integer.ts";
+import { exactLength } from "../../client/body.ts";
+import { type JsonLimitsType, parseJson } from "../../client/json.ts";
 import { z } from "zod";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import { collectBytes } from "../../stream/mod.ts";
 
 /** Finite copied-upload/materialization ceiling, independent of repository quotas. */
@@ -224,7 +224,7 @@ export class LakefsClient {
     this.#max = toInteger(options.maxBytes ?? 8 * 1024 * 1024, "lakeFS size", LAKEFS_BUFFER_BYTES);
   }
   /** Returns counts of requests, retries, failures and responses so far. */
-  getMetrics(): import("../../request.ts").RequestMetricsType {
+  getMetrics(): import("../../client/request.ts").RequestMetricsType {
     return this.#metrics.snapshot();
   }
   /** Only constructed API routes can acquire the borrowed authorization header. */

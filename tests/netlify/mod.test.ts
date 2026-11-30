@@ -10,7 +10,7 @@ import {
   NetlifyPublicationError,
 } from "../../src/backend/netlify/client.ts";
 import type { NetlifyOptionsType } from "../../src/backend/netlify/client.ts";
-import type { FetchType } from "../../src/request.ts";
+import type { FetchType } from "../../src/client/request.ts";
 
 interface CallType {
   readonly url: string;

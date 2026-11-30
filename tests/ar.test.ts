@@ -4,7 +4,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
 import type { ByteSourceType } from "../src/source.ts";
 import { createArchiveLedger, openAr } from "../src/archive/ar.ts";
-import { scanCompressedTar } from "../src/archive/compress.ts";
+import { scanCompressedTar } from "../src/archive/tar/compress.ts";
 import fixtures from "./fixtures/ar/independent.json" with { type: "json" };
 
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));

@@ -1,9 +1,9 @@
 /** Native WebDAV collection operations over an explicitly supplied endpoint. @module */
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
-import { resolveETag } from "../../publication.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
+import { resolveETag } from "../../client/etag.ts";
 import { isBytes, toRequestBytes } from "../../bytes.ts";
 import { dirname, normalizePath } from "../../path.ts";
 import { parseXmlRoot } from "../../xml.ts";

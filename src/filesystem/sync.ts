@@ -6,8 +6,8 @@
  *
  * @module
  */
-import { FileSystemError, toFileSystemError } from "./error.ts";
-import type { FileDriverSyncFileType } from "./driver/file.ts";
+import { FileSystemError, toFileSystemError } from "../error.ts";
+import type { FileDriverSyncFileType } from "../driver/file.ts";
 import type { HeldLockType } from "./lock.ts";
 
 /**

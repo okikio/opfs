@@ -8,7 +8,7 @@
  */
 import type { S3RequestOptionsType } from "./types.ts";
 import { encodeHex } from "@std/encoding/hex";
-import { deriveSigningKey, hmac } from "../../sigv4.ts";
+import { deriveSigningKey, hmac } from "../../client/sigv4.ts";
 import { isBuffer, toView } from "../../bytes.ts";
 
 /** Shared UTF-8 encoder used by SigV4 hashing and HMAC derivation. */

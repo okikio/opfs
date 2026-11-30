@@ -1,14 +1,14 @@
 /** Bounded Microsoft Cabinet inspection and NONE/MSZIP folder previews. @module */
 import type { ByteSourceType } from "../source.ts";
-import { readMszip } from "./mszip.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger } from "./budget.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import { createView } from "./field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { readMszip } from "../codec/mszip.ts";
+import { ArchiveBudget, assertInteger, createArchiveLedger } from "../format/budget.ts";
+import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import { createView } from "../format/field.ts";
+import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { ArchiveError } from "../format/error.ts";
+export { createArchiveLedger } from "../format/budget.ts";
+export type { ArchiveErrorCodeType } from "../format/error.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** One literal CFFILE record. A CAB folder is a compression unit, not a pathname directory. */
 export interface CabEntryType {

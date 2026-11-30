@@ -7,7 +7,7 @@ import {
   OnedrivePublicationError,
 } from "../src/backend/onedrive/client.ts";
 import type { OnedriveUploadType } from "../src/backend/onedrive/client.ts";
-import type { FetchType } from "../src/request.ts";
+import type { FetchType } from "../src/client/request.ts";
 
 const expiration = "2030-01-01T00:00:00Z";
 const resource = (overrides: Record<string, unknown> = {}) => ({

@@ -28,12 +28,12 @@ import {
   SizeSchema,
 } from "./schema.ts";
 import { z } from "zod";
-import { deriveSigningKey, hex, hmac, sha256 } from "../../sigv4.ts";
+import { deriveSigningKey, hex, hmac, sha256 } from "../../client/sigv4.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
-import { readResponse } from "../../response.ts";
-import { getRequestPolicy, sendRequest } from "../../request.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
+import { readResponse } from "../../client/response.ts";
+import { getRequestPolicy, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import { assertExtent } from "../../source.ts";
 
 /** Capture the signal object before awaiting; replacement of an options property cannot redirect active ownership. */

@@ -5,10 +5,10 @@ import { isBuffer, isBytes, toView } from "../../bytes.ts";
 import { aggregate } from "../../close.ts";
 import { assertExtent } from "../../source.ts";
 import type { ByteSourceType, SourceReadOptionsType } from "../../source.ts";
-import { assertInteger, createArchiveLedger } from "../../archive/budget.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../archive/budget.ts";
-export { createArchiveLedger } from "../../archive/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../archive/budget.ts";
+import { assertInteger, createArchiveLedger } from "../../format/budget.ts";
+import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+export { createArchiveLedger } from "../../format/budget.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 
 /** Recipient unlocking, ASCII armor and encryption are separate profiles. */
 export const AgeProfileSchema: z.ZodLiteral<"age-v1-file-key"> = z.literal("age-v1-file-key");

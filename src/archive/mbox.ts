@@ -1,13 +1,13 @@
 /** Explicit LF-native mboxo/mboxrd indexing and MIME preview sources. @module */
-import { ArchiveBudget, assertAtMost, assertInteger, createArchiveLedger } from "./budget.ts";
+import { ArchiveBudget, assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
 import type { ByteSourceType } from "../source.ts";
 import { assertExtent } from "../source.ts";
-import { invalid, unsupported } from "./error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { invalid, unsupported } from "../format/error.ts";
+import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { ArchiveError } from "../format/error.ts";
+export { createArchiveLedger } from "../format/budget.ts";
+export type { ArchiveErrorCodeType } from "../format/error.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** A physical region, including all trailing message bytes but excluding its envelope. */
 export interface MboxEntryType {

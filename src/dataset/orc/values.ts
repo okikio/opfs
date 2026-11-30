@@ -8,7 +8,7 @@
  */
 import { Meter, Wire } from "./wire.ts";
 import type { OrcValuesType } from "./types.ts";
-import { invalid, unsupported } from "../../archive/error.ts";
+import { invalid, unsupported } from "../../format/error.ts";
 
 export function width(kind: number): number {
   return kind === 0 || kind === 1

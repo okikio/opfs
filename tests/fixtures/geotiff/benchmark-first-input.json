@@ -20,7 +20,7 @@
     "sha256": "b6b4c42c2e296b1fcc9a3800939aacf7c7df629a3b56e412f10be16a50036398"
   },
   {
-    "path": "src/abort.ts",
+    "path": "src/cancellation.ts",
     "bytes": 2174,
     "sha256": "0f7c0b19babcb622a0c40c4632ec3ba7ceef9571a1910910beb9b13761470180"
   },

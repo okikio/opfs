@@ -1,5 +1,5 @@
 /** Explicit-partition Kafka classic APIs. No transport, credentials, retry loop or filesystem is discovered. @module */
-import { toInteger } from "../../check.ts";
+import { toInteger } from "../../integer.ts";
 import { Reader, Writer } from "./wire.ts";
 import { decodeRecords, encodeBatch, recordLimits, snapshotRecords } from "./records.ts";
 import type { KafkaRecordLimitsType, KafkaRecordType } from "./records.ts";

@@ -1,7 +1,7 @@
 import { isBytes, toView } from "../../bytes.ts";
-import { ArchiveError, invalid } from "../error.ts";
-import { assertInteger, createArchiveLedger } from "../budget.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "../budget.ts";
+import { ArchiveError, invalid } from "../../format/error.ts";
+import { assertInteger, createArchiveLedger } from "../../format/budget.ts";
+import type { ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 import { padding } from "./block.ts";
 import { TarHeaders } from "./mod.ts";
 import type { TarEntryType, TarOpenOptionsType } from "./mod.ts";

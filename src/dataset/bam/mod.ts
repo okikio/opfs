@@ -1,19 +1,19 @@
 /** Bounded sequential BAM previews over a caller-owned stable byte source. @module */
-import type { ByteSourceType } from "../source.ts";
-import type { BamLimitsType, BamWorkType } from "./bam/bgzf.ts";
-import type { BamRecordType, BamReferenceType } from "./bam/record.ts";
-import { assertInteger } from "../archive/budget.ts";
-import { invalid } from "../archive/error.ts";
-import { createView } from "../archive/field.ts";
-import { Cursor } from "./bam/bgzf.ts";
-import { parseRecord } from "./bam/record.ts";
-import { openHeader } from "./bam/header.ts";
-export { ArchiveError } from "../archive/error.ts";
-export type { ArchiveErrorCodeType } from "../archive/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
-export type { ByteSourceType, SourceReadOptionsType } from "../source.ts";
-export type { BamLimitsType, BamWorkType } from "./bam/bgzf.ts";
-export type { BamAuxiliaryType, BamRecordType, BamReferenceType } from "./bam/record.ts";
+import type { ByteSourceType } from "../../source.ts";
+import type { BamLimitsType, BamWorkType } from "./bgzf.ts";
+import type { BamRecordType, BamReferenceType } from "./record.ts";
+import { assertInteger } from "../../format/budget.ts";
+import { invalid } from "../../format/error.ts";
+import { createView } from "../../format/field.ts";
+import { Cursor } from "./bgzf.ts";
+import { parseRecord } from "./record.ts";
+import { openHeader } from "./header.ts";
+export { ArchiveError } from "../../format/error.ts";
+export type { ArchiveErrorCodeType } from "../../format/error.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+export type { ByteSourceType, SourceReadOptionsType } from "../../source.ts";
+export type { BamLimitsType, BamWorkType } from "./bgzf.ts";
+export type { BamAuxiliaryType, BamRecordType, BamReferenceType } from "./record.ts";
 
 /** Opening and subsequent iteration share one finite lifetime policy. */
 export interface BamOptionsType extends BamLimitsType {

@@ -1,13 +1,13 @@
 /** Public ArFS 0.15 metadata and selected file bytes over an explicit supplied inventory. @module */
-import { assertAtMost, assertInteger, createArchiveLedger } from "../archive/budget.ts";
+import { assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
 import { z } from "zod";
 import { isBytes, toView } from "../bytes.ts";
 import { assertExtent } from "../source.ts";
 import type { ByteSourceType } from "../source.ts";
-import { invalid, unsupported } from "../archive/error.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
-export { ArchiveError } from "../archive/error.ts";
-export { createArchiveLedger } from "../archive/budget.ts";
+import { invalid, unsupported } from "../format/error.ts";
+import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { ArchiveError } from "../format/error.ts";
+export { createArchiveLedger } from "../format/budget.ts";
 
 /** Tags are already decoded caller assertions, not verified transaction headers. */
 export interface ArfsTagType {

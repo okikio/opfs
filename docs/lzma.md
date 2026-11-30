@@ -4,7 +4,7 @@ Decode an explicit `.lzma` Alone stream, raw LZMA1 stream, or raw LZMA2 stream i
 implements the codec locally; it does not load a runtime SDK. It does not parse a `.7z` or `.xz` container.
 
 ```ts
-import { createLzmaDecoder } from "@okikio/opfs/archive/lzma";
+import { createLzmaDecoder } from "@okikio/opfs/codec/lzma";
 import { createBlobSource } from "@okikio/opfs/source";
 
 export async function decode(archive: Blob, destination: WritableStream<Uint8Array>) {

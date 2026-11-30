@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { authorizeB2, B2PublicationError, createB2Client } from "../src/backend/b2/client.ts";
 import type { B2FileType } from "../src/backend/b2/client.ts";
-import type { FetchType } from "../src/request.ts";
+import type { FetchType } from "../src/client/request.ts";
 import { createB2Driver } from "../src/backend/b2/driver.ts";
 import { createB2Adapter } from "../src/backend/b2/adapter.ts";
 import { openObjectSource } from "../src/source.ts";

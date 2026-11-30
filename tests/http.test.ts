@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { openHttpSource } from "../src/backend/http/client.ts";
-import type { FetchType } from "../src/request.ts";
+import type { FetchType } from "../src/client/request.ts";
 
 /** Independent representation bytes and HTTP range arithmetic, separate from the source implementation. */
 function service(): { fetch: FetchType; calls: RequestInit[]; replace(): void } {

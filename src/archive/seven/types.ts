@@ -3,8 +3,8 @@
  *
  * @module
  */
-import type { LzmaLimitsType } from "../lzma.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "../budget.ts";
+import type { LzmaLimitsType } from "../../codec/lzma.ts";
+import type { ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 
 /** Method and properties are inert hex metadata; no codec is loaded or invoked. */
 export interface SevenCoderType {

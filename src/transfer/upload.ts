@@ -1,9 +1,9 @@
 /** Explicit fixed-length uploads using draft-ietf-httpbis-resumable-upload-15, interop10. @module */
-import { assertInteger } from "../check.ts";
+import { assertInteger } from "../integer.ts";
 import { z } from "zod";
 import { isBytes, toView } from "../bytes.ts";
 import { close } from "../close.ts";
-import type { FetchType } from "../request.ts";
+import type { FetchType } from "../client/request.ts";
 import { readDictionary, readField } from "./fields.ts";
 
 const maximum = 999999999999999;

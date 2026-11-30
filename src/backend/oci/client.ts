@@ -1,12 +1,12 @@
 /** Bounded OCI Distribution pull operations with explicit content-integrity evidence. @module */
-import { toInteger } from "../../check.ts";
+import { toInteger } from "../../integer.ts";
 import { z } from "zod";
 import { encodeHex } from "@std/encoding/hex";
 import { toRequestBytes } from "../../bytes.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import { assertExtent } from "../../source.ts";
 import type { ByteSourceType } from "../../source.ts";
 import { collectBytes } from "../../stream/mod.ts";

@@ -1,5 +1,5 @@
 /** The ZIP reader's public data shapes and its private directory record. @module */
-import type { ArchiveLimitsType, ArchiveWorkType } from "../budget.ts";
+import type { ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 import type { ZipAesOptionsType } from "./cipher.ts";
 import type { ZipBzipOptionsType } from "./bzip.ts";
 import type { ZipLzmaOptionsType } from "./lzma.ts";

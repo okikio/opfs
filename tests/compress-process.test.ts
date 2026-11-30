@@ -1,7 +1,8 @@
 import { describe, it } from "node:test";
 import { spawnSync } from "node:child_process";
 import { expect } from "@std/expect";
-import { compressStream, createCompressedTar } from "../src/archive/compress.ts";
+import { compressStream } from "../src/codec/native.ts";
+import { createCompressedTar } from "../src/archive/tar/compress.ts";
 import { nativeEnvironment } from "./fixtures/codec.ts";
 
 function body(bytes: Uint8Array): ReadableStream<Uint8Array> {

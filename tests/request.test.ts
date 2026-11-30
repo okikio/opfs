@@ -2,12 +2,12 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { RetryError } from "@std/async/retry";
 
-import { RequestMetrics, sendRequest } from "../src/request.ts";
-import { isStream } from "../src/body.ts";
+import { RequestMetrics, sendRequest } from "../src/client/request.ts";
+import { isStream } from "../src/client/body.ts";
 import { createS3Client } from "../src/backend/s3/client.ts";
 import { createAzureClient } from "../src/backend/azure/client.ts";
-import { getCancellation } from "../src/abort.ts";
-import { readResponse, readText } from "../src/response.ts";
+import { getCancellation } from "../src/cancellation.ts";
+import { readResponse, readText } from "../src/client/response.ts";
 import { withReleases } from "./close.ts";
 import { within } from "./gate.ts";
 
@@ -1448,7 +1448,7 @@ it("actively cancels an unread acquired response after caller abort", async () =
 });
 
 it("cancels oversized provider control text and rejects deep or excessive XML", async () => {
-  const { MAX_CONTROL_BYTES } = await import("../src/response.ts");
+  const { MAX_CONTROL_BYTES } = await import("../src/client/response.ts");
   const { parseXmlRoot } = await import("../src/xml.ts");
   let cancels = 0;
   const source = new ReadableStream<Uint8Array>({

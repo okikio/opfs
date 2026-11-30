@@ -1,7 +1,7 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
-import { openUnixfs } from "../src/content/unixfs.ts";
-import type { UnixfsBlockReaderType, UnixfsFileType, UnixfsWorkType } from "../src/content/unixfs.ts";
+import { openUnixfs } from "../src/content/unixfs/mod.ts";
+import type { UnixfsBlockReaderType, UnixfsFileType, UnixfsWorkType } from "../src/content/unixfs/mod.ts";
 import { parseCid } from "../src/content/cid.ts";
 import hamt from "../tests/fixtures/unixfs/hamt/independent.json" with { type: "json" };
 import fixture from "../tests/fixtures/unixfs/independent.json" with { type: "json" };

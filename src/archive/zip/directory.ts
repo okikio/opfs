@@ -6,8 +6,8 @@
  *
  * @module
  */
-import { createView, getUint64 } from "../field.ts";
-import { invalid, unsupported } from "../error.ts";
+import { createView, getUint64 } from "../../format/field.ts";
+import { invalid, unsupported } from "../../format/error.ts";
 import type { DirectoryRecordType, ZipAesMetadataType } from "./types.ts";
 
 /** Directory offsets are authoritative only after local-header agreement is checked during reads. */

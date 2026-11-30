@@ -8,7 +8,7 @@ responsibility.
 ```ts
 import { createDecipheriv } from "node:crypto";
 import { openAge } from "@okikio/opfs/crypto/age";
-import { createNodeAgeAead } from "@okikio/opfs/crypto/age-node";
+import { createNodeAgeAead } from "@okikio/opfs/crypto/age/node";
 import type { ByteSourceType } from "@okikio/opfs/source";
 import { openZip } from "@okikio/opfs/archive/zip";
 

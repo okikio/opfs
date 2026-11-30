@@ -3,8 +3,9 @@ import { runInNewContext } from "node:vm";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { toRequestBytes } from "../src/bytes.ts";
-import { createArchiveLedger } from "../src/archive/budget.ts";
-import { compressStream, createCompressedTar, decompressStream, scanCompressedTar } from "../src/archive/compress.ts";
+import { createArchiveLedger } from "../src/format/budget.ts";
+import { compressStream, decompressStream } from "../src/codec/native.ts";
+import { createCompressedTar, scanCompressedTar } from "../src/archive/tar/compress.ts";
 import fixtures from "./fixtures/compression/independent.json" with { type: "json" };
 import tarFixtures from "./fixtures/tar/independent.json" with { type: "json" };
 

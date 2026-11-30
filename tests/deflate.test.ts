@@ -3,8 +3,8 @@ import { describe, it } from "node:test";
 import { Buffer } from "node:buffer";
 import { constants, deflateRawSync, inflateRawSync } from "node:zlib";
 import { expect } from "@std/expect";
-import { readDeflate } from "../src/archive/deflate.ts";
-import { readMszip } from "../src/archive/mszip.ts";
+import { readDeflate } from "../src/codec/deflate.ts";
+import { readMszip } from "../src/codec/mszip.ts";
 
 const empty = new Uint8Array();
 /** Authored LSB-first integer fields; Huffman code integers below are explicitly bit-reversed. */

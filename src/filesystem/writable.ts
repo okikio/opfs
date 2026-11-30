@@ -6,8 +6,8 @@
  *
  * @module
  */
-import type { FileDriverWritableFileType, WritableInspectionType } from "./driver/file.ts";
-import { FileSystemError, throwIfAborted, toFileSystemError } from "./error.ts";
+import type { FileDriverWritableFileType, WritableInspectionType } from "../driver/file.ts";
+import { FileSystemError, throwIfAborted, toFileSystemError } from "../error.ts";
 import type { HeldLockType } from "./lock.ts";
 
 /**

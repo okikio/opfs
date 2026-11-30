@@ -1,12 +1,12 @@
 /** Native Google Cloud Pub/Sub unary REST messages and explicit delivery settlement. @module */
-import { toInteger } from "../../check.ts";
-import { type JsonLimitsType, parseJson } from "../../json.ts";
+import { toInteger } from "../../integer.ts";
+import { type JsonLimitsType, parseJson } from "../../client/json.ts";
 import { z } from "zod";
 import { decodeBase64, encodeBase64 } from "@std/encoding/base64";
 import { isBytes, toView } from "../../bytes.ts";
-import { sendRequest } from "../../request.ts";
-import type { FetchType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { sendRequest } from "../../client/request.ts";
+import type { FetchType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import { openBytes } from "../../stream/mod.ts";
 import { close } from "../../close.ts";
 

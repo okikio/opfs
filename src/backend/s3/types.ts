@@ -3,7 +3,7 @@
  *
  * @module
  */
-import { type FetchType, type RequestMetricsType, type RequestPolicyType } from "../../request.ts";
+import { type FetchType, type RequestMetricsType, type RequestPolicyType } from "../../client/request.ts";
 import { type MetricsModeType } from "../../schema/mod.ts";
 import type {
   ObjectBackendType,

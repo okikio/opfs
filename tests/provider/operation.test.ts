@@ -4,9 +4,9 @@ import { setImmediate } from "node:timers/promises";
 import { isCancellation, isPart, settle } from "./operation.ts";
 import { within } from "../gate.ts";
 import { map } from "../../src/pool.ts";
-import { RequestMetrics, sendRequest } from "../../src/request.ts";
-import { createCancellation, getCancellation, retainCancellation } from "../../src/abort.ts";
-import type { CancellationPrimaryType } from "../../src/abort.ts";
+import { RequestMetrics, sendRequest } from "../../src/client/request.ts";
+import { createCancellation, getCancellation, retainCancellation } from "../../src/cancellation.ts";
+import type { CancellationPrimaryType } from "../../src/cancellation.ts";
 
 /** Captures an actual rejection separately from successful undefined resolution. */
 async function reject(action: Promise<unknown>): Promise<unknown> {

@@ -5,7 +5,7 @@ import { arch } from "node:process";
 import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
 import type { StartedTestContainer } from "testcontainers";
-import type { FetchType } from "../../src/request.ts";
+import type { FetchType } from "../../src/client/request.ts";
 import { close } from "../close.ts";
 /** Maintainer's rootless Gitea1.25.5 multiarch image, verified with buildx2026-11-05. */
 export const LFS_IMAGE =

@@ -1,5 +1,5 @@
 /** Borrowed Cloudflare D1 bindings with a versioned, bounded record layout. @module */
-import { toInteger } from "../../check.ts";
+import { toInteger } from "../../integer.ts";
 import { z } from "zod";
 import { RecordMetadataSchema, RecordSchema, SqlIdentifierSchema } from "../../schema/mod.ts";
 import type { RecordType } from "../../schema/mod.ts";

@@ -6,7 +6,7 @@ import type { FileBackendType, FileDriverType } from "../../driver/file.ts";
 import type { DriverPlanInputType, DriverPlanType } from "../../driver/definition.ts";
 import { basename } from "../../path.ts";
 import type { PathType } from "../../path.ts";
-import { resolveRange } from "../../range.ts";
+import { resolveRange } from "../../client/range.ts";
 import { FileSystemError } from "../../error.ts";
 import { getPrimary } from "../../close.ts";
 

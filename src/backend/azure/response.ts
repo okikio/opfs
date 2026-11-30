@@ -5,8 +5,8 @@
  */
 import { AzureError } from "./error.ts";
 import type { ObjectReceiptType, ObjectStatType } from "../../driver/object.ts";
-import type { ResponseTextType } from "../../response.ts";
-import { readResponse } from "../../response.ts";
+import type { ResponseTextType } from "../../client/response.ts";
+import { readResponse } from "../../client/response.ts";
 import { getXmlElements, getXmlText, getXmlValue, parseXmlRoot } from "../../xml.ts";
 
 /** Converts Azure response headers to provider-neutral object metadata. */

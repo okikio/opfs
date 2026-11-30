@@ -25,7 +25,7 @@
  * @module
  */
 import { Sha256 } from "../../hash.ts";
-import { ArchiveError, invalid } from "../error.ts";
+import { ArchiveError, invalid } from "../../format/error.ts";
 
 /** The `format` value of the `!meta` line. */
 export const ZIPNUM_FORMAT = "cdxj-gzip-1.0";

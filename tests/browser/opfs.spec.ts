@@ -10,8 +10,8 @@ type InstalledFixtureGlobalType = typeof globalThis & BrowserTestGlobalType;
 
 test("native OPFS writes count intrinsic offset bytes and ignore caller metadata", async ({ ready: page }) => {
   const result = await page.evaluate(async () => {
-    const probeUrl = new URL("/src/probe.ts", location.href).href;
-    const { probeOpfs } = await import(probeUrl) as typeof import("../../src/probe.ts");
+    const probeUrl = new URL("/src/browser/probe.ts", location.href).href;
+    const { probeOpfs } = await import(probeUrl) as typeof import("../../src/browser/probe.ts");
     const capabilities = await probeOpfs();
     if (!capabilities.rootAvailable) return { available: false as const, capabilities };
     const moduleUrl = new URL("/src/backend/opfs/driver.ts", location.href).href;

@@ -1,8 +1,9 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { ArchiveError } from "../src/archive/error.ts";
-import { compressStream, createCompressedTar, decompressStream, scanCompressedTar } from "../src/archive/compress.ts";
+import { ArchiveError } from "../src/format/error.ts";
+import { compressStream, decompressStream } from "../src/codec/native.ts";
+import { createCompressedTar, scanCompressedTar } from "../src/archive/tar/compress.ts";
 import fixtures from "./fixtures/compression/native.json" with { type: "json" };
 
 function stream(bytes: Uint8Array, chunk = 64): ReadableStream<Uint8Array> {

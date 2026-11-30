@@ -2,7 +2,7 @@ import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
 import type { StartedTestContainer } from "testcontainers";
 import { close } from "../close.ts";
-import { readResponse } from "../../src/response.ts";
+import { readResponse } from "../../src/client/response.ts";
 
 /** Official released multiarchitecture images; no image is selected by a mutable tag alone. */
 export const OCIS_IMAGE = "owncloud/ocis:8.2.2@sha256:0367455bbde082e17f40bff5b906eb554c13d9a6e86134734a982239c5692383";

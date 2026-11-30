@@ -7,8 +7,8 @@
  *
  * @module
  */
-import { raceAbort } from "../../abort.ts";
-import { resolveLimit } from "../../check.ts";
+import { raceAbort } from "../../cancellation.ts";
+import { resolveLimit } from "../../integer.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
 import { frame, Reader, Writer } from "./wire.ts";
