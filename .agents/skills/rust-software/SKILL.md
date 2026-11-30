@@ -1,12 +1,12 @@
 ---
 name: rust-software
-description: Research, design, implement, review, test, benchmark and deliver Rust packages, binaries, workers, Cargo tooling, SIMD, Wasm and native FFI. Use for Rust source or dependencies, memory and streaming correctness, C++/C# bindings, data-oriented layouts, GPU/ML/UI choices, toolchains, worktrees and CI. Verify declared target support, resource ownership and measured performance. Apply Wasm requirements when the project selects that host.
+description: Research, design, implement, review, test, benchmark and deliver Rust packages, binaries, workers, Cargo tooling, SIMD, Wasm and native FFI. Use for Rust source or dependencies, memory and streaming correctness, C++/C# bindings, data-oriented layouts, GPU/ML/UI choices, toolchains, worktrees and CI. Require an explicit working Wasm contract for every maintained package and binary; measure performance and preserve evidence.
 ---
 
 # Deliver portable Rust product capabilities
 
 Read [the contract](references/contract.md) and
-[the host support contract](references/portability.md) for every Rust task.
+[the Wasm requirement](references/portability.md) for every Rust task.
 Then read only the decision-specific references below. Each is a short complete
 unit. Recover truncated reads. Keep one product question, plan and verdict with
 the repository's current skills/guides; do not build a competing workflow.
@@ -15,19 +15,18 @@ the repository's current skills/guides; do not build a competing workflow.
 
 Identify the customer outcome, decision, consequential unknowns, current source
 and smallest useful probe. Start experiments early and alternate them with
-research. Retain failures and exact conditions. Choose a useful timebox from
-the decision and probe cost; do not pad solved work or invent observations.
+research. Retain failures and exact conditions. Follow the contract's 60:10
+research/experiment cadence without padding work or inventing compliance.
 
 Inspect actual Cargo workspaces/targets, feature sets, consumers, build inputs,
 host imports, resource ownership and existing CI. Read the applicable repository
 guides. Ask only for missing intent that changes the decision; resolve technical
 unknowns through source and narrow execution.
 
-Inventory every maintained package and binary and identify its declared hosts.
-Require real Wasm execution when Wasm belongs to that product contract; a
-native-only project does not acquire a Wasm requirement by using this skill.
-A compiled core, empty stub or skipped required operation does not satisfy a
-claimed host. Keep an unmet required host explicit and investigate the conflict.
+Every package and binary must perform its required operation on a declared Wasm
+host. A compiled core, empty stub, skipped binary or unsupported operation does
+not pass. Leave an unavailable capability explicitly blocked and investigate
+the host/design decision. Do not silently exempt workers or internal tools.
 
 ## Select references by the decision
 
@@ -45,7 +44,7 @@ claimed host. Keep an unmet required host explicit and investigate the conflict.
 | Native ABI and consumer ownership | [C ABI](references/ffi-c.md), [C++](references/ffi-cpp.md), [C#](references/ffi-dotnet.md) |
 | API shape, functions, methods and traits | [Idioms](references/idioms.md) |
 | Data-oriented algorithms, storage and access patterns | [Data-oriented design](references/data-oriented-design.md), [Oxc/Deno patterns](references/ast-layout.md) |
-| Interpreting layout, ownership or upstream evidence | [Layout evidence and limits](references/layout-evidence.md) |
+| Reusing measured layout, ownership or Oxc results | [Layout evidence and limits](references/layout-evidence.md) |
 | Dependency choice and build/target cost | [Dependencies](references/dependencies.md), [byte kernels](references/dependencies-bytes.md) |
 | Byte, encoding, serialization and parallelism candidates | [Text and buffers](references/candidate-text-bytes.md), [Serde and Rayon](references/candidate-serde-rayon.md) |
 | Correctness, regression, fuzzing and safety proof | [Testing](references/testing.md) |

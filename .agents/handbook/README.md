@@ -1,37 +1,30 @@
-# Engineering handbook
+# Anchor-based product development playbook
 
-Use this handbook to connect a requested outcome to the people, code, evidence and operating steps that can deliver it. Start with the [first useful action](start/first-value.md), then follow the [playbook](playbook.md) for the task. A library change, a command-line tool and a deployed application can use the same method with different acceptance evidence.
+Release 1.4.0. Start with a customer problem, identify the next decision-relevant unknown, and run the smallest credible
+experiment that can answer it. Turn the observation into an anchor the team can use, then implement and validate the
+product change. The [shared product guide](../guides/product/README.md) owns the method; the playbook routes
+it through intake, plans, skills, execution, review and handoff.
 
-The [generic profile](profiles/generic.md) is the default. Bind the guidance to the repository's existing runtime, commands, dependencies and supported hosts. A project can select additional constraints through its own instructions and [project profile](profiles/project.md).
+The default is [generic](profiles/generic.md): any product, organization or runtime. `docs/kaiju/` retains the original
+path so existing links continue to work. Choose the [Kaiju profile](profiles/kaiju.md) only when the task or current
+repository selects its packages and platform. Historical deployment and CI lessons remain available with their evidence
+limits. The repository's verified source, current instructions and user requirements decide what applies.
 
-## Know which document answers the question
+Each folder's README names the skills that carry out its work, and each named skill links back to the folder. Start with
+[Start here](start/README.md). Use the existing task record; the pack does not require a new tracking system.
 
-| Document | What it owns | Entry |
-| --- | --- | --- |
-| Skill | How to perform a capability, with the technical resources needed for its decisions. | [Capability router](../START.md) |
-| Guide | A shared method or engineering rule that applies across capabilities. | [Software quality](../guides/software-quality.md), [product method](../guides/product/README.md) |
-| Reference | Detailed contracts, examples and sources for one technical question. | The selected skill's resource links |
-| Playbook | The sequence of procedures, decisions and evidence gates for a task. | [Task flow](playbook.md) |
-| Handbook | Explanations, operating practices and templates that make the playbook usable. | This folder |
-| Project instructions and decisions | The actual tools, owners, supported environments, requirements and accepted tradeoffs. | The target repository's instructions and decision records |
-
-Use current user requirements and repository instructions to determine scope. Verify implementation claims against the actual source and consumers. A proposed procedure describes what a project must bind and exercise; it does not establish that the project already has those commands or automation.
-
-## Find the part needed for the next decision
-
-| Need | Read |
+| Folder | Read it to |
 | --- | --- |
-| Begin a task and define useful completion | [Start](start/README.md) |
-| Connect questions, probes and decisions | [Product work](product/README.md) |
-| Adopt the collection or bind project choices | [Adoption](adoption.md), [profiles](profiles/README.md) |
-| Choose ownership, reuse, files and deployment placement | [Architecture](architecture/README.md) |
-| Open a project, verify services, deliver or recover a candidate | [Procedures](procedures/README.md) |
-| Check a service from its real consumer | [Service contracts](services/README.md) |
-| Record a project, test, candidate or incident | [Project templates](project/README.md) |
-| Preserve intent through parallel work and interruption | [Agent work](agents/README.md) |
-| Change tests, builds or CI without losing required work | [Engineering](engineering/README.md) |
-| Deliver Rust on the hosts the project supports | [Rust](rust/README.md) |
-| Start a focused engineering task | [Task prompts](tasks/README.md) |
-| Diagnose a failure and retain its lesson | [Failures](failures/README.md) |
-
-Read the selected route and the details it needs. A small change can use a short task record. Deployment, credentials, cloud services, model providers and a new tracking system are required only when the agreed outcome needs them.
+| [Start here](start/README.md) | Identify the customer outcome, questions, source and first useful test. |
+| [Product method](product/README.md) | Connect research, experiments, concrete plans and team anchors. |
+| [Project profiles](profiles/README.md) | Bind the method to a generic project or the opt-in Kaiju platform. |
+| [Handbook](handbook/README.md) | Choose ownership, placement and delivery practices for the actual outcome. |
+| [Procedures](procedures/README.md) | Apply P01 to P08 when project intake, services or deployment are in scope. |
+| [Service readiness](services/README.md) | Verify required service contracts from their real consumers. |
+| [Project record](project/README.md) | Keep applicable project, experiment, acceptance and operating evidence. |
+| [Agent execution](agents/README.md) | Carry outcome, questions, anchors and authorization through long and resumed tasks. |
+| [Engineering and CI](engineering/README.md) | Preserve correct test selection, caching, builds and ownership while measuring improvement. |
+| [Rust product engineering](rust/README.md) | Require functioning Wasm operations, explicit memory/FFI ownership and measured performance with complete CI. |
+| [Task prompts](tasks/README.md) | Run T01 to T22 with the same product method, skills and observable exit rules. |
+| [Failure catalogue](failures/README.md) | Use historical causes, repairs and prevention without assuming a new incident has the same cause. |
+| [Service references](references.md) | Find the provider sources behind the service cards and refresh claims before use. |

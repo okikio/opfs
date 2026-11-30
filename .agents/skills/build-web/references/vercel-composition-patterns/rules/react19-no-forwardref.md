@@ -20,4 +20,5 @@ do not rewrite useContext solely because a project uses React 19.
 Primary contracts: [useContext](https://react.dev/reference/react/useContext),
 [use](https://react.dev/reference/react/use), and
 [forwardRef](https://react.dev/reference/react/forwardRef).
-Adapted from Vercel agent-skills composition guidance.
+Adapted from Vercel agent-skills composition guidance; Git retains its prior
+unconditional wording.

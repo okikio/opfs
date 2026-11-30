@@ -13,11 +13,12 @@ acceptance evidence, and adoption in an existing repository.
 
 ## Make the intended operation portable
 
-Inventory the supported hosts of every maintained package and binary, including
-workers and tools. When the project requires Wasm, prove the complete operation
-on its declared host. A successful compile, empty stub or skipped target does
-not establish support. Keep unmet requirements visible. A native-only project
-can remain native-only; record that scope without describing it as Wasm support.
+Every maintained Rust package and binary needs a functioning Wasm path on a
+declared host. Include workers and internal tools. A successful compiler run,
+empty entrypoint, skipped target, or permanent `Unsupported` result does not
+establish that path. If a capability cannot be supplied, keep the conflict
+visible and resolve the design or required human decision; do not grant an
+implicit exception.
 
 Separate reusable computation from real host adapters when that helps. Give
 each adapter an actual consumer, explicit ownership, and a test of the complete
@@ -31,7 +32,8 @@ dependency compiles, an import exists, a buffer survives reuse, a stream gives
 the same answer after a split, or a SIMD path preserves output. Use an existing
 executable, public function, or tiny fixture before constructing a harness.
 
-Alternate research and useful experiments under the product method. Begin early. A useful cycle includes execution or direct observation;
+Alternate research and experiments under the product method's 60:10 operating
+rule. Begin early. A useful cycle includes execution or direct observation;
 reading and setup alone cannot prove the intended behavior. Preserve failures,
 conditions, and metadata. A negative result can be a valuable team anchor.
 
@@ -50,7 +52,7 @@ pays: latency, memory, transfer, artifact size, build work, and operation count.
 | Connect rules to an existing package graph and CI | [Adoption](adoption.md) |
 | Choose exact Rust implementation techniques | [Rust skill](../../skills/rust-software/SKILL.md) |
 | Apply the method through project procedures | [Rust handbook](../../handbook/rust/README.md) |
-| Start a complete copyable task | [Task prompts](../../handbook/tasks/README.md) |
+| Start a complete copyable task | [T22](../../handbook/tasks/22-t22-rust-product-engineering.md) |
 
 The current repository and explicit user requirements control concrete owners,
 commands, supported hosts, and authorized effects. A dated research result is

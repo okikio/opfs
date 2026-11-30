@@ -42,9 +42,9 @@ wording. Use exact commands, paths, and metrics only when verified.
 
 Use tutorials for learning, how-to for completing a task, reference for lookup and explanation for reasoning, without stripping essential context just to enforce a category. Name assumptions and unrun steps. Diagrams must show actual state, authority, failures and recovery; label proposed edges. Check examples, commands, local links and navigation. Review the actual result as a reader without the chat. Documentation work does not authorize product behavior changes or live operational commands.
 
-## Project procedures
+## Kaiju projects
 
-When the project adopts this playbook, use its procedure and evidence gates: [Project record](../../handbook/project/README.md), [Writing procedures](../../handbook/procedures/writing/README.md).
+In a Kaiju project, the playbook says which procedure this work belongs to and what evidence it needs: [Project record](../../handbook/project/README.md), [Writing procedures](../../handbook/procedures/writing/README.md).
 
 For any project using the pack, see [Product development](../../handbook/product/README.md) and [Task prompts](../../handbook/tasks/README.md).
 

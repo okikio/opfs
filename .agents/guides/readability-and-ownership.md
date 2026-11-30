@@ -145,17 +145,30 @@ from an independent review when authorized. Do not require a second agent or
 turn every final response into a checklist. The completion requirement is the
 reader's ability to take ownership, not the performance of a reporting ritual.
 
-## Adoption and maintenance
+## Source and maintenance
 
-This guide owns the shared readability contract. Change the authored source,
-regenerate the affected skill bundles, and review the resulting content in the
-context where a reader will use it. A generated copy is not a second authority.
+This standard implements the user's standing readability request and the
+[Critique AI Slop Writing conversation](https://chatgpt.com/s/t_6addc92959cc81918ec379ce6eb8d5a5).
+The supplied `okikio-skills` checkout owns this guide and its registered portable
+copies. Edit the canonical guide here and run the library's guide sync task.
+This integration does not establish byte identity with the separate ChatGPT
+library checkpoint, which has not been retrieved.
 
-A project can put a compact version in its existing instruction file so the
-requirement remains visible across capabilities. Merge it with the current
-instructions and follow the chosen agent host's documented discovery rules;
-do not assume every host uses the same paths, inheritance or startup behavior.
+## Keep the rule active in Codex
 
-After adoption, use a fresh session and a representative task. Inspect the
-loaded instruction sources and the resulting work. A saved file or an
-instruction summary alone does not establish activation or reader comprehension.
+The compact requirement belongs directly in personal and project `AGENTS.md`
+instructions so its application does not depend on skill selection or access to
+this full guide. The delivery skill also carries the start and completion checks.
+Keep its portable guide copy aligned with this standard when distributing it.
+
+Codex reads global instructions from its home directory and project instructions
+on startup. A non-empty `AGENTS.override.md` takes precedence over `AGENTS.md` at
+the same level. Preserve this requirement in any override that replaces those
+instructions. A separate Codex profile or another machine needs its own copy.
+See the [official instruction discovery documentation](https://learn.chatgpt.com/docs/agent-configuration/agents-md).
+
+After installation, start a fresh session in the intended project and ask it to
+identify the loaded instruction sources and the readability requirements at the
+start and end of work. Check the reported sources and actual subsequent work;
+a saved file or an instruction summary alone does not prove future compliance.
+Local Codex files do not establish account-wide ChatGPT configuration.

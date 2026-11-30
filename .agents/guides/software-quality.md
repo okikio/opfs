@@ -17,7 +17,7 @@ discovery and experiments can start immediately to establish this contract.
 
 Use an existing executable, public API, or tiny fixture before building new
 scaffolding. Alternate current research with early experiments under the core
-method's research and experiment loop. Distinguish observed, documented, hypothesized,
+method's 60:10 operating rule. Distinguish observed, documented, hypothesized,
 inconclusive, and blocked claims. Preserve unsuccessful observations and their
 metadata. Share the customer meaning and next decision as an anchor. Read the
 specific product detail only when it governs the decision in front of you.
@@ -25,11 +25,11 @@ specific product detail only when it governs the decision in front of you.
 ## Recheck after discovery
 
 For Rust work, read [rust-software](../skills/rust-software/SKILL.md) and the
-[Rust product guide](rust/README.md). Inventory the required hosts of each maintained Rust artifact, including
-workers and tools. Require Wasm execution only when that host is part of the
-project contract. Keep resource limits, correctness and measurements explicit.
+[Rust product guide](rust/README.md). Apply its working Wasm contract to every
+maintained Rust package and binary, including workers and tools. Keep host
+requirements, resource limits, correctness and measured performance explicit.
 This applies to review, planning, benchmarks and CI as well as implementation.
-For Rust data-layout or allocation decisions, read [data-oriented design](rust/data-oriented-design.md).
+For data-layout or allocation decisions, read [data-oriented design](rust/data-oriented-design.md).
 Map operations and lifetimes, isolate mechanisms, and measure complete cost.
 
 The request gives you a starting skill, not the complete list. Once you have
@@ -56,7 +56,7 @@ consumes its results; recheck only if the work now affects a rendered decision.
 ## Check for reuse before designing
 
 Search for the operation, aliases and real callers. Map the repository's actual
-ownership layers before designing. In a layered product example, trace **`utils/` →
+ownership layers before designing. In the Kaiju layout, trace **`utils/` →
 `packages/` → `services/` → `workers/`** and check the relevant existing layers
 even if a lower-level match appears early. Other projects use their own layout;
 do not create these folders to comply with an example. A capability may already
@@ -107,7 +107,6 @@ endpoint or executor.
 | Naming and imports | Names must work at the call site and in the owning namespace. Resolve real exports and host dependencies, keep imports inert, separate types from values. Direct runner/assertion imports are legitimate. Read the relevant [naming sections](naming-and-folder-structure-guide.md) before judging those decisions. |
 | Structure and formatting | Preserve cohesive logic and meaningful ordering; extraction is not automatically readability. Apply the local formatter to changed scope. Read the relevant [formatting sections](code-formatting-guide.md); do not reformat unrelated files. |
 | Tests and performance | Use independent oracles and meaningful behavior assertions; green types/tests do not prove a user flow. Read [testing](../references/testing.md) for test decisions and [benchmarking](../references/benchmarks.md) for performance claims. Faster unequal behavior is rejected before timing. |
-| Review and completion | Trace the changed contract with [review](../references/review.md), bind claims to evidence with [validation](../references/validator.md), and preserve a recoverable [delivery](../references/delivery.md). Read the applicable detail before declaring completion. |
 | Readability and handoff | Read [readability and ownership](readability-and-ownership.md) for substantial work. Explain outcome, user steps, owners, state/failure/recovery, and usable verification. Inspect the actual artifact as a first reader, repair essential gaps, and report a concrete support mechanism or finding with limits. Checks do not prove human comprehension. |
 
 Read this contract once per task, then applicable detail before making its
@@ -120,9 +119,6 @@ and select headings in long guides rather than dumping trees. A filename or
 truncated output is not evidence that its rules were read.
 
 ## Compose the decisions, not every skill
-
-Use [applying standards](applying-standards.md) to resolve a convention at its
-actual call site and select only the affected domain or runtime owners.
 
 Choose the requested capability: plan-changes for a plan, refactor-code for a
 cutover, test-code for test design or reproduction, review-code for findings,
@@ -144,7 +140,7 @@ skills or apply a role brief's fixed output template over user/host requirements
 | Deno execution or Deno/JSR package contracts | deno-software, including read-only reviews of Deno code |
 | Python runtime/tooling | python-software; preserve the local Python runner and external field spelling |
 | Rust packages, binaries, memory, SIMD, Wasm, FFI or Cargo | rust-software; require actual operations on declared native and Wasm hosts |
-| Exact utility APIs from `okikio/utils`, when selected by the consumer | use-utils; verify source or installed exports and publication separately |
+| Exact current Kaiju utility APIs, when the project uses them | use-kaiju-utils; inspect the resolved `@kaiju-ind/*` exports rather than importing a similarly named package blindly |
 | Material dependency choice | explore-ecosystems |
 | Renderer/browser/focus/hydration/motion execution | build-web; build-sites for publishing, build-web-apps for app state |
 | Visual hierarchy and motion purpose | design-interfaces; accessibility for detailed access audits; shadcn for its exact installed primitives |

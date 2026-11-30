@@ -1,13 +1,13 @@
 # PostgreSQL and Drizzle operational design
 
-## Select the utility owner
+## Snapshot scope (2026-10-14)
 
-Use `use-utils` when the consumer selects the public `okikio/utils` contracts. Verify source or release resolution. Query parsing,
+Use the published Kaiju Utils packages (`use-kaiju-utils`) for utility contracts. Query parsing,
 local Task control, recorded workflow instructions, and durable external
 execution have distinct owners and guarantees. Inspect the selected package and
 adapter; apply transaction, authorization, and recovery criteria to the actual
-claim. Verify public exports in the resolved artifact and keep the consumer's existing
-architecture when it already meets the task.
+claim. Dated application observations do not establish current package defects,
+public exports, required folder layouts, or a need for a workflow engine.
 
 
 Use this reference for PostgreSQL schema, Drizzle ORM runtime, Drizzle Kit migrations, `postgres.js` client ownership, cross-schema relations, concurrency, and production verification. Treat Drizzle's schema types, query runtime, driver, and Kit artifacts as related but distinct systems.
@@ -96,7 +96,7 @@ do not accept an organization ID merely because a matching database row exists.
 
 ## Drizzle schema and import ownership
 
-In monorepos, inspect actual dependency resolution and class/type identity before centralizing Drizzle imports. Duplicate incompatible copies can break assignability and runtime identity. Choose the consumer's dependency owner; an application barrel is a local dependency decision, not a required public utility export.
+In monorepos, inspect actual dependency resolution and class/type identity before centralizing Drizzle imports. Duplicate incompatible copies can break assignability and runtime identity. Choose the consumer's dependency owner; a historical `@utils/db/drizzle` barrel is not a required package or current utility export.
 
 Separate exports:
 
@@ -149,7 +149,7 @@ Decide:
 - shutdown order and in-flight drain;
 - query logging/redaction owned by the application's observability layer.
 
-If a factory constructs a native client and returns only an ORM facade, check how the host reaches its close operation. Return or retain an explicit disposer and make shutdown ownership clear. Configure logging at host startup, not during import or pool construction. Preserve the consumer's selected observability library.
+The retained `createDatabase()` constructs the client internally and returns only Drizzle. That can hide `client.end()`; repair the ownership rather than assuming the wrapper closes itself. It correctly separates optional LogTape sink configuration from database construction in the newer client file, while the retained server contains import-time logging configuration as a counterexample. Do not force LogTape if the consumer selected another observability owner.
 
 ## Configuration model
 
@@ -200,7 +200,7 @@ At the consuming version, confirm config keys and CLI behavior. The operational 
 
 Use generated SQL migrations as reviewed history. `push` can be useful for disposable exploration but bypasses the same reviewed artifact sequence; do not use it as durable production history by accident.
 
-If the task authorizes rebuilding a baseline, regenerate SQL, snapshots and the journal as one coherent history. Preserve the recoverable previous state and verify the result on a disposable database. Never repair migration state by guessing which generated files are disposable.
+If intentionally rebuilding the baseline, remove/regenerate the complete migration metadata set coherently. The retained guide notes that deleting only parts of `drizzle/meta` can leave a missing journal. Never repair migration state by guessing which generated files are disposable.
 
 ## Transactions and concurrency
 
@@ -298,7 +298,7 @@ Test:
 
 ## Executable verification
 
-Discover and run the owning repository's pinned generation and migration tasks. Confirm their working directory, configuration, and database target. Use the consumer's task runner and actual migration owner.
+Discover and run the owning repository's pinned generation and migration tasks. Confirm their working directory, configuration, and database target. Do not copy another application's task runner or `utils/db` path.
 
 In a disposable database, apply committed migrations, inspect `pg_constraint`, `pg_indexes`, schemas, and migration history, then run real service queries. Upgrade a copied prior schema. Run two or more concurrent clients against uniqueness and claim paths. Stop the process during in-flight work and assert the pool closes or the documented timeout expires.
 
@@ -316,4 +316,9 @@ In a disposable database, apply committed migrations, inspect `pg_constraint`, `
 
 ## Sources and freshness
 
-Primary references: [PostgreSQL constraints](https://www.postgresql.org/docs/current/ddl-constraints.html), [Drizzle migrations](https://orm.drizzle.team/docs/migrations) and [Drizzle transactions](https://orm.drizzle.team/docs/transactions). Verify the installed ORM, Kit, driver and server, then inspect generated SQL and real database behavior. The public utility source does not prescribe an application schema, generic database factory, migration folder or task runner.
+PostgreSQL constraint and migration criteria and Drizzle examples remain
+version-sensitive. Verify the installed ORM/Kit/driver, generated SQL, and real
+database behavior. The Kaiju Utils packages supply generic mechanisms; they do
+not prescribe a database schema, Drizzle facade, migration folder, or task runner.
+Historical application observations in the source ledger are provenance, not
+current database API authority.

@@ -2,7 +2,7 @@
 
 Use this page when adding or speeding up Rust CI.
 Start from the package/artifact inventory and each customer's required behavior.
-For each Rust artifact that promises Wasm, record its named artifact, host contract,
+Every maintained Rust package and executable needs a named Wasm artifact, host contract,
 build command, and executable acceptance check. An excluded worker cannot count
 as supported because a smaller core crate builds.
 

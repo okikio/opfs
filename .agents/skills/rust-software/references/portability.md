@@ -1,4 +1,4 @@
-# A declared host must support the required operation
+# A Wasm artifact must perform the required operation
 
 Read before choosing dependencies, host APIs, crate boundaries or CI targets.
 Wasm is an instruction format with a host interface. An operating system that
@@ -12,9 +12,7 @@ toolchain. Record each package and target kind, explicit/implicit binaries,
 features, generated files and publication/container consumers. Include crates
 outside the root workspace and excluded members. Check actual artifact contents.
 
-For each maintained package and binary, record the supported hosts. Mark Wasm
-not required when the current project does not promise it; do not add that
-product requirement implicitly. For each required host, record:
+For each maintained package and binary, record:
 
 | Field | Required meaning |
 | --- | --- |
@@ -48,10 +46,13 @@ binary "internal", deleting it from the matrix, returning success without work,
 or shipping only a native implementation behind a remote Wasm client.
 
 Cargo build scripts and procedural macros execute on the build host. Record
-that host/target split explicitly. Test the product on its required target; a
-successful host macro build does not close the product's Wasm row. Test a
-generator on Wasm only when its own supported-host contract requires it. Keep
-host hooks and portable logic distinct where that serves real consumers.
+that host/target split explicitly; it does not grant product code an exemption.
+For a maintained proc-macro or generator package, identify its substantive
+operation and expose/test that logic on Wasm too. A successful host macro build
+does not close that package's Wasm row. Keep the host hook and portable logic
+explicit; an unsatisfied package contract remains a design blocker.
+Avoid creating an unnecessary host-only task binary. A maintained task binary
+also needs a real Wasm execution contract under this policy.
 
 ## Gate behavior, not green checkmarks
 

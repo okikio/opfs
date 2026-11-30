@@ -34,9 +34,9 @@ Use partial/index-only staging where necessary and inspect the exact staged diff
 
 Follow the host/user message format before inherited examples. Keep subjects concrete and scannable; include bodies only when they explain a real reason or impact. Preserve a verified backup before authorized history rewrites. Local commit permission does not imply push, force-push, tagging or publication. Use prepare-pull-requests for reviewer prose and release-software for release execution. Shared obligations still apply to the committed artifact, not just message wording.
 
-## Project procedures
+## Kaiju projects
 
-When the project adopts this playbook, use its procedure and evidence gates: [Agent execution](../../handbook/agents/README.md).
+In a Kaiju project, the playbook says which procedure this work belongs to and what evidence it needs: [Agent execution](../../handbook/agents/README.md).
 
 ## Resource navigation
 

@@ -48,9 +48,9 @@ Read [planning](references/planner.md) and [delivery cases](../../references/cas
 
 Plan implementation, cleanup, validation, actual verification and final reconciliation separately. Enumerate every in-scope deliverable and what must stop existing. Name owners, ordering, failure/recovery and exact available verification targets. Ask only for information that changes the decision; do not repeatedly ask for supplied context. A plan remains read-only unless implementation is independently authorized.
 
-## Project procedures
+## Kaiju projects
 
-For projects using this playbook, the procedures and evidence gates are in [Start here](../../handbook/start/README.md), [Handbook](../../handbook/architecture/README.md), [Project record](../../handbook/project/README.md), [Agent execution](../../handbook/agents/README.md), [Task prompts](../../handbook/tasks/README.md), [Product development](../../handbook/product/README.md), and [Project profiles](../../handbook/profiles/README.md).
+For projects using this playbook, the procedures and evidence gates are in [Start here](../../handbook/start/README.md), [Handbook](../../handbook/handbook/README.md), [Project record](../../handbook/project/README.md), [Agent execution](../../handbook/agents/README.md), [Task prompts](../../handbook/tasks/README.md), [Product development](../../handbook/product/README.md), and [Project profiles](../../handbook/profiles/README.md).
 
 ## Resource navigation
 

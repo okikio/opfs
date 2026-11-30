@@ -15,7 +15,7 @@ smaller than the knowledge and implementation it hides.
 Write concrete call sites before designing generic machinery:
 
 ```ts
-import { analyzeDomains } from "@example/analysis";
+import { analyzeDomains } from "@kaiju/analysis";
 
 const result = await analyzeDomains(
   { domains: ["example.com"] },

@@ -50,8 +50,8 @@ Account for weight downloads and startup when they matter to first useful output
   licenses, binary size and Wasm replacements before accepting a dependency.
 
 Prefer one small kernel probe with a trusted CPU oracle before installing an
-entire model stack. This guide provides selection criteria. Establish model inference throughput
-with the exact model, host, dependency graph and saved measurements.
+entire model stack. Do not claim this guide measured AI accelerator throughput;
+its research verified contracts and small Rust/Wasm kernels, not model inference.
 
 Sources: [Burn0.22](https://burn.dev/docs/burn/index.html),
 [Candle](https://github.com/huggingface/candle),

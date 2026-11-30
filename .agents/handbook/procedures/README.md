@@ -1,18 +1,18 @@
-# Choose the procedure for the task
+# Procedures
 
-Each procedure names a starting state, a useful result, the evidence to collect and the response to failure. Bind its actions to the target repository's supported commands. The procedures do not introduce a deployment system or authorize an external operation.
+The eight procedures P01 to P08, from opening a project to maintaining a procedure.
 
-Skills: `plan-changes`, `build-data`, `build-devtools`, `release-software`, `verify-behavior`.
+Skills: `release-software`, `build-devtools`, `build-data`.
 
-| When | Procedure |
-| --- | --- |
-| The source, outcome or environment needs clarification | [Open the project](intake.md) |
-| A required service or consumer contract needs proof | [Verify service contracts](service-contracts.md) |
-| A reviewer needs a working environment | [Deliver a preview](preview.md) |
-| An authorized candidate is selected for production | [Promote the candidate](promotion.md) |
-| Preparation, mutation, startup or acceptance fails | [Recover](recovery.md) |
-| Temporary resources reach the end of their purpose | [Retire them](retirement.md) |
-| A dependency, image, tool or upstream source changes | [Upgrade](upgrades.md) |
-| Instructions are new, stale or incomplete | [Maintain the procedure](maintenance.md) |
-
-The [playbook](../playbook.md) connects these procedures to research, implementation and handoff. Select only the branches required by the outcome. Use the [writing guidance](writing/README.md) when turning a project operation into maintained instructions.
+| Part                                                                                                   | What it covers                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Overview](00-overview.md)                                                                             | These procedures specify actions, evidence and recovery.                                                                                                                                      |
+| [P01 Open the project and report prerequisites](01-p01-open-the-project-and-report-prerequisites.md)   | Identify whether the task is a new installation or a change to an existing instance.                                                                                                          |
+| [P02 Verify required service contracts](02-p02-verify-required-service-contracts.md)                   | A readiness record contains service/contract version, environment, runtime, principal reference, source/client version, checked operation, observation time, evidence and invalidation rules. |
+| [P03 Deliver a usable preview](03-p03-deliver-a-usable-preview.md)                                     | Build one candidate artifact per effective build configuration.                                                                                                                               |
+| [P04 Promote the reviewed candidate](04-p04-promote-the-reviewed-candidate.md)                         | Keep irreversible work out of speculative preview operations.                                                                                                                                 |
+| [P05 Recover a failed deployment](05-p05-recover-a-failed-deployment.md)                               | Recovery depends on the repository.                                                                                                                                                           |
+| [P06 Retire a preview](06-p06-retire-a-preview.md)                                                     | If identity or ownership is ambiguous, stop deletion and inspect the original receipt.                                                                                                        |
+| [P07 Update upstream artifacts and dependencies](07-p07-update-upstream-artifacts-and-dependencies.md) | Renovate's version proposal is not proof of source integration.                                                                                                                               |
+| [P08 Validate and maintain a procedure](08-p08-validate-and-maintain-a-procedure.md)                   | An independent document review can expose omissions.                                                                                                                                          |
+| [Writing procedures](writing/README.md)                                                                | How to write a procedure that produces a verified result, with its primary sources.                                                                                                           |

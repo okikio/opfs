@@ -69,4 +69,4 @@ deterministic reduction only when the product contract needs it, then test it.
 - [Browser pool setup](https://github.com/RReverser/wasm-bindgen-rayon)
 
 
-Read the [reproducible evidence requirements](evidence-index.md) before relying on a research observation.
+Read the [dated fixtures and raw results](evidence-index.md) before reusing a research observation.
