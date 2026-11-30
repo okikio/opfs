@@ -1,6 +1,7 @@
 /** The errors of `client.ts`, which re-exports the public ones. @module */
 /** An attributable native error reply; untrusted reason text is deliberately omitted. Effects can still have occurred. */
 export class MemcachedError extends Error {
+  /** Reply type: `error` (unknown command), `client` (CLIENT_ERROR) or `server` (SERVER_ERROR). */
   readonly kind: "error" | "client" | "server";
   /** Creates the error. */
   constructor(kind: MemcachedError["kind"]) {

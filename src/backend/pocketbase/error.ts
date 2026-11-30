@@ -1,6 +1,7 @@
 /** The errors of `client.ts`, which re-exports the public ones. @module */
 /** Sanitized native HTTP status; server diagnostics and token URLs are not echoed. */
 export class PocketbaseError extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
   /**
    * Creates the error.
@@ -15,6 +16,7 @@ export class PocketbaseError extends Error {
 
 /** A dispatched record mutation did not deliver a valid acknowledgement. Reconcile before retrying. */
 export class PocketbasePublicationError extends Error {
+  /** The service may or may not have applied the change. Read the current state before you try again. */
   readonly outcome = "unknown";
   /**
    * Creates the error.

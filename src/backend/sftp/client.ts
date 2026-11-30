@@ -13,10 +13,12 @@ import type {
 } from "./types.ts";
 import { SftpError, SftpProtocolError, SftpPublicationError } from "./error.ts";
 
+/** The lifetime of the client: its channel, its abort controller and its cleanup. */
 interface LifetimeType {
   readonly signal: AbortSignal;
   readonly abort: AbortController;
 }
+/** An open SFTP file handle and its state. */
 interface HandleType {
   readonly bytes: Uint8Array;
   readonly key: string;
@@ -75,15 +77,18 @@ class Cursor {
   }
 }
 
+/** Encodes an unsigned 32-bit big-endian integer. */
 function uint(value: number): Uint8Array {
   const bytes = new Uint8Array(4);
   new DataView(bytes.buffer).setUint32(0, value);
   return bytes;
 }
+/** Encodes an unsigned 64-bit big-endian integer. */
 function size(value: number): Uint8Array {
   const integer = BigInt(value);
   return join(uint(Number(integer >> 32n)), uint(Number(integer & 0xffffffffn)));
 }
+/** Copies the parts into one array. */
 function join(...parts: readonly Uint8Array[]): Uint8Array {
   const result = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
   let at = 0;
@@ -93,9 +98,11 @@ function join(...parts: readonly Uint8Array[]): Uint8Array {
   }
   return result;
 }
+/** Encodes an SFTP string: a 32-bit length, then the bytes. */
 function string(bytes: Uint8Array): Uint8Array {
   return join(uint(bytes.length), bytes);
 }
+/** Fails when an offset and length do not give a safe byte range. */
 function extent(at: number, length: number): void {
   if (
     !Number.isSafeInteger(at) || at < 0 || !Number.isSafeInteger(length) || length < 0 ||

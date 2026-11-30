@@ -1,13 +1,17 @@
 /** The data and contract types of `mod.ts`, which re-exports the public ones. @module */
 /** Native object identity is a full lowercase SHA-256 hex digest plus exact safe-integer byte size. */
 export interface LfsObjectType {
+  /** Object ID: the SHA-256 of the content, as hexadecimal text. */
   readonly oid: string;
+  /** Size of the object in bytes. */
   readonly size: number;
 }
 
 /** Unknown pointer records remain inert; no extension subprocess or transformation is discovered. */
 export interface LfsFieldType {
+  /** Field name. */
   readonly key: string;
+  /** Field value. */
   readonly value: string;
 }
 
@@ -21,8 +25,11 @@ export type LfsPointerType = { readonly kind: "empty" } | {
 
 /** Action URLs and header values are secret capabilities. Expiry is advisory server-relative evidence. */
 export interface LfsActionType {
+  /** URL of the action. */
   readonly href: string;
+  /** Headers to send with the action. */
   readonly headers: Readonly<Record<string, string>>;
+  /** Time when the action expires, in Unix milliseconds. */
   readonly expires?: number;
 }
 
@@ -39,7 +46,9 @@ export type LfsResultType =
 
 /** The stream exposes bytes before full digest verification. Consume to EOF or cancel it. */
 export interface LfsDownloadType extends LfsObjectType {
+  /** The content bytes. The caller reads or cancels this stream. */
   readonly bytes: ReadableStream<Uint8Array>;
+  /** The server reported these values. The client does not check them. */
   readonly evidence: "server-trusted";
 }
 

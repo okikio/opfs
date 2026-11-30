@@ -1,6 +1,7 @@
 /** The errors of `client.ts`, which re-exports the public ones. @module */
 /** Sanitized native HTTP error. Foreign response text is never embedded in library-owned errors. */
 export class PubsubError extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
   /**
    * Creates the error.
@@ -15,8 +16,11 @@ export class PubsubError extends Error {
 
 /** Publish, pull, ack and deadline changes all mutate service state. A dispatched request without its complete receipt must not be blindly repeated. */
 export class PubsubOutcomeError extends Error {
+  /** The service may or may not have applied the change. Read the current state before you try again. */
   readonly outcome = "unknown";
+  /** The operation that was in progress. */
   readonly operation: "publish" | "pull" | "acknowledge" | "modifyAckDeadline";
+  /** Topic or subscription name that the operation addressed. */
   readonly resource: string;
   /**
    * Creates the error.

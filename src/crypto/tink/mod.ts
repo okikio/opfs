@@ -5,6 +5,7 @@ import type { TinkKeyType, TinkOpenOptionsType, TinkOptionsType, TinkProfile, Ti
 
 /** Structural, parameter or authentication failure; causes retain native crypto errors without exposing key material. */
 export class TinkError extends Error {
+  /** Category of the failure. */
   readonly code: "format" | "authentication" | "key" | "limit" | "stability";
   /**
    * Creates the error.

@@ -1,7 +1,9 @@
 /** The errors of `client.ts`, which re-exports the public ones. @module */
 /** HTTP failure retaining request identity without token-bearing messages. */
 export class SwiftError extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
+  /** Value of `X-Trans-Id`, when the response gave one. */
   readonly requestId: string | undefined;
   /** Creates the error. */
   constructor(response: Response) {
@@ -14,6 +16,7 @@ export class SwiftError extends Error {
 
 /** A dispatched PUT has no attributable acknowledgement. A later HEAD cannot prove which writer published. */
 export class SwiftPublicationError extends Error {
+  /** Object name that the mutation addressed. */
   readonly key: string;
   /**
    * Creates the error.

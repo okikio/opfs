@@ -12,6 +12,7 @@ interface LifetimeType {
   readonly abort: AbortController;
   finish(): void;
 }
+/** One FTP reply: its code and text lines. */
 interface ReplyType {
   readonly code: number;
   readonly lines: readonly string[];

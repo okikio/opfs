@@ -17,6 +17,7 @@ type DispatchType = <T>(task: () => Promise<T>) => Promise<T>;
 
 /** Stable failures do not include key bytes, decrypted names, or native exception text. */
 export class CryptomatorError extends Error {
+  /** Category of the failure. */
   readonly code: "format" | "profile" | "authentication" | "limit" | "closed" | "stability";
   /**
    * Creates the error.
@@ -29,6 +30,7 @@ export class CryptomatorError extends Error {
   }
 }
 
+/** Throws a `CryptomatorError` with the code. */
 function fail(code: CryptomatorError["code"], message: string): never {
   throw new CryptomatorError(code, message);
 }

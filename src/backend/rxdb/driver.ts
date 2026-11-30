@@ -42,14 +42,23 @@ export interface RxDbCollection {
 
 /** Public structural contract for the RxDB collection schema emitted by this package. */
 export interface RxDbRecordJsonSchemaType {
+  /** Schema title. */
   readonly title: string;
+  /** Schema description. */
   readonly description: string;
+  /** Schema version. RxDB uses it for migrations. */
   readonly version: number;
+  /** Name of the primary key field. */
   readonly primaryKey: string;
+  /** Always `"object"`. */
   readonly type: "object";
+  /** JSON Schema of each field. */
   readonly properties: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  /** Fields that each record must have. */
   readonly required: readonly string[];
+  /** Alternative shapes of a record. */
   readonly oneOf: readonly Readonly<Record<string, unknown>>[];
+  /** Fields that have an index. */
   readonly indexes: readonly string[];
 }
 

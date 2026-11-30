@@ -7,6 +7,7 @@ import type { Adapter } from "../../adapter/definition.ts";
 
 /** Materialization ceiling is explicit; the client and credentials remain borrowed. */
 export interface WebdavAdapterOptionsType extends WebdavProjectionOptionsType {
+  /** Name of the adapter, for inspection. */
   readonly name?: string;
 }
 

@@ -102,9 +102,11 @@ export interface ArrowColumnsType extends ArrowColumnsAdmissionType {
 function invalid(message: string): FormatError {
   return new FormatError("invalid-archive", `Arrow ${message}`);
 }
+/** Throws the error for an exceeded limit. */
 function budget(message: string): never {
   throw new FormatError("budget-exceeded", `Arrow ${message}`);
 }
+/** Resolves the column limits from the options. */
 function policy(options: ArrowColumnLimitsType) {
   const limits = {
     buffer: options.maxBufferBytes ?? 16 * 1024 * 1024,

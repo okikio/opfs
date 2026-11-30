@@ -28,13 +28,19 @@ export type WarcCompressionType = "none" | "gzip";
 
 /** Physical stored record identity is its ordinal, never its potentially duplicate WARC ID. */
 export interface WarcEntryType {
+  /** Position of the entry in the file, from 0. It is unique in one opened file. */
   readonly id: number;
+  /** WARC version of the record. */
   readonly version: "1.0" | "1.1";
+  /** `WARC-Record-ID` of the record. */
   readonly recordId: string;
+  /** `WARC-Type` of the record, such as `response`. */
   readonly type: string;
+  /** `WARC-Date` of the record, as written. */
   readonly date: string;
   /** Stored block length in bytes, from `Content-Length`. */
   readonly size: number;
+  /** Header fields in order, as written. */
   readonly fields: readonly WarcFieldType[];
   /** Revisit, segmented and unknown types remain inspectable but cannot be read. */
   readonly readable: boolean;
@@ -54,7 +60,9 @@ export interface WarcEntryType {
 
 /** Finite metadata admission, independent of stored payload size. */
 export interface WarcOpenOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
+  /** Allow a source that cannot prove that its bytes stay the same between reads. Default `false`. */
   readonly allowUnverifiedSource?: boolean;
   /** Maximum physical records. Default 10,000. */
   readonly maxEntries?: number;
@@ -70,14 +78,19 @@ export interface WarcOpenOptionsType extends FormatLimitsType {
 
 /** A range of the stored block, which can include an entire embedded HTTP message. */
 export interface WarcReadOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
+  /** First byte to read, relative to the start of the selected data. Default `0`. */
   readonly offset?: number;
+  /** Number of bytes to read. Default: to the end of the selected data. */
   readonly length?: number;
 }
 
 /** Digesting is an explicit whole-block operation with no implicit global crypto acquisition. */
 export interface WarcVerifyOptionsType extends FormatLimitsType {
+  /** Web Crypto `digest` implementation for content hashes. */
   readonly subtle: Pick<SubtleCrypto, "digest">;
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** Whole-block materialization ceiling, default 1 MiB, hard maximum 16 MiB. */
   readonly maxVerifyBytes?: number;
@@ -85,28 +98,36 @@ export interface WarcVerifyOptionsType extends FormatLimitsType {
 
 /** Stored bytes carry no content integrity evidence from framing alone. */
 export interface WarcReadType {
+  /** The bytes that were read. The caller owns them. */
   readonly bytes: Uint8Array;
   /**
    * `none` for a plain file. `gzip-member` for `.warc.gz`: the member's
    * CRC-32 was checked while decoding, which detects accidental corruption.
    */
   readonly integrity: "none" | "gzip-member";
+  /** Work charged by this read. */
   readonly work: FormatWorkType;
 }
 
 /** A matching stored-block digest detects corruption; it does not authenticate its author. */
 export interface WarcVerificationType {
+  /** The block was compared with the `WARC-Block-Digest` of the record. */
   readonly integrity: "stored-block-digest";
+  /** Digest algorithm of `WARC-Block-Digest`. */
   readonly algorithm: "SHA-1" | "SHA-256";
+  /** Work charged while opening. */
   readonly work: FormatWorkType;
 }
 
 /** A borrowed immutable/provider/caller-stable source and a bounded eager physical index. */
 export interface WarcArchive {
+  /** Entries in the order of the file. */
   readonly entries: readonly WarcEntryType[];
   /** `gzip` for a `.warc.gz` file with one record per member. */
   readonly compression: WarcCompressionType;
+  /** Work charged while opening. */
   readonly work: FormatWorkType;
+  /** Identity and stability of the byte source that the reader uses. */
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
@@ -125,6 +146,7 @@ export interface WarcArchive {
   verifyBlock(id: number, options: WarcVerifyOptionsType): Promise<WarcVerificationType>;
 }
 
+/** WARC-Type values whose block this reader can return. */
 const readableTypes = new Set(["warcinfo", "response", "resource", "request", "metadata", "conversion"]);
 
 /** Index state for one record, private to the reader. */

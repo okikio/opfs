@@ -11,16 +11,24 @@ export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/b
 
 /** A physical region, including all trailing message bytes but excluding its envelope. */
 export interface MboxEntryType {
+  /** Position of the entry in the file, from 0. It is unique in one opened file. */
   readonly id: number;
+  /** The `From ` envelope line, without its line end. */
   readonly envelope: string;
+  /** Byte offset of the envelope line in the file. */
   readonly envelopeOffset: number;
+  /** Byte offset of the message in the file. */
   readonly offset: number;
+  /** Size of the stored message in bytes. */
   readonly size: number;
 }
 /** Chosen framing is a caller assertion, not automatic format detection. */
 export interface MboxOpenOptionsType extends FormatLimitsType {
+  /** Quoting dialect of the file. `mboxrd` removes one `>` from quoted `From ` lines; `mboxo` does not. */
   readonly dialect: "mboxo" | "mboxrd";
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
+  /** Allow a source that cannot prove that its bytes stay the same between reads. Default `false`. */
   readonly allowUnverifiedSource?: boolean;
   /** Default 10000. */
   readonly maxMessages?: number;
@@ -33,7 +41,9 @@ export interface MboxOpenOptionsType extends FormatLimitsType {
 }
 /** No removal of a producer-owned trailing blank line is implicit. */
 export interface MboxMessageOptionsType extends FormatLimitsType {
+  /** `remove-one` removes the line end that separates the message from the next envelope. `preserve` keeps it. */
   readonly trailing: "preserve" | "remove-one";
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** Maximum retained range-map pieces. Default 100000. */
   readonly maxPieces?: number;
@@ -42,7 +52,9 @@ export interface MboxMessageOptionsType extends FormatLimitsType {
 }
 /** Every read is a preview conversion, never evidence of original signed bytes. */
 export interface MboxMessage {
+  /** Byte source of the message after the transformation. */
   readonly source: ByteSource;
+  /** Changes that the reader makes to the stored bytes. */
   readonly transformation: {
     readonly newline: "lf-to-crlf";
     readonly quoting: "mboxrd-unquote-one" | "mboxo-stored-quotes";
@@ -54,8 +66,11 @@ export interface MboxMessage {
 }
 /** The source is borrowed. Indexing scans all bytes; opening a message scans that region again. */
 export interface MboxArchive {
+  /** Entries in the order of the file. */
   readonly entries: readonly MboxEntryType[];
+  /** Work charged while opening. */
   readonly work: FormatWorkType;
+  /** Identity and stability of the byte source that the reader uses. */
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";

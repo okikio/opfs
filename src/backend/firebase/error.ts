@@ -1,6 +1,7 @@
 /** The errors of `client.ts`, which re-exports the public ones. @module */
 /** Sanitized HTTP failure. Arbitrary injected errors may still contain caller-owned secrets. */
 export class FirebaseError extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
   /**
    * Creates the error.
@@ -15,6 +16,7 @@ export class FirebaseError extends Error {
 
 /** Dispatch did not deliver a validated receipt; reconcile explicitly rather than blindly retrying. */
 export class FirebasePublicationError extends Error {
+  /** The service may or may not have applied the change. Read the current state before you try again. */
   readonly outcome = "unknown";
   /**
    * Creates the error.

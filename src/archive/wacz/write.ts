@@ -79,6 +79,7 @@ export interface WaczWriteInputType {
   readonly created?: Date;
 }
 
+/** One UTF-8 encoder for the whole module. */
 const encoder = new TextEncoder();
 
 /**

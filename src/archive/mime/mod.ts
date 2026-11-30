@@ -16,10 +16,12 @@ export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatErrorCodeType } from "../../format/error.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 
+/** One parameter of a header field, such as `charset=utf-8`. */
 interface ParameterType {
   name: string;
   value: string;
 }
+/** A parsed `Content-Type` value: the media type and its parameters. */
 interface MediaType {
   value: string;
   parameters: ParameterType[];

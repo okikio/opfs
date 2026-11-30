@@ -25,6 +25,7 @@ export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatErrorCodeType } from "../../format/error.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+/** Location and sizes of one resource from a resource header. */
 interface ExtentType {
   readonly offset: number;
   readonly size: number;
@@ -36,6 +37,7 @@ function signals(...values: readonly (AbortSignal | undefined)[]): AbortSignal |
   const present = values.filter((value): value is AbortSignal => value !== undefined);
   return present.length > 1 ? AbortSignal.any(present) : present[0];
 }
+/** Reads a little-endian 64-bit integer and fails when it is not a safe integer. */
 function wide(view: DataView, offset: number): number {
   const value = view.getBigUint64(offset, true);
   if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw unsupported("WIM extent exceeds exact JavaScript integers.");
@@ -57,9 +59,11 @@ function extent(view: DataView, offset: number, sourceSize: number, compressed =
   if (size && at < 208) throw invalid("WIM resource overlaps the fixed header.");
   return { offset: at, size, flags, decoded };
 }
+/** Returns the child elements with the given name. */
 function children(node: XmlElement, name: string): XmlElement[] {
   return node.children.filter((part): part is XmlElement => part.type === "element" && part.name.raw === name);
 }
+/** Returns the text of the one child element with the given name, or `undefined` when there is none. */
 function scalar(node: XmlElement, name: string): string | undefined {
   const found = children(node, name);
   if (found.length > 1) throw invalid(`Duplicate WIM XML ${name}.`);

@@ -5,12 +5,17 @@ import type { ByteSource, ObjectSourceOptionsType } from "../../source.ts";
 
 /** Authentication stays application-owned. Endpoint names one collection, not an arbitrary URL template. */
 export interface WebdavClientOptionsType {
+  /** Base URL of the service. */
   readonly endpoint: string | URL;
   /** Explicit replay scope binding this collection and its authentication context; omitted identities cannot resume. */
   readonly namespace?: string;
+  /** Fetch implementation that the client borrows. Default: `globalThis.fetch`. */
   readonly fetch?: FetchType;
+  /** Extra request headers, or a function that gives them for each request URL. */
   readonly headers?: HeadersInit | ((url: URL) => HeadersInit | Promise<HeadersInit>);
+  /** Credentials mode for each Fetch request. */
   readonly credentials?: RequestCredentials;
+  /** Timeout and retry policy for each request. See `RequestPolicyType`. */
   readonly policy?: RequestPolicyType;
   /** Maximum materialized records in a Depth:1 response. Defaults to 10,000. */
   readonly maxEntries?: number;
@@ -18,32 +23,47 @@ export interface WebdavClientOptionsType {
 
 /** One bounded, validated resource description. Paths are relative to the configured collection. */
 export interface WebdavEntryType {
+  /** Path of the resource, relative to the root. */
   readonly path: string;
+  /** Resource type. */
   readonly kind: "file" | "directory";
+  /** Size in bytes, from `getcontentlength`. */
   readonly size?: number;
+  /** ETag, from `getetag`. */
   readonly etag?: string;
+  /** Modification time in Unix milliseconds, from `getlastmodified`. */
   readonly lastModified?: number;
+  /** Content type of the object. */
   readonly mediaType?: string;
 }
 
 /** Conditions apply to the addressed resource. There is no automatic mutating retry. */
 export interface WebdavWriteOptionsType {
+  /** ETag that the resource must have. The write sends `If-Match`. */
   readonly ifMatch?: string;
+  /** Write only when the resource does not exist. The write sends `If-None-Match: *`. */
   readonly createOnly?: boolean;
+  /** Content type of the object. */
   readonly mediaType?: string;
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 
 /** Native namespace copy/move options. A 207 partial result is a failure, never a success receipt. */
 export interface WebdavCopyOptionsType {
+  /** Replace an existing destination. Default `false`. */
   readonly overwrite?: boolean;
+  /** ETag that the source must have. The copy sends `If-Match`. */
   readonly sourceIfMatch?: string;
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 
 /** Independently useful protocol client; no filesystem or registry is acquired. */
 export interface WebdavClient {
+  /** Name of the client, for inspection. */
   readonly name: string;
+  /** Stable identity of the origin, root and namespace, or `undefined` when the caller gave no namespace. */
   readonly identity: string | undefined;
   /**
    * Reads the properties of one resource, or returns `null` when it does not exist.

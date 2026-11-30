@@ -9,19 +9,19 @@
 import {
   GLACIER_LIMITS,
   GLACIER_MIB,
+  GlacierHashSchema,
   GlacierPartSchema,
   type GlacierPartType,
+  GlacierSizeSchema,
   GlacierUploadSchema,
   type GlacierUploadType,
-  HashSchema,
-  SizeSchema,
 } from "./schema.ts";
 import { sha256 } from "../../client/sigv4.ts";
 import { hex, isBytes, toView } from "../../bytes.ts";
 
 /** Decode only an admitted digest; never hash the textual hex as a tree node. */
 export function digestBytes(value: string): Uint8Array<ArrayBuffer> {
-  const hash = HashSchema.parse(value);
+  const hash = GlacierHashSchema.parse(value);
   return Uint8Array.from({ length: 32 }, (_, index) => parseInt(hash.slice(index * 2, index * 2 + 2), 16));
 }
 
@@ -90,7 +90,7 @@ export async function glacierMultipartHash(
 ): Promise<string> {
   GlacierUploadSchema.parse(upload);
   partSize(upload.partSize);
-  SizeSchema.positive().parse(size);
+  GlacierSizeSchema.positive().parse(size);
   if (parts.length === 0 || parts.length > GLACIER_LIMITS.maxParts) {
     throw new RangeError("Multipart completion requires 1–10000 parts.");
   }
@@ -113,7 +113,7 @@ export async function glacierMultipartHash(
 
 /** Fixed full parts are power-of-two MiB subtrees; only the final part may be shorter. */
 export function partSize(value: number): number {
-  SizeSchema.parse(value);
+  GlacierSizeSchema.parse(value);
   const units = value / GLACIER_MIB;
   if (value < GLACIER_MIB || value > GLACIER_LIMITS.maxPartBytes || !Number.isInteger(Math.log2(units))) {
     throw new RangeError("Glacier part size must be a power-of-two MiB from 1 MiB through 4 GiB.");

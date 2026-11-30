@@ -37,12 +37,14 @@ export const GlacierCredentialsSchema: z.ZodObject<{
 /** Access key, secret and optional session token for SigV4 signing. */
 export type GlacierCredentialsType = z.infer<typeof GlacierCredentialsSchema>;
 
-export const HashSchema: z.ZodPipe<z.ZodString, z.ZodTransform<string, string>> = z.string().length(64).refine(
+/** A SHA-256 tree hash as 64 hexadecimal digits. Parsing makes the digits lower case. */
+export const GlacierHashSchema: z.ZodPipe<z.ZodString, z.ZodTransform<string, string>> = z.string().length(64).refine(
   (value) => !/[^0-9a-fA-F]/.test(value),
   "Expected a 32-byte hexadecimal digest.",
 ).transform((value) => value.toLowerCase());
 
-export const SizeSchema: z.ZodNumber = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+/** A size in bytes: a safe non-negative integer. */
+export const GlacierSizeSchema: z.ZodNumber = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 
 /** Scan without allocating a token-sized character array; malformed Unicode cannot round-trip through URI encoding. */
 export function tokenText(value: string, minimum: number): boolean {
@@ -53,50 +55,51 @@ export function tokenText(value: string, minimum: number): boolean {
   return !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(value);
 }
 
-export const IdSchema: z.ZodString = z.string().min(1).refine(
+/** A vault, archive, job or upload ID: well-formed Unicode with no whitespace, control characters or dot segments. */
+export const GlacierIdSchema: z.ZodString = z.string().min(1).refine(
   (value) => value !== "." && value !== ".." && tokenText(value, 33),
   "An identity must be well-formed Unicode, without dot segments, whitespace, or control characters.",
 );
 
 /** Pagination tokens are opaque query data; spaces are encoded, not interpreted as path separators. */
-export const MarkerSchema: z.ZodString = z.string().min(1).refine(
+export const GlacierMarkerSchema: z.ZodString = z.string().min(1).refine(
   (value) => tokenText(value, 32),
   "A marker must be well-formed Unicode without control characters.",
 );
 
 /** Native jobs preserve action-dependent nulls rather than inventing archive metadata for inventories. */
 export const GlacierJobSchema: z.ZodObject<{
-  JobId: typeof IdSchema;
+  JobId: typeof GlacierIdSchema;
   Action: z.ZodEnum<
     { ArchiveRetrieval: "ArchiveRetrieval"; InventoryRetrieval: "InventoryRetrieval"; Select: "Select" }
   >;
   Completed: z.ZodBoolean;
   StatusCode: z.ZodEnum<{ InProgress: "InProgress"; Succeeded: "Succeeded"; Failed: "Failed" }>;
-  ArchiveId: z.ZodOptional<z.ZodNullable<typeof IdSchema>>;
-  ArchiveSizeInBytes: z.ZodOptional<z.ZodNullable<typeof SizeSchema>>;
-  ArchiveSHA256TreeHash: z.ZodOptional<z.ZodNullable<typeof HashSchema>>;
-  InventorySizeInBytes: z.ZodOptional<z.ZodNullable<typeof SizeSchema>>;
+  ArchiveId: z.ZodOptional<z.ZodNullable<typeof GlacierIdSchema>>;
+  ArchiveSizeInBytes: z.ZodOptional<z.ZodNullable<typeof GlacierSizeSchema>>;
+  ArchiveSHA256TreeHash: z.ZodOptional<z.ZodNullable<typeof GlacierHashSchema>>;
+  InventorySizeInBytes: z.ZodOptional<z.ZodNullable<typeof GlacierSizeSchema>>;
   RetrievalByteRange: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-  SHA256TreeHash: z.ZodOptional<z.ZodNullable<typeof HashSchema>>;
+  SHA256TreeHash: z.ZodOptional<z.ZodNullable<typeof GlacierHashSchema>>;
   CreationDate: z.ZodOptional<z.ZodString>;
   CompletionDate: z.ZodOptional<z.ZodNullable<z.ZodString>>;
   StatusMessage: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-  NextInventoryRetrievalMarker: z.ZodOptional<z.ZodNullable<typeof MarkerSchema>>;
+  NextInventoryRetrievalMarker: z.ZodOptional<z.ZodNullable<typeof GlacierMarkerSchema>>;
 }, z.core.$loose> = z.object({
-  JobId: IdSchema,
+  JobId: GlacierIdSchema,
   Action: z.enum(["ArchiveRetrieval", "InventoryRetrieval", "Select"]),
   Completed: z.boolean(),
   StatusCode: z.enum(["InProgress", "Succeeded", "Failed"]),
-  ArchiveId: IdSchema.nullable().optional(),
-  ArchiveSizeInBytes: SizeSchema.nullable().optional(),
-  ArchiveSHA256TreeHash: HashSchema.nullable().optional(),
-  InventorySizeInBytes: SizeSchema.nullable().optional(),
+  ArchiveId: GlacierIdSchema.nullable().optional(),
+  ArchiveSizeInBytes: GlacierSizeSchema.nullable().optional(),
+  ArchiveSHA256TreeHash: GlacierHashSchema.nullable().optional(),
+  InventorySizeInBytes: GlacierSizeSchema.nullable().optional(),
   RetrievalByteRange: z.string().nullable().optional(),
-  SHA256TreeHash: HashSchema.nullable().optional(),
+  SHA256TreeHash: GlacierHashSchema.nullable().optional(),
   CreationDate: z.string().optional(),
   CompletionDate: z.string().nullable().optional(),
   StatusMessage: z.string().nullable().optional(),
-  NextInventoryRetrievalMarker: MarkerSchema.nullable().optional(),
+  NextInventoryRetrievalMarker: GlacierMarkerSchema.nullable().optional(),
 }).passthrough();
 
 /** Validated native description, including nullable provider observations. */
@@ -108,15 +111,15 @@ export const GlacierVaultSchema: z.ZodObject<{
   VaultName: z.ZodString;
   CreationDate: z.ZodString;
   LastInventoryDate: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-  NumberOfArchives: typeof SizeSchema;
-  SizeInBytes: typeof SizeSchema;
+  NumberOfArchives: typeof GlacierSizeSchema;
+  SizeInBytes: typeof GlacierSizeSchema;
 }, z.core.$loose> = z.object({
   VaultARN: z.string().min(1),
   VaultName: z.string().min(1),
   CreationDate: z.string().min(1),
   LastInventoryDate: z.string().nullable().optional(),
-  NumberOfArchives: SizeSchema,
-  SizeInBytes: SizeSchema,
+  NumberOfArchives: GlacierSizeSchema,
+  SizeInBytes: GlacierSizeSchema,
 }).passthrough();
 
 /** Historical vault inventory facts reported by the provider. */
@@ -124,13 +127,13 @@ export type GlacierVaultType = z.infer<typeof GlacierVaultSchema>;
 
 /** Multipart upload scope is admitted again on every operation; no hidden live upload state is retained. */
 export const GlacierUploadSchema: z.ZodObject<{
-  id: typeof IdSchema;
-  partSize: typeof SizeSchema;
+  id: typeof GlacierIdSchema;
+  partSize: typeof GlacierSizeSchema;
   location: z.ZodOptional<z.ZodString>;
   requestId: z.ZodOptional<z.ZodString>;
 }, z.core.$strict> = z.object({
-  id: IdSchema,
-  partSize: SizeSchema.positive(),
+  id: GlacierIdSchema,
+  partSize: GlacierSizeSchema.positive(),
   /** Initiation receipt metadata remains admissible when passing the returned upload to later operations. */
   location: z.string().min(1).optional(),
   requestId: z.string().min(1).optional(),
@@ -141,10 +144,11 @@ export type GlacierUploadType = z.infer<typeof GlacierUploadSchema>;
 
 /** Each part identifies its inclusive original extent and tree hash, not a contiguous commit offset. */
 export const GlacierPartSchema: z.ZodObject<{
-  start: typeof SizeSchema;
-  end: typeof SizeSchema;
-  treeHash: typeof HashSchema;
-}, z.core.$strict> = z.object({ start: SizeSchema, end: SizeSchema, treeHash: HashSchema }).strict();
+  start: typeof GlacierSizeSchema;
+  end: typeof GlacierSizeSchema;
+  treeHash: typeof GlacierHashSchema;
+}, z.core.$strict> = z.object({ start: GlacierSizeSchema, end: GlacierSizeSchema, treeHash: GlacierHashSchema })
+  .strict();
 
 /** A native part acknowledgement; its hash is not an independent download verification. */
 export type GlacierPartType = z.infer<typeof GlacierPartSchema>;

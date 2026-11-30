@@ -10,24 +10,34 @@ export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/b
 
 /** Physical archive-order identity. Metadata records are not interpreted as linker structures. */
 export interface ArEntryType {
+  /** Position of the member in the archive, from 0. */
   readonly id: number;
+  /** Member name after GNU or BSD long-name decoding. */
   readonly name: string;
+  /** `file` for a normal member, or a GNU name table or symbol table. */
   readonly kind: "file" | "name-table" | "symbol-table";
+  /** Name encoding of the header: short, GNU long name or BSD long name. */
   readonly format: "short" | "gnu" | "bsd";
+  /** Byte offset of the member header in the archive. */
   readonly headerOffset: number;
   /** Payload begins after any BSD inline filename bytes. */
   readonly offset: number;
+  /** Size of the member data in bytes. */
   readonly size: number;
   /** Serialized body size includes the BSD name; alignment padding is separate. */
   readonly storedSize: number;
   /** Unix seconds. Blank metadata fields remain absent, not fabricated zeroes. */
   readonly mtime?: number;
+  /** Owner user ID, when the header gives one. */
   readonly uid?: number;
+  /** Owner group ID, when the header gives one. */
   readonly gid?: number;
+  /** Unix file mode, when the header gives one. */
   readonly mode?: number;
 }
 /** Index admission bounds. All member headers, including special records, count. */
 export interface ArOpenOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** Default 100,000. */
   readonly maxEntries?: number;
@@ -42,24 +52,34 @@ export interface ArOpenOptionsType extends FormatLimitsType {
 }
 /** Exact selected output; this archive format supplies no payload checksum. */
 export interface ArReadOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
+  /** First byte of the member to read. Default `0`. */
   readonly offset?: number;
+  /** Number of bytes to read. Default: to the end of the member. */
   readonly length?: number;
 }
 /** Owned bytes and actual per-read logical work. No format checksum or authentication is implied. */
 export interface ArReadType {
+  /** The member bytes. The caller owns them. */
   readonly bytes: Uint8Array;
+  /** These bytes have no checksum or authentication. */
   readonly integrity: "none";
+  /** Work charged by this read. */
   readonly work: FormatWorkType;
 }
 /** Aggregate limits apply across reads from one returned source. Cancellation stays caller-owned. */
 export interface ArMemberOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 /** Immutable index borrowing a captured source snapshot; no host paths are accessed. */
 export interface ArArchive {
+  /** Members in archive order. */
   readonly entries: readonly ArEntryType[];
+  /** Work charged while opening. */
   readonly work: FormatWorkType;
+  /** Identity and stability of the byte source that the reader uses. */
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";

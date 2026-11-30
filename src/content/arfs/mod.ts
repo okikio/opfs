@@ -28,7 +28,9 @@ const EntitySchema: z.ZodObject<{ name: z.ZodString; isHidden: z.ZodOptional<z.Z
   name: z.string(),
   isHidden: z.boolean().optional(),
 });
+/** The drive-specific fields of drive metadata. */
 const DriveSchema: z.ZodObject<{ rootFolderId: z.ZodString }> = z.object({ rootFolderId: z.string() });
+/** The file-specific fields of file metadata. */
 const FileSchema: z.ZodObject<
   {
     size: z.ZodNumber;
@@ -53,6 +55,7 @@ function utf8(value: string, maximum: number, name: string): number {
   assertAtMost(length, maximum, name);
   return length;
 }
+/** Checks an entity ID: a UUID. */
 function uuid(value: string): string {
   if (typeof value !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)) {
     throw invalid("ArFS requires a UUID, not a path or encrypted sentinel.");
@@ -71,6 +74,7 @@ interface StableSourceType extends ByteSource {
   readonly identity: string;
   readonly stability: "immutable" | "provider" | "caller";
 }
+/** Copies the size, identity and reader of a source, and fails when the source is not stable. */
 function capture(source: ByteSource): StableSourceType {
   const { size, identity, stability, read } = source;
   assertInteger(size, "ArFS source size");
@@ -86,6 +90,7 @@ function capture(source: ByteSource): StableSourceType {
 function authority(options: FormatLimitsType, parents: readonly FormatLedger[] = []): FormatLedger[] {
   return [...new Set([...parents, createFormatLedger(options), ...(options.ledger ? [options.ledger] : [])])];
 }
+/** Combines optional signals into one that aborts when any of them aborts. */
 function combined(signals: readonly (AbortSignal | undefined)[]): AbortSignal | undefined {
   const values = [...new Set(signals.filter((s): s is AbortSignal => s !== undefined))];
   return values.length === 0 ? undefined : values.length === 1 ? values[0] : AbortSignal.any(values);

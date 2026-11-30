@@ -5,7 +5,9 @@ import { isBytes, toView } from "../bytes.ts";
 
 /** Each test acquisition supplies a small independent byte oracle and its cleanup owner. */
 export interface SourceFixtureType {
+  /** The source to test. */
   readonly source: ByteSource;
+  /** The bytes that the source must give. */
   readonly expected: Uint8Array;
   /** Stops the fixture and releases what it holds. */
   close(): void | Promise<void>;

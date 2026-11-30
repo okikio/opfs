@@ -3,7 +3,9 @@ import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 
 /** Memory limits cover decoder-owned typed buffers, not borrowed source allocations or consumer-retained chunks. */
 export interface BzipOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
+  /** Allow a source that cannot prove that its bytes stay the same between reads. Default `false`. */
   readonly allowUnverifiedSource?: boolean;
   /** Advertised transformed block capacity, not expanded plaintext. Default/maximum 900000 bytes. */
   readonly maxBlockBytes?: number;
@@ -23,18 +25,28 @@ export interface BzipOptionsType extends FormatLimitsType {
 
 /** All emitted bytes belong to blocks with matching CRC; only complete EOF verifies the combined stream CRC. */
 export interface BzipResultType {
+  /** `complete` when the stream ended, `cancelled` when the reader cancelled it. */
   readonly status: "complete" | "cancelled";
+  /** `checksum-verified` when every block CRC and the stream CRC matched, else `checksum-pending`. */
   readonly integrity: "checksum-verified" | "checksum-pending";
+  /** Block size from the stream header, in bytes. */
   readonly blockBytes?: number;
+  /** Blocks that were decoded. */
   readonly blocks: number;
+  /** Blocks whose CRC was checked. */
   readonly verifiedBlocks: number;
+  /** Decoder steps that were used. */
   readonly steps: number;
+  /** Decoder memory that was allocated, in bytes. */
   readonly memoryBytes: number;
+  /** Work charged while opening. */
   readonly work: FormatWorkType;
 }
 
 /** Observe finished for terminal failure and the in-flight-operation join, including after early cancellation. */
 export interface BzipDecoderType {
+  /** The decoded bytes. The caller reads or cancels this stream. */
   readonly stream: ReadableStream<Uint8Array>;
+  /** Settles with the result when the stream finished. */
   readonly finished: Promise<BzipResultType>;
 }

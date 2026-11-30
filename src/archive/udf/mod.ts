@@ -60,14 +60,17 @@ function crc16(bytes: Uint8Array): number {
   }
   return state;
 }
+/** Returns the byte offset of a 2048-byte block, and fails when the extent goes past `maximum`. */
 function bytesOf(block: number, length: number, maximum: number): number {
   const offset = BigInt(block) * 2048n;
   if (offset + BigInt(length) > BigInt(maximum)) throw invalid("UDF extent exceeds its enclosing volume or partition.");
   return toSafeInteger(offset, "UDF integer");
 }
+/** Fails when a reserved field has a byte that is not zero. */
 function zeros(bytes: Uint8Array, label: string): void {
   if (bytes.some((byte) => byte !== 0)) throw invalid(`UDF ${label} must contain zero bytes.`);
 }
+/** Decodes bytes as Latin-1, one character per byte. */
 function decodeLatin1(bytes: Uint8Array): string {
   return String.fromCharCode(...bytes);
 }
@@ -114,12 +117,14 @@ function nameOf(bytes: Uint8Array): string {
   }
   return result;
 }
+/** Checks that a charspec is OSTA CS0, the only character set that this reader supports. */
 function charspec(bytes: Uint8Array): void {
   if (bytes.length !== 64 || bytes[0] !== 0 || decodeLatin1(bytes.subarray(1, 24)) !== "OSTA Compressed Unicode") {
     throw unsupported("UDF character set must be OSTA CS0.");
   }
   zeros(bytes.subarray(24), "character-set padding");
 }
+/** Checks that a domain identifier is `*OSTA UDF Compliant`. */
 function domain(bytes: Uint8Array): void {
   if (bytes.length !== 32 || bytes[0] !== 0 || decodeLatin1(bytes.subarray(1, 20)) !== "*OSTA UDF Compliant") {
     throw unsupported("UDF domain is not OSTA UDF Compliant.");
@@ -129,6 +134,7 @@ function domain(bytes: Uint8Array): void {
     throw unsupported("Only the UDF 1.02 domain revision is supported.");
   }
 }
+/** Combines two optional signals into one that aborts when either aborts. */
 function signals(left: AbortSignal | undefined, right: AbortSignal | undefined): AbortSignal | undefined {
   return left && right ? AbortSignal.any([left, right]) : left ?? right;
 }

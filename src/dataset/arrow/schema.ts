@@ -125,6 +125,7 @@ export type ArrowMessageType =
     | { readonly kind: "record-batch"; readonly batch: ArrowBatchType }
   );
 
+/** Resolved limits for schema and metadata parsing. */
 type PolicyType = {
   readonly fields: number;
   readonly entries: number;
@@ -143,9 +144,11 @@ function invalid(message: string): FormatError {
 function unsupported(message: string): FormatError {
   return new FormatError("unsupported-profile", `Arrow ${message}`);
 }
+/** Throws the error for an exceeded limit. */
 function budget(message: string): never {
   throw new FormatError("budget-exceeded", `Arrow ${message}`);
 }
+/** Resolves the metadata limits from the options. */
 function policy(options: ArrowMetadataLimitsType): PolicyType {
   const values = {
     fields: options.maxFields ?? 1024,

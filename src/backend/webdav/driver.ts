@@ -12,6 +12,7 @@ import { getPrimary } from "../../close.ts";
 
 /** How the WebDAV driver maps filesystem paths and entries onto the server. */
 export interface WebdavProjectionOptionsType {
+  /** Largest file to read into memory, in bytes. */
   readonly maxReadBytes?: number;
 }
 

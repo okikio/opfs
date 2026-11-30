@@ -28,8 +28,11 @@ export const LFS_BUFFER_BYTES = 64 * 1024 * 1024;
 export const LFS_POINTER_VERSION = "https://git-lfs.github.com/spec/v1";
 /** Explicit endpoint and origin grants replace ambient Git credential/remote discovery. */
 export interface LfsOptionsType {
+  /** Base URL of the service. */
   readonly endpoint: string | URL;
+  /** Fetch implementation that the client borrows. Default: `globalThis.fetch`. */
   readonly fetch?: FetchType;
+  /** Returns the credential for one request URL. The client calls it for each request, so a credential can rotate. */
   readonly credentials?: (url: URL, signal?: AbortSignal) => HeadersInit | PromiseLike<HeadersInit>;
   /** Separate authority for action URLs; Batch credentials are never reused here. */
   readonly actionCredentials?: (
@@ -37,17 +40,26 @@ export interface LfsOptionsType {
     kind: "download" | "upload" | "verify",
     signal?: AbortSignal,
   ) => HeadersInit | PromiseLike<HeadersInit>;
+  /** Exact origins that download actions can have. */
   readonly downloadOrigins?: readonly string[];
+  /** Exact origins that upload actions can have. */
   readonly uploadOrigins?: readonly string[];
+  /** Exact origins that verify actions can have. */
   readonly verifyOrigins?: readonly string[];
+  /** Allow a plain `http:` endpoint. Default `false`, because credentials and data then travel without encryption. */
   readonly allowHttp?: boolean;
+  /** Timeout and retry policy for each request. See `RequestPolicyType`. */
   readonly request?: RequestPolicyType;
   /** Borrowed trusted Web Crypto capability, required for verified reads and uploads. */
   readonly subtle?: Pick<SubtleCrypto, "digest">;
+  /** Returns the current time in Unix milliseconds, to check action expiry. Default: `Date.now`. */
   readonly now?: () => number;
+  /** Largest object to read or write, in bytes. */
   readonly maxBytes?: number;
+  /** Largest number of objects in one batch request. */
   readonly maxBatch?: number;
 }
+/** Checks an object ID and size and returns a copy. */
 function object(value: LfsObjectType): LfsObjectType {
   const oid = value.oid, size = value.size;
   if (typeof oid !== "string" || !/^[a-f0-9]{64}$/.test(oid)) {
@@ -130,6 +142,7 @@ export function toLfsObject(value: LfsPointerType): LfsObjectType {
   if (value.fields.length) throw new TypeError("Pointer extensions require explicit interpretation before retrieval.");
   return object(value);
 }
+/** Parses a URL and fails with a clear message. */
 function url(value: string | URL): URL {
   try {
     return new URL(value);
@@ -137,6 +150,7 @@ function url(value: string | URL): URL {
     throw new TypeError("Invalid Git LFS URL.");
   }
 }
+/** Parses an action URL. It must be `https:` (or `http:` when allowed), with no user name or password. */
 function admitted(value: string | URL, http: boolean): URL {
   if (typeof value === "string" && value.length > 65536) throw new RangeError("Git LFS URL exceeds its budget.");
   const target = url(value);
@@ -197,12 +211,14 @@ function acceptsJson(value: string): boolean {
     return match !== null && (match[1] === undefined || Number(match[1]) > 0);
   });
 }
+/** An action object of a batch response. */
 const RawActionSchema = z.object({
   href: z.string().max(65536),
   header: z.record(z.string().max(256), z.string().max(8192)).optional(),
   expires_in: z.number().int().min(-2147483647).max(2147483647).optional(),
   expires_at: z.string().max(64).optional(),
 });
+/** A batch response. */
 const BatchSchema = z.object({
   transfer: z.literal("basic").optional(),
   hash_algo: z.literal("sha256").optional(),

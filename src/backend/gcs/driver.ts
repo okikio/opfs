@@ -6,11 +6,17 @@ import type { ObjectDriver } from "../../driver/object.ts";
 
 /** Native GCS metadata and conditions remain visible alongside portable driver inspection. */
 export interface GcsDriver extends Omit<ObjectDriver<GcsClient>, "head" | "get" | "put" | "delete" | "list" | "copy"> {
+  /** Reads object metadata. See `GcsClient.head`. */
   head: GcsClient["head"];
+  /** Reads object bytes. See `GcsClient.get`. */
   get: GcsClient["get"];
+  /** Writes an object. See `GcsClient.put`. */
   put: GcsClient["put"];
+  /** Removes an object. See `GcsClient.delete`. */
   delete: GcsClient["delete"];
+  /** Lists objects. See `GcsClient.list`. */
   list: GcsClient["list"];
+  /** Copies an object. See `GcsClient.copy`. */
   copy: GcsClient["copy"];
 }
 

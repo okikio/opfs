@@ -12,6 +12,7 @@ import type { PathType } from "../../path.ts";
 
 /** Materialized file reads have a separate allocation bound from native OPEN streams. */
 export interface WebhdfsProjectionOptionsType {
+  /** Largest file to read into memory, in bytes. */
   readonly maxBufferedReadBytes?: number;
 }
 /** Status mapping preserves native/cleanup causes; unknown publication remains distinguishable. */

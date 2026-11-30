@@ -10,7 +10,9 @@ import { RedisExpirySchema } from "./client.ts";
  * and retire partial or late connections rather than return them after cancellation.
  */
 export interface RedisChannel {
+  /** Bytes that the server sends. */
   readonly readable: ReadableStream<Uint8Array>;
+  /** Bytes that the client sends to the server. */
   readonly writable: WritableStream<Uint8Array>;
   /** Closes the connection. */
   close(): Promise<void>;
@@ -21,17 +23,21 @@ export type RedisExpiryType = Readonly<z.infer<typeof RedisExpirySchema>>;
 
 /** One operation adds cancellation to the connection lifetime and configured deadline. */
 export interface RedisOperationType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 
 /** A native SET condition; every call explicitly chooses its TTL behavior. */
 export interface RedisPutType extends RedisOperationType {
+  /** Write condition: `any` always writes, `absent` writes only a new key (NX), `present` writes only an existing key (XX). */
   readonly mode: "any" | "absent" | "present";
+  /** What happens to the TTL of the key. See `RedisExpiryType`. */
   readonly expiry: RedisExpiryType;
 }
 
 /** Native SET acknowledgement; not-stored is a failed NX/XX condition, not a transport failure. */
 export interface RedisReceiptType {
+  /** `stored` when SET wrote the value, `not-stored` when the NX or XX condition failed. */
   readonly state: "stored" | "not-stored";
 }
 
@@ -45,13 +51,17 @@ export type RedisTtlType =
 export interface RedisAuthType {
   /** Omitted selects password-only AUTH; supplied bytes are a literal native username. */
   readonly username?: Uint8Array;
+  /** Password bytes for AUTH. */
   readonly password: Uint8Array;
 }
 
 /** Local policy limits do not change the provider's own key, value, memory or database configuration. */
 export interface RedisOptionsType {
+  /** Opens a byte channel to the server. The client owns the channel until it closes it. */
   readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<RedisChannel>;
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
+  /** Credentials for AUTH. Absent sends no AUTH command. */
   readonly auth?: RedisAuthType;
   /** Explicit SELECT database index, 0 to 65535; omitted leaves the new connection's native database 0. */
   readonly database?: number;

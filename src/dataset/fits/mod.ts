@@ -9,6 +9,7 @@ export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 
+/** Resolves a limit option: the given value or the fallback. */
 function policy(value: number | undefined, fallback: number, label: string): number {
   const result = value ?? fallback;
   assertInteger(result, label);
@@ -46,6 +47,7 @@ function parseCardValue(card: string): string | bigint | number | boolean {
   }
   throw invalid("Unsupported FITS interpreted keyword value.");
 }
+/** Reads the integer value of a header card. */
 function integerValue(card: string): bigint {
   const value = parseCardValue(card);
   if (typeof value !== "bigint") throw invalid("FITS integer keyword requires decimal integer syntax.");

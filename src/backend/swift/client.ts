@@ -27,9 +27,11 @@ import { SwiftError, SwiftPublicationError } from "./error.ts";
 export interface SwiftClientOptionsType {
   /** Account storage URL, for example https://storage.example/v1/AUTH_project. */
   readonly endpoint: string | URL;
+  /** Container name. */
   readonly container: string;
   /** Swift X-Auth-Token, refreshed for each read attempt; omit for an explicitly public deployment. */
   readonly token?: string | (() => string | Promise<string>);
+  /** Fetch implementation that the client borrows. Default: `globalThis.fetch`. */
   readonly fetch?: FetchType;
   /** Read retry policy. PUT and DELETE are never automatically retried. */
   readonly request?: RequestPolicyType;
@@ -41,6 +43,7 @@ export interface SwiftClientOptionsType {
 
 /** Native client operations do not need a filesystem projection. */
 export interface SwiftClient extends ObjectBackend {
+  /** Stable identity of the configured account and container, for comparing two clients. */
   readonly identity: string;
   /** Returns counts of requests, retries, failures and responses so far. */
   getMetrics(): RequestMetricsType;
@@ -57,6 +60,7 @@ const SwiftEntrySchema = z.union([
     last_modified: z.string(),
   }).passthrough(),
 ]);
+/** A Swift container listing, at most 10,000 entries. */
 const SwiftListSchema = z.array(SwiftEntrySchema).max(10000);
 
 /** Regular Swift hashes are unquoted MD5 values on some deployments; normalize to one strong HTTP entity tag. */

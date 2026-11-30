@@ -30,10 +30,12 @@ const GenerationSchema = z.object({
   claim: z.string().optional(),
   reclaimedAt: z.number().optional(),
 }).strict();
+/** A generation record: which content generation of a key is current. */
 type GenerationType = z.output<typeof GenerationSchema>;
 
 /** Pin count includes expired records until this protocol transactionally removes them. No KV TTL is used. */
 const PinSchema = z.object({ token: z.string(), deadline: z.number() }).strict();
+/** A pin record: it keeps a generation alive while a reader uses it. */
 type PinType = z.output<typeof PinSchema>;
 
 /** Shared retained-body accounting also binds every writer to the same namespace policy. */

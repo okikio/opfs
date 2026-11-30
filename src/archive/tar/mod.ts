@@ -10,10 +10,15 @@ export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../forma
 
 /** One TAR entry. Names and links are metadata, never automatically host paths. */
 export interface TarEntryType {
+  /** Position of the entry in the file, from 0. It is unique in one opened file. */
   readonly id: number;
+  /** Entry path, after PAX and GNU long names. */
   readonly name: string;
+  /** Size of the entry data in bytes. For a sparse file, the logical size. */
   readonly size: number;
+  /** Entry type. */
   readonly kind: "file" | "directory" | "symbolic-link" | "hard-link";
+  /** Link target for a symbolic or hard link, else empty. */
   readonly link: string;
   /** Present only for indexed GNU PAX sparse 1.0. `size` remains the logical size. */
   readonly sparse?: TarSparseType;
@@ -21,16 +26,20 @@ export interface TarEntryType {
 
 /** Physical payload layout. Stored offsets are relative to the bytes after the padded map. */
 export interface TarSparseType {
+  /** Sparse format of the entry. */
   readonly profile: "gnu-pax-1.0";
   /** TAR payload bytes, including the padded map and physically recorded file data. */
   readonly storedSize: number;
+  /** Size of the sparse map in bytes. */
   readonly mapBytes: number;
+  /** Data extents: each logical range and its offset in the stored data. */
   readonly extents: readonly { readonly offset: number; readonly length: number; readonly storedOffset: number }[];
 }
 
 /** Header scanning is sequential; a random-access source can skip padded payload extents.
  * Opening byte/request limits also bound aggregate work across subsequent indexed reads. */
 export interface TarOpenOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** Total nonzero headers, including extensions. Default 100,000. */
   readonly maxEntries?: number;
@@ -46,22 +55,31 @@ export interface TarOpenOptionsType extends FormatLimitsType {
 
 /** Limits and cancellation for reading one tar member. */
 export interface TarReadOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
+  /** First byte to read, relative to the start of the selected data. Default `0`. */
   readonly offset?: number;
+  /** Number of bytes to read. Default: to the end of the selected data. */
   readonly length?: number;
 }
 
 /** TAR has header checksums, not content checksums or authentication. */
 export interface TarReadType {
+  /** The bytes that were read. The caller owns them. */
   readonly bytes: Uint8Array;
+  /** Only the header checksum was checked. TAR has no checksum for data. */
   readonly integrity: "header-checksum-only";
+  /** Work charged by this read. */
   readonly work: FormatWorkType;
 }
 
 /** The source remains borrowed; opening eagerly retains only bounded entry metadata. */
 export interface TarArchive {
+  /** Entries in the order of the file. */
   readonly entries: readonly TarEntryType[];
+  /** Work charged while opening. */
   readonly work: FormatWorkType;
+  /** Identity and stability of the byte source that the reader uses. */
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
@@ -465,6 +483,7 @@ function decimal(text: string): number {
   return Number(value);
 }
 
+/** Decodes bytes as UTF-8 and fails on invalid sequences. */
 function utf8(bytes: Uint8Array): string {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);

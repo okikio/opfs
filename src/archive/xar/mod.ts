@@ -28,6 +28,7 @@ interface DataType {
   readonly archived?: XarChecksumType;
   readonly extracted?: XarChecksumType;
 }
+/** Returns the child elements of a node. */
 function elements(node: XmlElement): XmlElement[] {
   return node.children.filter((child): child is XmlElement => child.type === "element");
 }
@@ -37,26 +38,31 @@ function child(node: XmlElement, name: string): XmlElement | undefined {
   if (matches.length > 1) throw invalid(`Duplicate XAR ${name} field.`);
   return matches[0];
 }
+/** Returns the text content of a node. */
 function readText(node: XmlElement): string {
   if (elements(node).length) throw invalid("XAR scalar contains nested elements.");
   return node.children.map((part) => part.type === "text" || part.type === "cdata" ? part.text : "").join("");
 }
+/** Returns the text of the one child element with the given name, and fails when there is not exactly one. */
 function scalar(node: XmlElement, name: string): string {
   const value = child(node, name);
   if (!value) throw invalid(`Missing XAR ${name} field.`);
   return readText(value);
 }
+/** Parses a decimal integer and fails when it is not a safe integer. */
 function decimal(value: string): number {
   if (!/^(0|[1-9][0-9]*)$/.test(value)) throw invalid("XAR integer must be canonical unsigned decimal.");
   const number = Number(value);
   if (!Number.isSafeInteger(number)) throw unsupported("XAR integer exceeds exact JavaScript range.");
   return number;
 }
+/** Reads a big-endian 64-bit integer and fails when it is not a safe integer. */
 function wide(view: DataView, offset: number): number {
   const number = view.getBigUint64(offset);
   if (number > BigInt(Number.MAX_SAFE_INTEGER)) throw unsupported("XAR extent exceeds exact JavaScript range.");
   return Number(number);
 }
+/** Maps a XAR checksum name to its Web Crypto name and digest size. */
 function algorithm(name: string): { name: string; size: number } {
   switch (name) {
     case "sha1":
@@ -69,6 +75,7 @@ function algorithm(name: string): { name: string; size: number } {
       throw unsupported("XAR checksum algorithm is not supported.");
   }
 }
+/** Reads an `archived-checksum` or `extracted-checksum` element, when there is one. */
 function digestOf(node: XmlElement, name: string): XarChecksumType | undefined {
   const value = child(node, name);
   if (!value) return undefined;

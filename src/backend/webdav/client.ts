@@ -22,7 +22,9 @@ import { WebdavPublicationError } from "./error.ts";
 
 /** Native HTTP status without a credential-bearing URL or an unbounded response body. */
 export class WebdavError extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
+  /** The operation that failed. */
   readonly operation: string;
   /**
    * Creates the error.
@@ -42,9 +44,11 @@ interface DavNodeType {
   readonly node: XmlElement;
   readonly defaultNamespace: string;
 }
+/** Returns the XML namespace of an element, from its prefix or the inherited default. */
 function namespace(node: XmlElement, inherited: string): string {
   return node.name.prefix === undefined ? node.attributes["xmlns"] ?? inherited : node.name.uri ?? "";
 }
+/** Returns the child elements with the given DAV name. */
 function children(parent: DavNodeType, name: string): DavNodeType[] {
   const output: DavNodeType[] = [];
   for (const node of parent.node.children) {
@@ -66,6 +70,7 @@ function scalar(parent: DavNodeType, name: string, required = true): string | un
   if (!value && required) throw new SyntaxError(`WebDAV requires nonempty DAV:${name}.`);
   return value;
 }
+/** Reads the status code from a `DAV:status` line, such as `HTTP/1.1 200 OK`. */
 function status(value: string | undefined): number {
   const match = /^HTTP\/\d(?:\.\d)? (\d{3})(?: |$)/.exec(value ?? "");
   if (match === null) throw new SyntaxError("WebDAV status must contain one HTTP status line.");
@@ -88,6 +93,7 @@ function segments(path: string): string[] {
   });
 }
 
+/** The WebDAV client. It owns no connection; each operation is one or more Fetch requests. */
 class Client implements WebdavClient {
   readonly name = "webdav";
   readonly identity: string | undefined;

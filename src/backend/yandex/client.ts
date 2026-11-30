@@ -25,9 +25,13 @@ import { YandexError, YandexPublicationError } from "./error.ts";
 export const YANDEX_BUFFER_BYTES = 64 * 1024 * 1024;
 /** Token issuance/account identity belong to the caller; construction does no discovery. */
 export interface YandexOptionsType {
+  /** Returns the bearer token for one request URL. The client calls it for each request, so a token can rotate. */
   readonly token: (url: URL, signal?: AbortSignal) => string | Promise<string>;
+  /** Fetch implementation that the client borrows. Default: `globalThis.fetch`. */
   readonly fetch?: FetchType;
+  /** Base URL of the service. */
   readonly endpoint?: string | URL;
+  /** Timeout and retry policy for each request. See `RequestPolicyType`. */
   readonly request?: RequestPolicyType;
   /** Exact origins for all download hops; defaults to none. */
   readonly downloadOrigins?: readonly string[];
@@ -35,11 +39,16 @@ export interface YandexOptionsType {
   readonly downloadAuthOrigins?: readonly string[];
   /** Exact signed PUT origins, with no OAuth and no redirect forwarding. Defaults to none. */
   readonly uploadOrigins?: readonly string[];
+  /** Allow a plain `http:` endpoint. Default `false`, because credentials and data then travel without encryption. */
   readonly allowHttp?: boolean;
+  /** Largest file to read or write, in bytes. */
   readonly maxBytes?: number;
+  /** Largest number of pages that one list reads. */
   readonly maxPages?: number;
+  /** Largest number of entries that one list returns. */
   readonly maxEntries?: number;
 }
+/** A Yandex Disk resource, as the client reads it. */
 const ResourceSchema = z.object({
   path: z.string(),
   name: z.string().max(255),
@@ -49,6 +58,7 @@ const ResourceSchema = z.object({
   mime_type: z.string().max(1024).optional(),
   modified: z.string().max(128).optional(),
 });
+/** A Yandex Disk link response. */
 const LinkSchema = z.object({
   href: z.string().min(1).max(65536),
   method: z.enum(["GET", "PUT"]),
@@ -79,6 +89,7 @@ function url(value: string | URL, base?: URL): URL {
     throw new TypeError("Invalid Yandex Disk URL.");
   }
 }
+/** True when a value has whitespace, control characters or `\`. */
 function separators(value: string): boolean {
   for (let at = 0; at < value.length; at++) {
     const code = value.charCodeAt(at);
@@ -86,6 +97,7 @@ function separators(value: string): boolean {
   }
   return false;
 }
+/** Parses a URL and refuses `http:` unless it is allowed. */
 function endpoint(value: string | URL, http: boolean): URL {
   const result = url(value);
   if (
@@ -94,6 +106,7 @@ function endpoint(value: string | URL, http: boolean): URL {
   ) throw new TypeError("Invalid Yandex Disk API endpoint.");
   return result;
 }
+/** Parses download or upload origins. Each must be an exact origin with no path. */
 function origins(values: readonly string[], http: boolean): ReadonlySet<string> {
   return new Set(values.map((value) => {
     const result = endpoint(value.endsWith("/") ? value : value + "/", http);
@@ -122,6 +135,7 @@ function resource(value: unknown, expected?: string): YandexResourceType {
     ...(data.modified === undefined ? {} : { modified: data.modified }),
   };
 }
+/** Resource fields that each request asks for. */
 const fields = "path,name,type,size,md5,mime_type,modified";
 /** Native REST client; none of its methods promises canonical filesystem or immutable source semantics. */
 export class YandexClient {

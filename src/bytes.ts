@@ -2,17 +2,29 @@
 
 /** Captures intrinsic admission capabilities once; caller tags cannot replace them. */
 const tag = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag)?.get;
+/** Original `Uint8Array.prototype.at`. These values are saved at import, so a later change to the prototypes cannot change byte checks. */
 const at = Uint8Array.prototype.at;
+/** The shared `TypedArray.prototype`. */
 const typed = Object.getPrototypeOf(Uint8Array.prototype);
+/** Original `TypedArray.prototype.buffer` getter. */
 const buffer = Object.getOwnPropertyDescriptor(typed, "buffer")!.get!;
+/** Original `TypedArray.prototype.byteOffset` getter. */
 const byteOffset = Object.getOwnPropertyDescriptor(typed, "byteOffset")!.get!;
+/** Original `TypedArray.prototype.byteLength` getter. */
 const byteLength = Object.getOwnPropertyDescriptor(typed, "byteLength")!.get!;
+/** Original `DataView.prototype.buffer` getter. These getters are saved at import, so a later change to the prototypes cannot change byte checks. */
 const viewBuffer = Object.getOwnPropertyDescriptor(DataView.prototype, "buffer")!.get!;
+/** Original `DataView.prototype.byteOffset` getter. */
 const viewOffset = Object.getOwnPropertyDescriptor(DataView.prototype, "byteOffset")!.get!;
+/** Original `DataView.prototype.byteLength` getter. */
 const viewLength = Object.getOwnPropertyDescriptor(DataView.prototype, "byteLength")!.get!;
+/** Original `Uint8Array` constructor. */
 const Bytes = Uint8Array;
+/** Original `ArrayBuffer.prototype`. */
 const BufferPrototype = ArrayBuffer.prototype;
+/** Original `ArrayBuffer.prototype.byteLength` getter. */
 const length = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength")!.get!;
+/** Original `ArrayBuffer.prototype.resizable` getter, when the runtime has one. */
 const resizable = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "resizable")?.get;
 
 /**

@@ -18,7 +18,9 @@ export type UnixfsBlockReaderType = (
 ) => Promise<Uint8Array>;
 /** Finite local policies, not UnixFS format maxima. All parent ledgers survive child opens and source reads. */
 export interface UnixfsOptionsType extends FormatLimitsType {
+  /** Web Crypto `digest` implementation for content hashes. */
   readonly subtle: Pick<SubtleCrypto, "digest">;
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** Opt in to Kubo/Boxo's fanout-256 HAMT interpretation. Omission refuses HAMT nodes.
    * Native shortened high-bucket-byte-first bitmaps and big-endian Murmur routing differ from
@@ -42,62 +44,92 @@ export interface UnixfsOptionsType extends FormatLimitsType {
 }
 /** A call narrows parent authority; it cannot replace opening cancellation or lifetime accounting. */
 export interface UnixfsCallOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 /** Exact buffered logical range; default length is the remaining file. Hard returned allocation is 16 MiB. */
 export interface UnixfsReadOptionsType extends UnixfsCallOptionsType {
+  /** First byte to read, relative to the start of the selected data. Default `0`. */
   readonly offset?: number;
+  /** Number of bytes to read. Default: to the end of the selected data. */
   readonly length?: number;
 }
 /** Metadata is inert. Missing mode or time stays absent; it is never applied to a host file. */
 export interface UnixfsMetadataType {
+  /** Mode as stored, with the high bits. */
   readonly modeRaw?: number;
+  /** Unix permission bits. */
   readonly mode?: number;
+  /** Modification time as stored: seconds as a decimal string, and nanoseconds. */
   readonly mtime?: { readonly seconds: string; readonly nanoseconds?: number };
 }
 /** Tsize is a declared cumulative serialized-DAG hint, never logical file length or trustworthy accounting. */
 export interface UnixfsLinkType {
+  /** Link name. */
   readonly name: string;
+  /** CID of the linked node. */
   readonly cid: string;
+  /** Cumulative size from the link, as a decimal string. */
   readonly tsize?: string;
 }
 /** Acquired serialized bytes, hash/materialization work, returned bytes and bounded graph/parser work are separate. */
 export interface UnixfsWorkType extends FormatWorkType {
+  /** Nodes that were read. */
   readonly nodes: number;
+  /** Links that were followed. */
   readonly edges: number;
+  /** Links that were decoded. */
   readonly links: number;
+  /** Steps that were used. */
   readonly steps: number;
+  /** Bytes of the in-memory index. */
   readonly indexBytes: number;
+  /** Bytes of the block cache. */
   readonly cacheBytes: number;
+  /** Block reads that the cache answered. */
   readonly cacheHits: number;
   /** Touched HAMT shards, including operation-cache reuse. */ readonly hamtShards: number;
   /** Literal-name hash calls and admitted UTF8 input bytes; these are routing work only. */ readonly nameHashes:
     number;
+  /** Bytes that were hashed. */
   readonly hashBytes: number;
   /** Entries materialized by a complete HAMT list, without opening their targets. */ readonly directoryEntries: number;
 }
 /** Every acquired block matched its CID. Untouched branches can still be absent or internally inconsistent. */
 export interface UnixfsReadType {
+  /** The bytes that were read. The caller owns them. */
   readonly bytes: Uint8Array;
+  /** Each block of the range was checked against its SHA-256 CID. */
   readonly integrity: "sha2-256-blocks";
+  /** The read covers a selected range of one file. */
   readonly scope: "selected-file-range";
+  /** Work charged by this read. */
   readonly work: UnixfsWorkType;
 }
 /** Complete selected-file traversal includes zero-length children; it says nothing about directory siblings. */
 export interface UnixfsVerificationType {
+  /** Each block of the file was checked against its SHA-256 CID. */
   readonly integrity: "sha2-256-blocks";
+  /** The verification covers the whole file. */
   readonly scope: "complete-file";
+  /** Work charged by the verification. */
   readonly work: UnixfsWorkType;
 }
-interface UnixfsBaseType {
+/** Fields that every verified UnixFS node has, whatever its kind. */
+export interface UnixfsBaseType {
+  /** CID of the node. */
   readonly cid: string;
+  /** The block of the node was checked against its SHA-256 CID. */
   readonly integrity: "sha2-256-block";
+  /** Metadata of the node. */
   readonly metadata: UnixfsMetadataType;
   /** Work for opening this node, not cumulative work for all later operations. */ readonly work: UnixfsWorkType;
 }
 /** Logical size is committed by this verified node's inline bytes and child-size declarations. */
 export interface UnixfsFile extends UnixfsBaseType {
+  /** Always `"file"`. */
   readonly kind: "file";
+  /** Size of the file in bytes. */
   readonly size: number;
   /**
    * Reads the file's bytes, or a range of them.
@@ -114,17 +146,24 @@ export interface UnixfsFile extends UnixfsBaseType {
 }
 /** A complete local link list is not proof that any child block exists. Original link ordering is retained. */
 export interface UnixfsDirectory extends UnixfsBaseType {
+  /** Always `"directory"`. */
   readonly kind: "directory";
+  /** Links of the directory. */
   readonly entries: readonly UnixfsLinkType[];
   /** Exact literal Name lookup, including punctuation. This is not an IPFS path or URI resolver. */
   open(name: string, options?: UnixfsCallOptionsType): Promise<UnixfsNodeType>;
 }
 /** Complete bounded name inventory for this directory. Target file DAGs are not inspected. */
 export interface UnixfsListingType {
+  /** Links of the directory. */
   readonly entries: readonly UnixfsLinkType[];
+  /** Each block was checked against its SHA-256 CID. */
   readonly integrity: "sha2-256-blocks";
+  /** The list covers every link of the directory. */
   readonly scope: "complete-directory-links";
+  /** HAMT profile that the reader supports. */
   readonly profile: "kubo-fanout-256";
+  /** Work charged by the list. */
   readonly work: UnixfsWorkType;
 }
 /** An explicitly selected native HAMT profile; opening verifies only the local shard.
@@ -132,7 +171,9 @@ export interface UnixfsListingType {
  * validates every name's route, and materializes a finite link inventory; it never opens target files.
  */
 export interface UnixfsHamt extends UnixfsBaseType {
+  /** Always `"hamt-directory"`. */
   readonly kind: "hamt-directory";
+  /** HAMT profile that the reader supports. */
   readonly profile: "kubo-fanout-256";
   /**
    * Finds `name` in the sharded directory and opens that node.
@@ -148,15 +189,19 @@ export interface UnixfsHamt extends UnixfsBaseType {
 }
 /** Target bytes are an owned metadata copy. They are never followed or treated as a file's contents. */
 export interface UnixfsSymlinkType extends UnixfsBaseType {
+  /** Always `"symlink"`. */
   readonly kind: "symlink";
+  /** Link target bytes, as stored. */
   readonly target: Uint8Array;
 }
 /** Any UnixFS node: a file, a directory, a sharded directory or a symlink. */
 export type UnixfsNodeType = UnixfsFile | UnixfsDirectory | UnixfsHamt | UnixfsSymlinkType;
+/** A directory link with its decoded name bytes. */
 interface LinkType extends UnixfsLinkType {
   readonly size?: number;
   readonly offset?: number;
 }
+/** A decoded DAG-PB node: its data and its links. */
 interface NodeType {
   readonly cid: string;
   readonly kind: "file" | "directory" | "hamt-directory" | "symlink";
@@ -166,6 +211,7 @@ interface NodeType {
   readonly size: number;
   readonly metadata: UnixfsMetadataType;
 }
+/** Limits for one UnixFS reader. Each limit has its own unit. */
 interface PolicyType {
   readonly block: number;
   readonly links: number;
@@ -186,6 +232,7 @@ function invalid(message: string): TypeError {
 function unsupported(message: string): TypeError {
   return new TypeError(`Unsupported UnixFS profile: ${message}`);
 }
+/** Combines optional signals into one that aborts when any of them aborts. */
 function signals(...values: readonly (AbortSignal | undefined)[]): AbortSignal | undefined {
   const present = [...new Set(values.filter((value): value is AbortSignal => value !== undefined))];
   return present.length > 1 ? AbortSignal.any(present) : present[0];
@@ -325,10 +372,12 @@ class Proto {
     return value;
   }
 }
+/** Decodes bytes as UTF-8 within a length limit, and fails on invalid sequences. */
 function utf8(bytes: Uint8Array, maximum: number): string {
   assertAtMost(bytes.length, maximum, `UnixFS ${"name bytes"}`);
   return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
 }
+/** Decodes the `mtime` field of the metadata. */
 function time(bytes: Uint8Array, work: Work): UnixfsMetadataType["mtime"] {
   const reader = new Proto(bytes, work);
   let seconds: string | undefined, nanoseconds: number | undefined;

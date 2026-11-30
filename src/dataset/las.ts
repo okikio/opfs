@@ -10,6 +10,7 @@ export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/b
 
 /** Finite policies retained across the opened snapshot's lifetime. */
 export interface LasOpenOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** Selected points per read. Default: 1,048,576; does not limit declared total points. */
   readonly maxPoints?: number;
@@ -20,6 +21,7 @@ export interface LasOpenOptionsType extends FormatLimitsType {
 }
 /** Per-operation policies compose with opening ledgers and cancellation. */
 export interface LasReadOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** First point index, default 0. This is not a byte offset. */
   readonly offset?: number;
@@ -30,6 +32,7 @@ export interface LasReadOptionsType extends FormatLimitsType {
 }
 /** Byte ranges inside opaque VLR payloads. */
 export interface LasVlrReadOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** Payload-relative byte offset, default 0. */
   readonly offset?: number;
@@ -38,63 +41,105 @@ export interface LasVlrReadOptionsType extends FormatLimitsType {
 }
 /** Header declarations are metadata, not verified point statistics or CRS meaning. */
 export interface LasVlrType {
+  /** Position of the VLR in the file, from 0. */
   readonly id: number;
+  /** User ID of the VLR, such as `LASF_Projection`. */
   readonly userId: string;
+  /** Record ID of the VLR. */
   readonly recordId: number;
+  /** Description of the VLR, as written. */
   readonly description: string;
+  /** Byte offset of the VLR data in the file. */
   readonly offset: number;
+  /** Size of the VLR data in bytes. */
   readonly size: number;
+  /** Reserved field of the VLR header. */
   readonly reserved: number;
 }
 /** Owned column arrays in input point order. Encoded bit fields remain inspectable. */
 export interface LasReadType {
+  /** Stored X values. Multiply by the scale and add the offset to get coordinates. */
   readonly X: Int32Array;
+  /** Stored Y values. */
   readonly Y: Int32Array;
+  /** Stored Z values. */
   readonly Z: Int32Array;
+  /** Intensity of each point. */
   readonly intensity: Uint16Array;
+  /** Return number of each point. */
   readonly returnNumber: Uint8Array;
+  /** Number of returns of each pulse. */
   readonly returnCount: Uint8Array;
+  /** Scan direction flag of each point. */
   readonly scanDirection: Uint8Array;
+  /** Edge of flight line flag of each point. */
   readonly edgeOfFlightLine: Uint8Array;
+  /** Classification byte of each point, as stored. */
   readonly classificationByte: Uint8Array;
+  /** Classification class of each point, from bits 0 to 4. */
   readonly classification: Uint8Array;
   /** Bits 0/1/2 represent synthetic/key-point/withheld, respectively. */
   readonly classificationFlags: Uint8Array;
+  /** Scan angle rank byte of each point, as stored. */
   readonly scanAngleByte: Uint8Array;
   /** Signed two's-complement interpretation, independently checked against laspy. */
   readonly scanAngleRank: Int8Array;
+  /** User data byte of each point. */
   readonly userData: Uint8Array;
+  /** Point source ID of each point. */
   readonly sourceId: Uint16Array;
+  /** GPS time of each point, for point formats 1 and 3. */
   readonly gpsTime?: Float64Array;
+  /** Red channel of each point, for point formats 2 and 3. */
   readonly red?: Uint16Array;
+  /** Green channel of each point, for point formats 2 and 3. */
   readonly green?: Uint16Array;
+  /** Blue channel of each point, for point formats 2 and 3. */
   readonly blue?: Uint16Array;
+  /** Coordinates after scale and offset, when the read asked for them. */
   readonly physical?: { readonly x: Float64Array; readonly y: Float64Array; readonly z: Float64Array };
   /** Concatenated uninterpreted suffix per point; width is extraBytesPerPoint. */
   readonly extra: Uint8Array;
+  /** The format gives no checksum for these bytes. */
   readonly integrity: "not-provided";
+  /** Work charged by this read. */
   readonly work: FormatWorkType;
 }
 /** One stable point cloud; this is neither a live LAS writer nor a full conformance validator. */
 export interface LasDataset {
+  /** LAS version of the file. */
   readonly version: "1.2";
+  /** Point data record format. */
   readonly format: 0 | 1 | 2 | 3;
+  /** Number of point records. */
   readonly points: number;
+  /** Size of one point record in bytes. */
   readonly recordBytes: number;
+  /** Byte offset of the first point record. */
   readonly pointOffset: number;
+  /** Bytes after the standard fields of each point record. */
   readonly extraBytesPerPoint: number;
+  /** Location of extra header bytes after the standard header. */
   readonly headerExtension: { readonly offset: number; readonly size: number };
+  /** Location of bytes between the VLRs and the point data. */
   readonly metadataGap: { readonly offset: number; readonly size: number };
+  /** Bytes after the last point record. */
   readonly trailingBytes: number;
+  /** X, Y and Z scale factors. */
   readonly scale: readonly number[];
+  /** X, Y and Z offsets. */
   readonly offset: readonly number[];
   /** Declared min/max XYZ; no full point scan has verified these values. */
   readonly bounds: readonly { readonly min: number; readonly max: number }[];
+  /** Number of points by return, as the header declares it. */
   readonly pointsByReturn: readonly number[];
+  /** Meaning of the GPS time values: GPS week time, or adjusted standard GPS time. */
   readonly gpsTimeType: "week" | "adjusted-standard";
   /** Opaque VLR presence does not establish a valid coordinate reference system. */
   readonly georeferencing: "none" | "opaque-vlr";
+  /** Variable length records. */
   readonly vlrs: readonly LasVlrType[];
+  /** Work charged while opening. */
   readonly work: FormatWorkType;
   /**
    * Reads point records.

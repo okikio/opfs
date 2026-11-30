@@ -23,6 +23,7 @@ import { CmisError, CmisPublicationError } from "./error.ts";
 /** Finite materialized content policy; repository quotas are separate. */
 export const CMIS_BUFFER_BYTES = 64 * 1024 * 1024;
 
+/** Checks a string from the response: a length limit and no control characters. */
 function text(value: unknown, maximum = 4096, empty = false): string {
   if (
     typeof value !== "string" || value.length > maximum || (!empty && value.length === 0) ||
@@ -37,6 +38,7 @@ function text(value: unknown, maximum = 4096, empty = false): string {
   }
   return value;
 }
+/** Checks that a value is a plain JSON object. */
 function record(value: unknown): Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value) || value instanceof Numeric) {
     throw new TypeError("Invalid CMIS object response.");
@@ -50,10 +52,12 @@ class Numeric {
     this.raw = raw;
   }
 }
+/** Parses a non-negative integer count from the response. */
 function count(value: unknown): number {
   if (!(value instanceof Numeric) || !/^(0|[1-9][0-9]*)$/u.test(value.raw)) throw new TypeError("Invalid CMIS count.");
   return checkInteger(Number(value.raw), "CMIS integer");
 }
+/** Parses a URL and refuses `http:` unless it is allowed. */
 function endpoint(value: string | URL, allowHttp: boolean): URL {
   const url = new URL(value);
   if (
@@ -64,6 +68,7 @@ function endpoint(value: string | URL, allowHttp: boolean): URL {
   }
   return url;
 }
+/** Parses one property from a browser binding response. */
 function property(id: string, input: unknown): CmisPropertyType {
   const data = record(input), type = data.type, cardinality = data.cardinality;
   if (
@@ -113,6 +118,7 @@ function property(id: string, input: unknown): CmisPropertyType {
     values: values === null ? null : Object.freeze(values),
   });
 }
+/** Returns the one value of a single-valued property, and fails when the property is missing or has another type. */
 function single(
   properties: Readonly<Record<string, CmisPropertyType>>,
   id: string,
@@ -127,6 +133,7 @@ function single(
   }
   return text(entry.values[0]);
 }
+/** Parses one object from a browser binding response. */
 function object(value: unknown): CmisObjectType {
   const data = record(value), entries = Object.entries(record(data.properties));
   if (entries.length > 2048) throw new RangeError("CMIS object exceeds its property budget.");
