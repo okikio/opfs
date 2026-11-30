@@ -1,15 +1,15 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createByteSource } from "../src/source.ts";
-import { createZipStream } from "../src/archive/zip/write.ts";
+import { createByteSource } from "../../src/source.ts";
+import { createZipStream } from "../../src/archive/zip/write.ts";
 import {
   createResponseRecord,
   createWarcSegments,
   createWarcStream,
   type WarcWriteRecordType,
-} from "../src/archive/warc/write.ts";
-import { type CdxjInputType, createCdxj, getSurt, openWacz, parseCdxj } from "../src/archive/wacz/mod.ts";
-import { createWaczStream } from "../src/archive/wacz/write.ts";
+} from "../../src/archive/warc/write.ts";
+import { type CdxjInputType, createCdxj, getSurt, openWacz, parseCdxj } from "../../src/archive/wacz/mod.ts";
+import { createWaczStream } from "../../src/archive/wacz/write.ts";
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
@@ -115,7 +115,7 @@ describe("WACZ", () => {
       "pages/pages.jsonl",
     ]);
     const report = await wacz.verify();
-    expect(report).toEqual({ valid: true, errors: [], missing: [], checked: 4, records: 2 });
+    expect(report).toEqual({ valid: true, errors: [], missing: [], checked: 4, records: 2, blocks: 0, digests: 0 });
     expect(await wacz.readPages()).toEqual([{
       url: "https://example.com/",
       ts: "2026-11-24T10:00:00Z",

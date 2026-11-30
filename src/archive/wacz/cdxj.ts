@@ -41,7 +41,7 @@ export interface CdxjRecordType {
 
 /** Input for one line, with URL and date used to derive its sort fields. */
 export interface CdxjInputType {
-  /** Original URL, used to derive the SURT key. */
+  /** Original URL. It becomes the SURT `key`, unless `fields` already hold one. */
   readonly url: string;
   /** Capture time. A `Date`, an ISO string, a 14-digit timestamp, or a WARC-Date value. */
   readonly date: Date | string;

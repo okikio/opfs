@@ -2,11 +2,11 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { gzipSync } from "node:zlib";
-import { createBlobSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
-import { openWarc } from "../src/archive/warc/mod.ts";
-import { createWarcStream, type WarcWrittenType } from "../src/archive/warc/write.ts";
-import fixtures from "./fixtures/warc/independent.json" with { type: "json" };
+import { createBlobSource } from "../../src/source.ts";
+import type { ByteSourceType } from "../../src/source.ts";
+import { openWarc } from "../../src/archive/warc/mod.ts";
+import { createWarcStream, type WarcWrittenType } from "../../src/archive/warc/write.ts";
+import fixtures from "../fixtures/warc/independent.json" with { type: "json" };
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
