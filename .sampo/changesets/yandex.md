@@ -25,5 +25,5 @@ async function readPrefix(
 
 The initial download receives the operation's OAuth token only on a separately granted origin; redirects permanently
 strip it. Upload links receive no OAuth. Pending mutation receipts require caller-owned reconciliation, and mutable
-paths are not immutable file identities. See the [Yandex guide](../docs/provider/yandex.md) for bounded listing, extent
+paths are not immutable file identities. See the [Yandex guide](docs/provider/yandex.md) for bounded listing, extent
 checks, recursive deletion choices and the authored protocol evidence.

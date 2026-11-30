@@ -28,5 +28,5 @@ receipts produce explicit unknown outcomes, while known IDs survive later valida
 no promised durable retry window.
 
 This native vault API does not fulfill S3 Glacier storage classes or create a synthetic filesystem. See the
-[Glacier guide](../docs/provider/glacier.md) for complete examples, limits, checksum provenance, retrieval charges,
+[Glacier guide](docs/provider/glacier.md) for complete examples, limits, checksum provenance, retrieval charges,
 recovery, and independent verification boundaries.

@@ -19,5 +19,5 @@ Versions 2 and 3 use bounded active mapping indexes, distinguish holes from expl
 budgets through nested guest sources. Selected logical bytes require no full virtual-disk allocation. Native QEMU
 fixtures compare every original raw byte, including images whose serialized L1 table ends before final cluster padding.
 Backing chains, compression, encryption, snapshots and guest filesystem interpretation remain unsupported. Mapping
-bounds do not verify reference-count values or authenticate payloads. The [guide](../docs/image/qcow2.md) explains exact
+bounds do not verify reference-count values or authenticate payloads. The [guide](docs/image/qcow2.md) explains exact
 physical costs, cancellation, source identities and the conservative profile.

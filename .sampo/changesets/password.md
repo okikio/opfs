@@ -32,5 +32,5 @@ export async function preview(archiveBytes: ArrayBuffer, password: Uint8Array): 
 }
 ```
 
-See [the capability guide](../docs/archive/zip/password.md) for work limits, resource ownership, evidence and
+See [the capability guide](docs/archive/zip/password.md) for work limits, resource ownership, evidence and
 unsupported profiles.

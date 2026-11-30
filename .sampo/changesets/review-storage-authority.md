@@ -54,8 +54,8 @@ not atomic ownership of the whole prefix hierarchy. Nonconditional providers ret
 The same review prevents diagnostics from changing live routes, retains construction-time read-only policy, rejects
 record/bridge mutation before indirect storage work, excludes malformed or foreign namespace aliases, and protects a
 Deno KV reader whose pin renews after the collector's expired listing snapshot. Pin deletion uses its current version
-and deadline together, retaining exact accounting. [Adapter contracts](../docs/adapters.md) and
-[storage ownership](../docs/storage.md) describe the boundaries and scan costs.
+and deadline together, retaining exact accounting. [Adapter contracts](docs/adapters.md) and
+[storage ownership](docs/storage.md) describe the boundaries and scan costs.
 
 Direct host-driver signals now remain active after a read stream opens and between awaited append/update setup, partial
 writes, and final truncation. Aborting releases the native source or acquired file before subsequent work is admitted.

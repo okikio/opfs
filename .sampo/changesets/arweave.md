@@ -33,5 +33,5 @@ proof scopes. The selected RSA4096-PSS32 format-2 profile refuses other valid si
 Node-SDK maximum-salt signatures. Native offline vectors retain both that refusal and explicit 32-byte-salt positives
 across chunk boundaries. The configured `arweave` client composes injected Fetch and crypto with the same verification,
 exact body bounds and inherited budgets. No transaction is posted, no wallet is acquired and no chain inclusion is
-claimed. The [guide](../docs/content/arweave.md) explains the writer partition, full-read cost, ArFS composition and
+claimed. The [guide](docs/content/arweave.md) explains the writer partition, full-read cost, ArFS composition and
 recovery.
