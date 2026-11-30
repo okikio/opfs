@@ -18,6 +18,7 @@ use std::cell::RefCell;
 
 use opfs_core::bzip::{Bzip, NUMBERS};
 use opfs_core::lz4::{XxHash32, decode_status, measure_status};
+use opfs_core::lzma::{Lzma, NUMBERS as LZMA_NUMBERS};
 use opfs_core::table::{State, Table};
 use opfs_core::{Crc64, Sha256, crc32};
 
@@ -245,6 +246,68 @@ pub extern "C" fn opfs_bzip_run(
     status
 }
 
+/// The largest LZMA dictionary a state accepts: the TypeScript decoder's 64 MiB ceiling.
+const LZMA_DICTIONARY: u32 = 64 * 1024 * 1024;
+
+/// Opens an LZMA state with a dictionary of `dictionary` bytes (1..=64 MiB). Returns its handle, or `0` for a bad
+/// size, a failed allocation, or when too many states are open.
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_lzma_open(dictionary: u32) -> u32 {
+    if dictionary == 0 || dictionary > LZMA_DICTIONARY {
+        return 0;
+    }
+    match Lzma::new(dictionary as usize) {
+        Some(state) => STATES.with_borrow_mut(|table| table.open(State::Lzma(Box::new(state)))),
+        None => 0,
+    }
+}
+
+/// Runs LZMA operation `op` (see `opfs_core::lzma::Lzma::call`) on the state that `handle` names. `window` holds
+/// the buffered packed bytes, `out` the unwritten rest of the output quantum, and `numbers` twenty floats in host
+/// byte order. Returns the operation status, [`STALE`], or [`RANGE`].
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn opfs_lzma_call(
+    handle: u32,
+    op: u32,
+    window: *const u8,
+    window_len: usize,
+    out: *mut u8,
+    out_len: usize,
+    numbers: *mut u8,
+) -> i32 {
+    let Some(window) = input(window, window_len) else {
+        return RANGE;
+    };
+    if numbers.is_null() || (out.is_null() && out_len > 0) {
+        return RANGE;
+    }
+    let target: &mut [u8] = if out_len == 0 {
+        &mut []
+    } else {
+        // SAFETY: the protocol requires `out..out+out_len` to be writable caller memory that nothing else reads or
+        // writes during this call, and distinct from `window`.
+        unsafe { std::slice::from_raw_parts_mut(out, out_len) }
+    };
+    let mut raw = [0u8; LZMA_NUMBERS * 8];
+    // SAFETY: the protocol requires `numbers` to start LZMA_NUMBERS * 8 caller bytes; they may be unaligned.
+    unsafe { std::ptr::copy_nonoverlapping(numbers, raw.as_mut_ptr(), raw.len()) };
+    let mut values = [0f64; LZMA_NUMBERS];
+    for (value, bytes) in values.iter_mut().zip(raw.chunks_exact(8)) {
+        *value = f64::from_ne_bytes(bytes.try_into().unwrap_or([0; 8]));
+    }
+    let status = with_state(handle, |state| match state {
+        State::Lzma(lzma) => lzma.call(op, window, target, &mut values),
+        _ => STALE,
+    });
+    for (value, bytes) in values.iter().zip(raw.chunks_exact_mut(8)) {
+        bytes.copy_from_slice(&value.to_ne_bytes());
+    }
+    // SAFETY: as above; the range is writable.
+    unsafe { std::ptr::copy_nonoverlapping(raw.as_ptr(), numbers, raw.len()) };
+    status
+}
+
 /// Adds the bytes at `ptr` to the state that `handle` names.
 #[unsafe(no_mangle)]
 pub extern "C" fn opfs_update(handle: u32, ptr: *const u8, len: usize) -> i32 {
@@ -254,7 +317,7 @@ pub extern "C" fn opfs_update(handle: u32, ptr: *const u8, len: usize) -> i32 {
             State::Crc64(check) => check.update(bytes),
             State::Sha256(digest) => digest.update(bytes),
             State::Xxh32(hash) => hash.update(bytes),
-            State::Bzip(_) => return STALE,
+            State::Bzip(_) | State::Lzma(_) => return STALE,
         }
         OK
     })
@@ -268,7 +331,7 @@ pub extern "C" fn opfs_reset(handle: u32) -> i32 {
             State::Crc64(check) => check.reset(),
             State::Sha256(digest) => digest.reset(),
             State::Xxh32(hash) => hash.reset(),
-            State::Bzip(_) => return STALE,
+            State::Bzip(_) | State::Lzma(_) => return STALE,
         }
         OK
     })
@@ -281,7 +344,7 @@ pub extern "C" fn opfs_finish(handle: u32, out: *mut u8) -> i32 {
         State::Crc64(check) => output(out, &check.value().to_le_bytes()),
         State::Sha256(digest) => output(out, &digest.digest()),
         State::Xxh32(hash) => output(out, &hash.digest().to_le_bytes()),
-        State::Bzip(_) => STALE,
+        State::Bzip(_) | State::Lzma(_) => STALE,
     })
 }
 
@@ -391,5 +454,40 @@ mod tests {
         assert_eq!(opfs_update(handle, window.as_ptr(), 1), STALE);
         assert_eq!(opfs_close(handle), OK);
         assert_eq!(run(0, empty, 0), STALE);
+    }
+    #[test]
+    fn the_lzma_exports_copy_a_raw_chunk_with_unaligned_counters() {
+        let handle = opfs_lzma_open(4096);
+        assert_ne!(handle, 0);
+        assert_eq!(opfs_lzma_open(0), 0);
+        assert_eq!(opfs_lzma_open(u32::MAX), 0);
+        // The counters start one byte into the buffer, so the adapter must read and write them unaligned.
+        let mut raw = [0u8; LZMA_NUMBERS * 8 + 1];
+        let set = |raw: &mut [u8], index: usize, value: f64| {
+            raw[1 + index * 8..9 + index * 8].copy_from_slice(&value.to_ne_bytes());
+        };
+        let read = |raw: &[u8], index: usize| f64::from_ne_bytes(raw[1 + index * 8..9 + index * 8].try_into().unwrap());
+        for index in 2..6 {
+            set(&mut raw, index, 1e12);
+        }
+        set(&mut raw, 11, 1.0);
+        set(&mut raw, 15, -1.0);
+        set(&mut raw, 16, 3.0);
+        set(&mut raw, 17, 1.0);
+        let window = *b"abc";
+        let mut out = [0u8; 8];
+        let numbers = raw[1..].as_mut_ptr();
+        let empty: *mut u8 = std::ptr::null_mut();
+        let call = |op, out: *mut u8, len| opfs_lzma_call(handle, op, window.as_ptr(), window.len(), out, len, numbers);
+        assert_eq!(call(5, empty, 0), OK);
+        assert_eq!(call(0, out.as_mut_ptr(), out.len()), 1);
+        assert_eq!(read(&raw, 18), 3.0);
+        assert_eq!(call(0, out.as_mut_ptr(), out.len()), 2);
+        assert_eq!(&out[..3], b"abc");
+        assert_eq!((read(&raw, 8), read(&raw, 9), read(&raw, 13)), (3.0, 3.0, 3.0));
+        assert_eq!(call(9, empty, 0), opfs_core::lzma::ERROR_BASE + 1);
+        assert_eq!(opfs_update(handle, window.as_ptr(), 1), STALE);
+        assert_eq!(opfs_close(handle), OK);
+        assert_eq!(call(0, empty, 0), STALE);
     }
 }

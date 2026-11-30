@@ -25,6 +25,7 @@ import {
   type Crc64Check,
   LZ4_STATUS_BASE,
   type Lz4Kernel,
+  type LzmaKernel,
   type Native,
   type Sha256Digest,
   type Xxh32Hash,
@@ -104,6 +105,18 @@ export interface FfiSymbolsType {
     trees: number,
     origin: number,
   ): number;
+  /** Opens an LZMA state and returns its handle, or 0. */
+  opfs_lzma_open(dictionary: number): number;
+  /** Runs one LZMA operation. Returns its status. */
+  opfs_lzma_call(
+    handle: number,
+    op: number,
+    window: Uint8Array,
+    windowLength: number,
+    out: Uint8Array,
+    outLength: number,
+    numbers: Uint8Array,
+  ): number;
   /** Runs one BZip2 phase. Returns its status. */
   opfs_bzip_run(
     handle: number,
@@ -131,6 +144,8 @@ export interface FfiNative extends Native, Disposable {
   readonly lz4: Lz4Kernel;
   /** The BZip2 block phases. */
   readonly bzip: BzipKernel;
+  /** The LZMA symbol loop. */
+  readonly lzma: LzmaKernel;
 }
 
 /** The symbol table in one host's notation: parameter types, then the result type. */
@@ -154,6 +169,8 @@ function definitions(
     opfs_bzip_open: shape([u32], u32),
     opfs_bzip_start: shape([u32, pointer, size, pointer, size, pointer, size, u32, u32], i32),
     opfs_bzip_run: shape([u32, u32, pointer, size, u32, pointer, size, pointer], i32),
+    opfs_lzma_open: shape([u32], u32),
+    opfs_lzma_call: shape([u32, u32, pointer, size, pointer, size, pointer], i32),
   };
 }
 
@@ -356,6 +373,32 @@ export function createFfiNative(path: string, host: FfiHostType): FfiNative {
         };
         collected.register(bzip, handle);
         return bzip;
+      },
+    },
+    lzma: {
+      open(dictionaryBytes) {
+        live();
+        const handle = symbols.opfs_lzma_open(dictionaryBytes);
+        const { shut } = state(handle, 0);
+        let closed = false;
+        const empty = new Uint8Array(0);
+        const lzma = {
+          call(op: number, window: Uint8Array, numbers: Float64Array, out?: Uint8Array) {
+            live();
+            if (closed) throw new TypeError("The kernel state is closed.");
+            const raw = new Uint8Array(numbers.buffer, numbers.byteOffset, 160);
+            const target = out ?? empty;
+            const code = symbols.opfs_lzma_call(handle, op, window, window.length, target, target.length, raw);
+            if (code === -1 || code === -2 || code === -3) status(code);
+            return code;
+          },
+          [Symbol.dispose]() {
+            closed = true;
+            shut();
+          },
+        };
+        collected.register(lzma, handle);
+        return lzma;
       },
     },
     [Symbol.dispose]() {
