@@ -6,6 +6,7 @@ import { createByteSource } from "../../src/source.ts";
 import type { ByteSource } from "../../src/source.ts";
 import { createFormatLedger, openShapefile } from "../../src/dataset/shapefile/mod.ts";
 import type { ShapefileOpenOptionsType } from "../../src/dataset/shapefile/mod.ts";
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 const encoder = new TextEncoder();
 function join(...parts: Uint8Array[]): Uint8Array {
   const result = new Uint8Array(parts.reduce((n, b) => n + b.length, 0));
@@ -121,6 +122,12 @@ describe("Shapefile2D supplied component view", () => {
     row!.bytes.fill(0);
     expect((await dataset.attributes(0))!.bytes[0]).toBe(32);
     expect((await dataset.read(2)).xy.length).toBe(0);
+  });
+  it("keeps layer methods on a shared prototype and fails a detached call", async () => {
+    const first = await open(), second = await open();
+    expectShared(first, second, ["features", "read", "attributes", "source"]);
+    await expectDetached(first.read, 0);
+    expect((await first.read.bind(first)(0)).id).toBe(0);
   });
   it("keeps absent optional components explicit instead of fabricating a complete component set", async () => {
     const bytes = components(), dataset = await openShapefile({ shp: createByteSource(bytes.shp) }, options);
