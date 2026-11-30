@@ -7,6 +7,7 @@ import { openZip } from "../../src/archive/zip/mod.ts";
 import zipFixture from "../fixtures/arfs/zip.json" with { type: "json" };
 import nativeFixture from "../fixtures/arfs/independent.json" with { type: "json" };
 import { runInNewContext } from "node:vm";
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 
 const ids = {
   drive: "11111111-1111-4111-8111-111111111111",
@@ -105,6 +106,32 @@ describe("public ArFS supplied selected revisions", () => {
     expect(view.drive.metadataSource.identity).toBe(drive.transactionId);
   });
 
+  it("keeps view and file methods on shared prototypes and fails a detached call", async () => {
+    const decode = (s: string): Uint8Array => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+    const open = () => {
+      const records = nativeFixture.metadata.map((record) => ({
+        ...record,
+        source: createByteSource(decode(record.bytesBase64), { identity: record.transactionId }),
+      }));
+      const drive = records.find((r) => r.label === "drive")!;
+      return openArfs({ drive, entities: records.filter((r) => r.label !== "drive") });
+    };
+    const first = await open(), second = await open();
+    expectShared(first, second, ["file", "list"]);
+    await expectDetached(first.file, nativeFixture.ids.file);
+    const a = first.file(nativeFixture.ids.file), b = second.file(nativeFixture.ids.pin);
+    expectShared(a, b, ["read", "source"]);
+    expect(typeof a.parentId).toBe("string");
+    expect(b.pinnedDataOwner).toBe(nativeFixture.payload.owner);
+    const binding = {
+      transactionId: nativeFixture.payload.transactionId,
+      source: createByteSource(decode(nativeFixture.payload.bytesBase64), {
+        identity: nativeFixture.payload.transactionId,
+      }),
+    };
+    await expectDetached(a.read, binding);
+    expect((await a.read.bind(a)(binding)).bytes).toEqual(decode(nativeFixture.original.bytesBase64));
+  });
   it("validates exact authority number lexemes before binary64 rounding", async () => {
     const value = input();
     for (const field of ["size", "lastModifiedDate"]) {
