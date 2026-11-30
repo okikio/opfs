@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { openFileSystem, probeOpfs } from "../../../../mod.ts";
+import { openFileSystem, probeOpfs } from "../../../mod.ts";
 
 /** ServiceWorker global used to verify OPFS without relying on Playwright-only worker instrumentation. */
 declare const self: ServiceWorkerGlobalScope;
