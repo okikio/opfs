@@ -14,12 +14,13 @@ that Git will admit that mounted repository. Source admission therefore consults
 checkout, rather than configuring `safe.directory`, changing the checkout owner, or relaxing its write protection.
 
 `tools/test/container/staging.ts` owns one identity-guarded private temporary copy and uncompressed archive per
-invocation. The maintained catalog comes from outer `git ls-files --cached --others --exclude-standard`. Repository
-administration, ignored task outputs and output trees are excluded. Installed `node_modules` is copied separately; Linux
-also copies the manual Deno cache. Installed package `dist` and `build` directories remain runtime inputs; the
-source-output exclusion rule does not remove those dependency implementations. No dependency installation or network
-access occurs in a Linux lane. The cache and dependencies must remain unchanged during the invocation, just like source
-files.
+invocation. It composes three parts: `tree.ts` (excluded names, the guarded temporary root and the alias-safe copy),
+`archive.ts` (the tar writer) and `catalog.ts` (what changed between two observations). The maintained catalog comes
+from outer `git ls-files --cached --others --exclude-standard`. Repository administration, ignored task outputs and
+output trees are excluded. Installed `node_modules` is copied separately; Linux also copies the manual Deno cache.
+Installed package `dist` and `build` directories remain runtime inputs; the source-output exclusion rule does not remove
+those dependency implementations. No dependency installation or network access occurs in a Linux lane. The cache and
+dependencies must remain unchanged during the invocation, just like source files.
 
 Files are copied independently, even when the package manager hard-linked the original files. A symbolic alias must
 resolve inside an admitted source, dependency or cache tree. Absolute internal aliases are rebased to relative targets

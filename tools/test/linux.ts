@@ -2,7 +2,8 @@
 import { randomUUID } from "node:crypto";
 import process from "node:process";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { open, own } from "./container/staging.ts";
+import { open } from "./container/staging.ts";
+import { own } from "./container/tree.ts";
 import { capture, diagnostic, observation, retain } from "./command.ts";
 import type { DiagnosticType } from "./command.ts";
 
