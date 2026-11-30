@@ -8,19 +8,25 @@
 //! | [`Crc64`] | CRC-64/XZ (reflected `0xC96C5795D7870F42`) |
 //! | [`Sha256`] | SHA-256 (FIPS 180-4), incremental        |
 //!
+//! [`bzip`] holds the resumable BZip2 block phases, which `src/codec/bzip/mod.ts` calls for each block.
+//!
 //! [`lz4`] holds the LZ4 block decoder and XXH32, which `src/codec/lz4/mod.ts` calls for each block.
 //!
-//! The crate has no host imports and does not allocate, so the Wasm, Node-API and C ABI adapters share it as is.
+//! The crate has no host imports. The checksum and LZ4 kernels do not allocate; the `alloc` feature adds [`bzip`],
+//! whose state owns its block table. The Wasm, Node-API and C ABI adapters share the crate as is.
 //! The tables are built at compile time, so nothing runs when a host loads the module.
 #![no_std]
 
-#[cfg(feature = "table")]
+#[cfg(feature = "alloc")]
 extern crate alloc;
 
 #[cfg(feature = "table")]
 pub mod table;
 
 pub mod lz4;
+
+#[cfg(feature = "alloc")]
+pub mod bzip;
 
 use sha2::Digest;
 

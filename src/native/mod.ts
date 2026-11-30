@@ -28,6 +28,8 @@ export function toHex(bytes: Uint8Array): string {
 }
 
 export type {
+  BzipKernel,
+  BzipState,
   Checksum,
   Crc64Check,
   KernelsType,
@@ -58,11 +60,12 @@ export const pure: Native = Object.freeze({
 
 /** The TypeScript kernels, resolved once; most readers receive no `native` option. */
 const defaults: KernelsType = Object.freeze({
-  backends: Object.freeze({ crc32: "pure", crc64: "pure", sha256: "pure", lz4: "pure" }),
+  backends: Object.freeze({ crc32: "pure", crc64: "pure", sha256: "pure", lz4: "pure", bzip: "pure" }),
   crc32,
   createCrc64: pure.createCrc64!,
   createSha256: pure.createSha256!,
   lz4,
+  bzip: undefined,
 });
 
 /** Fills each kernel that `native` does not supply with the TypeScript kernel, and records which backend runs it. */
@@ -75,11 +78,13 @@ export function resolveKernels(native?: Native): KernelsType {
       crc64: backend(native.createCrc64),
       sha256: backend(native.createSha256),
       lz4: backend(native.lz4),
+      bzip: backend(native.bzip),
     },
     crc32: native.crc32 ?? crc32,
     createCrc64: native.createCrc64 ?? defaults.createCrc64,
     createSha256: native.createSha256 ?? defaults.createSha256,
     lz4: native.lz4 ?? lz4,
+    bzip: native.bzip,
   };
 }
 
