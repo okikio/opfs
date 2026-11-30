@@ -58,7 +58,21 @@ export function joinPath(...parts: string[]): PathType {
   return parts.length === 0 ? ROOT_PATH : normalizePath(parts.join("/"));
 }
 
-/** Returns the canonical parent path. The root is its own parent. */
+/**
+ * Returns the parent of a virtual path, in canonical form.
+ *
+ * The path is normalized first, so `.` and `..` segments, repeated slashes and a missing leading slash do not change
+ * the result. The root is its own parent, which lets a loop that walks up a tree stop at `/` without a special case.
+ *
+ * @example
+ * ```ts
+ * import { dirname } from "@okikio/opfs/path";
+ *
+ * dirname("/photos/2024/beach.jpg"); // "/photos/2024"
+ * dirname("photos/./2024/../beach.jpg"); // "/photos"
+ * dirname("/"); // "/"
+ * ```
+ */
 export function dirname(path: string): PathType {
   const parts = splitPath(path);
   return parts.length <= 1 ? ROOT_PATH : `/${parts.slice(0, -1).join("/")}`;

@@ -314,6 +314,18 @@ function limits(options: ZipWriteOptionsType) {
  * cannot forcibly retire a non-cooperative promise. Bytes must stay stable until
  * their entry is consumed. Each admitted producer chunk is copied before delivery.
  * Persist to a temporary destination and publish only after successful EOF.
+ *
+ * @example Stream a ZIP of two files into a response, without holding the archive in memory.
+ * ```ts
+ * import { createZipStream } from "@okikio/opfs/archive/zip/write";
+ *
+ * const zip = createZipStream([
+ *   { name: "notes/", kind: "directory" },
+ *   { name: "notes/readme.txt", source: new TextEncoder().encode("hello"), compression: "deflate" },
+ *   { name: "data.bin", source: (await fetch(url)).body!, compression: "store" },
+ * ]);
+ * return new Response(zip, { headers: { "content-type": "application/zip" } });
+ * ```
  */
 export function createZipStream(
   entries: Iterable<ZipWriteEntryType> | AsyncIterable<ZipWriteEntryType>,

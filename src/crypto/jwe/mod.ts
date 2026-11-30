@@ -157,11 +157,34 @@ function decodedLength(value: string): number {
 }
 
 /**
- * Authenticate one complete compact envelope before exposing any plaintext.
+ * Decrypts one compact JWE (RFC 7516) with a direct AES key and authenticates the whole message before you can read
+ * any plaintext.
  *
- * This whole-buffer profile is intended for bounded blobs. It is not ciphertext
- * random access or byte streaming. Native crypto cannot be interrupted: abort
- * joins the pending call and clears owned plaintext scratch before opening rejects.
+ * The whole envelope is read and decrypted while opening, so `read` returns ranges of a plaintext that is already
+ * authenticated: a tampered byte anywhere fails `openJwe`, never a later read. This is for bounded blobs (default
+ * limit 12 MiB of envelope and 8 MiB of plaintext), not for streaming or random access into large ciphertext.
+ *
+ * Only `dir` key management with AES-GCM is accepted, as `profile` names. Passwords, key wrapping, `zip`, `crit` and
+ * key-locating header parameters such as `jku` or `x5u` are refused, because each one lets the message choose how it
+ * is opened. The reader owns the plaintext copy: call `dispose()` to clear it when you are done. Native crypto cannot
+ * be interrupted, so an abort waits for the pending call, clears the plaintext and then rejects.
+ *
+ * @example
+ * ```ts
+ * import { openJwe } from "@okikio/opfs/crypto/jwe";
+ * import { createByteSource } from "@okikio/opfs/source";
+ *
+ * const opened = await openJwe(createByteSource(new TextEncoder().encode(compact)), {
+ *   profile: "jwe-compact-dir-a128gcm",
+ *   key: rawKey, // 16 bytes for A128GCM
+ *   subtle: crypto.subtle,
+ * });
+ * try {
+ *   const { bytes } = await opened.read(0, opened.source.size);
+ * } finally {
+ *   opened.dispose();
+ * }
+ * ```
  */
 export async function openJwe(input: ByteSource, supplied: JweOpenOptionsType): Promise<JweOpened> {
   // Key admission must precede every other foreign getter, not only awaits.

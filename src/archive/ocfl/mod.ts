@@ -195,7 +195,32 @@ async function bytesOf(
   options.signal?.throwIfAborted();
   return { bytes, work: work.inspect() };
 }
-/** Parse one explicitly supplied OCFL 1.1 object inventory. No write, migration, discovery or fetch occurs. */
+/**
+ * Reads one OCFL 1.1 object from the files you supply, starting with its `inventory.json`.
+ *
+ * You pass each file as a path relative to the object root and a {@link ByteSource}. The reader never lists a
+ * directory, follows a link or fetches anything, so it works the same over a local folder, a ZIP or an object store.
+ * Opening parses and checks the inventory: paths, digests, versions and the manifest must agree, and a repeated JSON
+ * key is refused. `entries(version)` lists the logical files of one version, and `read` or `source` returns their
+ * bytes.
+ *
+ * Reading does not check content. Call `verifyInventory` to check the inventory against its sidecar digest, and
+ * `verifyContent` to check one file against the inventory, when you need that evidence. Nothing is written,
+ * migrated or repaired.
+ *
+ * @example List version `v1` and read one file.
+ * ```ts
+ * import { openOcfl } from "@okikio/opfs/archive/ocfl";
+ * import { createBlobSource } from "@okikio/opfs/source";
+ *
+ * const object = await openOcfl([
+ *   { path: "inventory.json", source: createBlobSource(inventoryFile) },
+ *   { path: "v1/content/report.pdf", source: createBlobSource(reportFile) },
+ * ]);
+ * console.log(object.entries("v1").map((entry) => entry.path));
+ * const { bytes } = await object.read("v1", "report.pdf");
+ * ```
+ */
 export async function openOcfl(
   input: readonly OcflInputType[],
   options: OcflOpenOptionsType = {},

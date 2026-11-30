@@ -122,7 +122,32 @@ class WimBudget {
     return out;
   }
 }
-/** Parse an ordinary stored/XPRESS/LZX WIM, then open only the image metadata selected by the caller. */
+/**
+ * Opens a Windows Imaging (WIM) file and indexes its images and resources, without reading any file tree.
+ *
+ * Opening reads the header, the XML image list and the resource table. A WIM can hold many images, such as the
+ * editions of an install disk, and each image's directory tree is a large compressed resource. So the trees are
+ * read only when you call `image(index)` for the image you want. Resources are stored, XPRESS Huffman or LZX
+ * compressed (32 KiB chunks); a read decodes only the chunks that cover the requested range.
+ *
+ * WIM records a SHA-1 for each resource. Reads check it by default, which needs `subtle` and decodes the whole
+ * resource; set `verify: false` to skip the check, and the result reports `integrity: "pending"`. Reparse points are
+ * reported and not followed. Split WIMs, versions other than 1.13 and other compression formats, such as solid LZMS,
+ * are refused with `FormatError` code `unsupported-profile`. The source must declare its stability, or you must set
+ * `allowUnverifiedSource`.
+ *
+ * @example List the files of the first image and read one.
+ * ```ts
+ * import { openWim } from "@okikio/opfs/archive/wim";
+ * import { createBlobSource } from "@okikio/opfs/source";
+ *
+ * const wim = await openWim(createBlobSource(file), { subtle: crypto.subtle });
+ * const first = await wim.image(1);
+ * for (const entry of first.entries) console.log(entry.type, entry.path);
+ * const file = first.entries.find((entry) => entry.type === "file");
+ * if (file) console.log((await first.read(file.id)).bytes.byteLength);
+ * ```
+ */
 export async function openWim(input: ByteSource, options: WimOpenOptionsType = {}): Promise<WimArchive> {
   options = { ...options };
   const { size, identity, stability } = input;
