@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import { withReleases } from "../harness/close.ts";
 import { expect } from "@std/expect";
 import { expectBytes } from "../harness/bytes.ts";
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 import { decodeBase64 } from "@std/encoding/base64";
 import { openCryptomator } from "../../src/crypto/cryptomator/mod.ts";
 import { createFormatLedger } from "../../src/format/budget.ts";
@@ -83,6 +84,24 @@ describe("Cryptomator selected format 8 preview", () => {
         );
       }
     }
+  });
+  check("keeps vault and source methods on shared prototypes and keeps source read receiver-free", async (releases) => {
+    const item = fixtures.fixtures[0]!;
+    const first = await openCryptomator(config(), key(), { subtle: globalThis.crypto.subtle });
+    releases.push(() => first[Symbol.asyncDispose]());
+    const second = await openCryptomator(config(), key(), { subtle: globalThis.crypto.subtle });
+    releases.push(() => second[Symbol.asyncDispose]());
+    expectShared(first, second, ["decryptName", "open"]);
+    await expectDetached(first.decryptName, item.encryptedName, item.parent);
+    expect((await first.decryptName.bind(first)(item.encryptedName, item.parent)).name).toBe(item.name);
+    const a = await first.open(source(decodeBase64(item.ciphertext)));
+    releases.push(() => a[Symbol.asyncDispose]());
+    const b = await second.open(source(decodeBase64(item.ciphertext)));
+    releases.push(() => b[Symbol.asyncDispose]());
+    expectShared(a, b, ["readVerified", "verify"]);
+    await expectDetached(a.readVerified, 0, 1);
+    const { read } = a, original = decodeBase64(item.original);
+    expectBytes(await read(0, original.length), original, item.id);
   });
   check("authenticates only complete covering chunks and preserves cross-boundary selected bytes", async (releases) => {
     const item = fixture("length-100003"), calls: { offset: number; length: number }[] = [];
