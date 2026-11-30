@@ -1,9 +1,7 @@
 /** Bounded BagIt 1.0 metadata and selected-file fixity over an explicit inventory. @module */
-import { assertAtMost, assertInteger, createChildLedger, FormatBudget } from "../../format/budget.ts";
+import { assertAtMost, assertInteger, createChildLedger } from "../../format/budget.ts";
 import type { ByteSource } from "../../source.ts";
-import { assertExtent } from "../../source.ts";
-import { FormatError, invalid, unsupported } from "../../format/error.ts";
-import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+import { invalid, unsupported } from "../../format/error.ts";
 import type {
   BagitArchive,
   BagitCoverageType,
@@ -15,79 +13,12 @@ import type {
   BagitOpenOptionsType,
   BagitRowType,
 } from "./types.ts";
+import { Archive } from "./archive.ts";
+import { admitPath, bytesOf, decodePath } from "./work.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatErrorCodeType } from "../../format/error.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
-
-/** Percent decoding is deliberately one pass and covers ONLY the three BagIt escapes. */
-function decodePath(value: string): string {
-  return value.replace(/%([\s\S]{0,2})/g, (_match, digits: string) => {
-    if (/^0a$/i.test(digits)) return "\n";
-    if (/^0d$/i.test(digits)) return "\r";
-    if (digits === "25") return "%";
-    throw invalid("BagIt paths may percent-encode only CR, LF and percent.");
-  });
-}
-
-/** No host-path interpretation, normalization, symlink expansion or alias fallback is permitted. */
-function admitPath(value: string, maximum: number): void {
-  if (typeof value !== "string") throw invalid("BagIt paths must be literal Unicode strings.");
-  // UTF8 takes at least one byte per UTF16 code unit for well-formed strings.
-  assertAtMost(value.length, maximum, "BagIt path bytes");
-  if (
-    !value || !value.isWellFormed() || value.includes("\\") || value.includes("\0") || value.startsWith("/") ||
-    /^[A-Za-z]:/.test(value) || value.startsWith("~")
-  ) throw invalid("Unsafe BagIt relative path.");
-  assertAtMost(new TextEncoder().encode(value).length, maximum, "BagIt path bytes");
-  const parts = value.split("/");
-  if (parts.some((part) => !part || part === "." || part === ".." || /^[ \t]|[ \t]$/.test(part))) {
-    throw unsupported("Empty, dot and ambiguous whitespace path components are outside this profile.");
-  }
-}
-
-/** Exact buffered reads admit the full allocation and physical request count before starting. */
-async function bytesOf(
-  source: ByteSource,
-  offset: number,
-  length: number,
-  options: FormatLimitsType & { readonly signal?: AbortSignal },
-  chunk: number,
-  decoded: boolean,
-): Promise<{ bytes: Uint8Array; work: FormatWorkType }> {
-  assertExtent(source.size, offset, length);
-  options.signal?.throwIfAborted();
-  const outer = options.ledger;
-  const work = new FormatBudget(source, {
-    ...options,
-    ...(outer
-      ? {
-        ledger: {
-          reserve(kind, count) {
-            if (kind !== "sourceBytes" && kind !== "requests") outer.reserve(kind, count);
-          },
-          inspect: () => outer.inspect(),
-        },
-      }
-      : {}),
-  }, options.signal);
-  assertAtMost(length, work.limits.maxSourceBytes, "BagIt source bytes");
-  assertAtMost(Math.ceil(length / chunk), work.limits.maxRequests, "BagIt requests");
-  // Reserve the entire verifier/preview acquisition before allocating, including aggregate limits.
-  outer?.reserve("sourceBytes", length);
-  outer?.reserve("requests", Math.ceil(length / chunk));
-  if (decoded) work.decoded(length);
-  else work.output(length);
-  options.signal?.throwIfAborted();
-  const bytes = new Uint8Array(length);
-  for (let written = 0; written < length;) {
-    const part = await work.read(offset + written, Math.min(chunk, length - written));
-    bytes.set(part, written);
-    written += part.length;
-  }
-  options.signal?.throwIfAborted();
-  return { bytes, work: work.inspect() };
-}
 
 /** Parse a bounded UTF8 BagIt 1.0 metadata profile without discovering or fetching any resources. */
 export async function openBagit(
@@ -341,95 +272,22 @@ export async function openBagit(
       issue("oxum-mismatch", "bag-info.txt");
     }
   }
-  const frozenFiles = Object.freeze(files);
-  function at(path: string): ByteSource {
-    const source = sources.get(path);
-    if (!source) throw new RangeError("BagIt file is absent from the supplied inventory.");
-    return source;
-  }
-  return {
-    version: "1.0",
-    encoding: "UTF-8",
-    files: frozenFiles,
-    manifests: Object.freeze(manifests),
-    info: Object.freeze(info.map((field) => Object.freeze(field))),
-    fetch: Object.freeze(fetch),
-    coverage: Object.freeze({
-      scope: "supplied-inventory",
-      dataDirectoryPresent: paths.get("data") === "directory",
-      issues: Object.freeze(issues),
+  return Object.freeze(
+    new Archive({
+      files: Object.freeze(files),
+      manifests: Object.freeze(manifests),
+      info: Object.freeze(info.map((field) => Object.freeze(field))),
+      fetch: Object.freeze(fetch),
+      coverage: Object.freeze({
+        scope: "supplied-inventory",
+        dataDirectoryPresent: paths.get("data") === "directory",
+        issues: Object.freeze(issues),
+      }),
+      work: ledger.inspect(),
+      sources,
+      chunk: policy.chunk,
     }),
-    work: ledger.inspect(),
-    async read(path, readOptions = {}) {
-      const source = at(path);
-      const offset = readOptions.offset ?? 0;
-      const result = await bytesOf(
-        source,
-        offset,
-        readOptions.length ?? source.size - offset,
-        readOptions,
-        policy.chunk,
-        false,
-      );
-      return { ...result, integrity: "none" };
-    },
-    source(path, readOptions = {}) {
-      const source = at(path);
-      const budgetOptions = { ...readOptions };
-      const ledger = createChildLedger(budgetOptions);
-      return Object.freeze({
-        size: source.size,
-        ...(source.identity === undefined ? {} : { identity: source.identity }),
-        ...(source.stability === undefined ? {} : { stability: source.stability }),
-        async read(offset: number, length: number, request: { readonly signal?: AbortSignal } = {}) {
-          const signal = request.signal && budgetOptions.signal
-            ? AbortSignal.any([request.signal, budgetOptions.signal])
-            : request.signal ?? budgetOptions.signal;
-          const result = await bytesOf(
-            source,
-            offset,
-            length,
-            { ...budgetOptions, ledger, ...(signal === undefined ? {} : { signal }) },
-            policy.chunk,
-            false,
-          );
-          return result.bytes;
-        },
-      });
-    },
-    async verify(manifestId, path, verifyOptions) {
-      assertInteger(manifestId, "Manifest ordinal");
-      const manifest = manifests[manifestId];
-      if (!manifest) throw new RangeError("BagIt manifest ordinal does not exist.");
-      const row = manifest.rows.find((row) => row.path === path);
-      if (!row) throw new RangeError("Selected file is not listed in the selected manifest.");
-      if (manifest.algorithm !== "sha256" && manifest.algorithm !== "sha512") {
-        throw unsupported("Verification supports SHA256/SHA512 only; other algorithms are inert metadata.");
-      }
-      const source = at(path);
-      const maximum = verifyOptions.maxVerifyBytes ?? 1024 * 1024;
-      assertInteger(maximum, "maxVerifyBytes");
-      if (maximum > 16 * 1024 * 1024) throw new RangeError("Whole-file verification ceiling cannot exceed 16 MiB.");
-      assertAtMost(source.size, maximum, "BagIt whole-file verification");
-      const result = await bytesOf(source, 0, source.size, verifyOptions, policy.chunk, true);
-      const algorithm = manifest.algorithm === "sha256" ? "SHA-256" : "SHA-512";
-      const digest = new Uint8Array(await verifyOptions.subtle.digest(algorithm, result.bytes.buffer as ArrayBuffer));
-      verifyOptions.signal?.throwIfAborted();
-      const checksum = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-      if (checksum !== row.checksum) {
-        throw new FormatError("checksum-mismatch", "Selected BagIt file checksum does not match its manifest row.");
-      }
-      return {
-        scope: "selected-file",
-        integrity: "manifest-digest",
-        manifest: manifest.path,
-        file: frozenFiles.find((file) => file.path === path)!,
-        algorithm,
-        checksum,
-        work: result.work,
-      };
-    },
-  };
+  );
 }
 
 export type {
