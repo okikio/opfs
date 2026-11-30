@@ -1,7 +1,7 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createByteSource } from "../../src/source.ts";
-import { openShapefile } from "../../src/dataset/shapefile.ts";
+import { openShapefile } from "../../src/dataset/shapefile/mod.ts";
 import fixture from "../../tests/fixtures/shapefile/independent.json" with { type: "json" };
 import { expectBytes, report } from "../harness/result.ts";
 

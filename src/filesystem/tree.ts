@@ -11,7 +11,7 @@ import { signalOptions } from "./options.ts";
 import type { DirectoryEntryType, FileSystem, WalkEntryType, WalkOptionsType } from "./types.ts";
 import type { Adapter } from "../adapter/definition.ts";
 import type { EntryKindType } from "../schema/types.ts";
-import type { FileDriverDirectoryEntryType } from "../driver/file.ts";
+import type { FileDriverDirectoryEntryType } from "../driver/file/mod.ts";
 import { FileSystemError, throwIfAborted } from "../error.ts";
 import { close } from "../close.ts";
 import { dirname, isAncestorPath, joinPath, ROOT_PATH, splitPath, validateName } from "../path.ts";

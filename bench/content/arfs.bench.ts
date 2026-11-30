@@ -1,8 +1,8 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
-import { openArfs } from "../../src/content/arfs.ts";
+import { openArfs } from "../../src/content/arfs/mod.ts";
 import { createByteSource } from "../../src/source.ts";
-import type { ArfsMetadataInputType } from "../../src/content/arfs.ts";
+import type { ArfsMetadataInputType } from "../../src/content/arfs/mod.ts";
 import fixture from "../../tests/fixtures/arfs/independent.json" with { type: "json" };
 import { expectBytes, report } from "../harness/result.ts";
 

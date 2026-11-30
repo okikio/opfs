@@ -1,6 +1,6 @@
 /** ZIP method-12 relay: codec work and caller output have separate accounting owners. @module */
-import { createBzipDecoder } from "../../codec/bzip.ts";
-import type { BzipOptionsType, BzipResultType } from "../../codec/bzip.ts";
+import { createBzipDecoder } from "../../codec/bzip/mod.ts";
+import type { BzipOptionsType, BzipResultType } from "../../codec/bzip/mod.ts";
 import type { FormatBudget, FormatLimitsType } from "../../format/budget.ts";
 import type { ByteSource } from "../../source.ts";
 import { close } from "../../close.ts";

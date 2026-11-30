@@ -9,8 +9,8 @@
 import { add } from "./cursor.ts";
 import type { SevenCoderType, SevenLzmaOptionsType, SevenPackType } from "./types.ts";
 import { FormatBudget } from "../../format/budget.ts";
-import { createLzmaDecoder } from "../../codec/lzma.ts";
-import type { LzmaFormatType } from "../../codec/lzma.ts";
+import { createLzmaDecoder } from "../../codec/lzma/mod.ts";
+import type { LzmaFormatType } from "../../codec/lzma/mod.ts";
 import type { ByteSource } from "../../source.ts";
 import { invalid, unsupported } from "../../format/error.ts";
 import type { FormatLedger } from "../../format/budget.ts";

@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
-import { createFormatLedger, openHdf5 } from "../../src/dataset/hdf5.ts";
+import { createFormatLedger, openHdf5 } from "../../src/dataset/hdf5/mod.ts";
 import { createByteSource } from "../../src/source.ts";
 import type { ByteSource } from "../../src/source.ts";
 import fixture from "../fixtures/hdf5/independent.json" with { type: "json" };

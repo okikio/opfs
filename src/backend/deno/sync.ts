@@ -1,6 +1,6 @@
 /** Synchronous random access owns one Deno descriptor and its logical byte cursor. @module */
 import { toView } from "../../bytes.ts";
-import type { DriverSyncFile } from "../../driver/file.ts";
+import type { DriverSyncFile } from "../../driver/file/mod.ts";
 import type { PathType } from "../../path.ts";
 
 /** Synchronous random-access wrapper over one Deno file. */

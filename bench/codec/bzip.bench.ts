@@ -2,8 +2,8 @@ import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
 import type { ByteSource } from "../../src/source.ts";
-import { createBzipDecoder } from "../../src/codec/bzip.ts";
-import type { BzipResultType } from "../../src/codec/bzip.ts";
+import { createBzipDecoder } from "../../src/codec/bzip/mod.ts";
+import type { BzipResultType } from "../../src/codec/bzip/mod.ts";
 import { expectBytes, report } from "../harness/result.ts";
 import corpus from "../../tests/fixtures/bzip/independent.json" with { type: "json" };
 

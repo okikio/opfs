@@ -7,7 +7,7 @@
  * @module
  */
 import type { FileSystemOptionsType } from "../adapter/definition.ts";
-import type { FileDriverSignalOptionsType } from "../driver/file.ts";
+import type { FileDriverSignalOptionsType } from "../driver/file/mod.ts";
 import { OptimizationSchema } from "../schema/mod.ts";
 import type { OptimizationType, WriteModeType } from "../schema/types.ts";
 import { parseOption } from "../schema/option.ts";

@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
-import { createFormatLedger, openXz } from "../../src/archive/xz.ts";
+import { createFormatLedger, openXz } from "../../src/archive/xz/mod.ts";
 import fixtures from "../fixtures/xz/independent.json" with { type: "json" };
 
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));

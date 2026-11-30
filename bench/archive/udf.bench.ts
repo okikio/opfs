@@ -1,7 +1,7 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
-import { openUdf } from "../../src/archive/udf.ts";
+import { openUdf } from "../../src/archive/udf/mod.ts";
 import { expectBytes, report } from "../harness/result.ts";
 import fixture from "../../tests/fixtures/udf/independent.json" with { type: "json" };
 

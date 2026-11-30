@@ -1,8 +1,8 @@
 /** File projection of one native WebDAV collection; unprotected read-modify-write is refused. @module */
 import { WebdavError } from "./client.ts";
 import type { WebdavClient } from "./client.ts";
-import { defineFileDriver } from "../../driver/file.ts";
-import type { FileBackend, FileDriver } from "../../driver/file.ts";
+import { defineFileDriver } from "../../driver/file/mod.ts";
+import type { FileBackend, FileDriver } from "../../driver/file/mod.ts";
 import type { DriverPlanInputType, DriverPlanType } from "../../driver/definition.ts";
 import { basename } from "../../path.ts";
 import type { PathType } from "../../path.ts";

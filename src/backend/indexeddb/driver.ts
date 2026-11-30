@@ -1,7 +1,7 @@
 import { decodeBase64, encodeBase64 } from "@std/encoding/base64";
 
 import { defineRecordDriver, type RecordBackend, type RecordDriver, type RecordListType } from "../../driver/record.ts";
-import type { FileDriverWriteOptionsType } from "../../driver/file.ts";
+import type { FileDriverWriteOptionsType } from "../../driver/file/mod.ts";
 import { FileSystemError, throwIfAborted } from "../../error.ts";
 import { basename, dirname, type PathType } from "../../path.ts";
 import { RecordSchema, type RecordType } from "../../schema/mod.ts";

@@ -8,7 +8,7 @@ import type {
   FileDriverSignalOptionsType,
   FileDriverStatType,
   FileDriverWriteOptionsType,
-} from "../driver/file.ts";
+} from "../driver/file/mod.ts";
 import { FileSystemError, throwIfAborted, toFileSystemError } from "../error.ts";
 import { close } from "../close.ts";
 import { project } from "../iteration.ts";

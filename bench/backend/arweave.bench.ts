@@ -1,6 +1,6 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64Url } from "@std/encoding/base64url";
-import { verifyArweaveTransaction } from "../../src/content/arweave.ts";
+import { verifyArweaveTransaction } from "../../src/content/arweave/mod.ts";
 import { createByteSource } from "../../src/source.ts";
 import fixture from "../../tests/fixtures/arweave/pss32.json" with { type: "json" };
 import { expectBytes, report } from "../harness/result.ts";

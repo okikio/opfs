@@ -10,7 +10,7 @@ import { expectEtag, expectReceipt, observeProvider } from "./contract.ts";
 import { phase } from "./phase.ts";
 
 import { createFileSystem } from "../../mod.ts";
-import { createObjectAdapter } from "../../src/adapter/object.ts";
+import { createObjectAdapter } from "../../src/adapter/object/mod.ts";
 import { createAzureClient } from "../../src/backend/azure/client.ts";
 import { createAzureDriver } from "../../src/backend/azure/driver.ts";
 import { createS3Driver } from "../../src/backend/s3/driver.ts";

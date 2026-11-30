@@ -29,7 +29,7 @@ import type {
   FileEntryType,
   PublicationType,
   WritableOptionsType,
-} from "../driver/file.ts";
+} from "../driver/file/mod.ts";
 import { parseOption } from "../schema/option.ts";
 
 /**

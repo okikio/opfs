@@ -7,7 +7,7 @@ import { bench, do_not_optimize } from "mitata";
 import { expectBytes, finish, payload as makePayload, report } from "../harness/result.ts";
 
 import { createFileSystem } from "../../mod.ts";
-import { createObjectAdapter } from "../../src/adapter/object.ts";
+import { createObjectAdapter } from "../../src/adapter/object/mod.ts";
 import { createS3Driver } from "../../src/backend/s3/driver.ts";
 import { createS3Client } from "../../src/backend/s3/client.ts";
 

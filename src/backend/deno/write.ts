@@ -1,7 +1,7 @@
 /** Stream writes own the input reader while the backend retains its opened Deno descriptor. @module */
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
-import type { FileDriverWriteOptionsType } from "../../driver/file.ts";
+import type { FileDriverWriteOptionsType } from "../../driver/file/mod.ts";
 import { throwIfAborted } from "../../error.ts";
 import type { PathType } from "../../path.ts";
 import { openBytes, withAbortSignal } from "../../stream/mod.ts";
