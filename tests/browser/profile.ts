@@ -4,7 +4,7 @@ import type { BrowserContext, BrowserType } from "@playwright/test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { withReleases } from "../close.ts";
+import { withReleases } from "../harness/close.ts";
 
 /** Fixture-only setup/teardown budget; ordinary test body and assertion timeouts remain unchanged. */
 export const PROFILE_TIMEOUT = 90_000;

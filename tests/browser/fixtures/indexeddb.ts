@@ -4,7 +4,7 @@ import { FileSystemError } from "../../../src/error.ts";
 import type { FileRecordType } from "../../../src/schema/mod.ts";
 import type { FileDriverWriteOptionsType } from "../../../src/driver/file.ts";
 import type { IndexedDbOpenOptionsType } from "../../../src/backend/indexeddb/driver.ts";
-import { withReleases } from "../../close.ts";
+import { withReleases } from "../../harness/close.ts";
 
 /** Each lane changes actual acquired native capabilities; no fake transaction is substituted. */
 export type LaneType =

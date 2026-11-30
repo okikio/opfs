@@ -136,8 +136,8 @@ dependency. The current
 retains only the native CFITSIO profile with authored byte expectations. It does not repeat the historical Astropy
 checks; the original Python source remains an inert snapshot.
 
-`bench/fits.bench.ts` compares cold indexing, raw selected/full numeric reads, physical scaling and complete padded-HDU
-verification against a preindexed native Blob byte-copy baseline. Every lane first checks the original native fixture
-bytes; the byte-copy baseline intentionally has no numeric conversion, mask or checksum. Lane labels record element
-counts, offsets, requested bytes, output bytes and request counts. Repeated samples use explicit finite lifetime
+`bench/dataset/fits.bench.ts` compares cold indexing, raw selected/full numeric reads, physical scaling and complete
+padded-HDU verification against a preindexed native Blob byte-copy baseline. Every lane first checks the original native
+fixture bytes; the byte-copy baseline intentionally has no numeric conversion, mask or checksum. Lane labels record
+element counts, offsets, requested bytes, output bytes and request counts. Repeated samples use explicit finite lifetime
 allowances. A measurement on one runtime/workload does not establish a general speed advantage.

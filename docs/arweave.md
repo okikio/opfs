@@ -213,7 +213,7 @@ and independent native RSA-PSS with a 32-byte salt check establish positive prof
 alone would not establish the selected salt profile. The initial profile mismatch and exact digest/signature diagnostic
 remain in the fixture provenance instead of being relabelled as successful PSS32 interoperability.
 
-The six workloads in `bench/arweave.bench.ts` compare complete original bytes before timing. On one Node 26.13.0
+The six workloads in `bench/backend/arweave.bench.ts` compare complete original bytes before timing. On one Node 26.13.0
 ARM64/macOS Apple M1 Pro run, median times were 2.13µs for a borrowed Blob 11-byte range, 0.293µs for a previously
 verified owned 11-byte range, 47.1µs for a 1,048,577-byte owned copy, 1.42ms for a cold 1781-byte header, 2.32ms for a
 fresh header plus complete 1,048,577-byte root/snapshot, and 2.39ms for that first verification plus the selected

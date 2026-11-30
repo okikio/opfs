@@ -7,7 +7,7 @@ import { isBytes, toRequestBytes, toView } from "../src/bytes.ts";
 
 import { open, split } from "../src/chunk.ts";
 import { pooledMap } from "../src/pool.ts";
-import { within } from "./gate.ts";
+import { within } from "./harness/gate.ts";
 
 describe("byte stream chunking", () => {
   it("cancels a stalled producer and releases its reader after signal abort", async () => {

@@ -156,12 +156,12 @@ implementation claim.
 
 ## Recorded small-message costs
 
-`bench/jwe.bench.ts` asks how compact admission, complete authentication/private copying and later selected reads differ
-in cost. Every native original and the selected ZIP bytes are checked before sampling. Fixture JSON/base64 decoding,
-native baseline key import and warm-snapshot construction occur outside their respective timed bodies. Cold message
-lanes include raw key import, complete source copying, header validation, authentication, private plaintext copying and
-disposal. The warm lane retains a finite 64 GiB / 10,000,000-request allowance; ordinary per-read limits remain
-unchanged.
+`bench/crypto/jwe.bench.ts` asks how compact admission, complete authentication/private copying and later selected reads
+differ in cost. Every native original and the selected ZIP bytes are checked before sampling. Fixture JSON/base64
+decoding, native baseline key import and warm-snapshot construction occur outside their respective timed bodies. Cold
+message lanes include raw key import, complete source copying, header validation, authentication, private plaintext
+copying and disposal. The warm lane retains a finite 64 GiB / 10,000,000-request allowance; ordinary per-read limits
+remain unchanged.
 
 One six-lane Node 26.13.0 / ARM64 Linux observation used an offline Docker runner limited to 1 GiB RAM with no swap, one
 CPU and 128 processes. The table reports medians, in microseconds per operation; the retained report includes complete

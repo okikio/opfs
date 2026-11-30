@@ -8,8 +8,8 @@ import { createAzureClient } from "../../src/backend/azure/client.ts";
 import { createS3Driver } from "../../src/backend/s3/driver.ts";
 import { createAzureDriver } from "../../src/backend/azure/driver.ts";
 import type { ObjectBackend, ObjectGetOptionsType } from "../../src/driver/object.ts";
-import { withReleases } from "../close.ts";
-import { within } from "../gate.ts";
+import { withReleases } from "../harness/close.ts";
+import { within } from "../harness/gate.ts";
 
 /** Assertion records failure presence independently of an undefined caller reason. */
 async function refused(action: () => Promise<unknown>): Promise<unknown> {

@@ -90,10 +90,10 @@ shortcut resolution, folder creation, transactional path projection, conditional
 cryptographic integrity verification are outside this profile. Export has different size/range behavior and is not
 silently substituted for stored-file download.
 
-`tests/drive.test.ts` uses injected protocol responses to exercise IDs, duplicate names, shared-drive corpus selection,
-range evidence and cleanup, auth admission, acknowledged offsets, final receipts, chunk budgets and unknown publication.
-These are protocol-level tests, not live Google Drive, OAuth, quota or shared-drive conformance evidence. No emulator or
-service credentials are required.
+`tests/backend/drive.test.ts` uses injected protocol responses to exercise IDs, duplicate names, shared-drive corpus
+selection, range evidence and cleanup, auth admission, acknowledged offsets, final receipts, chunk budgets and unknown
+publication. These are protocol-level tests, not live Google Drive, OAuth, quota or shared-drive conformance evidence.
+No emulator or service credentials are required.
 
 Primary contracts: Google's [upload guide](https://developers.google.com/workspace/drive/api/guides/manage-uploads),
 [download and export guide](https://developers.google.com/workspace/drive/api/guides/manage-downloads),

@@ -3,7 +3,7 @@
  *
  * The consumers are installed at pinned versions into a temporary directory, outside the repository's own
  * dependency graph, so a passing run proves the adapters work with what an application would install rather
- * than with the development dependencies. `tests/ecosystem/live.ts` then loads them from
+ * than with the development dependencies. `tests/ecosystems/live.ts` then loads them from
  * `OPFS_ECOSYSTEM_ROOT`. The directory is removed afterwards, even when the test fails.
  *
  * @module
@@ -32,7 +32,7 @@ if (import.meta.main) {
       join(prefix, "cache"),
       ...consumers,
     ]);
-    spawn("node", ["--test", "tests/ecosystem/live.ts"], { env: { OPFS_ECOSYSTEM_ROOT: prefix } });
+    spawn("node", ["--test", "tests/ecosystems/live.ts"], { env: { OPFS_ECOSYSTEM_ROOT: prefix } });
   } finally {
     rmSync(prefix, { recursive: true, force: true });
   }

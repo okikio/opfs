@@ -86,7 +86,7 @@ version or feature.
 
 ## Provider benchmark staircase
 
-`bench/provider/mod.bench.ts` keeps every layer visible.
+`bench/provider/object.bench.ts` keeps every layer visible.
 
 S3:
 
@@ -113,7 +113,7 @@ Azure SDK
 These are separate benchmark samples, not one chain executed for each operation. The staircase wording means each result
 adds one project layer over the same configured provider.
 
-`bench/bun-provider.bench.ts` adds Bun's native S3 client as another S3 baseline when Bun is available.
+`bench/provider/bun.bench.ts` adds Bun's native S3 client as another S3 baseline when Bun is available.
 
 Container startup and image pull are completed before measured Mitata cases begin.
 

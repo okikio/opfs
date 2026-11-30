@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import type { BrowserContext, Frame } from "@playwright/test";
 import { admit, open, READY_TIMEOUT, remaining, test as base } from "./ready.ts";
-import { withReleases } from "../close.ts";
+import { withReleases } from "../harness/close.ts";
 
 import type { OpfsDirectoryHandle } from "../../src/backend/opfs/driver.ts";
 import type { BrowserTestGlobalType } from "./fixtures/api.ts";

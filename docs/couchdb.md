@@ -117,27 +117,27 @@ The profile is based on official CouchDB 3.5.3 source commit
 [attachments](https://github.com/apache/couchdb/blob/7a1f97558cea50d7e79604c3f0707d4adfad3708/src/docs/src/api/document/attachments.rst)
 and
 [documents](https://github.com/apache/couchdb/blob/7a1f97558cea50d7e79604c3f0707d4adfad3708/src/docs/src/api/document/common.rst).
-`tests/couchdb.test.ts` uses authored protocol responses, including lossy-number/duplicate-key rejection, exact ranges,
-stream ownership, borrowed-byte mutation across authentication, explicit MVCC choices, 202 and uncertain receipts. Those
-responses are not independent service proof.
+`tests/backend/couchdb/mod.test.ts` uses authored protocol responses, including lossy-number/duplicate-key rejection,
+exact ranges, stream ownership, borrowed-byte mutation across authentication, explicit MVCC choices, 202 and uncertain
+receipts. Those responses are not independent service proof.
 
-The native recipe in `tests/provider/couchdb.ts` uses the official CouchDB 3.5.3 image and official Nano 11.0.8 SDK in a
-separate bounded Node container. The complete native test passed: SDK-produced binary bytes match candidate full/ranged
-reads, and SDK reads match candidate replacements and zero-byte creation. Native 401 invalid-credential denial,
-stale-sibling 409 conflicts, existing-document creation 409 conflicts and attachment-only deletion were observed. The
-first SDK seed failed because Nano appends its attachment argument without encoding. The fixture now passes
-`encodeURIComponent(name)` only to Nano; the candidate continues to accept and encode literal names itself. No
+The native recipe in `tests/backend/couchdb/container.ts` uses the official CouchDB 3.5.3 image and official Nano 11.0.8
+SDK in a separate bounded Node container. The complete native test passed: SDK-produced binary bytes match candidate
+full/ranged reads, and SDK reads match candidate replacements and zero-byte creation. Native 401 invalid-credential
+denial, stale-sibling 409 conflicts, existing-document creation 409 conflicts and attachment-only deletion were
+observed. The first SDK seed failed because Nano appends its attachment argument without encoding. The fixture now
+passes `encodeURIComponent(name)` only to Nano; the candidate continues to accept and encode literal names itself. No
 production request/response is rewritten. Exact source/image/package pins and actual service constraints are recorded in
 `tests/fixtures/couchdb/provenance.json`. The server is disposable and single-node; this cannot qualify replication,
 quorum durability, production access policies, historical retention, compaction or every encoded/ranged representation.
 
 ## Captured-fixture benchmark
 
-`bench/couchdb.bench.ts` compares raw Fetch plus JSON/arrayBuffer decoding with client document/read operations over the
-same 214-byte native metadata envelope and 6-byte independent SDK original. Both lanes consume their actual results;
-complete-byte, identity and SHA256 provenance preflights run before timing. The raw cached-URL lanes omit request
-construction, lossless numeric/identity checks, metadata freezing and extent ownership. They are lower bounds, not
-equivalent conformance implementations. No CouchDB process, SDK, socket, TLS or deployed provider speed is measured.
+`bench/backend/couchdb.bench.ts` compares raw Fetch plus JSON/arrayBuffer decoding with client document/read operations
+over the same 214-byte native metadata envelope and 6-byte independent SDK original. Both lanes consume their actual
+results; complete-byte, identity and SHA256 provenance preflights run before timing. The raw cached-URL lanes omit
+request construction, lossless numeric/identity checks, metadata freezing and extent ownership. They are lower bounds,
+not equivalent conformance implementations. No CouchDB process, SDK, socket, TLS or deployed provider speed is measured.
 These small payloads describe fixed client overhead, not bulk throughput. One Node 26.13.0 arm64 Linux run passed all
 four cases in an isolated 1 GiB/1 CPU container with no network or host mounts. Its observed microseconds per operation
 were:

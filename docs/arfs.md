@@ -179,11 +179,11 @@ or signature/data-root verification by this production reader.
 
 ## Benchmark workload
 
-`bench/arfs.bench.ts` checks complete native-fixture originals and the selected range before timing four in-memory
-workloads. It compares an explicitly borrowed Blob-source range lower bound with selected-file admission, opens the five
-metadata records cold, and lists the two supplied root children. It does not time the SDK, signing, network access or
-chain verification. Warm sampling has a finite 64 GiB/10-million-request lifetime allowance; cold samples create fresh
-default ledgers.
+`bench/content/arfs.bench.ts` checks complete native-fixture originals and the selected range before timing four
+in-memory workloads. It compares an explicitly borrowed Blob-source range lower bound with selected-file admission,
+opens the five metadata records cold, and lists the two supplied root children. It does not time the SDK, signing,
+network access or chain verification. Warm sampling has a finite 64 GiB/10-million-request lifetime allowance; cold
+samples create fresh default ledgers.
 
 One Node 26.13.0 ARM64 macOS/M1 Pro run measured median 1.917 microseconds for the borrowed 11-byte range, 3.964
 microseconds for the selected-file range, 79.750 microseconds for cold admission of 660 metadata bytes/five source

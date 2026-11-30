@@ -185,21 +185,23 @@ bytes in `tests/fixtures/redis/independent.json`. A portable replay test checks 
 GET parsing and every original byte.
 
 To repeat the authored runtime cases from a checkout with dependencies installed, run
-`deno test --no-check tests/redis.test.ts`, `node --test tests/redis.test.ts` and `bun test tests/redis.test.ts`. These
-are runtime checks; they do not replace the repository's separately isolated type/package gate.
+`deno test --no-check tests/backend/redis/mod.test.ts`, `node --test tests/backend/redis/mod.test.ts` and
+`bun test tests/backend/redis/mod.test.ts`. These are runtime checks; they do not replace the repository's separately
+isolated type/package gate.
 
-The genuine provider cases run with `node --max-old-space-size=512 --test tests/redis-provider.test.ts` and require a
-working Docker daemon plus access to the exact public image/wheel pins. They create only disposable test databases; do
-not supply an existing Redis/Valkey endpoint. The reviewed resource, acquisition and cleanup recipe lives in
-`tests/provider/redis.ts`, and the independent byte/condition assertions live in `tests/redis-provider.test.ts`.
+The genuine provider cases run with `node --max-old-space-size=512 --test tests/backend/redis/provider.test.ts` and
+require a working Docker daemon plus access to the exact public image/wheel pins. They create only disposable test
+databases; do not supply an existing Redis/Valkey endpoint. The reviewed resource, acquisition and cleanup recipe lives
+in `tests/backend/redis/container.ts`, and the independent byte/condition assertions live in
+`tests/backend/redis/provider.test.ts`.
 
 ## Captured-fixture overhead
 
-`bench/redis.bench.ts` replays the unchanged 12-byte native GET response for the six-byte SDK value through two warm
-Webstream channels. Before sampling it checks captured SHA-256 hashes, the exact request and all original bytes. The raw
-lane copies a trusted fixed-offset payload; it is a lower bound without framing, signed-length, budget or deadline
-admission. The client lane performs strict GET admission and returns private bytes. Both lanes include the same exact
-request-byte check in the synthetic transport.
+`bench/backend/redis.bench.ts` replays the unchanged 12-byte native GET response for the six-byte SDK value through two
+warm Webstream channels. Before sampling it checks captured SHA-256 hashes, the exact request and all original bytes.
+The raw lane copies a trusted fixed-offset payload; it is a lower bound without framing, signed-length, budget or
+deadline admission. The client lane performs strict GET admission and returns private bytes. Both lanes include the same
+exact request-byte check in the synthetic transport.
 
 One representative Node 26.13.0 arm64 run in an offline 1 GiB RAM/swap-ceiling, one-CPU, PID-128 runner measured mean
 0.735 microseconds for the raw lane and 23.147 microseconds for the client lane. These figures expose fixed in-memory
@@ -209,17 +211,18 @@ its command duplicated the image's shell entrypoint; the explicitly selected she
 gzip, executed-input hashes and actual resource/exit receipts remain in the ignored implementation evidence referenced
 by fixture provenance.
 
-Run `BENCH_JSON=1 node bench/redis.bench.ts` with development dependencies installed to reproduce the workload. Use an
-isolated quiet runner for comparable timing, and retain the full distributions rather than treating this single mean as
-a performance guarantee.
+Run `BENCH_JSON=1 node bench/backend/redis.bench.ts` with development dependencies installed to reproduce the workload.
+Use an isolated quiet runner for comparable timing, and retain the full distributions rather than treating this single
+mean as a performance guarantee.
 
 The current TypeScript fixture replaces Python execution with a native hiredis C ABI recipe. Hiredis owns RESP framing
 and parsing; the authored recipe selects the fixed disposable authority, authenticates, selects database 3, and compares
 binary-safe SET/GET/PTTL results. The former fixture, including exact wheel pins, remains inert in
 [`provider.ts.snapshot`](https://github.com/okikio/opfs/blob/5e6df7db78e14d6eef2dcd0e2e7c6be2ae822ae2/tests/fixtures/redis/provider.ts.snapshot).
-Its historical pass does not qualify the new client. Run `mise run test:providers -- tests/redis-provider.test.ts` with
-Docker to check the current fixture. Testcontainers builds signed Debian `libhiredis-dev` artifacts before starting the
-private runtime network; no SDK packages are installed in the running client container.
+Its historical pass does not qualify the new client. Run
+`mise run test:providers -- tests/backend/redis/provider.test.ts` with Docker to check the current fixture.
+Testcontainers builds signed Debian `libhiredis-dev` artifacts before starting the private runtime network; no SDK
+packages are installed in the running client container.
 
 The current native hiredis fixture passed both Redis and Valkey provider cases on Linux ARM64. Each used the existing
 256 MiB, half-CPU, 128-PID server/client quotas and private network. This qualifies the stated local versions and

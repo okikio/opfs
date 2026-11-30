@@ -1,6 +1,6 @@
 // Selected web-platform-tests cases, BSD-3-Clause. See provenance.json and licenses/wpt.md.
 // Callback bodies and titles retain the upstream oracle; ownership additions are documented separately.
-import { withReleases } from "../close.ts";
+import { withReleases } from "../harness/close.ts";
 
 /** Payloads admitted by the selected upstream callbacks, narrower than the facade's full input API. */
 export type WptChunkType = string | Blob | ArrayBuffer | {

@@ -1,6 +1,6 @@
 import { createFileSystem, probeOpfs } from "../../../mod.ts";
 import { createOpfsAdapter } from "../../../src/backend/opfs/adapter.ts";
-import { withReleases } from "../../close.ts";
+import { withReleases } from "../../harness/close.ts";
 import { unavailable } from "../../upstream/capability.ts";
 import { directoryCases, runDirectoryCase } from "../../upstream/wpt.ts";
 
@@ -29,7 +29,7 @@ async function directory(name: string, route: "native" | "facade") {
 
 /** The worker owns file handles; the page always owns worker termination. */
 async function sync(route: "native" | "facade") {
-  const worker = new Worker(new URL("./upstream-worker.ts", import.meta.url), { type: "module" });
+  const worker = new Worker(new URL("./worker/upstream.ts", import.meta.url), { type: "module" });
   try {
     return await new Promise<{ supported: boolean; reason?: string; names?: string[]; error?: string }>(
       (resolve, reject) => {

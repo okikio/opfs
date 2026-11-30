@@ -68,8 +68,8 @@ Successful TLS upgrade transfers ownership to the returned socket; a failed upgr
 client for disposal. Like `connect`, `secure` must honor abort and dispose a late protected socket even when its
 handshake completed after the operation deadline. `close()` must retire blocked reads/writes, not just stop accepting
 new operations. A runtime adapter that does not honor those contracts cannot provide reliable cancellation. The
-test-only Node adapter in `tests/provider/ftp.ts` illustrates lazy streams and certificate validation; it is not a
-published runtime adapter.
+test-only Node adapter in `tests/backend/ftp/container.ts` illustrates lazy streams and certificate validation; it is
+not a published runtime adapter.
 
 `mode: "explicit-tls"` requires this TLS capability. The client accepts `220`, sends `AUTH TLS`, requires `234`, then
 performs the handshake before sending credentials. It sends `PBSZ 0` and `PROT P` before opening any data channel. It
@@ -158,9 +158,9 @@ The implementation follows [RFC959](https://www.rfc-editor.org/rfc/rfc959.html),
 [explicit TLS in RFC4217](https://www.rfc-editor.org/rfc/rfc4217.txt). SFTP is a distinct SSH subsystem and is not
 implemented by this module.
 
-`tests/ftp.test.ts` uses scripted protocol bytes for framing, budgets, injection, suffix semantics, final reply
-ordering, cancellation, deadline, snapshot and unknown-publication checks. Its TLS substitute proves command order only.
-The separate
+`tests/backend/ftp/mod.test.ts` uses scripted protocol bytes for framing, budgets, injection, suffix semantics, final
+reply ordering, cancellation, deadline, snapshot and unknown-publication checks. Its TLS substitute proves command order
+only. The separate
 [Testcontainers fixture](https://github.com/okikio/opfs/blob/5e6df7db78e14d6eef2dcd0e2e7c6be2ae822ae2/tests/fixtures/ftp/README.md)
 now configures unprivileged native ProFTPD from an immutable official Node base with signed Debian packages. Native
 libcurl produces and checks files. Its new real-PWD namespace uses native directory operation restrictions, with
