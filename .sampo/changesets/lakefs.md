@@ -23,7 +23,7 @@ export async function save(
 
 The caller must exclusively own the existing branch and fresh object name. A commit includes **all staged branch
 changes**, including other writers' work. Upload acknowledgement is not a commit; uncertain mutations retain operation
-context and must be reconciled before retry. The [guide](../docs/lakefs.md) explains native refs, bounded exact ranges,
+context and must be reconciled before retry. The [guide](../docs/provider/lakefs.md) explains native refs, bounded exact ranges,
 explicit credentials and commit-wide ownership. The pinned server accepts atomic create-only uploads, but contradicts
 its schema by refusing If-Match; the client rejects that unsupported condition before I/O. Genuine server and official
 CLI tests compare complete staged and committed bytes, including competing creates and reads after branch replacement.

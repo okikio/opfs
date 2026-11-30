@@ -23,5 +23,5 @@ export async function previewAttachment(mailbox: Blob) {
 }
 ```
 
-See [the capability guide](../docs/mbox.md) for ownership, work limits, recovery and independent interoperability
+See [the capability guide](../docs/archive/mbox.md) for ownership, work limits, recovery and independent interoperability
 evidence.

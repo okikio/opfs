@@ -37,4 +37,4 @@ CRC prefixes verify the entire physical data-owner payload by default; this addi
 newc has no payload checksum. Genuine GNU/BSD producer fixtures verify the supported profile; concatenated archives,
 compressed input and host extraction remain unsupported.
 
-See [the complete usage and limits guide](docs/cpio.md).
+See [the complete usage and limits guide](docs/archive/cpio.md).

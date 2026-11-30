@@ -45,5 +45,5 @@ export async function download(
 }
 ```
 
-See [the capability guide](../docs/ftp.md) for ownership, work limits, recovery and independent interoperability
+See [the capability guide](../docs/provider/ftp.md) for ownership, work limits, recovery and independent interoperability
 evidence.

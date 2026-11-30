@@ -16,7 +16,7 @@
  * - `download` fetches every listed file that is missing or wrong, verifies its size and SHA-256, and writes it
  *   in place. Tests and type checks depend on it. It never trusts a cached file without hashing it.
  * - `write` moves every tracked fixture over the limit into the manifest and regenerates the ignore list. Run
- *   it after adding a large fixture; then upload the new assets (see `docs/fixtures.md`).
+ *   it after adding a large fixture; then upload the new assets (see `docs/development/fixtures.md`).
  * - `check` fails when a tracked fixture is over the limit, when the manifest is malformed, or when the
  *   generated ignore list is stale. It reads no network.
  *

@@ -65,5 +65,5 @@ The source and export map are implemented. Authored request tests passed in Deno
 admitted candidate passed reciprocal full-byte checks against the official Node SDK/local server. The extracted package
 passed Node/Deno/Bun consumers, strict declarations, import safety and selective adoption with all 171 exports checked.
 CI results are recorded against exact commits on the pull request. The local fixture does not qualify a production
-Netlify deployment, browser SDK fallback, range source or filesystem driver. See the [Netlify guide](../docs/netlify.md)
+Netlify deployment, browser SDK fallback, range source or filesystem driver. See the [Netlify guide](../docs/provider/netlify.md)
 for the two-request diagram, complete recovery function and implementation limits.

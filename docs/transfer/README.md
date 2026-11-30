@@ -19,7 +19,7 @@ of the last confirmed progress, not automatic authority to send the next chunk.
 
 `transfer` coordinates the third row. It does not make arbitrary streams replayable or supply a durable database. The
 application owns checkpoint storage and exclusive session ownership; the protocol client owns the remote acknowledgment
-rules. See [byte sources](source.md) for stable ranges and [encryption](encryption.md) for why a fresh encryption
+rules. See [byte sources](../source.md) for stable ranges and [encryption](../crypto/README.md) for why a fresh encryption
 attempt cannot replace a partially uploaded ciphertext.
 
 This complete in-memory example creates a tus upload and saves its acknowledged checkpoints. Replace the URL with your
@@ -255,17 +255,17 @@ that every extension or deployment has been tested. The HTTP draft status was ch
 | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | [tus 1.0](https://tus.io/protocols/resumable-upload)                                                           | One retained offset; extensions add creation, termination, checksums or concatenation       | `tus` plus `transfer`; core, known-length creation and negotiated termination only                                                            |
 | [HTTP resumable upload draft-15](https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-resumable-upload-15) | Upload resource and offset; terminal target response has application-specific meaning       | [`upload`](upload.md), explicit draft profile; not a generic `UploadDestination` because terminal response does not prove storage publication |
-| [GCS resumable upload](https://docs.cloud.google.com/storage/docs/performing-resumable-uploads)                | Session URI, persisted offset and separate final object receipt                             | [`gcs`](gcs.md) low-level sessions; `createGcsUploadDestination()` also composes with `transfer` for known sizes                              |
-| [S3 multipart](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html)                         | Upload ID and independently staged numbered parts; explicit completion assembles the object | [`s3`](s3.md) native multipart operations; retain native part receipts rather than reducing them to an invented contiguous offset             |
-| [Azure block blobs](https://learn.microsoft.com/en-us/rest/api/storageservices/put-block-list)                 | Staged block IDs and explicit ordered block-list commit                                     | [`azure`](azure.md) native block operations; staged blocks and published blob are distinct states                                             |
-| [FTP REST STREAM](https://www.rfc-editor.org/rfc/rfc3659.html#section-5)                                       | Restart marker positions a later transfer                                                   | [`ftp`](ftp.md) does not currently expose restart/checkpoint recovery; a marker alone supplies neither snapshot identity nor safe publication |
+| [GCS resumable upload](https://docs.cloud.google.com/storage/docs/performing-resumable-uploads)                | Session URI, persisted offset and separate final object receipt                             | [`gcs`](../provider/gcs.md) low-level sessions; `createGcsUploadDestination()` also composes with `transfer` for known sizes                              |
+| [S3 multipart](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html)                         | Upload ID and independently staged numbered parts; explicit completion assembles the object | [`s3`](../provider/s3.md) native multipart operations; retain native part receipts rather than reducing them to an invented contiguous offset             |
+| [Azure block blobs](https://learn.microsoft.com/en-us/rest/api/storageservices/put-block-list)                 | Staged block IDs and explicit ordered block-list commit                                     | [`azure`](../provider/azure.md) native block operations; staged blocks and published blob are distinct states                                             |
+| [FTP REST STREAM](https://www.rfc-editor.org/rfc/rfc3659.html#section-5)                                       | Restart marker positions a later transfer                                                   | [`ftp`](../provider/ftp.md) does not currently expose restart/checkpoint recovery; a marker alone supplies neither snapshot identity nor safe publication |
 | [HTTP range requests](https://www.rfc-editor.org/rfc/rfc9110.html#name-range-requests)                         | Retrieve an interval of an existing representation                                          | Read-side mechanism used by stable object sources; no upload session or durable writer checkpoint is created                                  |
 
 The tus checksum and concatenation extensions remain future work here. Further native destination bindings need their
 own checkpoint schema, independent protocol fixtures, unknown-outcome recovery and final-publication evidence before
 admission. SFTP positional writes likewise do not by themselves establish an immutable replay source or an exclusive
-resumable session; the [SFTP guide](sftp.md) states the current handle-level boundary. These gaps remain part of the
-[expansion plan](expansion.md).
+resumable session; the [SFTP guide](../provider/sftp.md) states the current handle-level boundary. These gaps remain part of the
+[expansion plan](../development/expansion.md).
 
 Compression and encryption formats introduce another kind of restart boundary. A decoder may need its earlier history,
 and an encoder may use fresh randomness. A byte offset in the _output_ does not reconstruct that internal state. Resume

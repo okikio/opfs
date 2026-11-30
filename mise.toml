@@ -15,7 +15,7 @@ lockfile_platforms = [
 task.output = "keep-order"
 jobs = 4
 # mise.lock pins each tool's download URL and sha256 for Linux, macOS and Windows. `locked` refuses an install the lock
-# does not cover, so a version bump here fails until `mise lock` records it. See docs/tooling.md#pinned-tools.
+# does not cover, so a version bump here fails until `mise lock` records it. See docs/development/tooling.md#pinned-tools.
 lockfile = true
 locked = true
 

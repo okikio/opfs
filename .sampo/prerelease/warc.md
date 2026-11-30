@@ -25,4 +25,4 @@ A normal read has no integrity claim. Explicit whole-block SHA1/SHA256 verificat
 a 1 MiB materialization ceiling and never verifies HTTP entity digests. ARC, gzip, revisit and segmentation
 reconstruction remain unsupported. Independent warcio fixtures verify the recorded profile.
 
-See [the complete profile and limits guide](docs/warc.md).
+See [the complete profile and limits guide](docs/archive/warc.md).

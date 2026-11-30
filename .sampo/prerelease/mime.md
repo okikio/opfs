@@ -22,5 +22,5 @@ async function previewAttachment(eml: Blob): Promise<Uint8Array | undefined> {
 }
 ```
 
-See [the capability guide](../docs/mime.md) for finite budgets, source ownership, exact unsupported profiles and
+See [the capability guide](../docs/archive/mime.md) for finite budgets, source ownership, exact unsupported profiles and
 independent fixture evidence.

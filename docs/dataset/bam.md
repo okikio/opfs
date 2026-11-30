@@ -2,7 +2,7 @@
 
 BAM stores sequencing reads and their relationship to reference sequences. Use `openBam` to show the header and a small
 prefix of alignments from a stable file or revision-pinned object. You do not need to create a filesystem, driver or
-adapter. This is a dataset reader over the [byte-source contract](source.md).
+adapter. This is a dataset reader over the [byte-source contract](../source.md).
 
 Status: focused candidate tests passed on Deno, Node and Bun in receipt `e1990cbe-7cea-4255-8b5d-4089c5f6aa33`,
 including complete original SAM comparisons. The public package entry is wired; installed-package consumers passed in

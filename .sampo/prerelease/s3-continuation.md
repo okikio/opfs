@@ -10,7 +10,7 @@ a lost final acknowledgment can be attributed through a unique caller-owned meta
 application must serialize all writers to the key, keep its replay source immutable, never reuse/copy the marker and
 publish session/checkpoint records atomically.
 
-See [the complete start/restart example](docs/s3-transfer.md) for persistence ownership, cancellation, remote cleanup
+See [the complete start/restart example](docs/transfer/s3.md) for persistence ownership, cancellation, remote cleanup
 and unknown creation receipts. Parts default to 8 MiB, with a 5–64 MiB implementation range and 10,000-part ceiling.
 Empty objects continue to use ordinary `put()`. A checkpoint identity is not a URL to fetch. Native client `listParts()`
 remains independently useful for explicit provider inspection.

@@ -7,7 +7,7 @@ npm/@okikio/opfs: minor
 The optional `archive/compress` subpath exposes native Web compression/decompression streams with explicit producer,
 decoded-byte and delivered-output budgets. `createCompressedTar()` connects the TAR/PAX writer directly to a codec;
 `scanCompressedTar()` visits members sequentially and drains past TAR end blocks to validate the compression footer. See
-[the complete streaming example](docs/compression.md) for separate TAR/codec policies and early preview.
+[the complete streaming example](docs/codec/native.md) for separate TAR/codec policies and early preview.
 
 ```ts
 import { createCompressedTar, scanCompressedTar } from "@okikio/opfs/archive/tar/compress";

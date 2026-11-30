@@ -36,4 +36,4 @@ filesystem extraction, signature verification, pushes or referrers API is claime
 verifies the pull profile, while authored fixtures test corrupt receipts and credential isolation. Native WebCrypto
 hashes whole bounded materialized values; it does not supply streaming digest verification.
 
-See [the complete ownership and protocol guide](docs/oci.md).
+See [the complete ownership and protocol guide](docs/provider/oci.md).

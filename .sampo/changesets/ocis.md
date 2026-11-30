@@ -22,5 +22,5 @@ Pinned Infinite Scale 8.2.2 and independent rclone tests qualify complete bytes,
 existing WebDAV client. Native stale GET returns a changed ETag, which the client rejects before exposing bytes; stale
 conditional PUT returns 409 without changing the file. An existing-resource PUT with `If-None-Match: *` succeeds and
 actually overwrites it, so this profile does not qualify atomic creation. The read-only example does not imply an
-immutable filename or transaction. No new provider wrapper or dependency is added. The [guide](../docs/ocis.md)
+immutable filename or transaction. No new provider wrapper or dependency is added. The [guide](../docs/provider/ocis.md)
 distinguishes native protocol constraints, cooperative facade semantics and untested operations.

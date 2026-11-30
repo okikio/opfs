@@ -29,4 +29,4 @@ Session receipts distinguish acknowledged bytes from validated final publication
 projection and immutable-source identity remain unsupported. Authored protocol fixtures establish message handling, not
 live Drive conformance.
 
-See [the complete usage and limits guide](docs/drive.md).
+See [the complete usage and limits guide](docs/provider/drive.md).

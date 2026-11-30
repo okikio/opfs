@@ -18,6 +18,6 @@ export async function preview(blob: Blob): Promise<Uint8Array | undefined> {
 Entry size is logical. Sparse metadata separately retains the map, physical stored size and recorded extents. Hole bytes
 count against decoded/output limits while only intersecting recorded extents consume source requests. Opening ledgers
 and abort signals now persist through ordinary and sparse indexed reads, and source/options are captured before I/O. The
-[guide](../docs/tar.md) documents aggregate sparse limits, unchanged header-only integrity and strict refusal of sparse
+[guide](../docs/archive/tar.md) documents aggregate sparse limits, unchanged header-only integrity and strict refusal of sparse
 data by one-shot/compressed TAR routes. Genuine GNU tar files match complete Python/libarchive logical bytes; recorded
 7-Zip sparse-byte differences are not counted as interoperability success.

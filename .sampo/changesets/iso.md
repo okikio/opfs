@@ -30,4 +30,4 @@ export async function preview(image: ArrayBuffer): Promise<Uint8Array | undefine
 }
 ```
 
-See the [iso guide](../docs/iso.md) for caller-owned resources, finite work and unsupported profiles.
+See the [iso guide](../docs/archive/iso.md) for caller-owned resources, finite work and unsupported profiles.

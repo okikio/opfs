@@ -21,4 +21,4 @@ export function preview(input: ReadableStream<Uint8Array>, signal: AbortSignal) 
 Consume or cancel the returned stream to retire its acquired input reader. Brotli is a standard Web compression format;
 `zstd` requires a host extension. Native frame/window behavior remains runtime-owned, and neither format gains an
 independent checksum or authentication claim here. TAR composition reports integrity `none` at complete native EOF;
-early previews remain pending. See [compression ownership and limits](../docs/compression.md).
+early previews remain pending. See [compression ownership and limits](../docs/codec/native.md).

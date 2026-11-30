@@ -10,7 +10,7 @@ import fixture from "../../tests/fixtures/cmis/independent.json" with { type: "j
 // they omit lossless-number/property validation, freezing and client request policy.
 // All responses use in-memory Fetch; no service, SDK, socket or TLS is timed.
 // Exact native InMemory1.1.0 bodies captured on2026-11-05 after an independent
-// SDK1.1.0 complete-byte seed/read. Server/SDK hashes and native limits: docs/cmis.md.
+// SDK1.1.0 complete-byte seed/read. Server/SDK hashes and native limits: docs/provider/cmis.md.
 // Captured URLs/IDs are inert disposable data; no endpoint is contacted.
 const objectId = fixture.objectId;
 const rootId = fixture.rootId;

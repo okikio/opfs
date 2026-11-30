@@ -19,4 +19,4 @@ cancellation, select chunk extents, normalize C/F storage to logical C order and
 separate object ledger counts lookups even when a chunk is absent. The fill mask identifies synthesized absent-chunk
 values, not semantic missing data. Independent NumPy/Zarr fixtures cover complete arrays and reciprocal authored chunks.
 There is no checksum claim; compressors, filters, groups, v3 and structured/string types remain unsupported. See the
-[guide](../docs/zarr.md) for a complete store example and ownership requirements.
+[guide](../docs/dataset/zarr.md) for a complete store example and ownership requirements.

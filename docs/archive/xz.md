@@ -104,7 +104,7 @@ not refunded after cancellation or refusal.
 
 The `lzma` options on opening are inherited by reads and can be overridden for one read. They accept
 `maxDictionaryBytes`, `maxMemoryBytes`, `maxDecisions`, `maxSteps`, `maxChunks`, `inputChunkBytes` and injected `yield`.
-Defaults and hard ceilings match [the raw LZMA decoder](lzma.md). Decisions, steps and chunk limits are cumulative
+Defaults and hard ceilings match [the raw LZMA decoder](../codec/lzma.md). Decisions, steps and chunk limits are cumulative
 across all selected blocks in one read. A per-block restart does not reset the CPU allowance. The public result reports
 those counters. Only one block decoder is active at a time, with its own bounded dictionary, flat probability model,
 packed cursor and output quantum; retained selected bytes and Index records are separate container allocations. CRC64

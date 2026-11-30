@@ -4,7 +4,7 @@ Status: first public client profile implemented, 2026-11-06. The optional `./kaf
 partition contract below. Deno record/session controls and fresh Java/candidate full-byte interoperability passed for
 one plaintext broker; TLS/SASL, multiple brokers, allocation measurements and current release package/CI gates remain
 separate. This slice advances catalog record `log-kafka` under `record-store`; it introduces no filesystem driver or
-adapter and does not complete that group. See the [consumer guide](../../docs/kafka.md).
+adapter and does not complete that group. See the [consumer guide](../../docs/provider/kafka.md).
 
 The caller wants to append binary records, retain acknowledged offsets, and read a bounded page from an explicit offset.
 Offsets are positions in a retained log. Reading does not dequeue, retention/compaction can remove records, and an
