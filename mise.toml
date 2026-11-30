@@ -11,6 +11,9 @@ jobs = 4
 lockfile = true
 locked = true
 lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64", "windows-x64"]
+# rust-toolchain.toml owns the Rust channel, profile, components and targets. Mise reads it, so that file wins over
+# the RUSTUP_TOOLCHAIN that Mise would otherwise set. Workflows install Rust only in the Rust lanes (MISE_DISABLE_TOOLS).
+idiomatic_version_file_enable_tools = ["rust"]
 
 [tools]
 bun = "1.4.5"

@@ -1,0 +1,33 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/wasm", "crates/node", "crates/ffi"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/okikio/opfs"
+rust-version = "1.85"
+
+[workspace.dependencies]
+opfs-core = { path = "crates/core" }
+sha2 = { version = "0.10", default-features = false }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Node-API turns a Rust panic into a JavaScript error only when the panic unwinds.
+[profile.native]
+inherits = "release"
+panic = "unwind"
