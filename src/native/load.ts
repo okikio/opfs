@@ -18,8 +18,10 @@
  *   `optionalDependencies`, so a package manager installs only the matching binary. Node.js, Bun and Deno (with a
  *   `node_modules` folder) can load it. A browser, a worker, a host without `require`, an uninstalled package, a
  *   platform without a prebuilt addon, or an addon with another protocol version moves on to `wasm`.
- * - **`wasm`** compiles `opfs.wasm`, which ships beside this module. A `file:` module is read through `node:fs`;
- *   any other URL is fetched. A host that cannot read or compile it moves on to `pure`.
+ * - **`wasm`** compiles the `wasm` option, or else reads `@okikio/opfs/native/opfs.wasm` from `node_modules`. In a
+ *   browser or a JSR import there is no such file, so pass the module there, for example
+ *   `wasm: await fetch(new URL("./opfs.wasm", import.meta.url))`. A module that cannot be read or compiled moves on
+ *   to `pure`.
  * - **`pure`** is the TypeScript kernels. It always works.
  *
  * Each step that fails is recorded in `skipped`, so a deployment can see why it runs slower than expected. Leave a
@@ -50,7 +52,7 @@ export interface LoadOptionsType {
    * `@okikio/opfs-native`. Tests point this at a local build.
    */
   readonly addon?: string;
-  /** The Wasm module for the `wasm` backend. Default: `opfs.wasm` beside this module. */
+  /** The Wasm module for the `wasm` backend. Default: `@okikio/opfs/native/opfs.wasm` read from `node_modules`. */
   readonly wasm?: WasmSourceType;
   /** Stops loading. A load that already finished is disposed. */
   readonly signal?: AbortSignal;
@@ -87,24 +89,40 @@ function builtin<Type>(name: string): Type | undefined {
   return host?.getBuiltinModule?.(name) as Type | undefined;
 }
 
-/** Loads the addon with `require`, which is the only way Node.js, Bun and Deno load a Node-API module. */
-function loadAddon(name: string): NodeAddon {
-  const module = builtin<{ createRequire(from: string): (id: string) => unknown }>("module");
-  if (!module) throw new Error("This host has no require().");
-  // A JSR module has an https: URL, which createRequire refuses; resolve from the working folder instead.
-  const from = import.meta.url.startsWith("file:") ? import.meta.url : builtin<{ cwd(): string }>("process")?.cwd();
-  if (!from) throw new Error("This host has no folder to resolve the addon from.");
-  const base = from.startsWith("file:") ? from : `${from.replace(/[\\/]$/u, "")}/`;
-  return module.createRequire(base)(name) as NodeAddon;
+/** A `require` function with `resolve`, as `createRequire()` returns it. */
+interface RequireType {
+  (id: string): unknown;
+  resolve(id: string): string;
 }
 
-/** Reads `opfs.wasm` beside this module. */
+/**
+ * A `require` that resolves from the working folder. This module does not read `import.meta`: the npm build would
+ * replace it with a polyfill that needs Node.js types, and a JSR module has an https: URL that `createRequire`
+ * refuses. An application runs from the folder that holds its `node_modules`, so the working folder finds the same
+ * packages.
+ */
+function requireFromHere(): RequireType {
+  const module = builtin<{ createRequire(from: string): RequireType }>("module");
+  const path = builtin<{ join(...parts: string[]): string }>("path");
+  const cwd = builtin<{ cwd(): string }>("process")?.cwd();
+  if (!module || !path || !cwd) throw new Error("This host has no require().");
+  return module.createRequire(path.join(cwd, "noop.js"));
+}
+
+/** Loads the addon with `require`, which is the only way Node.js, Bun and Deno load a Node-API module. */
+function loadAddon(name: string): NodeAddon {
+  return requireFromHere()(name) as NodeAddon;
+}
+
+/**
+ * Reads `opfs.wasm` from the installed package, `@okikio/opfs/native/opfs.wasm`. A host without `node_modules`, such as
+ * a browser or a JSR import, has no file to read; pass `wasm` there.
+ */
 async function readWasm(): Promise<WasmSourceType> {
-  const url = new URL("./opfs.wasm", import.meta.url);
-  if (url.protocol !== "file:") return await fetch(url);
-  const fs = builtin<{ promises: { readFile(path: URL): Promise<Uint8Array> } }>("fs");
-  if (!fs) throw new Error("This host cannot read a file: URL.");
-  return await fs.promises.readFile(url);
+  const file = requireFromHere().resolve("@okikio/opfs/native/opfs.wasm");
+  const fs = builtin<{ promises: { readFile(path: string): Promise<Uint8Array> } }>("fs");
+  if (!fs) throw new Error("This host cannot read files.");
+  return await fs.promises.readFile(file);
 }
 
 /** The message of any thrown value. */
