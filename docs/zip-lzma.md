@@ -38,7 +38,7 @@ export async function previewLzmaZip(archiveBytes: ArrayBuffer, memberName: stri
 ```
 
 The decoded interval is `result.bytes`. Member names stay inert; this API does not write paths or mount an archive. The
-source remains borrowed. The decoder uses the existing pure [`archive/lzma`](lzma.md) kernel, with no native executable,
+source remains borrowed. The decoder uses the existing pure [`codec/lzma`](lzma.md) kernel, with no native executable,
 SDK, registry or provider acquired by production code.
 
 ## Exact wire profile and integrity scopes

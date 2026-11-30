@@ -6,7 +6,7 @@ const capabilities = [
   "netlify",
   "dataset/parquet",
   "crypto/age",
-  "crypto/age-node",
+  "crypto/age/node",
   "dataset/orc",
   "dataset/arrow",
   "dataset/bam",
