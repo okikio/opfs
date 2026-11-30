@@ -2,46 +2,13 @@
 import type { ByteSource } from "../../source.ts";
 import { assertInteger, createFormatLedger, FormatBudget } from "../../format/budget.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
-import type { FormatLedger } from "../../format/budget.ts";
-import type {
-  LhaArchive,
-  LhaEntryType,
-  LhaMemberOptionsType,
-  LhaOpenOptionsType,
-  LhaReadOptionsType,
-  LhaReadType,
-} from "./types.ts";
+import type { LhaArchive, LhaEntryType, LhaOpenOptionsType } from "./types.ts";
+import { crc16, together, view } from "./parse.ts";
+import { Archive } from "./archive.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatErrorCodeType } from "../../format/error.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
-
-/** Reflected CRC-16/ARC (polynomial 0xA001, initial zero), authored as a fixed eight-step byte recurrence. */
-function crc16(bytes: Uint8Array, state = 0, zero = -2): number {
-  for (let at = 0; at < bytes.length; at++) {
-    state ^= at === zero || at === zero + 1 ? 0 : bytes[at]!;
-    for (let bit = 0; bit < 8; bit++) state = state & 1 ? (state >>> 1) ^ 0xa001 : state >>> 1;
-  }
-  return state;
-}
-/** Returns a DataView over exactly the bytes of the array. */
-function view(bytes: Uint8Array): DataView {
-  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-}
-/** Combines two optional signals into one that aborts when either aborts. */
-function signalOf(left: AbortSignal | undefined, right: AbortSignal | undefined): AbortSignal | undefined {
-  return left && right ? AbortSignal.any([left, right]) : left ?? right;
-}
-/** Each distinct aggregate owner is charged once. Reservations are not rolled back after later refusal. */
-function together(owners: readonly (FormatLedger | undefined)[]): FormatLedger {
-  const unique = [...new Set(owners.filter((owner): owner is FormatLedger => owner !== undefined))];
-  return {
-    reserve(kind, count) {
-      for (const owner of unique) owner.reserve(kind, count);
-    },
-    inspect: () => unique[0]!.inspect(),
-  };
-}
 
 /** Index one archive at offset zero; no executable-stub search, extraction, repair or source disposal occurs. */
 export async function openLha(input: ByteSource, supplied: LhaOpenOptionsType = {}): Promise<LhaArchive> {
@@ -288,94 +255,21 @@ export async function openLha(input: ByteSource, supplied: LhaOpenOptionsType = 
     at = offset + storedSize;
   }
   if (!ended) throw invalid("LHA archive lacks its single zero-byte terminator.");
-  const entryOf = (id: number): LhaEntryType => {
-    assertInteger(id, "LHA entry ID");
-    const entry = entries[id];
-    if (!entry) throw new RangeError("Unknown LHA member ID.");
-    if (!entry.readable) throw unsupported("Only ordinary -lh0- stored LHA members can be read.");
-    return entry;
-  };
-  const read = async (id: number, suppliedRead: LhaReadOptionsType = {}): Promise<LhaReadType> => {
-    const opts = { ...suppliedRead };
-    const entry = entryOf(id);
-    const offset = opts.offset ?? 0;
-    const length = opts.length ?? entry.size - offset;
-    assertInteger(offset, "LHA selected offset");
-    assertInteger(length, "LHA selected length");
-    if (offset > entry.size || length > entry.size - offset) throw new RangeError("LHA selection exceeds member.");
-    const signal = signalOf(options.signal, opts.signal);
-    signal?.throwIfAborted();
-    const target = together([local, options.ledger, opts.ledger]);
-    const verify = opts.verify !== false || (offset === 0 && length === entry.size);
-    const total = verify ? entry.size : length;
-    const requests = total ? verify ? Math.ceil(total / 65536) : 1 : 0;
-    // Physical costs are known before selected allocation. Actual reads consume
-    // these credits, so one operation never charges source/request work twice.
-    let sourceCredit = total;
-    let requestCredit = requests;
-    const ledger: FormatLedger = {
-      reserve(kind, count) {
-        if (kind === "sourceBytes" && count <= sourceCredit) sourceCredit -= count;
-        else if (kind === "requests" && count <= requestCredit) requestCredit -= count;
-        else target.reserve(kind, count);
-      },
-      inspect: () => target.inspect(),
-    };
-    const work = new FormatBudget(source, { ...opts, ledger }, signal);
-    if (total > work.limits.maxSourceBytes || requests > work.limits.maxRequests) {
-      throw new FormatError("budget-exceeded", "LHA selected physical work exceeds policy.");
-    }
-    work.decoded(total);
-    work.output(length);
-    target.reserve("sourceBytes", total);
-    target.reserve("requests", requests);
-    const bytes = new Uint8Array(length);
-    let state = 0;
-    if (verify) {
-      for (let position = 0; position < entry.size;) {
-        const chunk = await work.read(entry.offset + position, Math.min(65536, entry.size - position));
-        state = crc16(chunk, state);
-        const from = Math.max(offset, position);
-        const end = Math.min(offset + length, position + chunk.length);
-        if (end > from) bytes.set(chunk.subarray(from - position, end - position), from - offset);
-        position += chunk.length;
-      }
-      if (state !== entry.crc16) throw new FormatError("checksum-mismatch", "LHA member CRC16 mismatch.");
-    } else if (length) bytes.set(await work.read(entry.offset + offset, length));
-    signal?.throwIfAborted();
-    return { bytes, integrity: verify ? "crc16-verified" : "pending", work: work.inspect() };
-  };
   options.signal?.throwIfAborted();
-  return Object.freeze({
-    entries: Object.freeze(entries),
-    work: budget.inspect(),
-    read,
-    member(id: number, suppliedMember: LhaMemberOptionsType = {}): ByteSource {
-      const entry = entryOf(id);
-      const opts = { ...suppliedMember };
-      const memberLedger = createFormatLedger(opts);
-      const ledger = together([memberLedger, opts.ledger === options.ledger ? undefined : opts.ledger]);
-      const signal = signalOf(options.signal, opts.signal);
-      return Object.freeze({
-        size: entry.size,
-        ...(identity === undefined
-          ? {}
-          : { identity: JSON.stringify(["opfs/lha", identity, entry.headerOffset, entry.offset, entry.size]) }),
-        ...(stability === undefined ? {} : { stability }),
-        async read(offset: number, length: number, extra: { signal?: AbortSignal } = {}): Promise<Uint8Array> {
-          const active = signalOf(signal, extra.signal);
-          return (await read(id, {
-            ...opts,
-            ledger,
-            offset,
-            length,
-            verify: false,
-            ...(active === undefined ? {} : { signal: active }),
-          })).bytes;
-        },
-      });
-    },
-  });
+  return Object.freeze(
+    new Archive({
+      source,
+      options: {
+        ...(options.signal === undefined ? {} : { signal: options.signal }),
+        ...(options.ledger === undefined ? {} : { ledger: options.ledger }),
+      },
+      local,
+      entries,
+      identity,
+      stability,
+      work: budget.inspect(),
+    }),
+  );
 }
 
 export type {
