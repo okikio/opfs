@@ -46,7 +46,9 @@ export {
   DenoKvCommitError,
 };
 
-/** Options forwarded to the Deno KV record driver. */
+/**
+ * Options for the Deno KV adapter. They are the Deno KV driver's options.
+ */
 export type DenoKvAdapterOptionsType = DenoKvDriverOptionsType;
 
 /** Minimal Deno KV entry and database contracts consumed by the driver. */

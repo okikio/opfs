@@ -310,7 +310,11 @@ export interface FileBackend {
   dispose?(): void | Promise<void>;
 }
 
-/** Construction options for a configured file driver. */
+/**
+ * Options for `defineFileDriver`: the name, ownership, limits and requirements every driver reports, plus an
+ * optional backend-specific `plan`. With `disposeBackend`, closing the driver also closes the backend you passed
+ * in.
+ */
 export interface DefineFileDriverOptionsType extends Omit<DefineDriverOptionsType, "kind" | "plan" | "dispose"> {
   /** Optional backend-native planner override. */
   readonly plan?: (input: DriverPlanInputType) => DriverPlanType;

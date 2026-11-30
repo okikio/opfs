@@ -8,10 +8,15 @@ import {
 } from "../../schema/mod.ts";
 import type { Db0Database, Db0DriverOptionsType, Db0PrimitiveType, Db0RowType, Db0Statement } from "./types.ts";
 
-/** Columns read from every db0 filesystem row. */
+/**
+ * The column list the db0 driver selects from its table. A custom table must have these columns; the names are
+ * fixed SQL, not user input.
+ */
 export const DB0_ROW_COLUMNS_SQL = "path, parent_path, name, kind, data, size, last_modified, media_type";
 
-/** Columns written by the db0 record driver. */
+/**
+ * The column list the db0 driver writes: `id` plus {@link DB0_ROW_COLUMNS_SQL}.
+ */
 export const DB0_WRITE_COLUMNS_SQL = `id, ${DB0_ROW_COLUMNS_SQL}`;
 
 /** Validates and quotes the driver-owned table name for the selected db0 dialect. */

@@ -4,7 +4,10 @@ import type { Db0DialectType } from "../../schema/mod.ts";
 /** Primitive parameter values accepted by db0 prepared statements. */
 export type Db0PrimitiveType = string | number | boolean | undefined | null;
 
-/** Prepared statement subset required from db0. */
+/**
+ * The part of a db0 prepared statement the driver uses: `all`, `get` and `run`. A test double needs only
+ * these.
+ */
 export interface Db0Statement {
   /** Executes a query and returns every row. */
   all(...params: Db0PrimitiveType[]): Promise<unknown[]>;
@@ -31,7 +34,11 @@ export interface Db0Database {
   dispose?(): Promise<void>;
 }
 
-/** Options for the db0 record driver. */
+/**
+ * Options for the db0 record driver. The driver stores entries in `table` (default `opfs_entries`; the name must
+ * pass {@link SqlIdentifierSchema}) and creates it unless `initialize` is false. With `disposeDatabase`, closing the
+ * driver also closes the database.
+ */
 export interface Db0DriverOptionsType {
   /** Driver-owned table. Defaults to `opfs_entries`. */
   readonly table?: string;

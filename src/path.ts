@@ -3,7 +3,9 @@ import type { PathType } from "./schema/types.ts";
 
 export type { PathType } from "./schema/types.ts";
 
-/** Canonical virtual filesystem root. */
+/**
+ * The virtual root, `/`. It is the only canonical path that ends with a slash.
+ */
 export const ROOT_PATH = "/";
 
 /** Creates the package error used when virtual-path normalization cannot continue safely. */
@@ -53,7 +55,18 @@ export function splitPath(path: string): string[] {
   return normalized === ROOT_PATH ? [] : normalized.slice(1).split("/");
 }
 
-/** Joins path fragments and normalizes the result. */
+/**
+ * Join path parts with `/` and normalize the result, so `.`, `..` and repeated slashes do not survive. No
+ * parts gives the root.
+ *
+ * @example
+ * ```ts
+ * import { joinPath } from "@okikio/opfs/path";
+ *
+ * console.log(joinPath("docs", "./a", "../b.txt")); // "/docs/b.txt"
+ * console.log(joinPath()); // "/"
+ * ```
+ */
 export function joinPath(...parts: string[]): PathType {
   return parts.length === 0 ? ROOT_PATH : normalizePath(parts.join("/"));
 }
