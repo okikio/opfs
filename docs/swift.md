@@ -104,11 +104,11 @@ middleware or unlock ZIP passwords.
 
 ## Verification and maintenance
 
-`tests/swift.test.ts` exercises injected protocol responses, range/revision refusal, marker progress, native byte
-admission, bounded stream input, cancellation/retirement and uncertain acknowledgements. These tests do not discover a
-service or use ambient credentials.
+`tests/backend/swift/mod.test.ts` exercises injected protocol responses, range/revision refusal, marker progress, native
+byte admission, bounded stream input, cancellation/retirement and uncertain acknowledgements. These tests do not
+discover a service or use ambient credentials.
 
-`tests/swift-provider.test.ts` uses `tests/provider/swift.ts` to start the community-maintained
+`tests/backend/swift/provider.test.ts` uses `tests/backend/swift/container.ts` to start the community-maintained
 [Swift All In One image](https://hub.docker.com/r/openstackswift/saio), pinned to the inspected linux/amd64 manifest
 `sha256:86d661810cf1d19f23af2b43f69be4cfd69bb13630755c1d8a4056f49f0785e3`. It owns an ephemeral host port, limits the
 container to 1 GiB and one CPU, obtains the image's documented test account, creates a private test container and awaits

@@ -225,9 +225,9 @@ a property of the format for others:
 If a second sequential format gets a streaming reader, a shared visitor contract could then live at a format-neutral
 path. Until then, the format path is the honest name.
 
-Focused checks are in `tests/archive.test.ts` and `tests/view.test.ts`. Fixtures were produced with Python 3.9
-`zipfile`/`tarfile` plus explicit ZIP64 record assembly; expected content is independent of the parser. Tests cover
+Focused checks are in `tests/archive/inspect.test.ts` and `tests/view/zip.test.ts`. Fixtures were produced with Python
+3.9 `zipfile`/`tarfile` plus explicit ZIP64 record assembly; expected content is independent of the parser. Tests cover
 selected ranges, duplicates, UTF-8, ZIP64, CRC/header corruption, limits, cancellation and read-only projection.
-`bench/archive.bench.ts` compares native byte slicing with cold ZIP open/preview, warm preview and complete CRC reads.
-Benchmark timings are workload observations, not security or interoperability certification. Broad format corpora,
-browser/Worker execution and exact packed-consumer checks remain separate verification gates.
+`bench/archive/zip/mod.bench.ts` compares native byte slicing with cold ZIP open/preview, warm preview and complete CRC
+reads. Benchmark timings are workload observations, not security or interoperability certification. Broad format
+corpora, browser/Worker execution and exact packed-consumer checks remain separate verification gates.

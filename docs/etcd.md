@@ -120,9 +120,9 @@ The selected wire profile is based on etcd 3.7.3 commit
 [JSON gateway documentation](https://etcd.io/docs/v3.7/dev-guide/api_grpc_gateway/). The gateway's HTTP error mapping
 changed in 3.6; this profile does not claim compatibility with every historical proxy dialect.
 
-`tests/etcd.test.ts` uses authored responses to exercise exact revision strings, empty versus missing values, lease
-choices, detached credential/byte snapshots, cursor affinity, native condition failure, uncertain receipts and native
-refusal plus cleanup failure. These are protocol cases, not independent native-service qualification.
+`tests/backend/etcd/mod.test.ts` uses authored responses to exercise exact revision strings, empty versus missing
+values, lease choices, detached credential/byte snapshots, cursor affinity, native condition failure, uncertain receipts
+and native refusal plus cleanup failure. These are protocol cases, not independent native-service qualification.
 
 The qualified disposable native recipe uses exact official release archive digests and standalone `etcd`/`etcdctl`
 binaries in a pinned Node base that supplies a native shell and timeout. No npm modules or Go resolver runs. It verifies
@@ -149,7 +149,7 @@ original as base64 with SHA-256 hashes. The capture's cluster/member IDs and HTT
 evidence, not publisher authentication or stable replay identity. This single-node proof does not qualify production
 replication, TLS deployment, lease expiry timing, compaction recovery or durability after failures.
 
-`bench/etcd.bench.ts` compares raw in-memory Fetch/JSON/base64 extraction with the typed client over these exact
+`bench/backend/etcd.bench.ts` compares raw in-memory Fetch/JSON/base64 extraction with the typed client over these exact
 captured bytes. The raw lane is a lower bound that omits lossless revision and exact-key/cardinality validation.
 Full-byte/hash preflights precede timing. One quiet Node 26.13.0 ARM64 Linux run, limited to 1 GiB and one CPU with no
 network or host mounts, measured means of 18.12 microseconds for the raw lower bound and 57.40 microseconds for the

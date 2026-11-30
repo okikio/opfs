@@ -483,7 +483,7 @@ facade metrics:none
 facade metrics:basic
 ```
 
-`bench/filesystem-provider.bench.ts` adds the same staircase above already-mounted AWS Mountpoint and Azure BlobFuse
+`bench/provider/mount.bench.ts` adds the same staircase above already-mounted AWS Mountpoint and Azure BlobFuse
 filesystems. Set `OPFS_MOUNTPOINT_S3_ROOT` and/or `OPFS_BLOBFUSE_ROOT` before `OPFS_FUSE_BENCH=1 mise run test:clients`.
 The benchmark uses only file operations that can be compared through the mounted filesystem contract. It does not count
 an unsupported filesystem operation as a performance failure.

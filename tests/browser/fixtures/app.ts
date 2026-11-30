@@ -6,8 +6,8 @@ import { createLocalStorageAdapter } from "../../../src/backend/localstorage/ada
 import { createMemoryAdapter } from "../../../src/backend/memory/adapter.ts";
 import { createFileSystem } from "../../../src/filesystem/mod.ts";
 import { reliability } from "./reliability.ts";
-import { within } from "../../gate.ts";
-import { close, withReleases } from "../../close.ts";
+import { within } from "../../harness/gate.ts";
+import { close, withReleases } from "../../harness/close.ts";
 
 import type { AbortResultType, BrowserAdapterType, BrowserTestApiType, RealmResultType } from "./api.ts";
 
@@ -84,7 +84,7 @@ async function runSharedWorker(url: URL, path: string, value: string): Promise<R
 async function runServiceWorker(path: string, value: string): Promise<RealmResultType> {
   if (!("serviceWorker" in navigator)) return { supported: false };
   const registration = await navigator.serviceWorker.register(
-    new URL("./service.ts", import.meta.url),
+    new URL("./worker/service.ts", import.meta.url),
     { type: "module", scope: "/tests/browser/fixtures/" },
   );
   const channel = new MessageChannel();
@@ -335,8 +335,9 @@ const opfsTest = {
   probe: probeOpfs,
   roundTrip: roundTripOpfs,
   read: readOpfs,
-  dedicated: async (path, value) => await runDedicatedWorker(new URL("./dedicated.ts", import.meta.url), path, value),
-  shared: async (path, value) => await runSharedWorker(new URL("./shared.ts", import.meta.url), path, value),
+  dedicated: async (path, value) =>
+    await runDedicatedWorker(new URL("./worker/dedicated.ts", import.meta.url), path, value),
+  shared: async (path, value) => await runSharedWorker(new URL("./worker/shared.ts", import.meta.url), path, value),
   service: runServiceWorker,
   abort: abortOpfsWrite,
   queuedAbort: abortQueuedWebLock,

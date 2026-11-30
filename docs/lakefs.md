@@ -104,13 +104,14 @@ objects into public logs.
 
 ## Independent proof and supply chain
 
-`tests/lakefs.test.ts` covers authored protocol cases for target/byte snapshots, conditions, receipts, unsafe input,
-pagination, exact extents, terminal read errors, cancellation and credential-isolated redirect refusal.
-`tests/lakefs-provider.test.ts` runs the actual pinned native server through Testcontainers, using its official bundled
-`lakectl` as an independent producer and complete-byte reader. It exercises upload in both directions, a byte range,
-create-only refusal, the actual If-Match 501 limitation, distinct staging/commit state, complete committed reads after a
-branch replacement, branch creation and authentication refusal. The fixture uses ephemeral ports, explicit disposable
-credentials, bounded resources, native readiness and shared cleanup. No host account or production repository is used.
+`tests/backend/lakefs/mod.test.ts` covers authored protocol cases for target/byte snapshots, conditions, receipts,
+unsafe input, pagination, exact extents, terminal read errors, cancellation and credential-isolated redirect refusal.
+`tests/backend/lakefs/provider.test.ts` runs the actual pinned native server through Testcontainers, using its official
+bundled `lakectl` as an independent producer and complete-byte reader. It exercises upload in both directions, a byte
+range, create-only refusal, the actual If-Match 501 limitation, distinct staging/commit state, complete committed reads
+after a branch replacement, branch creation and authentication refusal. The fixture uses ephemeral ports, explicit
+disposable credentials, bounded resources, native readiness and shared cleanup. No host account or production repository
+is used.
 
 The fixture deliberately uses the server's local database and local blockstore, which upstream marks **not supported for
 production**. This proves that native wire profile against that build; it does not prove S3 gateway parity, cloud

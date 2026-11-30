@@ -165,7 +165,7 @@ malformed fields, budget admission, source capture and cancellation. The current
 retains the netCDF-C profiles with authored full-byte and subset expectations. It does not repeat the historical SciPy
 writer or reciprocal checks; their source remains an inert snapshot.
 
-`bench/netcdf.bench.ts` uses a native 30,000-record fixture to compare cold indexing, small single/cross-record
+`bench/dataset/netcdf.bench.ts` uses a native 30,000-record fixture to compare cold indexing, small single/cross-record
 selections, a full variable read and packed physical conversion. Its preindexed Blob baseline copies one slab without
 numeric conversion or masking. Complete native originals are checked before timing. Labels include byte/request/output
 counts and runtime receipts retain sampling distributions. Full record-heavy reads explicitly raise the finite segment

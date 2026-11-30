@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { setImmediate } from "node:timers/promises";
 import { isCancellation, isPart, settle } from "./operation.ts";
-import { within } from "../gate.ts";
+import { within } from "../harness/gate.ts";
 import { pooledMap } from "../../src/pool.ts";
 import { RequestMetrics, sendRequest } from "../../src/client/request.ts";
 import { createCancellation, getCancellation, retainCancellation } from "../../src/cancellation.ts";

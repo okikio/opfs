@@ -57,14 +57,14 @@ not inherit this profile's evidence.
 
 ## Independent verification and fixture ownership
 
-The native recipe in `tests/provider/ocis.ts` and `tests/ocis-provider.test.ts` uses official rclone, an independent
-complete-byte producer and reader against the disposable service. It checks full binary bytes in both directions, exact
-ranges, Unicode listing, conditional replacement, native stale-GET behavior, client ETag refusal and the observed
-create-only incompatibility. No production module imports rclone, a provider SDK or its configuration.
+The native recipe in `tests/backend/webdav/ocis.ts` and `tests/backend/webdav/ocis.provider.test.ts` uses official
+rclone, an independent complete-byte producer and reader against the disposable service. It checks full binary bytes in
+both directions, exact ranges, Unicode listing, conditional replacement, native stale-GET behavior, client ETag refusal
+and the observed create-only incompatibility. No production module imports rclone, a provider SDK or its configuration.
 
-Run `node --test tests/ocis-provider.test.ts` from the repository with Docker available. The passing test establishes
-this constrained profile, including the assertions that expose incompatible native conditions; it does not establish
-full WebDAV or filesystem-write equivalence.
+Run `node --test tests/backend/webdav/ocis.provider.test.ts` from the repository with Docker available. The passing test
+establishes this constrained profile, including the assertions that expose incompatible native conditions; it does not
+establish full WebDAV or filesystem-write equivalence.
 
 The fixture uses the released official Infinite Scale 8.2.2 image and rclone 1.75.2, each pinned by immutable index
 digest. Testcontainers owns a private network, ephemeral host port, native initialization/readiness, partial-start

@@ -21,7 +21,7 @@ Run the maintained native controls with the existing Deno permissions and withou
 
 ```sh
 deno test --no-check --allow-run --allow-env --allow-read --allow-write \
-  tests/container.test.ts tests/attest.test.ts
+  tools/test/container/mod.test.ts tools/test/attest.test.ts
 ```
 
 The same test sources run in the Node and Bun compatibility suites and the isolated Linux lanes. The runner keeps its

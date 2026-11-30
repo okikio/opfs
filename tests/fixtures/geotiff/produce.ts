@@ -7,7 +7,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { check, digest, json, output, snapshot } from "../acquire.ts";
-import { group } from "../group.ts";
+import { group } from "../../harness/group.ts";
 import { authored, blob, layout, original, physical, profiles, values as scalars } from "./raster.ts";
 const { values } = parseArgs({
   options: { output: { type: "string" }, compiler: { type: "string", default: "/usr/bin/g++" } },
@@ -192,7 +192,7 @@ await output(values.output, async (root) => {
   });
   check(fixtures.length === 11 && pageCount === 12, "Complete eleven-file/twelve-page profile inventory.");
   const sources: Record<string, string> = {};
-  for (const name of ["native.cpp", "produce.ts", "raster.ts", "../acquire.ts", "../group.ts"]) {
+  for (const name of ["native.cpp", "produce.ts", "raster.ts", "../acquire.ts", "../../harness/group.ts"]) {
     sources[name] = digest(read(join(here, name), 65536));
   }
   const result = {

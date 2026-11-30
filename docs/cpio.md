@@ -164,8 +164,8 @@ these exact fixtures; full-payload expectations come from the original input fil
 from all three producer/profile combinations, including GNU's last-data hard links and CRC corruption beyond a selected
 prefix. An altered alias checksum also demonstrates that content verification does not authenticate alias headers.
 
-`bench/cpio.bench.ts` compares native Blob prefix reads with cold index, warm unchecked ranges, warm verified prefixes
-and cold-index-plus-read operations. It uses the genuine GNU corpus's small binary member and 128 KiB member, checks
-full payloads before timing, and labels source/decoded/output bytes and integrity differences. The native baseline omits
-archive parsing, budgets and verification. Untimed preflight validates benchmark inputs and work counts; it does not
-establish latency, throughput, retained memory, scaling or remote-provider performance.
+`bench/archive/cpio.bench.ts` compares native Blob prefix reads with cold index, warm unchecked ranges, warm verified
+prefixes and cold-index-plus-read operations. It uses the genuine GNU corpus's small binary member and 128 KiB member,
+checks full payloads before timing, and labels source/decoded/output bytes and integrity differences. The native
+baseline omits archive parsing, budgets and verification. Untimed preflight validates benchmark inputs and work counts;
+it does not establish latency, throughput, retained memory, scaling or remote-provider performance.

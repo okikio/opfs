@@ -166,10 +166,11 @@ identities remain frozen. Only a new successful acquisition, compile and executi
 
 ## Measured workload
 
-The six lanes in `bench/mcap.bench.ts` use the genuine 2689-byte uncompressed chunked fixture with seven messages in
-five chunks. Untimed preflight compares all original payload bytes and exact timestamps, the selected 32-byte interval,
-scoped verified/pending states, and the empty sparse page's scanned count and continuing cursor. The borrowed-range
-lower bound, cold index, sparse page, verified interval, unchecked interval and whole-data check perform different work.
+The six lanes in `bench/dataset/mcap.bench.ts` use the genuine 2689-byte uncompressed chunked fixture with seven
+messages in five chunks. Untimed preflight compares all original payload bytes and exact timestamps, the selected
+32-byte interval, scoped verified/pending states, and the empty sparse page's scanned count and continuing cursor. The
+borrowed-range lower bound, cold index, sparse page, verified interval, unchecked interval and whole-data check perform
+different work.
 
 One quiet offline run used Node 26.13.0 on ARM64 Linux with 1 GiB RAM, swap disabled,1 CPU and 128 PIDs. Median observed
 costs were5.00 µs for a raw 32-byte borrowed range,685.71 µs for cold physical indexing,0.68 µs for an empty sparse

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect } from "@std/expect";
-import { withReleases } from "../../tests/close.ts";
+import { withReleases } from "../../tests/harness/close.ts";
 import { preserveDenoDeclarations } from "./declarations.ts";
 
 /** Own a small emitted declaration tree through the assertion and preserve cleanup failures. */

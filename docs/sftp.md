@@ -168,11 +168,11 @@ This is the deployed v3 profile described in the expired
 to implement a newer filexfer draft. SSH subsystem establishment belongs to the transport under
 [RFC4254 section 6.5](https://www.rfc-editor.org/rfc/rfc4254.html#section-6.5).
 
-`tests/sftp.test.ts` independently encodes protocol vectors for framing, attributes, finite short reads, EOF, handle
-limits, response identity, cancellation and ambiguous mutations. `tests/provider/sftp.ts` pins a maintained
-LinuxServer/OpenSSH image by immutable index digest. Testcontainers owns its lifecycle, ephemeral mapped port and
-resource limit; no host data or ambient SSH credentials are mounted. Keys are generated inside the fixture. Its native
-OpenSSH client uses a fixture-owned known-host record and strict verification to open the real `sftp` subsystem, while
-the independent `sftp` CLI produces and verifies files. The test transport uses `docker exec -i` and requires Docker's
-CLI as well as its daemon. That lane tests the packet client against a real server and the fixture's SSH transport; it
-cannot validate a different application-supplied transport or all SFTP servers.
+`tests/backend/sftp/mod.test.ts` independently encodes protocol vectors for framing, attributes, finite short reads,
+EOF, handle limits, response identity, cancellation and ambiguous mutations. `tests/backend/sftp/container.ts` pins a
+maintained LinuxServer/OpenSSH image by immutable index digest. Testcontainers owns its lifecycle, ephemeral mapped port
+and resource limit; no host data or ambient SSH credentials are mounted. Keys are generated inside the fixture. Its
+native OpenSSH client uses a fixture-owned known-host record and strict verification to open the real `sftp` subsystem,
+while the independent `sftp` CLI produces and verifies files. The test transport uses `docker exec -i` and requires
+Docker's CLI as well as its daemon. That lane tests the packet client against a real server and the fixture's SSH
+transport; it cannot validate a different application-supplied transport or all SFTP servers.

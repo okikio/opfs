@@ -156,10 +156,11 @@ reader acceptance of the newly generated images.
 
 ## Measure preview costs
 
-`bench/parquet.bench.ts` compares cold footer indexing, warm selected/full reads, and a cold-open-plus-selected read
-over the genuine 4,096-row Arrow and DuckDB fixtures. Every lane checks complete original INT32 values and null masks
-before sampling. Selected previews return 100 rows across the row-group boundary. The already-decoded Blob lane returns
-only numeric bytes and performs no mask, metadata or checksum work; it is a lower bound, not a competing Parquet reader.
+`bench/dataset/parquet.bench.ts` compares cold footer indexing, warm selected/full reads, and a cold-open-plus-selected
+read over the genuine 4,096-row Arrow and DuckDB fixtures. Every lane checks complete original INT32 values and null
+masks before sampling. Selected previews return 100 rows across the row-group boundary. The already-decoded Blob lane
+returns only numeric bytes and performs no mask, metadata or checksum work; it is a lower bound, not a competing Parquet
+reader.
 
 The observed Arrow selected read returned 500 bytes (400 value bytes and 100 mask bytes) after 15,973 source bytes in 65
 requests. Its full read returned 20,480 bytes after 25,217 source bytes in 124 requests. The DuckDB selection returned

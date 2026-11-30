@@ -8,7 +8,7 @@ import { bench, do_not_optimize, group } from "mitata";
 import { createFileSystem } from "../mod.ts";
 import { createNodeDriver } from "../src/backend/node/driver.ts";
 import { createNodeAdapter } from "../src/backend/node/adapter.ts";
-import { finish, report } from "./result.ts";
+import { finish, report } from "./harness/result.ts";
 import { inspect } from "../tests/upstream/provenance.ts";
 
 /** Equivalent preopened positional resource required by all four layers. */

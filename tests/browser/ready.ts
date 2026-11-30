@@ -1,6 +1,6 @@
 import { test as base } from "@playwright/test";
 import type { BrowserContext, Frame, Page, Request, Response } from "@playwright/test";
-import { withReleases } from "../close.ts";
+import { withReleases } from "../harness/close.ts";
 
 /** Acquisition time is separate from the ordinary functional test body. */
 export const READY_TIMEOUT = 90_000;

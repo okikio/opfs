@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { parseArgs } from "node:util";
 import { check, json } from "../acquire.ts";
-import { group } from "../group.ts";
+import { group } from "../../harness/group.ts";
 const { values } = parseArgs({
   options: { producer: { type: "string" }, output: { type: "string" }, receipts: { type: "string" } },
 });

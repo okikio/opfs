@@ -133,7 +133,7 @@ data, a deeper root tree and a user block. Separate authored mutations exercise 
 authority, source admission and inherited cancellation/ledger rules. This does not claim arbitrary HDF5 producer
 coverage or complete file validation.
 
-`bench/hdf5.bench.ts` checks all native original bytes and typed values before measuring six distinct workloads:
+`bench/dataset/hdf5.bench.ts` checks all native original bytes and typed values before measuring six distinct workloads:
 borrowed copying, cold root indexing, cold selected metadata, raw stored ranges, converted ranges and converted full
 grid. Warm sampling has finite explicit lifetime allowance. Copy-only and converted results are different contracts;
 neither is an HDF5 SDK throughput comparison.

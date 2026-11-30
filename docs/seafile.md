@@ -114,19 +114,19 @@ server's directory limit. Unknown non-authority metadata is otherwise ignored.
 
 ## Verification and supply chain
 
-`tests/seafile.test.ts` contains authored protocol cases for byte/option snapshots, same-origin credential stripping,
-grants, ranges and actual extents, encryption refusal, listing identity, malformed numeric authority, uncertain receipts
-and cancellation. These fixtures do not constitute an independent server implementation.
+`tests/backend/seafile/mod.test.ts` contains authored protocol cases for byte/option snapshots, same-origin credential
+stripping, grants, ranges and actual extents, encryption refusal, listing identity, malformed numeric authority,
+uncertain receipts and cancellation. These fixtures do not constitute an independent server implementation.
 
 Historical native verification passed against the pinned official CE14 image reporting **14.0.9**, with official
 `seafileapi2` as an independent producer and complete-byte reader. The current TypeScript fixture uses native curl for
 HTTP and multipart framing instead. This is an authored API recipe, not a new run of that SDK. Run
-`node --test tests/seafile-provider.test.ts` with Docker available. The test checks complete bytes in both directions,
-exact ranges/stat, actual collision names and preserved originals, unconditional replacement, listing, encrypted-library
-refusal, invalid tokens and native read-only sharing (read succeeds; upload refuses). It also verifies the returned
-native capability origin and `/seafhttp/` prefix before the candidate reads bytes. The final run exited 0; its bounded
-receipt is `.tmp/seafile-provider-final.log`. This is one disposable local deployment, not proof of every Seafile
-release, production scaling, failover or encrypted content support.
+`node --test tests/backend/seafile/provider.test.ts` with Docker available. The test checks complete bytes in both
+directions, exact ranges/stat, actual collision names and preserved originals, unconditional replacement, listing,
+encrypted-library refusal, invalid tokens and native read-only sharing (read succeeds; upload refuses). It also verifies
+the returned native capability origin and `/seafhttp/` prefix before the candidate reads bytes. The final run exited 0;
+its bounded receipt is `.tmp/seafile-provider-final.log`. This is one disposable local deployment, not proof of every
+Seafile release, production scaling, failover or encrypted content support.
 
 No production module imports the fixture recipe or former SDK. The finite fixture budgets are 2 GiB server, 0.5 GiB
 database and 0.125 GiB Redis. The private network and services have reverse-order cleanup, with the primary setup

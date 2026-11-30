@@ -1,6 +1,6 @@
 import { openFileSystem, probeOpfs } from "../../../mod.ts";
-import { within } from "../../gate.ts";
-import { withReleases } from "../../close.ts";
+import { within } from "../../harness/gate.ts";
+import { withReleases } from "../../harness/close.ts";
 
 /** Exercises byte semantics against real OPFS rather than memory handle doubles. */
 export async function bytes() {

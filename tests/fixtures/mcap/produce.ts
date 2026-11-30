@@ -6,7 +6,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { check, digest, gitBlob, integer, json, output, record, safe, snapshot, text } from "../acquire.ts";
-import { group } from "../group.ts";
+import { group } from "../../harness/group.ts";
 import { verify } from "./crc.ts";
 const { values } = parseArgs({
   options: {
@@ -146,7 +146,7 @@ await output(values.output, async (root) => {
     };
   });
   const sources: Record<string, string> = {};
-  for (const name of ["native.cpp", "produce.ts", "crc.ts", "../acquire.ts", "../group.ts"]) {
+  for (const name of ["native.cpp", "produce.ts", "crc.ts", "../acquire.ts", "../../harness/group.ts"]) {
     sources[name] = digest(read(join(here, name), 65536));
   }
   const result = {

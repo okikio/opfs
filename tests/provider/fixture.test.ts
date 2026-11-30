@@ -2,8 +2,8 @@ import { describe, it } from "node:test";
 import { deepStrictEqual, rejects, strictEqual } from "node:assert/strict";
 import { openProviders, ProviderFixture } from "./fixture.ts";
 import type { AzureProviderType, S3ProviderType } from "./fixture.ts";
-import { within } from "../gate.ts";
-import { withReleases } from "../close.ts";
+import { within } from "../harness/gate.ts";
+import { withReleases } from "../harness/close.ts";
 
 /** Controlled resource observations use only the SDK methods consumed by the fixture, never fake Docker success. */
 function s3(stop: () => Promise<unknown>, port = () => 32123): S3ProviderType {

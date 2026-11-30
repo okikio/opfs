@@ -1,4 +1,4 @@
-import { close } from "../close.ts";
+import { close } from "../harness/close.ts";
 import { getCancellation } from "../../src/cancellation.ts";
 
 /**

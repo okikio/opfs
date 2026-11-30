@@ -275,10 +275,10 @@ tracks those boundaries; [the Apache format description](https://kafka.apache.or
 retained primary schemas define the wire layout.
 
 The later combined record/session run passed 52 steps in isolated receipt `d3db3cd4-b0f2-4eda-9bbe-72aba03a717f`.
-`mise run bench:local -- bench/kafka.bench.ts` measures full CRC/record admission against an owned-byte copy of the same
-hash-checked native page. Fixture I/O and full original-value checks run before sampling. The copy lane omits validation
-deliberately, so the comparison describes local parser cost rather than equivalent validation or network throughput. It
-measures neither the caller's opener nor broker, TCP, TLS or retention performance.
+`mise run bench:local -- bench/backend/kafka.bench.ts` measures full CRC/record admission against an owned-byte copy of
+the same hash-checked native page. Fixture I/O and full original-value checks run before sampling. The copy lane omits
+validation deliberately, so the comparison describes local parser cost rather than equivalent validation or network
+throughput. It measures neither the caller's opener nor broker, TCP, TLS or retention performance.
 
 The extracted npm artifact passed isolated receipt `9dd38c21-13cb-43ea-9176-d67288ddde3a`: public Kafka types, guarded
 imports, construction without I/O, cancellation, append and retained known/unknown outcomes. The same packed workflow

@@ -182,12 +182,12 @@ and all six independent SDK bytes in `independent.json`. These frozen receipts e
 not relabeled as a libmemcached run. No persistence, production authentication/TLS, eviction ordering or sleep-based TTL
 behavior is qualified.
 
-`bench/memcached.bench.ts` measures one warm `gets` over this captured 43-byte reply against raw Webstream write/read.
-Both lanes compare complete bytes with the independent six-byte original before timing. The raw lane returns a trusted
-view and omits framing, key/CAS/length checks, ownership copies and deadlines, so it is a lower bound rather than an
-equivalent client. One quiet Node 26.13.0 arm64 Linux run in a network-disabled, mount-free container with 1 GiB RAM and
-swap ceiling, one CPU and PID limit 128 recorded raw mean 0.571 µs (p50 0.500 µs; p99 0.875 µs) and client mean 28.803
-µs (p50 15.584 µs; p99 74.084 µs). These fixed control/stream costs do not measure live cache, TCP/TLS or bulk
+`bench/backend/memcached.bench.ts` measures one warm `gets` over this captured 43-byte reply against raw Webstream
+write/read. Both lanes compare complete bytes with the independent six-byte original before timing. The raw lane returns
+a trusted view and omits framing, key/CAS/length checks, ownership copies and deadlines, so it is a lower bound rather
+than an equivalent client. One quiet Node 26.13.0 arm64 Linux run in a network-disabled, mount-free container with 1 GiB
+RAM and swap ceiling, one CPU and PID limit 128 recorded raw mean 0.571 µs (p50 0.500 µs; p99 0.875 µs) and client mean
+28.803 µs (p50 15.584 µs; p99 74.084 µs). These fixed control/stream costs do not measure live cache, TCP/TLS or bulk
 throughput. Raw distributions, input hashes and actual container state are retained in the benchmark receipt; provenance
 records the losslessly compressed raw report hash. This is a baseline for later parser work, not an optimization claim
 or CI performance threshold.

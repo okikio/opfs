@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { check, integer, json, record } from "../acquire.ts";
-import { group } from "../group.ts";
+import { group } from "../../harness/group.ts";
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { script: { type: "string" }, admission: { type: "string" }, receipts: { type: "string" } },

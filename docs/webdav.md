@@ -115,7 +115,7 @@ The protocol tests include default/prefixed/rebound namespaces, foreign/nested a
 identities, partial status failures, bounded reads, strong-HEAD fallback and mutation acknowledgement loss. They use
 injected responses and are not deployment certification.
 
-`tests/webdav-provider.test.ts` runs against the maintainer's WsgiDAV image, pinned to
+`tests/backend/webdav/provider.test.ts` runs against the maintainer's WsgiDAV image, pinned to
 `sha256:53573e6705ed6fda1451713b160ca08b28238b19d016056f4bc4d67c954c59c7`. The fixture starts one anonymous development
 share on an ephemeral port, limits it to 512 MiB and one CPU, drops capabilities, uses no host data mounts or ambient
 credentials, and awaits disposal. The observed server identifies as WsgiDAV 4.4.0. Tests cover real PROPFIND,
