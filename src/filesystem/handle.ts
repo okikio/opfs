@@ -21,19 +21,35 @@ export interface HandleCreateOptionsType {
   readonly create?: boolean;
 }
 
-/** Options matching directory `removeEntry()`. */
+/**
+ * Options for `removeEntry()` on a facade directory handle, as in the File System API.
+ *
+ * `recursive` removes a directory's descendants first. Without it, a non-empty directory throws, as in browsers.
+ */
 export interface HandleRemoveOptionsType {
   /** Removes descendants before a directory. */
   readonly recursive?: boolean;
 }
 
-/** Options matching file `createWritable()`. */
+/**
+ * Options for `createWritable()` on a facade file handle, as in the File System API.
+ *
+ * Writes go to a staged copy that replaces the file when the stream closes. With `keepExistingData`, the staged copy
+ * starts with the current bytes, so a write at position 10 keeps bytes 0 to 9. Without it, the staged copy starts
+ * empty.
+ */
 export interface CreateWritableOptionsType {
   /** Starts the temporary write image with current file bytes. */
   readonly keepExistingData?: boolean;
 }
 
-/** Command accepted by {@link WritableFileStreamType.write}. */
+/**
+ * One command for {@link WritableFileStreamType.write}, as in the File System API `WriteParams`.
+ *
+ * `write` puts bytes at `position` (or at the cursor), `seek` moves the cursor, and `truncate` sets the staged file
+ * size. Data must be materialized: a stream or async iterable is not accepted here; pipe it into the writable stream
+ * instead.
+ */
 export type WriteCommandType =
   | {
     /** Selects a byte write command. */
@@ -275,7 +291,12 @@ export class WritableFileStream extends WritableStream<WritableChunkType> {
   }
 }
 
-/** Public type for the OPFS-compatible writable stream. */
+/**
+ * The writable stream that `createWritable()` returns from a facade file handle.
+ *
+ * It behaves like `FileSystemWritableFileStream`: writes are staged, and the file changes only when `close()`
+ * succeeds. `abort()` drops the staged bytes.
+ */
 export type WritableFileStreamType = WritableFileStream;
 
 /**

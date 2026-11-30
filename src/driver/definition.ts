@@ -40,7 +40,10 @@ export const ProblemLayerSchema: z.ZodType<ProblemLayerType, ProblemLayerType> =
   "filesystem",
 ]);
 
-/** A validated storage problem layer. */
+/**
+ * The layer that found a planning problem: the protocol `client`, the backend `driver`, the `adapter`, or the
+ * `filesystem` facade. Use it to tell a provider ceiling from a facade policy.
+ */
 export type ProblemLayerType = "client" | "driver" | "adapter" | "filesystem";
 
 /**
@@ -55,7 +58,10 @@ export const ProblemSeveritySchema: z.ZodType<ProblemSeverityType, ProblemSeveri
   "error",
 ]);
 
-/** A validated storage planning problem severity. */
+/**
+ * How serious a planning problem is. `error` marks a problem that blocks the request as asked,
+ * `warning` a cost or risk the request can accept, and `info` an explanation of the chosen route.
+ */
 export type ProblemSeverityType = "info" | "warning" | "error";
 
 /**
@@ -76,7 +82,10 @@ export const ActionKindSchema: z.ZodType<ActionKindType, ActionKindType> = z.enu
   "retry",
 ]);
 
-/** A validated storage planning action. */
+/**
+ * The kind of next step a plan suggests, for example `reduce-input` for a size over a limit,
+ * `select-driver` for a route this driver cannot take, or `probe` when a fact needs a live check first.
+ */
 export type ActionKindType =
   | "partition"
   | "change-policy"
@@ -107,7 +116,12 @@ export const ProblemSchema: z.ZodType<ProblemType, ProblemType> = z.object({
   limit: LimitSchema.optional(),
 }).strict();
 
-/** A validated storage planning problem. */
+/**
+ * One problem found while planning an operation.
+ *
+ * Sort and match problems by `code`, `layer` and `severity`, not by `message`, which is for people and can change.
+ * `limit` names the ceiling or budget that caused the problem, when one did.
+ */
 export interface ProblemType {
   /** Stable machine-readable problem code. */
   readonly code: string;
@@ -139,7 +153,10 @@ export const ActionSchema: z.ZodType<ActionType, ActionType> = z.object({
   detail: z.string().min(1).optional(),
 }).strict();
 
-/** A validated storage planning action. */
+/**
+ * One next step a plan suggests. `kind` is the broad intent; `code` and `detail` narrow it. The plan never
+ * takes the step itself.
+ */
 export interface ActionType {
   /** Coarse-grained next step the caller can take. */
   readonly kind: ActionKindType;
@@ -168,7 +185,10 @@ export const DriverOperationSchema: z.ZodType<DriverOperationType, DriverOperati
   "remove",
 ]);
 
-/** A validated backend driver operation. */
+/**
+ * The backend-native operations a driver can plan. The facade composes higher operations, such as a tree copy
+ * or `emptyDir`, from these.
+ */
 export type DriverOperationType = "stat" | "read" | "write" | "list" | "copy" | "move" | "remove";
 
 /**
@@ -201,7 +221,17 @@ export const DriverPlanInputSchema: z.ZodType<DriverPlanInputType, DriverPlanInp
   exclusive: z.boolean().optional(),
 }).strict();
 
-/** A validated backend driver preflight request. */
+/**
+ * The request a driver's `plan()` checks. Planning is deterministic and does no I/O: it judges the request
+ * against the driver's configuration and limits only. Give `size` when you know it; without it, size limits cannot
+ * be checked.
+ *
+ * @example Ask whether a 6 GB write fits.
+ * ```ts ignore
+ * const plan = driver.plan({ operation: "write", path: "/large.bin", size: 6_000_000_000, source: "stream" });
+ * if (!plan.supported) console.log(plan.problems.map((problem) => problem.code));
+ * ```
+ */
 export interface DriverPlanInputType {
   /** Backend-native operation being preflighted. */
   readonly operation: DriverOperationType;
@@ -258,7 +288,12 @@ export const DriverPlanSchema: z.ZodType<DriverPlanType, DriverPlanType> = z.obj
   actions: z.array(ActionSchema).readonly(),
 }).strict();
 
-/** A validated backend driver preflight result. */
+/**
+ * The driver's answer to a plan request. `supported` says whether the request can proceed under the
+ * current configuration, and `problems` say why not.
+ * `support` says whether the route is native, emulated or partitioned; `partBytes` and `parts` describe a
+ * partitioned layout.
+ */
 export interface DriverPlanType {
   /** Backend-native operation that was planned. */
   readonly operation: DriverOperationType;
@@ -303,7 +338,11 @@ export const DriverInspectionSchema: z.ZodType<DriverInspectionType, DriverInspe
   optimizations: z.array(DriverOptimizationSchema).readonly(),
 }).strict();
 
-/** A validated configured-driver report. */
+/**
+ * What a configured driver reports from `inspect()`: its name and family, the operations it provides, its
+ * limits and requirements, and who owns its long-lived resources. Inspection does no I/O and returns the
+ * configuration, not live provider state.
+ */
 export interface DriverInspectionType {
   /** Stable configured driver name. */
   readonly name: string;
