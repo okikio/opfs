@@ -7,6 +7,7 @@ import type { ByteSource } from "../../src/source.ts";
 import type { XarOpenOptionsType } from "../../src/archive/xar/mod.ts";
 import { createFormatLedger, openXar } from "../../src/archive/xar/mod.ts";
 import fixture from "../fixtures/xar/independent.json" with { type: "json" };
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 const open = (input: ByteSource, options: XarOpenOptionsType = {}) =>
   openXar(input, { subtle: crypto.subtle, ...options });
 const encode = (value: string): Uint8Array => new TextEncoder().encode(value);
@@ -64,6 +65,14 @@ describe("Apple-profile XAR1 bounded heap preview", () => {
     expect(entry.data!.size).toBe(20);
     expect(entry.attributes.some((attribute) => attribute.name === "com.apple.provenance")).toBe(true);
     expect(new TextDecoder().decode((await archive.read(entry.id)).bytes)).toBe("authored XAR oracle\n");
+  });
+  it("keeps archive methods on a shared prototype and fails a detached call", async () => {
+    const bytes = decodeBase64(fixture.objects[0]!.base64);
+    const first = await open(source(bytes)), second = await open(source(bytes));
+    expectShared(first, second, ["read", "source"]);
+    const entry = first.entries.find((entry) => entry.path === "hello.txt")!;
+    await expectDetached(first.read, entry.id);
+    expect(new TextDecoder().decode((await first.read.bind(first)(entry.id)).bytes)).toBe("authored XAR oracle\n");
   });
   it("separates stored selective reads from complete checksum and compressed work", async () => {
     for (const object of fixture.objects.filter((item) => item.algorithm === "sha1")) {
