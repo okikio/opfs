@@ -16,4 +16,5 @@ workspace = true
 [features]
 default = []
 # The generation-tagged state table that the Wasm and C ABI adapters share. It needs `alloc`.
-table = []
+alloc = []
+table = ["alloc"]

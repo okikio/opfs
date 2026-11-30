@@ -139,9 +139,44 @@ decoded MiB/s, higher is better). The runner is noisy, so treat the numbers as r
 The gain is about 1.1 to 2.2 times. The rest of the time is in the frame: stream reads, history copies and output
 chunks, which every backend shares.
 
-The BZip2 and LZMA decoders stay TypeScript. Their hot loops read bits through an async refill and charge steps, decoded
-bytes and yields at fixed points inside each block, so a kernel with equal errors and counters must be a resumable port
-of the whole block decoder, not a function that the frame calls once per block.
+## BZip2 decoding
+
+`createBzipDecoder` takes the same `native` option. A BZip2 block cannot go to a kernel in one call, because the
+TypeScript loops read bits through an async refill and charge steps, decoded bytes and yields at fixed points inside the
+block. So `crates/core/src/bzip.rs` is a resumable state machine for the four hot loops of each block:
+
+| Phase   | Work                                | Returns early when                      |
+| ------- | ----------------------------------- | --------------------------------------- |
+| symbols | Huffman codes, MTF moves, RUNA/RUNB | fewer than 20 bits are left, or a yield |
+| invert  | inverse BWT links                   | a yield, every 4,096 bytes              |
+| verify  | the block CRC and expanded length   | a yield                                 |
+| emit    | the replayed output of one chunk    | a yield, every 4,096 bytes              |
+
+TypeScript keeps the stream and block headers, the selectors, the code lengths, the source reads, the yield callback,
+the cancellation checks and the work ledger. Each phase reads the counters on entry, charges steps and decoded bytes in
+the same order as the TypeScript loop, and returns `NeedInput`, `Yield`, `Done` or an error code at the points where the
+TypeScript loop would await or throw. The decoder then refills, yields or throws, and calls the phase again. An error
+code names one message in `BZIP_ERRORS` in `src/codec/bzip/mod.ts`, so both paths throw the same `FormatError`.
+
+`tests/native/bzip.ts` checks the bytes, the result, the work counters, the yield count and the errors against the
+TypeScript decoder for every backend, on every fixture, with small reads and a yield callback, on 48 one-bit flips and
+48 cut points per stream, and at step, decoded-byte and shared-ledger limits. A BZip2 block CRC is checked only after
+the whole block is decoded, so a flipped bit always reaches the kernel; no checksum-free copy is needed.
+
+`bench/native/bzip.bench.ts` decodes three bzip2 streams through the whole decoder (Node.js 26.13.1, Linux x64, 2 cores;
+decoded MiB/s, higher is better). The runner is noisy, so treat the numbers as ranges:
+
+| Stream                                  | TypeScript | Wasm | Node-API | C ABI |
+| --------------------------------------- | ---------- | ---- | -------- | ----- |
+| `multiblock` (210,000 random bytes)     | 2.6        | 12.7 | 18.0     | 19.2  |
+| `run-boundaries` (58,048 bytes of runs) | 59         | 186  | 144      | 189   |
+| `long-run` (2,000,000 equal bytes)      | 77         | 278  | 295      | 349   |
+
+The gain is about 3 to 7 times. It is largest on random data, where the TypeScript loop spends most of its time on one
+bit read and one MTF move per byte.
+
+The LZMA decoder stays TypeScript for now. It has the same async refill and fixed charge points, so it needs the same
+kind of resumable port.
 
 ## Build the kernels
 
@@ -156,4 +191,4 @@ The Rust workspace is at the repository root: `crates/core` holds the kernels, a
 | `test:miri`                 | The core, Wasm and C ABI tests under Miri, on one dated nightly            |
 | `build:addon`, `test:addon` | Build this host's addon package and the loader, then install and load them |
 | `test:native <runtime>`     | The equivalence tests against the built addon and library                  |
-| `bench:native`              | The table above                                                            |
+| `bench:native`              | The tables above                                                           |

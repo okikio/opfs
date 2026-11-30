@@ -21,6 +21,7 @@
 import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
 import {
+  type BzipKernel,
   type Crc64Check,
   LZ4_STATUS_BASE,
   type Lz4Kernel,
@@ -58,6 +59,28 @@ interface ExportsType {
     out: number,
     outLength: number,
   ): number;
+  opfs_bzip_open(blockBytes: number): number;
+  opfs_bzip_start(
+    handle: number,
+    alphabet: number,
+    alphabetLength: number,
+    selectors: number,
+    selectorsLength: number,
+    lengths: number,
+    lengthsLength: number,
+    trees: number,
+    origin: number,
+  ): number;
+  opfs_bzip_run(
+    handle: number,
+    op: number,
+    window: number,
+    windowLength: number,
+    bit: number,
+    out: number,
+    outLength: number,
+    numbers: number,
+  ): number;
 }
 
 /** Kernels in one Wasm instance. Dispose it to close its states. */
@@ -72,6 +95,8 @@ export interface WasmNative extends Native, Disposable {
   readonly createSha256: () => Sha256Digest;
   /** The LZ4 block decoder and XXH32. */
   readonly lz4: Lz4Kernel;
+  /** The BZip2 block phases. */
+  readonly bzip: BzipKernel;
 }
 
 /** What `createWasmNative()` accepts: module bytes, a response that holds them, or a compiled module. */
@@ -261,6 +286,56 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
         };
         collected.register(hash, handle);
         return hash;
+      },
+    },
+    bzip: {
+      open(blockBytes) {
+        live();
+        const handle = exports.opfs_bzip_open(blockBytes);
+        const { shut } = state(handle, 0);
+        let closed = false;
+        const alive = () => {
+          live();
+          if (closed) throw new TypeError("The kernel state is closed.");
+        };
+        const bzip = {
+          start(alphabet: Uint8Array, selectors: Uint8Array, lengths: Uint8Array, trees: number, origin: number) {
+            alive();
+            const code = call([alphabet, selectors, lengths], 0, ([a, s, l]) =>
+              exports.opfs_bzip_start(
+                handle,
+                a!,
+                alphabet.length,
+                s!,
+                selectors.length,
+                l!,
+                lengths.length,
+                trees,
+                origin,
+              ));
+            if (code === -2) throw new TypeError("The BZip2 block shapes disagree.");
+            status(code);
+          },
+          run(op: number, window: Uint8Array, bit: number, numbers: Float64Array, out?: Uint8Array) {
+            alive();
+            // The numbers and the output are copied in and back on every call, so an emit that yields keeps its bytes.
+            const raw = new Uint8Array(numbers.buffer, numbers.byteOffset, 72);
+            const target = out ?? new Uint8Array(0);
+            return call([window, target, raw], 0, ([w, o, n]) => {
+              const code = exports.opfs_bzip_run(handle, op, w!, window.length, bit, o!, target.length, n!);
+              if (code === -1 || code === -2) status(code);
+              raw.set(new Uint8Array(exports.memory.buffer, n!, 72));
+              if (target.length) target.set(new Uint8Array(exports.memory.buffer, o!, target.length));
+              return code;
+            });
+          },
+          [Symbol.dispose]() {
+            closed = true;
+            shut();
+          },
+        };
+        collected.register(bzip, handle);
+        return bzip;
       },
     },
     [Symbol.dispose]() {

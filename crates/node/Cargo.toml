@@ -12,7 +12,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-opfs-core.workspace = true
+opfs-core = { workspace = true, features = ["alloc"] }
 napi = { version = "3", default-features = false, features = ["napi4"] }
 napi-derive = "3"
 

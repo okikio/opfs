@@ -3,7 +3,7 @@
 //! `src/native/node.ts` adapts the loaded module. Inputs are borrowed only for the call, and outputs are new
 //! buffers. A panic turns into a JavaScript error, because the `native` profile unwinds.
 
-use napi::bindgen_prelude::Uint8Array;
+use napi::bindgen_prelude::{Float64Array, Uint8Array};
 use napi_derive::napi;
 
 /// The protocol version that `src/native/node.ts` checks before it uses the addon.
@@ -137,5 +137,72 @@ pub fn lz4_decode(block: Uint8Array, history: Uint8Array, length: u32) -> napi::
     match opfs_core::lz4::decode_status(&block, &history, &mut out) {
         0 => Ok(Uint8Array::new(out)),
         status => Err(napi::Error::new(napi::Status::InvalidArg, status.to_string())),
+    }
+}
+
+/// One BZip2 stream's resumable block phases, for `createBzipDecoder`.
+#[napi]
+pub struct Bzip {
+    inner: Box<opfs_core::bzip::Bzip>,
+    out: Vec<u8>,
+}
+
+#[napi]
+impl Bzip {
+    /// A state for blocks of at most `block_bytes` (1..=900,000) transformed bytes.
+    ///
+    /// # Errors
+    ///
+    /// Throws a `RangeError`-like error for a size outside 1..=900,000.
+    #[napi(constructor)]
+    pub fn new(block_bytes: u32) -> napi::Result<Self> {
+        if block_bytes == 0 || block_bytes > 900_000 {
+            return Err(napi::Error::new(
+                napi::Status::InvalidArg,
+                "BZip2 block size is out of range.",
+            ));
+        }
+        Ok(Self {
+            inner: Box::new(opfs_core::bzip::Bzip::new(block_bytes)),
+            out: Vec::new(),
+        })
+    }
+
+    /// Starts a block. Returns `false` when the shapes of the inputs disagree.
+    #[napi]
+    pub fn start(
+        &mut self,
+        alphabet: Uint8Array,
+        selectors: Uint8Array,
+        lengths: Uint8Array,
+        trees: u32,
+        origin: u32,
+    ) -> bool {
+        self.inner
+            .start(&alphabet, &selectors, &lengths, trees as usize, origin)
+    }
+
+    /// Runs phase `op` with the nine counters in `numbers`; see `opfs_core::bzip::Bzip::call`. Returns the nine
+    /// counters after the call, then the status. An emit of `out_len` bytes writes into an addon buffer that
+    /// [`Bzip::output`] copies out after the emit is done.
+    #[napi]
+    #[allow(clippy::cast_possible_truncation, clippy::needless_pass_by_value)]
+    pub fn run(&mut self, op: u32, window: Uint8Array, bit: u32, numbers: Float64Array, out_len: u32) -> Float64Array {
+        let mut values = numbers.to_vec();
+        values.resize(opfs_core::bzip::NUMBERS, 0.0);
+        if op == opfs_core::bzip::EMIT && self.out.len() != out_len as usize {
+            self.out.resize(out_len as usize, 0);
+        }
+        let status = self
+            .inner
+            .call(op, &window, bit.min(7) as u8, &mut self.out, &mut values);
+        values.push(f64::from(status));
+        Float64Array::new(values)
+    }
+
+    /// A copy of the bytes of the last finished emit.
+    #[napi]
+    pub fn output(&self) -> Uint8Array {
+        Uint8Array::new(self.out.clone())
     }
 }

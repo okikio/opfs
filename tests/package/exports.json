@@ -2425,6 +2425,8 @@
     "interface MetricsType"
   ],
   "./native": [
+    "reference BzipKernel",
+    "reference BzipState",
     "reference Checksum",
     "reference Crc64Check",
     "function inspectNative",
@@ -2467,6 +2469,9 @@
     "variable memory",
     "function opfs_abi_version",
     "function opfs_alloc",
+    "function opfs_bzip_open",
+    "function opfs_bzip_run",
+    "function opfs_bzip_start",
     "function opfs_close",
     "function opfs_crc32",
     "function opfs_crc64_open",
@@ -2480,6 +2485,9 @@
     "function opfs_xxh32_open"
   ],
   "./native/types": [
+    "variable BZIP_STATUS_BASE",
+    "interface BzipKernel",
+    "interface BzipState",
     "interface Checksum",
     "interface Crc64Check",
     "interface KernelsType",
