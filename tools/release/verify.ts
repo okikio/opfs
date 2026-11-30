@@ -318,7 +318,8 @@ async function members(): Promise<PackageType[]> {
       throw new Error(`Manifest identities differ in ${directory}`);
     }
     const keys = Object.keys(record(deno.exports, "Deno exports")).sort();
-    if (!keys.includes(".") || keys.some((key) => key !== "." && !/^\.\/[a-z0-9/-]+$/u.test(key))) {
+    // Each subpath segment is lowercase words, and an advanced entry's segment starts with `_` (`./archive/tar/_block`).
+    if (!keys.includes(".") || keys.some((key) => key !== "." && !/^\.(?:\/_?[a-z0-9][a-z0-9-]*)+$/u.test(key))) {
       throw new TypeError(`Invalid export keys for ${name}`);
     }
     if (
