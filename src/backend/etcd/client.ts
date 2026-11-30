@@ -1,6 +1,6 @@
 /** Bounded native etcd v3 JSON gateway operations. Byte keys and MVCC revisions are not filesystem paths. @module */
 import { checkInteger } from "../../integer.ts";
-import { type JsonLimitsType, parseJson } from "../../client/json.ts";
+import { type JsonLimitsType, parseJson } from "../../json.ts";
 import { z } from "zod";
 import { decodeBase64, encodeBase64 } from "@std/encoding/base64";
 import { isBytes, toView } from "../../bytes.ts";
