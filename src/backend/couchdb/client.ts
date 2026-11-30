@@ -26,10 +26,15 @@ import { CouchdbError } from "./error.ts";
 export const COUCHDB_BUFFER_BYTES = 64 * 1024 * 1024;
 /** A dispatched mutation lacks a complete receipt. Reconcile the document and attachment before choosing a new operation. */
 export class CouchdbPublicationError extends Error {
+  /** The service may or may not have applied the change. Read the current state before you try again. */
   readonly outcome = "unknown";
+  /** The mutation that was in progress. */
   readonly operation: "put" | "remove";
+  /** Document ID. */
   readonly document: string;
+  /** Attachment name. */
   readonly attachment: string;
+  /** Document revision that the write used, or `undefined` for a new document. */
   readonly revision: string | undefined;
   /**
    * Creates the error.
@@ -74,6 +79,7 @@ function documentId(value: unknown): string {
   }
   return result;
 }
+/** Checks an attachment name. Names that start with `_`, and `.` and `..`, are refused. */
 function attachmentId(value: unknown): string {
   const result = text(value);
   if (result.startsWith("_") || result === "." || result === "..") {
@@ -87,6 +93,7 @@ function revision(value: unknown): string {
   if (!/^[1-9][0-9]*-[A-Za-z0-9]+$/u.test(result)) throw new TypeError("Invalid CouchDB revision token.");
   return result;
 }
+/** Checks that a value is a plain JSON object. */
 function record(value: unknown): Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     throw new TypeError("Invalid CouchDB object.");
@@ -100,12 +107,14 @@ class Numeric {
     this.raw = raw;
   }
 }
+/** Checks a size from the response: a non-negative safe integer. */
 function size(value: unknown): number {
   if (!(value instanceof Numeric) || !/^(0|[1-9][0-9]{0,15})$/u.test(value.raw)) {
     throw new TypeError("Unsupported CouchDB numeric field.");
   }
   return checkInteger(Number(value.raw), "CouchDB integer");
 }
+/** Returns `Content-Length` and fails when it is missing or not a safe integer. */
 function length(response: Response): number {
   const raw = response.headers.get("content-length");
   if (raw === null || !/^(0|[1-9][0-9]{0,15})$/u.test(raw)) {
@@ -113,6 +122,7 @@ function length(response: Response): number {
   }
   return checkInteger(Number(raw), "CouchDB integer");
 }
+/** Returns `ETag` and fails when it is missing. */
 function etag(response: Response): string {
   const value = response.headers.get("etag");
   if (value === null || !/^"[A-Za-z0-9+/]{22}=="$/u.test(value)) {

@@ -24,6 +24,7 @@ export interface ZarrObjectLedger {
 
 /** Successful operation byte work plus store lookups, which may have no byte source. */
 export interface ZarrWorkType extends FormatWorkType {
+  /** Store objects that were read. */
   readonly objects: number;
 }
 
@@ -80,23 +81,37 @@ export interface ZarrReadOptionsType extends ZarrLimitsType {
 
 /** fillMask 1 means synthesized from an absent chunk, not a semantic missing-value claim. */
 export interface ZarrReadType {
+  /** The values that were read. */
   readonly values: ZarrValuesType;
+  /** One byte per value. `1` marks a value from the fill value, not from a chunk. */
   readonly fillMask: Uint8Array;
+  /** The format gives no checksum for these bytes. */
   readonly integrity: "not-provided";
+  /** Work charged by this read. */
   readonly work: ZarrWorkType;
 }
 
 /** One array, no group traversal, metadata consolidation, publication or extraction. */
 export interface ZarrArray {
+  /** Path of the array in the store. */
   readonly path: string;
+  /** Length of each dimension. */
   readonly shape: readonly number[];
+  /** Chunk length of each dimension. */
   readonly chunks: readonly number[];
+  /** Data type, as written in `.zarray`. */
   readonly dtype: string;
+  /** Memory layout of a chunk: `C` (row-major) or `F` (column-major). */
   readonly order: "C" | "F";
+  /** Separator of chunk key parts. */
   readonly separator: "." | "/";
+  /** Number of elements. */
   readonly elements: number;
+  /** Size of one chunk in bytes. */
   readonly chunkBytes: number;
+  /** Fill value, or `null` when there is none. */
   readonly fillValue: number | bigint | null;
+  /** Work charged while opening. */
   readonly work: ZarrWorkType;
   /**
    * Reads the array, or a run of its elements, into a typed array.

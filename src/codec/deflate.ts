@@ -21,6 +21,7 @@ class Bits {
   }
 }
 
+/** A canonical Huffman decoding table. */
 interface TreeType {
   readonly codes: ReadonlyMap<number, number>;
   readonly width: number;

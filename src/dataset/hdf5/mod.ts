@@ -22,14 +22,17 @@ import type {
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+/** Combines optional signals into one that aborts when any of them aborts. */
 function combined(...items: readonly (AbortSignal | undefined)[]): AbortSignal | undefined {
   const list = [...new Set(items.filter((s): s is AbortSignal => s !== undefined))];
   return list.length === 0 ? undefined : list.length === 1 ? list[0] : AbortSignal.any(list);
 }
+/** One owner of a read: its ledger and its limits. */
 interface OwnerType {
   readonly identity: FormatLedger;
   readonly reserve: FormatLedger["reserve"];
 }
+/** The limits of one read and of each parent read that composes it. */
 interface AuthorityType {
   readonly owners: readonly OwnerType[];
   readonly signal: AbortSignal | undefined;
@@ -49,6 +52,7 @@ function authority(options: Hdf5CallOptionsType, parent?: AuthorityType): Author
   assertAtMost(owners.length, 16, "HDF5 inherited ledger owners");
   return { owners, signal: combined(parent?.signal, options.signal) };
 }
+/** The work counters that the reader changes. */
 interface WorkType {
   sourceBytes: number;
   requests: number;
@@ -59,6 +63,7 @@ interface WorkType {
   messages: number;
   links: number;
 }
+/** Returns work counters with every count at zero. */
 function fresh(): WorkType {
   return {
     sourceBytes: 0,
@@ -71,28 +76,34 @@ function fresh(): WorkType {
     links: 0,
   };
 }
+/** Charges work to the counters and to each ledger of the read. */
 function charge(auth: AuthorityType, work: WorkType, kind: keyof FormatWorkType, count: number): void {
   assertInteger(count, "HDF5 work");
   for (const owner of auth.owners) owner.reserve(kind, count);
   work[kind] += count;
 }
+/** Fails when a reserved field has a byte that is not zero. */
 function zero(bytes: Uint8Array, label: string): void {
   if (bytes.some((byte) => byte !== 0)) throw invalid(`Nonzero ${label} reserved bytes.`);
 }
+/** True when the bytes start with the ASCII signature. */
 function signature(bytes: Uint8Array, text: string): boolean {
   return bytes.length >= text.length && [...text].every((c, i) => bytes[i] === c.charCodeAt(0));
 }
+/** The undefined address: all 64 bits set. */
 const missing = 0xffffffffffffffffn;
 /** A physical address may be undefined; lengths never silently inherit that meaning. */
 function address(data: DataView, at: number): number | undefined {
   const n = data.getBigUint64(at, true);
   return n === missing ? undefined : toSafeInteger(n, "HDF5 address");
 }
+/** Reads an address that must be defined. */
 function required(data: DataView, at: number): number {
   const n = address(data, at);
   if (n === undefined) throw invalid("HDF5 required address is undefined.");
   return n;
 }
+/** Compares two byte arrays in byte order. */
 function compare(a: Uint8Array, b: Uint8Array): number {
   for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
   return a.length - b.length;

@@ -4,6 +4,7 @@ import type { ByteSource, SourceReadOptionsType } from "../../source.ts";
 
 /** Explicit key context and finite aggregate work policy. Native cryptography is a trusted capability. */
 export interface CryptomatorOptionsType extends FormatLimitsType, SourceReadOptionsType {
+  /** Web Crypto implementation for the cryptographic operations. */
   readonly subtle: SubtleCrypto;
   /** Maximum compact configuration bytes. Default: 16 KiB; hard ceiling: 64 KiB. */
   readonly maxConfigurationBytes?: number;
@@ -24,22 +25,31 @@ export interface CryptomatorReadOptionsType extends FormatLimitsType, SourceRead
 
 /** A stable encrypted source remains borrowed. The caller can explicitly assert otherwise unverified stability. */
 export interface CryptomatorOpenOptionsType extends CryptomatorReadOptionsType {
+  /** Allow a source that cannot prove that its bytes stay the same between reads. Default `false`. */
   readonly allowUnverifiedSource?: boolean;
 }
 
 /** Authentication applies only to the complete chunks covering this returned range. */
 export interface CryptomatorReadType {
+  /** The bytes that were read. The caller owns them. */
   readonly bytes: Uint8Array;
+  /** Each chunk that the range touches was authenticated. */
   readonly scope: "covering-chunks-authenticated";
+  /** Index of the first chunk that was read. */
   readonly firstChunk: number;
+  /** Number of chunks that were read. */
   readonly chunks: number;
+  /** Work charged by this read. */
   readonly work: FormatWorkType;
 }
 
 /** A plaintext source whose exact reads authenticate all complete covering chunks before returning. */
 export interface CryptomatorSource extends ByteSource, AsyncDisposable {
+  /** Cryptomator profile that the reader supports. */
   readonly profile: "cryptomator-format8-siv-gcm";
+  /** The file header was authenticated. */
   readonly header: "authenticated";
+  /** The plaintext length comes from the file size. It is not authenticated. */
   readonly originalLength: "not-authenticated";
   /**
    * Decrypts and authenticates a plaintext range.
@@ -58,8 +68,11 @@ export interface CryptomatorSource extends ByteSource, AsyncDisposable {
 
 /** A key-owning capability for one verified configuration; sources and cancellation signals remain borrowed. */
 export interface CryptomatorVault extends AsyncDisposable {
+  /** Vault format. */
   readonly format: 8;
+  /** Cipher combination of the vault. */
   readonly cipherCombo: "SIV_GCM";
+  /** Length of an encrypted name, in characters, above which the vault shortens it. */
   readonly shorteningThreshold: number;
   /** Ordinary .c9r names only. The name is associated with its directory ID, not file contents. */
   decryptName(name: string, parentDirectoryId: string, options?: CryptomatorReadOptionsType): Promise<{

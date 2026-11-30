@@ -4,15 +4,19 @@ import { isBytes, toView } from "../bytes.ts";
 
 /** Cancellation for one destination operation; it never implies remote deletion. */
 export interface UploadRequestOptionsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 
 /** Authoritative destination state returned by explicit reconciliation. */
 export interface UploadStatusType {
+  /** Bytes that the destination acknowledged. */
   readonly offset: number;
+  /** Total size of the upload in bytes. */
   readonly size: number;
   /** True only after provider-specific final publication, not merely full byte staging. */
   readonly complete: boolean;
+  /** Time when the destination will remove the upload, as the destination reported it. */
   readonly expires?: string;
 }
 
@@ -24,7 +28,9 @@ export interface UploadStatusType {
  * status() must distinguish committed offsets from in-flight client progress.
  */
 export interface UploadDestination {
+  /** Name of the upload protocol. */
   readonly protocol: string;
+  /** URL of the upload resource. */
   readonly url: string;
   /**
    * Asks the destination how many bytes it has stored.
@@ -77,13 +83,17 @@ export type TransferCheckpointType = z.infer<typeof TransferCheckpointSchema>;
 
 /** Source, destination and checkpoint ownership for one explicit continuation. */
 export interface TransferOptionsType {
+  /** The source bytes to upload. */
   readonly source: ByteSource;
+  /** The upload destination. */
   readonly destination: UploadDestination;
+  /** The checkpoint to continue from. */
   readonly checkpoint: TransferCheckpointType;
   /** Atomically persists a detached checkpoint. Rejection stops before any further source read or write. */
   readonly save: (checkpoint: TransferCheckpointType) => Promise<void>;
   /** Implementation memory/request bound. Defaults to 8 MiB; maximum is 64 MiB. */
   readonly chunkBytes?: number;
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** Checked between acknowledged chunks. Returning true saves a paused checkpoint without remote deletion. */
   readonly pause?: () => boolean;
@@ -95,6 +105,7 @@ export interface TransferOptionsType {
  * establish rollback or absence of remote effects; reconcile before continuing.
  */
 export class TransferError extends Error {
+  /** Category of the failure. */
   readonly code: "identity" | "offset" | "state" | "source";
   /**
    * Creates the error.

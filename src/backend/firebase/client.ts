@@ -27,6 +27,7 @@ import { FirebaseError, FirebasePublicationError } from "./error.ts";
 export const FIREBASE_BUFFER_BYTES = 64 * 1024 * 1024;
 /** Nonfinal Firebase resumable chunks must be multiples of 256 KiB. */
 export const FIREBASE_CHUNK_BYTES = 256 * 1024;
+/** Firebase Storage object metadata, as the client reads it. */
 const MetadataSchema = z.object({
   bucket: z.string(),
   name: z.string(),
@@ -38,6 +39,7 @@ const MetadataSchema = z.object({
   updated: z.string().max(128).optional(),
   metadata: z.record(z.string(), z.string().max(8192)).optional(),
 });
+/** Object metadata that a write can set. */
 const WriteMetadataSchema = z.object({
   contentType: z.string().max(1024).optional(),
   cacheControl: z.string().max(1024).optional(),
@@ -59,6 +61,7 @@ function name(value: string, empty = false): string {
   }
   return value;
 }
+/** Parses a URL and fails with a clear message. */
 function parsedUrl(value: string | URL): URL {
   try {
     return new URL(value);
@@ -66,6 +69,7 @@ function parsedUrl(value: string | URL): URL {
     throw new TypeError("Invalid Firebase URL.");
   }
 }
+/** Checks a credential token: not empty, with no whitespace or control characters. */
 function token(value: string): string {
   // deno-lint-ignore no-control-regex -- credentials cannot contain HTTP control characters.
   if (typeof value !== "string" || !value || value.length > 32768 || /[\s\x00-\x1f\x7f]/u.test(value)) {

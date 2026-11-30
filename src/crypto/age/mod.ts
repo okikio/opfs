@@ -34,6 +34,7 @@ export const AgeStanzaSchema: z.ZodReadonly<
 > = z.object({ type: z.string(), args: z.array(z.string()).readonly(), body: z.string() }).strict().readonly();
 /** Stable local categories; provider failures retain their own reasons during cancellation. */
 export class AgeError extends Error {
+  /** Category of the failure. */
   readonly code:
     | "format"
     | "profile"
@@ -54,22 +55,27 @@ export class AgeError extends Error {
     this.code = code;
   }
 }
+/** Throws an `AgeError` with the code. */
 function fail(code: AgeError["code"], message: string): never {
   throw new AgeError(code, message);
 }
+/** Fails when a value is larger than its limit. */
 function cap(value: number, limit: number, label: string): void {
   assertInteger(value, label);
   if (value > limit) fail("limit", `${label} exceeds the admitted limit.`);
 }
+/** Resolves a limit option: the given value or the fallback, which must be from 1 to `hard`. */
 function policy(value: number | undefined, fallback: number, hard: number, label: string): number {
   const result = value ?? fallback;
   cap(result, hard, label);
   return result;
 }
+/** One owner of a read: its ledger and its limits. */
 interface OwnerType {
   readonly ledger: FormatLedger;
   readonly reserve: FormatLedger["reserve"];
 }
+/** The limits of one read and of each parent read that composes it. */
 interface AuthorityType {
   readonly owners: readonly OwnerType[];
   readonly signal: AbortSignal;
@@ -85,6 +91,7 @@ function readOptions(supplied: AgeReadOptionsType): AgeReadOptionsType {
   }
   return out;
 }
+/** Creates the limits for a read, below the limits of its parent. */
 function authority(options: AgeReadOptionsType, signal: AbortSignal, parent?: AuthorityType): AuthorityType {
   const owners = [...(parent?.owners ?? [])];
   for (const ledger of [createFormatLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
@@ -99,6 +106,7 @@ function authority(options: AgeReadOptionsType, signal: AbortSignal, parent?: Au
   const signals = [signal, ...(parent ? [parent.signal] : []), ...(options.signal ? [options.signal] : [])];
   return { owners, signal: AbortSignal.any([...new Set(signals)]) };
 }
+/** Returns a work record with every count at zero. */
 function fresh(): { -readonly [K in keyof AgeWorkType]: AgeWorkType[K] } {
   return {
     sourceBytes: 0,
@@ -112,6 +120,7 @@ function fresh(): { -readonly [K in keyof AgeWorkType]: AgeWorkType[K] } {
     peakMaterializedBytes: 0,
   };
 }
+/** A work record that the reader changes. */
 type WorkType = ReturnType<typeof fresh>;
 /** Raw Base64 has standard alphabet, no padding, and canonical unused bits. */
 function base64(value: string): number {

@@ -26,8 +26,11 @@ import { DropboxError, DropboxPublicationError } from "./error.ts";
 export const DROPBOX_REQUEST_BYTES = 150 * 1024 * 1024;
 /** Provider limit for a complete upload session. */
 export const DROPBOX_FILE_BYTES = 2 ** 41 - 2 ** 22;
+/** Block size of the Dropbox content hash: 4 MiB. */
 const blockBytes = 4 * 1024 * 1024;
+/** Default largest download or upload, in bytes. */
 const defaultBytes = 8 * 1024 * 1024;
+/** Dropbox metadata, as the client reads it. */
 const MetadataSchema = z.object({
   ".tag": z.enum(["file", "folder", "deleted"]),
   name: z.string().max(8192),

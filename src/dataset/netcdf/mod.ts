@@ -16,14 +16,17 @@ import type {
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+/** Resolves a limit option: the given value or the fallback. */
 function policy(value: number | undefined, fallback: number, label: string): number {
   const count = value ?? fallback;
   assertInteger(count, label);
   return count;
 }
+/** Returns the size of one value of the type, in bytes. */
 function widthOf(type: NetcdfStorageType): number {
   return type === "double" ? 8 : type === "float" || type === "int" ? 4 : type === "short" ? 2 : 1;
 }
+/** Maps a netCDF type code to its storage type. */
 function typeOf(code: number): NetcdfStorageType {
   switch (code) {
     case 1:
@@ -42,6 +45,7 @@ function typeOf(code: number): NetcdfStorageType {
       throw unsupported("Unknown classic netCDF storage type.");
   }
 }
+/** Reads one big-endian value of the type. */
 function numberAt(data: DataView, offset: number, type: NetcdfStorageType): number {
   switch (type) {
     case "byte":

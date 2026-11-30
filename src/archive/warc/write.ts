@@ -169,6 +169,7 @@ function getHeader(
   return `${lines.join("\r\n")}\r\n\r\n`;
 }
 
+/** CRLF CRLF: the end of a header block. */
 const separator = new Uint8Array([13, 10, 13, 10]);
 
 /** Yields the uncompressed bytes of one record. Checks a streamed block's length. */

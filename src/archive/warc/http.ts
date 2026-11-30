@@ -58,7 +58,9 @@ export interface HttpHeadType {
   readonly bodyOffset: number;
 }
 
+/** One UTF-8 encoder for the whole module. */
 const encoder = new TextEncoder();
+/** One UTF-8 decoder for the whole module. */
 const decoder = new TextDecoder();
 
 /** Refuses CR, LF and NUL, which would split or end a header line. */

@@ -38,6 +38,7 @@ function component(value: string): string {
   }
   return value;
 }
+/** Checks a field name. Reserved record keys are refused. */
 function field(value: string): string {
   if (
     typeof value !== "string" || !/^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/.test(value) ||
@@ -45,6 +46,7 @@ function field(value: string): string {
   ) throw new TypeError("Invalid PocketBase file field.");
   return value;
 }
+/** Checks a token: printable ASCII with no spaces, at most 8192 characters. */
 function secret(value: string): string {
   if (typeof value !== "string" || !value || value.length > 8192 || /[^\x21-\x7e]/.test(value)) {
     throw new TypeError("Invalid PocketBase token.");
@@ -67,7 +69,9 @@ const jsonLimits: JsonLimitsType = {
   number: readFiniteNumber,
 };
 
+/** A PocketBase record. Other fields are kept. */
 const RecordSchema = z.looseObject({ id: z.string(), collectionId: z.string(), collectionName: z.string() });
+/** A PocketBase list page. */
 const PageSchema = z.object({
   page: z.number(),
   perPage: z.number(),

@@ -132,7 +132,7 @@ class RetryResponseError extends Error {
 }
 
 /** Request values prepared before the shared layer owns the concrete Fetch call. */
-interface RequestAttemptType {
+export interface RequestAttemptType {
   /** Fully prepared URL or RequestInfo for this attempt. */
   readonly input: RequestInfo | URL;
   /** Fully prepared initialization, including the supplied attempt signal when Fetch must observe cancellation. */

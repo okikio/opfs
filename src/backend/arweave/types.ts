@@ -10,17 +10,21 @@ import type {
 /** Constructor limits remain authoritative across all transactions created by this client. No globals are acquired. */
 export interface ArweaveClientOptionsType extends Omit<ArweaveVerifyOptionsType, "expectedId" | "expectedOwner"> {
   /** An HTTP(S) origin with no user information, path prefix, query or fragment. */ readonly url: string | URL;
+  /** Fetch implementation that the client borrows for every request. */
   readonly fetch: typeof fetch;
 }
 
 /** Open limits are inherited by its later data read. An expected owner is a computed address, not a trust anchor. */
 export interface ArweaveOpenOptionsType extends ArweaveLimitsType {
+  /** Owner address that the transaction must have. A different owner fails the open. */
   readonly expectedOwner?: string;
+  /** Largest transaction header to read, in bytes. */
   readonly maxHeaderBytes?: number;
 }
 
 /** Header authenticity is separate from downloaded payload verification and chain inclusion. */
 export interface ArweaveRemoteTransaction {
+  /** The verified transaction header. */
   readonly transaction: Omit<ArweaveTransaction, "verifyData">;
   /** Downloads all signed bytes once per call and returns only a completely verified owned snapshot. Empty signed data needs no download. */
   read(options: ArweaveDataOptionsType): Promise<ArweaveData>;

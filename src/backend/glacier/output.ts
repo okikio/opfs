@@ -6,7 +6,7 @@
  *
  * @module
  */
-import { GLACIER_MIB, type GlacierJobType, SizeSchema } from "./schema.ts";
+import { GLACIER_MIB, type GlacierJobType, GlacierSizeSchema } from "./schema.ts";
 import { isBytes } from "../../bytes.ts";
 import { aggregate, close } from "../../close.ts";
 import { openBytes } from "../../stream/mod.ts";
@@ -15,7 +15,7 @@ import { openBytes } from "../../stream/mod.ts";
 export function archiveRange(
   job: GlacierJobType,
 ): { readonly archiveSize: number; readonly start: number; readonly length: number } {
-  const archiveSize = SizeSchema.parse(job.ArchiveSizeInBytes);
+  const archiveSize = GlacierSizeSchema.parse(job.ArchiveSizeInBytes);
   if (job.RetrievalByteRange === null || job.RetrievalByteRange === undefined) {
     return { archiveSize, start: 0, length: archiveSize };
   }
@@ -32,7 +32,7 @@ export function archiveRange(
 
 /** Completed output size uses the selected retrieval extent, not the whole original archive size. */
 export function outputSize(job: GlacierJobType): number {
-  if (job.Action === "InventoryRetrieval") return SizeSchema.parse(job.InventorySizeInBytes);
+  if (job.Action === "InventoryRetrieval") return GlacierSizeSchema.parse(job.InventorySizeInBytes);
   if (job.Action !== "ArchiveRetrieval") throw new TypeError("Select output is outside this client profile.");
   return archiveRange(job).length;
 }
@@ -125,5 +125,5 @@ export async function outputBytes(
 /** Pure admission uses ASCII decimal text without the final-newline loophole of a dollar anchor. */
 export function decimal(value: string): number {
   if (value.length === 0 || /[^0-9]/.test(value)) throw new TypeError("Expected unsigned decimal text.");
-  return SizeSchema.parse(Number(value));
+  return GlacierSizeSchema.parse(Number(value));
 }

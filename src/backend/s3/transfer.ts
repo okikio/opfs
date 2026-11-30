@@ -37,13 +37,17 @@ export type S3SessionType = z.infer<typeof S3SessionSchema>;
 
 /** Admission before remote allocation. The caller supplies a fresh, unpredictable token for each new upload. */
 export interface S3SessionOptionsType {
+  /** Object key that the session writes. */
   readonly key: string;
+  /** Total size of the object in bytes. The part layout comes from this size. */
   readonly size: number;
   /** 22–128 URL-safe characters, never reused across sessions or copied to another object. */
   readonly token: string;
   /** Use this same value as resumeTransfer.chunkBytes. Defaults to 8 MiB; maximum 64 MiB. */
   readonly partBytes?: number;
+  /** Content type to set on the completed object. */
   readonly mediaType?: string;
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 

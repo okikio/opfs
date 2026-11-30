@@ -22,31 +22,41 @@ import type { OptimizationType, SupportModeType } from "../schema/types.ts";
 import { SupportModeSchema, WriteModeSchema } from "../schema/mod.ts";
 
 /** Validated read preflight input after defaults are applied. */
-interface ResolvedReadInputType {
+export interface ResolvedReadInputType {
+  /** Always `"read"`. */
   readonly operation: "read";
+  /** Normalized path, when the input gave one. */
   readonly path?: string | undefined;
+  /** Size in bytes, when the input gave one. */
   readonly size?: number | undefined;
+  /** True when the read asks for a byte range. */
   readonly range: boolean;
 }
 
 /** Validated write preflight input after defaults are applied. */
-interface ResolvedWriteInputType {
+export interface ResolvedWriteInputType {
+  /** Always `"write"`. */
   readonly operation: "write";
+  /** Normalized path, when the input gave one. */
   readonly path?: string | undefined;
+  /** Final file size in bytes, when the input gave one. */
   readonly size?: number | undefined;
+  /** Bytes that the caller supplies, when the input gave them. */
   readonly inputBytes?: number | undefined;
+  /** Form of the write source: bytes in memory or a stream. */
   readonly source: WriteSourceType;
+  /** Write mode after defaults. */
   readonly mode: "replace" | "append" | "update";
 }
 
 /** Validated copy preflight input. */
-type ResolvedCopyInputType = CopyPlanInputType;
+export type ResolvedCopyInputType = CopyPlanInputType;
 
 /** Validated move preflight input. */
-type ResolvedMoveInputType = MovePlanInputType;
+export type ResolvedMoveInputType = MovePlanInputType;
 
 /** Validated preflight input shape after schema defaults are applied. */
-type ResolvedPlanInputType =
+export type ResolvedPlanInputType =
   | ResolvedReadInputType
   | ResolvedWriteInputType
   | ResolvedCopyInputType
@@ -278,8 +288,11 @@ type _PlanTypeMatchesSchema = AssertTrue<IsEquivalent<PlanType, z.output<typeof 
  * state it needs instead of reaching into a concrete filesystem instance.
  */
 export interface PlanContextType {
+  /** The adapter that the plan is for. */
   readonly adapter: Adapter;
+  /** Optimizations that the facade enabled. */
   readonly optimizations: OptimizationType;
+  /** Largest write that the facade buffers in memory, in bytes. */
   readonly maxBufferedWriteBytes: number;
 }
 

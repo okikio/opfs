@@ -7,26 +7,39 @@ export type XarChecksumStatusType = "verified" | "pending" | "not-provided";
 
 /** Heap-relative stored extent. Unknown codecs and EA bytes remain inert metadata. */
 export interface XarExtentType {
+  /** Byte offset of the data in the heap. */
   readonly offset: number;
+  /** Stored size of the data in bytes. */
   readonly length: number;
+  /** Extracted size of the data in bytes. */
   readonly size: number;
+  /** Encoding of the stored data, such as `application/octet-stream` or `application/x-gzip`. */
   readonly encoding: string;
 }
 
 /** A physical ordinal is independent of the archive's declared ID. Links are never followed. */
 export interface XarEntryType {
+  /** Position of the entry in the file, from 0. It is unique in one opened file. */
   readonly id: number;
+  /** File ID from the table of contents. */
   readonly fileId: string;
+  /** Path of the entry, with `/` separators. */
   readonly path: string;
+  /** Entry type from the table of contents. */
   readonly type: string;
+  /** Location of the file data, when the entry has data. */
   readonly data?: XarExtentType;
+  /** Checksums of the stored and the extracted data, when the table gives them. */
   readonly checksums?: { readonly archived?: XarChecksumType; readonly extracted?: XarChecksumType };
+  /** Extended attributes and the location of each value. */
   readonly attributes: readonly { readonly name: string; readonly extent: XarExtentType }[];
 }
 
 /** Finite TOC admission happens before native decode or XML tree construction. */
 export interface XarOpenOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
+  /** Allow a source that cannot prove that its bytes stay the same between reads. Default `false`. */
   readonly allowUnverifiedSource?: boolean;
   /** Default true. Header/TOC checksum agreement is required even when false. */
   readonly verifyToc?: boolean;
@@ -34,6 +47,7 @@ export interface XarOpenOptionsType extends FormatLimitsType {
   readonly subtle?: SubtleCrypto;
   /** Default 1 MiB each, hard8 MiB each. */
   readonly maxTocBytes?: number;
+  /** Largest compressed table of contents to read, in bytes. */
   readonly maxXmlBytes?: number;
   /** Default 10000; includes directories and links. */
   readonly maxEntries?: number;
@@ -51,8 +65,11 @@ export interface XarOpenOptionsType extends FormatLimitsType {
 
 /** Stored unverified ranges are selective; compressed reads decode the complete selected member. */
 export interface XarReadOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
+  /** First byte to read, relative to the start of the selected data. Default `0`. */
   readonly offset?: number;
+  /** Number of bytes to read. Default: to the end of the selected data. */
   readonly length?: number;
   /** Default true: verify all provided supported member digests over complete byte sequences. */
   readonly verify?: boolean;
@@ -60,22 +77,32 @@ export interface XarReadOptionsType extends FormatLimitsType {
 
 /** TOC, stored data and decoded data have distinct checksum scopes. */
 export interface XarReadType {
+  /** The bytes that were read. The caller owns them. */
   readonly bytes: Uint8Array;
+  /** Result of the checksum of the stored data. */
   readonly archived: XarChecksumStatusType;
+  /** Result of the checksum of the extracted data. */
   readonly extracted: XarChecksumStatusType;
+  /** Work charged by this read. */
   readonly work: FormatWorkType;
 }
 
 /** Bounded read-only index; original source and any credential/resource owners remain borrowed. */
 export interface XarArchive {
+  /** Always `"xar"`. */
   readonly format: "xar";
+  /** Table of contents profile that the reader supports. */
   readonly profile: "apple-v1";
+  /** Entries in the order of the file. */
   readonly entries: readonly XarEntryType[];
+  /** Checksum of the table of contents and the result of its check. */
   readonly toc: { readonly checksum: string; readonly status: XarChecksumStatusType };
+  /** Identity and stability of the byte source. */
   readonly provenance: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
   };
+  /** Work charged while opening. */
   readonly work: FormatWorkType;
   /**
    * Reads entry `id` into memory, within the archive limits and `options`.
@@ -89,6 +116,8 @@ export interface XarArchive {
 
 /** A declared digest retains its wire algorithm label; unknown labels cannot authorize verification. */
 export interface XarChecksumType {
+  /** Checksum algorithm, such as `sha1`. */
   readonly algorithm: string;
+  /** Checksum value, as hexadecimal text. */
   readonly hex: string;
 }

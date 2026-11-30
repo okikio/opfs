@@ -15,8 +15,11 @@ export const D1_ROW_BYTES = 1_500_000;
 export type D1ParameterType = string | number | null;
 /** Native success is checked for reads and mutations; metadata is not interpreted as a transaction or revision receipt. */
 export interface D1ResultType {
+  /** True when D1 ran the statement. */
   readonly success: boolean;
+  /** Result rows, when the statement returns rows. */
   readonly results?: readonly unknown[] | null;
+  /** Error text from D1, when the statement failed. */
   readonly error?: string;
 }
 /** Narrow prepared-statement surface consumed by this driver. bind() returns an operation-local statement. */
@@ -48,6 +51,7 @@ export interface D1DriverOptionsType {
 }
 /** A native query returned failure instead of a successful result; its provider text remains available. */
 export class D1Error extends Error {
+  /** Error text from D1, when it gave one. */
   readonly providerError: string | undefined;
   /**
    * Creates the error.
@@ -61,6 +65,7 @@ export class D1Error extends Error {
 }
 /** An invoked mutation lacks an acknowledged outcome. The driver never automatically replays it. */
 export class D1MutationError extends Error {
+  /** The service may or may not have applied the change. Read the current state before you try again. */
   readonly outcome = "unknown";
   /**
    * Creates the error.
@@ -107,7 +112,9 @@ function after(value: string, cursor: string): boolean {
 }
 /** Native row parsing enforces schema version, canonical identity, numeric precision and complete physical bounds. */
 function parse(value: unknown, payload: true, maximum: number): RecordType;
+/** Parses metadata rows from D1. */
 function parse(value: unknown, payload: false, maximum: number): RecordListType;
+/** Parses D1 result rows. With `payload` true, it parses one row with its bytes; else a list of metadata rows. */
 function parse(value: unknown, payload: boolean, maximum: number): RecordType | RecordListType {
   const row = payload ? RowSchema.parse(value) : RowMetadataSchema.parse(value);
   let bytes = 256;

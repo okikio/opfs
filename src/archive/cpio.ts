@@ -10,9 +10,13 @@ export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/b
 
 /** Raw archive identity is retained even when several names share one payload. */
 export interface CpioEntryType {
+  /** Position of the entry in the file, from 0. It is unique in one opened file. */
   readonly id: number;
+  /** Path name of the entry, as written. */
   readonly name: string;
+  /** Header format: `newc`, or `crc` with a byte-sum checksum. */
   readonly format: "newc" | "crc";
+  /** Entry type from the mode bits. */
   readonly kind: "file" | "directory" | "symbolic-link" | "device" | "fifo" | "socket";
   /** Logical size after resolving a regular-file hard-link group. */
   readonly size: number;
@@ -20,12 +24,19 @@ export interface CpioEntryType {
   readonly storedSize: number;
   /** Physical data owner for regular files; links never refer to host paths. */
   readonly dataEntryId?: number;
+  /** Inode number from the header. */
   readonly inode: number;
+  /** Major device number of the file system. */
   readonly deviceMajor: number;
+  /** Minor device number of the file system. */
   readonly deviceMinor: number;
+  /** Number of hard links. */
   readonly linkCount: number;
+  /** Unix mode bits, with the file type. */
   readonly mode: number;
+  /** Owner user ID. */
   readonly uid: number;
+  /** Owner group ID. */
   readonly gid: number;
   /** Unix seconds, not JavaScript milliseconds. */
   readonly mtime: number;
@@ -35,6 +46,7 @@ export interface CpioEntryType {
 
 /** Limits, cancellation and source details for opening a cpio archive. */
 export interface CpioOpenOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** Maximum ordinary headers. Default 100,000. The required trailer is separate. */
   readonly maxEntries?: number;
@@ -48,8 +60,11 @@ export interface CpioOpenOptionsType extends FormatLimitsType {
 
 /** Limits and cancellation for reading one cpio member. */
 export interface CpioReadOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
+  /** First byte to read, relative to the start of the selected data. Default `0`. */
   readonly offset?: number;
+  /** Number of bytes to read. Default: to the end of the selected data. */
   readonly length?: number;
   /** Default true: CRC verifies the complete data-owner payload, including for a prefix. */
   readonly verify?: boolean;
@@ -57,16 +72,23 @@ export interface CpioReadOptionsType extends FormatLimitsType {
 
 /** Integrity covers only the physical data owner's payload, never alias headers or authentication. */
 export interface CpioReadType {
+  /** The bytes that were read. The caller owns them. */
   readonly bytes: Uint8Array;
+  /** `byte-sum-verified` after a whole `crc` entry was read and its sum matched, `pending` for a partial read, `none` for `newc`. */
   readonly integrity: "byte-sum-verified" | "pending" | "none";
+  /** ID of the entry that holds the data. Hard links share the data of one entry. */
   readonly dataEntryId: number;
+  /** Work charged by this read. */
   readonly work: FormatWorkType;
 }
 
 /** The source and its resources remain borrowed. Metadata is frozen after the complete bounded scan. */
 export interface CpioArchive {
+  /** Entries in the order of the file. */
   readonly entries: readonly CpioEntryType[];
+  /** Work charged while opening. */
   readonly work: FormatWorkType;
+  /** Identity and stability of the byte source that the reader uses. */
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";

@@ -22,6 +22,7 @@ import { PcloudError, PcloudPublicationError } from "./error.ts";
 
 /** Local materialization ceiling, not a pCloud file-size limit. */
 export const PCLOUD_BUFFER_BYTES = 64 * 1024 * 1024;
+/** pCloud metadata, as the client reads it. */
 const MetadataSchema = z.object({
   isfolder: z.boolean(),
   id: z.string(),
@@ -42,6 +43,7 @@ function id(value: unknown): string {
   ) throw new TypeError("Invalid pCloud uint64 identity.");
   return value;
 }
+/** Checks a size from the response: a non-negative safe integer. */
 function size(value: unknown): number {
   const exact = id(value);
   return checkInteger(Number(exact), "pCloud byte size");
@@ -108,6 +110,7 @@ function metadata(value: unknown): PcloudMetadataType {
     ...(data.hash === undefined ? {} : { hash: id(data.hash) }),
   };
 }
+/** Parses file metadata and checks the file ID when one is expected. */
 function file(value: unknown, expected?: string): PcloudFileType {
   const data = metadata(value);
   if (data.kind !== "file" || data.size === undefined || expected !== undefined && data.id !== expected) {

@@ -45,12 +45,17 @@ export const AzureSessionSchema: z.ZodObject<{
 export type AzureSessionType = z.infer<typeof AzureSessionSchema>;
 /** The caller supplies a new unpredictable token for each new session and never reuses or copies it. */
 export interface AzureSessionOptionsType {
+  /** Blob name that the session writes. */
   readonly key: string;
+  /** Total size of the blob in bytes. The part layout comes from this size. */
   readonly size: number;
+  /** Unpredictable session token from the caller. Use a new token for each session, so that block IDs of two sessions cannot collide. */
   readonly token: string;
   /** Match resumeTransfer.chunkBytes to this persisted layout. Defaults to 4 MiB. */
   readonly blockBytes?: number;
+  /** Content type to set on the committed blob. */
   readonly mediaType?: string;
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 /** Validate provider names before even the baseline HEAD; no replacement encoding creates key aliases. */

@@ -28,29 +28,32 @@ export type { FormatErrorCodeType } from "../../format/error.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 
 // Schemas enforce only the serialized shape. Cross-record path and digest invariants follow below.
-const UserSchema: z.ZodObject<{ name: z.ZodString; address: z.ZodOptional<z.ZodString> }> = z.strictObject({
+/** The `user` object of an OCFL version: a name and an optional address. */
+export const OcflUserSchema: z.ZodObject<{ name: z.ZodString; address: z.ZodOptional<z.ZodString> }> = z.strictObject({
   name: z.string(),
   address: z.string().optional(),
 });
-const VersionSchema: z.ZodObject<{
+/** One entry of the OCFL inventory `versions` map: creation time, logical state, message and user. */
+export const OcflVersionSchema: z.ZodObject<{
   created: z.ZodString;
   state: z.ZodRecord<z.ZodString, z.ZodArray<z.ZodString>>;
   message: z.ZodOptional<z.ZodString>;
-  user: z.ZodOptional<typeof UserSchema>;
+  user: z.ZodOptional<typeof OcflUserSchema>;
 }> = z.strictObject({
   created: z.string(),
   state: z.record(z.string(), z.array(z.string())),
   message: z.string().optional(),
-  user: UserSchema.optional(),
+  user: OcflUserSchema.optional(),
 });
-const InventorySchema: z.ZodObject<{
+/** The serialized shape of an OCFL 1.1 `inventory.json`. The parser checks path and digest rules after this schema. */
+export const OcflInventorySchema: z.ZodObject<{
   id: z.ZodString;
   type: z.ZodLiteral<"https://ocfl.io/1.1/spec/#inventory">;
   digestAlgorithm: z.ZodEnum<{ sha256: "sha256"; sha512: "sha512" }>;
   head: z.ZodString;
   contentDirectory: z.ZodOptional<z.ZodString>;
   manifest: z.ZodRecord<z.ZodString, z.ZodArray<z.ZodString>>;
-  versions: z.ZodRecord<z.ZodString, typeof VersionSchema>;
+  versions: z.ZodRecord<z.ZodString, typeof OcflVersionSchema>;
   fixity: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodRecord<z.ZodString, z.ZodArray<z.ZodString>>>>;
 }> = z.strictObject({
   id: z.string().min(1),
@@ -59,12 +62,13 @@ const InventorySchema: z.ZodObject<{
   head: z.string(),
   contentDirectory: z.string().optional(),
   manifest: z.record(z.string(), z.array(z.string())),
-  versions: z.record(z.string(), VersionSchema),
+  versions: z.record(z.string(), OcflVersionSchema),
   fixity: z.record(z.string(), z.record(z.string(), z.array(z.string()))).optional(),
 });
 /** Validated metadata keeps unsupported fixity algorithm labels inert. */
-export type OcflInventoryType = z.infer<typeof InventorySchema>;
+export type OcflInventoryType = z.infer<typeof OcflInventorySchema>;
 
+/** Checks that a string is well-formed Unicode and within the length limit. Returns its UTF-8 size. */
 function utf8(value: string, maximum: number, label: string): number {
   assertAtMost(value.length, maximum, label);
   // TextEncoder otherwise silently replaces unpaired surrogates, creating aliases.
@@ -73,6 +77,7 @@ function utf8(value: string, maximum: number, label: string): number {
   assertAtMost(bytes, maximum, label);
   return bytes;
 }
+/** Checks a content or logical path of the inventory: relative, with no empty, `.` or `..` segments. */
 function pathOf(value: string, maximum: number): void {
   if (typeof value !== "string") throw invalid("OCFL paths must be strings.");
   utf8(value, maximum, "OCFL path bytes");
@@ -94,6 +99,7 @@ function nonconflicting(paths: readonly string[]): void {
   }
 }
 
+/** Checks a hexadecimal digest, with an exact length when one is given, and returns it in lower case. */
 function hex(value: string, length?: number): string {
   if (!/^[0-9a-fA-F]+$/.test(value) || (length !== undefined && value.length !== length)) {
     throw invalid("Malformed OCFL hexadecimal digest.");
@@ -340,7 +346,7 @@ export async function openOcfl(
     throw invalid("OCFL inventory is not UTF8.");
   }
   const candidate: unknown = parseInventory(text, policy.depth, policy.tokens, policy.string);
-  const parsed = InventorySchema.safeParse(candidate);
+  const parsed = OcflInventorySchema.safeParse(candidate);
   if (!parsed.success) throw invalid("OCFL inventory shape or version is outside the strict 1.1 profile.");
   const inventory = parsed.data;
   // Preserve an inert algorithm named __proto__ without giving it object-prototype authority.

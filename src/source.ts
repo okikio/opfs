@@ -29,13 +29,17 @@ export interface ByteSource {
 
 /** A one-shot stream is not addressable or restartable merely because it has bytes. */
 export interface StreamSourceType {
+  /** The bytes. The source reads or cancels this stream. */
   readonly stream: ReadableStream<Uint8Array>;
+  /** Number of bytes in the stream, when it is known. */
   readonly size?: number;
 }
 
 /** Shared admission policy for physical reads across nested readers. */
 export interface SourceBudgetOptionsType {
+  /** Largest total of bytes that the budget admits. */
   readonly maxBytes: number;
+  /** Largest number of read requests that the budget admits. */
   readonly maxRequests: number;
 }
 

@@ -52,6 +52,7 @@ export interface ArrowFrameType {
 function invalid(message: string): FormatError {
   return new FormatError("invalid-archive", `Arrow IPC ${message}`);
 }
+/** Resolves the largest metadata and body sizes from the options. */
 function limits(options: ArrowFramingLimitsType): { metadata: number; body: number } {
   const metadata = options.maxMetadataBytes ?? 8 * 1024 * 1024;
   const body = options.maxBodyBytes ?? 64 * 1024 * 1024;
@@ -59,6 +60,7 @@ function limits(options: ArrowFramingLimitsType): { metadata: number; body: numb
   assertInteger(body, "Arrow body limit");
   return { metadata, body };
 }
+/** Fails when a declared size is larger than its limit. */
 function admit(value: bigint, maximum: number, label: string): void {
   if (value > BigInt(maximum)) throw new FormatError("budget-exceeded", `Arrow IPC ${label} exceeds its allowance.`);
 }

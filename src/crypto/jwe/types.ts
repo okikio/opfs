@@ -15,14 +15,19 @@ export type JweKeyType = Uint8Array | CryptoKey;
 
 /** Limits and cancellation for reading plaintext from a JWE. */
 export interface JweReadOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 
 /** Cryptography and input remain borrowed; opening owns one bounded plaintext snapshot. */
 export interface JweOpenOptionsType extends JweReadOptionsType {
+  /** The JWE profile that the reader accepts. */
   readonly profile: JweProfileType;
+  /** The direct AES content key. */
   readonly key: JweKeyType;
+  /** Web Crypto implementation for the cryptographic operations. */
   readonly subtle: SubtleCrypto;
+  /** Allow a source that cannot prove that its bytes stay the same between reads. Default `false`. */
   readonly allowUnverifiedSource?: boolean;
   /** Complete compact ASCII input: default 12 MiB; hard ceiling 48 MiB. */ readonly maxEnvelopeBytes?: number;
   /** Complete plaintext snapshot: default 8 MiB; hard ceiling 32 MiB. */ readonly maxPlaintextBytes?: number;
@@ -37,23 +42,33 @@ export interface JweOpenOptionsType extends JweReadOptionsType {
 
 /** Authentication and retained plaintext are separate from returned range bytes. */
 export interface JweWorkType extends FormatWorkType {
+  /** Ciphertext bytes that were authenticated. */
   readonly authenticatedBytes: number;
+  /** Plaintext bytes that the reader keeps after decryption. */
   readonly retainedPlaintextBytes: number;
+  /** Calls to the Web Crypto implementation. */
   readonly nativeCalls: number;
+  /** Bytes that the reader allocated. */
   readonly materializedBytes: number;
 }
 
 /** Plaintext bytes and the work it took to decrypt them. */
 export interface JweReadType {
+  /** The plaintext bytes. The caller owns them. */
   readonly bytes: Uint8Array;
+  /** The whole JWE message was authenticated before any plaintext was returned. */
   readonly integrity: "whole-jwe-message-authenticated";
+  /** Work charged by this read. */
   readonly work: FormatWorkType;
 }
 
 /** Exact original encoded header is AAD; its serialization is never reconstructed. */
 export interface JweHeaderType {
+  /** The protected header, Base64url encoded as in the file. It is the additional authenticated data. */
   readonly encoded: string;
+  /** The protected header as decoded JSON text. */
   readonly raw: string;
+  /** The parsed protected header. */
   readonly protected: Readonly<JweProtectedType>;
 }
 
@@ -70,10 +85,15 @@ export interface JweSource extends ByteSource {
 
 /** Disposal rejects new/reentrant unfinished reads and clears the private snapshot best-effort. */
 export interface JweOpened extends Disposable {
+  /** The JWE profile of the message. */
   readonly profile: JweProfileType;
+  /** The parsed header. */
   readonly header: JweHeaderType;
+  /** The whole JWE message was authenticated. */
   readonly integrity: "whole-jwe-message-authenticated";
+  /** The byte source of the message. */
   readonly source: JweSource;
+  /** Work charged so far by this handle. */
   readonly work: JweWorkType;
   /**
    * Returns a range of the decrypted and authenticated plaintext.

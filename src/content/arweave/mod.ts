@@ -20,6 +20,7 @@ export { createFormatLedger } from "../../format/budget.ts";
 
 /** Cryptographic checks do not establish network inclusion or trusted human identity. */
 export class ArweaveError extends Error {
+  /** Category of the failure. */
   readonly code:
     | "invalid-transaction"
     | "unsupported-profile"
@@ -39,6 +40,7 @@ export class ArweaveError extends Error {
   }
 }
 
+/** One transaction tag, Base64url encoded. */
 const TagSchema: z.ZodObject<{ name: z.ZodString; value: z.ZodString }> = z.strictObject({
   name: z.string(),
   value: z.string(),
@@ -81,9 +83,11 @@ function invalid(message: string): ArweaveError {
 function unsupported(message: string): ArweaveError {
   return new ArweaveError("unsupported-profile", message);
 }
+/** Fails when a value is larger than its limit. */
 function cap(n: number, max: number, label: string): void {
   if (n > max) throw new ArweaveError("budget-exceeded", `${label} exceeded.`);
 }
+/** Resolves a limit option: the given value or the fallback, which must be from 1 to `hard`. */
 function policy(n: number | undefined, fallback: number, hard: number, label: string): number {
   const value = n ?? fallback;
   assertInteger(value, label);
@@ -119,17 +123,20 @@ export function parseArweaveId(value: string): string {
   decoded(value, 32, "Arweave ID", 32);
   return value;
 }
+/** Fails when a decimal string is not an integer from 0 to `max`. */
 function decimal(text: string, max: number, label: string): void {
   if (typeof text !== "string" || text.length > max || !/^(?:0|[1-9][0-9]*)$/.test(text)) {
     throw invalid(`${label} requires canonical nonnegative decimal digits.`);
   }
 }
+/** True when two byte arrays are equal. */
 function same(a: Uint8Array, b: Uint8Array): boolean {
   if (a.byteLength !== b.byteLength) return false;
   let diff = 0;
   for (let i = 0; i < a.byteLength; i++) diff |= a[i]! ^ b[i]!;
   return diff === 0;
 }
+/** Copies the parts into one array. */
 function joined(...parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(parts.reduce((sum, p) => sum + p.byteLength, 0));
   let at = 0;
@@ -139,10 +146,12 @@ function joined(...parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   }
   return out;
 }
+/** Combines optional signals into one that aborts when any of them aborts. */
 function signalOf(...signals: readonly (AbortSignal | undefined)[]): AbortSignal | undefined {
   const admitted = [...new Set(signals.filter((v): v is AbortSignal => v !== undefined))];
   return admitted.length === 0 ? undefined : admitted.length === 1 ? admitted[0] : AbortSignal.any(admitted);
 }
+/** A counter with a limit. It fails when a charge goes past the limit. */
 interface GaugeType {
   hashBytes: number;
   digestCalls: number;
@@ -151,12 +160,14 @@ interface GaugeType {
   readonly digestMax: number;
   readonly materializedMax: number;
 }
+/** The limits of one read and of each parent read that composes it. */
 interface AuthorityType {
   readonly external: readonly FormatLedger[];
   readonly ledgers: readonly FormatLedger[];
   readonly gauges: readonly GaugeType[];
   readonly signal: AbortSignal | undefined;
 }
+/** Creates the limits for a read, below the limits of its parent. */
 function authority(options: ArweaveLimitsType, parent?: AuthorityType): AuthorityType {
   const gauge: GaugeType = {
     hashBytes: 0,
@@ -190,6 +201,7 @@ function authority(options: ArweaveLimitsType, parent?: AuthorityType): Authorit
     signal: signalOf(parent?.signal, options.signal),
   };
 }
+/** Returns a work record with every count at zero. */
 function workOf(): ArweaveWorkType {
   return {
     sourceBytes: 0,

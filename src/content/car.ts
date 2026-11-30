@@ -6,25 +6,37 @@ import { MAX_CID_BYTES, parseCid, readCid, readUnsigned, verifyBlock } from "./c
 
 /** An unchecked location is not evidence that its declared CID matches its bytes. */
 export interface CarEntryType {
+  /** CID of the block, as text. */
   readonly cid: string;
+  /** Byte offset of the block data in the archive. */
   readonly offset: number;
+  /** Size of the block data in bytes. */
   readonly size: number;
+  /** The block was not checked against its CID yet. */
   readonly integrity: "unchecked";
 }
 
 /** Whole serialized block whose SHA2-256 digest was checked before return. */
 export interface CarBlockType {
+  /** CID of the block, as text. */
   readonly cid: string;
+  /** Block bytes. The caller owns them. */
   readonly bytes: Uint8Array;
+  /** The block was checked against its SHA-256 CID. */
   readonly integrity: "sha2-256";
 }
 
 /** Implementation/policy bounds. These are not CAR format limits. */
 export interface CarOptionsType extends SourceReadOptionsType {
+  /** Largest archive to read, in bytes. */
   readonly maxArchiveBytes?: number;
+  /** Largest header, in bytes. */
   readonly maxHeaderBytes?: number;
+  /** Largest block, in bytes. */
   readonly maxBlockBytes?: number;
+  /** Largest number of blocks. */
   readonly maxBlocks?: number;
+  /** Largest number of roots. */
   readonly maxRoots?: number;
   /** Shared physical read ledger; includes index requests and every later block read. */
   readonly budget?: SourceBudget;
@@ -32,8 +44,11 @@ export interface CarOptionsType extends SourceReadOptionsType {
 
 /** The injected source remains borrowed. Roots are untrusted declarations, not proof of a complete DAG. */
 export interface CarReader {
+  /** Root CIDs from the header, as text. */
   readonly roots: readonly string[];
+  /** Entries in the order of the file. */
   readonly entries: readonly CarEntryType[];
+  /** Work that the reader charged so far. */
   readonly budget: SourceBudget;
   /**
    * Reads one block by CID and checks its bytes against the CID.

@@ -24,14 +24,17 @@ import type {
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+/** One owner of a read: its ledger and its limits. */
 interface OwnerType {
   readonly identity: FormatLedger;
   readonly reserve: FormatLedger["reserve"];
 }
+/** The limits of one read and of each parent read that composes it. */
 interface AuthorityType {
   readonly owners: readonly OwnerType[];
   readonly signal: AbortSignal | undefined;
 }
+/** The work counters that the reader changes. */
 interface WorkType {
   sourceBytes: number;
   requests: number;
@@ -40,15 +43,18 @@ interface WorkType {
   metadataBytes: number;
   records: number;
 }
+/** One CRC unit: a byte range and its expected CRC. */
 interface UnitType {
   offset: number;
   length: number;
   crc: number;
 }
+/** An attachment with the location of its data and CRC. */
 interface AttachmentType extends McapAttachmentType {
   offset: number;
   unit: UnitType;
 }
+/** Message index columns, as typed arrays. */
 interface ColumnsType {
   offset: Float64Array;
   size: Float64Array;
@@ -58,16 +64,20 @@ interface ColumnsType {
   publish: BigUint64Array;
   chunk: Int32Array;
 }
+/** Returns work counters with every count at zero. */
 function fresh(): WorkType {
   return { sourceBytes: 0, requests: 0, decodedBytes: 0, outputBytes: 0, metadataBytes: 0, records: 0 };
 }
+/** Converts a 64-bit value to a number and fails when it is not a safe integer. */
 function safe(n: bigint): number {
   if (n > BigInt(Number.MAX_SAFE_INTEGER)) throw unsupported("MCAP extent exceeds exact JavaScript addressing.");
   return Number(n);
 }
+/** True when two byte arrays are equal. */
 function same(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((n, i) => n === b[i]);
 }
+/** Combines two optional signals into one that aborts when either aborts. */
 function signals(a: AbortSignal | undefined, b: AbortSignal | undefined): AbortSignal | undefined {
   return a && b && a !== b ? AbortSignal.any([a, b]) : a ?? b;
 }
@@ -85,6 +95,7 @@ function authority(options: McapCallOptionsType, parent?: AuthorityType): Author
   assertAtMost(owners.length, 16, "MCAP inherited budget owners");
   return { owners, signal: signals(parent?.signal, options.signal) };
 }
+/** Charges work to the counters and to each ledger of the read. */
 function charge(auth: AuthorityType, work: WorkType, kind: keyof FormatWorkType, n: number): void {
   assertInteger(n, "MCAP work");
   auth.signal?.throwIfAborted();

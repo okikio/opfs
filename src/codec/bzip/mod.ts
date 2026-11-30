@@ -59,6 +59,7 @@ class Cursor {
   }
 }
 
+/** A canonical Huffman decoding table. */
 interface TreeType {
   readonly counts: Uint16Array;
   readonly first: Uint32Array;
@@ -99,6 +100,7 @@ function tree(lengths: Uint8Array, step: (count: number) => void): TreeType {
   return { counts, first, starts, symbols, width };
 }
 
+/** Decodes one Huffman symbol with the table. */
 function symbol(cursor: Cursor, table: TreeType): number {
   let code = 0;
   for (let length = 1; length <= table.width; length++) {

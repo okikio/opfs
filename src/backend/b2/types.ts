@@ -12,15 +12,21 @@ export type B2AuthorizationType = z.infer<typeof B2AuthorizationSchema>;
 
 /** Explicit client inputs. Fetch and SHA1 capability are borrowed; construction does not connect. */
 export interface B2ClientOptionsType {
+  /** Account authorization from `b2_authorize_account`. The caller refreshes it before it expires. */
   readonly authorization: B2AuthorizationType;
+  /** ID of the bucket that the client reads and writes. */
   readonly bucketId: string;
+  /** Fetch implementation that the client borrows for every request. */
   readonly fetch: FetchType;
+  /** Web Crypto implementation for the cryptographic operations. */
   readonly subtle: SubtleCrypto;
+  /** Largest body that one upload can send, in bytes. Default and maximum: the B2 single-upload limit. */
   readonly maxUploadBytes?: number;
 }
 
 /** Native operations remain available independently of the object/filesystem projection. */
 export interface B2Client extends ObjectBackend {
+  /** Largest body that one upload can send, in bytes, after the client resolved the option. */
   readonly maxUploadBytes: number;
   /**
    * Reads the metadata of one file version.

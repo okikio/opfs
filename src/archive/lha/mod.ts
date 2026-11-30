@@ -24,9 +24,11 @@ function crc16(bytes: Uint8Array, state = 0, zero = -2): number {
   }
   return state;
 }
+/** Returns a DataView over exactly the bytes of the array. */
 function view(bytes: Uint8Array): DataView {
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 }
+/** Combines two optional signals into one that aborts when either aborts. */
 function signalOf(left: AbortSignal | undefined, right: AbortSignal | undefined): AbortSignal | undefined {
   return left && right ? AbortSignal.any([left, right]) : left ?? right;
 }

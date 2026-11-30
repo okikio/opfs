@@ -25,6 +25,7 @@ function crc(byte: number, state: number): number {
   for (let bit = 0; bit < 8; bit++) state = ((state << 1) ^ (0x1021 & -(state >>> 15))) & 65535;
   return state;
 }
+/** Combines two optional signals into one that aborts when either aborts. */
 function combined(left?: AbortSignal, right?: AbortSignal): AbortSignal | undefined {
   return left && right ? AbortSignal.any([left, right]) : left ?? right;
 }

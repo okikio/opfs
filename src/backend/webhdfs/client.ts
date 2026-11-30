@@ -13,6 +13,7 @@ import { WebhdfsError, WebhdfsPublicationError, WebhdfsRejectionError } from "./
 
 /** The client owns wire semantics; rename/mkdir/recursive delete are not canonical file primitives. */
 export interface WebhdfsClient {
+  /** Name of the client, for inspection. */
   readonly name: string;
   /**
    * Reads the status of one path, or returns `null` when it does not exist.

@@ -391,6 +391,7 @@ async function closeBody(reader: ReadableStreamDefaultReader<Uint8Array>, failed
   }
 }
 
+/** Encodes a TAR name or link as UTF-8. A NUL byte, or an empty value when `empty` is false, is refused. */
 function metadataText(value: string, empty: boolean): Uint8Array {
   if ((!empty && !value) || value.includes("\0")) {
     throw new TypeError("TAR metadata requires a nonempty name and no NUL.");

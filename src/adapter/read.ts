@@ -12,6 +12,7 @@ export interface ReadAdapter extends
     Adapter,
     "name" | "driver" | "stat" | "readFile" | "readDir" | "openReadStream" | "limits" | "dispose"
   > {
+  /** Read operations that the driver supports. */
   readonly capabilities: {
     readonly streamRead: boolean;
     readonly rangeRead: boolean;

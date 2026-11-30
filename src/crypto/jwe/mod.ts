@@ -38,6 +38,7 @@ export const JweProtectedSchema: z.ZodObject<{
 }).strict();
 /** Native authentication failures omit provider causes, keys and speculative plaintext. */
 export class JweError extends Error {
+  /** Category of the failure. */
   readonly code: "format" | "profile" | "key" | "authentication" | "limit" | "stability" | "disposed";
   /**
    * Creates the error.
@@ -49,26 +50,32 @@ export class JweError extends Error {
     this.code = code;
   }
 }
+/** Throws a `JweError` with the code. */
 function fail(code: JweError["code"], message: string): never {
   throw new JweError(code, message);
 }
+/** Fails when a value is larger than its limit. */
 function cap(n: number, max: number, label: string): void {
   assertInteger(n, label);
   if (n > max) fail("limit", `${label} exceeds the admitted limit.`);
 }
+/** Resolves a limit option: the given value or the fallback, which must be from 1 to `hard`. */
 function policy(value: number | undefined, fallback: number, hard: number, label: string): number {
   const n = value ?? fallback;
   cap(n, hard, label);
   return n;
 }
+/** One owner of a read: its ledger and its limits. */
 interface OwnerType {
   readonly identity: FormatLedger;
   readonly reserve: FormatLedger["reserve"];
 }
+/** The limits of one read and of each parent read that composes it. */
 interface AuthorityType {
   readonly owners: readonly OwnerType[];
   readonly signal: AbortSignal | undefined;
 }
+/** Creates the limits for a read, below the limits of its parent. */
 function authority(options: JweReadOptionsType, parent?: AuthorityType): AuthorityType {
   const owners = [...(parent?.owners ?? [])];
   for (const ledger of [createFormatLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
@@ -101,6 +108,7 @@ function charge(
   }
   work[kind] += n;
 }
+/** Returns a format work record with every count at zero. */
 function fresh(): { sourceBytes: number; requests: number; decodedBytes: number; outputBytes: number } {
   return { sourceBytes: 0, requests: 0, decodedBytes: 0, outputBytes: 0 };
 }

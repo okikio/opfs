@@ -20,20 +20,24 @@ import type {
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+/** A captured component source: its size, identity and reader. */
 interface SourceType {
   size: number;
   read: ByteSource["read"];
   identity: string | undefined;
   stability: ByteSource["stability"];
 }
+/** One owner of a read: its ledger and its limits. */
 interface OwnerType {
   identity: FormatLedger;
   reserve: FormatLedger["reserve"];
 }
+/** The limits of one read and of each parent read that composes it. */
 interface AuthorityType {
   owners: readonly OwnerType[];
   signal: AbortSignal | undefined;
 }
+/** The work counters that the reader changes. */
 interface WorkType {
   sourceBytes: number;
   requests: number;
@@ -45,6 +49,7 @@ interface WorkType {
   parts: number;
   indexChecks: number;
 }
+/** Record index columns, as typed arrays. */
 interface ColumnsType {
   offset: Float64Array;
   length: Float64Array;
@@ -53,6 +58,7 @@ interface ColumnsType {
   parts: Uint32Array;
   bounds: Float64Array;
 }
+/** Returns work counters with every count at zero. */
 function fresh(): WorkType {
   return {
     sourceBytes: 0,
@@ -66,6 +72,7 @@ function fresh(): WorkType {
     indexChecks: 0,
   };
 }
+/** Maps a shape type number to its kind. */
 function kind(type: number): ShapefileKindType {
   switch (type) {
     case 0:
@@ -82,6 +89,7 @@ function kind(type: number): ShapefileKindType {
       throw unsupported("Only Null, Point, PolyLine, Polygon and MultiPoint 2D Shapefile types are supported.");
   }
 }
+/** Combines two optional signals into one that aborts when either aborts. */
 function combined(a: AbortSignal | undefined, b: AbortSignal | undefined): AbortSignal | undefined {
   return a && b && a !== b ? AbortSignal.any([a, b]) : a ?? b;
 }
@@ -99,6 +107,7 @@ function authority(options: ShapefileCallOptionsType, parent?: AuthorityType): A
   assertAtMost(owners.length, 16, "Shapefile inherited budget owners");
   return { owners, signal: combined(parent?.signal, options.signal) };
 }
+/** Charges work to the counters and to each ledger of the read. */
 function charge(auth: AuthorityType, work: WorkType, key: keyof FormatWorkType, n: number): void {
   assertInteger(n, "Shapefile work");
   auth.signal?.throwIfAborted();
@@ -108,6 +117,7 @@ function charge(auth: AuthorityType, work: WorkType, key: keyof FormatWorkType, 
   }
   work[key] += n;
 }
+/** Copies the size, identity and reader of a source. An unverified source fails unless `allow` is true. */
 function capture(source: ByteSource, allow: boolean): SourceType {
   const { size, identity, stability } = source, read = source.read.bind(source);
   assertInteger(size, "Shapefile component size");
@@ -122,10 +132,12 @@ function capture(source: ByteSource, allow: boolean): SourceType {
   }
   return { size, identity, stability, read };
 }
+/** Fails when a coordinate is not finite. */
 function finite(n: number): number {
   if (!Number.isFinite(n)) throw invalid("Shapefile coordinates/bounds must be finite.");
   return n;
 }
+/** Reads a bounding box of four little-endian doubles. */
 function box(data: DataView, at: number): [number, number, number, number] {
   const b: [number, number, number, number] = [
     finite(data.getFloat64(at, true)),
@@ -142,6 +154,7 @@ function words(data: DataView, at: number): number {
   if (n < 0) throw invalid("Negative Shapefile word extent.");
   return n * 2;
 }
+/** Fails when a reserved field has a byte that is not zero. */
 function zeros(bytes: Uint8Array, label: string): void {
   if (bytes.some((n) => n !== 0)) throw unsupported(`Nonzero ${label} is outside the selected writer profile.`);
 }
