@@ -276,7 +276,7 @@ describe("native WebHDFS authority", () => {
       },
     });
     const driver = createWebhdfsDriver(client);
-    await expect(driver.createDir("/new")).rejects.toMatchObject({ code: "not-supported" });
+    await expect(driver.mkdir("/new")).rejects.toMatchObject({ code: "not-supported" });
     await expect(driver.writeFile("/new", payload, { mode: "update" })).rejects.toMatchObject({
       code: "not-supported",
     });

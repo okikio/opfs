@@ -75,7 +75,7 @@ export function createSwiftAdapter(
         throw failure(reason, "list", path);
       }
     },
-    createDir: (path, request) => translated("mkdir", path, () => adapter.createDir(path, request)),
+    mkdir: (path, request) => translated("mkdir", path, () => adapter.mkdir(path, request)),
     remove: (path, request) => translated("remove", path, () => adapter.remove(path, request)),
     ...(adapter.openReadStream === undefined ? {} : {
       openReadStream: (path: PathType, request?: FileDriverReadOptionsType) =>

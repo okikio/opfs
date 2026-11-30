@@ -218,7 +218,7 @@ export interface FileDriver extends Driver {
   /** Lists direct children without facade recursion. */
   readDir(path: PathType, options?: FileDriverSignalOptionsType): AsyncIterableIterator<FileDriverDirectoryEntryType>;
   /** Creates one directory node. */
-  createDir(path: PathType, options?: FileDriverSignalOptionsType): Promise<void>;
+  mkdir(path: PathType, options?: FileDriverSignalOptionsType): Promise<void>;
   /** Removes one file or directory entry. */
   remove(path: PathType, options?: FileDriverSignalOptionsType): Promise<void>;
   /** Opens a native read stream when the backend supports it. */
@@ -268,7 +268,7 @@ export interface FileBackend {
   /** Lists the direct children of a directory. */
   readDir(path: PathType, options?: FileDriverSignalOptionsType): AsyncIterableIterator<FileDriverDirectoryEntryType>;
   /** Creates one directory. The parent must exist. */
-  createDir(path: PathType, options?: FileDriverSignalOptionsType): Promise<void>;
+  mkdir(path: PathType, options?: FileDriverSignalOptionsType): Promise<void>;
   /** Removes one file or one empty directory. */
   remove(path: PathType, options?: FileDriverSignalOptionsType): Promise<void>;
   /** Opens a file as a stream. Leave it out when the backend cannot stream reads. */

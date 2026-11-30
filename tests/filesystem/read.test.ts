@@ -40,7 +40,7 @@ function fixture(
     readFile: base.readFile.bind(base),
     writeFile: base.writeFile.bind(base),
     readDir: base.readDir.bind(base),
-    createDir: base.createDir.bind(base),
+    mkdir: base.mkdir.bind(base),
     remove: base.remove.bind(base),
     ...(base.openReadStream === undefined ? {} : { openReadStream: base.openReadStream.bind(base) }),
     ...overrides,

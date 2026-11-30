@@ -180,8 +180,8 @@ export class BunBackend implements FileBackend {
   }
 
   /** Creates one host directory after facade parent resolution. */
-  createDir(path: PathType, options: FileDriverSignalOptionsType = {}): Promise<void> {
-    return this.#node.createDir(path, options);
+  mkdir(path: PathType, options: FileDriverSignalOptionsType = {}): Promise<void> {
+    return this.#node.mkdir(path, options);
   }
 
   /** Removes one host file or empty directory. */

@@ -120,7 +120,7 @@ stat
 readFile
 writeFile
 readDir
-createDir
+mkdir
 remove
 ```
 
