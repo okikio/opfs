@@ -122,6 +122,7 @@
     "./native/wasm": "./src/native/wasm.ts",
     "./native/node": "./src/native/node.ts",
     "./native/ffi": "./src/native/ffi.ts",
+    "./native/opfs.wasm": "./src/native/opfs.wasm",
     "./archive/tar/compress": "./src/archive/tar/compress.ts",
     "./transfer/azure": "./src/backend/azure/transfer.ts",
     "./transfer/_fields": "./src/transfer/fields.ts",

@@ -112,6 +112,11 @@ export async function inspectArtifact(packageRoot: string) {
       if (field === "types" && !path.endsWith(".d.ts")) {
         throw new Error(`${subpath} types do not point to .d.ts: ${path}`);
       }
+      // A file export (the Wasm kernels) is a plain string that points at the same file the source exports.
+      if (typeof target === "string" && path.endsWith(".wasm")) {
+        await stat(join(packageRoot, path));
+        continue;
+      }
       if (field !== "types" && !path.endsWith(".js")) {
         throw new Error(`${subpath} runtime does not point to .js: ${path}`);
       }

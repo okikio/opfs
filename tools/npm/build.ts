@@ -2,7 +2,8 @@
  * Build the npm package directory from the Deno source with dnt: `deno run -A tools/npm/build.ts <version> <out>`.
  *
  * Every subpath in `deno.json` `exports` becomes an entry point, so npm consumers import the same subpaths as JSR
- * consumers. The output directory is emptied first. dnt's own test step is off: `tests/package/verify.ts` checks
+ * consumers. A subpath that names a file, not a module (the Wasm kernels), is copied and added to the exports map.
+ * The output directory is emptied first. dnt's own test step is off: `tests/package/verify.ts` checks
  * the packed tarball from a clean consumer instead. dnt is a dependency of the tools package (`tools/deno.json`),
  * not of the library.
  *
@@ -47,6 +48,22 @@ async function copyDocs(source: string, target: string, assets = false): Promise
   }
 }
 
+/**
+ * Copies each file export (an export whose path is not a module) into `esm/`, beside the modules, and names it in
+ * the package `exports` map. Bundlers and Node.js then resolve `@okikio/opfs/native/opfs.wasm` as JSR does.
+ */
+async function exportAssets(root: string, output: string, assets: readonly (readonly [string, string])[]) {
+  const path = join(output, "package.json");
+  const manifest = await readJson<{ exports?: Record<string, unknown> }>(path);
+  const exports = manifest.exports ?? {};
+  for (const [name, file] of assets) {
+    const relative = file.replace(/^\.\//, "");
+    await Deno.copyFile(join(root, relative), join(output, "esm", relative));
+    exports[name] = `./esm/${relative}`;
+  }
+  await Deno.writeTextFile(path, JSON.stringify({ ...manifest, exports }, null, 2) + "\n");
+}
+
 /** Reads one JSON object without leaking an inferred filesystem shape into the public package. */
 async function readJson<Type>(path: string): Promise<Type> {
   return JSON.parse(await Deno.readTextFile(path)) as Type;
@@ -89,11 +106,16 @@ const denoConfig = await readJson<DenoConfigType>(join(root, "deno.json"));
 const source = await readJson<PackageSourceType>(join(root, "package.json"));
 const drizzle = source.peerDependencies?.["drizzle-orm"] ?? "^0.45.2";
 
+/** Export entries that are modules. dnt compiles these. */
+const modules = Object.entries(denoConfig.exports).filter(([, path]) => path.endsWith(".ts"));
+/** Export entries that are files, such as the Wasm module. They are copied as is and added to the exports map. */
+const assets = Object.entries(denoConfig.exports).filter(([, path]) => !path.endsWith(".ts"));
+
 await emptyDir(output);
 await build({
   cwd: root,
   configFile: join(root, "deno.json"),
-  entryPoints: Object.entries(denoConfig.exports).map(([name, path]) => ({
+  entryPoints: modules.map(([name, path]) => ({
     name: exportName(name),
     path,
   })),
@@ -156,8 +178,9 @@ await build({
       join(root, "CHANGELOG.md"),
       join(output, "CHANGELOG.md"),
     );
-    // The Wasm kernels ship beside the module that documents them, so `new URL("./opfs.wasm", import.meta.url)` works.
-    await Deno.copyFile(join(root, "src", "native", "opfs.wasm"), join(output, "esm", "src", "native", "opfs.wasm"));
+    // File exports, such as the Wasm kernels, ship beside the module that documents them, so
+    // `new URL("./opfs.wasm", import.meta.url)` works, and the exports map names them too.
+    await exportAssets(root, output, assets);
     // Ship the documents referenced by the installed README, in their folders, with the images they embed.
     await copyDocs(join(root, "docs"), join(output, "docs"));
     await assertNoJsrDependencies(join(output, "package.json"));
