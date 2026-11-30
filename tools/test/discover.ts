@@ -3,7 +3,7 @@
  *
  * A new `tests/**\/*.test.ts` file runs on Deno, Node.js and Bun with no edit anywhere else. Only a file whose
  * needs differ gets a rule below, and each rule says why. Tests for one subject live in one folder, such as
- * `tests/zip/` or `tests/s3/`. A new provider test (`provider.test.ts` or `*-provider.test.ts`, in any folder) joins
+ * `tests/archive/zip/` or `tests/backend/s3/`. A new provider test (`provider.test.ts` or `*-provider.test.ts`, in any folder) joins
  * the provider family by its name; the few other families are named by path.
  *
  * ```text

@@ -31,8 +31,8 @@
     "tests/ecosystems/adapters.test.ts",
     "tests/chunk.test.ts",
     "tests/adapter/object/mod.test.ts",
-    "tests/s3.test.ts",
-    "tests/azure.test.ts",
+    "tests/backend/s3.test.ts",
+    "tests/backend/azure.test.ts",
     "tests/backend/sqlite.test.ts",
     "tests/deno-kv-partition.test.ts",
     "tests/backend/node.test.ts",
@@ -43,7 +43,7 @@
     "src/backend/deno/**",
     "src/backend/bun/adapter.ts",
     "tests/backend/deno.test.ts",
-    "tests/deno-kv.test.ts",
+    "tests/backend/deno-kv.test.ts",
     "tests/backend/bun.test.ts",
     "bench/**"
   ]
