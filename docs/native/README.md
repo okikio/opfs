@@ -180,8 +180,41 @@ observable event. Only the ledger's own counts can differ after a failure: the f
 The gain is about 3 to 7 times. It is largest on random data, where the TypeScript loop spends most of its time on one
 bit read and one MTF move per byte.
 
-The LZMA decoder stays TypeScript for now. It has the same async refill and fixed charge points, so it needs the same
-kind of resumable port.
+## LZMA decoding
+
+`createLzmaDecoder` takes the same `native` option, and `openXz` passes its own `native` option to the LZMA2 decoder of
+each block. `crates/core/src/lzma.rs` owns the dictionary, the probability model and the range coder, and runs the loop
+that decodes symbols and writes their bytes into one 16 KiB output quantum. TypeScript keeps the `.lzma` header, the
+LZMA2 chunk headers, the source reads, the termination checks, the cancellation checks and the work ledger.
+
+The loop returns where the TypeScript loop would await:
+
+| Return     | When                                                                     | The decoder then            |
+| ---------- | ------------------------------------------------------------------------ | --------------------------- |
+| need input | before an LZMA1 symbol with fewer than 64 bytes buffered, or a raw chunk | refills, then calls again   |
+| need chunk | at the end of an LZMA2 chunk's output                                    | reads the next chunk header |
+| done       | the quantum is full, 65,536 steps are used, or the stream ended          | returns the quantum         |
+
+Each call charges steps and range decisions in the same order as the TypeScript loop, and reports the decoded and output
+bytes it charged. The decoder charges them to its budget before it does anything else, so a limit fails before the same
+source read or output. An error code names one message in `LZMA_ERRORS` in `src/codec/lzma/mod.ts`.
+
+`tests/native/lzma.ts` checks the bytes, the result, the work counters, the yield count and the errors against the
+TypeScript decoder for every backend, on every fixture with default reads and with 97-byte reads and a yield callback,
+on up to 24 one-bit flips and 16 cut points per stream (6 and 4 for the three large streams), and at step, decision,
+decoded-byte, output-byte and ledger limits. Raw LZMA has no checksum, so every flipped bit reaches the kernel.
+
+`bench/native/lzma.bench.ts` decodes three streams through the whole decoder (Node.js 26.13.1, Linux x64, 2 cores;
+decoded MiB/s, higher is better). The runner is noisy, so treat the numbers as ranges:
+
+| Stream                                          | TypeScript | Wasm | Node-API | C ABI |
+| ----------------------------------------------- | ---------- | ---- | -------- | ----- |
+| `alone-wrap` (195,117 bytes, mostly literals)   | 9.3        | 23   | 33       | 35    |
+| `lzma2-mixed` (2,297,152 bytes, stored chunks)  | 44         | 148  | 178      | 195   |
+| `lzma2-continuation` (2,400,000 bytes, matches) | 62         | 508  | 415      | 687   |
+
+The gain is about 2.4 to 11 times. It is smallest on the short `.lzma` stream, where the decoder returns to TypeScript
+for each 64-byte lookahead refill, and largest on long matches, which the kernel copies in one loop.
 
 ## Build the kernels
 

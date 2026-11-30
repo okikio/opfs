@@ -101,6 +101,37 @@ export interface BzipKernel {
  */
 export const BZIP_STATUS_BASE: number = -16;
 
+/**
+ * One LZMA or LZMA2 stream's kernel, from {@link LzmaKernel.open}. It owns the dictionary, the probability model and
+ * the range coder. The decoder keeps the headers, the LZMA2 chunk headers, the source reads, the termination checks
+ * and the work ledger, and calls {@link LzmaState.call} for the symbol loop. The loop charges work in the same order
+ * as the TypeScript loop and returns where that loop awaits, so the counters and the first error are the same on
+ * every backend. See `crates/core/src/lzma.rs`.
+ */
+export interface LzmaState {
+  /**
+   * Runs operation `op` (0 run, 1 properties, 2 reset, 3 reset dictionary, 4 start the range coder, 5 start an
+   * LZMA2 chunk) and returns its status: 0 done, 1 need input, 2 need chunk, or `LZMA_STATUS_BASE - e` for error
+   * `e`. `numbers` holds the twenty counters of `Lzma::call` and is updated in place. `window` holds the buffered
+   * packed bytes, and a run writes into `out` from its start; `numbers[9]` reports how many bytes it wrote.
+   */
+  call(op: number, window: Uint8Array, numbers: Float64Array, out?: Uint8Array): number;
+  /** Closes a Wasm or native state now. */
+  readonly [Symbol.dispose]?: () => void;
+}
+
+/** The LZMA kernel that `createLzmaDecoder` uses when a {@link Native} value supplies one. */
+export interface LzmaKernel {
+  /** Opens a state with a dictionary of `dictionaryBytes` (1 byte to 64 MiB). */
+  open(dictionaryBytes: number): LzmaState;
+}
+
+/**
+ * The status base of the LZMA kernel: error `e` is reported as `LZMA_STATUS_BASE - e`. It matches `ERROR_BASE` in
+ * `crates/core/src/lzma.rs`.
+ */
+export const LZMA_STATUS_BASE: number = -16;
+
 /** Where a set of kernels runs. */
 export type NativeBackendType = "pure" | "wasm" | "node" | "ffi";
 
@@ -121,6 +152,8 @@ export interface Native {
   readonly lz4?: Lz4Kernel;
   /** The BZip2 block phases. Without it, `createBzipDecoder` runs its TypeScript loops. */
   readonly bzip?: BzipKernel;
+  /** The LZMA symbol loop. Without it, `createLzmaDecoder` runs its TypeScript loop. */
+  readonly lzma?: LzmaKernel;
 }
 
 /** A complete set of kernels: a {@link Native} value with the TypeScript kernels in place of any missing one. */
@@ -132,6 +165,7 @@ export interface KernelsType {
     readonly sha256: NativeBackendType;
     readonly lz4: NativeBackendType;
     readonly bzip: NativeBackendType;
+    readonly lzma: NativeBackendType;
   };
   /** The CRC-32 kernel to use. */
   readonly crc32: (bytes: Uint8Array, state?: number) => number;
@@ -143,6 +177,8 @@ export interface KernelsType {
   readonly lz4: Lz4Kernel;
   /** The BZip2 block kernel, or `undefined` for the TypeScript loops in `src/codec/bzip/mod.ts`. */
   readonly bzip: BzipKernel | undefined;
+  /** The LZMA kernel, or `undefined` for the TypeScript loop in `src/codec/lzma/mod.ts`. */
+  readonly lzma: LzmaKernel | undefined;
 }
 
 /** Options for a reader that can use native kernels. */
