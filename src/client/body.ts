@@ -74,7 +74,9 @@ export function assertRequestStream(): void {
   }
 }
 
-/** Options for {@link exactLength}. */
+/**
+ * Options for {@link exactLength}: the names used in its errors, and a signal that cancels the source.
+ */
 export interface ExactLengthOptionsType {
   /**
    * Names the body in errors, such as `Box body` or `Git LFS body`:

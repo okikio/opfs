@@ -7,7 +7,10 @@ import type { ObjectBackend, ObjectCopyOptionsType, ObjectReceiptType } from "..
 import { type FetchType, type RequestMetricsType, type RequestPolicyType } from "../../client/request.ts";
 import { type MetricsModeType } from "../../schema/mod.ts";
 
-/** Validated Azure Storage REST service version. */
+/**
+ * An Azure Storage REST API version, as a date such as `2026-04-06`. The client sends it in `x-ms-version` (and
+ * as the SAS `api-version`); it decides which service behavior you get.
+ */
 export type AzureStorageVersionType = import("../../schema/types.ts").AzureStorageVersionType;
 
 /**

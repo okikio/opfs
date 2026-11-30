@@ -24,7 +24,10 @@ import { DropboxError, DropboxPublicationError } from "./error.ts";
 
 /** Provider limit per content-upload call, distinct from the smaller local policy. */
 export const DROPBOX_REQUEST_BYTES = 150 * 1024 * 1024;
-/** Provider limit for a complete upload session. */
+/**
+ * The largest file one Dropbox upload session can create: 2^41 - 2^22 bytes, just under 2 TiB. A larger write is
+ * refused before upload.
+ */
 export const DROPBOX_FILE_BYTES = 2 ** 41 - 2 ** 22;
 /** Block size of the Dropbox content hash: 4 MiB. */
 const blockBytes = 4 * 1024 * 1024;
