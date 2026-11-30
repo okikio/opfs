@@ -2,8 +2,9 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import native from "../fixtures/arj/independent.json" with { type: "json" };
-import { createFormatLedger, FormatError, openArj } from "../../src/archive/arj.ts";
+import { createFormatLedger, FormatError, openArj } from "../../src/archive/arj/mod.ts";
 import type { ByteSource } from "../../src/source.ts";
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 
 // Authored grammar controls use a table-driven CRC independent of the production
 // bit recurrence. Genuine native interoperability is a separate fixture proof.
@@ -105,6 +106,13 @@ describe("bounded ARJ STORED preview", () => {
         expect(await archive.member(entry.id).read(from, length)).toEqual(original.slice(from, from + length));
       }
     }
+  });
+  it("shares its methods between archives through the prototype", async () => {
+    const first = await openArj(source(fixture().bytes)), second = await openArj(source(fixture().bytes));
+    expectShared(first, second, ["read", "member"]);
+    const id = first.entries.findIndex((entry) => entry.readable);
+    await expectDetached(first.read, id);
+    expect((await first.read.bind(first)(id)).integrity).toBe("crc32-verified");
   });
   it("checks independent CRC32 vector and distinguishes full verification from selected pending bytes", async () => {
     const value = fixture();

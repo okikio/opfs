@@ -8,6 +8,7 @@ import fixtures from "../fixtures/cab/independent.json" with { type: "json" };
 import vectors from "../fixtures/cab/vectors.json" with { type: "json" };
 import mszip from "../fixtures/cab/mszip.json" with { type: "json" };
 import { readMszip } from "../../src/codec/mszip.ts";
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 
 function source(bytes: Uint8Array): ByteSource {
   return createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
@@ -135,6 +136,13 @@ describe("MSZIP dictionary and packed framing", () => {
     expect(() => readMszip(maximum, 3, history.subarray(1))).toThrow();
   });
 
+  it("shares its read method between cabinets through the prototype", async () => {
+    const bytes = decodeBase64(mszip.vectors[0]!.archive);
+    const first = await openCab(source(bytes)), second = await openCab(source(bytes));
+    expectShared(first, second, ["read"]);
+    await expectDetached(first.read, 0);
+    expect((await first.read.bind(first)(0, { length: 1 })).bytes.length).toBe(1);
+  });
   it("checks predecessor parity and reserves complete replay budgets before payload reads", async () => {
     const fixture = mszip.vectors[0]!;
     const bytes = decodeBase64(fixture.archive);
