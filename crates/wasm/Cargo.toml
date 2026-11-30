@@ -1,0 +1,23 @@
+[package]
+name = "opfs-wasm"
+description = "The @okikio/opfs checksum and digest kernels as a wasm32-unknown-unknown core module."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+opfs-core = { workspace = true, features = ["table"] }
+
+[lints.rust]
+# The exports read and write the caller's ranges of linear memory. Each unsafe block states its invariant.
+unsafe_code = "allow"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

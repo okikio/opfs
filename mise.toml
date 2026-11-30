@@ -18,6 +18,15 @@ jobs = 4
 # does not cover, so a version bump here fails until `mise lock` records it. See docs/development/tooling.md#pinned-tools.
 lockfile = true
 locked = true
+<<<<<<< HEAD
+||||||| parent of 1118e99b (feat(native): add the Rust hash kernels for Wasm, Node-API and the C ABI)
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64", "windows-x64"]
+=======
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64", "windows-x64"]
+# rust-toolchain.toml owns the Rust channel, profile, components and targets. Mise reads it, so that file wins over
+# the RUSTUP_TOOLCHAIN that Mise would otherwise set. Workflows install Rust only in the Rust lanes (MISE_DISABLE_TOOLS).
+idiomatic_version_file_enable_tools = ["rust"]
+>>>>>>> 1118e99b (feat(native): add the Rust hash kernels for Wasm, Node-API and the C ABI)
 
 [tools]
 bun = "1.4.5"

@@ -1,0 +1,3 @@
+# Build output stays in the ignored task workspace, not in the source tree.
+[build]
+target-dir = ".tmp/cargo"
