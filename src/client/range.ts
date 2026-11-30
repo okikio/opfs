@@ -1,6 +1,6 @@
 /** Finite byte-range admission shared by the direct object protocol clients. @module */
-import { close } from "./close.ts";
-import type { ObjectGetOptionsType } from "./driver/object.ts";
+import { close } from "../close.ts";
+import type { ObjectGetOptionsType } from "../driver/object.ts";
 
 /** One operation owns range settings; it continues to borrow the actual caller signal. */
 export interface RangeType {

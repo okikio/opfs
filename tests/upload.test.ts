@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createUploadClient, UploadSessionSchema } from "../src/transfer/upload.ts";
 import { readDictionary, readField } from "../src/transfer/fields.ts";
-import type { FetchType } from "../src/request.ts";
+import type { FetchType } from "../src/client/request.ts";
 
 import { encodeBase32 } from "@std/encoding/base32";
 import numberCases from "./fixtures/upload/structured/number.json" with { type: "json" };

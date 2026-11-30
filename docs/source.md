@@ -41,7 +41,7 @@ extent can expand into much more data.
 
 ```ts
 import { createGcsClient } from "@okikio/opfs/gcs";
-import type { FetchType } from "@okikio/opfs/request";
+import type { FetchType } from "@okikio/opfs/client/request";
 import { createSourceBudget, limitSource, openObjectSource } from "@okikio/opfs/source";
 import { openZip } from "@okikio/opfs/archive/zip";
 

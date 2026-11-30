@@ -3,7 +3,7 @@ import { z } from "zod";
 import { AzureCommitError, AzureError } from "./client.ts";
 import type { AzureClientType } from "./client.ts";
 import { isBytes, toView } from "../../bytes.ts";
-import { readResponse } from "../../response.ts";
+import { readResponse } from "../../client/response.ts";
 import {
   createXmlElement,
   createXmlText,

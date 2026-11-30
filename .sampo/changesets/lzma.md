@@ -6,7 +6,7 @@ Decode explicit LZMA Alone, raw LZMA1 and raw LZMA2 streams with bounded diction
 
 ```ts
 import { createBlobSource } from "@okikio/opfs/source";
-import { createLzmaDecoder } from "@okikio/opfs/archive/lzma";
+import { createLzmaDecoder } from "@okikio/opfs/codec/lzma";
 
 async function previewAlone(file: Blob): Promise<Uint8Array> {
   const decoder = createLzmaDecoder(createBlobSource(file), { format: "alone" });

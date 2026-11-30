@@ -7,8 +7,8 @@
  * @module
  */
 import { Compact } from "./compact.ts";
-import { toSafeInteger } from "../../archive/budget.ts";
-import { invalid, unsupported } from "../../archive/error.ts";
+import { toSafeInteger } from "../../format/budget.ts";
+import { invalid, unsupported } from "../../format/error.ts";
 
 export interface SchemaType {
   name: string;

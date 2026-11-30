@@ -1,8 +1,8 @@
-import { resolveLimit } from "./check.ts";
+import { resolveLimit } from "../integer.ts";
 import { retry, RetryError } from "@std/async/retry";
-import { aggregate, close } from "./close.ts";
-import { createCancellation, retainCancellation } from "./abort.ts";
-import type { CancellationPrimaryType, CancellationType } from "./abort.ts";
+import { aggregate, close } from "../close.ts";
+import { createCancellation, retainCancellation } from "../cancellation.ts";
+import type { CancellationPrimaryType, CancellationType } from "../cancellation.ts";
 import { readResponse } from "./response.ts";
 import { z } from "zod";
 
@@ -28,7 +28,7 @@ export const RequestPolicySchema: z.ZodType<RequestPolicyType, RequestPolicyType
 }).strict();
 
 /** A validated direct-client request policy. */
-export type RequestPolicyType = import("./schema/types.ts").RequestPolicyType;
+export type RequestPolicyType = import("../schema/types.ts").RequestPolicyType;
 
 /**
  * Callable Web Fetch contract used by storage clients.

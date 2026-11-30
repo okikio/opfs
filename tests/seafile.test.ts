@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { SeafileClient, SeafileError } from "../src/backend/seafile/client.ts";
-import type { FetchType } from "../src/request.ts";
+import type { FetchType } from "../src/client/request.ts";
 const origin = "https://seafile.example.test";
 const library = "c854e71b-cf14-46b3-9353-e675c131a5d7";
 const metadata = { id: library, name: "fixture", encrypted: false, permission: "rw", head_commit_id: "native-head" };

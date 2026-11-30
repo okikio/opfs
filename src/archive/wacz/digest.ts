@@ -15,7 +15,7 @@
  *
  * @module
  */
-import { ArchiveError } from "../error.ts";
+import { ArchiveError } from "../../format/error.ts";
 import { base32 } from "../warc/header.ts";
 import { readHttpHead } from "../warc/http.ts";
 import type { WarcArchiveType, WarcEntryType } from "../warc/mod.ts";

@@ -35,7 +35,7 @@
     "sha256": "b6b4c42c2e296b1fcc9a3800939aacf7c7df629a3b56e412f10be16a50036398"
   },
   {
-    "path": "src/abort.ts",
+    "path": "src/cancellation.ts",
     "bytes": 2174,
     "sha256": "0f7c0b19babcb622a0c40c4632ec3ba7ceef9571a1910910beb9b13761470180"
   },
@@ -45,12 +45,12 @@
     "sha256": "ccbf170f957a5a7e36a422d6865d3743b36246daa503933dea271e34910b948d"
   },
   {
-    "path": "src/archive/bzip.ts",
+    "path": "src/codec/bzip.ts",
     "bytes": 22013,
     "sha256": "8c9d57fe130603589b5bbeac0c2b4bfff860d12c733d4c6313f218ceedb0ce2b"
   },
   {
-    "path": "src/archive/lzma.ts",
+    "path": "src/codec/lzma.ts",
     "bytes": 25649,
     "sha256": "5618d817458fa64fab5ad6ac13f90f595191d5474e9e95fea9f3542c5ecdcc89"
   },

@@ -8,9 +8,9 @@
  */
 import { close } from "../../close.ts";
 import { isBytes, toView } from "../../bytes.ts";
-import { ArchiveBudget, assertInteger } from "../budget.ts";
-import { ArchiveError, invalid, unsupported } from "../error.ts";
-import { createView } from "../field.ts";
+import { ArchiveBudget, assertInteger } from "../../format/budget.ts";
+import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
+import { createView } from "../../format/field.ts";
 import { crc32 } from "../../hash.ts";
 import { openZipAes } from "./cipher.ts";
 import type { ZipAesStateType } from "./cipher.ts";

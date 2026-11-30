@@ -1,13 +1,13 @@
 /** Sequential BinHex 4.0 fork previews with explicit replay and CRC evidence. @module */
 import type { ByteSourceType } from "../source.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger } from "./budget.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import { createView } from "./field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { ArchiveBudget, assertInteger, createArchiveLedger } from "../format/budget.ts";
+import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import { createView } from "../format/field.ts";
+import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { ArchiveError } from "../format/error.ts";
+export { createArchiveLedger } from "../format/budget.ts";
+export type { ArchiveErrorCodeType } from "../format/error.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Fork names describe two separate byte streams, not filesystem paths. */
 export type BinHexForkType = "data" | "resource";

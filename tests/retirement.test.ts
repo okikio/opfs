@@ -7,7 +7,7 @@ import { setImmediate } from "node:timers/promises";
 
 import { createFileSystem, FileSystemError, toFileSystemError } from "../mod.ts";
 import { aggregate } from "../src/close.ts";
-import { RequestMetrics, sendRequest } from "../src/request.ts";
+import { RequestMetrics, sendRequest } from "../src/client/request.ts";
 import { defineAdapter } from "../src/adapter/definition.ts";
 import type { AdapterType } from "../src/adapter/definition.ts";
 import { createNodeAdapter } from "../src/backend/node/adapter.ts";

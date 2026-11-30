@@ -1,13 +1,13 @@
 /** Bounded read-only Zarr v2 uncompressed numeric arrays over a snapshot store. @module */
-import { resolveLimit } from "../check.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../archive/budget.ts";
+import { resolveLimit } from "../integer.ts";
+import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../format/budget.ts";
 import type { ByteSourceType } from "../source.ts";
-import { ArchiveError, invalid, unsupported } from "../archive/error.ts";
-import { createView } from "../archive/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
-export { ArchiveError } from "../archive/error.ts";
-export { createArchiveLedger } from "../archive/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
+import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import { createView } from "../format/field.ts";
+import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { ArchiveError } from "../format/error.ts";
+export { createArchiveLedger } from "../format/budget.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Stability covers the whole namespace: object contents AND missing/present keys.
  * Object sources remain borrowed. An immutable per-object ETag is insufficient. */

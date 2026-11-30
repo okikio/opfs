@@ -1,6 +1,6 @@
 /** Bounded ordinary WIM LZX kernel; not CAB LZX or LZX Delta. @module */
 import { isBytes, toView } from "../bytes.ts";
-import { ArchiveError, invalid } from "./error.ts";
+import { ArchiveError, invalid } from "../format/error.ts";
 
 /** Coding words are little-endian, with their most significant bits consumed first. */
 class Bits {

@@ -16,7 +16,7 @@ import type {
   ObjectStatType,
   RevisionType,
 } from "../../driver/object.ts";
-import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../request.ts";
+import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../client/request.ts";
 
 /** An explicitly requested native object storage class. */
 export type GcsStorageClassType = z.infer<typeof GcsStorageClassSchema>;

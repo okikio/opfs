@@ -8,8 +8,8 @@
  * @module
  */
 import type { PolicyType } from "./types.ts";
-import { toSafeInteger } from "../../archive/budget.ts";
-import { ArchiveError, invalid, unsupported } from "../../archive/error.ts";
+import { toSafeInteger } from "../../format/budget.ts";
+import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
 
 export function limit(label: string): never {
   throw new ArchiveError("budget-exceeded", `ORC ${label} limit exceeded.`);

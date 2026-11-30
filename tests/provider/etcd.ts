@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { arch } from "node:process";
 import { close } from "../../src/close.ts";
 import { collectBytes } from "../../src/stream/mod.ts";
-import { readResponse } from "../../src/response.ts";
+import { readResponse } from "../../src/client/response.ts";
 import { assertExtent } from "../../src/source.ts";
 import { openTar } from "../../src/archive/tar/mod.ts";
 import type { StartedTestContainer } from "testcontainers";

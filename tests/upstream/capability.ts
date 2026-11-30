@@ -1,4 +1,4 @@
-import type { OpfsCapabilitiesType } from "../../src/probe.ts";
+import type { OpfsCapabilitiesType } from "../../src/browser/probe.ts";
 
 /** Only absent APIs or explicit native policy denial justify skipping byte conformance cases. */
 export function unavailable(probe: OpfsCapabilitiesType): string | undefined {

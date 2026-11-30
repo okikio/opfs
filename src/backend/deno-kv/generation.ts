@@ -11,7 +11,7 @@
  *
  * @module
  */
-import { resolveLimit } from "../../check.ts";
+import { resolveLimit } from "../../integer.ts";
 import { z } from "zod";
 import { aggregate } from "../../close.ts";
 import { FileSystemError, throwIfAborted } from "../../error.ts";

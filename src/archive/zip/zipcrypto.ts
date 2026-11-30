@@ -1,7 +1,7 @@
 /** Legacy ZIP password state used by the ZIP reader. This cipher is obsolete and provides no authentication. @module */
 import { isBytes, toView } from "../../bytes.ts";
-import { ArchiveError } from "../error.ts";
-import { assertInteger } from "../budget.ts";
+import { ArchiveError } from "../../format/error.ts";
+import { assertInteger } from "../../format/budget.ts";
 
 /** One sequential legacy cipher state; independent reads must never reuse it. */
 export interface ZipCryptoType {

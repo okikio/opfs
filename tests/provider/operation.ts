@@ -1,5 +1,5 @@
 import { close } from "../close.ts";
-import { getCancellation } from "../../src/abort.ts";
+import { getCancellation } from "../../src/cancellation.ts";
 
 /**
  * Admits only a successful uploaded part of this scenario's exact key.

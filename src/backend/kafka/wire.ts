@@ -1,5 +1,5 @@
 /** Checked classic Kafka fields. Flexible versions and tagged fields are outside this profile. @module */
-import { toInteger } from "../../check.ts";
+import { toInteger } from "../../integer.ts";
 import { isBytes, toView } from "../../bytes.ts";
 
 /** Local body ceiling, independent of advertised broker fetch/request policy. */

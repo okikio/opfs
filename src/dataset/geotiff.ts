@@ -1,14 +1,14 @@
 /** Bounded classic GeoTIFF metadata and uncompressed raw raster windows. @module */
-import { resolveLimit } from "../check.ts";
-import { assertAtMost, assertInteger, createArchiveLedger } from "../archive/budget.ts";
+import { resolveLimit } from "../integer.ts";
+import { assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
 import { isBytes, toView } from "../bytes.ts";
 import type { ByteSourceType } from "../source.ts";
-import { invalid, unsupported } from "../archive/error.ts";
-import { createView } from "../archive/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
-export { ArchiveError } from "../archive/error.ts";
-export { createArchiveLedger } from "../archive/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
+import { invalid, unsupported } from "../format/error.ts";
+import { createView } from "../format/field.ts";
+import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { ArchiveError } from "../format/error.ts";
+export { createArchiveLedger } from "../format/budget.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Opening limits remain lifetime owners through selected reads and derived block sources. */
 export interface GeotiffCallOptionsType extends ArchiveLimitsType {

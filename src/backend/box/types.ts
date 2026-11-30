@@ -3,7 +3,7 @@
  *
  * @module
  */
-import type { FetchType, RequestPolicyType } from "../../request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 
 /** Native items retain IDs and kinds instead of being projected into portable paths. */
 export interface BoxItemType {

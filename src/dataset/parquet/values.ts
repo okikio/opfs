@@ -5,7 +5,7 @@
  */
 import { Compact, Meter } from "./compact.ts";
 import type { ParquetValuesType } from "./types.ts";
-import { invalid, unsupported } from "../../archive/error.ts";
+import { invalid, unsupported } from "../../format/error.ts";
 
 /** Decode one-bit definition levels without allocating a page-sized mask.
  *

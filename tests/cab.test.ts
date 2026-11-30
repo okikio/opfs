@@ -7,7 +7,7 @@ import { createArchiveLedger, openCab } from "../src/archive/cab.ts";
 import fixtures from "./fixtures/cab/independent.json" with { type: "json" };
 import vectors from "./fixtures/cab/vectors.json" with { type: "json" };
 import mszip from "./fixtures/cab/mszip.json" with { type: "json" };
-import { readMszip } from "../src/archive/mszip.ts";
+import { readMszip } from "../src/codec/mszip.ts";
 
 function source(bytes: Uint8Array): ByteSourceType {
   return createBlobSource(new Blob([new Uint8Array(bytes).buffer]));

@@ -16,7 +16,7 @@ import { FileSystemError, throwIfAborted } from "../error.ts";
 import { close } from "../close.ts";
 import { dirname, isAncestorPath, joinPath, ROOT_PATH, splitPath, validateName } from "../path.ts";
 import { EntryKindSchema } from "../schema/mod.ts";
-import { DirectoryHandle, FileHandle } from "../handle.ts";
+import { DirectoryHandle, FileHandle } from "./handle.ts";
 
 /**
  * Waits for every already-started mutation before propagating a failure.

@@ -4,7 +4,7 @@ import { expect } from "@std/expect";
 import { createS3Client, S3Error } from "../../src/backend/s3/client.ts";
 import { within } from "../gate.ts";
 import { withReleases } from "../close.ts";
-import { readResponse } from "../../src/response.ts";
+import { readResponse } from "../../src/client/response.ts";
 import { credentials, rejectedResponse } from "./fixture.ts";
 
 describe("Internal provider response ownership", () => {

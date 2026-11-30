@@ -1,6 +1,6 @@
 /** Pure modern Arrow IPC framing and file-index arithmetic, with no source acquisition. @module */
-import { assertInteger } from "../../check.ts";
-import { ArchiveError } from "../../archive/error.ts";
+import { assertInteger } from "../../integer.ts";
+import { ArchiveError } from "../../format/error.ts";
 import type { ArrowBlockType } from "./schema.ts";
 
 /** Per-region admission; the outer source owner separately accounts for cumulative reads. */

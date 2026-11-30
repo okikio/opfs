@@ -1,12 +1,12 @@
 /** Bounded physical MIME indexing and explicit transfer-decoded previews. @module */
-import { ArchiveBudget, assertAtMost, assertInteger } from "./budget.ts";
+import { ArchiveBudget, assertAtMost, assertInteger } from "../format/budget.ts";
 import type { ByteSourceType } from "../source.ts";
-import { invalid, unsupported } from "./error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { invalid, unsupported } from "../format/error.ts";
+import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { ArchiveError } from "../format/error.ts";
+export { createArchiveLedger } from "../format/budget.ts";
+export type { ArchiveErrorCodeType } from "../format/error.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Ordered raw header meaning: unfolding removes CRLF but preserves following space/tab. */
 export interface MimeFieldType {

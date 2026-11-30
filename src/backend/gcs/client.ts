@@ -24,18 +24,18 @@ import type {
   GcsUploadType,
   GcsUploadWriteOptionsType,
 } from "./types.ts";
-import { toInteger } from "../../check.ts";
+import { toInteger } from "../../integer.ts";
 import { z } from "zod";
 
 import { isBytes, toRequestBytes } from "../../bytes.ts";
-import { isStream } from "../../body.ts";
+import { isStream } from "../../client/body.ts";
 import { open } from "../../chunk.ts";
 import { close } from "../../close.ts";
 import type { ObjectListOptionsType } from "../../driver/object.ts";
-import { resolveRange } from "../../range.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { resolveRange } from "../../client/range.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import type { UploadDestinationType, UploadStatusType } from "../../transfer/mod.ts";
 
 /** Owns a configured service origin and request metrics; no background work starts. */

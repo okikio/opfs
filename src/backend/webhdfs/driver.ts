@@ -4,7 +4,7 @@ import type { WebhdfsClientType } from "./client.ts";
 import { defineFileDriver } from "../../driver/file.ts";
 import type { FileBackendType, FileDriverType } from "../../driver/file.ts";
 import type { DriverPlanInputType, DriverPlanType } from "../../driver/definition.ts";
-import { resolveRange } from "../../range.ts";
+import { resolveRange } from "../../client/range.ts";
 import { collectBytes } from "../../stream/mod.ts";
 import { FileSystemError } from "../../error.ts";
 import { getPrimary } from "../../close.ts";

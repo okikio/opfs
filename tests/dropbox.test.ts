@@ -3,7 +3,7 @@ import { webcrypto } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import { expect } from "@std/expect";
 import { contentHash, DropboxClient, DropboxError, DropboxPublicationError } from "../src/backend/dropbox/client.ts";
-import type { FetchType } from "../src/request.ts";
+import type { FetchType } from "../src/client/request.ts";
 
 const rev = "abcdef012345";
 const resource = (overrides: Record<string, unknown> = {}) => ({

@@ -49,7 +49,7 @@ scan so the gzip footer is checked.
 ```ts
 import { createBlobSource } from "@okikio/opfs/source";
 import { openAr } from "@okikio/opfs/archive/ar";
-import { scanCompressedTar } from "@okikio/opfs/archive/compress";
+import { scanCompressedTar } from "@okikio/opfs/archive/tar/compress";
 
 export async function readControl(archiveBytes: ArrayBuffer): Promise<Uint8Array | undefined> {
   const archive = await openAr(createBlobSource(new Blob([archiveBytes])));

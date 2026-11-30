@@ -11,7 +11,7 @@
 import type { ErrorCodeType } from "./schema/types.ts";
 import { ErrorCodeSchema } from "./schema/mod.ts";
 import { getPrimary } from "./close.ts";
-import { getCancellation } from "./abort.ts";
+import { getCancellation } from "./cancellation.ts";
 
 /**
  * Error returned by the high-level filesystem and first-party adapters.

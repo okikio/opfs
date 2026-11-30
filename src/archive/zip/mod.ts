@@ -18,10 +18,10 @@
  * @module
  */
 import type { ByteSourceType } from "../../source.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger, resolveLimits } from "../budget.ts";
-import { ArchiveError, invalid, unsupported } from "../error.ts";
-import { createView, getUint64 } from "../field.ts";
-import type { ArchiveWorkType } from "../budget.ts";
+import { ArchiveBudget, assertInteger, createArchiveLedger, resolveLimits } from "../../format/budget.ts";
+import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
+import { createView, getUint64 } from "../../format/field.ts";
+import type { ArchiveWorkType } from "../../format/budget.ts";
 import { parseDirectory } from "./directory.ts";
 import { readMember } from "./member.ts";
 import { planRead } from "./plan.ts";
@@ -46,10 +46,10 @@ export type {
 export type { ZipAesOptionsType } from "./cipher.ts";
 export type { ZipBzipOptionsType } from "./bzip.ts";
 export type { ZipLzmaOptionsType } from "./lzma.ts";
-export { ArchiveError } from "../error.ts";
-export { createArchiveLedger } from "../budget.ts";
-export type { ArchiveErrorCodeType } from "../error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../budget.ts";
+export { ArchiveError } from "../../format/error.ts";
+export { createArchiveLedger } from "../../format/budget.ts";
+export type { ArchiveErrorCodeType } from "../../format/error.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 
 /** Open a single-disk ZIP/ZIP64 directory without extracting its members. */
 export async function openZip(source: ByteSourceType, options: ZipOpenOptionsType = {}): Promise<ZipArchiveType> {

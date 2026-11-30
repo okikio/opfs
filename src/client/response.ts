@@ -7,9 +7,9 @@
  *
  * @module
  */
-import { isBytes } from "./bytes.ts";
-import { openBytes } from "./stream/mod.ts";
-import { aggregate } from "./close.ts";
+import { isBytes } from "../bytes.ts";
+import { openBytes } from "../stream/mod.ts";
+import { aggregate } from "../close.ts";
 
 /** Implementation safety bound for provider XML and error bodies, independent of file payloads. */
 export const MAX_CONTROL_BYTES = 8 * 1024 * 1024;

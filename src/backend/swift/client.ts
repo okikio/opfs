@@ -1,16 +1,16 @@
 /** Native regular-object subset of the OpenStack Swift v1 REST API. @module */
-import { toInteger } from "../../check.ts";
+import { toInteger } from "../../integer.ts";
 import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
-import { assertRequestStream, isStream } from "../../body.ts";
+import { assertRequestStream, isStream } from "../../client/body.ts";
 import { open } from "../../chunk.ts";
 import type { ChunkSourceType } from "../../chunk.ts";
 import { close } from "../../close.ts";
-import { resolveETag, snapshotPut } from "../../publication.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { resolveETag, snapshotPut } from "../../client/etag.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import type {
   ObjectBackendType,
   ObjectDeleteOptionsType,

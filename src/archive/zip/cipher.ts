@@ -1,5 +1,5 @@
 /** WinZip AES native primitives used by the ZIP reader. Format framing and resource admission remain in the ZIP reader. @module */
-import { ArchiveError } from "../error.ts";
+import { ArchiveError } from "../../format/error.ts";
 
 /** Native cryptography is explicitly supplied; no import-time global capability is acquired. */
 export interface ZipAesOptionsType {

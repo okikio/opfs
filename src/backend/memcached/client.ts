@@ -1,6 +1,6 @@
 /** Bounded classic Memcached ASCII commands over an explicitly owned byte channel. @module */
-import { raceAbort } from "../../abort.ts";
-import { resolveLimit, toInteger } from "../../check.ts";
+import { raceAbort } from "../../cancellation.ts";
+import { resolveLimit, toInteger } from "../../integer.ts";
 import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";

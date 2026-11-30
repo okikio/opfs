@@ -4,7 +4,7 @@
  * @module
  */
 import { Sha256 } from "../../hash.ts";
-import { assertInteger } from "../budget.ts";
+import { assertInteger } from "../../format/budget.ts";
 import { base32, token, type WarcFieldType } from "./header.ts";
 import { getPayloadDigest, readHttpHead } from "./http.ts";
 export {
