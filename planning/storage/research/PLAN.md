@@ -16,12 +16,12 @@ The current source has file, record and object driver families; reusable adapter
 
 The supplied checkpoint has 895 unique catalog records: 453 concrete targets, 97 access protocols/APIs, 130 storage behaviors, 56 optional views, 70 tools, and 89 references. The original planning edition compared all 346 files in its source snapshot byte for byte with this unchanged source baseline. Its historical tus checkpoint is expressly outside that source lineage; no tus implementation is assumed present here.
 
-The architecture already separates client, driver, adapter, filesystem and bridge. Keep it. A protocol client owns messages and acknowledgements; a driver owns backend mechanics, limits and resources; an adapter projects that driver into filesystem operations; `FileSystem` owns paths and portable fallbacks. A reverse bridge implements a real consumer contract over an existing filesystem. Metadata declaring a direction is not a bridge.
+The architecture already separates client, driver, adapter, filesystem and bridge. Keep it. A protocol client owns messages and acknowledgements; a driver owns backend mechanics, limits and resources; an adapter projects that driver into filesystem operations; `FileSystemType` owns paths and portable fallbacks. A reverse bridge implements a real consumer contract over an existing filesystem. Metadata declaring a direction is not a bridge.
 
 Three gaps block reliable composition:
 
 1. `ObjectGetOptionsType` currently has range and cancellation options but no immutable version or conditional revision binding. Multiple range reads can otherwise mix generations of a changing remote ZIP.
-2. `Adapter` currently requires write/delete/directory mutation methods. Read-only gateways and archive views need explicit mutation admission and truthful capabilities, not methods that appear writable until they fail after reading an input stream.
+2. `AdapterType` currently requires write/delete/directory mutation methods. Read-only gateways and archive views need explicit mutation admission and truthful capabilities, not methods that appear writable until they fail after reading an input stream.
 3. Multipart streaming exists, but durable restart/resume is a separate contract. S3 public multipart methods and Azure internal block staging do not by themselves persist a checkpoint, reopen a source, reconcile remote state or prove recovery after process death.
 
 ## A representative workflow
@@ -69,7 +69,7 @@ Prefer platform Fetch, Web Streams, WebCrypto, URL, TextEncoder/Decoder and comp
 
 | Candidate | Inspected evidence and proposed use | Boundary |
 | --- | --- | --- |
-| Existing OPFS `src/client/request.ts`, stream/chunk/abort/range code | Reuse request deadlines, admission and ownership instead of building a parallel transport framework. | Preserve exact failure/retirement semantics; a generic retry must not replay a one-shot stream. |
+| Existing OPFS `src/request.ts`, stream/chunk/abort/range code | Reuse request deadlines, admission and ownership instead of building a parallel transport framework. | Preserve exact failure/retirement semantics; a generic retry must not replay a one-shot stream. |
 | `@std/bytes`, `/encoding`, `/streams`, `/xml`, `/path`, `/async` | Already resolved by this repository; use relevant exported operations. | Pin through existing lock/task policy; do not install all siblings. |
 | `@std/tar` | Upstream manifest currently exposes root, `tar-stream` and `untar-stream`, version 0.1.10. | Candidate for TAR, not ZIP; pre-1.0, so pin exact version and prove actual runtime/format support. |
 | `@std/crypto` | Published 1.1.0 documentation exposes iterable digest input and bounded-buffer AES-GCM operations. | Iterable digest support does not make the encryption API streaming. Measure its actual graph and memory in all supported runtimes. |

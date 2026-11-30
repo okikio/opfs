@@ -11,7 +11,7 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 import { openZip } from "../../src/archive/zip.ts";
-import { readResponse } from "../../src/client/response.ts";
+import { readResponse } from "../../src/response.ts";
 import { sourceRange } from "../../src/source.ts";
 import { collectBytes } from "../../src/stream.ts";
 

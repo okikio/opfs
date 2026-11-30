@@ -28,7 +28,7 @@ flowchart LR
 
 ## First implementation contract
 
-The draft uses a focused `src/dataset/arrow/mod.ts` entry and internal files with separate metadata, framing and column
+The draft uses a focused `src/dataset/arrow.ts` entry and internal files with separate metadata, framing and column
 invariants. A proposed `./dataset/arrow` subpath must be added to both manifests only with implementation and public
 consumer proof. Keep root imports inert. This is a dataset reader, not a writable filesystem driver or a bridge. A later
 read-only filesystem projection must name its path and serialization rules separately.
@@ -80,7 +80,7 @@ overflow. Keep original offsets available in errors. The
 descriptors; the implementation must test their exact interpretation against native-produced files rather than infer it
 from one example.
 
-Reuse [ByteSource and its budget ledger](../../src/source.ts). The caller owns the source and identity guarantee. A
+Reuse [ByteSourceType and its budget ledger](../../src/source.ts). The caller owns the source and identity guarantee. A
 selected-column operation may read only selected buffers after admitting metadata; report that excluded column payloads
 were not validated. Row slicing of fixed-width and variable-width columns needs separate extent tests. Initially allow
 reading one entire admitted selected buffer, with a row-range optimization enabled only after its validation limits are
