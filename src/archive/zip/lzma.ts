@@ -8,7 +8,7 @@ import type { ByteSource } from "../../source.ts";
 import { close } from "../../close.ts";
 
 /**
- * Optional raw-LZMA1 kernel policy. The archive/lzma defaults and hard ceilings apply.
+ * Optional raw-LZMA1 kernel policy. The codec/lzma defaults and hard ceilings apply.
  * ZIP owns framing, expected size, EOS requirement, byte ledgers and cancellation.
  */
 export type ZipLzmaOptionsType = Pick<
