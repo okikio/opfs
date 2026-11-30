@@ -41,4 +41,5 @@ can fetch a bounded body prefix. Small output therefore does not guarantee small
 The source remains caller-owned. Opening budgets and cancellation remain authoritative for later reads. Dictionary
 encoding, compression, nested records, encryption, logical conversions, SQL and writes remain separate capabilities.
 Pinned PyArrow and DuckDB fixtures retain complete original values and masks, including explicit unsupported dictionary
-and Snappy files. The [guide](../docs/dataset/parquet.md) explains range costs, nulls, checksum scope and refusal behavior.
+and Snappy files. The [guide](../docs/dataset/parquet.md) explains range costs, nulls, checksum scope and refusal
+behavior.

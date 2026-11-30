@@ -18,5 +18,5 @@ Uncompressed point formats 0–3 retain raw coordinate and flag columns, optiona
 coordinates. Selected record ranges retain opening budgets and cancellation; native laspy and an independent record
 writer verify complete columns and raw extents. Header bounds remain unverified declarations. VLR payloads and record
 suffixes stay opaque, with selected VLR reads rather than implied CRS or ExtraBytes interpretation. There is no
-checksum, LAZ, COPC, other LAS version or writing claim. The [guide](../docs/dataset/las.md) explains units, source ownership
-and physical overflow.
+checksum, LAZ, COPC, other LAS version or writing claim. The [guide](../docs/dataset/las.md) explains units, source
+ownership and physical overflow.

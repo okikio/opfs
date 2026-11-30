@@ -10,118 +10,23 @@ import { RequestMetrics, sendRequest } from "../../client/request.ts";
 import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import { assertRangeResponse, resolveRange } from "../../client/range.ts";
 import { openBytes } from "../../stream/mod.ts";
+import type {
+  FirebaseDownloadType,
+  FirebaseListType,
+  FirebaseMetadataType,
+  FirebaseOptionsType,
+  FirebaseReadOptionsType,
+  FirebaseSessionType,
+  FirebaseStatusType,
+  FirebaseUploadType,
+  FirebaseWriteMetadataType,
+} from "./types.ts";
+import { FirebaseError, FirebasePublicationError } from "./error.ts";
 
 /** Implementation ceiling for each copied upload or materialized read; streams have no whole-file allocation. */
 export const FIREBASE_BUFFER_BYTES = 64 * 1024 * 1024;
 /** Nonfinal Firebase resumable chunks must be multiples of 256 KiB. */
 export const FIREBASE_CHUNK_BYTES = 256 * 1024;
-/** Firebase credentials are not Google Cloud IAM credentials. Omit tokens for anonymous Rules requests. */
-export interface FirebaseCredentialsType {
-  readonly idToken?: string;
-  readonly appCheckToken?: string;
-}
-/** The caller owns Firebase authentication, App Check, Fetch, cancellation and account continuity. */
-export interface FirebaseOptionsType {
-  readonly bucket: string;
-  readonly endpoint?: string | URL;
-  readonly credentials?: (
-    url: URL,
-    signal?: AbortSignal,
-  ) => FirebaseCredentialsType | PromiseLike<FirebaseCredentialsType>;
-  readonly appId?: string;
-  readonly fetch?: FetchType;
-  readonly request?: RequestPolicyType;
-  /** Explicit local emulator HTTP opt-in. No environment discovery is performed. */
-  readonly allowHttp?: boolean;
-  readonly maxBytes?: number;
-  readonly maxPages?: number;
-  readonly maxEntries?: number;
-}
-/** Native object metadata. Generation values remain canonical decimal strings, never ETags or rounded numbers. */
-export interface FirebaseMetadataType {
-  readonly bucket: string;
-  readonly name: string;
-  readonly size: number;
-  readonly generation: string;
-  readonly metageneration: string;
-  readonly contentType?: string;
-  readonly md5Hash?: string;
-  readonly updated?: string;
-  readonly customMetadata?: Readonly<Record<string, string>>;
-}
-/** Writable metadata is deliberately separate from server-owned identity and generation. */
-export interface FirebaseWriteMetadataType {
-  readonly contentType?: string;
-  readonly cacheControl?: string;
-  readonly contentDisposition?: string;
-  readonly contentEncoding?: string;
-  readonly contentLanguage?: string;
-  readonly customMetadata?: Readonly<Record<string, string>>;
-}
-/** Native list references do not imply that every object is returned or that pages form a snapshot. */
-export interface FirebaseListType {
-  readonly items: readonly string[];
-  readonly prefixes: readonly string[];
-  readonly nextPageToken?: string;
-}
-/** Finite byte selection. Zero length is local and does not prove object existence. */
-export interface FirebaseReadOptionsType {
-  readonly at?: number;
-  readonly length?: number;
-  readonly signal?: AbortSignal;
-}
-/** Caller must consume or cancel bytes; metadata and media requests are not an atomic version snapshot. */
-export interface FirebaseDownloadType {
-  readonly metadata: FirebaseMetadataType;
-  readonly bytes: ReadableStream<Uint8Array>;
-  readonly length: number;
-  readonly evidence: "server-trusted";
-}
-/** Caller-owned session authority, not an immutable file identity or a durable publication receipt. */
-export interface FirebaseSessionType {
-  readonly url: string;
-  readonly bucket: string;
-  readonly name: string;
-  readonly size: number;
-}
-/** Query-final proves native session finality without supplying final object metadata. */
-export interface FirebaseStatusType {
-  readonly state: "active" | "final";
-  readonly offset: number;
-  readonly size: number;
-  readonly evidence: "session-status";
-}
-/** Only a final upload response can carry this matched object metadata receipt. */
-export type FirebaseUploadType = FirebaseStatusType | {
-  readonly state: "published";
-  readonly metadata: FirebaseMetadataType;
-  readonly evidence: "metadata-receipt";
-};
-/** Sanitized HTTP failure. Arbitrary injected errors may still contain caller-owned secrets. */
-export class FirebaseError extends Error {
-  readonly status: number;
-  /**
-   * Creates the error.
-   * @param status HTTP status the service returned.
-   */
-  constructor(status: number) {
-    super(`Firebase Storage request failed: HTTP ${status}.`);
-    this.name = "FirebaseError";
-    this.status = status;
-  }
-}
-/** Dispatch did not deliver a validated receipt; reconcile explicitly rather than blindly retrying. */
-export class FirebasePublicationError extends Error {
-  readonly outcome = "unknown";
-  /**
-   * Creates the error.
-   * @param cause Failure that caused this error.
-   */
-  constructor(cause: unknown) {
-    super("Firebase Storage mutation outcome is unknown; reconcile before retrying.", { cause });
-    this.name = "FirebasePublicationError";
-  }
-}
 const MetadataSchema = z.object({
   bucket: z.string(),
   name: z.string(),
@@ -750,3 +655,18 @@ export class FirebaseClient {
     );
   }
 }
+
+export type {
+  FirebaseCredentialsType,
+  FirebaseDownloadType,
+  FirebaseListType,
+  FirebaseMetadataType,
+  FirebaseOptionsType,
+  FirebaseReadOptionsType,
+  FirebaseSessionType,
+  FirebaseStatusType,
+  FirebaseUploadType,
+  FirebaseWriteMetadataType,
+} from "./types.ts";
+
+export { FirebaseError, FirebasePublicationError } from "./error.ts";

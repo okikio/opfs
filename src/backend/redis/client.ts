@@ -4,20 +4,8 @@ import { encodeText, isBytes, toView } from "../../bytes.ts";
 import { resolveLimit } from "../../integer.ts";
 import { z } from "zod";
 import { close } from "../../close.ts";
-
-/**
- * A newly connected, exclusive RESP2 channel with no pending commands, tracking
- * or Pub/Sub mode. Acquisition transfers ownership. The adapter owns routing,
- * TLS, certificates and peer authentication; this client does not discover sockets.
- * close must be idempotent and retire pending IO. Acquisition must honor abort
- * and retire partial or late connections rather than return them after cancellation.
- */
-export interface RedisChannel {
-  readonly readable: ReadableStream<Uint8Array>;
-  readonly writable: WritableStream<Uint8Array>;
-  /** Closes the connection. */
-  close(): Promise<void>;
-}
+import type { RedisOperationType, RedisOptionsType, RedisPutType, RedisReceiptType, RedisTtlType } from "./types.ts";
+import { RedisError, RedisProtocolError, RedisPublicationError } from "./error.ts";
 const PersistSchema: z.ZodObject<{ kind: z.ZodLiteral<"persist"> }, z.core.$strict> = z.object({
   kind: z.literal("persist"),
 }).strict();
@@ -49,88 +37,6 @@ export const RedisExpirySchema: z.ZodUnion<[
   typeof RelativeSchema,
   typeof AbsoluteSchema,
 ]> = z.union([PersistSchema, KeepSchema, RelativeSchema, AbsoluteSchema]);
-/** Expiry is not protection against eviction, administrative changes or persistence loss. */
-export type RedisExpiryType = Readonly<z.infer<typeof RedisExpirySchema>>;
-/** One operation adds cancellation to the connection lifetime and configured deadline. */
-export interface RedisOperationType {
-  readonly signal?: AbortSignal;
-}
-/** A native SET condition; every call explicitly chooses its TTL behavior. */
-export interface RedisPutType extends RedisOperationType {
-  readonly mode: "any" | "absent" | "present";
-  readonly expiry: RedisExpiryType;
-}
-/** Native SET acknowledgement; not-stored is a failed NX/XX condition, not a transport failure. */
-export interface RedisReceiptType {
-  readonly state: "stored" | "not-stored";
-}
-/** One PTTL observation, with a lossless decimal millisecond count; it does not pin a value or guarantee survival. */
-export type RedisTtlType =
-  | { readonly state: "missing" }
-  | { readonly state: "persistent" }
-  | { readonly state: "remaining"; readonly milliseconds: string };
-/** Explicit native AUTH bytes, copied before acquisition. Local limits are 4 KiB for password and 1 KiB for username. */
-export interface RedisAuthType {
-  /** Omitted selects password-only AUTH; supplied bytes are a literal native username. */
-  readonly username?: Uint8Array;
-  readonly password: Uint8Array;
-}
-/** Local policy limits do not change the provider's own key, value, memory or database configuration. */
-export interface RedisOptionsType {
-  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<RedisChannel>;
-  readonly signal?: AbortSignal;
-  readonly auth?: RedisAuthType;
-  /** Explicit SELECT database index, 0 to 65535; omitted leaves the new connection's native database 0. */
-  readonly database?: number;
-  /** Maximum acquisition/initialization or command duration, default 30 seconds and maximum one day. */
-  readonly timeoutMs?: number;
-  /** Maximum adapter close wait, default five seconds and maximum one minute. */
-  readonly cleanupMs?: number;
-  /** Materialized value limit, default and maximum 1 MiB. Empty values are supported. */
-  readonly maxBytes?: number;
-  /** Binary key limit, default and maximum 1 KiB. The empty binary key is valid. */
-  readonly maxKeyBytes?: number;
-  /** Incoming chunk ceiling, default 64 KiB and maximum 1 MiB. */
-  readonly maxChunkBytes?: number;
-  /** Reply line ceiling excluding CRLF, default 1024 and maximum 8192 bytes. */
-  readonly maxLineBytes?: number;
-}
-/** A framed native error reply; untrusted server reason text and credentials are not copied into the error. */
-export class RedisError extends Error {
-  readonly code: "ERR" | "NOAUTH" | "WRONGPASS" | "NOPERM" | "WRONGTYPE" | "OOM" | "READONLY" | "OTHER";
-  /** Creates the error. */
-  constructor(code: RedisError["code"]) {
-    super(`Redis/Valkey returned a native ${code} error.`);
-    this.name = "RedisError";
-    this.code = code;
-  }
-}
-/** Invalid framing, unrelated replies or local connection-state refusal. */
-export class RedisProtocolError extends Error {
-  /**
-   * Creates the error.
-   * @param message Message that explains the failure.
-   */
-  constructor(message: string) {
-    super(message);
-    this.name = "RedisProtocolError";
-  }
-}
-/** A mutation was dispatched without an attributable terminal reply. Repeating it can change a different key state. */
-export class RedisPublicationError extends Error {
-  readonly outcome = "unknown";
-  readonly operation: "put" | "remove";
-  /**
-   * Creates the error.
-   * @param operation Operation that failed.
-   * @param cause Failure that caused this error.
-   */
-  constructor(operation: RedisPublicationError["operation"], cause: unknown) {
-    super("Redis/Valkey mutation outcome is unknown; reconcile before considering a new mutation.", { cause });
-    this.name = "RedisPublicationError";
-    this.operation = operation;
-  }
-}
 /** Copy before any asynchronous boundary or later structural getter can change the byte authority. */
 function copy(value: Uint8Array, maximum: number): Uint8Array<ArrayBuffer> {
   if (!isBytes(value)) throw new TypeError("Redis/Valkey commands require byte views.");
@@ -499,3 +405,16 @@ export async function openRedisClient(options: RedisOptionsType): Promise<RedisC
   await client.open();
   return client;
 }
+
+export type {
+  RedisAuthType,
+  RedisChannel,
+  RedisExpiryType,
+  RedisOperationType,
+  RedisOptionsType,
+  RedisPutType,
+  RedisReceiptType,
+  RedisTtlType,
+} from "./types.ts";
+
+export { RedisError, RedisProtocolError, RedisPublicationError } from "./error.ts";

@@ -11,7 +11,7 @@ stayed in the others. They now share one implementation each:
 | ---------------------------------------------------- | ----------------- | ---------------------------------------------- |
 | `parseJson(text, limits)`                            | `_json`           | 13 bounded JSON lexers in provider clients     |
 | `exactLength(body, length, options)`                 | `_body`           | 12 exact-length response wrappers              |
-| `assertInteger`, `checkInteger`, `resolveLimit`         | `_check`          | about 60 integer and limit checks              |
+| `assertInteger`, `checkInteger`, `resolveLimit`      | `_check`          | about 60 integer and limit checks              |
 | `assertAtMost`, `toSafeInteger`, `createChildLedger` | `archive/_budget` | 30 archive and dataset limit and 64-bit checks |
 | `raceAbort(promise, signal)`                         | `_abort`          | 7 socket clients                               |
 | `encodeText(value)`                                  | `_bytes`          | 2 protocol clients                             |

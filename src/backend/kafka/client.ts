@@ -5,114 +5,19 @@ import { decodeRecords, encodeBatch, recordLimits, snapshotRecords } from "./rec
 import type { KafkaRecordLimitsType, KafkaRecordType } from "./records.ts";
 import { withKafkaSession } from "./session.ts";
 import type { KafkaSession, KafkaSessionOptionsType } from "./session.ts";
+import type {
+  KafkaBrokerType,
+  KafkaMetadataType,
+  KafkaOffsetType,
+  KafkaOptionsType,
+  KafkaPageType,
+  KafkaPartitionType,
+  KafkaReceiptType,
+  KafkaRequestType,
+} from "./types.ts";
+import { KafkaCompletionError, KafkaError, KafkaOutcomeError, type KafkaResultType } from "./error.ts";
 export type { KafkaChannel } from "./session.ts";
 export type { KafkaFetchedRecordType, KafkaHeaderType, KafkaRecordType } from "./records.ts";
-
-/** The caller authorizes one topic, partition and broker on an already authenticated exclusive channel. */
-export interface KafkaOptionsType extends KafkaSessionOptionsType, KafkaRecordLimitsType {
-  readonly topic: string;
-  readonly partition: number;
-  readonly brokerId: number;
-}
-/** An operation may add cancellation authority; it cannot replace the client's lifetime signal. */
-export interface KafkaRequestType {
-  readonly signal?: AbortSignal;
-}
-/** Returned endpoint strings are observations, never permission for this client to open a connection. */
-export interface KafkaBrokerType {
-  readonly id: number;
-  readonly host: string;
-  readonly port: number;
-  readonly rack: string | null;
-}
-/** One native partition observation; replica assignment order and current ISR membership remain separate facts. */
-export interface KafkaPartitionType {
-  readonly index: number;
-  readonly error: number;
-  readonly leader: number;
-  readonly replicas: readonly number[];
-  readonly isr: readonly number[];
-}
-/** Metadata4 has no leader epoch. Unknown controller/leader IDs remain -1. */
-export interface KafkaMetadataType {
-  readonly throttleMs: number;
-  readonly clusterId: string | null;
-  readonly controllerId: number;
-  readonly brokers: readonly KafkaBrokerType[];
-  readonly topic: string;
-  readonly error: number;
-  readonly internal: boolean;
-  readonly partitions: readonly KafkaPartitionType[];
-}
-/** An all-ISR acknowledgement is not indefinite retention, exactly-once delivery or replicated durability on one broker. */
-export interface KafkaReceiptType {
-  readonly topic: string;
-  readonly partition: number;
-  readonly baseOffset: bigint;
-  readonly count: number;
-  readonly logAppendTime: bigint;
-  readonly throttleMs: number;
-}
-/** The latest consumer offset is the high watermark, not the unreplicated log end. */
-export interface KafkaOffsetType {
-  readonly topic: string;
-  readonly partition: number;
-  readonly position: "earliest" | "latest";
-  readonly offset: bigint;
-  readonly timestamp: bigint;
-}
-/** Pages without batch boundaries retain the cursor. Empty compacted batches can advance it; neither is permanent EOF. */
-export interface KafkaPageType extends ReturnType<typeof decodeRecords> {
-  readonly topic: string;
-  readonly partition: number;
-  readonly highWatermark: bigint;
-  readonly lastStableOffset: bigint;
-  readonly throttleMs: number;
-  readonly recordsState: "null" | "present";
-}
-type ResultType = KafkaMetadataType | KafkaReceiptType | KafkaOffsetType | KafkaPageType;
-/** A complete native refusal retains its numeric code and selected observation without echoing provider strings. */
-export class KafkaError extends Error {
-  readonly operation: string;
-  readonly code: number;
-  readonly observation: unknown;
-  /**
-   * Creates the error.
-   * @param operation Operation that failed.
-   */
-  constructor(operation: string, code: number, observation?: unknown) {
-    super("Kafka refused the selected operation.");
-    this.name = "KafkaError";
-    this.operation = operation;
-    this.code = code;
-    this.observation = observation;
-  }
-}
-/** Produce was handed to the transport. Reconcile before retrying, including after a native nonzero response. */
-export class KafkaOutcomeError extends Error {
-  readonly outcome = "unknown";
-  /**
-   * Creates the error.
-   * @param cause Failure that caused this error.
-   */
-  constructor(cause: unknown) {
-    super("Kafka append outcome is unknown; reconcile before retrying.", { cause });
-    this.name = "KafkaOutcomeError";
-  }
-}
-/** A parsed result survived a later cancellation or retirement failure. Retain it for recovery. */
-export class KafkaCompletionError extends Error {
-  readonly receipt: ResultType;
-  /**
-   * Creates the error.
-   * @param cause Failure that caused this error.
-   */
-  constructor(receipt: ResultType, cause: unknown) {
-    super("Kafka returned a known result, but channel retirement or cancellation failed.", { cause });
-    this.name = "KafkaCompletionError";
-    this.receipt = receipt;
-  }
-}
 function requireValue(value: boolean, message: string): asserts value {
   if (!value) throw new TypeError(`Malformed or unsupported Kafka ${message}.`);
 }
@@ -231,7 +136,7 @@ export class KafkaClient {
    * Dispatch without such a result leaves append uncertain, even when close or
    * cancellation also fails; cleanup cannot roll back bytes handed to the writer.
    */
-  async #call<T extends ResultType>(
+  async #call<T extends KafkaResultType>(
     action: (session: KafkaSession, remember: (value: T) => void, dispatch: () => void) => Promise<T>,
     options: KafkaRequestType,
     append = false,
@@ -405,3 +310,16 @@ export class KafkaClient {
 export function createKafkaClient(options: KafkaOptionsType): KafkaClient {
   return new KafkaClient(options);
 }
+
+export type {
+  KafkaBrokerType,
+  KafkaMetadataType,
+  KafkaOffsetType,
+  KafkaOptionsType,
+  KafkaPageType,
+  KafkaPartitionType,
+  KafkaReceiptType,
+  KafkaRequestType,
+} from "./types.ts";
+
+export { KafkaCompletionError, KafkaError, KafkaOutcomeError, type KafkaResultType } from "./error.ts";

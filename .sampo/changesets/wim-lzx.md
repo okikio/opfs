@@ -18,6 +18,6 @@ export async function preview(blob: Blob, subtle: SubtleCrypto): Promise<Uint8Ar
 
 Ordinary independent 32 KiB LZX chunks use WIM-specific framing and E8 reversal. Default whole-resource SHA-1 checks
 remain distinct from selected-chunk decoding; `lzxSteps`/`lzxBlocks` expose finite codec work without changing XPRESS
-metrics. The [guide](../docs/archive/wim.md) distinguishes genuine verbatim/aligned producer fixtures from explicitly authored,
-native-accepted raw/multiblock fixtures. This profile does not imply CAB LZX, LZXD, LZMS, solid/split images or
-publisher authentication. Imports add no native codec or external runtime dependency.
+metrics. The [guide](../docs/archive/wim.md) distinguishes genuine verbatim/aligned producer fixtures from explicitly
+authored, native-accepted raw/multiblock fixtures. This profile does not imply CAB LZX, LZXD, LZMS, solid/split images
+or publisher authentication. Imports add no native codec or external runtime dependency.

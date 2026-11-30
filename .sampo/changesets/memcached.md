@@ -31,5 +31,5 @@ write explicitly replaces expiry and flags; expiry uses the pinned server's sign
 channel acquisition transfers ownership, and ambiguous replies retire the connection without automatic retry. A lost
 mutation reply has an unknown outcome. Native server and independent pymemcache fixtures compare complete bytes and CAS
 conflicts. This cache client supplies no persistence, filesystem projection, CAS-protected deletion or authentication
-extension. The application owns transport security; the [guide](../docs/provider/memcached.md) explains failure recovery and
-limits.
+extension. The application owns transport security; the [guide](../docs/provider/memcached.md) explains failure recovery
+and limits.

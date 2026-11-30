@@ -36,7 +36,7 @@ copy, positional update and streaming writes where native semantics do not estab
 mkdir and rename remain direct client operations. Nonrecursive DELETE cannot silently remove a nonempty directory. An
 append with a lost receipt is an unknown publication outcome, never an instruction to append again automatically.
 
-See [the complete protocol and authentication guide](docs/provider/webhdfs.md) for redirect restrictions, LISTSTATUS_BATCH server
-requirements, bounds and recovery. Two-origin HTTP fixtures prove the exercised message/credential behavior; they do not
-establish real HDFS, Kerberos, encryption-zone or HA conformance. Reads remain server-trusted, with no immutable
-snapshot or replay identity inferred from a path or modification time.
+See [the complete protocol and authentication guide](docs/provider/webhdfs.md) for redirect restrictions,
+LISTSTATUS_BATCH server requirements, bounds and recovery. Two-origin HTTP fixtures prove the exercised
+message/credential behavior; they do not establish real HDFS, Kerberos, encryption-zone or HA conformance. Reads remain
+server-trusted, with no immutable snapshot or replay identity inferred from a path or modification time.

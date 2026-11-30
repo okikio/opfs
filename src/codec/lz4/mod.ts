@@ -3,48 +3,11 @@ import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import { assertInteger, createFormatLedger } from "../../format/budget.ts";
-import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+import type { FormatWorkType } from "../../format/budget.ts";
+import type { Lz4DecoderType, Lz4HeaderType, Lz4OptionsType, Lz4ResultType } from "./types.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
-
-/** Finite input, block, output and work admission. A whole archive is never buffered. */
-export interface Lz4OptionsType extends FormatLimitsType {
-  readonly signal?: AbortSignal;
-  /** Maximum acquired upstream chunk before making an owned snapshot. Default 64 KiB. */
-  readonly maxInputChunkBytes?: number;
-  /** Largest admitted decoded block. Default and implementation ceiling 4 MiB. */
-  readonly maxBlockBytes?: number;
-  /** Total block count, including empty blocks. Default 100000. */
-  readonly maxBlocks?: number;
-  /** Largest returned chunk. Default 64 KiB; implementation ceiling 64 KiB. */
-  readonly outputChunkBytes?: number;
-}
-
-/** Header checksum has already passed when this metadata becomes available. */
-export interface Lz4HeaderType {
-  readonly independent: boolean;
-  readonly blockBytes: number;
-  readonly blockChecksum: boolean;
-  readonly contentChecksum: boolean;
-  readonly contentSize?: number;
-}
-
-/** Cancellation never verifies unconsumed content. Checksums detect corruption, not authentication. */
-export interface Lz4ResultType {
-  readonly status: "complete" | "cancelled";
-  readonly header?: Lz4HeaderType;
-  readonly integrity: "checksum-verified" | "checksum-pending" | "not-provided";
-  readonly verifiedBlocks: number;
-  readonly blocks: number;
-  readonly work: FormatWorkType;
-}
-
-/** Consume the stream to EOF to receive complete footer evidence; always observe finished for terminal failures. */
-export interface Lz4DecoderType {
-  readonly stream: ReadableStream<Uint8Array>;
-  readonly finished: Promise<Lz4ResultType>;
-}
 
 /**
  * Decode one modern frame, including dependent blocks with a 64 KiB history.
@@ -466,3 +429,5 @@ function hash32(bytes: Uint8Array): number {
   hash.update(bytes);
   return hash.digest();
 }
+
+export type { Lz4DecoderType, Lz4HeaderType, Lz4OptionsType, Lz4ResultType } from "./types.ts";

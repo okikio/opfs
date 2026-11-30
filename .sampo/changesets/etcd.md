@@ -28,4 +28,5 @@ no watch, lease acquisition, large-file streaming, record driver or filesystem p
 
 Official etcd/etcdctl fixtures compare complete binary values, conditional conflicts, lease choices and historical
 pages. A single-node fixture does not qualify replicated consensus, deployment availability or durability. The
-[guide](../docs/provider/etcd.md) explains caller-owned credentials/transport, response cleanup, bounds and uncertain writes.
+[guide](../docs/provider/etcd.md) explains caller-owned credentials/transport, response cleanup, bounds and uncertain
+writes.

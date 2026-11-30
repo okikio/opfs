@@ -2,107 +2,8 @@
 import { raceAbort } from "../../cancellation.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
-
-/**
- * Acquisition transfers a fresh, exclusive AMQP transport positioned before
- * its protocol header. The adapter owns socket/TLS authentication, abort-aware
- * acquisition, and cleanup of late or partially acquired resources. close must
- * be idempotent and retire pending reads/writes. No socket is discovered here.
- */
-export interface AmqpChannel {
-  readonly readable: ReadableStream<Uint8Array>;
-  readonly writable: WritableStream<Uint8Array>;
-  readonly security: "tls" | "plaintext";
-  /** Closes the connection. */
-  close(): Promise<void>;
-}
-/** Credentials are privately captured; PLAIN authenticates only inside the selected transport. */
-export interface AmqpOptionsType {
-  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<AmqpChannel>;
-  readonly auth: { readonly user: string; readonly password: string };
-  readonly vhost: string;
-  /** Explicit permission for an unencrypted transport; default false. */
-  readonly allowPlaintext?: boolean;
-  readonly signal?: AbortSignal;
-  /** Acquisition through terminal receipt and graceful close; default 30 seconds, maximum one day. */
-  readonly timeoutMs?: number;
-  /** Physical retirement wait, independent of operation abort; default five seconds, maximum one minute. */
-  readonly cleanupMs?: number;
-  /** Local materialized body policy, default and maximum 1 MiB. */
-  readonly maxBytes?: number;
-  /** Positive heartbeat proposal in seconds; default 60, maximum 3600. Native negotiation may lower it. */
-  readonly heartbeat?: number;
-}
-/** A complete native message. Property bytes include flags and values, validated but left inert. */
-export interface AmqpMessageType {
-  readonly bytes: Uint8Array<ArrayBuffer>;
-  readonly properties: Uint8Array<ArrayBuffer>;
-  /** Channel-scoped uint64 decimal text; this auto-ack profile cannot acknowledge it later. */
-  readonly deliveryTag: string;
-  readonly redelivered: boolean;
-  readonly exchange: string;
-  readonly routingKey: string;
-  /** Point-in-time server declaration, not a backlog-completeness guarantee. */
-  readonly remaining: number;
-}
-/** Mandatory return and publisher confirmation are independent native observations. */
-export interface AmqpReceiptType {
-  readonly confirmation: "ack" | "nack";
-  /** Native nack requeue bit is retained as data; it does not establish whether routing had partial effects. */
-  readonly requeue: boolean;
-  readonly returned?: {
-    readonly code: number;
-    readonly exchange: string;
-    readonly routingKey: string;
-    readonly bytes: Uint8Array<ArrayBuffer>;
-    readonly properties: Uint8Array<ArrayBuffer>;
-  };
-}
-/** Native refusal metadata without potentially private reply text. */
-export class AmqpError extends Error {
-  readonly code: number;
-  readonly classId: number;
-  readonly methodId: number;
-  /** Creates the error. */
-  constructor(code: number, classId: number, methodId: number) {
-    super("AMQP peer refused the connection or channel.");
-    this.name = "AmqpError";
-    this.code = code;
-    this.classId = classId;
-    this.methodId = methodId;
-  }
-}
-/** A mutating method was admitted to the transport without a complete selected receipt. Never blindly retry. */
-export class AmqpOutcomeError extends Error {
-  readonly outcome = "unknown";
-  readonly operation: "publish" | "take";
-  /** A complete mandatory return observed before the terminal confirmation was lost. It is not a confirmation. */
-  readonly returned: AmqpReceiptType["returned"];
-  /**
-   * Creates the error.
-   * @param operation Operation that failed.
-   * @param cause Failure that caused this error.
-   */
-  constructor(operation: "publish" | "take", cause: unknown, returned?: AmqpReceiptType["returned"]) {
-    super("AMQP operation outcome is unknown; publication or dequeue may already have occurred.", { cause });
-    this.name = "AmqpOutcomeError";
-    this.operation = operation;
-    this.returned = returned;
-  }
-}
-/** Complete result retained when later cancellation, graceful close, or physical retirement fails. */
-export class AmqpCompletionError extends Error {
-  readonly receipt: AmqpReceiptType | AmqpMessageType | null;
-  /**
-   * Creates the error.
-   * @param cause Failure that caused this error.
-   */
-  constructor(receipt: AmqpReceiptType | AmqpMessageType | null, cause: unknown) {
-    super("AMQP produced a complete result, but terminal cleanup failed.", { cause });
-    this.name = "AmqpCompletionError";
-    this.receipt = receipt;
-  }
-}
+import type { AmqpMessageType, AmqpOptionsType, AmqpReceiptType } from "./types.ts";
+import { AmqpCompletionError, AmqpError, AmqpOutcomeError } from "./error.ts";
 /**
  * Creates the error for malformed AMQP peer data; call as `throw invalid()`.
  *
@@ -641,3 +542,7 @@ export class AmqpClient {
     });
   }
 }
+
+export type { AmqpChannel, AmqpMessageType, AmqpOptionsType, AmqpReceiptType } from "./types.ts";
+
+export { AmqpCompletionError, AmqpError, AmqpOutcomeError } from "./error.ts";

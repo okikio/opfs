@@ -11,14 +11,20 @@ import { RequestMetrics, sendRequest } from "../../client/request.ts";
 import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import { readResponse } from "../../client/response.ts";
 import { collectBytes } from "../../stream/mod.ts";
+import type {
+  SupabaseCredentialsType,
+  SupabaseDeletedType,
+  SupabaseDownloadType,
+  SupabaseEntryType,
+  SupabaseInfoType,
+  SupabasePageType,
+  SupabaseReadOptionsType,
+  SupabaseUploadType,
+} from "./types.ts";
+import { SupabaseError, SupabasePublicationError } from "./error.ts";
 
 /** Implementation ceiling for a copied upload or whole materialized read; streaming downloads are separate. */
 export const SUPABASE_BUFFER_BYTES = 64 * 1024 * 1024;
-/** Caller-owned authentication. A JWT is supplied without a Bearer prefix; apiKey is separate gateway context. */
-export interface SupabaseCredentialsType {
-  readonly accessToken?: string;
-  readonly apiKey?: string;
-}
 /** Explicit Storage API root and files bucket. No account, credentials, schema or backend are discovered. */
 export interface SupabaseOptionsType {
   readonly endpoint: string | URL;
@@ -33,81 +39,6 @@ export interface SupabaseOptionsType {
   /** Exact origins allowed for signed downloads, even when the signed target is the API origin. */
   readonly signedOrigins?: readonly string[];
   readonly maxBytes?: number;
-}
-/** Native metadata evidence. Internal UUID/version values are not a content hash or an immutable-source contract. */
-export interface SupabaseInfoType {
-  readonly bucket: string;
-  readonly key: string;
-  readonly id: string;
-  readonly version?: string;
-  readonly size: number;
-  readonly etag?: string;
-  readonly mediaType?: string;
-  readonly metadata?: Readonly<Record<string, unknown>>;
-}
-/** Native list-v1 prefixes are placeholders, not zero-byte objects. Names are relative direct-child names. */
-export type SupabaseEntryType = { readonly kind: "prefix"; readonly name: string } | {
-  readonly kind: "object";
-  readonly name: string;
-  readonly id: string;
-  readonly metadata?: Readonly<Record<string, unknown>>;
-};
-/** Native offset page evidence. A full page does not establish that another page exists. */
-export interface SupabasePageType {
-  readonly offset: number;
-  readonly limit: number;
-  readonly items: readonly SupabaseEntryType[];
-}
-/** Matched native upload acknowledgement; no independent stored-byte proof or immutable revision is inferred. */
-export interface SupabaseUploadType {
-  readonly bucket: string;
-  readonly key: string;
-  readonly id?: string;
-  readonly state: "acknowledged";
-}
-/** Acknowledged removed identity only. Requested but omitted keys remain unresolved, not implicitly absent/deleted. */
-export interface SupabaseDeletedType {
-  readonly key: string;
-  readonly id: string;
-  readonly version?: string;
-}
-/** Explicit native route. Public reads never acquire API credentials; signed reads use a separate method. */
-export interface SupabaseReadOptionsType {
-  readonly access: "authenticated" | "public";
-  readonly at?: number;
-  readonly length?: number;
-  readonly signal?: AbortSignal;
-}
-/** Consume to EOF or await cancellation. Size is response-extent evidence, never a persistent snapshot declaration. */
-export interface SupabaseDownloadType {
-  readonly bytes: ReadableStream<Uint8Array>;
-  readonly size?: number;
-  readonly evidence: "server-trusted";
-}
-/** Sanitized native HTTP failure. Server diagnostics and capability URLs are not echoed. */
-export class SupabaseError extends Error {
-  readonly status: number;
-  /**
-   * Creates the error.
-   * @param status HTTP status the service returned.
-   */
-  constructor(status: number) {
-    super(`Supabase Storage request failed: status ${status}.`);
-    this.name = "SupabaseError";
-    this.status = status;
-  }
-}
-/** A dispatched object mutation did not deliver a valid acknowledgement. Reconcile before retrying. */
-export class SupabasePublicationError extends Error {
-  readonly outcome = "unknown";
-  /**
-   * Creates the error.
-   * @param cause Failure that caused this error.
-   */
-  constructor(cause: unknown) {
-    super("Supabase Storage mutation outcome is unknown; reconcile before retrying.", { cause });
-    this.name = "SupabasePublicationError";
-  }
 }
 /** Segment admission precedes URL encoding, avoiding dot/separator aliases without normalizing the caller's key. */
 function component(value: string): string {
@@ -603,3 +534,16 @@ export class SupabaseClient {
     return await this.#read(await this.downloadSigned(value, capability, captured), signal);
   }
 }
+
+export type {
+  SupabaseCredentialsType,
+  SupabaseDeletedType,
+  SupabaseDownloadType,
+  SupabaseEntryType,
+  SupabaseInfoType,
+  SupabasePageType,
+  SupabaseReadOptionsType,
+  SupabaseUploadType,
+} from "./types.ts";
+
+export { SupabaseError, SupabasePublicationError } from "./error.ts";
