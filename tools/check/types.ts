@@ -13,7 +13,10 @@
  * Installed-consumer fixtures under `tests/package/consumer/` belong to `check:package`, whose real compilers
  * resolve the packed artifact in explicit portable, Node and Deno declaration environments.
  *
- * The browser and worker type contracts use the same root `tsconfig.json` with isolated ambient libraries.
+ * TypeScript itself then checks the one `tsconfig.json` program, which includes the DOM type proofs. A file that names
+ * a worker library in a leading `/// <reference lib="webworker" />` declares its own environment. TypeScript checks
+ * it alone with the same compiler options and only the `esnext` base library, so the file's references choose the rest
+ * and the DOM never enters that program.
  *
  * @module
  */
@@ -130,14 +133,27 @@ export function groupFiles(base = root): GroupType[] {
   return [...result.values()];
 }
 
-/** Share compiler options while keeping Node, Window and Worker ambient types out of each other's checks. */
-function browser(...files: string[]): boolean {
-  const { compilerOptions }: { compilerOptions: Record<string, string | boolean | string[]> } = JSON.parse(
-    readFileSync(`${root}/tsconfig.json`, "utf8"),
-  );
-  const options = Object.entries({ ...compilerOptions, lib: ["esnext"], types: [] })
-    .flatMap(([name, value]) => [`--${name}`, Array.isArray(value) ? value.join(",") : String(value)]);
-  return passes("node", ["node_modules/typescript/bin/tsc", "--ignoreConfig", ...options, ...files]);
+/** Whether leading triple-slash references select a worker library, which makes the file its own environment. */
+export function selectsWorker(source: string): boolean {
+  for (const line of source.split("\n")) {
+    const text = line.trim();
+    if (text === "") continue;
+    if (!text.startsWith("///")) return false;
+    if (/^\/\/\/\s*<reference\s+lib\s*=\s*["']webworker["']\s*\/>/u.test(text)) return true;
+  }
+  return false;
+}
+
+/** Convert `tsconfig.json` compiler options to command-line flags, so a single file reuses the one configuration. */
+export function flags(options: Readonly<Record<string, unknown>>): string[] {
+  const result: string[] = [];
+  for (const [name, value] of Object.entries(options)) {
+    if (name === "lib" || name === "types") continue;
+    if (typeof value === "boolean") result.push(`--${name}`, String(value));
+    else if (typeof value === "string") result.push(`--${name}`, value);
+    else if (Array.isArray(value)) result.push(`--${name}`, value.join(","));
+  }
+  return [...result, "--lib", "esnext", "--types", ""];
 }
 
 /** Run one checker and report whether it passed, so every group still runs after one fails. */
@@ -162,8 +178,13 @@ if (import.meta.main) {
         ...group.files,
       ])
     ),
-    browser("tests/browser/opfs-types.ts", "tests/browser/fixtures/app.ts"),
-    browser("tests/browser/fixtures/opfs-worker-types.ts"),
+    passes("node", ["node_modules/typescript/bin/tsc", "-p", "tsconfig.json"]),
   ];
+  const options = JSON.parse(readFileSync(`${root}/tsconfig.json`, "utf8")).compilerOptions;
+  for (const file of list(root, "*.ts")) {
+    if (inert.some((pattern) => pattern.test(file))) continue;
+    if (!selectsWorker(readFileSync(`${root}/${file}`, "utf8"))) continue;
+    results.push(passes("node", ["node_modules/typescript/bin/tsc", "--ignoreConfig", ...flags(options), file]));
+  }
   process.exitCode = results.every(Boolean) ? 0 : 1;
 }
