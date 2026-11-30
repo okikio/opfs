@@ -6,10 +6,10 @@ native XZ CLI default), CRC32, SHA-256 or no payload check. Reserved check ident
 
 ```ts
 import { createBlobSource } from "@okikio/opfs/source";
-import { createArchiveLedger, openXz } from "@okikio/opfs/archive/xz";
+import { createFormatLedger, openXz } from "@okikio/opfs/archive/xz";
 
 export async function preview(compressed: Blob): Promise<Uint8Array> {
-  const ledger = createArchiveLedger({
+  const ledger = createFormatLedger({
     maxSourceBytes: 16 * 1024 * 1024,
     maxRequests: 4096,
     maxDecodedBytes: 32 * 1024 * 1024,

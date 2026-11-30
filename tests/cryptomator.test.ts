@@ -4,7 +4,7 @@ import { expect } from "@std/expect";
 import { expectBytes } from "./bytes.ts";
 import { decodeBase64 } from "@std/encoding/base64";
 import { openCryptomator } from "../src/crypto/cryptomator.ts";
-import { createArchiveLedger } from "../src/format/budget.ts";
+import { createFormatLedger } from "../src/format/budget.ts";
 import { openZip } from "../src/archive/zip/mod.ts";
 import type { ByteSource } from "../src/source.ts";
 import fixtures from "./fixtures/cryptomator/independent.json" with { type: "json" };
@@ -209,11 +209,11 @@ describe("Cryptomator selected format 8 preview", () => {
       const subtle = observe(() => {
         nativeCalls++;
       });
-      await expect(openCryptomator(config(), key(), { subtle, ledger: createArchiveLedger({ maxDecodedBytes: 0 }) }))
+      await expect(openCryptomator(config(), key(), { subtle, ledger: createFormatLedger({ maxDecodedBytes: 0 }) }))
         .rejects.toMatchObject({ code: "budget-exceeded" });
       expect(nativeCalls).toBe(0);
       const item = fixture("length-100003"), calls: { offset: number; length: number }[] = [];
-      const ledger = createArchiveLedger({ maxSourceBytes: 68 });
+      const ledger = createFormatLedger({ maxSourceBytes: 68 });
       const vault = await openCryptomator(config(), key(), { subtle, ledger });
       releases.push(() => vault[Symbol.asyncDispose]());
       const opened = await vault.open(source(decodeBase64(item.ciphertext), calls), { ledger });
@@ -245,7 +245,7 @@ describe("Cryptomator selected format 8 preview", () => {
     async (releases) => {
       const reason = new Error("ledger owner aborts during admission");
       let count = 0;
-      const controller = new AbortController(), base = createArchiveLedger();
+      const controller = new AbortController(), base = createFormatLedger();
       const ledger = {
         reserve(kind: Parameters<typeof base.reserve>[0], size: number) {
           base.reserve(kind, size);
@@ -265,7 +265,7 @@ describe("Cryptomator selected format 8 preview", () => {
       releases.push(() => vault[Symbol.asyncDispose]());
       const raw = decodeBase64(fixture("length-100003").ciphertext), calls: { offset: number; length: number }[] = [];
       const headerAbort = new AbortController();
-      const headerBase = createArchiveLedger();
+      const headerBase = createFormatLedger();
       const headerLedger = {
         reserve(kind: Parameters<typeof base.reserve>[0], size: number) {
           headerBase.reserve(kind, size);
@@ -280,7 +280,7 @@ describe("Cryptomator selected format 8 preview", () => {
       const opened = await vault.open(source(raw, calls));
       releases.push(() => opened[Symbol.asyncDispose]());
       calls.length = 0;
-      const readAbort = new AbortController(), readBase = createArchiveLedger();
+      const readAbort = new AbortController(), readBase = createFormatLedger();
       const readLedger = {
         reserve(kind: Parameters<typeof base.reserve>[0], size: number) {
           readBase.reserve(kind, size);
@@ -291,7 +291,7 @@ describe("Cryptomator selected format 8 preview", () => {
       await expect(opened.readVerified(0, 1, { signal: readAbort.signal, ledger: readLedger })).rejects.toBe(reason);
       expect(calls).toHaveLength(0);
       count = 0;
-      const nameAbort = new AbortController(), nameBase = createArchiveLedger();
+      const nameAbort = new AbortController(), nameBase = createFormatLedger();
       const nameLedger = {
         reserve(kind: Parameters<typeof base.reserve>[0], size: number) {
           nameBase.reserve(kind, size);

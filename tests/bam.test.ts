@@ -5,7 +5,7 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { ArchiveError, openBam } from "../src/dataset/bam/mod.ts";
+import { FormatError, openBam } from "../src/dataset/bam/mod.ts";
 import type { BamDataset, BamRecordType } from "../src/dataset/bam/mod.ts";
 import type { ByteSource } from "../src/source.ts";
 import { createByteSource } from "../src/source.ts";
@@ -222,15 +222,15 @@ describe("BAM bounded prefix reader", () => {
       ]
     ) {
       const reason = (await failure(() => openBam(createByteSource(bytes), options))).reason;
-      expect(reason).toBeInstanceOf(ArchiveError);
-      expect((reason as ArchiveError).code).toBe("budget-exceeded");
+      expect(reason).toBeInstanceOf(FormatError);
+      expect((reason as FormatError).code).toBe("budget-exceeded");
     }
     const dataset = await openBam(createByteSource(bytes), { maxTotalRecords: 1 });
     const first = dataset.records({ maxRecords: 1 });
     await first.next();
     await first.return(undefined);
     const reason = (await failure(() => dataset.records({ maxRecords: 1 }).next())).reason;
-    expect((reason as ArchiveError).code).toBe("budget-exceeded");
+    expect((reason as FormatError).code).toBe("budget-exceeded");
     expect(dataset.inspect().records).toBe(1);
   });
 
@@ -274,7 +274,7 @@ describe("BAM bounded prefix reader", () => {
     controls.push({ name: "physical marker", bytes: marker });
     for (const control of controls) {
       const failed = await failure(async () => collect(await openBam(createByteSource(control.bytes))));
-      if (!(failed.reason instanceof ArchiveError)) {
+      if (!(failed.reason instanceof FormatError)) {
         throw new Error(`Expected format/profile/budget refusal for ${control.name}`, { cause: failed.reason });
       }
     }

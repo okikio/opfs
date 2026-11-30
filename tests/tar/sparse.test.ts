@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
 import type { ByteSource } from "../../src/source.ts";
-import { createArchiveLedger, openTar } from "../../src/archive/tar/mod.ts";
+import { createFormatLedger, openTar } from "../../src/archive/tar/mod.ts";
 import { scanTar } from "../../src/archive/tar/stream.ts";
 import { createTarAdapter } from "../../src/view/tar.ts";
 import { createFileSystem } from "../../src/filesystem/mod.ts";
@@ -190,7 +190,7 @@ describe("indexed GNU PAX sparse 1.0", () => {
 
   it("retains opening/additional ledgers and joins opening/read cancellation for holes", async () => {
     for (const kind of ["sourceBytes", "requests"] as const) {
-      const ledger = createArchiveLedger({ maxSourceBytes: 100000, maxRequests: 100000 });
+      const ledger = createFormatLedger({ maxSourceBytes: 100000, maxRequests: 100000 });
       let calls = 0;
       const original = source(wire());
       const archive = await openTar({
@@ -205,7 +205,7 @@ describe("indexed GNU PAX sparse 1.0", () => {
       await expect(archive.read(0)).rejects.toMatchObject({ code: "budget-exceeded" });
       expect(calls).toBe(0);
     }
-    const additional = createArchiveLedger({ maxOutputBytes: 0 });
+    const additional = createFormatLedger({ maxOutputBytes: 0 });
     const archive = await openTar(source(wire()));
     await expect(archive.read(0, { ledger: additional })).rejects.toMatchObject({ code: "budget-exceeded" });
     const local = await openTar(source(wire()), { maxRequests: archive.work.requests });
@@ -242,7 +242,7 @@ describe("indexed GNU PAX sparse 1.0", () => {
   });
 
   it("repairs ordinary TAR lifetime authority without double-charging the same ledger", async () => {
-    const ledger = createArchiveLedger();
+    const ledger = createFormatLedger();
     const owner = new AbortController();
     const archive = await openTar(source(decodeBase64(ordinary.pax.archive)), { ledger, signal: owner.signal });
     const entry = archive.entries.find((entry) => entry.kind === "file")!;

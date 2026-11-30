@@ -1,5 +1,5 @@
 /** The ZIP reader's public data shapes and its private directory record. @module */
-import type { ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 import type { ZipAesOptionsType } from "./cipher.ts";
 import type { ZipBzipOptionsType } from "./bzip.ts";
 import type { ZipLzmaOptionsType } from "./lzma.ts";
@@ -41,7 +41,7 @@ export interface ZipAesMetadataType {
 }
 
 /** Opening limits also bound cumulative work for this directory and every later member read. */
-export interface ZipOpenOptionsType extends ArchiveLimitsType {
+export interface ZipOpenOptionsType extends FormatLimitsType {
   /** Cancels opening and every later read of this archive. */
   readonly signal?: AbortSignal;
   /** Maximum central directory size read and retained. */
@@ -58,7 +58,7 @@ export interface ZipOpenOptionsType extends ArchiveLimitsType {
 export type ZipInflateType = () => TransformStream<Uint8Array, Uint8Array>;
 
 /** A decoded interval; per-read limits can narrow, but cannot raise, the remaining opening allowance. */
-export interface ZipReadOptionsType extends ArchiveLimitsType {
+export interface ZipReadOptionsType extends FormatLimitsType {
   /** Cancels this read. The opening signal still applies. */
   readonly signal?: AbortSignal;
   /** First uncompressed byte to return. Defaults to 0. */
@@ -96,7 +96,7 @@ export interface ZipReadType {
    */
   readonly integrity: "checksum-pending" | "checksum-verified" | "not-provided";
   /** Work charged by this read. */
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /** Codec framing/check evidence is separate from ZIP CRC over the complete plaintext member. */
   readonly codec?: {
     readonly kind: "bzip2";
@@ -155,7 +155,7 @@ export interface ZipArchive {
   /** Central directory entries in archive order. */
   readonly entries: readonly ZipEntryType[];
   /** Work charged while opening. */
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /** The borrowed source's identity and declared stability, captured at open. */
   readonly source: {
     readonly identity?: string;

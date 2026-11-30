@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
 import type { ByteSource } from "../../src/source.ts";
-import { createArchiveLedger, openWim } from "../../src/archive/wim.ts";
+import { createFormatLedger, openWim } from "../../src/archive/wim.ts";
 import type { WimOpenOptionsType } from "../../src/archive/wim.ts";
 import fixture from "../fixtures/wim/independent.json" with { type: "json" };
 const source = (bytes: Uint8Array): ByteSource => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
@@ -236,7 +236,7 @@ describe("ordinary uncompressed WIM resource and image preview", () => {
   });
   it("preserves independent aggregate and per-image budgets across subsequent reads", async () => {
     const archive = await open(bytesOf()),
-      ledger = createArchiveLedger({ maxOutputBytes: 2 }),
+      ledger = createFormatLedger({ maxOutputBytes: 2 }),
       tree = await archive.image(1),
       entry = tree.entries.find((entry) => entry.path === "hello.txt")!;
     await tree.read(entry.id, { length: 2, verify: false, ledger });

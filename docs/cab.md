@@ -142,7 +142,7 @@ reads structural records and skips data bodies in valid cabinets.
 `work` separates source bytes, requests, inspected bytes and returned bytes. Checked NONE reads count complete covering
 blocks; unchecked/absent-checksum NONE reads count selected intersections. MSZIP counts required replay and history
 copies. Source counters mean requested archive extents, not hidden transport allocations or requests inside a custom
-source. Share `createArchiveLedger()` through open/read options to bound aggregate operations.
+source. Share `createFormatLedger()` through open/read options to bound aggregate operations.
 
 Opening limits also establish a lifetime allowance shared by indexing and every subsequent read. Per-read limits remain
 independent local ceilings; raising them does not reset or raise the opening allowance. An opening external `ledger`
@@ -154,7 +154,7 @@ proof by itself.
 
 The opening and operation signals compose: a fresh operation signal cannot override an aborted archive. Cancellation
 reaches each acquired source read and is checked again afterward, between blocks and before empty output. The archive
-owns no persistent reader or cleanup handle. Source failures retain their original identity. `ArchiveError` separates
+owns no persistent reader or cleanup handle. Source failures retain their original identity. `FormatError` separates
 malformed structures, unsupported profiles, checksum failures and exhausted budgets. A caller can reopen a stable
 source, select a readable folder, reduce output, explicitly choose unchecked evidence or raise a known work limit.
 

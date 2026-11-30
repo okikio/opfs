@@ -96,7 +96,7 @@ prefetch/copies are outside archive-level byte metrics; the adapter must bound i
 | `maxOutputBytes`                    | 16 MiB      | Returned typed bytes plus fill mask                                  |
 
 Opening limits remain cumulative lifetime authorities. A read also has fresh per-operation byte/lookup limits; raising
-them does not raise the opening authority. `createArchiveLedger` and `createZarrLedger` allow explicit aggregate owners
+them does not raise the opening authority. `createFormatLedger` and `createZarrLedger` allow explicit aggregate owners
 across readers. Opening owners remain active on all reads; additional read owners compose with them. Passing the same
 owner again does not charge it twice. Reservations are not refunded after later errors. `work` reports one operation's
 actual admitted work, not elapsed time, exact heap usage, network authentication or checksum verification. Retained

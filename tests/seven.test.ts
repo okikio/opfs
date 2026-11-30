@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import { createArchiveLedger, openSeven } from "../src/archive/seven/mod.ts";
+import { createFormatLedger, openSeven } from "../src/archive/seven/mod.ts";
 import fixtures from "./fixtures/seven/independent.json" with { type: "json" };
 
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
@@ -149,7 +149,7 @@ describe("bounded 7z inspection", () => {
         code: "budget-exceeded",
       });
     }
-    const ledger = createArchiveLedger({ maxOutputBytes: 2 });
+    const ledger = createFormatLedger({ maxOutputBytes: 2 });
     await archive.read(entry.id, { length: 2, verify: false, ledger });
     await expect(archive.read(entry.id, { length: 1, verify: false, ledger })).rejects.toMatchObject({
       code: "budget-exceeded",
@@ -318,7 +318,7 @@ describe("7z bounded LZMA integration", () => {
     }
   });
   it("preserves opening aggregate limits and abort through later reads", async () => {
-    const ledger = createArchiveLedger({ maxOutputBytes: 1 });
+    const ledger = createFormatLedger({ maxOutputBytes: 1 });
     const archive = await openSeven(source(original), { ledger });
     const entry = archive.entries.find((entry) => entry.name === "large.bin")!;
     await expect(archive.read(entry.id, { length: 2 })).rejects.toMatchObject({ code: "budget-exceeded" });
@@ -406,7 +406,7 @@ describe("7z compressed integrity scopes", () => {
     for (
       const policy of [
         { maxHeaderBytes: 32 + outer.length + packed.length + inner.length - 1 },
-        { ledger: createArchiveLedger({ maxDecodedBytes: 32 + outer.length + inner.length - 1 }) },
+        { ledger: createFormatLedger({ maxDecodedBytes: 32 + outer.length + inner.length - 1 }) },
       ]
     ) {
       const bytes = wire(outer, packed);
@@ -466,12 +466,12 @@ describe("7z compressed integrity scopes", () => {
 
 describe("7z inherited policy admission", () => {
   it("does not double-charge a repeated opening ledger and adds a distinct operation ledger", async () => {
-    const opening = createArchiveLedger({ maxOutputBytes: 2 });
+    const opening = createFormatLedger({ maxOutputBytes: 2 });
     const archive = await openSeven(source(original), { ledger: opening });
     const entry = archive.entries.find((entry) => entry.name === "large.bin")!;
     expect((await archive.read(entry.id, { length: 1, verify: false, ledger: opening })).bytes.length).toBe(1);
     expect(opening.inspect().outputBytes).toBe(1);
-    const operation = createArchiveLedger({ maxOutputBytes: 1 });
+    const operation = createFormatLedger({ maxOutputBytes: 1 });
     await archive.read(entry.id, { length: 1, verify: false, ledger: operation });
     expect(opening.inspect().outputBytes).toBe(2);
     expect(operation.inspect().outputBytes).toBe(1);

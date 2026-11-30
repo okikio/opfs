@@ -1,5 +1,5 @@
 /** Private BAM record grammar. Byte extents are admitted before variable-field allocation. @module */
-import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
+import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import { createView } from "../../format/field.ts";
 
 /** One reference in BAM's ordinal dictionary; coordinates in records are zero-based. */
@@ -110,7 +110,7 @@ export function parseRecord(
     throw invalid("BAM mapped record lacks a reference coordinate.");
   }
   if (sequenceLength < 0 || nameLength === 0) throw invalid("BAM sequence/name length is invalid.");
-  if (cigarCount > maxCigar) throw new ArchiveError("budget-exceeded", "BAM CIGAR operation policy exhausted.");
+  if (cigarCount > maxCigar) throw new FormatError("budget-exceeded", "BAM CIGAR operation policy exhausted.");
   const sequenceBytes = Math.ceil(sequenceLength / 2);
   const fixedEnd = 32 + nameLength + cigarCount * 4 + sequenceBytes + sequenceLength;
   if (fixedEnd > bytes.length) throw invalid("BAM variable fields exceed their record extent.");
@@ -151,7 +151,7 @@ export function parseRecord(
   const auxiliary: BamAuxiliaryType[] = [];
   while (at < bytes.length) {
     if (auxiliary.length === maxAuxiliary) {
-      throw new ArchiveError("budget-exceeded", "BAM auxiliary entry policy exhausted.");
+      throw new FormatError("budget-exceeded", "BAM auxiliary entry policy exhausted.");
     }
     if (bytes.length - at < 3) throw invalid("BAM auxiliary field is truncated.");
     const tag = parseAscii(bytes.subarray(at, at + 2), "auxiliary tag"), type = String.fromCharCode(bytes[at + 2]!);

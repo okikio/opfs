@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
 import type { ByteSource } from "../src/source.ts";
-import { createArchiveLedger, openArc } from "../src/archive/arc.ts";
+import { createFormatLedger, openArc } from "../src/archive/arc.ts";
 import fixture from "./fixtures/arc/independent.json" with { type: "json" };
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
@@ -211,7 +211,7 @@ describe("Internet Archive ARC1.0 physical stored records", () => {
     const empty = archive.source(1, { offset: 3, length: 0 });
     expect((await empty.read(0, 0)).length).toBe(0);
     await expect(archive.read(1, { maxOutputBytes: 0 })).rejects.toThrow("Output");
-    await expect(archive.read(1, { ledger: createArchiveLedger({ maxDecodedBytes: 0 }) })).rejects.toThrow("limit");
+    await expect(archive.read(1, { ledger: createFormatLedger({ maxDecodedBytes: 0 }) })).rejects.toThrow("limit");
   });
   it("captures borrowed source descriptors, propagates aborts and rejects spoofed byte extents", async () => {
     const bytes = authored();

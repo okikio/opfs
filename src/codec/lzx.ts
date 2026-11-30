@@ -1,6 +1,6 @@
 /** Bounded ordinary WIM LZX kernel; not CAB LZX or LZX Delta. @module */
 import { isBytes, toView } from "../bytes.ts";
-import { ArchiveError, invalid } from "../format/error.ts";
+import { FormatError, invalid } from "../format/error.ts";
 
 /** Coding words are little-endian, with their most significant bits consumed first. */
 class Bits {
@@ -150,7 +150,7 @@ export function decodeLzx(
   }
   let steps = 0, blocks = 0;
   const step = (count: number): void => {
-    if (count > 1048576 - steps) throw new ArchiveError("budget-exceeded", "WIM LZX kernel step ceiling exceeded.");
+    if (count > 1048576 - steps) throw new FormatError("budget-exceeded", "WIM LZX kernel step ceiling exceeded.");
     charge(count);
     steps += count;
   };
@@ -159,7 +159,7 @@ export function decodeLzx(
   const recent = new Uint32Array([1, 1, 1]), bits = new Bits(bytes, step);
   let at = 0;
   while (at < output.length) {
-    if (++blocks > 256) throw new ArchiveError("budget-exceeded", "WIM LZX kernel block ceiling exceeded.");
+    if (++blocks > 256) throw new FormatError("budget-exceeded", "WIM LZX kernel block ceiling exceeded.");
     block();
     const kind = bits.read(3), size = bits.read(1) ? 32768 : bits.read(16);
     if (!size || size > output.length - at) throw invalid("WIM LZX block exceeds remaining output.");

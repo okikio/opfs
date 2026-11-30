@@ -38,7 +38,7 @@ For an exact range with no full-member scan, pass `verify: false`. A partial res
 A complete selection always verifies CRC32, even when that option is false. An unselected suffix corruption therefore
 causes a default prefix read to reject, while a partial unverified read cannot detect it. Header CRC32s are mandatory
 and independent of this option. Source failures retain their error identity; format/policy errors use
-`ArchiveError.code`.
+`FormatError.code`.
 
 ## Inspect metadata and nest a reader
 

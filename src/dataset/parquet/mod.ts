@@ -21,17 +21,17 @@ import {
   type SchemaType,
 } from "./metadata.ts";
 import { Compact, limit, Meter, NeedMore } from "./compact.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../../format/budget.ts";
+import { assertInteger, createFormatLedger, FormatBudget, toSafeInteger } from "../../format/budget.ts";
 import type { ByteSource } from "../../source.ts";
-import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
+import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import { createView } from "../../format/field.ts";
-import type { ArchiveLedger } from "../../format/budget.ts";
+import type { FormatLedger } from "../../format/budget.ts";
 import { unpackSnappy } from "../../archive/snappy-block.ts";
 import { crc32 } from "../../hash.ts";
-export { ArchiveError } from "../../format/error.ts";
-export { createArchiveLedger } from "../../format/budget.ts";
-export type { ArchiveErrorCodeType } from "../../format/error.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+export { FormatError } from "../../format/error.ts";
+export { createFormatLedger } from "../../format/budget.ts";
+export type { FormatErrorCodeType } from "../../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 
 /** Open bounded metadata, then preview selected physical numeric values.
  *
@@ -78,8 +78,8 @@ export async function openParquet(
     rows: options.maxRows ?? 1048576,
   };
   for (const [name, count] of Object.entries(policy)) assertInteger(count, `Parquet maximum ${name}`);
-  const captured = new WeakMap<ArchiveLedger, ArchiveLedger>();
-  const capture = (owner: ArchiveLedger | undefined): ArchiveLedger | undefined => {
+  const captured = new WeakMap<FormatLedger, FormatLedger>();
+  const capture = (owner: FormatLedger | undefined): FormatLedger | undefined => {
     if (!owner) return undefined;
     let saved = captured.get(owner);
     if (!saved) {
@@ -88,9 +88,9 @@ export async function openParquet(
     }
     return saved;
   };
-  const lifetime = createArchiveLedger(options), opening = capture(options.ledger);
-  const together = (owners: readonly (ArchiveLedger | undefined)[], signal?: AbortSignal): ArchiveLedger => {
-    const unique = [...new Set(owners.filter((owner): owner is ArchiveLedger => owner !== undefined))];
+  const lifetime = createFormatLedger(options), opening = capture(options.ledger);
+  const together = (owners: readonly (FormatLedger | undefined)[], signal?: AbortSignal): FormatLedger => {
+    const unique = [...new Set(owners.filter((owner): owner is FormatLedger => owner !== undefined))];
     return {
       reserve(kind, count) {
         for (const owner of unique) {
@@ -101,7 +101,7 @@ export async function openParquet(
       inspect: () => lifetime.inspect(),
     };
   };
-  const budget = new ArchiveBudget(
+  const budget = new FormatBudget(
     source,
     { ...options, ledger: together([lifetime, opening], options.signal) },
     options.signal,
@@ -262,7 +262,7 @@ export async function openParquet(
       if (length > policy.rows) limit("Returned row");
       const owners = together([lifetime, opening, capture(opts.ledger)], signal);
       const credits = { sourceBytes: 0, requests: 0 };
-      const operation = new ArchiveBudget(source, {
+      const operation = new FormatBudget(source, {
         ...opts,
         ledger: {
           reserve(kind, count) {
@@ -378,7 +378,7 @@ export async function openParquet(
         }
         const stored = (await operation.read(p.offset + p.header, p.stored)).slice();
         if (p.crc !== undefined && ((crc32(stored) ^ 0xffffffff) >>> 0) !== p.crc) {
-          throw new ArchiveError("checksum-mismatch", "Parquet selected page CRC32 mismatch.");
+          throw new FormatError("checksum-mismatch", "Parquet selected page CRC32 mismatch.");
         }
         let body = stored;
         if (plan.snappy && p.version === 1) {

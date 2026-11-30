@@ -103,7 +103,7 @@ a file offset through a descendant lookup. The compressed and decoded TOC length
 Markup-token and XML byte limits bound tree construction; metadata limits bound index admission. These are finite
 policy/implementation limits, not exact JavaScript heap or CPU guarantees.
 
-Every open/read uses `ArchiveLimitsType` source/request/decoded/output accounting. Opening policy is also cumulative
+Every open/read uses `FormatLimitsType` source/request/decoded/output accounting. Opening policy is also cumulative
 across subsequent reads. An explicit caller ledger can span nested readers. Aggregate source reservations precede
 collection-buffer allocation. `decodedBytes` includes decoded material and complete checksum inputs; `outputBytes`
 counts only returned preview bytes. Compressed reads retain a complete stored buffer and complete decoded buffer, then

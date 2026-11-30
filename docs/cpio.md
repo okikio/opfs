@@ -74,13 +74,13 @@ Default per-operation limits are 64 MiB requested source bytes, 4,096 source req
 and 16 MiB returned bytes. Opening also defaults to 100,000 entries, 64 KiB per encoded name, and 1 MiB cumulative
 encoded names, including the trailer. Returned `work` separates source bytes, requests, inspected bytes and output
 bytes. Indexed payload extents skipped by the parser are not counted as read. Alignment and the entire zero tail are
-counted. `maxEntries` limits retained ordinary headers; the required trailer is separate. Use `createArchiveLedger()`
-and the same `ledger` across open/read calls or nested readers when repeated calls must share an aggregate limit.
-Counters describe requested archive extents, not opaque transport work inside a custom source.
+counted. `maxEntries` limits retained ordinary headers; the required trailer is separate. Use `createFormatLedger()` and
+the same `ledger` across open/read calls or nested readers when repeated calls must share an aggregate limit. Counters
+describe requested archive extents, not opaque transport work inside a custom source.
 
 Pass an `AbortSignal` to open/read. Each admitted source read receives it, and cancellation is checked again after
 acquisition, including empty member reads. There is no background worker or promise to retire after the operation
-settles. Original source failures keep their identity. Format, checksum and resource failures use `ArchiveError` codes;
+settles. Original source failures keep their identity. Format, checksum and resource failures use `FormatError` codes;
 applications can choose a different supported profile, reopen a stable source, reduce output, or explicitly raise a
 budget.
 
@@ -89,11 +89,11 @@ budget.
 ```ts
 import { createFileSystem } from "@okikio/opfs";
 import { createBlobSource } from "@okikio/opfs/source";
-import { createArchiveLedger, openCpio } from "@okikio/opfs/archive/cpio";
+import { createFormatLedger, openCpio } from "@okikio/opfs/archive/cpio";
 import { createCpioAdapter } from "@okikio/opfs/view/cpio";
 
 export async function browse(archiveBytes: ArrayBuffer): Promise<void> {
-  const ledger = createArchiveLedger({
+  const ledger = createFormatLedger({
     maxSourceBytes: 64 * 1024 * 1024,
     maxDecodedBytes: 64 * 1024 * 1024,
     maxOutputBytes: 1024 * 1024,

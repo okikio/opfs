@@ -1,16 +1,16 @@
 /** Bounded standalone QCOW2 guest-byte views. No guest filesystem is mounted. @module */
-import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../format/budget.ts";
+import { assertInteger, createFormatLedger, FormatBudget, toSafeInteger } from "../format/budget.ts";
 import type { ByteSource } from "../source.ts";
-import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Opening limits remain aggregate authority for every later read and nested source. */
-export interface Qcow2OpenOptionsType extends ArchiveLimitsType {
+export interface Qcow2OpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** Default: 1 TiB of logical guest bytes. This does not authorize a guest-sized allocation. */
   readonly maxGuestBytes?: number;
@@ -28,13 +28,13 @@ export interface Qcow2OpenOptionsType extends ArchiveLimitsType {
   readonly allowUnverifiedSource?: boolean;
 }
 /** Exact guest selection; opening limits and cancellation cannot be replaced. */
-export interface Qcow2ReadOptionsType extends ArchiveLimitsType {
+export interface Qcow2ReadOptionsType extends FormatLimitsType {
   readonly offset?: number;
   readonly length?: number;
   readonly signal?: AbortSignal;
 }
 /** Additional aggregate lifetime limits for a borrowed exact-range guest source. */
-export interface Qcow2SourceOptionsType extends ArchiveLimitsType {
+export interface Qcow2SourceOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
 }
 /** One selected cluster intersection. A zero region never causes payload I/O. */
@@ -51,7 +51,7 @@ export interface Qcow2SegmentType {
 export interface Qcow2ReadType {
   readonly bytes: Uint8Array;
   readonly integrity: "none";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** An active mapping index. Refcount values and guest filesystems remain outside this profile. */
 export interface Qcow2Image {
@@ -64,7 +64,7 @@ export interface Qcow2Image {
   readonly validation: "active-mapping-bounds";
   readonly refcountValidation: "not-checked";
   readonly integrity: "none";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /** Pure, bounded selected-cluster inspection; no source reads or reference-count truth claim. */
   map(offset: number, length: number): readonly Qcow2SegmentType[];
   /**
@@ -119,8 +119,8 @@ export async function openQcow2(input: ByteSource, supplied: Qcow2OpenOptionsTyp
     segments: options.maxSegments ?? 4096,
   };
   for (const [key, count] of Object.entries(maximum)) assertInteger(count, `QCOW2 maximum ${key}`);
-  const owners = new WeakMap<ArchiveLedger, ArchiveLedger>();
-  const capture = (owner: ArchiveLedger | undefined): ArchiveLedger | undefined => {
+  const owners = new WeakMap<FormatLedger, FormatLedger>();
+  const capture = (owner: FormatLedger | undefined): FormatLedger | undefined => {
     if (!owner) return undefined;
     let saved = owners.get(owner);
     if (!saved) {
@@ -129,9 +129,9 @@ export async function openQcow2(input: ByteSource, supplied: Qcow2OpenOptionsTyp
     }
     return saved;
   };
-  const local = createArchiveLedger(options), opening = capture(options.ledger);
-  const together = (values: readonly (ArchiveLedger | undefined)[], signal?: AbortSignal): ArchiveLedger => {
-    const unique = [...new Set(values.filter((value): value is ArchiveLedger => value !== undefined))];
+  const local = createFormatLedger(options), opening = capture(options.ledger);
+  const together = (values: readonly (FormatLedger | undefined)[], signal?: AbortSignal): FormatLedger => {
+    const unique = [...new Set(values.filter((value): value is FormatLedger => value !== undefined))];
     return {
       reserve(kind, count) {
         for (const owner of unique) {
@@ -143,7 +143,7 @@ export async function openQcow2(input: ByteSource, supplied: Qcow2OpenOptionsTyp
       inspect: () => local.inspect(),
     };
   };
-  const budget = new ArchiveBudget(source, {
+  const budget = new FormatBudget(source, {
     ...options,
     ledger: together([local, opening], options.signal),
   }, options.signal);
@@ -151,7 +151,7 @@ export async function openQcow2(input: ByteSource, supplied: Qcow2OpenOptionsTyp
   /** Metadata is copied before any following source read can reuse borrowed scratch. */
   const header = async (offset: number, length: number): Promise<Uint8Array> => {
     if (length > maximum.metadata - metadata) {
-      throw new ArchiveError("budget-exceeded", "QCOW2 metadata limit exceeded.");
+      throw new FormatError("budget-exceeded", "QCOW2 metadata limit exceeded.");
     }
     budget.decoded(length);
     const bytes = await budget.read(offset, length);
@@ -161,7 +161,7 @@ export async function openQcow2(input: ByteSource, supplied: Qcow2OpenOptionsTyp
   };
   const entries = (count: number): void => {
     if (count > maximum.entries - tableEntries) {
-      throw new ArchiveError("budget-exceeded", "QCOW2 table entry limit exceeded.");
+      throw new FormatError("budget-exceeded", "QCOW2 table entry limit exceeded.");
     }
     tableEntries += count;
   };
@@ -178,7 +178,7 @@ export async function openQcow2(input: ByteSource, supplied: Qcow2OpenOptionsTyp
   }
   const clusterSize = 2 ** clusterBits, cluster = BigInt(clusterSize);
   const size = toSafeInteger(prefix.getBigUint64(24), `QCOW2 ${"guest size"}`);
-  if (size > maximum.guest) throw new ArchiveError("budget-exceeded", "QCOW2 guest size limit exceeded.");
+  if (size > maximum.guest) throw new FormatError("budget-exceeded", "QCOW2 guest size limit exceeded.");
   if (prefix.getUint32(32) !== 0) throw unsupported("QCOW2 encryption is unsupported.");
   const l1Size = prefix.getUint32(36), l1Offset = toSafeInteger(prefix.getBigUint64(40), `QCOW2 ${"L1 offset"}`);
   const refcountOffset = toSafeInteger(prefix.getBigUint64(48), `QCOW2 ${"refcount offset"}`),
@@ -273,7 +273,7 @@ export async function openQcow2(input: ByteSource, supplied: Qcow2OpenOptionsTyp
     const offset = toSafeInteger(value, `QCOW2 ${"refcount block offset"}`);
     if (refcountBlocks.has(offset)) throw invalid("QCOW2 aliased refcount-block roles are unsupported.");
     if (refcountBlocks.size >= maximum.refcounts) {
-      throw new ArchiveError("budget-exceeded", "QCOW2 refcount-block limit exceeded.");
+      throw new FormatError("budget-exceeded", "QCOW2 refcount-block limit exceeded.");
     }
     refcountBlocks.add(offset);
     roles.push(extent(offset, clusterSize, "refcount block"));
@@ -289,7 +289,7 @@ export async function openQcow2(input: ByteSource, supplied: Qcow2OpenOptionsTyp
       continue;
     }
     if (tables.has(offset)) continue;
-    if (tables.size >= maximum.l2) throw new ArchiveError("budget-exceeded", "QCOW2 L2-table limit exceeded.");
+    if (tables.size >= maximum.l2) throw new FormatError("budget-exceeded", "QCOW2 L2-table limit exceeded.");
     roles.push(extent(offset, clusterSize, "L2"));
     entries(clusterSize / 8);
     const table = createView(await header(offset, clusterSize));
@@ -335,7 +335,7 @@ export async function openQcow2(input: ByteSource, supplied: Qcow2OpenOptionsTyp
     assertInteger(length, "QCOW2 guest length");
     if (offset > size || length > size - offset) throw new RangeError("QCOW2 selection exceeds guest bytes.");
     const count = length ? Math.ceil(((offset % clusterSize) + length) / clusterSize) : 0;
-    if (count > maximum.segments) throw new ArchiveError("budget-exceeded", "QCOW2 selected segment limit exceeded.");
+    if (count > maximum.segments) throw new FormatError("budget-exceeded", "QCOW2 selected segment limit exceeded.");
     const segments: Qcow2SegmentType[] = [];
     const perL2 = clusterSize / 8;
     for (let at = offset; at < offset + length;) {
@@ -374,7 +374,7 @@ export async function openQcow2(input: ByteSource, supplied: Qcow2OpenOptionsTyp
     }
     const target = together([local, opening, extraOwner], signal);
     let sourceCredit = sourceBytes, requestCredit = requests;
-    const ledger: ArchiveLedger = {
+    const ledger: FormatLedger = {
       reserve(kind, count) {
         if (kind === "sourceBytes" && count <= sourceCredit) sourceCredit -= count;
         else if (kind === "requests" && count <= requestCredit) requestCredit -= count;
@@ -383,9 +383,9 @@ export async function openQcow2(input: ByteSource, supplied: Qcow2OpenOptionsTyp
       },
       inspect: () => target.inspect(),
     };
-    const work = new ArchiveBudget(source, { ...opts, ledger }, signal);
+    const work = new FormatBudget(source, { ...opts, ledger }, signal);
     if (sourceBytes > work.limits.maxSourceBytes || requests > work.limits.maxRequests) {
-      throw new ArchiveError("budget-exceeded", "QCOW2 selected physical work exceeds policy.");
+      throw new FormatError("budget-exceeded", "QCOW2 selected physical work exceeds policy.");
     }
     work.decoded(length);
     work.output(length);
@@ -423,7 +423,7 @@ export async function openQcow2(input: ByteSource, supplied: Qcow2OpenOptionsTyp
       const opts = { ...suppliedSource }, extraOwner = capture(opts.ledger);
       const signal = combined(options.signal, opts.signal);
       signal?.throwIfAborted();
-      const ledger = together([createArchiveLedger(opts), extraOwner === opening ? undefined : extraOwner], signal);
+      const ledger = together([createFormatLedger(opts), extraOwner === opening ? undefined : extraOwner], signal);
       const derived = identity === undefined
         ? undefined
         : JSON.stringify(["opfs/qcow2", identity, version, size, clusterSize]);

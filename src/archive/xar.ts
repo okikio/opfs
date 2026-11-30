@@ -1,17 +1,17 @@
 /** Bounded Apple-profile XAR1 inspection. The heap is borrowed, never extracted to host paths. @module */
-import { ArchiveBudget, assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
+import { assertAtMost, assertInteger, createFormatLedger, FormatBudget } from "../format/budget.ts";
 import type { XmlElement } from "@std/xml/types";
 import type { ByteSource } from "../source.ts";
 import { assertExtent } from "../source.ts";
 import { parseXmlRoot } from "../xml.ts";
 import { close } from "../close.ts";
 import { decompressStream } from "../codec/native.ts";
-import { ArchiveError, invalid, unsupported } from "../format/error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
+import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Checksums are consistency evidence, never proof of a trusted signer. */
 export type XarChecksumStatusType = "verified" | "pending" | "not-provided";
@@ -33,7 +33,7 @@ export interface XarEntryType {
   readonly attributes: readonly { readonly name: string; readonly extent: XarExtentType }[];
 }
 /** Finite TOC admission happens before native decode or XML tree construction. */
-export interface XarOpenOptionsType extends ArchiveLimitsType {
+export interface XarOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly allowUnverifiedSource?: boolean;
   /** Default true. Header/TOC checksum agreement is required even when false. */
@@ -57,7 +57,7 @@ export interface XarOpenOptionsType extends ArchiveLimitsType {
   readonly maxMemberBytes?: number;
 }
 /** Stored unverified ranges are selective; compressed reads decode the complete selected member. */
-export interface XarReadOptionsType extends ArchiveLimitsType {
+export interface XarReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly offset?: number;
   readonly length?: number;
@@ -69,7 +69,7 @@ export interface XarReadType {
   readonly bytes: Uint8Array;
   readonly archived: XarChecksumStatusType;
   readonly extracted: XarChecksumStatusType;
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** Bounded read-only index; original source and any credential/resource owners remain borrowed. */
 export interface XarArchive {
@@ -81,7 +81,7 @@ export interface XarArchive {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
   };
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /**
    * Reads entry `id` into memory, within the archive limits and `options`.
    * @param id Entry ID from the archive index.
@@ -166,22 +166,22 @@ async function check(
   const value = new Uint8Array(await subtle.digest(algorithm(digest.algorithm).name, new Uint8Array(bytes).buffer));
   signal?.throwIfAborted();
   const hex = Array.from(value, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  if (hex !== digest.hex) throw new ArchiveError("checksum-mismatch", "XAR checksum mismatch.");
+  if (hex !== digest.hex) throw new FormatError("checksum-mismatch", "XAR checksum mismatch.");
 }
 /** Reserve aggregate source work before a collection buffer is allocated, then consume that credit exactly once. */
 class XarBudget {
-  readonly work: ArchiveBudget;
-  readonly #reserve: (kind: keyof ArchiveWorkType, count: number) => void;
+  readonly work: FormatBudget;
+  readonly #reserve: (kind: keyof FormatWorkType, count: number) => void;
   #sourceCredit = 0;
   #requestCredit = 0;
   constructor(
     source: ByteSource,
-    options: ArchiveLimitsType,
+    options: FormatLimitsType,
     signal: AbortSignal | undefined,
-    reserve: (kind: keyof ArchiveWorkType, count: number) => void,
+    reserve: (kind: keyof FormatWorkType, count: number) => void,
   ) {
     this.#reserve = reserve;
-    this.work = new ArchiveBudget(source, {
+    this.work = new FormatBudget(source, {
       ...options,
       ledger: {
         reserve: (kind, count) => {
@@ -196,7 +196,7 @@ class XarBudget {
   get limits() {
     return this.work.limits;
   }
-  inspect(): ArchiveWorkType {
+  inspect(): FormatWorkType {
     return this.work.inspect();
   }
   read(offset: number, length: number): Promise<Uint8Array> {
@@ -322,8 +322,8 @@ export async function openXar(input: ByteSource, options: XarOpenOptionsType = {
   }
   // Capture the injected operation before source awaits can run foreign application callbacks.
   const subtle = options.subtle === undefined ? undefined : { digest: options.subtle.digest.bind(options.subtle) };
-  const aggregate = createArchiveLedger(options);
-  const reserve = (kind: keyof ArchiveWorkType, count: number): void => {
+  const aggregate = createFormatLedger(options);
+  const reserve = (kind: keyof FormatWorkType, count: number): void => {
     aggregate.reserve(kind, count);
     options.ledger?.reserve(kind, count);
   };
@@ -511,7 +511,7 @@ export async function openXar(input: ByteSource, options: XarOpenOptionsType = {
     return { entry, ...(content ? { data: content } : {}) };
   }
   function operation(call: XarReadOptionsType): XarBudget {
-    const local = createArchiveLedger(call);
+    const local = createFormatLedger(call);
     return new XarBudget(source, call, call.signal ?? options.signal, (kind, count) => {
       local.reserve(kind, count);
       reserve(kind, count);
@@ -590,7 +590,7 @@ export async function openXar(input: ByteSource, options: XarOpenOptionsType = {
       }
       const size = extent?.size ?? 0, offset = call.offset ?? 0, length = call.length ?? size - offset;
       assertExtent(size, offset, length);
-      const total = createArchiveLedger(call), captured = call;
+      const total = createFormatLedger(call), captured = call;
       const capturedSignal = captured.signal ?? options.signal;
       return Object.freeze({
         size: length,
