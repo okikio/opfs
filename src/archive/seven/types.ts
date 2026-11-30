@@ -108,7 +108,7 @@ export interface SevenReadType {
 }
 
 /** Immutable index over a borrowed replayable source. No file is extracted or source closed. */
-export interface SevenArchiveType {
+export interface SevenArchive {
   readonly entries: readonly SevenEntryType[];
   readonly folders: readonly SevenFolderType[];
   readonly packs: readonly SevenPackType[];

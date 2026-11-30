@@ -1,10 +1,10 @@
 /// <reference lib="dom" />
-import type { OpfsAdapterType } from "../../src/backend/opfs/adapter.ts";
+import type { OpfsAdapter } from "../../src/backend/opfs/adapter.ts";
 import type {
-  OpfsDirectoryHandleType,
-  OpfsDriverType,
-  OpfsFileHandleType,
-  OpfsWritableFileStreamType,
+  OpfsDirectoryHandle,
+  OpfsDriver,
+  OpfsFileHandle,
+  OpfsWritableFileStream,
 } from "../../src/backend/opfs/driver.ts";
 
 /**
@@ -28,31 +28,31 @@ type AssertTrue<Value extends true> = Value;
 
 /** TypeScript's Window writable stream must implement every operation used by the OPFS driver. */
 export type NativeWritableCompatibility = AssertAssignable<
-  OpfsWritableFileStreamType,
+  OpfsWritableFileStream,
   FileSystemWritableFileStream
 >;
 
 /** TypeScript's Window file handle must implement every operation used by the OPFS driver. */
-export type NativeFileHandleCompatibility = AssertAssignable<OpfsFileHandleType, FileSystemFileHandle>;
+export type NativeFileHandleCompatibility = AssertAssignable<OpfsFileHandle, FileSystemFileHandle>;
 
 /** TypeScript's Window directory handle must implement every operation used by the OPFS driver. */
 export type NativeDirectoryHandleCompatibility = AssertAssignable<
-  OpfsDirectoryHandleType,
+  OpfsDirectoryHandle,
   FileSystemDirectoryHandle
 >;
 
 /** The actual OPFS root returned by `StorageManager.getDirectory()` must satisfy the package contract. */
 export type StorageManagerRootCompatibility = AssertAssignable<
-  OpfsDirectoryHandleType,
+  OpfsDirectoryHandle,
   Awaited<ReturnType<StorageManager["getDirectory"]>>
 >;
 
 /** Passing a native root through the driver must preserve the complete native root type. */
 export type NativeDriverRootPreservation = AssertTrue<
-  IsExact<OpfsDriverType<FileSystemDirectoryHandle>["nativeRoot"], FileSystemDirectoryHandle>
+  IsExact<OpfsDriver<FileSystemDirectoryHandle>["nativeRoot"], FileSystemDirectoryHandle>
 >;
 
 /** Passing a native root through the adapter must preserve the complete native root type. */
 export type NativeAdapterRootPreservation = AssertTrue<
-  IsExact<OpfsAdapterType<FileSystemDirectoryHandle>["nativeRoot"], FileSystemDirectoryHandle>
+  IsExact<OpfsAdapter<FileSystemDirectoryHandle>["nativeRoot"], FileSystemDirectoryHandle>
 >;

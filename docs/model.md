@@ -18,16 +18,16 @@ useful on its own:
 | Client           | How do I talk to this service?               | `createS3Client()` signs and sends S3 HTTP requests          | an S3-only feature: multipart upload control, receipts, ETags |
 | Driver           | What are this backend's rules?               | `createS3Driver()` declares S3's size and part limits        | to check limits or plan work before any request               |
 | Adapter          | How does this kind of storage look as files? | `createObjectAdapter()` turns paths into keys                | rarely by hand; `createS3Adapter()` builds it for you         |
-| `FileSystemType` | How does my application work with files?     | `createFileSystem()` gives `writeFile`, directories, handles | ordinary file work                                            |
+| `FileSystem`     | How does my application work with files?     | `createFileSystem()` gives `writeFile`, directories, handles | ordinary file work                                            |
 | Bridge, optional | How does another library use these files?    | `createKeyValueBridge()` puts a key-value interface on top   | an existing consumer that expects a different interface       |
 
 Only remote protocols have a client. Node, Deno, Bun, browser OPFS and IndexedDB already have callable APIs, so their
 path starts at the driver.
 
-![The layers of @okikio/opfs: your code, an optional bridge, FileSystemType, an adapter in one of three shapes (object, file, record), a driver, a client and the backend, with one S3 write traced through each layer](assets/layers.svg)
+![The layers of @okikio/opfs: your code, an optional bridge, FileSystem, an adapter in one of three shapes (object, file, record), a driver, a client and the backend, with one S3 write traced through each layer](assets/layers.svg)
 
-Read the picture top to bottom. Your code and code written for browser OPFS call `FileSystemType` directly; a library
-written for another interface, such as unstorage, goes through a bridge first. `FileSystemType` calls one adapter. The
+Read the picture top to bottom. Your code and code written for browser OPFS call `FileSystem` directly; a library
+written for another interface, such as unstorage, goes through a bridge first. `FileSystem` calls one adapter. The
 adapter has one of three shapes, chosen by how the backend stores data: objects under keys, real files, or records. The
 orange path follows `fs.writeFile("/notes/a.txt", bytes)` on S3: the filesystem plans the write, the object adapter
 turns the path into a key and adds the revision check, the driver applies S3's part rules, and the client signs and
@@ -66,7 +66,7 @@ flowchart TD
   NodeD & OpfsD --> FileA["File adapter: files stay files"]
   IdbD & KvD --> RecA["Record adapter: one record per file or directory"]
   Archive --> View["Archive view: a read-only adapter with no driver"]
-  ObjA & FileA & RecA & View --> FS["FileSystemType: paths, parents, locks, write modes"]
+  ObjA & FileA & RecA & View --> FS["FileSystem: paths, parents, locks, write modes"]
   FS --> App["Your code: fs.writeFile(), fs.readText()"]
   FS --> Handles["Code written for browser OPFS handles: fs.root"]
   FS --> Bridge["A library that expects key-value or unstorage: a bridge"]
@@ -103,11 +103,11 @@ limits before you start.
 
 ## Why adapters exist
 
-Why not connect each driver straight to `FileSystemType`? Because the filesystem promises things that most backends do
-not have, and a driver must not pretend. A driver reports what its backend really does. Something has to build the
-missing parts out of what the backend does have, and that work depends on the backend's shape, not on its vendor:
+Why not connect each driver straight to `FileSystem`? Because the filesystem promises things that most backends do not
+have, and a driver must not pretend. A driver reports what its backend really does. Something has to build the missing
+parts out of what the backend does have, and that work depends on the backend's shape, not on its vendor:
 
-| `FileSystemType` needs        | Files: Node, browser OPFS | Records: IndexedDB, Deno KV, SQLite         | Objects: S3, Azure, GCS                            |
+| `FileSystem` needs            | Files: Node, browser OPFS | Records: IndexedDB, Deno KV, SQLite         | Objects: S3, Azure, GCS                            |
 | ----------------------------- | ------------------------- | ------------------------------------------- | -------------------------------------------------- |
 | Directories that exist        | Native                    | A directory record                          | A marker object, or any key under the prefix       |
 | List one directory level      | Native                    | `list(parent)` on the driver                | LIST with the `/` delimiter                        |
@@ -121,9 +121,9 @@ work is written once per shape: the object adapter is about 500 lines and serves
 Cloudflare KV at once. The file adapter is about 140 lines because a real filesystem already has these parts; it only
 translates capability names.
 
-Why not move that work into `FileSystemType`? Because the filesystem then has to know every shape, and the adapter
-contract would stop being a public extension point. Today the filesystem knows one contract, `AdapterType`, with six
-required operations. Archive views, the three generic adapters and any adapter you write yourself all meet it. Path
+Why not move that work into `FileSystem`? Because the filesystem then has to know every shape, and the adapter contract
+would stop being a public extension point. Today the filesystem knows one contract, `Adapter`, with six required
+operations. Archive views, the three generic adapters and any adapter you write yourself all meet it. Path
 normalization, locks, handles, recursive copy and parent creation stay in one place above it.
 
 Does each shape serve its backends well? Mostly, because a driver can declare **capabilities** that change the adapter's
@@ -264,7 +264,7 @@ under the prefix.
 ```mermaid
 sequenceDiagram
   participant App as Application
-  participant FS as FileSystemType
+  participant FS as FileSystem
   participant A as Object adapter
   participant D as S3 driver and client
   participant S as S3
@@ -380,10 +380,10 @@ try {
 }
 ```
 
-`files` is a `FileSystemType`: the application-facing file API. The memory adapter supplies its storage operations.
-`values` is a bridge over that same filesystem. It encodes keys into its dedicated `/.opfs-kv` directory, so a key and
-its descendants can coexist without becoming conflicting file and directory names. It does not turn every existing file
-into a key. The document remains an ordinary file outside that reserved area.
+`files` is a `FileSystem`: the application-facing file API. The memory adapter supplies its storage operations. `values`
+is a bridge over that same filesystem. It encodes keys into its dedicated `/.opfs-kv` directory, so a key and its
+descendants can coexist without becoming conflicting file and directory names. It does not turn every existing file into
+a key. The document remains an ordinary file outside that reserved area.
 
 The bridge borrows `files` by default. Disposing the bridge leaves the filesystem open. Here `await using` closes the
 filesystem at the end of the scope, and `disposeAdapter: true` also disposes its adapter. Finish reads, streams and file
@@ -395,20 +395,20 @@ A filesystem has three kinds of consumer, and only one of them needs a bridge:
 
 | Consumer                                            | What it calls                                                           | Needs                                |
 | --------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------ |
-| Your own code                                       | `fs.writeFile()`, `fs.readText()`, `fs.walk()`                          | Nothing; this is `FileSystemType`    |
+| Your own code                                       | `fs.writeFile()`, `fs.readText()`, `fs.walk()`                          | Nothing; this is `FileSystem`        |
 | Code written for browser OPFS handles               | `getFileHandle()`, `createWritable()`, `createSyncAccessHandle()`       | Nothing; `fs.root` is that interface |
 | A library written against another storage interface | That library's methods, such as unstorage's `getItem()` and `setItem()` | A bridge                             |
 
-The handle interface is built into `FileSystemType` because this package is shaped like OPFS: code written against the
+The handle interface is built into `FileSystem` because this package is shaped like OPFS: code written against the
 handle returned by `navigator.storage.getDirectory()` can use `fs.root` with the same method names, whatever the
 backend. It is a structural match, not the browser's own objects, so a check such as
-`instanceof FileSystemDirectoryHandle` fails. A bridge is for the other case. It starts from a `FileSystemType` and
+`instanceof FileSystemDirectoryHandle` fails. A bridge is for the other case. It starts from a `FileSystem` and
 implements a different library's contract on top of it, so that library stores its data in your filesystem without
 knowing it.
 
 ```mermaid
 flowchart LR
-  FS["FileSystemType on any backend"] --> Direct["Your code: fs.writeFile()"]
+  FS["FileSystem on any backend"] --> Direct["Your code: fs.writeFile()"]
   FS --> Root["fs.root: OPFS handle interface"]
   FS --> KV["createKeyValueBridge(fs)"]
   FS --> US["createUnstorageBridge(fs)"]
@@ -450,14 +450,14 @@ key "cache:user"   ->  /.opfs-kv/key-cache/key-user/value
 ```
 
 Here is one write and one key listing, followed from the library down to the backend. The bridge is the only new step:
-everything under `FileSystemType` is the same path a direct `fs.writeFile()` takes.
+everything under `FileSystem` is the same path a direct `fs.writeFile()` takes.
 
 ```mermaid
 sequenceDiagram
   participant App as Your code
   participant U as unstorage
   participant B as Bridge
-  participant FS as FileSystemType
+  participant FS as FileSystem
   participant S as Adapter, driver, backend
   App->>U: setItem("cache:user:1", { name: "Ada" })
   U->>B: driver.setItem("cache:user:1", '{"name":"Ada"}')
@@ -541,7 +541,7 @@ is one transaction.
 ```mermaid
 sequenceDiagram
   participant App as Application
-  participant FS as FileSystemType
+  participant FS as FileSystem
   participant Adapter as Record adapter
   participant Driver as Memory driver
   App->>FS: writeFile(path, text, { parents: true })
@@ -567,7 +567,7 @@ cleanup contracts in detail.
 
 ## Choose a backend family without changing its promises
 
-`FileSystemType` is the facade's TypeScript contract, not a storage format. Under it, three driver families preserve
+`FileSystem` is the facade's TypeScript contract, not a storage format. Under it, three driver families preserve
 different backend strengths:
 
 | Family        | Native unit                                | Consequence for file operations                                                                                                        |
@@ -601,7 +601,7 @@ route from the backend capabilities and publication contract; aborting a direct 
 
 A preview of one remote archive does not always need paths, directories or a writable filesystem. A byte source provides
 a known size, identity and exact range reads. An archive reader interprets its headers and members. A read-only view can
-then project the admitted archive namespace into `FileSystemType` if a consumer actually needs file handles.
+then project the admitted archive namespace into `FileSystem` if a consumer actually needs file handles.
 
 Use [sources](source.md) to learn the byte contract, [archives](archive.md) for bounded member previews, and
 [transfer recovery](transfer.md) for acknowledged upload checkpoints. A `ReadableStream` supplies incremental bytes and

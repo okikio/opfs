@@ -1,5 +1,5 @@
 /**
- * File System API-shaped handles over any `FileSystemType`.
+ * File System API-shaped handles over any `FileSystem`.
  *
  * `fs.root` and `fs.getDirectoryHandle()` return these handles, so code written for `FileSystemDirectoryHandle` and
  * `FileSystemFileHandle` also runs on S3, IndexedDB or any other backend. The main entry exports the handle types. This
@@ -9,10 +9,10 @@
  * @module
  */
 import { FileSystemError } from "../error.ts";
-import type { FileSystemType } from "./types.ts";
+import type { FileSystem } from "./types.ts";
 import { basename, isAncestorPath, joinPath, normalizePath, validateName } from "../path.ts";
 import type { EntryKindType } from "../schema/types.ts";
-import type { SyncFileType } from "./sync.ts";
+import type { SyncFile } from "./sync.ts";
 import { toBytes, type WriteDataType } from "../stream/mod.ts";
 
 /** Options matching the File System API create flag. */
@@ -82,7 +82,7 @@ export interface FileHandleType extends HandleType {
   /** Opens a staged writable object. Bytes commit on close and discard on abort. */
   createWritable(options?: CreateWritableOptionsType): Promise<WritableFileStreamType>;
   /** Opens synchronous random access when the adapter supports it. */
-  createSyncAccessHandle(): Promise<SyncFileType>;
+  createSyncAccessHandle(): Promise<SyncFile>;
 }
 
 /** File System API-shaped directory handle backed by the selected adapter. */
@@ -134,7 +134,7 @@ function writeAt(existing: Uint8Array, position: number, data: Uint8Array): Uint
 /** Mutable staged image used behind FileSystemWritableFileStream-like methods. */
 export class WriteSession {
   /** Filesystem instance that owns path resolution and receives the staged image only after close commits. */
-  readonly #fileSystem: FileSystemType;
+  readonly #fileSystem: FileSystem;
   /** Canonical file path whose current bytes seeded this write session. */
   readonly #path: string;
   /** Mutable staged file image. Abort discards this image without persistence. */
@@ -145,7 +145,7 @@ export class WriteSession {
   #done = false;
 
   /** Starts one in-memory staged image from the file snapshot visible when the session opens. */
-  constructor(fileSystem: FileSystemType, path: string, bytes: Uint8Array) {
+  constructor(fileSystem: FileSystem, path: string, bytes: Uint8Array) {
     this.#fileSystem = fileSystem;
     this.#path = path;
     this.#bytes = bytes;
@@ -221,7 +221,7 @@ export class WriteSession {
  * The standard OPFS writable stream stages data and commits on close. This
  * adapter-independent implementation does the same at the facade level. It
  * keeps the staged file in memory, so large sequential writes should use
- * `FileSystemType.writeFile()` with a streaming-capable adapter instead.
+ * `FileSystem.writeFile()` with a streaming-capable adapter instead.
  */
 export class WritableFileStream extends WritableStream<WritableChunkType> {
   /** In-memory staged write state committed only when the writable stream closes. */
@@ -290,10 +290,10 @@ export abstract class BaseHandle implements HandleType {
   /** Canonical virtual path that identifies this facade entry. */
   readonly path: string;
   /** Filesystem instance that owns path resolution and persistence for this handle. */
-  readonly #fileSystem: FileSystemType;
+  readonly #fileSystem: FileSystem;
 
   /** Binds one normalized virtual path to the filesystem instance that owns its identity. */
-  constructor(fileSystem: FileSystemType, path: string) {
+  constructor(fileSystem: FileSystem, path: string) {
     this.#fileSystem = fileSystem;
     this.path = normalizePath(path);
   }
@@ -304,7 +304,7 @@ export abstract class BaseHandle implements HandleType {
   }
 
   /** Gives subclasses controlled access to the owning filesystem facade. */
-  protected get fileSystem(): FileSystemType {
+  protected get fileSystem(): FileSystem {
     return this.#fileSystem;
   }
 
@@ -339,7 +339,7 @@ export class FileHandle extends BaseHandle implements FileHandleType {
   /**
    * Creates an OPFS-compatible staged writable stream.
    *
-   * This handle-level API stages bytes in memory. Use `FileSystemType.writeFile`
+   * This handle-level API stages bytes in memory. Use `FileSystem.writeFile`
    * for large streaming writes that should reach a streaming adapter directly.
    */
   async createWritable(options: CreateWritableOptionsType = {}): Promise<WritableFileStreamType> {
@@ -351,7 +351,7 @@ export class FileHandle extends BaseHandle implements FileHandleType {
   }
 
   /** Opens adapter synchronous random access and transfers lock ownership to the returned resource. */
-  async createSyncAccessHandle(): Promise<SyncFileType> {
+  async createSyncAccessHandle(): Promise<SyncFile> {
     return await this.fileSystem.openSyncFile(this.path);
   }
 }

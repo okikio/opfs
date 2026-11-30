@@ -2,14 +2,14 @@
 import { resolveLimit } from "../integer.ts";
 import { assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
 import { isBytes, toView } from "../bytes.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 import { crc32 } from "../hash.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Ancestor byte quotas and cancellation remain authoritative on derived payload sources. */
 export interface McapCallOptionsType extends ArchiveLimitsType {
@@ -108,7 +108,7 @@ export interface McapVerifyOptionsType extends McapCallOptionsType {
   readonly id?: number;
 }
 /** Complete physical message enumeration within this profile, not full MCAP conformance. */
-export interface McapFileType {
+export interface McapFile {
   readonly profile: "mcap0-uncompressed";
   readonly library: string;
   readonly recordingProfile: string;
@@ -142,13 +142,13 @@ export interface McapFileType {
   /** A physical payload view carries no implicit CRC verification. */ source(
     id: number,
     options?: McapCallOptionsType,
-  ): ByteSourceType;
+  ): ByteSource;
   /**
    * Returns a byte source over the data of attachment `id`. The CRC is not checked.
    * @param id Attachment ID from the index.
    * @param options Limits and cancellation.
    */
-  attachmentSource(id: number, options?: McapCallOptionsType): ByteSourceType;
+  attachmentSource(id: number, options?: McapCallOptionsType): ByteSource;
   /**
    * Checks the CRCs that the file carries for one scope.
    * @param options The scope (summary, data, one chunk or one attachment), the chunk or attachment `id`, limits and cancellation.
@@ -158,8 +158,8 @@ export interface McapFileType {
   ): Promise<{ readonly integrity: McapIntegrityType; readonly work: McapWorkType }>;
 }
 interface OwnerType {
-  readonly identity: ArchiveLedgerType;
-  readonly reserve: ArchiveLedgerType["reserve"];
+  readonly identity: ArchiveLedger;
+  readonly reserve: ArchiveLedger["reserve"];
 }
 interface AuthorityType {
   readonly owners: readonly OwnerType[];
@@ -229,7 +229,7 @@ function charge(auth: AuthorityType, work: WorkType, kind: keyof ArchiveWorkType
 }
 
 /** Index physical records without loading message bodies or trusting optional indexes. The source stays borrowed. */
-export async function openMcap(input: ByteSourceType, inputOptions: McapOpenOptionsType): Promise<McapFileType> {
+export async function openMcap(input: ByteSource, inputOptions: McapOpenOptionsType): Promise<McapFile> {
   const options = { ...inputOptions };
   if (options.profile !== "mcap0-uncompressed") throw new TypeError("Select mcap0-uncompressed explicitly.");
   const { size, identity, stability } = input, read = input.read.bind(input);
@@ -662,7 +662,7 @@ export async function openMcap(input: ByteSourceType, inputOptions: McapOpenOpti
     const bytes = await fetch(auth, work, p.offset + part.offset, part.length, true);
     return { bytes, integrity: status, work: { ...work } };
   }
-  function payloadSource(id: number, call: McapCallOptionsType, isAttachment: boolean): ByteSourceType {
+  function payloadSource(id: number, call: McapCallOptionsType, isAttachment: boolean): ByteSource {
     const auth = authority({ ...call }, opening),
       p = isAttachment ? attachment(id) : physical(id),
       length = "size" in p ? p.size : p.length;

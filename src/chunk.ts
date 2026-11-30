@@ -13,7 +13,7 @@ import { concat } from "@std/bytes/concat";
 import { isBytes, toView } from "./bytes.ts";
 import { aggregate, close } from "./close.ts";
 import { openBytes } from "./stream/mod.ts";
-import type { ByteReaderType } from "./stream/mod.ts";
+import type { ByteReader } from "./stream/mod.ts";
 
 /** One owned producer read, including a rejection whose reason is undefined. */
 type ReadType =
@@ -21,7 +21,7 @@ type ReadType =
   | { readonly ok: false; readonly reason: unknown };
 
 /** An input owner can interrupt its pending acquisition without aborting uploads. */
-export interface ChunkSourceType extends AsyncIterableIterator<Uint8Array> {
+export interface ChunkSource extends AsyncIterableIterator<Uint8Array> {
   /** Adjudicates this input's single acquired-reader retirement. */
   return(): Promise<IteratorResult<Uint8Array>>;
   /** Stops/joins input reads; return() reports the single retirement outcome. */
@@ -37,8 +37,8 @@ export interface ChunkSourceType extends AsyncIterableIterator<Uint8Array> {
  * conversion failure still retires a readable source. Cancellation and release
  * failures remain independent events, including equal-valued failures.
  */
-class Chunks implements ChunkSourceType {
-  readonly #reader: ByteReaderType;
+class Chunks implements ChunkSource {
+  readonly #reader: ByteReader;
   readonly #size: number;
   readonly #signal: AbortSignal | undefined;
   #pieces: Uint8Array[] = [];
@@ -194,7 +194,7 @@ class Chunks implements ChunkSourceType {
 }
 
 /** Opens an interruptible native input after local byte-size admission. */
-export function open(source: ReadableStream<Uint8Array>, size: number, signal?: AbortSignal): ChunkSourceType {
+export function open(source: ReadableStream<Uint8Array>, size: number, signal?: AbortSignal): ChunkSource {
   return new Chunks(source, size, signal);
 }
 

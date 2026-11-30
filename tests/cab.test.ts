@@ -2,14 +2,14 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import { createArchiveLedger, openCab } from "../src/archive/cab.ts";
 import fixtures from "./fixtures/cab/independent.json" with { type: "json" };
 import vectors from "./fixtures/cab/vectors.json" with { type: "json" };
 import mszip from "./fixtures/cab/mszip.json" with { type: "json" };
 import { readMszip } from "../src/codec/mszip.ts";
 
-function source(bytes: Uint8Array): ByteSourceType {
+function source(bytes: Uint8Array): ByteSource {
   return createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
 }
 
@@ -228,7 +228,7 @@ describe("MSZIP dictionary and packed framing", () => {
     const baseline = await openCab(source(bytes));
     const expected = await baseline.read(0, { offset: 40000, length: 1 });
     let calls = 0;
-    const input: ByteSourceType = {
+    const input: ByteSource = {
       size: bytes.length,
       stability: "immutable",
       async read(offset, length) {
@@ -298,7 +298,7 @@ describe("MSZIP dictionary and packed framing", () => {
     await expect(archive.read(0, { length: 1 })).rejects.toMatchObject({ code: "budget-exceeded" });
     for (const overrides of [{ stability: "truthy" }, { identity: 42 }, { identity: "x".repeat(8193) }]) {
       await expect(
-        openCab({ ...source(bytes), ...overrides } as unknown as ByteSourceType, { allowUnverifiedSource: true }),
+        openCab({ ...source(bytes), ...overrides } as unknown as ByteSource, { allowUnverifiedSource: true }),
       ).rejects.toBeInstanceOf(TypeError);
     }
   });
@@ -527,7 +527,7 @@ describe("bounded CAB inspection", () => {
 
   it("requires snapshot evidence, preserves source errors and observes cancellation including empty reads", async () => {
     let calls = 0;
-    const borrowed: ByteSourceType = {
+    const borrowed: ByteSource = {
       size: original.length,
       async read(offset, length) {
         calls++;

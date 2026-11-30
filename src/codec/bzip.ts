@@ -1,12 +1,12 @@
 /** Pure bounded BZip2 decoding with verified-block output and separate whole-stream evidence. @module */
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { ArchiveBudget, assertInteger, createArchiveLedger } from "../format/budget.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Memory limits cover decoder-owned typed buffers, not borrowed source allocations or consumer-retained chunks. */
 export interface BzipOptionsType extends ArchiveLimitsType {
@@ -191,7 +191,7 @@ class Walker {
  * The source stays borrowed. A whole transformed block is materialized, then traversed twice: once for CRC and
  * once to emit verified output. Cancellation joins through finished, never by closing the borrowed source.
  */
-export function createBzipDecoder(source: ByteSourceType, options: BzipOptionsType = {}): BzipDecoderType {
+export function createBzipDecoder(source: ByteSource, options: BzipOptionsType = {}): BzipDecoderType {
   options = { ...options };
   const { size, identity, stability } = source;
   assertInteger(size, "BZip2 source size");
@@ -204,7 +204,7 @@ export function createBzipDecoder(source: ByteSourceType, options: BzipOptionsTy
   if (!stability && !options.allowUnverifiedSource) {
     throw unsupported("BZip2 requires source stability or explicit unverified-source acceptance.");
   }
-  const snapshot: ByteSourceType = {
+  const snapshot: ByteSource = {
     size,
     read: source.read.bind(source),
     ...(identity === undefined ? {} : { identity }),

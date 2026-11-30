@@ -6,9 +6,9 @@ Preview uncompressed classic GeoTIFF windows through an optional dataset reader.
 
 ```ts
 import { openGeotiff } from "@okikio/opfs/dataset/geotiff";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
-export async function preview(source: ByteSourceType) {
+export async function preview(source: ByteSource) {
   const raster = await openGeotiff(source, { profile: "classic-geotiff-raw" });
   const image = raster.images[0];
   if (!image) throw new Error("No raster image was admitted.");

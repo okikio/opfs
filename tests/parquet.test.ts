@@ -5,7 +5,7 @@ import native from "./fixtures/parquet/independent.json" with { type: "json" };
 import type { ParquetValuesType } from "../src/dataset/parquet/mod.ts";
 import { runInNewContext } from "node:vm";
 import { ArchiveError, createArchiveLedger, openParquet } from "../src/dataset/parquet/mod.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 
 // Authored wire controls exercise the pinned grammar. They are not native
 // interoperability fixtures and do not serve as the independent value oracle.
@@ -151,7 +151,7 @@ function fixture(options: {
   tail.set([80, 65, 82, 49], 4);
   return { bytes: cat(Uint8Array.of(80, 65, 82, 49), allPages, footer, tail), bodies, footer: 4 + allPages.length };
 }
-function source(bytes: Uint8Array, callback?: (offset: number, length: number) => void): ByteSourceType {
+function source(bytes: Uint8Array, callback?: (offset: number, length: number) => void): ByteSource {
   return {
     size: bytes.length,
     stability: "caller",

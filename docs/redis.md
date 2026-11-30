@@ -11,10 +11,10 @@ bytes, observes the remaining TTL and closes the connection in `finally`:
 
 ```ts
 import { openRedisClient } from "@okikio/opfs/redis";
-import type { RedisChannelType, RedisTtlType } from "@okikio/opfs/redis";
+import type { RedisChannel, RedisTtlType } from "@okikio/opfs/redis";
 
 export async function save(
-  openChannel: (options: { readonly signal: AbortSignal }) => Promise<RedisChannelType>,
+  openChannel: (options: { readonly signal: AbortSignal }) => Promise<RedisChannel>,
   password: Uint8Array,
   value: Uint8Array,
 ): Promise<{ bytes: Uint8Array | null; ttl: RedisTtlType }> {

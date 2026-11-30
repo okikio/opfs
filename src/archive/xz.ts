@@ -1,15 +1,15 @@
 /** Bounded indexed XZ single-stream inspection and selected LZMA2 block reads. @module */
 import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../format/budget.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { createLzmaDecoder } from "../codec/lzma.ts";
 import type { LzmaLimitsType } from "../codec/lzma.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 import { crc32, Crc64, Sha256 } from "../hash.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Codec CPU counters are cumulative across all blocks selected by one read. Memory is bounded per active decoder. */
 export type XzLzmaOptionsType = Pick<
@@ -70,7 +70,7 @@ export interface XzReadType {
   readonly chunks: number;
 }
 /** One borrowed single-stream container; metadata CRCs do not verify its compressed payload. */
-export interface XzArchiveType {
+export interface XzArchive {
   readonly size: number;
   readonly check: "crc32" | "crc64" | "sha256" | "none";
   readonly paddingBytes: number;
@@ -156,7 +156,7 @@ function policy(options: XzLzmaOptionsType = {}): XzLzmaOptionsType {
 
 /** Parse metadata without decompressing payload. Only one LZMA2 filter and none/CRC32/CRC64/SHA-256 checks are
  * supported. */
-export async function openXz(input: ByteSourceType, supplied: XzOpenOptionsType = {}): Promise<XzArchiveType> {
+export async function openXz(input: ByteSource, supplied: XzOpenOptionsType = {}): Promise<XzArchive> {
   const options = { ...supplied, lzma: policy(supplied.lzma) };
   const { size, identity, stability } = input;
   assertInteger(size, "XZ source size");
@@ -169,7 +169,7 @@ export async function openXz(input: ByteSourceType, supplied: XzOpenOptionsType 
   if (!stability && !options.allowUnverifiedSource) {
     throw unsupported("XZ requires stable source evidence or explicit unverified acceptance.");
   }
-  const snapshot: ByteSourceType = {
+  const snapshot: ByteSource = {
     size,
     ...(identity === undefined ? {} : { identity }),
     ...(stability === undefined ? {} : { stability }),
@@ -184,7 +184,7 @@ export async function openXz(input: ByteSourceType, supplied: XzOpenOptionsType 
   if (size < 32 || size % 4 !== 0) throw invalid("XZ source must contain a complete four-byte-aligned stream.");
   const local = createArchiveLedger(options);
   const openingLedger = options.ledger;
-  const lifetime: ArchiveLedgerType = {
+  const lifetime: ArchiveLedger = {
     reserve(kind, count) {
       local.reserve(kind, count);
       openingLedger?.reserve(kind, count);
@@ -300,7 +300,7 @@ export async function openXz(input: ByteSourceType, supplied: XzOpenOptionsType 
   if (physical !== indexAt) {
     throw unsupported("XZ indexed blocks must exactly fill one stream; concatenation is unsupported.");
   }
-  const archive: XzArchiveType = {
+  const archive: XzArchive = {
     size: decoded,
     check: checkBytes === 32 ? "sha256" : checkBytes === 8 ? "crc64" : checkBytes === 4 ? "crc32" : "none",
     paddingBytes: padding,
@@ -319,7 +319,7 @@ export async function openXz(input: ByteSourceType, supplied: XzOpenOptionsType 
         : options.signal ?? supplied.signal;
       const codec = { ...options.lzma, ...policy(supplied.lzma) };
       const extra = supplied.ledger;
-      const ledger: ArchiveLedgerType = {
+      const ledger: ArchiveLedger = {
         reserve(kind, count) {
           lifetime.reserve(kind, count);
           if (extra && extra !== openingLedger) extra.reserve(kind, count);
@@ -385,7 +385,7 @@ export async function openXz(input: ByteSourceType, supplied: XzOpenOptionsType 
 /** Stream one indexed block into the selected destination view. CRC covers decoded data only.
  * Source/decoded accounting belongs to the archive; decoder output is scan work, not selected-output work. */
 async function readBlock(
-  snapshot: ByteSourceType,
+  snapshot: ByteSource,
   block: XzBlockType,
   from: number,
   until: number,
@@ -401,14 +401,14 @@ async function readBlock(
   crc64?.reset();
   sha256?.reset();
   let at = 0;
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size: block.compressedBytes,
     stability: snapshot.stability ?? "caller",
     read(offset, length) {
       return work.read(add(block.compressedOffset, offset), length);
     },
   };
-  const relay: ArchiveLedgerType = {
+  const relay: ArchiveLedger = {
     reserve(kind, count) {
       if (kind === "decodedBytes") work.decoded(count);
     },

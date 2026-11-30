@@ -6,7 +6,7 @@
 import type { GcsStorageClassSchema } from "./metadata.ts";
 import { z } from "zod";
 import type {
-  ObjectBackendType,
+  ObjectBackend,
   ObjectCopyOptionsType,
   ObjectGetOptionsType,
   ObjectListOptionsType,
@@ -120,7 +120,7 @@ export interface GcsUploadWriteOptionsType {
 }
 
 /** GCS-native operations remain usable without a filesystem adapter. */
-export interface GcsClientType extends ObjectBackendType {
+export interface GcsClient extends ObjectBackend {
   /** Returns counts of requests, retries, failures and responses so far. */
   getMetrics(): RequestMetricsType;
   /**

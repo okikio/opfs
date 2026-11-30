@@ -1,6 +1,6 @@
 /** Read-only indexed SVR4 CPIO projection. @module */
-import type { AdapterType } from "../adapter/definition.ts";
-import type { CpioArchiveType, CpioReadOptionsType } from "../archive/cpio.ts";
+import type { Adapter } from "../adapter/definition.ts";
+import type { CpioArchive, CpioReadOptionsType } from "../archive/cpio.ts";
 import { createArchiveAdapter } from "./tree.ts";
 
 /** Per-read budgets and CRC policy; use a shared ledger to limit several previews together. */
@@ -14,7 +14,7 @@ export interface CpioViewOptionsType extends Omit<CpioReadOptionsType, "offset" 
  * including for a prefix; newc has no content checksum. Closing the adapter leaves
  * the archive and its source borrowed and usable.
  */
-export function createCpioAdapter(archive: CpioArchiveType, options: CpioViewOptionsType = {}): AdapterType {
+export function createCpioAdapter(archive: CpioArchive, options: CpioViewOptionsType = {}): Adapter {
   return createArchiveAdapter("cpio", archive.entries, async (entry, read) => {
     return (await archive.read(entry.id, { ...options, verify: options.verify ?? true, ...read })).bytes;
   }, options.maxOutputBytes);

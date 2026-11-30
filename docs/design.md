@@ -20,9 +20,9 @@ contracts; archive readers borrow those sources, and `view/zip` applies a separa
 publication receipt. [Sources](source.md), [archives](archive.md), [extensions](extensions.md) and
 [transfer recovery](transfer.md) explain these independently useful paths and their limits.
 
-The defining composition path is **client → driver → adapter → FileSystemType → bridge**. It separates two directions:
-an adapter brings backend storage into the file API, while a bridge lets an external consumer use the file API. The
-client remains independently useful for native protocol operations that have no file equivalent.
+The defining composition path is **client → driver → adapter → FileSystem → bridge**. It separates two directions: an
+adapter brings backend storage into the file API, while a bridge lets an external consumer use the file API. The client
+remains independently useful for native protocol operations that have no file equivalent.
 
 The diagram shows composition, not request order. Follow it from a storage provider to its consumers. A file call
 travels back toward storage through the adapter and driver. Native file or database APIs can start at the driver; they
@@ -34,7 +34,7 @@ flowchart TD
   Native["Native file or database API"] --> Driver["Driver: backend mechanics and limits"]
   Client --> Driver
   Driver --> Adapter["Adapter: canonical filesystem primitives"]
-  Adapter --> Files["FileSystemType: paths and portable operations"]
+  Adapter --> Files["FileSystem: paths and portable operations"]
   Files --> App["Application uses files"]
   Files --> Bridge["Bridge: external interface and naming rules"]
   Bridge --> Consumer["Ecosystem consumer"]
@@ -64,7 +64,7 @@ layer.
 
 ### Driver
 
-A driver owns one configured backend's storage mechanics. It must remain useful without `FileSystemType`.
+A driver owns one configured backend's storage mechanics. It must remain useful without `FileSystem`.
 
 A driver owns:
 
@@ -84,14 +84,14 @@ A driver does not own recursive filesystem semantics merely because the adapter 
 The three reusable driver families are:
 
 ```text
-FileDriverType
+FileDriver
   OPFS / Node / Deno / Bun
 
-RecordDriverType
+RecordDriver
   memory / Deno KV / localStorage / IndexedDB / Cache
   SQLite rows / db0 / Drizzle / RxDB / unstorage
 
-ObjectDriverType
+ObjectDriver
   S3 / Azure Blob / custom object storage
 ```
 
@@ -99,8 +99,7 @@ These families preserve stronger native concepts. They are not a forced lowest-c
 
 ### Adapter
 
-An adapter is deliberately smaller. It translates one driver into the filesystem primitive set consumed by
-`FileSystemType`.
+An adapter is deliberately smaller. It translates one driver into the filesystem primitive set consumed by `FileSystem`.
 
 For example, a record driver can fetch and replace logical records. Its adapter interprets those records as files and
 directories. The driver keeps the persistence rules; the adapter supplies the file meaning. This translation can
@@ -154,14 +153,14 @@ This distinction is important:
 
 ```text
 adapter.nativeMove = false
-FileSystemType.move() can still exist as copy + remove
+FileSystem.move() can still exist as copy + remove
 ```
 
 The first value describes the translation layer. The second describes the effective public route.
 
-### FileSystemType
+### FileSystem
 
-`FileSystemType` owns portable filesystem behavior:
+`FileSystem` owns portable filesystem behavior:
 
 - canonical virtual paths;
 - parent creation;
@@ -179,7 +178,7 @@ The facade must not claim that an emulated route has the atomicity, consistency,
 
 ### Bridge
 
-A bridge starts from an existing `FileSystemType` and implements another ecosystem's real contract.
+A bridge starts from an existing `FileSystem` and implements another ecosystem's real contract.
 
 The direction matters at the call site. `createUnstorageAdapter(storage)` consumes an unstorage `Storage` to supply
 filesystem primitives. `createUnstorageBridge(fileSystem)` consumes a filesystem to supply an unstorage Driver-shaped
@@ -203,8 +202,8 @@ conflict, query, checkpoint, change-stream, cleanup, and lifecycle behavior.
 `integration/definition` stores import-safe direction metadata:
 
 ```text
-toOpfs     ecosystem/native resource -> driver/adapter -> FileSystemType
-fromOpfs   FileSystemType -> ecosystem bridge
+toOpfs     ecosystem/native resource -> driver/adapter -> FileSystem
+fromOpfs   FileSystem -> ecosystem bridge
 ```
 
 An unsupported direction must state why it is unsupported. A definition never substitutes for the missing executable
@@ -417,7 +416,7 @@ Node file driver
     |
 file adapter
     |
-FileSystemType
+FileSystem
 ```
 
 The host-path mapper lives with drivers. It rejects lexical virtual-path escape from one configured host directory.
@@ -427,7 +426,7 @@ create or replace links.
 
 ## Record drivers
 
-Record storage naturally addresses complete values or documents instead of files. `RecordDriverType` therefore defines
+Record storage naturally addresses complete values or documents instead of files. `RecordDriver` therefore defines
 logical record operations plus optional stronger byte lanes.
 
 Portable record methods:
@@ -710,7 +709,7 @@ Drizzle/db0/RxDB/SQLite database
           |
       record adapter
           |
-     FileSystemType
+     FileSystem
 ```
 
 SQLite database stored on OPFS:
@@ -724,7 +723,7 @@ SQLite engine
     |
 SQLite VFS
     |
-FileSystemType / native OPFS
+FileSystem / native OPFS
 ```
 
 The current `driver/sqlite` and `adapter/sqlite` implement the first topology. They do not implement a SQLite VFS. A
@@ -801,8 +800,8 @@ happens at the storage/filesystem layer, not by deleting provider information at
 
 Logical and physical work are not the same metric.
 
-`MetricsType` belongs to `FileSystemType` and records logical operations, logical bytes, route selection, facade
-buffering, and optional facade timing.
+`MetricsType` belongs to `FileSystem` and records logical operations, logical bytes, route selection, facade buffering,
+and optional facade timing.
 
 `DriverMetricsType` belongs to a driver and can record physical work such as:
 

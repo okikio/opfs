@@ -31,10 +31,10 @@ when selective stored ranges matter more than complete checksum verification. Th
 their prefixes do not provide compressed random access.
 
 ```ts
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 import { openXar } from "@okikio/opfs/archive/xar";
 
-export async function storedMember(source: ByteSourceType, subtle: SubtleCrypto): Promise<ByteSourceType> {
+export async function storedMember(source: ByteSource, subtle: SubtleCrypto): Promise<ByteSource> {
   const archive = await openXar(source, { subtle });
   const entry = archive.entries.find((entry) =>
     entry.type === "file" && entry.data?.encoding === "application/octet-stream"

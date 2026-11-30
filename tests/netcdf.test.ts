@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
 import { createArchiveLedger, openNetcdf } from "../src/dataset/netcdf.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import fixture from "./fixtures/netcdf/independent.json" with { type: "json" };
 
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
@@ -212,7 +212,7 @@ describe("netCDF classic selected numeric ranges", () => {
   });
   it("uses exact CDF2 high offsets through an explicitly authored segmented source", async () => {
     const offset = 0x80000100n, raw = control({ begin: offset }), calls: number[][] = [];
-    const segmented: ByteSourceType = {
+    const segmented: ByteSource = {
       size: Number(offset) + 12,
       stability: "immutable",
       async read(at, length) {
@@ -325,7 +325,7 @@ describe("netCDF classic selected numeric ranges", () => {
     });
     fail = true;
     await expect(failing.read(0, { count: 1 })).rejects.toBe(error);
-    await expect(openNetcdf({ ...base, stability: "fake" } as unknown as ByteSourceType)).rejects.toBeInstanceOf(
+    await expect(openNetcdf({ ...base, stability: "fake" } as unknown as ByteSource)).rejects.toBeInstanceOf(
       TypeError,
     );
   });

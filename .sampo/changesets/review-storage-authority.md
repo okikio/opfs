@@ -9,9 +9,9 @@ credential-free protocol model demonstrates the public composition and a later-p
 import { createFileSystem } from "@okikio/opfs";
 import { createObjectAdapter } from "@okikio/opfs/adapter/object";
 import { defineObjectDriver } from "@okikio/opfs/driver/object";
-import type { ObjectBackendType } from "@okikio/opfs/driver/object";
+import type { ObjectBackend } from "@okikio/opfs/driver/object";
 
-const backend: ObjectBackendType = {
+const backend: ObjectBackend = {
   name: "paged-demo",
   capabilities: { rangeRead: false, streamRead: false, streamWrite: false, copy: false, conditionalWrite: false },
   async head() {

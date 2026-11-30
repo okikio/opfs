@@ -3,7 +3,7 @@ import type { BrowserContext, Frame } from "@playwright/test";
 import { admit, open, READY_TIMEOUT, remaining, test as base } from "./ready.ts";
 import { withReleases } from "../close.ts";
 
-import type { OpfsDirectoryHandleType } from "../../src/backend/opfs/driver.ts";
+import type { OpfsDirectoryHandle } from "../../src/backend/opfs/driver.ts";
 import type { BrowserTestGlobalType } from "./fixtures/api.ts";
 
 /** File-local Window shape after the iframe fixture installs its Playwright API. */
@@ -81,7 +81,7 @@ test("cross-origin iframe reports partition/policy behavior instead of guessing 
 
 test("opaque sandbox cannot obtain an OPFS storage root", async ({ opaque: frame }) => {
   const result = await frame.evaluate(async () => {
-    const storage = navigator.storage as StorageManager & { getDirectory?: () => Promise<OpfsDirectoryHandleType> };
+    const storage = navigator.storage as StorageManager & { getDirectory?: () => Promise<OpfsDirectoryHandle> };
     if (typeof storage?.getDirectory !== "function") return { supported: false, available: false, name: null };
     try {
       await storage.getDirectory();

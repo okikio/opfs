@@ -11,11 +11,11 @@ import type { FileDriverReadOptionsType, FileDriverWriteOptionsType } from "./fi
 import {
   defineDriver,
   type DefineDriverOptionsType,
+  type Driver,
   DriverPlanInputSchema,
   type DriverPlanInputType,
   DriverPlanSchema,
   type DriverPlanType,
-  type DriverType,
 } from "./definition.ts";
 
 /**
@@ -85,7 +85,7 @@ export type RecordDriverCapabilitiesType = import("../schema/types.ts").RecordDr
  * let a backend avoid base64 or complete-value materialization when its physical
  * storage can do better.
  */
-export interface RecordBackendType {
+export interface RecordBackend {
   readonly capabilities?: Partial<RecordDriverCapabilitiesType> & {
     readonly writeModes?: readonly WriteModeType[];
     readonly streamWriteModes?: readonly WriteModeType[];
@@ -119,7 +119,7 @@ export interface RecordBackendType {
  * stores, and SQL-backed row persistence that does not naturally behave like a
  * byte-addressable directory tree.
  */
-export interface RecordDriverType<Backend = unknown> extends DriverType<Backend>, RecordBackendType {
+export interface RecordDriver<Backend = unknown> extends Driver<Backend>, RecordBackend {
   readonly kind: "record";
   /** Native record-oriented behaviors the backend can expose directly. */
   readonly capabilities: RecordDriverCapabilitiesType;
@@ -208,15 +208,15 @@ export function readOnlyPlan(input: DriverPlanInputType): DriverPlanType {
  *
  * @example
  * ```ts
- * import type { DriverType } from "@okikio/opfs/driver";
+ * import type { Driver } from "@okikio/opfs/driver";
  * import { createRecordPlan } from "@okikio/opfs/driver/record";
  *
- * declare const driver: DriverType;
+ * declare const driver: Driver;
  * const plan = createRecordPlan(driver, { operation: "write", path: "/a.bin", size: 2 ** 30 });
  * if (!plan.supported) console.log(plan.problems[0]?.code); // "file-too-large" when the limit is lower
  * ```
  */
-export function createRecordPlan(base: DriverType, input: DriverPlanInputType): DriverPlanType {
+export function createRecordPlan(base: Driver, input: DriverPlanInputType): DriverPlanType {
   const request = DriverPlanInputSchema.parse(input);
   const maxPath = base.limits.find((limit) => limit.code === "path-length" && limit.value !== undefined);
   const invalid = [request.path, request.destination].find((path) =>
@@ -274,9 +274,9 @@ export function createRecordPlan(base: DriverType, input: DriverPlanInputType): 
  *
  * @example Mark one configured store as read-only.
  * ```ts
- * import { defineRecordDriver, type RecordBackendType } from "@okikio/opfs/driver/record";
+ * import { defineRecordDriver, type RecordBackend } from "@okikio/opfs/driver/record";
  *
- * declare const backend: RecordBackendType;
+ * declare const backend: RecordBackend;
  * const driver = defineRecordDriver(backend, {
  *   name: "readonly-cache",
  *   readOnly: true,
@@ -284,12 +284,12 @@ export function createRecordPlan(base: DriverType, input: DriverPlanInputType): 
  * ```
  */
 export function defineRecordDriver<Backend = unknown>(
-  backend: RecordBackendType,
+  backend: RecordBackend,
   options: DefineRecordDriverOptionsType & {
-    /** The caller's store, such as a browser extension storage area, to expose as {@link DriverType.backend}. */
+    /** The caller's store, such as a browser extension storage area, to expose as {@link Driver.backend}. */
     readonly backend?: Backend;
   },
-): RecordDriverType<Backend> {
+): RecordDriver<Backend> {
   options = { ...options }; // Callbacks and policy flags belong to this configured instance.
   const readOnly = options.readOnly === true || options.capabilities?.write === false ||
     backend.capabilities?.write === false;
@@ -305,7 +305,7 @@ export function defineRecordDriver<Backend = unknown>(
     write: !readOnly,
   });
 
-  const base: DriverType<Backend> = defineDriver<Backend>({
+  const base: Driver<Backend> = defineDriver<Backend>({
     ...options,
     kind: "record",
     provides: options.provides ?? [

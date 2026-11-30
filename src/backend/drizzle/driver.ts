@@ -1,4 +1,4 @@
-import { defineRecordDriver, type RecordBackendType, type RecordDriverType } from "../../driver/record.ts";
+import { defineRecordDriver, type RecordBackend, type RecordDriver } from "../../driver/record.ts";
 import type { AnyColumn } from "drizzle-orm";
 import { Column, eq, is } from "drizzle-orm";
 import { RecordSchema, type RecordType } from "../../schema/mod.ts";
@@ -12,7 +12,7 @@ import { RecordSchema, type RecordType } from "../../schema/mod.ts";
  * accepts actual Drizzle columns at runtime; a matching plain SQL wrapper does
  * not become a column merely by satisfying this structural type.
  */
-export interface DrizzleColumnType<Value> {
+export interface DrizzleColumn<Value> {
   /** Compile-time value type supplied by the caller's schema builder. */
   readonly _: { readonly data: Value };
   /** SQL expression produced by the actual Drizzle column. */
@@ -29,21 +29,21 @@ export interface DrizzleColumnType<Value> {
  */
 export interface DrizzleTableType {
   /** Unique canonical path column. */
-  readonly path: DrizzleColumnType<string>;
+  readonly path: DrizzleColumn<string>;
   /** Canonical direct-parent path column. */
-  readonly parent: DrizzleColumnType<string>;
+  readonly parent: DrizzleColumn<string>;
   /** Final entry name column. */
-  readonly name: DrizzleColumnType<string>;
+  readonly name: DrizzleColumn<string>;
   /** File/directory discriminator column. */
-  readonly kind: DrizzleColumnType<string>;
+  readonly kind: DrizzleColumn<string>;
   /** Base64 file payload column. Directory rows store null. */
-  readonly data: DrizzleColumnType<string>;
+  readonly data: DrizzleColumn<string>;
   /** Decoded file size column using a JavaScript-number mode. */
-  readonly size: DrizzleColumnType<number>;
+  readonly size: DrizzleColumn<number>;
   /** Unix epoch millisecond column using a JavaScript-number mode. */
-  readonly lastModified: DrizzleColumnType<number>;
+  readonly lastModified: DrizzleColumn<number>;
   /** File media-type column. Directory rows store null. */
-  readonly mediaType: DrizzleColumnType<string>;
+  readonly mediaType: DrizzleColumn<string>;
 }
 
 /** Row shape expected from the supplied Drizzle table. */
@@ -153,7 +153,7 @@ function checkTable(table: DrizzleTableType): void {
  * it does not turn caller-supplied plain objects into trusted columns. Upstream
  * dialect types stay private and therefore disappear from emitted declarations.
  */
-function condition(column: DrizzleColumnType<string>, value: string): object {
+function condition(column: DrizzleColumn<string>, value: string): object {
   return eq(column as AnyColumn<{ data: string }>, value);
 }
 
@@ -223,7 +223,7 @@ function toRow(record: RecordType): DrizzleRowType {
  * create DDL or hide cross-process atomicity: replacement is delete-then-insert
  * because there is no one portable upsert form across all Drizzle dialects.
  */
-class DrizzleBackend implements RecordBackendType {
+class DrizzleBackend implements RecordBackend {
   /** Runtime CRUD subset validated from the connected database. */
   readonly #database: DrizzleRuntimeType;
   /** Caller-owned table containing the required logical columns. */
@@ -237,7 +237,7 @@ class DrizzleBackend implements RecordBackendType {
   }
 
   /** Selects one path row and restores the versioned filesystem record. */
-  async get(path: Parameters<RecordBackendType["get"]>[0]) {
+  async get(path: Parameters<RecordBackend["get"]>[0]) {
     const rows = await this.#database.select().from(this.#table).where(condition(this.#table.path, path)).limit(1);
     const row = rows[0];
     return row === undefined ? null : toRecord(row);
@@ -250,12 +250,12 @@ class DrizzleBackend implements RecordBackendType {
   }
 
   /** Deletes one exact path row. */
-  async delete(path: Parameters<RecordBackendType["delete"]>[0]): Promise<void> {
+  async delete(path: Parameters<RecordBackend["delete"]>[0]): Promise<void> {
     await this.#database.delete(this.#table).where(condition(this.#table.path, path));
   }
 
   /** Selects all rows whose indexed/logical parent equals the requested path. */
-  async *list(parent: Parameters<RecordBackendType["list"]>[0]) {
+  async *list(parent: Parameters<RecordBackend["list"]>[0]) {
     const rows = await this.#database.select().from(this.#table).where(condition(this.#table.parent, parent));
     for (const row of rows) yield toRecord(row);
   }
@@ -264,7 +264,7 @@ class DrizzleBackend implements RecordBackendType {
 /** Creates an independently useful record driver over a Drizzle database/table mapping. */
 export function createDrizzleDriver<TDatabase extends object, TTable extends DrizzleTableType>(
   options: DrizzleDriverOptionsType<TDatabase, TTable>,
-): RecordDriverType {
+): RecordDriver {
   return defineRecordDriver(new DrizzleBackend(options.database, options.table), {
     name: "drizzle",
     ownership: "borrowed",

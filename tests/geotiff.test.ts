@@ -4,8 +4,8 @@ import { runInNewContext } from "node:vm";
 import { decodeBase64 } from "@std/encoding/base64";
 import native from "./fixtures/geotiff/independent.json" with { type: "json" };
 import { createArchiveLedger, openGeotiff } from "../src/dataset/geotiff.ts";
-import type { ByteSourceType } from "../src/source.ts";
-import type { ArchiveLedgerType } from "../src/format/budget.ts";
+import type { ByteSource } from "../src/source.ts";
+import type { ArchiveLedger } from "../src/format/budget.ts";
 
 /** Authored TIFF6 byte grammar, independent of the candidate reader. No native producer claim. */
 function fixture(
@@ -144,7 +144,7 @@ function fixture(
     },
   };
 }
-function source(bytes: Uint8Array): ByteSourceType {
+function source(bytes: Uint8Array): ByteSource {
   return {
     size: bytes.length,
     identity: "authored-geotiff",
@@ -303,7 +303,7 @@ describe("classic GeoTIFF authored grammar", () => {
     const controller = new AbortController(),
       why = new Error("foreign-abort"),
       base = createArchiveLedger(),
-      ledger: ArchiveLedgerType = {
+      ledger: ArchiveLedger = {
         inspect: base.inspect,
         reserve(kind, n) {
           base.reserve(kind, n);
@@ -315,7 +315,7 @@ describe("classic GeoTIFF authored grammar", () => {
     const r = await openGeotiff(input, options),
       view = r.source(0, 0),
       c = new AbortController(),
-      foreign: ArchiveLedgerType = {
+      foreign: ArchiveLedger = {
         inspect: base.inspect,
         reserve(kind, n) {
           base.reserve(kind, n);

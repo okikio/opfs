@@ -12,16 +12,16 @@ import type { DriverPlanInputType, DriverPlanType } from "../../driver/definitio
 import { QueuedWritableFile, validateWritableOptions, type WritableOptionsType } from "../../driver/writable.ts";
 import type { FileHandle as NodeFileHandle } from "node:fs/promises";
 import type {
-  FileBackendType,
+  DriverSyncFile,
+  DriverWritableFile,
+  FileBackend,
+  FileDriver,
   FileDriverCopyOptionsType,
   FileDriverDirectoryEntryType,
   FileDriverMoveOptionsType,
   FileDriverReadOptionsType,
   FileDriverSignalOptionsType,
   FileDriverStatType,
-  FileDriverSyncFileType,
-  FileDriverType,
-  FileDriverWritableFileType,
   FileDriverWriteOptionsType,
   FileEntryKindType,
   FileEntryType,
@@ -176,7 +176,7 @@ export async function writeStreamToFile(
  * undefined` as the only closed-state marker. `abort()` cannot roll back bytes
  * already written to a normal host file; it only releases the descriptor.
  */
-class NodeFile implements FileDriverWritableFileType {
+class NodeFile implements DriverWritableFile {
   /** Canonical virtual path used in lifecycle diagnostics. */
   readonly #path: PathType;
   /** Native file descriptor, cleared before terminal close/abort. */
@@ -249,7 +249,7 @@ export class NodeWritableFile extends QueuedWritableFile {
  * that operation at the explicit position and moves the wrapper cursor to the
  * end of the operation, matching the package sync-file contract.
  */
-export class NodeSyncFile implements FileDriverSyncFileType {
+export class NodeSyncFile implements DriverSyncFile {
   /** Node sync API used for descriptor operations. */
   readonly #fs: NodeFsType;
   /** Canonical virtual path used in lifecycle diagnostics. */
@@ -322,7 +322,7 @@ export class NodeSyncFile implements FileDriverSyncFileType {
  * the constructor. The package root and unrelated runtime subpaths therefore do not
  * load Node built-ins merely because this source exists in the package.
  */
-export class NodeBackend implements FileBackendType {
+export class NodeBackend implements FileBackend {
   /** Validated immutable root facts, separate from live mount/permission observations. */
   readonly hostProfile: HostProfileType;
   /** Native operation-specific guarantees derived from the selected profile. */
@@ -707,7 +707,7 @@ export class NodeBackend implements FileBackendType {
   }
 
   /** Opens one long-lived asynchronous positional file descriptor. */
-  async openWritableFile(path: PathType, options?: WritableOptionsType): Promise<FileDriverWritableFileType> {
+  async openWritableFile(path: PathType, options?: WritableOptionsType): Promise<DriverWritableFile> {
     assertHostPrimitive(this.hostProfile, "positionalWrite", path);
     validateWritableOptions(options);
     const file = await this.#fsp.open(this.#hostPath(path), "r+");
@@ -720,7 +720,7 @@ export class NodeBackend implements FileBackendType {
   }
 
   /** Opens one synchronous random-access descriptor and transfers ownership to the wrapper. */
-  async openSyncFile(path: PathType): Promise<FileDriverSyncFileType> {
+  async openSyncFile(path: PathType): Promise<DriverSyncFile> {
     assertHostPrimitive(this.hostProfile, "syncAccess", path);
     return new NodeSyncFile(this.#fs, path, this.#fs.openSync(this.#hostPath(path), "r+"));
   }
@@ -745,7 +745,7 @@ export class NodeBackend implements FileBackendType {
  * await fs.writeFile("/state.json", "{}", { parents: true });
  * ```
  */
-export function createNodeDriver(options: NodeDriverOptionsType): FileDriverType {
+export function createNodeDriver(options: NodeDriverOptionsType): FileDriver {
   const backend = new NodeBackend(options);
   return defineFileDriver(backend, {
     name: "node",

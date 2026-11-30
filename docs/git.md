@@ -5,10 +5,10 @@ trusted native hash capability. The library never discovers a local repository o
 
 ```ts
 import { openGitObject } from "@okikio/opfs/content/git";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
 async function previewBlob(
-  source: ByteSourceType,
+  source: ByteSource,
   oid: string,
   subtle: Pick<SubtleCrypto, "digest">,
 ): Promise<Uint8Array> {
@@ -63,11 +63,11 @@ exist independently of the final payload. The implementation needs the complete 
 metadata, and returned-copy storage; it does not promise constant memory or random access through compressed bytes.
 Native WebCrypto may make internal copies.
 
-Physical input reads are at most 64 KiB and use a `SourceBudgetType`. The default budget allows the configured
-compressed bytes and 1,024 requests. Failed reserved work is not refunded. Supply a shared `budget` to account for
-several objects. The optional archive `ledger` separately accounts for codec input and output work; these two accounting
-scopes must not be confused. A source that fails, returns short data, or exceeds limits causes the operation to fail
-before exposing an object.
+Physical input reads are at most 64 KiB and use a `SourceBudget`. The default budget allows the configured compressed
+bytes and 1,024 requests. Failed reserved work is not refunded. Supply a shared `budget` to account for several objects.
+The optional archive `ledger` separately accounts for codec input and output work; these two accounting scopes must not
+be confused. A source that fails, returns short data, or exceeds limits causes the operation to fail before exposing an
+object.
 
 An optional abort signal is checked before IO, passed through source/codec work, and checked around hashing. Native
 digest work cannot be interrupted while `subtle.digest` is pending. The caller's source must honor its own IO

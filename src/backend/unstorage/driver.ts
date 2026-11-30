@@ -1,4 +1,4 @@
-import { defineRecordDriver, type RecordBackendType, type RecordDriverType } from "../../driver/record.ts";
+import { defineRecordDriver, type RecordBackend, type RecordDriver } from "../../driver/record.ts";
 import { normalizePath, type PathType, splitPath } from "../../path.ts";
 import { RecordSchema } from "../../schema/mod.ts";
 
@@ -10,7 +10,7 @@ import { RecordSchema } from "../../schema/mod.ts";
  * Cloudflare, filesystem, or another current unstorage driver can therefore be
  * supplied without a second OPFS storage implementation.
  */
-export interface UnstorageStorageType {
+export interface UnstorageStorage {
   /** Reads one decoded storage value. */
   getItem<T = unknown>(key: string, options?: Record<string, unknown>): Promise<T | null>;
   /** Stores one serializable value. */
@@ -88,16 +88,16 @@ function getPath(prefix: string, key: string): PathType | null {
  * Driver-specific replication, retries, durability, limits, and provider SDKs
  * remain owned by unstorage and the selected driver.
  */
-class UnstorageBackend implements RecordBackendType {
+class UnstorageBackend implements RecordBackend {
   /** unstorage Storage borrowed from or transferred by the caller. */
-  readonly #storage: UnstorageStorageType;
+  readonly #storage: UnstorageStorage;
   /** Reserved unstorage namespace for filesystem records. */
   readonly #prefix: string;
   /** Whether disposal also disposes the injected Storage. */
   readonly #disposeStorage: boolean;
 
   /** Resolves namespace and ownership policy once. */
-  constructor(storage: UnstorageStorageType, options: UnstorageDriverOptionsType) {
+  constructor(storage: UnstorageStorage, options: UnstorageDriverOptionsType) {
     this.#storage = storage;
     this.#prefix = normalizePrefix(options.prefix ?? "opfs");
     this.#disposeStorage = options.disposeStorage ?? false;
@@ -111,7 +111,7 @@ class UnstorageBackend implements RecordBackendType {
   }
 
   /** Replaces one exact unstorage record. */
-  async set(record: Parameters<RecordBackendType["set"]>[0]): Promise<void> {
+  async set(record: Parameters<RecordBackend["set"]>[0]): Promise<void> {
     await this.#storage.setItem(getKey(this.#prefix, record.path), record);
   }
 
@@ -152,9 +152,9 @@ class UnstorageBackend implements RecordBackendType {
 
 /** Creates an independently useful record driver from one unstorage `Storage`. */
 export function createUnstorageDriver(
-  storage: UnstorageStorageType,
+  storage: UnstorageStorage,
   options: UnstorageDriverOptionsType = {},
-): RecordDriverType {
+): RecordDriver {
   return defineRecordDriver(new UnstorageBackend(storage, options), {
     name: "unstorage",
     capabilities: { replacement: "best-effort", transactions: false, binary: false },

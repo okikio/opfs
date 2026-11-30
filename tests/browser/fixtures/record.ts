@@ -2,7 +2,7 @@ import { createFileSystem } from "../../../mod.ts";
 import { createRecordAdapter } from "../../../src/adapter/record.ts";
 import { createCacheDriver } from "../../../src/backend/cache/driver.ts";
 import { createLocalStorageDriver } from "../../../src/backend/localstorage/driver.ts";
-import type { RecordDriverType } from "../../../src/driver/record.ts";
+import type { RecordDriver } from "../../../src/driver/record.ts";
 import { FileSystemError } from "../../../src/error.ts";
 import type { FileRecordType } from "../../../src/schema/mod.ts";
 import { withReleases } from "../../close.ts";
@@ -51,7 +51,7 @@ export interface RecordObservationType {
 
 /** Exercises the actual stored JSON at an unchanged physical key, then explicit repair. */
 async function observe(
-  driver: RecordDriverType,
+  driver: RecordDriver,
   corrupt: () => Promise<void>,
   persisted: () => Promise<string | null>,
   foreign: () => Promise<string | null>,

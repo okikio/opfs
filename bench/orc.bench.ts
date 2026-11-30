@@ -2,8 +2,8 @@ import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
 import { openOrc } from "../src/dataset/orc/mod.ts";
-import type { OrcDatasetType, OrcValuesType } from "../src/dataset/orc/mod.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { OrcDataset, OrcValuesType } from "../src/dataset/orc/mod.ts";
+import type { ByteSource } from "../src/source.ts";
 import { expectBytes, report } from "./result.ts";
 import native from "../tests/fixtures/orc/independent.json" with { type: "json" };
 
@@ -11,7 +11,7 @@ import native from "../tests/fixtures/orc/independent.json" with { type: "json" 
 // when a preview needs only seven rows crossing a stripe boundary?
 // The raw decoded Blob is a copy lower bound, not an equivalent ORC reader.
 interface FixtureType {
-  readonly source: ByteSourceType;
+  readonly source: ByteSource;
   readonly bytes: number;
   readonly original: Uint8Array;
   readonly mask: Uint8Array;
@@ -147,7 +147,7 @@ const allowance = {
 };
 const integer = fixture("0.11-8192-mixed.orc", "i"), ieee = fixture("0.12-8192-mixed.orc", "f");
 const offset = 253, length = 7;
-const warm: { readonly fixture: FixtureType; readonly dataset: OrcDatasetType; readonly id: number }[] = [];
+const warm: { readonly fixture: FixtureType; readonly dataset: OrcDataset; readonly id: number }[] = [];
 for (const item of [integer, ieee]) {
   const dataset = await openOrc(item.source, allowance),
     id = dataset.columns.find((column) => column.name === item.column)?.id;

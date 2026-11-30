@@ -62,7 +62,7 @@ supplied source metadata when available. A single candidate is selected automati
 OCFL manifest arrays are unordered: this reader does not invent a preferred copy, probe alternatives or retry failed
 reads against a different copy. A missing chosen source fails explicitly.
 
-`source(version, path, options)` returns an exact-range `ByteSourceType` suitable for `openZip`, `openMime` and other
+`source(version, path, options)` returns an exact-range `ByteSource` suitable for `openZip`, `openMime` and other
 readers. It captures the physical source's size, method binding, identity and stability. Both this wrapper and its
 resources remain borrowed. The caller must keep the underlying storage available and preserve the source's asserted
 snapshot. An identity is descriptive; it cannot by itself prove immutability. Sources without `stability` require

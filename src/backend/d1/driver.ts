@@ -5,7 +5,7 @@ import { RecordMetadataSchema, RecordSchema, SqlIdentifierSchema } from "../../s
 import type { RecordType } from "../../schema/mod.ts";
 import type { PathType } from "../../path.ts";
 import { defineRecordDriver } from "../../driver/record.ts";
-import type { RecordBackendType, RecordDriverType, RecordListType } from "../../driver/record.ts";
+import type { RecordBackend, RecordDriver, RecordListType } from "../../driver/record.ts";
 
 /** Implementation payload ceiling; base64 and metadata must still fit the conservative physical-row budget. */
 export const D1_FILE_BYTES = 1024 * 1024;
@@ -20,18 +20,18 @@ export interface D1ResultType {
   readonly error?: string;
 }
 /** Narrow prepared-statement surface consumed by this driver. bind() returns an operation-local statement. */
-export interface D1StatementType {
+export interface D1Statement {
   /** Binds positional parameters, as the D1 binding does. */
-  bind(...values: D1ParameterType[]): D1StatementType;
+  bind(...values: D1ParameterType[]): D1Statement;
   /** Runs the statement and returns its rows, as the D1 binding does. */
   all(): Promise<D1ResultType>;
   /** Runs the statement and returns its write metadata, as the D1 binding does. */
   run(): Promise<D1ResultType>;
 }
 /** Application-injected D1 database or session. The library neither acquires nor closes it. */
-export interface D1BindingType {
+export interface D1Binding {
   /** Prepares one SQL statement, as the D1 binding does. */
-  prepare(sql: string): D1StatementType;
+  prepare(sql: string): D1Statement;
 }
 /** Explicit storage layout and bounded query policies; none read ambient Worker configuration. */
 export interface D1DriverOptionsType {
@@ -143,9 +143,9 @@ function parse(value: unknown, payload: boolean, maximum: number): RecordType | 
  * Metadata listings use indexed keyset pages and never select payload columns.
  */
 export async function createD1Driver(
-  database: D1BindingType,
+  database: D1Binding,
   options: D1DriverOptionsType = {},
-): Promise<RecordDriverType> {
+): Promise<RecordDriver> {
   const table = SqlIdentifierSchema.parse(options.table ?? "opfs_d1_v1");
   if (table.length > 64) throw new RangeError("D1 table identifier exceeds the 64-character profile.");
   const q = `"${table}"`;
@@ -184,7 +184,7 @@ export async function createD1Driver(
   const remove = database.prepare(`DELETE FROM ${q} WHERE path = ?`);
   /** SELECT arrays are bounded in SQL before opaque binding allocation, then checked again at return. */
   async function rows(
-    statement: D1StatementType,
+    statement: D1Statement,
     values: D1ParameterType[],
     limit: number,
   ): Promise<readonly unknown[]> {
@@ -195,7 +195,7 @@ export async function createD1Driver(
     return result.results;
   }
   /** Protect acknowledgement uncertainty without guessing whether a thrown binding already committed its SQL. */
-  async function mutate(statement: D1StatementType, values: D1ParameterType[]): Promise<void> {
+  async function mutate(statement: D1Statement, values: D1ParameterType[]): Promise<void> {
     const bound = statement.bind(...values);
     try {
       checked(await bound.run(), "mutation");
@@ -203,7 +203,7 @@ export async function createD1Driver(
       throw new D1MutationError(cause);
     }
   }
-  const backend: RecordBackendType = {
+  const backend: RecordBackend = {
     async get(path) {
       text(path, 4096);
       const found = await rows(get, [path], 1);

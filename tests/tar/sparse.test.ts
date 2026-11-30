@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
-import type { ByteSourceType } from "../../src/source.ts";
+import type { ByteSource } from "../../src/source.ts";
 import { createArchiveLedger, openTar } from "../../src/archive/tar/mod.ts";
 import { scanTar } from "../../src/archive/tar/stream.ts";
 import { createTarAdapter } from "../../src/view/tar.ts";
@@ -235,7 +235,7 @@ describe("indexed GNU PAX sparse 1.0", () => {
     expect(archive.source.stability).toBe("immutable");
     expect(archive.source.identity).not.toBe("changed after open began");
     equal((await archive.read(0, { offset: 8, length: 4 })).bytes, utf8("ABCD"));
-    await expect(openTar({ ...original, stability: "unknown" } as unknown as ByteSourceType)).rejects.toBeInstanceOf(
+    await expect(openTar({ ...original, stability: "unknown" } as unknown as ByteSource)).rejects.toBeInstanceOf(
       TypeError,
     );
     await expect(openTar({ ...original, identity: "x".repeat(8193) })).rejects.toBeInstanceOf(TypeError);

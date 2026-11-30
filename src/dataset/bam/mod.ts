@@ -1,5 +1,5 @@
 /** Bounded sequential BAM previews over a caller-owned stable byte source. @module */
-import type { ByteSourceType } from "../../source.ts";
+import type { ByteSource } from "../../source.ts";
 import type { BamLimitsType, BamWorkType } from "./bgzf.ts";
 import type { BamRecordType, BamReferenceType } from "./record.ts";
 import { assertInteger } from "../../format/budget.ts";
@@ -9,8 +9,8 @@ import { assertEndMarker, Budget, Cursor } from "./bgzf.ts";
 import { parseRecord, parseReferenceName } from "./record.ts";
 export { ArchiveError } from "../../format/error.ts";
 export type { ArchiveErrorCodeType } from "../../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
-export type { ByteSourceType, SourceReadOptionsType } from "../../source.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+export type { ByteSource, SourceReadOptionsType } from "../../source.ts";
 export type { BamLimitsType, BamWorkType } from "./bgzf.ts";
 export type { BamAuxiliaryType, BamRecordType, BamReferenceType } from "./record.ts";
 
@@ -47,7 +47,7 @@ export interface BamPageType {
   readonly work: BamWorkType;
 }
 /** Reusable sequential starting point. Iterators restart after the header and share safety limits. */
-export interface BamDatasetType {
+export interface BamDataset {
   /** Frozen text/dictionary metadata. */
   readonly header: BamHeaderType;
   /** Literal evidence about the required physical tail; it does not verify middle blocks. */
@@ -86,7 +86,7 @@ export interface BamDatasetType {
  * }
  * ```
  */
-export async function openBam(source: ByteSourceType, options: BamOptionsType = {}): Promise<BamDatasetType> {
+export async function openBam(source: ByteSource, options: BamOptionsType = {}): Promise<BamDataset> {
   options.signal?.throwIfAborted();
   if (source.stability !== "immutable" && source.stability !== "provider" && source.stability !== "caller") {
     throw new TypeError("BAM requires an explicitly stable byte source.");

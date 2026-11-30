@@ -1,13 +1,13 @@
 /** Explicit LF-native mboxo/mboxrd indexing and MIME preview sources. @module */
 import { ArchiveBudget, assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { assertExtent } from "../source.ts";
 import { invalid, unsupported } from "../format/error.ts";
 import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** A physical region, including all trailing message bytes but excluding its envelope. */
 export interface MboxEntryType {
@@ -41,8 +41,8 @@ export interface MboxMessageOptionsType extends ArchiveLimitsType {
   readonly maxMetadataBytes?: number;
 }
 /** Every read is a preview conversion, never evidence of original signed bytes. */
-export interface MboxMessageType {
-  readonly source: ByteSourceType;
+export interface MboxMessage {
+  readonly source: ByteSource;
   readonly transformation: {
     readonly newline: "lf-to-crlf";
     readonly quoting: "mboxrd-unquote-one" | "mboxo-stored-quotes";
@@ -53,7 +53,7 @@ export interface MboxMessageType {
   inspect(): ArchiveWorkType;
 }
 /** The source is borrowed. Indexing scans all bytes; opening a message scans that region again. */
-export interface MboxArchiveType {
+export interface MboxArchive {
   readonly entries: readonly MboxEntryType[];
   readonly work: ArchiveWorkType;
   readonly source: {
@@ -74,7 +74,7 @@ export interface MboxArchiveType {
    * @param id Message ID from the index.
    * @param options Limits and cancellation for the MIME parse.
    */
-  openMessage(id: number, options: MboxMessageOptionsType): Promise<MboxMessageType>;
+  openMessage(id: number, options: MboxMessageOptionsType): Promise<MboxMessage>;
 }
 
 /** Map pieces either copy an exact physical extent or synthesize CR before a stored LF. */
@@ -102,7 +102,7 @@ async function scan(
 }
 
 /** Index two explicit LF-only profiles; Content-Length never controls these delimiters. */
-export async function openMbox(input: ByteSourceType, options: MboxOpenOptionsType): Promise<MboxArchiveType> {
+export async function openMbox(input: ByteSource, options: MboxOpenOptionsType): Promise<MboxArchive> {
   if (options.dialect !== "mboxo" && options.dialect !== "mboxrd") {
     throw unsupported("Choose mboxo or mboxrd explicitly; other mailbox dialects are unsupported.");
   }
@@ -110,7 +110,7 @@ export async function openMbox(input: ByteSourceType, options: MboxOpenOptionsTy
   const { size, identity, stability } = input;
   assertInteger(size, "Source size");
   const read = input.read.bind(input);
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size,
     read,
     ...(identity === undefined ? {} : { identity }),
@@ -275,7 +275,7 @@ export async function openMbox(input: ByteSourceType, options: MboxOpenOptionsTy
         trailing: policy.trailing,
         integrity: "none" as const,
       });
-      const converted: ByteSourceType = {
+      const converted: ByteSource = {
         size: logicalSize,
         ...(stability === undefined ? {} : { stability }),
         // Derived identity preserves snapshot provenance without pretending preview conversion is original wire data.

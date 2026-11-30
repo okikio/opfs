@@ -4,7 +4,7 @@ import type { LzmaLimitsType, LzmaResultType } from "../../codec/lzma.ts";
 import { createView } from "../../format/field.ts";
 import { invalid, unsupported } from "../../format/error.ts";
 import type { ArchiveBudget, ArchiveLimitsType } from "../../format/budget.ts";
-import type { ByteSourceType } from "../../source.ts";
+import type { ByteSource } from "../../source.ts";
 import { close } from "../../close.ts";
 
 /**
@@ -29,7 +29,7 @@ export type ZipLzmaOptionsType = Pick<
  * and dictionary/decoded work remains distinct from selected returned bytes.
  */
 export async function readZipLzma(
-  source: ByteSourceType,
+  source: ByteSource,
   offset: number,
   size: number,
   unpacked: number,

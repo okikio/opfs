@@ -1,12 +1,12 @@
 /** Bounded CDF-1/CDF-2 metadata and selected raw numeric ranges. @module */
 import { ArchiveBudget, assertInteger, createArchiveLedger, resolveLimits, toSafeInteger } from "../format/budget.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Classic external types; CDF-2 extends offsets, not these value types. */
 export type NetcdfStorageType = "byte" | "char" | "short" | "int" | "float" | "double";
@@ -85,7 +85,7 @@ export interface NetcdfReadType {
   readonly work: ArchiveWorkType;
 }
 /** Borrowed stable snapshot with no extraction or host resources. */
-export interface NetcdfDatasetType {
+export interface NetcdfDataset {
   readonly version: 1 | 2;
   readonly records: number;
   readonly recordStride: number;
@@ -230,9 +230,9 @@ class Header {
 /** Opens ordinary finite CDF-1/CDF-2 layouts. Streaming record counts and overflow
  * vsize declarations are unsupported; HDF5/netCDF-4 and CDF-5 are separate formats. */
 export async function openNetcdf(
-  input: ByteSourceType,
+  input: ByteSource,
   options: NetcdfOpenOptionsType = {},
-): Promise<NetcdfDatasetType> {
+): Promise<NetcdfDataset> {
   options = { ...options };
   const size = input.size, identity = input.identity, stability = input.stability;
   assertInteger(size, "netCDF source size");
@@ -245,14 +245,14 @@ export async function openNetcdf(
   if (!stability && options.allowUnverifiedSource !== true) {
     throw unsupported("netCDF requires stable source evidence or allowUnverifiedSource: true.");
   }
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size,
     ...(identity === undefined ? {} : { identity }),
     ...(stability ? { stability } : {}),
     read: input.read.bind(input),
   };
   const local = createArchiveLedger(options), opening = options.ledger;
-  const lifetime: ArchiveLedgerType = {
+  const lifetime: ArchiveLedger = {
     reserve(kind, count) {
       local.reserve(kind, count);
       opening?.reserve(kind, count);
@@ -527,7 +527,7 @@ export async function openNetcdf(
       reserve("sourceBytes", bytes);
       reserve("requests", segments.length);
       let sourceCredit = bytes, requestCredit = segments.length;
-      const ledger: ArchiveLedgerType = {
+      const ledger: ArchiveLedger = {
         reserve(kind, count) {
           if (kind === "sourceBytes") {
             if (count > sourceCredit) throw new Error("netCDF source credit invariant.");

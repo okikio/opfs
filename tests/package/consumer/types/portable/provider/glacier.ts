@@ -30,7 +30,7 @@ const glacierListedTyped: import("@okikio/opfs/glacier").GlacierPartsType = awai
 const glacierJobTyped: import("@okikio/opfs/glacier").GlacierJobType = await glacierNative.describeJob(
   glacierReceiptTyped.id,
 );
-const glacierOutputTyped: import("@okikio/opfs/glacier").GlacierOutputSourceType = await glacierNative.openOutput(
+const glacierOutputTyped: import("@okikio/opfs/glacier").GlacierOutputSource = await glacierNative.openOutput(
   glacierReceiptTyped.id,
 );
 const glacierReadTyped: Uint8Array =
@@ -42,7 +42,7 @@ const glacierCompleteTyped: import("@okikio/opfs/glacier").GlacierReceiptType = 
 );
 const glacierVaultTyped: import("@okikio/opfs/glacier").GlacierVaultType = await glacierNative.describeVault();
 // @ts-expect-error Glacier's native client does not implement an OPFS object driver contract.
-const glacierObjectDriver: import("@okikio/opfs/driver/object").ObjectBackendType = glacierNative;
+const glacierObjectDriver: import("@okikio/opfs/driver/object").ObjectBackend = glacierNative;
 const glacierWrongHash: import("@okikio/opfs/glacier").GlacierPartType = {
   start: 0,
   end: 0,

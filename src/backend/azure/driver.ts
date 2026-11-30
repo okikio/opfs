@@ -1,8 +1,8 @@
-import { type AzureClientType } from "./client.ts";
-import { defineObjectDriver, type ObjectDriverType } from "../../driver/object.ts";
+import { type AzureClient } from "./client.ts";
+import { defineObjectDriver, type ObjectDriver } from "../../driver/object.ts";
 
 /** Adds backend-driver metadata to one configured Azure Blob protocol client. */
-function createDriver(client: AzureClientType): ObjectDriverType<AzureClientType> {
+function createDriver(client: AzureClient): ObjectDriver<AzureClient> {
   const limits = client.limits ?? {};
   return defineObjectDriver(client, {
     name: client.name,
@@ -73,6 +73,6 @@ function createDriver(client: AzureClientType): ObjectDriverType<AzureClientType
  * const driver = createAzureDriver(client);
  * ```
  */
-export function createAzureDriver(client: AzureClientType): ObjectDriverType<AzureClientType> {
+export function createAzureDriver(client: AzureClient): ObjectDriver<AzureClient> {
   return createDriver(client);
 }

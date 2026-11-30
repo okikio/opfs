@@ -8,7 +8,7 @@ import { RequestMetrics, sendRequest } from "../../client/request.ts";
 import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import { readResponse } from "../../client/response.ts";
 import { assertExtent } from "../../source.ts";
-import type { ByteSourceType } from "../../source.ts";
+import type { ByteSource } from "../../source.ts";
 import { collectBytes } from "../../stream/mod.ts";
 
 const image = "application/vnd.oci.image.manifest.v1+json";
@@ -415,7 +415,7 @@ export class OciClient {
   async openBlobSource(
     value: string,
     options: { readonly maxBytes?: number; readonly size?: number; readonly signal?: AbortSignal } = {},
-  ): Promise<ByteSourceType> {
+  ): Promise<ByteSource> {
     const selected = digest(value);
     const bytes = await this.readBlob(selected, options);
     const size = bytes.byteLength;

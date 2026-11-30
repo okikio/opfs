@@ -2,7 +2,7 @@
 import { createBzipDecoder } from "../../codec/bzip.ts";
 import type { BzipOptionsType, BzipResultType } from "../../codec/bzip.ts";
 import type { ArchiveBudget, ArchiveLimitsType } from "../../format/budget.ts";
-import type { ByteSourceType } from "../../source.ts";
+import type { ByteSource } from "../../source.ts";
 import { close } from "../../close.ts";
 
 /**
@@ -28,7 +28,7 @@ export type ZipBzipOptionsType = Pick<
  * caller output. Terminal settlement joins borrowed reads/yields even after prefix cancellation.
  */
 export async function readZipBzip(
-  source: ByteSourceType,
+  source: ByteSource,
   offset: number,
   size: number,
   limits: ArchiveLimitsType & { readonly signal?: AbortSignal; readonly bzip?: ZipBzipOptionsType },

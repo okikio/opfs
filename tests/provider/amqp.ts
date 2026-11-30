@@ -6,7 +6,7 @@ import type { WaitStrategy } from "testcontainers";
 import { createConnection } from "node:net";
 import type { Socket } from "node:net";
 import { close } from "../../src/close.ts";
-import type { AmqpChannelType } from "../../src/backend/amqp/client.ts";
+import type { AmqpChannel } from "../../src/backend/amqp/client.ts";
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 
@@ -28,7 +28,7 @@ function retire(socket: Socket): Promise<void> {
   });
 }
 /** Test-only socket transport bounds chunks without changing any native command/reply bytes. It makes no TLS proof. */
-function wrap(socket: Socket, retired: () => void): AmqpChannelType {
+function wrap(socket: Socket, retired: () => void): AmqpChannel {
   let closing: Promise<void> | undefined;
   return {
     security: "plaintext",
@@ -89,7 +89,7 @@ async function connect(
   port: number,
   signal: AbortSignal,
   sockets: Set<Socket>,
-): Promise<AmqpChannelType> {
+): Promise<AmqpChannel> {
   signal.throwIfAborted();
   const socket = createConnection({ host, port });
   socket.on("error", () => {});
@@ -148,7 +148,7 @@ export interface AmqpFixtureType {
   readonly port: number;
   readonly auth: { readonly user: "fixture"; readonly password: "fixture-only-amqp" };
   readonly vhost: "/owned";
-  openChannel(options: { readonly signal: AbortSignal }): Promise<AmqpChannelType>;
+  openChannel(options: { readonly signal: AbortSignal }): Promise<AmqpChannel>;
   seed(bytes: Uint8Array): Promise<Record<string, unknown>>;
   take(): Promise<Record<string, unknown>>;
   count(): Promise<Record<string, unknown>>;

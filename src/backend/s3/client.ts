@@ -1,7 +1,7 @@
 /**
  * S3 and S3-compatible object storage over Web Fetch with Signature Version 4.
  *
- * {@link createS3Client} returns an {@link S3ClientType}: get, put, head, list,
+ * {@link createS3Client} returns an {@link S3Client}: get, put, head, list,
  * copy, delete and multipart upload. The client signs each attempt again, retries
  * only bodies it can replay, and reports a commit receipt for each write. Signing is in
  * `./sign.ts`, response parsing is in `./response.ts`, multipart helpers are in
@@ -34,10 +34,10 @@ import {
 import { S3CommitError, S3Error } from "./error.ts";
 import type {
   S3AddressingType,
-  S3ChunkSourceType,
+  S3ChunkSource,
   S3ChunkType,
+  S3Client,
   S3ClientOptionsType,
-  S3ClientType,
   S3CommitType,
   S3CompleteOptionsType,
   S3CopyRangeType,
@@ -99,9 +99,9 @@ async function getCredentials(source: S3CredentialSourceType): Promise<S3Credent
  * The class exists instead of a factory full of nested functions so request
  * signing, multipart lifecycle, copying, and provider translation remain
  * independently readable and testable. Public consumers still receive the
- * structural `S3ClientType` contract through `createS3Client()`.
+ * structural `S3Client` contract through `createS3Client()`.
  */
-class S3Client implements S3ClientType {
+class Client implements S3Client {
   /** Resolved provider listing dialect, kept distinct from optimization switches. */
   readonly #listEncoding: S3ListEncodingType;
   /** Reads the immutable identity policy without probing the provider. */
@@ -844,7 +844,7 @@ class S3Client implements S3ClientType {
         upload = acquired;
       });
       const active = upload;
-      const input: S3ChunkSourceType = {
+      const input: S3ChunkSource = {
         async next() {
           const value = prefix.shift();
           return value === undefined ? await chunks.next() : { done: false, value };
@@ -1091,14 +1091,14 @@ class S3Client implements S3ClientType {
  * await client.put("state.json", new TextEncoder().encode("{}"));
  * ```
  */
-export function createS3Client(options: S3ClientOptionsType): S3ClientType {
-  return new S3Client(options);
+export function createS3Client(options: S3ClientOptionsType): S3Client {
+  return new Client(options);
 }
 
 export type {
   S3AddressingType,
+  S3Client,
   S3ClientOptionsType,
-  S3ClientType,
   S3CommitType,
   S3CompleteOptionsType,
   S3CredentialSourceType,

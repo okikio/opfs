@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
 import { createByteSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import { createArchiveLedger, openShapefile } from "../src/dataset/shapefile.ts";
 import type { ShapefileOpenOptionsType } from "../src/dataset/shapefile.ts";
 const encoder = new TextEncoder();
@@ -237,7 +237,7 @@ describe("Shapefile2D supplied component view", () => {
   it("refuses exhausted opening and selected decoded/output limits before provider callbacks", async () => {
     let calls = 0;
     const bytes = components(),
-      source: ByteSourceType = {
+      source: ByteSource = {
         size: bytes.shp.length,
         stability: "caller",
         async read(o, n) {
@@ -275,7 +275,7 @@ describe("Shapefile2D supplied component view", () => {
           return { sourceBytes: 0, requests: 0, decodedBytes: 0, outputBytes: 0 };
         },
       },
-      source: ByteSourceType = {
+      source: ByteSource = {
         size: bytes.shp.length,
         stability: "caller",
         async read(o, n) {
@@ -350,7 +350,7 @@ describe("Shapefile2D supplied component view", () => {
   });
   it("admits cross-realm native byte views and rejects spoofed byte lengths", async () => {
     const bytes = components();
-    const source: ByteSourceType = {
+    const source: ByteSource = {
       size: bytes.shp.length,
       stability: "caller",
       async read(o, n) {
@@ -360,7 +360,7 @@ describe("Shapefile2D supplied component view", () => {
       },
     };
     expect((await openShapefile({ shp: source }, options)).featureCount).toBe(3);
-    const bad: ByteSourceType = {
+    const bad: ByteSource = {
       ...source,
       async read(_o, n) {
         const b = new Uint8Array(1);
@@ -372,7 +372,7 @@ describe("Shapefile2D supplied component view", () => {
   });
   it("copies each borrowed scratch extent before a later read can reuse its storage", async () => {
     const bytes = components(), scratch = new Uint8Array(65536);
-    const source: ByteSourceType = {
+    const source: ByteSource = {
       size: bytes.shp.length,
       stability: "caller",
       async read(o, n) {
@@ -389,7 +389,7 @@ describe("Shapefile2D supplied component view", () => {
   it("bounds identity admission before I/O or derived JSON composition", async () => {
     let calls = 0;
     const b = components().shp,
-      source: ByteSourceType = {
+      source: ByteSource = {
         size: b.length,
         stability: "caller",
         identity: "x".repeat(8193),
@@ -473,7 +473,7 @@ describe("genuine PyShp3.1.6 component fixtures", () => {
   }
   it("can index a MultiPoint without reading any of its point-array bytes", async () => {
     const bytes = components(8, [geometry(8, [1, 2, 3, 4])]).shp, calls: { offset: number; length: number }[] = [];
-    const source: ByteSourceType = {
+    const source: ByteSource = {
       size: bytes.length,
       stability: "caller",
       async read(offset, length) {

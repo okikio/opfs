@@ -42,7 +42,7 @@ AWS SDK
 project S3 client
 project S3 driver
 project S3 adapter
-FileSystemType
+FileSystem
 ```
 
 Tests cover the implemented shared contract, including:
@@ -69,7 +69,7 @@ Azure SDK
 project Azure client
 project Azure driver
 project Azure adapter
-FileSystemType
+FileSystem
 ```
 
 Coverage includes:
@@ -157,7 +157,7 @@ The benchmark then measures:
 raw Node fs against the mount
 Node file driver against the mount
 file adapter against the driver
-FileSystemType against the adapter
+FileSystem against the adapter
 ```
 
 This shows the project overhead when the provider-to-filesystem translation is owned by Mountpoint rather than by the

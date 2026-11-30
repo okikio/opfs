@@ -1,6 +1,6 @@
 /** Private BGZF acquisition. Each member is fully decoded and checked before its bytes become visible. @module */
-import type { ByteSourceType } from "../../source.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+import type { ByteSource } from "../../source.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 import { assertExtent } from "../../source.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
@@ -45,7 +45,7 @@ export interface BamWorkType extends ArchiveWorkType {
 /** One lifetime owner prevents an iterator restart from resetting the safety policy. */
 export class Budget {
   /** The borrowed BAM source. */
-  readonly source: ByteSourceType;
+  readonly source: ByteSource;
   /** Resolved BAM limits: caller values where given, defaults otherwise. */
   readonly limits: Required<
     Pick<
@@ -62,8 +62,8 @@ export class Budget {
       | "maxAuxiliary"
     >
   >;
-  readonly #ledger: ArchiveLedgerType;
-  readonly #external: ArchiveLedgerType | undefined;
+  readonly #ledger: ArchiveLedger;
+  readonly #external: ArchiveLedger | undefined;
   #blocks = 0;
   #deflateBlocks = 0;
   #records = 0;
@@ -71,7 +71,7 @@ export class Budget {
    * Borrows `source` for the reader's whole lifetime. Throws for a source beyond the 48-bit virtual-offset profile
    * or a limit above the implementation ceilings.
    */
-  constructor(source: ByteSourceType, options: BamLimitsType) {
+  constructor(source: ByteSource, options: BamLimitsType) {
     assertExtent(source.size, 0, 0);
     if (source.size > 0xffffffffffff) {
       throw unsupported("BAM source exceeds the 48-bit compressed virtual-offset profile.");

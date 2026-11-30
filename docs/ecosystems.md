@@ -6,14 +6,14 @@ Storage ecosystems can connect to `@okikio/opfs` in two different directions. Th
 explicitly and does not force symmetry where the upstream contract cannot be implemented correctly.
 
 ```text
-ecosystem/native resource                  FileSystemType
+ecosystem/native resource                  FileSystem
           |                                     |
         driver                                  bridge
           |                                     |
         adapter                                 v
           |                                ecosystem API
           v
-    FileSystemType
+    FileSystem
 ```
 
 `integration` definitions describe the two directions. They are metadata, not bridges.
@@ -44,7 +44,7 @@ createUnstorageDriver
       |
 createRecordAdapter
       |
-FileSystemType
+FileSystem
 ```
 
 This means the package does not reimplement unstorage's provider catalogue. Memory, filesystem, Redis, S3, Azure,
@@ -53,7 +53,7 @@ Cloudflare, Deno KV, IndexedDB, db0, or another upstream driver remains unstorag
 The OPFS record driver uses a private prefix and reversible key encoding. Read-only storage can be declared read-only at
 the adapter layer.
 
-### FileSystemType as an unstorage Driver
+### FileSystem as an unstorage Driver
 
 The reverse direction is a real bridge:
 
@@ -62,7 +62,7 @@ unstorage
     |
 createUnstorageBridge(fileSystem)
     |
-FileSystemType
+FileSystem
 ```
 
 The bridge supports values, raw bytes, metadata, keys, clear, and disposal behavior used by the stable unstorage Driver
@@ -98,7 +98,7 @@ chosen RxStorage
       |
  record adapter
       |
- FileSystemType
+ FileSystem
 ```
 
 RxDB remains responsible for the selected `RxStorage`, document revision/conflict behavior, wrappers, replication,
@@ -133,9 +133,8 @@ RxDB's storage-engine contract is `RxStorage`, not a key/value object. A real im
 - multi-instance behavior where applicable;
 - close and remove lifecycle.
 
-`FileSystemType` does not provide those semantics automatically. A future `bridge/rxdb` should therefore be a
-substantial RxStorage implementation with its own tests and performance model, not a wrapper that renames filesystem
-methods.
+`FileSystem` does not provide those semantics automatically. A future `bridge/rxdb` should therefore be a substantial
+RxStorage implementation with its own tests and performance model, not a wrapper that renames filesystem methods.
 
 ## db0
 
@@ -150,7 +149,7 @@ createDb0Driver
      |
 record adapter
      |
-FileSystemType
+FileSystem
 ```
 
 The current dialect branches are:
@@ -185,7 +184,7 @@ Drizzle database + table
           |
     record adapter
           |
-    FileSystemType
+    FileSystem
 ```
 
 The caller provides columns for:
@@ -202,14 +201,14 @@ mediaType
 ```
 
 `path` must be unique or a primary key. `size` and `lastModified` must round-trip JavaScript safe integers. The exported
-`DrizzleColumnType<Value>` retains each schema builder's inferred data type through its compile-time `_.data` field and
+`DrizzleColumn<Value>` retains each schema builder's inferred data type through its compile-time `_.data` field and
 SQL-expression method. String columns remain required for paths and metadata; numeric columns remain required for sizes
 and timestamps. Construction checks that all eight fields are actual Drizzle columns before querying the database.
 Importing the adapter's declarations does not pull unrelated SQL dialect types into the consumer's type checker. The
 caller still owns the real Drizzle table, database, and schema builder.
 
 The generic driver uses Drizzle's common CRUD surface. Replacement is delete then insert, so the driver reports
-best-effort replacement. This route is serialized inside one cooperating `FileSystemType`, but it is not an atomic
+best-effort replacement. This route is serialized inside one cooperating `FileSystem`, but it is not an atomic
 cross-process database replacement.
 
 A database-specific Drizzle driver can expose stronger upsert, transaction, binary, and partition behavior without
@@ -228,7 +227,7 @@ database rows
    |
 record driver
    |
-FileSystemType
+FileSystem
 ```
 
 **B. Drizzle over an OPFS-backed SQLite database** requires SQLite below Drizzle:
@@ -242,14 +241,14 @@ SQLite engine
    |
 SQLite VFS
    |
-FileSystemType / native OPFS
+FileSystem / native OPFS
 ```
 
 The current `driver/sqlite` does not implement a VFS. It stores OPFS logical records inside SQLite rows.
 
 A future SQLite VFS should be designed against the SQLite engine's actual VFS/file contract. It can then use
-`FileSystemType` where that contract can be mapped correctly, including sync-access and locking requirements. Drizzle
-can sit above the SQLite engine normally.
+`FileSystem` where that contract can be mapped correctly, including sync-access and locking requirements. Drizzle can
+sit above the SQLite engine normally.
 
 ## SQLite
 
@@ -313,16 +312,16 @@ There is no global registration. Applications import the integration definitions
 
 Start from the resource the application already owns.
 
-| Existing resource                             | Preferred path                            |
-| --------------------------------------------- | ----------------------------------------- |
-| unstorage `Storage`                           | `driver/unstorage` -> `adapter/unstorage` |
-| RxDB `RxCollection`                           | `driver/rxdb` -> `adapter/rxdb`           |
-| db0 `Database`                                | `driver/db0` -> `adapter/db0`             |
-| Drizzle database + table                      | `driver/drizzle` -> `adapter/drizzle`     |
-| connected SQLite database                     | `driver/sqlite` -> `adapter/sqlite`       |
-| custom value/document storage                 | `driver/record` -> `adapter/record`       |
-| existing `FileSystemType` needed as KV        | `bridge/kv`                               |
-| existing `FileSystemType` needed by unstorage | `bridge/unstorage`                        |
+| Existing resource                         | Preferred path                            |
+| ----------------------------------------- | ----------------------------------------- |
+| unstorage `Storage`                       | `driver/unstorage` -> `adapter/unstorage` |
+| RxDB `RxCollection`                       | `driver/rxdb` -> `adapter/rxdb`           |
+| db0 `Database`                            | `driver/db0` -> `adapter/db0`             |
+| Drizzle database + table                  | `driver/drizzle` -> `adapter/drizzle`     |
+| connected SQLite database                 | `driver/sqlite` -> `adapter/sqlite`       |
+| custom value/document storage             | `driver/record` -> `adapter/record`       |
+| existing `FileSystem` needed as KV        | `bridge/kv`                               |
+| existing `FileSystem` needed by unstorage | `bridge/unstorage`                        |
 
 Do not wrap a resource through an unrelated ecosystem only to reach OPFS. Every additional abstraction adds semantics,
 requirements, failure behavior, and measurable overhead.

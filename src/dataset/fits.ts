@@ -1,12 +1,12 @@
 /** Bounded FITS 4.0 primary/image HDU inspection and numeric previews. @module */
 import { ArchiveBudget, assertInteger, createArchiveLedger, resolveLimits, toSafeInteger } from "../format/budget.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** FITS storage types. All input values use big-endian byte order. */
 export type FitsBitpixType = 8 | 16 | 32 | 64 | -32 | -64;
@@ -64,7 +64,7 @@ export interface FitsVerificationType {
   readonly work: ArchiveWorkType;
 }
 /** A borrowed stable byte source. No host mounting, extraction, global registry, or resource acquisition. */
-export interface FitsDatasetType {
+export interface FitsDataset {
   readonly hdus: readonly FitsHduType[];
   readonly work: ArchiveWorkType;
   readonly source: {
@@ -138,7 +138,7 @@ function sum32(bytes: Uint8Array, state: number): number {
 }
 
 /** Indexes primary and IMAGE HDUs only. Unsupported extension kinds refuse the complete open. */
-export async function openFits(input: ByteSourceType, options: FitsOpenOptionsType = {}): Promise<FitsDatasetType> {
+export async function openFits(input: ByteSource, options: FitsOpenOptionsType = {}): Promise<FitsDataset> {
   options = { ...options };
   const size = input.size, identity = input.identity, stability = input.stability;
   assertInteger(size, "FITS source size");
@@ -151,14 +151,14 @@ export async function openFits(input: ByteSourceType, options: FitsOpenOptionsTy
   if (!stability && options.allowUnverifiedSource !== true) {
     throw unsupported("FITS requires stable source evidence or allowUnverifiedSource: true.");
   }
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size,
     ...(identity === undefined ? {} : { identity }),
     ...(stability ? { stability } : {}),
     read: input.read.bind(input),
   };
   const own = createArchiveLedger(options), opening = options.ledger;
-  const lifetime: ArchiveLedgerType = {
+  const lifetime: ArchiveLedger = {
     reserve(kind, count) {
       own.reserve(kind, count);
       opening?.reserve(kind, count);
@@ -343,7 +343,7 @@ export async function openFits(input: ByteSourceType, options: FitsOpenOptionsTy
     reserve("sourceBytes", bytes);
     reserve("requests", requests);
     let byteCredit = bytes, requestCredit = requests;
-    const ledger: ArchiveLedgerType = {
+    const ledger: ArchiveLedger = {
       reserve(kind, count) {
         if (kind === "sourceBytes") {
           if (count > byteCredit) throw new Error("FITS source credit invariant.");

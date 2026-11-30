@@ -1,10 +1,10 @@
 /** Synchronous random access owns one Deno descriptor and its logical byte cursor. @module */
 import { toView } from "../../bytes.ts";
-import type { FileDriverSyncFileType } from "../../driver/file.ts";
+import type { DriverSyncFile } from "../../driver/file.ts";
 import type { PathType } from "../../path.ts";
 
 /** Synchronous random-access wrapper over one Deno file. */
-export class DenoSyncFile implements FileDriverSyncFileType {
+export class DenoSyncFile implements DriverSyncFile {
   /** Canonical virtual path used in post-close diagnostics. */
   readonly #path: PathType;
   /** Owned native file, cleared before attempting close so it cannot be closed twice. */

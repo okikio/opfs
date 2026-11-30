@@ -6,19 +6,14 @@ import { openBytes } from "../../stream/mod.ts";
 import { close } from "../../close.ts";
 import { resolveRange } from "../../client/range.ts";
 import { snapshotPut } from "../../client/etag.ts";
-import type {
-  ObjectBackendType,
-  ObjectDriverType,
-  ObjectListOptionsType,
-  ObjectStatType,
-} from "../../driver/object.ts";
+import type { ObjectBackend, ObjectDriver, ObjectListOptionsType, ObjectStatType } from "../../driver/object.ts";
 import { defineObjectDriver } from "../../driver/object.ts";
 import { DriverPlanInputSchema, DriverPlanSchema } from "../../driver/definition.ts";
 
 /** Standard Workers KV value limit; KV Instant has a different contract and is not supported. */
 export const CLOUDFLARE_KV_BYTES = 25 * 1024 * 1024;
 /** Narrow native binding surface. The caller owns credentials, runtime and namespace lifetime. */
-export interface CloudflareKvBindingType {
+export interface CloudflareKvBinding {
   /** Reads a value and its metadata, as the Workers KV binding does. */
   getWithMetadata(
     key: string,
@@ -52,7 +47,7 @@ export interface CloudflareKvPageType {
   readonly cursor?: string;
 }
 /** Native one-page listing stays independently usable, with eventual consistency explicitly retained. */
-export interface CloudflareKvDriverType extends ObjectDriverType {
+export interface CloudflareKvDriver extends ObjectDriver {
   readonly consistency: "eventual";
   /**
    * Lists one page of stored keys under a prefix.
@@ -115,9 +110,9 @@ function stat(value: MetadataType): ObjectStatType {
  * authoritative absence, revision snapshot or native range request is claimed.
  */
 export function createCloudflareKvDriver(
-  binding: CloudflareKvBindingType,
+  binding: CloudflareKvBinding,
   options: CloudflareKvOptionsType,
-): CloudflareKvDriverType {
+): CloudflareKvDriver {
   const prefix = options.prefix;
   text(prefix, 256);
   if (!prefix || !prefix.endsWith("/")) {
@@ -198,7 +193,7 @@ export function createCloudflareKvDriver(
     });
     return { keys, ...(page.list_complete ? {} : { cursor: page.cursor! }) };
   }
-  const backend: ObjectBackendType = {
+  const backend: ObjectBackend = {
     name: "cloudflare-kv",
     ...(options.identity === undefined ? {} : { identity: options.identity }),
     capabilities: {

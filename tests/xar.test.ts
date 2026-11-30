@@ -3,14 +3,14 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { deflateSync } from "node:zlib";
 import { createBlobSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import type { XarOpenOptionsType } from "../src/archive/xar.ts";
 import { createArchiveLedger, openXar } from "../src/archive/xar.ts";
 import fixture from "./fixtures/xar/independent.json" with { type: "json" };
-const open = (input: ByteSourceType, options: XarOpenOptionsType = {}) =>
+const open = (input: ByteSource, options: XarOpenOptionsType = {}) =>
   openXar(input, { subtle: crypto.subtle, ...options });
 const encode = (value: string): Uint8Array => new TextEncoder().encode(value);
-const source = (bytes: Uint8Array): ByteSourceType => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
+const source = (bytes: Uint8Array): ByteSource => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
 const digest = async (bytes: Uint8Array, algorithm = "SHA-256"): Promise<string> =>
   Array.from(
     new Uint8Array(await crypto.subtle.digest(algorithm, new Uint8Array(bytes).buffer)),

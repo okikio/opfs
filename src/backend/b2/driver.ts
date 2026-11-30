@@ -1,8 +1,8 @@
 import { B2_UPLOAD_BYTES } from "./client.ts";
-import type { B2ClientType } from "./client.ts";
+import type { B2Client } from "./client.ts";
 import { DriverPlanInputSchema, DriverPlanSchema } from "../../driver/definition.ts";
 import { defineObjectDriver } from "../../driver/object.ts";
-import type { ObjectDriverType } from "../../driver/object.ts";
+import type { ObjectDriver } from "../../driver/object.ts";
 
 /**
  * Creates the B2 driver over a native Backblaze B2 client that you made.
@@ -17,7 +17,7 @@ import type { ObjectDriverType } from "../../driver/object.ts";
  * const driver = createB2Driver(client);
  * ```
  */
-export function createB2Driver(client: B2ClientType): ObjectDriverType<B2ClientType> {
+export function createB2Driver(client: B2Client): ObjectDriver<B2Client> {
   const implementation = {
     code: "upload-bytes",
     kind: "hard",

@@ -1,6 +1,6 @@
 /** Queued positional access owns one Deno file until the winning close or abort retires it. @module */
 import { toView } from "../../bytes.ts";
-import type { FileDriverWritableFileType } from "../../driver/file.ts";
+import type { DriverWritableFile } from "../../driver/file.ts";
 import { QueuedWritableFile, type WritableOptionsType } from "../../driver/writable.ts";
 import type { PathType } from "../../path.ts";
 
@@ -11,7 +11,7 @@ import type { PathType } from "../../path.ts";
  * Normal Deno files cannot roll back bytes already written. `abort()` therefore
  * means release without additional commit work, not transactional rollback.
  */
-class DenoFile implements FileDriverWritableFileType {
+class DenoFile implements DriverWritableFile {
   /** Canonical virtual path used in lifecycle diagnostics. */
   readonly #path: PathType;
   /** Native Deno file, cleared before terminal close/abort. */

@@ -4,7 +4,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { runInNewContext } from "node:vm";
 import { createArchiveLedger, openZip } from "../src/archive/zip/mod.ts";
 import { openTar } from "../src/archive/tar/mod.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 
 // Python 3.9 stdlib zipfile, fixed 2020-01-01 timestamp: stored hello, deflated
 // 80,000 ASCII A bytes, duplicate stored name, deflated UTF-8 name. The expected
@@ -16,7 +16,7 @@ const zipFixture =
 const zip64Tail =
   "UEsGBiwAAAAAAAAALQAtAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAANwAAAAAAAAAFwEAAAAAAABQSwYHAAAAAPMBAAAAAAAAAQAAAFBLBQYAAAAA////////////////AAA=";
 
-function source(bytes: Uint8Array = decodeBase64(zipFixture)): ByteSourceType & { reads: [number, number][] } {
+function source(bytes: Uint8Array = decodeBase64(zipFixture)): ByteSource & { reads: [number, number][] } {
   const reads: [number, number][] = [];
   return {
     size: bytes.byteLength,

@@ -461,7 +461,7 @@ driver
 adapter
   -> driver
 
-FileSystemType
+FileSystem
   -> adapter
 ```
 
@@ -519,9 +519,9 @@ project object driver
           |
 project object adapter
           |
-FileSystemType metrics:none
+FileSystem metrics:none
           |
-FileSystemType metrics:basic
+FileSystem metrics:basic
 ```
 
 For a host/native filesystem:
@@ -533,7 +533,7 @@ project file driver
           |
 project file adapter
           |
-FileSystemType
+FileSystem
 ```
 
 For memory/record storage:
@@ -545,7 +545,7 @@ record driver
           |
 record adapter
           |
-FileSystemType
+FileSystem
 ```
 
 The benchmark result should include throughput/latency plus semantic context. A faster route is not a valid substitute
@@ -666,7 +666,7 @@ staircase:
 raw mounted path
   -> Node file driver
   -> file adapter
-  -> FileSystemType
+  -> FileSystem
 ```
 
 Environment variables select mounted roots:

@@ -1,9 +1,9 @@
 /** Selected authenticated Cryptomator format 8 previews; no password or filesystem acquisition. @module */
 import { isBytes, toView } from "../bytes.ts";
 import { assertExtent } from "../source.ts";
-import type { ByteSourceType, SourceReadOptionsType } from "../source.ts";
+import type { ByteSource, SourceReadOptionsType } from "../source.ts";
 import { assertInteger, createArchiveLedger, resolveLimits } from "../format/budget.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Explicit key context and finite aggregate work policy. Native cryptography is a trusted capability. */
 export interface CryptomatorOptionsType extends ArchiveLimitsType, SourceReadOptionsType {
@@ -40,7 +40,7 @@ export interface CryptomatorReadType {
 }
 
 /** A plaintext source whose exact reads authenticate all complete covering chunks before returning. */
-export interface CryptomatorSourceType extends ByteSourceType, AsyncDisposable {
+export interface CryptomatorSource extends ByteSource, AsyncDisposable {
   readonly profile: "cryptomator-format8-siv-gcm";
   readonly header: "authenticated";
   readonly originalLength: "not-authenticated";
@@ -60,7 +60,7 @@ export interface CryptomatorSourceType extends ByteSourceType, AsyncDisposable {
 }
 
 /** A key-owning capability for one verified configuration; sources and cancellation signals remain borrowed. */
-export interface CryptomatorVaultType extends AsyncDisposable {
+export interface CryptomatorVault extends AsyncDisposable {
   readonly format: 8;
   readonly cipherCombo: "SIV_GCM";
   readonly shorteningThreshold: number;
@@ -75,7 +75,7 @@ export interface CryptomatorVaultType extends AsyncDisposable {
    * @param source Byte source over the encrypted file.
    * @param options Limits and cancellation.
    */
-  open(source: ByteSourceType, options?: CryptomatorOpenOptionsType): Promise<CryptomatorSourceType>;
+  open(source: ByteSource, options?: CryptomatorOpenOptionsType): Promise<CryptomatorSource>;
 }
 
 /** One operation can consume only its own pre-admitted native calls. */
@@ -116,7 +116,7 @@ function signals(...values: (AbortSignal | undefined)[]): AbortSignal | undefine
   return present.length > 1 ? AbortSignal.any(present) : present[0];
 }
 /** Capturing dispatch prevents later method replacement from changing an admitted aggregate authority. */
-function owner(ledger: ArchiveLedgerType | undefined): ArchiveLedgerType | undefined {
+function owner(ledger: ArchiveLedger | undefined): ArchiveLedger | undefined {
   return ledger && { reserve: ledger.reserve.bind(ledger), inspect: ledger.inspect.bind(ledger) };
 }
 /** Intersect per-call limits while retaining opening lifetime ceilings separately. */
@@ -130,9 +130,9 @@ function narrow(left: ArchiveLimitsType, right: ArchiveLimitsType): ArchiveLimit
   };
 }
 /** A local receipt plus distinct aggregate owners; refused reservations are never refunded. */
-function accounting(policy: ArchiveLimitsType, ledgers: readonly (ArchiveLedgerType | undefined)[]) {
+function accounting(policy: ArchiveLimitsType, ledgers: readonly (ArchiveLedger | undefined)[]) {
   const local = createArchiveLedger(policy);
-  const unique = [...new Set([local, ...ledgers].filter((value): value is ArchiveLedgerType => value !== undefined))];
+  const unique = [...new Set([local, ...ledgers].filter((value): value is ArchiveLedger => value !== undefined))];
   return {
     reserve(kind: keyof ArchiveWorkType, count: number) {
       for (const ledger of unique) ledger.reserve(kind, count);
@@ -241,7 +241,7 @@ export async function openCryptomator(
   configuration: Uint8Array,
   masterKey: Uint8Array,
   supplied: CryptomatorOptionsType,
-): Promise<CryptomatorVaultType> {
+): Promise<CryptomatorVault> {
   const options = { ...supplied };
   const configLimit = cap(options.maxConfigurationBytes, 16384, 65536, "Configuration byte limit");
   const nameLimit = cap(options.maxNameBytes, 4096, 16384, "Name byte limit");
@@ -267,9 +267,9 @@ export async function openCryptomator(
   };
   const root = createArchiveLedger(options);
   // Original identities stay in the set; dispatch wrappers are captured independently.
-  const rootOwners = new Map<ArchiveLedgerType, ArchiveLedgerType>();
+  const rootOwners = new Map<ArchiveLedger, ArchiveLedger>();
   if (options.ledger) rootOwners.set(options.ledger, owner(options.ledger)!);
-  const inherited = (extra?: ArchiveLedgerType) => {
+  const inherited = (extra?: ArchiveLedger) => {
     const owners = new Map(rootOwners);
     if (extra && !owners.has(extra)) owners.set(extra, owner(extra)!);
     return [root, ...owners.values()];
@@ -509,7 +509,7 @@ export async function openCryptomator(
         }
       });
     },
-    async open(input: ByteSourceType, suppliedOpen: CryptomatorOpenOptionsType = {}) {
+    async open(input: ByteSource, suppliedOpen: CryptomatorOpenOptionsType = {}) {
       if (closed) fail("closed", "The vault capability is closed.");
       const opts = { ...suppliedOpen }, { size, identity, stability } = input;
       assertInteger(size, "Encrypted file size");
@@ -532,7 +532,7 @@ export async function openCryptomator(
       const policy = narrow(options, opts), fileLedger = createArchiveLedger(policy);
       const fileOwners = new Map(rootOwners);
       if (opts.ledger && !fileOwners.has(opts.ledger)) fileOwners.set(opts.ledger, owner(opts.ledger)!);
-      const owners = (ledger?: ArchiveLedgerType) => {
+      const owners = (ledger?: ArchiveLedger) => {
         const list = new Map(fileOwners);
         if (ledger && !list.has(ledger)) list.set(ledger, owner(ledger)!);
         return [root, fileLedger, ...list.values()];
@@ -639,7 +639,7 @@ export async function openCryptomator(
             fileKey = undefined;
             releases.delete(release);
           };
-          const result: CryptomatorSourceType = {
+          const result: CryptomatorSource = {
             size: clearSize,
             stability: stability ?? "caller",
             profile: "cryptomator-format8-siv-gcm",

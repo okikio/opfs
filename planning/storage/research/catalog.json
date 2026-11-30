@@ -1038,7 +1038,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -1083,7 +1083,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -1129,7 +1129,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -1175,7 +1175,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -1221,7 +1221,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -1268,7 +1268,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -1316,7 +1316,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -1362,7 +1362,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -1405,7 +1405,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -1450,7 +1450,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -1495,7 +1495,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -1538,7 +1538,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -1583,7 +1583,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2033,7 +2033,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2080,7 +2080,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2126,7 +2126,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2171,7 +2171,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2218,7 +2218,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2263,7 +2263,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2308,7 +2308,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2355,7 +2355,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem. Exposing contained paths additionally requires a virtual filesystem adapter; a host mount is a separate integration.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2400,7 +2400,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2445,7 +2445,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2494,7 +2494,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2542,7 +2542,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2587,7 +2587,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2632,7 +2632,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2681,7 +2681,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2729,7 +2729,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2774,7 +2774,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2820,7 +2820,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2865,7 +2865,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2912,7 +2912,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -2958,7 +2958,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -3005,7 +3005,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -3048,7 +3048,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -3093,7 +3093,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -3141,7 +3141,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -3187,7 +3187,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -3232,7 +3232,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -3275,7 +3275,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -3318,7 +3318,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -3363,7 +3363,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -3409,7 +3409,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -3454,7 +3454,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -3500,7 +3500,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -3545,7 +3545,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -3590,7 +3590,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -3637,7 +3637,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -3680,7 +3680,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -5196,7 +5196,7 @@
         "/dev/fuse",
         "filesystem daemon"
       ],
-      "opfs_route": "Either consume an existing mount through native paths, or build a reverse bridge from FileSystemType with full OS operation contracts.",
+      "opfs_route": "Either consume an existing mount through native paths, or build a reverse bridge from FileSystem with full OS operation contracts.",
       "integration_layer": "native bridge",
       "runtimes": [
         "Linux"
@@ -5214,7 +5214,7 @@
       "sector": "Block protocols and mount interfaces",
       "as_of": "2026-11-04",
       "current_opfs_status": "Cataloged; current implementation not separately established",
-      "current_opfs_route": "Either consume an existing mount through native paths, or build a reverse bridge from FileSystemType with full OS operation contracts.",
+      "current_opfs_route": "Either consume an existing mount through native paths, or build a reverse bridge from FileSystem with full OS operation contracts.",
       "current_opfs_sources": [],
       "integration_note": "Proposed integration routes are architectural inferences; catalog inclusion is not implemented or tested OPFS support.",
       "your_decision": "",
@@ -5239,7 +5239,7 @@
         "macFUSE.framework",
         "FSKit backend"
       ],
-      "opfs_route": "Either consume an existing mount through native paths, or build a reverse bridge from FileSystemType with full OS operation contracts.",
+      "opfs_route": "Either consume an existing mount through native paths, or build a reverse bridge from FileSystem with full OS operation contracts.",
       "integration_layer": "native bridge",
       "runtimes": [
         "macOS"
@@ -5257,7 +5257,7 @@
       "sector": "Block protocols and mount interfaces",
       "as_of": "2026-11-04",
       "current_opfs_status": "Cataloged; current implementation not separately established",
-      "current_opfs_route": "Either consume an existing mount through native paths, or build a reverse bridge from FileSystemType with full OS operation contracts.",
+      "current_opfs_route": "Either consume an existing mount through native paths, or build a reverse bridge from FileSystem with full OS operation contracts.",
       "current_opfs_sources": [],
       "integration_note": "Proposed integration routes are architectural inferences; catalog inclusion is not implemented or tested OPFS support.",
       "your_decision": "",
@@ -5281,7 +5281,7 @@
         "FUSE API",
         "Cygwin API"
       ],
-      "opfs_route": "Either consume an existing mount through native paths, or build a reverse bridge from FileSystemType with full OS operation contracts.",
+      "opfs_route": "Either consume an existing mount through native paths, or build a reverse bridge from FileSystem with full OS operation contracts.",
       "integration_layer": "native bridge",
       "runtimes": [
         "Windows"
@@ -5299,7 +5299,7 @@
       "sector": "Block protocols and mount interfaces",
       "as_of": "2026-11-04",
       "current_opfs_status": "Cataloged; current implementation not separately established",
-      "current_opfs_route": "Either consume an existing mount through native paths, or build a reverse bridge from FileSystemType with full OS operation contracts.",
+      "current_opfs_route": "Either consume an existing mount through native paths, or build a reverse bridge from FileSystem with full OS operation contracts.",
       "current_opfs_sources": [],
       "integration_note": "Proposed integration routes are architectural inferences; catalog inclusion is not implemented or tested OPFS support.",
       "your_decision": "",
@@ -8602,7 +8602,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -8648,7 +8648,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -8693,7 +8693,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -8864,7 +8864,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -8909,7 +8909,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -8952,7 +8952,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -8995,7 +8995,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -9038,7 +9038,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -9083,7 +9083,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -9126,7 +9126,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -9171,7 +9171,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -9214,7 +9214,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -9261,7 +9261,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -9309,7 +9309,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -9357,7 +9357,7 @@
         "data files",
         "catalog or transaction APIs"
       ],
-      "opfs_route": "Use FileSystemType for byte/object access under a genuine table-format reader/writer; expose table semantics through a dedicated bridge.",
+      "opfs_route": "Use FileSystem for byte/object access under a genuine table-format reader/writer; expose table semantics through a dedicated bridge.",
       "integration_layer": "table/data bridge",
       "runtimes": [
         "runtime with compatible table engine"
@@ -9401,7 +9401,7 @@
         "data files",
         "catalog or transaction APIs"
       ],
-      "opfs_route": "Use FileSystemType for byte/object access under a genuine table-format reader/writer; expose table semantics through a dedicated bridge.",
+      "opfs_route": "Use FileSystem for byte/object access under a genuine table-format reader/writer; expose table semantics through a dedicated bridge.",
       "integration_layer": "table/data bridge",
       "runtimes": [
         "runtime with compatible table engine"
@@ -9445,7 +9445,7 @@
         "data files",
         "catalog or transaction APIs"
       ],
-      "opfs_route": "Use FileSystemType for byte/object access under a genuine table-format reader/writer; expose table semantics through a dedicated bridge.",
+      "opfs_route": "Use FileSystem for byte/object access under a genuine table-format reader/writer; expose table semantics through a dedicated bridge.",
       "integration_layer": "table/data bridge",
       "runtimes": [
         "runtime with compatible table engine"
@@ -9489,7 +9489,7 @@
         "data files",
         "catalog or transaction APIs"
       ],
-      "opfs_route": "Use FileSystemType for byte/object access under a genuine table-format reader/writer; expose table semantics through a dedicated bridge.",
+      "opfs_route": "Use FileSystem for byte/object access under a genuine table-format reader/writer; expose table semantics through a dedicated bridge.",
       "integration_layer": "table/data bridge",
       "runtimes": [
         "runtime with compatible table engine"
@@ -9532,7 +9532,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -9625,7 +9625,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -9670,7 +9670,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -9715,7 +9715,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -9763,7 +9763,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -9808,7 +9808,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -9853,7 +9853,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -9898,7 +9898,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -9941,7 +9941,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -9987,7 +9987,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -10032,7 +10032,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -10075,7 +10075,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -10120,7 +10120,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -10165,7 +10165,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -10210,7 +10210,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -10255,7 +10255,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -10298,7 +10298,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -10343,7 +10343,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -10389,7 +10389,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -10434,7 +10434,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -10477,7 +10477,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -10522,7 +10522,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -10565,7 +10565,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -24077,7 +24077,7 @@
         "sqlite3_io_methods",
         "sqlite3_vfs_register()"
       ],
-      "opfs_route": "Build a reverse bridge from FileSystemType only when locking, sync, random I/O, and journal/WAL requirements can be met.",
+      "opfs_route": "Build a reverse bridge from FileSystem only when locking, sync, random I/O, and journal/WAL requirements can be met.",
       "integration_layer": "bridge",
       "runtimes": [
         "native-host",
@@ -24098,7 +24098,7 @@
       "sector": "Integration libraries and composition",
       "as_of": "2026-11-04",
       "current_opfs_status": "Cataloged; current implementation not separately established",
-      "current_opfs_route": "Build a reverse bridge from FileSystemType only when locking, sync, random I/O, and journal/WAL requirements can be met.",
+      "current_opfs_route": "Build a reverse bridge from FileSystem only when locking, sync, random I/O, and journal/WAL requirements can be met.",
       "current_opfs_sources": [],
       "integration_note": "Proposed integration routes are architectural inferences; catalog inclusion is not implemented or tested OPFS support.",
       "your_decision": "",
@@ -24222,7 +24222,7 @@
         "runtime depends on selected provider, handler, or integration"
       ],
       "key_constraints": [
-        "Map the actual typed interface and per-provider capability contract before connecting to FileSystemType.",
+        "Map the actual typed interface and per-provider capability contract before connecting to FileSystem.",
         "Public export counts are not storage-provider or behavior-equivalence counts."
       ],
       "evidence_level": "primary package manifests and TypeScript AST export trace",
@@ -36553,7 +36553,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -36599,7 +36599,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -36644,7 +36644,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"
@@ -36690,7 +36690,7 @@
         "file bytes",
         "format-specific reader/writer"
       ],
-      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystemType.",
+      "opfs_route": "A driver with byte-write support can retain the opaque file within its size and quota limits. Semantic support requires a parser/writer bridge over FileSystem.",
       "integration_layer": "format bridge or optional virtual filesystem",
       "runtimes": [
         "any runtime with a compatible parser/codec; native or WASM where required"

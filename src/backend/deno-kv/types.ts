@@ -1,13 +1,13 @@
 /**
  * Database, entry, collect and option types for the Deno KV driver.
  *
- * `DenoKvType` names the part of `Deno.Kv` the driver uses, so tests and other
+ * `DenoKv` names the part of `Deno.Kv` the driver uses, so tests and other
  * runtimes can pass a compatible store.
  *
  * @module
  */
 import { type GenerationOptionsType, type KvUsageType } from "./generation.ts";
-import { type RecordDriverType } from "../../driver/record.ts";
+import { type RecordDriver } from "../../driver/record.ts";
 import { type PartitionModeType } from "../../schema/mod.ts";
 
 /**
@@ -62,19 +62,19 @@ export interface DenoKvCommitType {
 }
 
 /** Structural Deno KV atomic operation required for one logical visibility commit. */
-export interface DenoKvAtomicType {
+export interface DenoKvAtomic {
   /** Requires the logical entry to retain the version observed before physical preparation. */
-  check(...checks: DenoKvCheckType[]): DenoKvAtomicType;
+  check(...checks: DenoKvCheckType[]): DenoKvAtomic;
   /** Adds one small metadata or logical-entry replacement to the transaction. */
-  set(key: DenoKvKeyType, value: unknown): DenoKvAtomicType;
+  set(key: DenoKvKeyType, value: unknown): DenoKvAtomic;
   /** Adds one logical-entry deletion to the transaction. */
-  delete(key: DenoKvKeyType): DenoKvAtomicType;
+  delete(key: DenoKvKeyType): DenoKvAtomic;
   /** Commits checks and metadata mutations atomically. */
   commit(): Promise<DenoKvCommitType>;
 }
 
 /** Structural Deno KV subset required by this driver. */
-export interface DenoKvType {
+export interface DenoKv {
   /** Reads one exact key. */
   get<T = unknown>(key: DenoKvKeyType): Promise<DenoKvEntryType<T>>;
   /** Replaces one key. */
@@ -82,7 +82,7 @@ export interface DenoKvType {
   /** Removes one key. */
   delete(key: DenoKvKeyType): Promise<void>;
   /** Starts one optimistic transaction for the logical visibility mutation. */
-  atomic(): DenoKvAtomicType;
+  atomic(): DenoKvAtomic;
   /**
    * Streams keys through Deno KV's native selector contract.
    *
@@ -152,7 +152,7 @@ export interface DenoKvCollectResultType {
 export type DenoKvUsageType = KvUsageType & { readonly pendingReaders: number };
 
 /** Deno KV record driver with explicit physical maintenance. */
-export interface DenoKvDriverType extends RecordDriverType {
+export interface DenoKvDriver extends RecordDriver {
   /** Reclaims old part generations that are not referenced by a published manifest. */
   collect(options?: DenoKvCollectOptionsType): Promise<DenoKvCollectResultType>;
   /** Explicit live retention probe; inspect remains I/O-free. */

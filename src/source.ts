@@ -1,6 +1,6 @@
 /** Explicit byte sources for archive access and checkpoint replay. @module */
 import { assertInteger } from "./integer.ts";
-import type { ObjectBackendType, RevisionType } from "./driver/object.ts";
+import type { ObjectBackend, RevisionType } from "./driver/object.ts";
 import { close } from "./close.ts";
 import { isBytes, toView } from "./bytes.ts";
 
@@ -16,7 +16,7 @@ export interface SourceReadOptionsType {
  * stability field describes the evidence; an identifier alone is not proof.
  * Implementations and their resources are borrowed by archive/transfer readers.
  */
-export interface ByteSourceType {
+export interface ByteSource {
   /** Exact source extent in bytes, within JavaScript's safe integer range. Stability is declared separately. */
   readonly size: number;
   /** Opaque snapshot name for replay comparison; it does not establish stability by itself. */
@@ -40,7 +40,7 @@ export interface SourceBudgetOptionsType {
 }
 
 /** Counts reserved work, including failed requests, so retries cannot evade limits. */
-export interface SourceBudgetType {
+export interface SourceBudget {
   /**
    * Charges one request of `bytes` bytes. Throws when a limit is reached.
    * @param bytes Bytes the request may return.
@@ -74,7 +74,7 @@ export function assertExtent(size: number, offset: number, length: number): void
 }
 
 /** Creates a per-operation ledger. Share the same value through nested source wrappers. */
-export function createSourceBudget(options: SourceBudgetOptionsType): SourceBudgetType {
+export function createSourceBudget(options: SourceBudgetOptionsType): SourceBudget {
   const { maxBytes, maxRequests } = options;
   assertInteger(maxBytes, "maxBytes");
   assertInteger(maxRequests, "maxRequests");
@@ -96,7 +96,7 @@ export function createSourceBudget(options: SourceBudgetOptionsType): SourceBudg
  * work inside an arbitrary implementation; that implementation must report its
  * own transport/decoder costs. Empty reads perform no source I/O.
  */
-export function limitSource(source: ByteSourceType, budget: SourceBudgetType): ByteSourceType {
+export function limitSource(source: ByteSource, budget: SourceBudget): ByteSource {
   const { size, identity, stability } = source;
   assertInteger(size, "size");
   return {
@@ -121,7 +121,7 @@ export function limitSource(source: ByteSourceType, budget: SourceBudgetType): B
 }
 
 /** Borrows an immutable Blob. A caller identity is an assertion used for resume comparison. */
-export function createBlobSource(blob: Blob, options: { readonly identity?: string } = {}): ByteSourceType {
+export function createBlobSource(blob: Blob, options: { readonly identity?: string } = {}): ByteSource {
   const { size } = blob;
   assertInteger(size, "size");
   return {
@@ -139,13 +139,13 @@ export function createBlobSource(blob: Blob, options: { readonly identity?: stri
 }
 
 /** Owns a snapshot copy; later mutations to the input cannot change an archive index. */
-export function createByteSource(bytes: Uint8Array, options: { readonly identity?: string } = {}): ByteSourceType {
+export function createByteSource(bytes: Uint8Array, options: { readonly identity?: string } = {}): ByteSource {
   return createBlobSource(new Blob([new Uint8Array(bytes)]), options);
 }
 
 /** The read-only object contract needed by a source. Clients and drivers need not share limit metadata. */
-export type ObjectSourceBackendType = Pick<ObjectBackendType, "identity" | "head" | "get"> & {
-  readonly capabilities: Pick<ObjectBackendType["capabilities"], "rangeRead">;
+export type ObjectSourceBackendType = Pick<ObjectBackend, "identity" | "head" | "get"> & {
+  readonly capabilities: Pick<ObjectBackend["capabilities"], "rangeRead">;
 };
 
 /** Policy for a bounded remote object snapshot. */
@@ -220,7 +220,7 @@ export async function openObjectSource(
   backend: ObjectSourceBackendType,
   key: string,
   options: ObjectSourceOptionsType = {},
-): Promise<ByteSourceType> {
+): Promise<ByteSource> {
   const { signal, assumeStable = false, maxReadBytes = 8 * 1024 * 1024, namespace = backend.identity } = options;
   if (namespace !== undefined && namespace.length === 0) {
     throw new TypeError("Object namespace identity cannot be empty.");

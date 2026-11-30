@@ -7,7 +7,7 @@
  * @module
  */
 import { AZURE_LIMITS } from "./limits.ts";
-import type { AzureBlockSourceType, AzureCopyBlockType } from "./types.ts";
+import type { AzureBlockSource, AzureCopyBlockType } from "./types.ts";
 import { encodeBase64 } from "@std/encoding/base64";
 import { open } from "../../chunk.ts";
 import { toByteStream } from "../../stream/mod.ts";
@@ -42,7 +42,7 @@ export function getBlocks(
   source: ReadableStream<Uint8Array>,
   size: number,
   signal?: AbortSignal,
-): AzureBlockSourceType {
+): AzureBlockSource {
   const session = crypto.getRandomValues(new Uint8Array(16));
   const chunks = open(source, size, signal);
   let number = 0;

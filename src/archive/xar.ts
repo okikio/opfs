@@ -1,7 +1,7 @@
 /** Bounded Apple-profile XAR1 inspection. The heap is borrowed, never extracted to host paths. @module */
 import { ArchiveBudget, assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
 import type { XmlElement } from "@std/xml/types";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { assertExtent } from "../source.ts";
 import { parseXmlRoot } from "../xml.ts";
 import { close } from "../close.ts";
@@ -11,7 +11,7 @@ import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Checksums are consistency evidence, never proof of a trusted signer. */
 export type XarChecksumStatusType = "verified" | "pending" | "not-provided";
@@ -72,7 +72,7 @@ export interface XarReadType {
   readonly work: ArchiveWorkType;
 }
 /** Bounded read-only index; original source and any credential/resource owners remain borrowed. */
-export interface XarArchiveType {
+export interface XarArchive {
   readonly format: "xar";
   readonly profile: "apple-v1";
   readonly entries: readonly XarEntryType[];
@@ -89,7 +89,7 @@ export interface XarArchiveType {
    */
   read(id: number, options?: XarReadOptionsType): Promise<XarReadType>;
   /** Stored regular files only. Returned source supplies no per-read member checksum guarantee. */
-  source(id: number, options?: Omit<XarReadOptionsType, "verify">): ByteSourceType;
+  source(id: number, options?: Omit<XarReadOptionsType, "verify">): ByteSource;
 }
 /** A declared digest retains its wire algorithm label; unknown labels cannot authorize verification. */
 export interface XarChecksumType {
@@ -175,7 +175,7 @@ class XarBudget {
   #sourceCredit = 0;
   #requestCredit = 0;
   constructor(
-    source: ByteSourceType,
+    source: ByteSource,
     options: ArchiveLimitsType,
     signal: AbortSignal | undefined,
     reserve: (kind: keyof ArchiveWorkType, count: number) => void,
@@ -284,7 +284,7 @@ async function inflate(bytes: Uint8Array, size: number, signal?: AbortSignal): P
  * the different named-hash extension in historical XAR documentation is rejected.
  * The compressed TOC is materialized and decoded once. Heap member bytes are read only on selection.
  */
-export async function openXar(input: ByteSourceType, options: XarOpenOptionsType = {}): Promise<XarArchiveType> {
+export async function openXar(input: ByteSource, options: XarOpenOptionsType = {}): Promise<XarArchive> {
   options = { ...options };
   const { size, identity, stability } = input;
   assertInteger(size, "XAR source size");
@@ -297,7 +297,7 @@ export async function openXar(input: ByteSourceType, options: XarOpenOptionsType
   if (identity !== undefined && (typeof identity !== "string" || identity.length > 8192)) {
     throw new TypeError("XAR identity exceeds 8192 UTF16 code units.");
   }
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size,
     read: input.read.bind(input),
     ...(identity === undefined ? {} : { identity }),
@@ -518,7 +518,7 @@ export async function openXar(input: ByteSourceType, options: XarOpenOptionsType
       if (call.ledger && call.ledger !== options.ledger) call.ledger.reserve(kind, count);
     });
   }
-  const archive: XarArchiveType = {
+  const archive: XarArchive = {
     format: "xar",
     profile: "apple-v1",
     entries: Object.freeze(entries),
@@ -582,7 +582,7 @@ export async function openXar(input: ByteSourceType, options: XarOpenOptionsType
         work: work.inspect(),
       };
     },
-    source(id, call = {}): ByteSourceType {
+    source(id, call = {}): ByteSource {
       call = { ...call };
       const item = selected(id), extent = item.data?.extent;
       if (extent && extent.encoding !== "application/octet-stream") {

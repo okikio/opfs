@@ -1,10 +1,10 @@
 /** Indexed Arrow IPC previews over a caller-owned stable byte source. @module */
 import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../../format/budget.ts";
-import type { ByteSourceType } from "../../source.ts";
+import type { ByteSource } from "../../source.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
 import { ArchiveError } from "../../format/error.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 import { inspectBlocks, inspectFileMagic, inspectFileTail, inspectPrefix } from "./framing.ts";
 import { parseFooter, parseMessage, requireEligibleSchema, validateBatch } from "./schema.ts";
 import type { ArrowFieldType, ArrowMetadataLimitsType, ArrowSchemaType } from "./schema.ts";
@@ -14,8 +14,8 @@ import type { ArrowColumnLimitsType, ArrowColumnType } from "./columns.ts";
 export { ArchiveError } from "../../format/error.ts";
 export { createArchiveLedger } from "../../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
-export type { ByteSourceType };
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+export type { ByteSource };
 export type { SourceReadOptionsType } from "../../source.ts";
 export type { ArrowColumnLimitsType, ArrowColumnType, ArrowFieldType, ArrowMetadataLimitsType, ArrowSchemaType };
 export type { ArrowColumnBaseType } from "./columns.ts";
@@ -75,7 +75,7 @@ export interface ArrowReadType {
  * every indexed extent. It does not inspect unselected batch messages or bodies.
  * No connection, mount, worker or disposal operation is created.
  */
-export interface ArrowDatasetType {
+export interface ArrowDataset {
   /** Immutable schema fields; names can repeat, so reads use ordinals. */
   readonly columns: readonly ArrowFieldType[];
   /** Immutable footer geometry, without an all-message or all-payload claim. */
@@ -137,7 +137,7 @@ function sameSchema(left: ArrowSchemaType, right: ArrowSchemaType): boolean {
     });
 }
 /** Compose explicit accounting owners once. Failed reservations remain charged. */
-function joinLedgers(lifetime: ArchiveLedgerType, external?: ArchiveLedgerType): ArchiveLedgerType {
+function joinLedgers(lifetime: ArchiveLedger, external?: ArchiveLedger): ArchiveLedger {
   const reserve = external?.reserve.bind(external);
   return {
     reserve(kind, bytes) {
@@ -173,7 +173,7 @@ function joinLedgers(lifetime: ArchiveLedgerType, external?: ArchiveLedgerType):
  * }
  * ```
  */
-export async function openArrow(input: ByteSourceType, supplied: ArrowOpenOptionsType = {}): Promise<ArrowDatasetType> {
+export async function openArrow(input: ByteSource, supplied: ArrowOpenOptionsType = {}): Promise<ArrowDataset> {
   const options = { ...supplied }, size = input.size, stability = input.stability, read = input.read.bind(input);
   assertInteger(size, "Arrow source size");
   if (options.allowUnverifiedSource !== undefined && typeof options.allowUnverifiedSource !== "boolean") {
@@ -184,7 +184,7 @@ export async function openArrow(input: ByteSourceType, supplied: ArrowOpenOption
   ) {
     throw new TypeError("Arrow requires a stable source; an identity alone is insufficient.");
   }
-  const source: ByteSourceType = { size, read };
+  const source: ByteSource = { size, read };
   const lifetime = joinLedgers(createArchiveLedger(options), options.ledger);
   const opening = new ArchiveBudget(source, { ...options, ledger: lifetime }, options.signal);
   const ownedRead = async (budget: ArchiveBudget, offset: number, length: number): Promise<Uint8Array> =>

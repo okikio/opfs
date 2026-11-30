@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createArchiveLedger, openZip } from "../../src/archive/zip/mod.ts";
-import type { ByteSourceType } from "../../src/source.ts";
+import type { ByteSource } from "../../src/source.ts";
 import passwordFixtures from "../fixtures/password/independent.json" with { type: "json" };
 import aesFixtures from "../fixtures/aes/independent.json" with { type: "json" };
 
@@ -10,7 +10,7 @@ import aesFixtures from "../fixtures/aes/independent.json" with { type: "json" }
 // stored hello, 80000 deflated A bytes, UTF-8 coffee. No candidate writer is used.
 const fixture =
   "UEsDBBQAAAAAAAAAIVCFEUoNCwAAAAsAAAAJAAAAZmlyc3QudHh0aGVsbG8gd29ybGRQSwMEFAAAAAgAAAAhUHnPp1NfAAAAgDgBAAkAAABsYXJnZS50eHTtwYEAAAAAwyC2+Usd4ApVAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAG1BLAwQUAAAAAAAAACFQG4FHEgkAAAAJAAAACQAAAGZpcnN0LnR4dGR1cGxpY2F0ZVBLAwQUAAAICAAAACFQsymFUwgAAAAGAAAACQAAAGNhZsOpLnR4dEvOT0tLTQUAUEsBAhQDFAAAAAAAAAAhUIURSg0LAAAACwAAAAkAAAAAAAAAAAAAAIABAAAAAGZpcnN0LnR4dFBLAQIUAxQAAAAIAAAAIVB5z6dTXwAAAIA4AQAJAAAAAAAAAAAAAACAATIAAABsYXJnZS50eHRQSwECFAMUAAAAAAAAACFQG4FHEgkAAAAJAAAACQAAAAAAAAAAAAAAgAG4AAAAZmlyc3QudHh0UEsBAhQDFAAACAgAAAAhULMphVMIAAAABgAAAAkAAAAAAAAAAAAAAIAB6AAAAGNhZsOpLnR4dFBLBQYAAAAABAAEANwAAAAXAQAAAAA=";
-function source(bytes = decodeBase64(fixture)): ByteSourceType & { reads: number } {
+function source(bytes = decodeBase64(fixture)): ByteSource & { reads: number } {
   return {
     size: bytes.length,
     stability: "immutable",
@@ -124,7 +124,7 @@ describe("ZIP snapshot and opening authority", () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const input: ByteSourceType = {
+    const input: ByteSource = {
       size: bytes.length,
       stability: "caller",
       async read(at, n) {

@@ -4,11 +4,11 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { isBuffer, isBytes, toView } from "../../bytes.ts";
 import { aggregate } from "../../close.ts";
 import { assertExtent } from "../../source.ts";
-import type { ByteSourceType, SourceReadOptionsType } from "../../source.ts";
+import type { ByteSource, SourceReadOptionsType } from "../../source.ts";
 import { assertInteger, createArchiveLedger } from "../../format/budget.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 export { createArchiveLedger } from "../../format/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 
 /** Recipient unlocking, ASCII armor and encryption are separate profiles. */
 export const AgeProfileSchema: z.ZodLiteral<"age-v1-file-key"> = z.literal("age-v1-file-key");
@@ -36,7 +36,7 @@ export type AgeStanzaType = z.infer<typeof AgeStanzaSchema>;
  * provider-owned; the reader admits their native extent and takes a private copy.
  * The interface and copying cannot prove that a provider performs cryptography.
  */
-export interface AgeAeadType {
+export interface AgeAead {
   /** Decrypts and authenticates one ChaCha20-Poly1305 payload chunk. */
   decrypt(
     key: Uint8Array<ArrayBuffer>,
@@ -55,7 +55,7 @@ export interface AgeOpenOptionsType extends AgeReadOptionsType {
   /** Exactly 16 high-entropy bytes, already unwrapped by the application. Copied before other getters. */
   readonly fileKey: Uint8Array;
   readonly subtle: SubtleCrypto;
-  readonly aead: AgeAeadType;
+  readonly aead: AgeAead;
   /** Original header including LF framing: default 64 KiB; hard ceiling 2 MiB. */
   readonly maxHeaderBytes?: number;
   /** Default 256; hard ceiling 1024. Unknown stanza types remain opaque. */
@@ -124,7 +124,7 @@ export interface AgeVerifyType {
   readonly work: AgeWorkType;
 }
 /** Borrow only while its opening owner is alive; returned copies belong to the caller. */
-export interface AgeSourceType extends ByteSourceType {
+export interface AgeSource extends ByteSource {
   /**
    * Reads ciphertext bytes from the underlying file.
    * @param offset Byte offset in the ciphertext.
@@ -142,12 +142,12 @@ export interface AgeSourceType extends ByteSourceType {
  * joined. Disposal is cancel followed by that join. Keys/scratch are cleared
  * best-effort; JavaScript cannot guarantee erasure of native/JIT/GC copies.
  */
-export interface AgeOpenedType extends AsyncDisposable {
+export interface AgeOpened extends AsyncDisposable {
   readonly profile: AgeProfileType;
   readonly header: AgeHeaderType;
   readonly size: number;
   readonly integrity: "header-and-final-chunk-authenticated";
-  readonly source: AgeSourceType;
+  readonly source: AgeSource;
   readonly work: AgeWorkType;
   readonly closed: Promise<void>;
   /**
@@ -211,8 +211,8 @@ function policy(value: number | undefined, fallback: number, hard: number, label
   return result;
 }
 interface OwnerType {
-  readonly ledger: ArchiveLedgerType;
-  readonly reserve: ArchiveLedgerType["reserve"];
+  readonly ledger: ArchiveLedger;
+  readonly reserve: ArchiveLedger["reserve"];
 }
 interface AuthorityType {
   readonly owners: readonly OwnerType[];
@@ -282,7 +282,7 @@ function bytes(value: unknown, size: number, label: string): Uint8Array<ArrayBuf
  * reads the nonce and authenticates the final chunk before exposing size.
  * Whole-payload verification is a separate operation. No recipient is unlocked.
  */
-export async function openAge(input: ByteSourceType, supplied: AgeOpenOptionsType): Promise<AgeOpenedType> {
+export async function openAge(input: ByteSource, supplied: AgeOpenOptionsType): Promise<AgeOpened> {
   const borrowedKey = supplied.fileKey;
   if (!isBytes(borrowedKey)) fail("key", "Age requires a native 16-byte file key.");
   const keyExtent = toView(borrowedKey);
@@ -297,10 +297,10 @@ export async function openAge(input: ByteSourceType, supplied: AgeOpenOptionsTyp
 
 /** Key capture precedes every remaining policy/source/capability getter and await. */
 async function openOwned(
-  input: ByteSourceType,
+  input: ByteSource,
   supplied: AgeOpenOptionsType,
   fileKey: Uint8Array<ArrayBuffer>,
-): Promise<AgeOpenedType> {
+): Promise<AgeOpened> {
   const options: AgeOpenOptionsType = {
     ...readOptions(supplied),
     profile: supplied.profile,
@@ -741,7 +741,7 @@ async function openOwned(
         return { integrity: "all-chunks-authenticated", work: Object.freeze({ ...work }) };
       });
     };
-    const source: AgeSourceType = Object.freeze({
+    const source: AgeSource = Object.freeze({
       size,
       stability,
       ...(logicalIdentity === undefined ? {} : { identity: logicalIdentity }),
@@ -753,7 +753,7 @@ async function openOwned(
       cancel();
       await joined.promise;
     };
-    return Object.freeze<AgeOpenedType>({
+    return Object.freeze<AgeOpened>({
       profile,
       header,
       size,

@@ -1,8 +1,8 @@
-import { type S3ClientType } from "./client.ts";
-import { defineObjectDriver, type ObjectDriverType } from "../../driver/object.ts";
+import { type S3Client } from "./client.ts";
+import { defineObjectDriver, type ObjectDriver } from "../../driver/object.ts";
 
 /** Adds backend-driver metadata to one configured S3 protocol client. */
-function createDriver(client: S3ClientType): ObjectDriverType<S3ClientType> {
+function createDriver(client: S3Client): ObjectDriver<S3Client> {
   const limits = client.limits ?? {};
   return defineObjectDriver(client, {
     name: client.name,
@@ -80,6 +80,6 @@ function createDriver(client: S3ClientType): ObjectDriverType<S3ClientType> {
  * const driver = createS3Driver(client);
  * ```
  */
-export function createS3Driver(client: S3ClientType): ObjectDriverType<S3ClientType> {
+export function createS3Driver(client: S3Client): ObjectDriver<S3Client> {
   return createDriver(client);
 }

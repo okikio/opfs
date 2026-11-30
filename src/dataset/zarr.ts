@@ -1,24 +1,24 @@
 /** Bounded read-only Zarr v2 uncompressed numeric arrays over a snapshot store. @module */
 import { resolveLimit } from "../integer.ts";
 import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../format/budget.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Stability covers the whole namespace: object contents AND missing/present keys.
  * Object sources remain borrowed. An immutable per-object ETag is insufficient. */
-export interface ZarrStoreType {
+export interface ZarrStore {
   /** Whole-namespace lifetime promise, including absent keys; no live bucket inference. */
   readonly stability: "immutable" | "caller";
   /** Resolves one logical key; undefined means absent. Sources remain borrowed. */
-  open(key: string, options?: { readonly signal?: AbortSignal }): Promise<ByteSourceType | undefined>;
+  open(key: string, options?: { readonly signal?: AbortSignal }): Promise<ByteSource | undefined>;
 }
 /** Separate aggregate authority for object lookups, including absent keys. */
-export interface ZarrObjectLedgerType {
+export interface ZarrObjectLedger {
   /**
    * Charges `count` object lookups to the ledger. Throws when the limit is reached.
    * @param count Number of lookups.
@@ -28,7 +28,7 @@ export interface ZarrObjectLedgerType {
   inspect(): number;
 }
 /** Creates a finite explicit lookup owner. No cache, registration or I/O. */
-export function createZarrLedger(maxObjects = 4096): ZarrObjectLedgerType {
+export function createZarrLedger(maxObjects = 4096): ZarrObjectLedger {
   assertInteger(maxObjects, "Zarr object limit");
   let used = 0;
   return {
@@ -61,7 +61,7 @@ export interface ZarrLimitsType extends ArchiveLimitsType {
   /** Store lookups per operation, including missing keys. Default 4096. */
   readonly maxObjects?: number;
   /** Optional cross-reader lookup authority, separate from byte ledgers. */
-  readonly objectLedger?: ZarrObjectLedgerType;
+  readonly objectLedger?: ZarrObjectLedger;
   /** Composes with the opening signal; neither authority can be replaced by a read. */
   readonly signal?: AbortSignal;
 }
@@ -99,7 +99,7 @@ export interface ZarrReadType {
   readonly work: ZarrWorkType;
 }
 /** One array, no group traversal, metadata consolidation, publication or extraction. */
-export interface ZarrArrayType {
+export interface ZarrArray {
   readonly path: string;
   readonly shape: readonly number[];
   readonly chunks: readonly number[];
@@ -216,7 +216,7 @@ function metadata(text: string): { value: unknown; fillToken: string | undefined
 
 /** Snapshot one returned descriptor. The store contract supplies cross-key stability;
  * optional per-object identity remains evidence only, never authentication. */
-function capture(input: ByteSourceType, stability: "immutable" | "caller"): ByteSourceType {
+function capture(input: ByteSource, stability: "immutable" | "caller"): ByteSource {
   const size = input.size, identity = input.identity, declared = input.stability, read = input.read;
   assertInteger(size, "Zarr object size");
   if (identity !== undefined && (typeof identity !== "string" || identity.length > 8192)) {
@@ -229,7 +229,7 @@ function capture(input: ByteSourceType, stability: "immutable" | "caller"): Byte
 }
 
 /** Opens a borrowed whole-store snapshot and validates one .zarray before any chunk lookup. */
-export async function openZarr(store: ZarrStoreType, options: ZarrOpenOptionsType = {}): Promise<ZarrArrayType> {
+export async function openZarr(store: ZarrStore, options: ZarrOpenOptionsType = {}): Promise<ZarrArray> {
   options = { ...options };
   const stability = store.stability, open = store.open.bind(store);
   if (stability !== "immutable" && stability !== "caller") {
@@ -283,7 +283,7 @@ export async function openZarr(store: ZarrStoreType, options: ZarrOpenOptionsTyp
       byteCredit += bytes;
       requestCredit += requests;
     };
-    const relay: ArchiveLedgerType = {
+    const relay: ArchiveLedger = {
       reserve(kind, count) {
         if (kind === "sourceBytes") {
           if (count > byteCredit) throw new Error("Zarr source credit invariant.");
@@ -299,9 +299,9 @@ export async function openZarr(store: ZarrStoreType, options: ZarrOpenOptionsTyp
       signal,
       reserve,
       admit,
-      budget: (source: ByteSourceType) => new ArchiveBudget(source, { ...opts, ledger: relay }, signal),
+      budget: (source: ByteSource) => new ArchiveBudget(source, { ...opts, ledger: relay }, signal),
       inspect: (): ZarrWorkType => ({ ...own.inspect(), objects: objects.inspect() }),
-      async lookup(key: string): Promise<ByteSourceType | undefined> {
+      async lookup(key: string): Promise<ByteSource | undefined> {
         signal?.throwIfAborted();
         objects.reserve(1);
         lifetimeObjects.reserve(1);
@@ -435,7 +435,7 @@ export async function openZarr(store: ZarrStoreType, options: ZarrOpenOptionsTyp
       }
       // Output order follows logical C coordinates. Stored strides alone encode F
       // layout, so a caller never needs to transpose the returned typed array.
-      const keys = new Map<string, ByteSourceType | undefined>(),
+      const keys = new Map<string, ByteSource | undefined>(),
         segments: { readonly key: string; readonly offset: number; count: number; readonly output: number }[] = [];
       for (let index = 0; index < count; index++) {
         const keyParts: string[] = [];

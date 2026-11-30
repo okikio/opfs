@@ -11,7 +11,7 @@ import { RequestMetrics, sendRequest } from "../client/request.ts";
 import type { FetchType, RequestPolicyType } from "../client/request.ts";
 import { collectBytes } from "../stream/mod.ts";
 import { assertExtent } from "../source.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 
 /** Implementation ceiling for whole-object SHA-256 verification and copied uploads. */
 export const LFS_BUFFER_BYTES = 64 * 1024 * 1024;
@@ -610,7 +610,7 @@ export class LfsClient {
     return bytes;
   }
   /** Private fully verified bytes provide immutable exact reads; later caller mutations cannot change this source. */
-  async openVerified(value: LfsObjectType, signal?: AbortSignal): Promise<ByteSourceType> {
+  async openVerified(value: LfsObjectType, signal?: AbortSignal): Promise<ByteSource> {
     const selected = object(value), bytes = await this.#readVerified(selected, signal), size = bytes.length;
     return Object.freeze({
       size,

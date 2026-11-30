@@ -1,14 +1,14 @@
 /** Bounded Microsoft Cabinet inspection and NONE/MSZIP folder previews. @module */
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { readMszip } from "../codec/mszip.ts";
 import { ArchiveBudget, assertInteger, createArchiveLedger } from "../format/budget.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** One literal CFFILE record. A CAB folder is a compression unit, not a pathname directory. */
 export interface CabEntryType {
@@ -97,7 +97,7 @@ export interface CabReadType {
 }
 
 /** Immutable bounded metadata; the source stays borrowed and no host files are created. */
-export interface CabArchiveType {
+export interface CabArchive {
   readonly entries: readonly CabEntryType[];
   readonly folders: readonly CabFolderType[];
   readonly work: ArchiveWorkType;
@@ -126,7 +126,7 @@ function parity(bytes: Uint8Array, seed = 0): number {
 }
 
 /** A bounded standalone v1.3 cabinet: listing accepts known codecs; NONE and MSZIP folders are readable. */
-export async function openCab(source: ByteSourceType, options: CabOpenOptionsType = {}): Promise<CabArchiveType> {
+export async function openCab(source: ByteSource, options: CabOpenOptionsType = {}): Promise<CabArchive> {
   options = { ...options };
   const archiveSignal = options.signal;
   const { size, identity, stability } = source;
@@ -149,7 +149,7 @@ export async function openCab(source: ByteSourceType, options: CabOpenOptionsTyp
     assertInteger(value, name);
   }
   if (maxNameBytes > 256) throw new RangeError("CAB profile filename limit is 256 encoded bytes including NUL.");
-  const snapshot: ByteSourceType = {
+  const snapshot: ByteSource = {
     size,
     ...(identity === undefined ? {} : { identity }),
     ...(stability === undefined ? {} : { stability }),
@@ -157,7 +157,7 @@ export async function openCab(source: ByteSourceType, options: CabOpenOptionsTyp
   };
   const localLedger = createArchiveLedger(options);
   const openingLedger = options.ledger;
-  const lifetime: ArchiveLedgerType = {
+  const lifetime: ArchiveLedger = {
     reserve(kind, count) {
       localLedger.reserve(kind, count);
       openingLedger?.reserve(kind, count);
@@ -379,7 +379,7 @@ export async function openCab(source: ByteSourceType, options: CabOpenOptionsTyp
       const signal = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
       signal?.throwIfAborted();
       const extra = readOptions.ledger;
-      const ledger: ArchiveLedgerType = {
+      const ledger: ArchiveLedger = {
         reserve(kind, count) {
           lifetime.reserve(kind, count);
           if (extra && extra !== openingLedger) extra.reserve(kind, count);

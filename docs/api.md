@@ -7,7 +7,7 @@ adapters. Storage libraries and infrastructure code can use the explicit client,
 integration subpaths.
 
 ```text
-client -> driver -> adapter -> FileSystemType -> bridge
+client -> driver -> adapter -> FileSystem -> bridge
 ```
 
 No public constructor requires a global registry.
@@ -21,7 +21,7 @@ complete examples, work limits and recovery behavior. The root remains the files
 
 ### `openFileSystem(options?)`
 
-Opens the current browser realm's native Origin Private File System and returns `FileSystemType`.
+Opens the current browser realm's native Origin Private File System and returns `FileSystem`.
 
 ```ts
 import { openFileSystem } from "@okikio/opfs";
@@ -62,7 +62,7 @@ Important `FileSystemOptionsType` fields:
 
 ## Filesystem methods
 
-`FileSystemType` exposes the portable API:
+`FileSystem` exposes the portable API:
 
 ```text
 getDirectoryHandle
@@ -301,7 +301,7 @@ checkpoint records acknowledged progress for an identified upload, rather than r
 
 ## Synchronous files
 
-`openSyncFile(path, options?)` returns `SyncFileType` only when the selected adapter exposes native synchronous random
+`openSyncFile(path, options?)` returns `SyncFile` only when the selected adapter exposes native synchronous random
 access.
 
 Operations:
@@ -426,7 +426,7 @@ optional code/detail.
 - `DriverPlanInputSchema` / `DriverPlanInputType`;
 - `DriverPlanSchema` / `DriverPlanType`;
 - `DriverInspectionSchema` / `DriverInspectionType`;
-- `DriverType`;
+- `Driver`;
 - `DefineDriverOptionsType`;
 - `defineDriver()`.
 
@@ -446,10 +446,10 @@ optional code/detail.
 - `FileDriverFileStatType`;
 - `FileDriverDirectoryStatType`;
 - `FileDriverStatType`;
-- `FileDriverWritableFileType`;
-- `FileDriverSyncFileType`;
-- `FileDriverType`;
-- `FileBackendType`;
+- `DriverWritableFile`;
+- `DriverSyncFile`;
+- `FileDriver`;
+- `FileBackend`;
 - `DefineFileDriverOptionsType`;
 - `defineFileDriver()`.
 
@@ -462,8 +462,8 @@ The associated adapter is `createFileAdapter(driver)` from `@okikio/opfs/adapter
 - `RecordListType`;
 - `RecordReplacementSchema` / `RecordReplacementType`;
 - `RecordDriverCapabilitiesSchema` / `RecordDriverCapabilitiesType`;
-- `RecordBackendType`;
-- `RecordDriverType`;
+- `RecordBackend`;
+- `RecordDriver`;
 - `DefineRecordDriverOptionsType`;
 - `defineRecordDriver()`.
 
@@ -481,8 +481,8 @@ The associated adapter is `createRecordAdapter(driver)` from `@okikio/opfs/adapt
 - `ObjectPutOptionsType`;
 - `ObjectCopyOptionsType`;
 - `ObjectListOptionsType`;
-- `ObjectBackendType`;
-- `ObjectDriverType`;
+- `ObjectBackend`;
+- `ObjectDriver`;
 - `DefineObjectDriverOptionsType`;
 - `defineObjectDriver()`.
 
@@ -492,12 +492,12 @@ The associated adapter is `createObjectAdapter(driver)` from `@okikio/opfs/adapt
 
 `@okikio/opfs/adapter` exports:
 
-- `AdapterType`;
+- `Adapter`;
 - `FileSystemOptionsType`;
 - `defineAdapter()`.
 
-Every `AdapterType` has a `driver` reference. Adapter capability flags describe direct translation routes. They do not
-replace `driver.inspect()` or `FileSystemType.inspect()`.
+Every `Adapter` has a `driver` reference. Adapter capability flags describe direct translation routes. They do not
+replace `driver.inspect()` or `FileSystem.inspect()`.
 
 ## First-party file constructors
 
@@ -512,8 +512,7 @@ const driver = createOpfsDriver(root);
 const adapter = createOpfsAdapter(root); // convenience path creates its own driver
 ```
 
-`createOpfsDriver(root)` returns `OpfsDriverType`. `createOpfsAdapter(root)` returns `OpfsAdapterType` and retains
-`nativeRoot`.
+`createOpfsDriver(root)` returns `OpfsDriver`. `createOpfsAdapter(root)` returns `OpfsAdapter` and retains `nativeRoot`.
 
 The OPFS source uses runtime-neutral structural handle types instead of requiring the browser-global
 `FileSystemDirectoryHandle`, `FileSystemFileHandle`, and `FileSystemWritableFileStream` declarations in every runtime.
@@ -595,20 +594,20 @@ DENO_KV_DEFAULT_COLLECT_DELETES
 DenoKvEntryType
 DenoKvCheckType
 DenoKvCommitType
-DenoKvAtomicType
-DenoKvType
+DenoKvAtomic
+DenoKv
 DenoKvDriverOptionsType
 DenoKvCollectOptionsType
 DenoKvCollectResultType
-DenoKvDriverType
+DenoKvDriver
 ```
 
 The driver requires Deno KV's atomic check/set/delete contract for the small logical visibility commit. It uses the
 versionstamp returned by the initial exact read to reject stale writers before a new manifest becomes visible. File body
 parts remain outside the atomic operation.
 
-`DenoKvDriverType` exposes `collect(options?)`, pure `maintenance` policy and live `probe()` retention. The convenience
-`DenoKvAdapterType` preserves this concrete `driver` type. V3 uses versioned writer ownership, bounded renewable reader
+`DenoKvDriver` exposes `collect(options?)`, pure `maintenance` policy and live `probe()` retention. The convenience
+`DenoKvAdapter` preserves this concrete `driver` type. V3 uses versioned writer ownership, bounded renewable reader
 pins, exact present-pin accounting and collector claims. `collect()` returns scan/pin/delete counts and an opaque cursor
 when bounded work remains. Continue it explicitly. Zero grace never bypasses active ownership. Configurable aggregate
 partition retention limits reject with `quota-exceeded`; no timer or hidden scan runs.
@@ -620,12 +619,12 @@ migration. `readOnly` blocks logical changes/maintenance while partition read le
 
 ### localStorage
 
-`driver/localstorage` exports `LocalStorageType`, `LocalStorageDriverOptionsType`, and `createLocalStorageDriver()`.
+`driver/localstorage` exports `LocalStorage`, `LocalStorageDriverOptionsType`, and `createLocalStorageDriver()`.
 `adapter/localstorage` exports `createLocalStorageAdapter()`.
 
 ### WebExtensions storage
 
-`driver/extension` exports `StorageAreaType`, `StorageAreaNameType`, `StorageChangeType`, `StorageChangeListenerType`,
+`driver/extension` exports `StorageArea`, `StorageAreaNameType`, `StorageChangeType`, `StorageChangeListenerType`,
 `ExtensionDriverOptionsType`, and `createExtensionDriver()`. `adapter/extension` exports `createExtensionAdapter()`,
 `getStorageArea()`, `watchStorageArea()`, `StorageAreaEventType`, and `WatchStorageAreaOptionsType`.
 
@@ -641,7 +640,7 @@ migration. `readOnly` blocks logical changes/maintenance while partition read le
 
 ### unstorage
 
-`driver/unstorage` exports `UnstorageStorageType`, `UnstorageDriverOptionsType`, and `createUnstorageDriver()`.
+`driver/unstorage` exports `UnstorageStorage`, `UnstorageDriverOptionsType`, and `createUnstorageDriver()`.
 `adapter/unstorage` exports `createUnstorageAdapter()`.
 
 ### RxDB
@@ -674,8 +673,8 @@ createDrizzleDriver
 `driver/sqlite` exports:
 
 ```text
-SqliteStatementType
-SqliteDatabaseType
+SqliteStatement
+SqliteDatabase
 SqliteDriverOptionsType
 createSqliteDriver
 ```
@@ -699,7 +698,7 @@ createSqliteDriver
 - `S3UploadType`;
 - `S3PartType`;
 - `S3Error`;
-- `S3ClientType`;
+- `S3Client`;
 - `createS3Client()`.
 
 `S3ClientOptionsType.listEncoding` selects `percent` (default) or the compatible-provider `form` listing dialect.
@@ -737,7 +736,7 @@ For explicit layering, use `createObjectAdapter(createS3Driver(client))`.
 - `AzureCredentialType`;
 - `AzureClientOptionsType`;
 - `AzureRequestOptionsType`;
-- `AzureClientType`;
+- `AzureClient`;
 - `AzureError`;
 - `AZURE_LIMITS`;
 - `createAzureClient()`.
@@ -763,7 +762,7 @@ The convenience adapter is `createAzureAdapter(client, options?)`.
 
 - `KeyValueMetaType`;
 - `KeyValueBridgeOptionsType`;
-- `KeyValueBridgeType`;
+- `KeyValueBridge`;
 - `createKeyValueBridge()`.
 
 The bridge includes `inspect()`, `plan()`, and `getMetrics()` so consumers can reason about the storage stack beneath
@@ -773,7 +772,7 @@ the KV projection.
 
 - `UnstorageBridgeMetaType`;
 - `UnstorageBridgeTransactionOptionsType`;
-- `UnstorageBridgeType`;
+- `UnstorageBridge`;
 - `UnstorageBridgeOptionsType`;
 - `createUnstorageBridge()`.
 
@@ -891,7 +890,7 @@ without forcing that data into logical filesystem counters.
 
 ## Lifecycle
 
-`FileSystemType` implements async disposal. Closing is idempotent. The adapter is disposed only when ownership was
+`FileSystem` implements async disposal. Closing is idempotent. The adapter is disposed only when ownership was
 transferred. Each adapter/driver/bridge has its own explicit ownership option for injected resources.
 
 ```ts

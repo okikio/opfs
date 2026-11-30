@@ -51,7 +51,7 @@ compares `WARC-Block-Digest` with the block and `WARC-Payload-Digest` with the H
 | `blocks`     | compressed index blocks that matched their `index.idx` line, new |
 | `digests`    | records whose WARC digests matched, new; zero without `digests`  |
 
-**Padded Base32.** `WarcArchiveType.verifyBlock()` now accepts `WARC-Block-Digest` values with `=` padding, as warcio
+**Padded Base32.** `WarcArchive.verifyBlock()` now accepts `WARC-Block-Digest` values with `=` padding, as warcio
 writes them.
 
 **Module layout.** `archive/wacz` types are also on `@okikio/opfs/archive/wacz/types`. The checks are public on advanced

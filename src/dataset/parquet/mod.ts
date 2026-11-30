@@ -1,7 +1,7 @@
 /** Bounded physical numeric Parquet previews over a borrowed stable byte source. @module */
 import type {
   ParquetColumnType,
-  ParquetDatasetType,
+  ParquetDataset,
   ParquetOpenOptionsType,
   ParquetPageEvidenceType,
   ParquetReadOptionsType,
@@ -22,15 +22,15 @@ import {
 } from "./metadata.ts";
 import { Compact, limit, Meter, NeedMore } from "./compact.ts";
 import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../../format/budget.ts";
-import type { ByteSourceType } from "../../source.ts";
+import type { ByteSource } from "../../source.ts";
 import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
 import { createView } from "../../format/field.ts";
-import type { ArchiveLedgerType } from "../../format/budget.ts";
+import type { ArchiveLedger } from "../../format/budget.ts";
 import { crc32 } from "../../hash.ts";
 export { ArchiveError } from "../../format/error.ts";
 export { createArchiveLedger } from "../../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 
 /** Open bounded metadata, then preview selected physical numeric values.
  *
@@ -38,9 +38,9 @@ export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../.
  * The caller keeps source ownership and must provide stable replay evidence.
  */
 export async function openParquet(
-  input: ByteSourceType,
+  input: ByteSource,
   supplied: ParquetOpenOptionsType = {},
-): Promise<ParquetDatasetType> {
+): Promise<ParquetDataset> {
   const options = { ...supplied };
   if (options.allowUnverifiedSource !== undefined && typeof options.allowUnverifiedSource !== "boolean") {
     throw new TypeError("Parquet unverified-source policy must be boolean.");
@@ -57,7 +57,7 @@ export async function openParquet(
     throw unsupported("Parquet requires stable replay evidence.");
   }
   const readSource = input.read.bind(input);
-  const source: ByteSourceType = Object.freeze({
+  const source: ByteSource = Object.freeze({
     size,
     ...(identity === undefined ? {} : { identity }),
     ...(stability === undefined ? {} : { stability }),
@@ -77,8 +77,8 @@ export async function openParquet(
     rows: options.maxRows ?? 1048576,
   };
   for (const [name, count] of Object.entries(policy)) assertInteger(count, `Parquet maximum ${name}`);
-  const captured = new WeakMap<ArchiveLedgerType, ArchiveLedgerType>();
-  const capture = (owner: ArchiveLedgerType | undefined): ArchiveLedgerType | undefined => {
+  const captured = new WeakMap<ArchiveLedger, ArchiveLedger>();
+  const capture = (owner: ArchiveLedger | undefined): ArchiveLedger | undefined => {
     if (!owner) return undefined;
     let saved = captured.get(owner);
     if (!saved) {
@@ -88,8 +88,8 @@ export async function openParquet(
     return saved;
   };
   const lifetime = createArchiveLedger(options), opening = capture(options.ledger);
-  const together = (owners: readonly (ArchiveLedgerType | undefined)[], signal?: AbortSignal): ArchiveLedgerType => {
-    const unique = [...new Set(owners.filter((owner): owner is ArchiveLedgerType => owner !== undefined))];
+  const together = (owners: readonly (ArchiveLedger | undefined)[], signal?: AbortSignal): ArchiveLedger => {
+    const unique = [...new Set(owners.filter((owner): owner is ArchiveLedger => owner !== undefined))];
     return {
       reserve(kind, count) {
         for (const owner of unique) {
@@ -454,7 +454,7 @@ export async function openParquet(
 
 export type {
   ParquetColumnType,
-  ParquetDatasetType,
+  ParquetDataset,
   ParquetOpenOptionsType,
   ParquetPageEvidenceType,
   ParquetReadOptionsType,

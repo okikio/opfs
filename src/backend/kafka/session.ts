@@ -20,7 +20,7 @@ import { frame, Reader, Writer } from "./wire.ts";
  * acquisitions when cancellation wins. Successful transfer grants this operation both streams and close capability.
  * close must be idempotent and retire pending reads/writes. No advertised endpoint grants authority to connect.
  */
-export interface KafkaChannelType {
+export interface KafkaChannel {
   /** Bytes from the broker. The session takes its reader. */
   readonly readable: ReadableStream<Uint8Array>;
   /** Bytes to the broker. The session takes its writer. */
@@ -33,7 +33,7 @@ export interface KafkaChannelType {
 /** One action owns one channel. Separate invocations share no session, discovery state or correlation counter. */
 export interface KafkaSessionOptionsType {
   /** Opens one fresh, authenticated channel. It must honor `signal` and retire a late connection after abort. */
-  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<KafkaChannelType>;
+  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<KafkaChannel>;
   /** Cancels acquisition, every exchange and the action. */
   readonly signal?: AbortSignal;
   /** Acquisition and complete action deadline, default 30 seconds; maximum one day. */

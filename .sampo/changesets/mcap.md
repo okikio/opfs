@@ -6,9 +6,9 @@ Inspect uncompressed MCAP recordings and preview opaque message bytes without lo
 
 ```ts
 import { openMcap } from "@okikio/opfs/dataset/mcap";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
-export async function preview(source: ByteSourceType) {
+export async function preview(source: ByteSource) {
   const recording = await openMcap(source, { profile: "mcap0-uncompressed" });
   const page = recording.messages({ limit: 64, maxScanned: 8192 });
   const first = page.messages[0];

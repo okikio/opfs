@@ -1,4 +1,4 @@
-import type { AdapterType } from "./adapter/definition.ts";
+import type { Adapter } from "./adapter/definition.ts";
 import type { DriverInspectionType } from "./driver/definition.ts";
 import type { DriverMetricsType, MetricsType } from "./metrics.ts";
 import type {
@@ -23,7 +23,7 @@ export type WriteSupportType = Readonly<Record<WriteModeType, SupportModeType>>;
  * Effective filesystem routes after adapter primitives and facade fallbacks are combined.
  *
  * This is the route table most callers care about when deciding whether a given
- * `FileSystemType` is suitable for a workload.
+ * `FileSystem` is suitable for a workload.
  */
 export interface SupportType {
   /** Metadata lookup support. */
@@ -58,11 +58,11 @@ export interface AdapterInspectionType {
   /** Stable adapter name. */
   readonly name: string;
   /** Native adapter capabilities before facade fallbacks are considered. */
-  readonly native: AdapterType["capabilities"];
+  readonly native: Adapter["capabilities"];
   /** Single-file publication facts; absence means no stronger guarantee declared. */
-  readonly publication?: AdapterType["publication"];
+  readonly publication?: Adapter["publication"];
   /** Caller-selected host facts, separate from current mount observations. */
-  readonly hostProfile?: AdapterType["hostProfile"];
+  readonly hostProfile?: Adapter["hostProfile"];
   /** Translation-layer limits, such as record payload ceilings. */
   readonly limits?: AdapterLimitsType;
   /** Translation-layer partition behavior when the adapter exposes one. */
@@ -81,7 +81,7 @@ export interface InspectionType {
   readonly driver: DriverInspectionType;
   /** OPFS translation routes and compatibility summaries. */
   readonly adapter: AdapterInspectionType;
-  /** Effective routes exposed by FileSystemType. */
+  /** Effective routes exposed by FileSystem. */
   readonly support: SupportType;
   /** Resolved facade optimization switches. */
   readonly optimizations: OptimizationType;
@@ -112,7 +112,7 @@ function native(enabled: boolean, fallback: boolean): SupportModeType {
  * The result answers the practical question, "What can this configured
  * filesystem do right now, and which paths are native versus emulated?"
  */
-export function getSupport(adapter: AdapterType, optimizations: OptimizationType): SupportType {
+export function getSupport(adapter: Adapter, optimizations: OptimizationType): SupportType {
   const readable = adapter.capabilities.read;
   const writable = adapter.capabilities.write;
   const streamWrite = (mode: WriteModeType): SupportModeType => {

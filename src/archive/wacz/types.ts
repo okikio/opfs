@@ -5,8 +5,8 @@
  *
  * @module
  */
-import type { ZipArchiveType, ZipOpenOptionsType } from "../zip/types.ts";
-import type { WarcArchiveType, WarcOpenOptionsType } from "../warc/mod.ts";
+import type { ZipArchive, ZipOpenOptionsType } from "../zip/types.ts";
+import type { WarcArchive, WarcOpenOptionsType } from "../warc/mod.ts";
 import type { CdxjRecordType } from "./cdxj.ts";
 import type { DigestOptionsType } from "./digest.ts";
 import type { WaczPackageType } from "./manifest.ts";
@@ -33,7 +33,7 @@ export interface WaczPageType {
   readonly [field: string]: unknown;
 }
 
-/** Result of {@link WaczArchiveType.verify}. */
+/** Result of {@link WaczArchive.verify}. */
 export interface WaczVerificationType {
   /** True when nothing is missing and no check failed. */
   readonly valid: boolean;
@@ -54,7 +54,7 @@ export interface WaczVerificationType {
   readonly digests: number;
 }
 
-/** Options for {@link WaczArchiveType.verify}. */
+/** Options for {@link WaczArchive.verify}. */
 export interface WaczVerifyOptionsType {
   /**
    * Also hash each indexed record and compare its `WARC-Block-Digest` and
@@ -71,9 +71,9 @@ export interface WaczOpenOptionsType extends ZipOpenOptionsType {
 }
 
 /** An opened WACZ. It borrows the source and the ZIP reader. */
-export interface WaczArchiveType {
+export interface WaczArchive {
   /** The ZIP reader, for files this API does not model. */
-  readonly zip: ZipArchiveType;
+  readonly zip: ZipArchive;
   /** Parsed `datapackage.json`. */
   readonly package: WaczPackageType;
   /** WARC file names under `archive/`, without the folder. */
@@ -93,7 +93,7 @@ export interface WaczArchiveType {
    */
   getRecords(url: string): Promise<CdxjRecordType[]>;
   /** Opens `archive/<filename>` as a WARC. The file must be STORED in the ZIP. */
-  openWarc(filename: string, options?: WarcOpenOptionsType): Promise<WarcArchiveType>;
+  openWarc(filename: string, options?: WarcOpenOptionsType): Promise<WarcArchive>;
   /**
    * Checks `datapackage-digest.json`, then every resource's size and sha256,
    * that every ZIP file is listed, and that the required parts exist. Then it

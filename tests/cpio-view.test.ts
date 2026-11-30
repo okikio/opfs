@@ -4,11 +4,11 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { createFileSystem } from "../mod.ts";
 import { createBlobSource } from "../src/source.ts";
 import { openCpio } from "../src/archive/cpio.ts";
-import type { CpioArchiveType, CpioEntryType } from "../src/archive/cpio.ts";
+import type { CpioArchive, CpioEntryType } from "../src/archive/cpio.ts";
 import { createCpioAdapter } from "../src/view/cpio.ts";
 import fixture from "./fixtures/cpio/gnu.json" with { type: "json" };
 
-async function archive(bytes = decodeBase64(fixture.crc.archive)): Promise<CpioArchiveType> {
+async function archive(bytes = decodeBase64(fixture.crc.archive)): Promise<CpioArchive> {
   const parsed = await openCpio(createBlobSource(new Blob([new Uint8Array(bytes).buffer])));
   // This test explicitly selects a namespace without the producer's known symlink.
   // createCpioAdapter itself never silently drops unsupported entries.
@@ -76,7 +76,7 @@ describe("CPIO filesystem view", () => {
     expect(() => createCpioAdapter(original)).toThrow();
     const file = original.entries.find((entry) => entry.kind === "file")!;
     let reads = 0;
-    const input = (entries: readonly CpioEntryType[]): CpioArchiveType => ({
+    const input = (entries: readonly CpioEntryType[]): CpioArchive => ({
       ...original,
       entries,
       read() {

@@ -1,16 +1,16 @@
 /** Bounded BagIt 1.0 metadata and selected-file fixity over an explicit inventory. @module */
 import { ArchiveBudget, assertAtMost, assertInteger, createChildLedger } from "../format/budget.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { assertExtent } from "../source.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Literal decoded inventory names, not host paths. Directories make an empty data/ explicit. */
-export type BagitInputType = { readonly kind: "file"; readonly path: string; readonly source: ByteSourceType } | {
+export type BagitInputType = { readonly kind: "file"; readonly path: string; readonly source: ByteSource } | {
   readonly kind: "directory";
   readonly path: string;
 };
@@ -115,7 +115,7 @@ export interface BagitVerificationType {
   readonly work: ArchiveWorkType;
 }
 /** A frozen metadata view backed by captured, borrowed file capabilities. */
-export interface BagitArchiveType {
+export interface BagitArchive {
   readonly version: "1.0";
   readonly encoding: "UTF-8";
   readonly files: readonly BagitFileType[];
@@ -131,7 +131,7 @@ export interface BagitArchiveType {
    */
   read(path: string, options?: BagitReadOptionsType): Promise<BagitReadType>;
   /** Cumulative limits cover all reads through this wrapper; no disposal ownership transfers. */
-  source(path: string, options?: ArchiveLimitsType & { readonly signal?: AbortSignal }): ByteSourceType;
+  source(path: string, options?: ArchiveLimitsType & { readonly signal?: AbortSignal }): ByteSource;
   /**
    * Checks the payload file at `path` against one manifest's checksum.
    * @param manifestId Index of the manifest in the bag's manifest list.
@@ -169,7 +169,7 @@ function admitPath(value: string, maximum: number): void {
 
 /** Exact buffered reads admit the full allocation and physical request count before starting. */
 async function bytesOf(
-  source: ByteSourceType,
+  source: ByteSource,
   offset: number,
   length: number,
   options: ArchiveLimitsType & { readonly signal?: AbortSignal },
@@ -214,7 +214,7 @@ async function bytesOf(
 export async function openBagit(
   input: readonly BagitInputType[],
   options: BagitOpenOptionsType = {},
-): Promise<BagitArchiveType> {
+): Promise<BagitArchive> {
   options = { ...options };
   const policy = {
     files: options.maxFiles ?? 10000,
@@ -231,7 +231,7 @@ export async function openBagit(
   if (policy.chunk < 1 || policy.chunk > 65536) throw new RangeError("maxChunkBytes must be 1..65536.");
   if (!Array.isArray(input)) throw new TypeError("BagIt requires an explicit inventory array.");
   assertAtMost(input.length, policy.files, "BagIt inventory records");
-  const sources = new Map<string, ByteSourceType>();
+  const sources = new Map<string, ByteSource>();
   const paths = new Map<string, "file" | "directory">();
   const files: BagitFileType[] = [];
   let retained = 0;
@@ -256,7 +256,7 @@ export async function openBagit(
       if (!stability && !options.allowUnverifiedSource) {
         throw unsupported("BagIt needs stable file sources or explicit unverified-source acceptance.");
       }
-      const captured: ByteSourceType = {
+      const captured: ByteSource = {
         size,
         read: entry.source.read.bind(entry.source),
         ...(identity === undefined ? {} : { identity }),
@@ -463,7 +463,7 @@ export async function openBagit(
     }
   }
   const frozenFiles = Object.freeze(files);
-  function at(path: string): ByteSourceType {
+  function at(path: string): ByteSource {
     const source = sources.get(path);
     if (!source) throw new RangeError("BagIt file is absent from the supplied inventory.");
     return source;

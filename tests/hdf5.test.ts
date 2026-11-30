@@ -3,14 +3,14 @@ import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
 import { createArchiveLedger, openHdf5 } from "../src/dataset/hdf5.ts";
 import { createByteSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import fixture from "./fixtures/hdf5/independent.json" with { type: "json" };
 const decode = (value: string): Uint8Array => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
 const native = fixture.files[0]!;
 const original = decode(native.bytesBase64);
 const source = () => createByteSource(original, { identity: "independent-classic-hdf5" });
 const open = () => openHdf5(source(), { profile: "classic-contiguous" });
-function mutated(edit: (bytes: Uint8Array, view: DataView) => void): ByteSourceType {
+function mutated(edit: (bytes: Uint8Array, view: DataView) => void): ByteSource {
   const b = new Uint8Array(original);
   edit(b, new DataView(b.buffer));
   return createByteSource(b);
@@ -107,7 +107,7 @@ describe("HDF5 classic contiguous preview", () => {
   });
   it("snapshots source methods/provenance and accepts cross-realm native byte views", async () => {
     let calls = 0;
-    const s: ByteSourceType = {
+    const s: ByteSource = {
       size: original.length,
       identity: "before",
       stability: "caller",

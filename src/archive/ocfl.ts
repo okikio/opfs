@@ -7,14 +7,14 @@ import {
   createChildLedger,
 } from "../format/budget.ts";
 import { z } from "zod";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { assertExtent } from "../source.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 // Schemas enforce only the serialized shape. Cross-record path and digest invariants follow below.
 const userSchema: z.ZodObject<{ name: z.ZodString; address: z.ZodOptional<z.ZodString> }> = z.strictObject({
@@ -56,7 +56,7 @@ export type OcflInventoryType = z.infer<typeof inventorySchema>;
 /** Literal object-relative paths; the reader never discovers files or follows links. */
 export interface OcflInputType {
   readonly path: string;
-  readonly source: ByteSourceType;
+  readonly source: ByteSource;
 }
 /** Source evidence applies to one physical file, not an atomic snapshot of the object. */
 export interface OcflFileType {
@@ -128,7 +128,7 @@ export interface OcflVerificationType {
   readonly work: ArchiveWorkType;
 }
 /** No resource ownership transfers. Sources stay valid only as long as caller-owned resources do. */
-export interface OcflArchiveType {
+export interface OcflArchive {
   readonly inventory: OcflInventoryType;
   readonly files: readonly OcflFileType[];
   readonly coverage: OcflCoverageType;
@@ -144,7 +144,7 @@ export interface OcflArchiveType {
    * @param path Logical path of the file in that version.
    * @param options Limits and cancellation for reads through the source.
    */
-  source(version: string, path: string, options?: OcflSelectOptionsType): ByteSourceType;
+  source(version: string, path: string, options?: OcflSelectOptionsType): ByteSource;
   /**
    * Reads one file in one version into memory. The bytes are not checked against the inventory; use `verifyContent` for that.
    * @param version Version name, such as `v1`.
@@ -324,7 +324,7 @@ function timestamp(value: string): void {
 }
 /** Reserve whole-buffer and physical acquisition before allocation; internal reads do not double-charge the outer ledger. */
 async function bytesOf(
-  source: ByteSourceType,
+  source: ByteSource,
   offset: number,
   length: number,
   options: OcflSelectOptionsType,
@@ -366,7 +366,7 @@ async function bytesOf(
 export async function openOcfl(
   input: readonly OcflInputType[],
   options: OcflOpenOptionsType = {},
-): Promise<OcflArchiveType> {
+): Promise<OcflArchive> {
   options = { ...options };
   const policy = {
     files: options.maxFiles ?? 10000,
@@ -386,7 +386,7 @@ export async function openOcfl(
   }
   if (!Array.isArray(input)) throw new TypeError("OCFL requires an explicit file inventory array.");
   assertAtMost(input.length, policy.files, "OCFL files");
-  const sources = new Map<string, ByteSourceType>();
+  const sources = new Map<string, ByteSource>();
   const provenance = new Map<string, OcflFileType>();
   let retained = 0;
   let references = 0;
@@ -620,7 +620,7 @@ export async function openOcfl(
     version: string,
     path: string,
     selected?: string,
-  ): { entry: OcflEntryType; source: ByteSourceType; file: OcflFileType } {
+  ): { entry: OcflEntryType; source: ByteSource; file: OcflFileType } {
     const state = states.get(version);
     if (!state) throw new RangeError("Unknown OCFL version.");
     const entry = state.get(path);
@@ -680,7 +680,7 @@ export async function openOcfl(
       if (!state) throw new RangeError("Unknown OCFL version.");
       return Object.freeze([...state.values()]);
     },
-    source(version: string, path: string, call: OcflSelectOptionsType = {}): ByteSourceType {
+    source(version: string, path: string, call: OcflSelectOptionsType = {}): ByteSource {
       const chosen = selection(version, path, call.contentPath);
       const captured = operation({ ...call });
       return Object.freeze({

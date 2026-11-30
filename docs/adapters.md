@@ -13,7 +13,7 @@ backend/native API
       |
     adapter
       |
-FileSystemType
+FileSystem
 ```
 
 Use the convenience adapters for normal application code. Use explicit drivers when you need backend planning, physical
@@ -85,10 +85,10 @@ operations when publishing an extension; keep their returned record and direct-c
 import { createFileSystem } from "@okikio/opfs";
 import { createRecordAdapter } from "@okikio/opfs/adapter/record";
 import { defineRecordDriver } from "@okikio/opfs/driver/record";
-import type { RecordBackendType } from "@okikio/opfs/driver/record";
+import type { RecordBackend } from "@okikio/opfs/driver/record";
 import type { RecordType } from "@okikio/opfs/schema";
 
-function createRecords(): RecordBackendType {
+function createRecords(): RecordBackend {
   const records = new Map<string, RecordType>();
   return {
     capabilities: {
@@ -156,7 +156,7 @@ map exercise does not qualify a remote service's receipts, concurrent writers or
 
 ## File drivers
 
-`FileDriverType` preserves real file-like operations. Required primitives are metadata, materialized read/write,
+`FileDriver` preserves real file-like operations. Required primitives are metadata, materialized read/write,
 direct-child listing, one-directory creation, and single-entry removal. Optional direct operations include streams,
 copy, move, positional files, and synchronous random access.
 
@@ -166,9 +166,9 @@ A third-party file driver can be created with `defineFileDriver()`:
 import { createFileSystem } from "@okikio/opfs";
 import { createFileAdapter } from "@okikio/opfs/adapter/file";
 import { defineFileDriver } from "@okikio/opfs/driver/file";
-import type { FileBackendType } from "@okikio/opfs/driver/file";
+import type { FileBackend } from "@okikio/opfs/driver/file";
 
-export function createFiles(backend: FileBackendType) {
+export function createFiles(backend: FileBackend) {
   const driver = defineFileDriver(backend, {
     name: backend.name,
   });
@@ -227,12 +227,12 @@ can remain pending for an all-empty source in Bun 1.3.14.
 
 ## Record drivers
 
-`RecordDriverType` is the native contract for value/document/database persistence.
+`RecordDriver` is the native contract for value/document/database persistence.
 
 Required logical operations:
 
 ```ts
-interface RecordBackendType {
+interface RecordBackend {
   get(path): Promise<RecordType | null>;
   set(record): Promise<void>;
   delete(path): Promise<void>;
@@ -291,7 +291,7 @@ applies after serialization, so accepting the full provider number as decoded ap
 
 The driver planner also evaluates the concrete path against a conservative serialized-key estimate before provider I/O.
 
-`createDenoKvAdapter()` retains `adapter.driver: DenoKvDriverType`, including explicit `collect()`, `probe()` and
+`createDenoKvAdapter()` retains `adapter.driver: DenoKvDriver`, including explicit `collect()`, `probe()` and
 `maintenance`. V3 generation state owns part writes, manifest publication, reader pins and reclamation. A collector
 checks an eligible state with zero admitted pins and claims its version before deletion. Zero retirement grace retains
 live writers/readers. A paused reader can expire and must reopen; immutable bytes do not imply indefinite read
@@ -365,7 +365,7 @@ driver. Existing hierarchical record keys remain readable and appear in director
 precedence over old records, and removal clears both layouts. Directory listing scans the reserved namespace because
 upstream filesystem depth limits count physical key directories differently from virtual filesystem parents.
 
-Use `bridge/unstorage` for the opposite direction, where an existing `FileSystemType` must satisfy unstorage's Driver
+Use `bridge/unstorage` for the opposite direction, where an existing `FileSystem` must satisfy unstorage's Driver
 contract.
 
 ### RxDB
@@ -411,12 +411,12 @@ behavior.
 `createSqliteDriver(database)` stores filesystem rows inside an already connected SQLite database. This is the
 **database-backed filesystem** direction.
 
-It is not a SQLite VFS and does not make SQLite store its database file on `FileSystemType`. See `ecosystems.md` for
-that opposite direction.
+It is not a SQLite VFS and does not make SQLite store its database file on `FileSystem`. See `ecosystems.md` for that
+opposite direction.
 
 ## Object drivers
 
-`ObjectDriverType` preserves object storage concepts required for efficient translation:
+`ObjectDriver` preserves object storage concepts required for efficient translation:
 
 ```text
 stat object
@@ -459,12 +459,12 @@ the Azure-compatible `okikio_opfs_kind` key for private directory markers. See `
 
 ## Adapter contract
 
-`AdapterType` always references the driver it translates:
+`Adapter` always references the driver it translates:
 
 ```ts
-interface AdapterType {
+interface Adapter {
   readonly name: string;
-  readonly driver: DriverType;
+  readonly driver: Driver;
   readonly capabilities: AdapterCapabilitiesType;
   // filesystem primitives...
 }
@@ -484,8 +484,8 @@ positionalWrite
 syncAccess
 ```
 
-The facade can still emulate operations. `FileSystemType.inspect().support` is the authority for the effective route
-after adapter capabilities and facade optimization policy are composed.
+The facade can still emulate operations. `FileSystem.inspect().support` is the authority for the effective route after
+adapter capabilities and facade optimization policy are composed.
 
 Adapters may retain compact `limits` or `partition` summaries for translation diagnostics. Detailed backend limits and
 their provenance live on the driver.
@@ -539,7 +539,7 @@ Runtime and provider code stays behind explicit subpaths. Importing the package 
 
 Before adding a driver/adapter, verify:
 
-1. The driver is independently meaningful without `FileSystemType`.
+1. The driver is independently meaningful without `FileSystem`.
 2. Provider requirements and known limits are structured and attributed.
 3. Unknown limits stay unknown rather than being treated as unlimited.
 4. Observable optimizations can be disabled.

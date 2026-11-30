@@ -8,11 +8,11 @@ Read selected age payload chunks with an explicitly unlocked file key.
 import { createDecipheriv } from "node:crypto";
 import { openAge } from "@okikio/opfs/crypto/age";
 import { createNodeAgeAead } from "@okikio/opfs/crypto/age/node";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 import { openZip } from "@okikio/opfs/archive/zip";
 
 export async function preview(
-  ciphertext: ByteSourceType,
+  ciphertext: ByteSource,
   fileKey: Uint8Array,
   subtle: SubtleCrypto,
   memberName: string,

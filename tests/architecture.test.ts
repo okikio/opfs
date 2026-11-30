@@ -27,11 +27,7 @@ import { createMemoryAdapter } from "../src/backend/memory/adapter.ts";
 import { createLocalStorageAdapter } from "../src/backend/localstorage/adapter.ts";
 import { createKeyValueBridge } from "../src/bridge/kv.ts";
 import { QueuedWritableFile } from "../src/driver/writable.ts";
-import type {
-  FileDriverSyncFileType,
-  FileDriverWritableFileType,
-  FileDriverWriteOptionsType,
-} from "../src/driver/file.ts";
+import type { DriverSyncFile, DriverWritableFile, FileDriverWriteOptionsType } from "../src/driver/file.ts";
 
 /** Enumerates authored fault events across ownership scopes without deduplicating equal reasons. */
 function faultsOf(reason: unknown): readonly unknown[] {
@@ -391,7 +387,7 @@ it("queued write admission counts the intrinsic range and fixes it before deferr
   await withReleases(async (releases) => {
     const entered = gate(), released = gate();
     const observations: Array<{ readonly bytes: number[]; readonly buffer: ArrayBufferLike }> = [];
-    const backend: FileDriverWritableFileType = {
+    const backend: DriverWritableFile = {
       async write(buffer) {
         const view = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
         observations.push({ bytes: [...view], buffer: view.buffer });
@@ -742,8 +738,8 @@ describe("host profile native runtime parity", () => {
     }, async () => {
       for (const phase of ["setup", "body", "cleanup"] as const) {
         let root = "";
-        let writable: FileDriverWritableFileType | undefined;
-        let sync: FileDriverSyncFileType | undefined;
+        let writable: DriverWritableFile | undefined;
+        let sync: DriverSyncFile | undefined;
         const primary = new Error(`owned ${phase} failure`);
         const cleanup = new Error("independent release failure");
         const events: string[] = [];

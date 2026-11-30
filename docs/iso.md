@@ -85,7 +85,7 @@ admission before allocating the selected buffer, without a second aggregate sour
 They then acquire exact source chunks of at most 64 KiB. `integrity: "none"` means this filesystem format supplies no
 file checksum or authentication. A successful range read is not evidence of a trustworthy publisher.
 
-`member(id, limits)` returns a borrowed exact-range `ByteSourceType` for nested archive readers. It retains the same
+`member(id, limits)` returns a borrowed exact-range `ByteSource` for nested archive readers. It retains the same
 captured parent source identity/stability and physical extent, never a filename-derived identity. One shared ledger
 bounds all reads through that member source, while the opening lifetime ledger remains in force; passing a ledger also
 allows aggregate limits across indexing and nested readers. Nested logical reads may be charged by both layers because

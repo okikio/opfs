@@ -85,7 +85,7 @@ export interface ParquetReadType {
 }
 
 /** No source ownership is transferred and no file paths, codecs, queries or mounts are opened. */
-export interface ParquetDatasetType {
+export interface ParquetDataset {
   readonly rows: number;
   readonly columns: readonly ParquetColumnType[];
   readonly rowGroups: readonly ParquetRowGroupType[];

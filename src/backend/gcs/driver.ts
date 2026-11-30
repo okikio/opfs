@@ -1,22 +1,21 @@
 import { GCS_CHUNK_BYTES, GCS_MAX_BYTES } from "./client.ts";
-import type { GcsClientType } from "./client.ts";
+import type { GcsClient } from "./client.ts";
 import type { DriverOwnershipType } from "../../schema/mod.ts";
 import { defineObjectDriver } from "../../driver/object.ts";
-import type { ObjectDriverType } from "../../driver/object.ts";
+import type { ObjectDriver } from "../../driver/object.ts";
 
 /** Native GCS metadata and conditions remain visible alongside portable driver inspection. */
-export interface GcsDriverType
-  extends Omit<ObjectDriverType<GcsClientType>, "head" | "get" | "put" | "delete" | "list" | "copy"> {
-  head: GcsClientType["head"];
-  get: GcsClientType["get"];
-  put: GcsClientType["put"];
-  delete: GcsClientType["delete"];
-  list: GcsClientType["list"];
-  copy: GcsClientType["copy"];
+export interface GcsDriver extends Omit<ObjectDriver<GcsClient>, "head" | "get" | "put" | "delete" | "list" | "copy"> {
+  head: GcsClient["head"];
+  get: GcsClient["get"];
+  put: GcsClient["put"];
+  delete: GcsClient["delete"];
+  list: GcsClient["list"];
+  copy: GcsClient["copy"];
 }
 
 /** The driver describes provider limits separately from stream buffering policy. */
-function createDriver(client: GcsClientType, ownership: DriverOwnershipType): GcsDriverType {
+function createDriver(client: GcsClient, ownership: DriverOwnershipType): GcsDriver {
   const driver = defineObjectDriver(client, {
     name: client.name,
     ownership,
@@ -51,6 +50,6 @@ function createDriver(client: GcsClientType, ownership: DriverOwnershipType): Gc
  * const driver = createGcsDriver(client);
  * ```
  */
-export function createGcsDriver(client: GcsClientType): GcsDriverType {
+export function createGcsDriver(client: GcsClient): GcsDriver {
   return createDriver(client, "borrowed");
 }

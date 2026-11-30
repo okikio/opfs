@@ -1,12 +1,12 @@
 /** Bounded inspection of a single uncompressed SVR4 newc/CRC CPIO archive. @module */
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { ArchiveBudget, assertInteger } from "../format/budget.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Raw archive identity is retained even when several names share one payload. */
 export interface CpioEntryType {
@@ -64,7 +64,7 @@ export interface CpioReadType {
 }
 
 /** The source and its resources remain borrowed. Metadata is frozen after the complete bounded scan. */
-export interface CpioArchiveType {
+export interface CpioArchive {
   readonly entries: readonly CpioEntryType[];
   readonly work: ArchiveWorkType;
   readonly source: {
@@ -137,7 +137,7 @@ function kindOf(mode: number): CpioEntryType["kind"] {
  * A trailer is required, alignment and trailing bytes must be zero, and concatenated
  * archives are refused. This deliberately does not claim the broader initramfs grammar.
  */
-export async function openCpio(source: ByteSourceType, options: CpioOpenOptionsType = {}): Promise<CpioArchiveType> {
+export async function openCpio(source: ByteSource, options: CpioOpenOptionsType = {}): Promise<CpioArchive> {
   if (!source.stability && !options.allowUnverifiedSource) {
     throw unsupported("CPIO index reads require declared source stability or explicit unverified-source acceptance.");
   }
@@ -148,7 +148,7 @@ export async function openCpio(source: ByteSourceType, options: CpioOpenOptionsT
     assertInteger(value, name);
   }
   // Capture metadata and bind the borrowed reader so later caller object edits cannot change the indexed extent.
-  const snapshot: ByteSourceType = {
+  const snapshot: ByteSource = {
     size: source.size,
     ...(source.identity === undefined ? {} : { identity: source.identity }),
     ...(source.stability === undefined ? {} : { stability: source.stability }),

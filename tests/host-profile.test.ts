@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createFileSystem } from "../mod.ts";
 import { createFileAdapter } from "../src/adapter/file.ts";
-import { defineFileDriver, type FileBackendType } from "../src/driver/file.ts";
+import { defineFileDriver, type FileBackend } from "../src/driver/file.ts";
 import { createKeyValueBridge } from "../src/bridge/kv.ts";
 import { createUnstorageBridge } from "../src/bridge/unstorage.ts";
 import {
@@ -21,7 +21,7 @@ function observed(profile: HostProfileType) {
     calls.push(name);
     throw new Error(`Unexpected storage work: ${name}`);
   };
-  const backend: FileBackendType = {
+  const backend: FileBackend = {
     name: "observed",
     hostProfile: profile,
     capabilities: getHostCapabilities(profile),

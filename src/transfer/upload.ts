@@ -137,7 +137,7 @@ export interface UploadOpenOptionsType extends UploadRequestOptionsType {
   readonly acknowledgedOffset?: number;
 }
 /** Borrowed session owner; one operation at a time. Reopening does not fence another process. */
-export interface UploadResourceType {
+export interface UploadResource {
   readonly session: UploadSessionType;
   readonly limits: UploadLimitsType;
   /**
@@ -558,7 +558,7 @@ export class UploadClient {
     });
   }
   /** Open a captured descriptor. The caller owns unchanged source identity and exclusive ownership across processes. */
-  open(input: UploadSessionType, inputOptions: UploadOpenOptionsType = {}): UploadResourceType {
+  open(input: UploadSessionType, inputOptions: UploadOpenOptionsType = {}): UploadResource {
     const parsed = UploadSessionSchema.parse(input), options = { ...inputOptions };
     if (parsed.target !== this.#target) throw new TypeError("Saved upload target differs from this client's target.");
     const target = this.#url(parsed.url);

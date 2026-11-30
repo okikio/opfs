@@ -3,7 +3,7 @@ import { toBytes as readStreamBytes } from "@std/streams/to-bytes";
 import { FileSystemError, throwIfAborted } from "../error.ts";
 import { joinPath, type PathType, ROOT_PATH, validateName } from "../path.ts";
 import type { AdapterLimitsType } from "../schema/mod.ts";
-import type { AdapterType } from "./definition.ts";
+import type { Adapter } from "./definition.ts";
 import { defineAdapter } from "./definition.ts";
 import type {
   FileDriverCopyOptionsType,
@@ -16,8 +16,8 @@ import type {
 } from "../driver/file.ts";
 
 import type {
-  ObjectBackendType,
-  ObjectDriverType,
+  ObjectBackend,
+  ObjectDriver,
   ObjectListType,
   ObjectPutOptionsType,
   ObjectStatType,
@@ -94,9 +94,9 @@ function getRevision(stat: ObjectStatType): RevisionType | undefined {
  *
  * The adapter borrows the object client unless `disposeDriver` is true.
  */
-class ObjectAdapter<Backend extends ObjectBackendType = ObjectBackendType> implements AdapterType<Backend> {
+class ObjectAdapter<Backend extends ObjectBackend = ObjectBackend> implements Adapter<Backend> {
   /** Object service that owns provider I/O and provider-specific semantics. */
-  readonly driver: ObjectDriverType<Backend>;
+  readonly driver: ObjectDriver<Backend>;
   readonly publication = {
     copy: "preserve",
     move: "best-effort",
@@ -115,12 +115,12 @@ class ObjectAdapter<Backend extends ObjectBackendType = ObjectBackendType> imple
   /** Stable adapter name inherited from the provider client. */
   readonly name: string;
   /** Native paths the facade can use without emulation or materialization. */
-  readonly capabilities: AdapterType["capabilities"];
+  readonly capabilities: Adapter["capabilities"];
   /** Portable provider limits inherited from the object client. */
   readonly limits?: AdapterLimitsType;
 
   /** Creates one adapter without performing network I/O. */
-  constructor(driver: ObjectDriverType<Backend>, options: ObjectAdapterOptionsType) {
+  constructor(driver: ObjectDriver<Backend>, options: ObjectAdapterOptionsType) {
     this.driver = driver;
     this.#prefix = normalizePrefix(options.prefix);
     this.#disposeDriver = options.disposeDriver ?? false;
@@ -546,9 +546,9 @@ class ObjectAdapter<Backend extends ObjectBackendType = ObjectBackendType> imple
  * import { createFileSystem } from "@okikio/opfs";
  * import { createObjectAdapter } from "@okikio/opfs/adapter/object";
  * import { createS3Driver } from "@okikio/opfs/driver/s3";
- * import type { S3ClientType } from "@okikio/opfs/s3";
+ * import type { S3Client } from "@okikio/opfs/s3";
  *
- * export async function saveState(client: S3ClientType): Promise<void> {
+ * export async function saveState(client: S3Client): Promise<void> {
  *   const driver = createS3Driver(client);
  *   const adapter = createObjectAdapter(driver, { prefix: "app", disposeDriver: true });
  *   await using files = createFileSystem(adapter, { disposeAdapter: true });
@@ -558,9 +558,9 @@ class ObjectAdapter<Backend extends ObjectBackendType = ObjectBackendType> imple
  * The driver borrows `client`; the caller retains its transport and credential
  * lifecycle when this function closes the filesystem and adapter.
  */
-export function createObjectAdapter<Backend extends ObjectBackendType = ObjectBackendType>(
-  driver: ObjectDriverType<Backend>,
+export function createObjectAdapter<Backend extends ObjectBackend = ObjectBackend>(
+  driver: ObjectDriver<Backend>,
   options: ObjectAdapterOptionsType = {},
-): AdapterType<Backend> {
+): Adapter<Backend> {
   return defineAdapter(new ObjectAdapter(driver, options));
 }

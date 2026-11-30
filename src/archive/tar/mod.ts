@@ -1,12 +1,12 @@
-import type { ByteSourceType } from "../../source.ts";
+import type { ByteSource } from "../../source.ts";
 import { ArchiveBudget, assertInteger, createArchiveLedger } from "../../format/budget.ts";
 import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 import { padding } from "./block.ts";
 export { ArchiveError } from "../../format/error.ts";
 export { createArchiveLedger } from "../../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 
 /** One TAR entry. Names and links are metadata, never automatically host paths. */
 export interface TarEntryType {
@@ -59,7 +59,7 @@ export interface TarReadType {
 }
 
 /** The source remains borrowed; opening eagerly retains only bounded entry metadata. */
-export interface TarArchiveType {
+export interface TarArchive {
   readonly entries: readonly TarEntryType[];
   readonly work: ArchiveWorkType;
   readonly source: {
@@ -75,7 +75,7 @@ export interface TarArchiveType {
 }
 
 /** Open uncompressed ustar/PAX, GNU long metadata, and indexed GNU PAX sparse 1.0 without following links. */
-export async function openTar(input: ByteSourceType, supplied: TarOpenOptionsType = {}): Promise<TarArchiveType> {
+export async function openTar(input: ByteSource, supplied: TarOpenOptionsType = {}): Promise<TarArchive> {
   const options = { ...supplied };
   const { size, identity, stability } = input;
   assertInteger(size, "TAR source size");
@@ -88,7 +88,7 @@ export async function openTar(input: ByteSourceType, supplied: TarOpenOptionsTyp
   if (!stability && !options.allowUnverifiedSource) {
     throw unsupported("TAR index reads require declared source stability or explicit unverified-source acceptance.");
   }
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size,
     read: input.read.bind(input),
     ...(identity === undefined ? {} : { identity }),
@@ -96,7 +96,7 @@ export async function openTar(input: ByteSourceType, supplied: TarOpenOptionsTyp
   };
   const local = createArchiveLedger(options);
   const opening = options.ledger;
-  const lifetime: ArchiveLedgerType = {
+  const lifetime: ArchiveLedger = {
     reserve(kind, count) {
       local.reserve(kind, count);
       opening?.reserve(kind, count);
@@ -152,7 +152,7 @@ export async function openTar(input: ByteSourceType, supplied: TarOpenOptionsTyp
         : options.signal ?? readOptions.signal;
       signal?.throwIfAborted();
       const additional = readOptions.ledger;
-      const target: ArchiveLedgerType = {
+      const target: ArchiveLedger = {
         reserve(kind, count) {
           lifetime.reserve(kind, count);
           if (additional && additional !== opening) additional.reserve(kind, count);
@@ -173,7 +173,7 @@ export async function openTar(input: ByteSourceType, supplied: TarOpenOptionsTyp
       // credits record actual work without charging the same aggregate owner twice.
       let sourceCredit = sourceBytes;
       let requestCredit = requests;
-      const ledger: ArchiveLedgerType = {
+      const ledger: ArchiveLedger = {
         reserve(kind, count) {
           if (kind === "sourceBytes" && count <= sourceCredit) sourceCredit -= count;
           else if (kind === "requests" && count <= requestCredit) requestCredit -= count;

@@ -6,7 +6,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { openCryptomator } from "../src/crypto/cryptomator.ts";
 import { createArchiveLedger } from "../src/format/budget.ts";
 import { openZip } from "../src/archive/zip/mod.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import fixtures from "./fixtures/cryptomator/independent.json" with { type: "json" };
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -18,7 +18,7 @@ const fixture = (id: string) => {
   return value;
 };
 /** Scratch-backed returned views are borrowed even when their physical source is immutable. */
-function source(bytes: Uint8Array, calls: { offset: number; length: number }[] = []): ByteSourceType {
+function source(bytes: Uint8Array, calls: { offset: number; length: number }[] = []): ByteSource {
   const scratch = new Uint8Array(bytes.length);
   return {
     size: bytes.length,
@@ -380,7 +380,7 @@ describe("Cryptomator selected format 8 preview", () => {
       releases.push(() => vault[Symbol.asyncDispose]());
       let closing: PromiseLike<void> | undefined;
       const raw = decodeBase64(fixture("length-1").ciphertext);
-      const input: ByteSourceType = {
+      const input: ByteSource = {
         size: raw.length,
         stability: "caller",
         async read() {

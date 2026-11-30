@@ -6,12 +6,12 @@ sources you own; the reader never discovers sibling files or chooses a coordinat
 
 ```ts
 import { openShapefile } from "@okikio/opfs/dataset/shapefile";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
 export async function previewFeature(
-  shp: ByteSourceType,
-  shx: ByteSourceType,
-  dbf: ByteSourceType,
+  shp: ByteSource,
+  shx: ByteSource,
+  dbf: ByteSource,
   signal: AbortSignal,
 ) {
   const dataset = await openShapefile({ shp, shx, dbf }, {
@@ -79,7 +79,7 @@ classify holes, repair intersections, normalize winding or turn the result into 
 valid polygon topology. Main-header bounds are retained declarations, not recomputed over every unselected feature.
 
 `source(id)` exposes the exact stored geometry body, including its little-endian shape-type word, as a bounded
-`ByteSourceType`. The physical identity is composed unambiguously from the parent identity, offset and length. This view
+`ByteSource`. The physical identity is composed unambiguously from the parent identity, offset and length. This view
 carries no implicit whole-geometry validation; use `read` for that selected check. It retains source stability and all
 ancestor signals and ledgers. Its ranges return owned bytes. Creating or reading a view fails if its inherited signal is
 already aborted, even if a fresh child signal is supplied.

@@ -1,14 +1,14 @@
 /** Bounded single-volume ARJ headers and STORED member previews. @module */
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { ArchiveBudget, assertInteger, createArchiveLedger } from "../format/budget.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 import { crc32 } from "../hash.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** One physical file record. Names and comments are inert metadata, never host paths. */
 export interface ArjEntryType {
@@ -74,7 +74,7 @@ export interface ArjMemberOptionsType extends ArchiveLimitsType {
   readonly signal?: AbortSignal;
 }
 /** The archive borrows its original source; it acquires no closeable resources. */
-export interface ArjArchiveType {
+export interface ArjArchive {
   /** Decoded main-header name and comment. They are inert metadata. */
   readonly name: string;
   readonly comment: string;
@@ -87,7 +87,7 @@ export interface ArjArchiveType {
    */
   read(id: number, options?: ArjReadOptionsType): Promise<ArjReadType>;
   /** Partial nested reads carry no whole-member CRC claim. Opening authority is retained. */
-  member(id: number, options?: ArjMemberOptionsType): ByteSourceType;
+  member(id: number, options?: ArjMemberOptionsType): ByteSource;
 }
 
 function combined(left: AbortSignal | undefined, right: AbortSignal | undefined): AbortSignal | undefined {
@@ -95,7 +95,7 @@ function combined(left: AbortSignal | undefined, right: AbortSignal | undefined)
 }
 
 /** Open a physical archive at offset zero. No SFX search, repair, extraction, or source disposal occurs. */
-export async function openArj(input: ByteSourceType, supplied: ArjOpenOptionsType = {}): Promise<ArjArchiveType> {
+export async function openArj(input: ByteSource, supplied: ArjOpenOptionsType = {}): Promise<ArjArchive> {
   const options = { ...supplied };
   const { size, identity, stability } = input;
   assertInteger(size, "ARJ source size");
@@ -109,7 +109,7 @@ export async function openArj(input: ByteSourceType, supplied: ArjOpenOptionsTyp
     throw unsupported("ARJ requires stable source evidence.");
   }
   const sourceRead = input.read.bind(input);
-  const source: ByteSourceType = Object.freeze({
+  const source: ByteSource = Object.freeze({
     size,
     read(offset: number, length: number, opts: { signal?: AbortSignal } = {}): Promise<Uint8Array> {
       // A foreign ledger may abort synchronously after ArchiveBudget's first check.
@@ -128,8 +128,8 @@ export async function openArj(input: ByteSourceType, supplied: ArjOpenOptionsTyp
   for (const [key, value] of Object.entries(maximum)) assertInteger(value, `ARJ maximum ${key}`);
   // Bind foreign methods once while retaining their original object identity for
   // deduplication. Later mutation cannot replace admitted accounting authority.
-  const owners = new WeakMap<ArchiveLedgerType, ArchiveLedgerType>();
-  const capture = (owner: ArchiveLedgerType | undefined): ArchiveLedgerType | undefined => {
+  const owners = new WeakMap<ArchiveLedger, ArchiveLedger>();
+  const capture = (owner: ArchiveLedger | undefined): ArchiveLedger | undefined => {
     if (!owner) return undefined;
     let saved = owners.get(owner);
     if (!saved) {
@@ -140,8 +140,8 @@ export async function openArj(input: ByteSourceType, supplied: ArjOpenOptionsTyp
   };
   const local = createArchiveLedger(options);
   const opening = capture(options.ledger);
-  const together = (values: readonly (ArchiveLedgerType | undefined)[], signal?: AbortSignal): ArchiveLedgerType => {
-    const unique = [...new Set(values.filter((value): value is ArchiveLedgerType => value !== undefined))];
+  const together = (values: readonly (ArchiveLedger | undefined)[], signal?: AbortSignal): ArchiveLedger => {
+    const unique = [...new Set(values.filter((value): value is ArchiveLedger => value !== undefined))];
     return {
       reserve(kind, count) {
         for (const owner of unique) owner.reserve(kind, count);
@@ -331,7 +331,7 @@ export async function openArj(input: ByteSourceType, supplied: ArjOpenOptionsTyp
     const total = verify ? entry.size : length;
     const requests = total ? verify ? Math.ceil(total / 65536) : 1 : 0;
     let sourceCredit = total, requestCredit = requests;
-    const ledger: ArchiveLedgerType = {
+    const ledger: ArchiveLedger = {
       reserve(kind, count) {
         if (kind === "sourceBytes" && count <= sourceCredit) sourceCredit -= count;
         else if (kind === "requests" && count <= requestCredit) requestCredit -= count;
@@ -373,7 +373,7 @@ export async function openArj(input: ByteSourceType, supplied: ArjOpenOptionsTyp
     entries: Object.freeze(entries),
     work: budget.inspect(),
     read,
-    member(id: number, suppliedMember: ArjMemberOptionsType = {}): ByteSourceType {
+    member(id: number, suppliedMember: ArjMemberOptionsType = {}): ByteSource {
       const opts = { ...suppliedMember };
       const extraOwner = capture(opts.ledger);
       const entry = entryOf(id), signal = combined(options.signal, opts.signal);

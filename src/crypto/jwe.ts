@@ -3,11 +3,11 @@ import { z } from "zod";
 import { decodeBase64Url } from "@std/encoding/base64url";
 import { isBuffer, isBytes, toView } from "../bytes.ts";
 import { assertExtent } from "../source.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { assertInteger, createArchiveLedger } from "../format/budget.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** The caller pins the algorithm independently of the untrusted protected header. */
 export const JweProfileSchema: z.ZodEnum<
@@ -73,7 +73,7 @@ export interface JweHeaderType {
   readonly protected: Readonly<JweProtectedType>;
 }
 /** Borrow this source only while its opening owner is alive. Returned copies remain caller-owned. */
-export interface JweSourceType extends ByteSourceType {
+export interface JweSource extends ByteSource {
   /**
    * Reads bytes from the compact JWE text.
    * @param offset Byte offset in the JWE.
@@ -83,11 +83,11 @@ export interface JweSourceType extends ByteSourceType {
   read(offset: number, length: number, options?: JweReadOptionsType): Promise<Uint8Array>;
 }
 /** Disposal rejects new/reentrant unfinished reads and clears the private snapshot best-effort. */
-export interface JweOpenedType extends Disposable {
+export interface JweOpened extends Disposable {
   readonly profile: JweProfileType;
   readonly header: JweHeaderType;
   readonly integrity: "whole-jwe-message-authenticated";
-  readonly source: JweSourceType;
+  readonly source: JweSource;
   readonly work: JweWorkType;
   /**
    * Returns a range of the decrypted and authenticated plaintext.
@@ -125,8 +125,8 @@ function policy(value: number | undefined, fallback: number, hard: number, label
   return n;
 }
 interface OwnerType {
-  readonly identity: ArchiveLedgerType;
-  readonly reserve: ArchiveLedgerType["reserve"];
+  readonly identity: ArchiveLedger;
+  readonly reserve: ArchiveLedger["reserve"];
 }
 interface AuthorityType {
   readonly owners: readonly OwnerType[];
@@ -277,7 +277,7 @@ function decodedLength(value: string): number {
  * random access or byte streaming. Native crypto cannot be interrupted: abort
  * joins the pending call and clears owned plaintext scratch before opening rejects.
  */
-export async function openJwe(input: ByteSourceType, supplied: JweOpenOptionsType): Promise<JweOpenedType> {
+export async function openJwe(input: ByteSource, supplied: JweOpenOptionsType): Promise<JweOpened> {
   // Key admission must precede every other foreign getter, not only awaits.
   const borrowed = supplied.key;
   let owned: Uint8Array<ArrayBuffer> | undefined;
@@ -309,10 +309,10 @@ function readOptions(supplied: JweReadOptionsType): JweReadOptionsType {
 
 /** The raw key is already private; all remaining acquisition failures retire it in openJwe. */
 async function openSnapshot(
-  input: ByteSourceType,
+  input: ByteSource,
   supplied: JweOpenOptionsType,
   capturedKey: JweKeyType,
-): Promise<JweOpenedType> {
+): Promise<JweOpened> {
   const options: JweOpenOptionsType = { key: capturedKey, profile: supplied.profile, subtle: supplied.subtle };
   for (
     const name of [
@@ -535,7 +535,7 @@ async function openSnapshot(
       bytes.set(retained.subarray(offset, offset + length));
       return Object.freeze({ bytes, integrity: "whole-jwe-message-authenticated", work: Object.freeze(selectedWork) });
     };
-    const source: JweSourceType = Object.freeze({
+    const source: JweSource = Object.freeze({
       size: plainSize,
       stability: "immutable",
       async read(offset: number, length: number, options?: JweReadOptionsType): Promise<Uint8Array> {
@@ -543,7 +543,7 @@ async function openSnapshot(
       },
     });
     const header: JweHeaderType = Object.freeze({ encoded: parts[0]!, raw, protected: Object.freeze(known.data) });
-    const opened: JweOpenedType = Object.freeze({
+    const opened: JweOpened = Object.freeze({
       profile,
       header,
       integrity: "whole-jwe-message-authenticated",

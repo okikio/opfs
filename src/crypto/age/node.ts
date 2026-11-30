@@ -2,10 +2,10 @@
 import { isBytes, toView } from "../../bytes.ts";
 import type { SourceReadOptionsType } from "../../source.ts";
 import { AgeError } from "./mod.ts";
-import type { AgeAeadType } from "./mod.ts";
+import type { AgeAead } from "./mod.ts";
 
 /** Borrowed native cipher instance. Authentication must succeed in final(). */
-export interface AgeNodeDecipherType {
+export interface AgeNodeDecipher {
   /** Sets the Poly1305 tag to check, as Node's decipher does. */
   setAuthTag(tag: Uint8Array<ArrayBuffer>): unknown;
   /** Decrypts a block of bytes, as Node's decipher does. */
@@ -17,14 +17,14 @@ export interface AgeNodeDecipherType {
  * Pass the node:crypto module explicitly. This module never imports or discovers
  * Node crypto. Availability of chacha20-poly1305 depends on the supplied build.
  */
-export interface AgeNodeCryptoType {
+export interface AgeNodeCrypto {
   /** Creates a ChaCha20-Poly1305 decipher, as `node:crypto` does. */
   createDecipheriv(
     algorithm: "chacha20-poly1305",
     key: Uint8Array<ArrayBuffer>,
     nonce: Uint8Array<ArrayBuffer>,
     options: { authTagLength: 16 },
-  ): AgeNodeDecipherType;
+  ): AgeNodeDecipher;
 }
 /** Copies the intrinsic byte range before any later foreign capability call. */
 function copy(value: unknown, min: number, max: number, label: string): Uint8Array<ArrayBuffer> {
@@ -47,7 +47,7 @@ function copy(value: unknown, min: number, max: number, label: string): Uint8Arr
  * Cancellation is checked between synchronous native calls; it cannot interrupt
  * an active native call. No cipher fallback or key discovery occurs.
  */
-export function createNodeAgeAead(crypto: AgeNodeCryptoType): AgeAeadType {
+export function createNodeAgeAead(crypto: AgeNodeCrypto): AgeAead {
   const create = crypto.createDecipheriv.bind(crypto);
   return Object.freeze({
     async decrypt(

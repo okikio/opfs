@@ -17,7 +17,7 @@
  *
  * @module
  */
-import type { ByteSourceType } from "../../source.ts";
+import type { ByteSource } from "../../source.ts";
 import { ArchiveBudget, assertInteger, createArchiveLedger, resolveLimits } from "../../format/budget.ts";
 import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
 import { createView, getUint64 } from "../../format/field.ts";
@@ -27,7 +27,7 @@ import { readMember } from "./member.ts";
 import { planRead } from "./plan.ts";
 import type {
   DirectoryRecordType,
-  ZipArchiveType,
+  ZipArchive,
   ZipOpenOptionsType,
   ZipPlanType,
   ZipReadOptionsType,
@@ -35,7 +35,7 @@ import type {
 } from "./types.ts";
 export type {
   ZipAesMetadataType,
-  ZipArchiveType,
+  ZipArchive,
   ZipEntryType,
   ZipInflateType,
   ZipOpenOptionsType,
@@ -49,10 +49,10 @@ export type { ZipLzmaOptionsType } from "./lzma.ts";
 export { ArchiveError } from "../../format/error.ts";
 export { createArchiveLedger } from "../../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 
 /** Open a single-disk ZIP/ZIP64 directory without extracting its members. */
-export async function openZip(source: ByteSourceType, options: ZipOpenOptionsType = {}): Promise<ZipArchiveType> {
+export async function openZip(source: ByteSource, options: ZipOpenOptionsType = {}): Promise<ZipArchive> {
   options = { ...options };
   const size = source.size, identity = source.identity, stability = source.stability, read = source.read.bind(source);
   assertInteger(size, "ZIP source size");

@@ -7,10 +7,10 @@ packages. For example, this function writes and reads a file through an injected
 ```ts
 import { createFileSystem } from "@okikio/opfs";
 import { createR2Client } from "@okikio/opfs/r2";
-import type { R2BindingType } from "@okikio/opfs/r2";
+import type { R2Binding } from "@okikio/opfs/r2";
 import { createR2Adapter } from "@okikio/opfs/adapter/r2";
 
-export async function note(bucket: R2BindingType): Promise<Uint8Array> {
+export async function note(bucket: R2Binding): Promise<Uint8Array> {
   const client = createR2Client(bucket, {
     identity: "application-owned-account/bucket",
     maxUploadBytes: 8 * 1024 * 1024,
@@ -74,9 +74,9 @@ Reserve a prefix exclusively for this library's versioned layout. Do not point i
 
 ```ts
 import { createCloudflareKvDriver } from "@okikio/opfs/driver/cloudflare-kv";
-import type { CloudflareKvBindingType } from "@okikio/opfs/driver/cloudflare-kv";
+import type { CloudflareKvBinding } from "@okikio/opfs/driver/cloudflare-kv";
 
-export async function save(namespace: CloudflareKvBindingType): Promise<void> {
+export async function save(namespace: CloudflareKvBinding): Promise<void> {
   const driver = createCloudflareKvDriver(namespace, {
     prefix: "my-application/files-v1/",
     maxReadBytes: 2 * 1024 * 1024,

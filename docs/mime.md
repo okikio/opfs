@@ -19,8 +19,8 @@ async function previewAttachment(eml: Blob): Promise<Uint8Array | undefined> {
 }
 ```
 
-The application supplies the `Blob`, or another stable `ByteSourceType`. Source ownership remains with the application.
-The reader captures the source's admitted size and read capability, requires declared stability or explicit
+The application supplies the `Blob`, or another stable `ByteSource`. Source ownership remains with the application. The
+reader captures the source's admitted size and read capability, requires declared stability or explicit
 `allowUnverifiedSource: true`, and never closes the source. That declaration still depends on the source provider or
 caller keeping its bytes stable; an identity string alone provides no such proof.
 

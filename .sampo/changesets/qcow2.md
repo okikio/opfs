@@ -6,9 +6,9 @@ Read selected guest bytes from standalone uncompressed QCOW2 images without moun
 
 ```ts
 import { openQcow2 } from "@okikio/opfs/image/qcow2";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
-export async function preview(source: ByteSourceType) {
+export async function preview(source: ByteSource) {
   const image = await openQcow2(source);
   const length = Math.min(512, image.size);
   return { mapping: image.map(0, length), result: await image.read({ offset: 0, length }) };

@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createR2Client, R2Error, R2PublicationError } from "../src/backend/r2/client.ts";
-import type { R2BindingType, R2ObjectType } from "../src/backend/r2/client.ts";
+import type { R2Binding, R2ObjectType } from "../src/backend/r2/client.ts";
 import { createR2Driver } from "../src/backend/r2/driver.ts";
 import { createR2Adapter } from "../src/backend/r2/adapter.ts";
 
@@ -17,7 +17,7 @@ function object(key = "a", size = 3): R2ObjectType {
     customMetadata: {},
   };
 }
-function binding(overrides: Partial<R2BindingType> = {}): R2BindingType {
+function binding(overrides: Partial<R2Binding> = {}): R2Binding {
   return {
     head: (key) => Promise.resolve(key === "a" ? object() : null),
     get: () => Promise.resolve({ ...object(), body: new Blob(["abc"]).stream() }),

@@ -10,11 +10,11 @@ every backend behave like a local disk.
 
 ## Follow a file operation
 
-Application code normally calls `FileSystemType`, the filesystem returned by `openFileSystem()` or `createFileSystem()`.
-It owns virtual paths, handles, cancellation, and the available fallbacks. The lower layers translate that request into
-the selected backend's operations:
+Application code normally calls `FileSystem`, the filesystem returned by `openFileSystem()` or `createFileSystem()`. It
+owns virtual paths, handles, cancellation, and the available fallbacks. The lower layers translate that request into the
+selected backend's operations:
 
-![The layers of @okikio/opfs: your code, an optional bridge, FileSystemType, an adapter in one of three shapes (object, file, record), a driver, a client and the backend, with one S3 write traced through each layer](docs/assets/layers.svg)
+![The layers of @okikio/opfs: your code, an optional bridge, FileSystem, an adapter in one of three shapes (object, file, record), a driver, a client and the backend, with one S3 write traced through each layer](docs/assets/layers.svg)
 
 The orange path follows one `fs.writeFile()` to S3. The dashed line is `fs.backend`: the typed client behind the driver,
 for calls a file API cannot express, such as deleting one B2 version.
@@ -23,9 +23,9 @@ for calls a file API cannot express, such as deleting one B2 version.
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | Client, when needed | Implements a wire protocol, such as S3 or Azure Blob REST.                                                               |
 | Driver              | Implements backend operations and reports limits, requirements, optimizations, physical metrics, and resource ownership. |
-| Adapter             | Translates the driver into the OPFS primitives required by `FileSystemType`.                                             |
-| `FileSystemType`    | Provides the application's file API, including paths, handles, coordination, failure mapping, and planning.              |
-| Optional bridge     | Lets another ecosystem use an existing `FileSystemType`, for example through an unstorage driver.                        |
+| Adapter             | Translates the driver into the OPFS primitives required by `FileSystem`.                                                 |
+| `FileSystem`        | Provides the application's file API, including paths, handles, coordination, failure mapping, and planning.              |
+| Optional bridge     | Lets another ecosystem use an existing `FileSystem`, for example through an unstorage driver.                            |
 
 A filesystem call travels through the adapter to the driver and, when needed, the protocol client. A bridge is a
 separate consumer of the filesystem. Node, Deno, Bun, browser OPFS, IndexedDB, and SQLite do not need a separate
@@ -202,7 +202,7 @@ unknown append outcomes. It does not create a filesystem projection or manage co
 
 ## Drivers are independently useful
 
-A driver is not an adapter with a new name. It owns backend mechanics that remain meaningful without `FileSystemType`.
+A driver is not an adapter with a new name. It owns backend mechanics that remain meaningful without `FileSystem`.
 
 A configured driver reports:
 
@@ -245,7 +245,7 @@ invents a quota or silently performs network/storage I/O.
 
 ## Capabilities are layered instead of flattened
 
-`driver.inspect()` describes the backend. `FileSystemType.inspect()` adds the adapter translation and effective facade
+`driver.inspect()` describes the backend. `FileSystem.inspect()` adds the adapter translation and effective facade
 routes:
 
 ```ts
@@ -259,8 +259,8 @@ inspection.metrics; // logical filesystem counters
 inspection.driverMetrics; // physical backend counters when available
 ```
 
-`FileSystemType.plan()` combines the driver preflight with adapter and facade policy. Problems remain structured and
-retain the layer that identified them. Human-readable messages are presentation data, not the machine contract.
+`FileSystem.plan()` combines the driver preflight with adapter and facade policy. Problems remain structured and retain
+the layer that identified them. Human-readable messages are presentation data, not the machine contract.
 
 ```ts
 const plan = fileSystem.plan({
@@ -297,7 +297,7 @@ S3 REST / Azure Blob REST
     object adapter
           |
           v
-    FileSystemType
+    FileSystem
 ```
 
 A complete replacement can stream through multipart/block upload. Append and update normally require read-modify-write.
@@ -400,7 +400,7 @@ record driver
 record adapter
        |
        v
-FileSystemType
+FileSystem
 ```
 
 For Drizzle, the caller supplies a connected database and a table. The generic driver intentionally reports replacement
@@ -420,7 +420,7 @@ SQLite engine
     |
 SQLite VFS
     |
-FileSystemType / native OPFS
+FileSystem / native OPFS
 ```
 
 `adapter/sqlite` does **not** implement this topology. It stores virtual filesystem records inside an already connected
@@ -431,13 +431,13 @@ See [docs/ecosystems.md](./docs/ecosystems.md) for concrete Drizzle/db0/RxDB beh
 
 ## Bridges are real reverse contracts
 
-A bridge starts from `FileSystemType` and implements an ecosystem contract. Direction metadata lives under
-`integration/` and is not itself a bridge.
+A bridge starts from `FileSystem` and implements an ecosystem contract. Direction metadata lives under `integration/`
+and is not itself a bridge.
 
 The package currently provides:
 
-- `bridge/kv`: a small hierarchical key-value contract over any `FileSystemType`.
-- `bridge/unstorage`: an unstorage Driver-shaped implementation over any `FileSystemType`.
+- `bridge/kv`: a small hierarchical key-value contract over any `FileSystem`.
+- `bridge/unstorage`: an unstorage Driver-shaped implementation over any `FileSystem`.
 
 The unstorage layout keeps `foo` and `foo:bar` distinct even though a normal filesystem path cannot be both a file and a
 directory.
@@ -447,7 +447,7 @@ unstorage
     |
 bridge/unstorage
     |
-FileSystemType
+FileSystem
     |
 any configured adapter/driver stack
 ```

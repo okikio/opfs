@@ -1,12 +1,12 @@
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 import { createRecordAdapter } from "../../adapter/record.ts";
-import { createUnstorageDriver, type UnstorageDriverOptionsType, type UnstorageStorageType } from "./driver.ts";
+import { createUnstorageDriver, type UnstorageDriverOptionsType, type UnstorageStorage } from "./driver.ts";
 
 /** Options forwarded to the unstorage-backed record driver. */
 export type UnstorageAdapterOptionsType = UnstorageDriverOptionsType;
 
 /** High-level unstorage `Storage` contract consumed by the record driver. */
-export type { UnstorageStorageType };
+export type { UnstorageStorage };
 
 /**
  * Creates the OPFS primitive translation over an injected unstorage `Storage`.
@@ -16,9 +16,9 @@ export type { UnstorageStorageType };
  * Storage remains borrowed unless `disposeStorage` is enabled.
  */
 export function createUnstorageAdapter(
-  storage: UnstorageStorageType,
+  storage: UnstorageStorage,
   options: UnstorageAdapterOptionsType = {},
-): AdapterType {
+): Adapter {
   return createRecordAdapter(createUnstorageDriver(storage, options), {
     name: "unstorage",
     readOnly: options.readOnly ?? false,

@@ -1,4 +1,4 @@
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 import { createRecordAdapter } from "../../adapter/record.ts";
 import {
   createDenoKvDriver,
@@ -13,19 +13,19 @@ import {
   DENO_KV_MAX_VALUE_BYTES,
   DENO_KV_SAFE_INLINE_BYTES,
   DENO_KV_SAFE_PART_BYTES,
-  type DenoKvAtomicType,
+  type DenoKv,
+  type DenoKvAtomic,
   type DenoKvCheckType,
   type DenoKvCollectOptionsType,
   type DenoKvCollectResultType,
   DenoKvCommitError,
   type DenoKvCommitType,
+  type DenoKvDriver,
   type DenoKvDriverOptionsType,
-  type DenoKvDriverType,
   type DenoKvEntryType,
   type DenoKvKeyType,
   type DenoKvListOptionsType,
   type DenoKvListSelectorType,
-  type DenoKvType,
   type DenoKvUsageType,
 } from "./driver.ts";
 import { PartitionModeSchema } from "../../schema/mod.ts";
@@ -51,23 +51,23 @@ export type DenoKvAdapterOptionsType = DenoKvDriverOptionsType;
 
 /** Minimal Deno KV entry and database contracts consumed by the driver. */
 export type {
-  DenoKvAtomicType,
+  DenoKv,
+  DenoKvAtomic,
   DenoKvCheckType,
   DenoKvCollectOptionsType,
   DenoKvCollectResultType,
   DenoKvCommitType,
-  DenoKvDriverType,
+  DenoKvDriver,
   DenoKvEntryType,
   DenoKvKeyType,
   DenoKvListOptionsType,
   DenoKvListSelectorType,
-  DenoKvType,
   DenoKvUsageType,
 };
 
 /** Adapter retaining the concrete driver's explicit maintenance surface. */
-export interface DenoKvAdapterType extends AdapterType {
-  readonly driver: DenoKvDriverType;
+export interface DenoKvAdapter extends Adapter {
+  readonly driver: DenoKvDriver;
 }
 
 /** Resolves a positive integer adapter setting before projecting driver policy. */
@@ -85,12 +85,12 @@ function positive(value: number | undefined, fallback: number, name: string): nu
  * Deno KV partitioning is driver-owned. The duplicated adapter `limits` and
  * `partition` fields describe how that driver route appears at the filesystem
  * translation seam; provider and safety-policy provenance remain available in
- * `adapter.driver.inspect()` and `FileSystemType.inspect().driver`.
+ * `adapter.driver.inspect()` and `FileSystem.inspect().driver`.
  */
 export function createDenoKvAdapter(
-  database: DenoKvType,
+  database: DenoKv,
   options: DenoKvAdapterOptionsType = {},
-): DenoKvAdapterType {
+): DenoKvAdapter {
   const partition = PartitionModeSchema.parse(options.partition ?? "auto");
   const partBytes = positive(options.partBytes, DENO_KV_DEFAULT_PART_BYTES, "partBytes");
   const maxParts = positive(options.maxParts, DENO_KV_DEFAULT_MAX_PARTS, "maxParts");

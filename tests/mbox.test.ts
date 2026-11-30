@@ -2,13 +2,13 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import { createArchiveLedger, openMbox } from "../src/archive/mbox.ts";
 import { openMime } from "../src/archive/mime.ts";
 import fixture from "./fixtures/mbox/independent.json" with { type: "json" };
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
-const source = (bytes: Uint8Array): ByteSourceType => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
+const source = (bytes: Uint8Array): ByteSource => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
 const mailbox = (message = "Subject: test\n\nbody\n"): Uint8Array =>
   encode(`From x@example.test Thu Jan  1 00:00:00 1970\n${message}\n`);
 const crlf = (bytes: Uint8Array): Uint8Array => encode(text(bytes).replaceAll("\n", "\r\n"));

@@ -5,7 +5,7 @@ import native from "./fixtures/binhex/independent.json" with { type: "json" };
 import negatives from "./fixtures/binhex/negative.json" with { type: "json" };
 import { openZip } from "../src/archive/zip/mod.ts";
 import { ArchiveError, createArchiveLedger, openBinHex } from "../src/archive/binhex.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 
 // Authored controls use a table recurrence independent of the production bit loop.
 function crc(bytes: Uint8Array): number {
@@ -68,7 +68,7 @@ function fixture(data = text("123456789"), resource = text("fork"), name = "test
 function source(
   bytes: Uint8Array,
   action?: (offset: number, length: number, signal?: AbortSignal) => void,
-): ByteSourceType {
+): ByteSource {
   return {
     size: bytes.length,
     stability: "caller",
@@ -201,7 +201,7 @@ describe("bounded BinHex fork previews", () => {
     const f = fixture(Uint8Array.of(0x90, 0, 1, 0x90, 255), text("abc"));
     for (let size = 1; size <= f.bytes.length; size++) {
       const scratch = new Uint8Array(size);
-      const input: ByteSourceType = {
+      const input: ByteSource = {
         size: f.bytes.length,
         stability: "caller",
         async read(offset, length) {
@@ -412,7 +412,7 @@ describe("bounded BinHex fork previews", () => {
   it("assigns active work before a reentrant source cancel and retains independent failure", async () => {
     const f = fixture(), sentinel = new Error("provider after cancel");
     const callbacks: { cancel?: () => Promise<void>; cancelling?: Promise<void> } = {};
-    const input: ByteSourceType = {
+    const input: ByteSource = {
       size: f.bytes.length,
       stability: "caller",
       async read(offset, length) {

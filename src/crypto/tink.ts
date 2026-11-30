@@ -1,5 +1,5 @@
 import { assertExtent } from "../source.ts";
-import type { ByteSourceType, SourceReadOptionsType } from "../source.ts";
+import type { ByteSource, SourceReadOptionsType } from "../source.ts";
 import { isBytes, toView } from "../bytes.ts";
 
 /** Raw high-entropy HKDF input, or a borrowed HKDF key with caller-declared input length. */
@@ -42,7 +42,7 @@ export interface TinkReadType {
 }
 
 /** Opened plaintext source; each read authenticates every complete covering segment before returning. */
-export interface TinkSourceType extends ByteSourceType {
+export interface TinkSource extends ByteSource {
   readonly profile: "tink-aes-gcm-hkdf-sha256";
   readonly finalSegmentVerified: true;
   /**
@@ -61,7 +61,7 @@ export interface TinkSourceType extends ByteSourceType {
 }
 
 /** A fixed SHA256, RAW-ciphertext profile. Tink keyset serialization and output prefixes are separate contracts. */
-export interface TinkProfileType {
+export interface TinkProfile {
   readonly segmentBytes: number;
   readonly derivedKeyBytes: 16 | 32;
   readonly maxReadBytes: number;
@@ -75,18 +75,18 @@ export interface TinkProfileType {
   ciphertextSize(plaintextSize: number): number;
   /** Encrypts a plaintext source into a ciphertext stream. */
   encrypt(
-    source: ByteSourceType,
+    source: ByteSource,
     key: TinkKeyType,
     associatedData?: Uint8Array,
     options?: TinkOpenOptionsType,
   ): ReadableStream<Uint8Array>;
   /** Opens a ciphertext source and checks its header, without decrypting the segments. */
   open(
-    source: ByteSourceType,
+    source: ByteSource,
     key: TinkKeyType,
     associatedData?: Uint8Array,
     options?: TinkOpenOptionsType,
-  ): Promise<TinkSourceType>;
+  ): Promise<TinkSource>;
 }
 
 /** Structural, parameter or authentication failure; causes retain native crypto errors without exposing key material. */
@@ -183,7 +183,7 @@ function nonce(prefix: Uint8Array, index: number, final: boolean): Uint8Array<Ar
 }
 
 /** Multiple range reads need a source consistency contract; an identifier alone does not establish one. */
-function stability(source: ByteSourceType, options: TinkOpenOptionsType): "immutable" | "provider" | "caller" {
+function stability(source: ByteSource, options: TinkOpenOptionsType): "immutable" | "provider" | "caller" {
   assertExtent(source.size, 0, 0);
   if (source.stability !== undefined) return source.stability;
   if (options.assumeStable) return "caller";
@@ -195,7 +195,7 @@ function stability(source: ByteSourceType, options: TinkOpenOptionsType): "immut
 
 /** Sources are borrowed and exact reads are checked at this composition boundary. */
 async function read(
-  source: ByteSourceType,
+  source: ByteSource,
   offset: number,
   length: number,
   options: SourceReadOptionsType,
@@ -218,7 +218,7 @@ async function read(
  * never authenticates a key or starts I/O. Ciphertext carries only header and
  * segment data, so callers retain profile parameters and associated data.
  */
-export function createTink(options: TinkOptionsType): TinkProfileType {
+export function createTink(options: TinkOptionsType): TinkProfile {
   const segmentBytes = options.segmentBytes ?? 1024 * 1024;
   const derivedKeyBytes = options.derivedKeyBytes ?? 32;
   const maxReadBytes = options.maxReadBytes ?? 8 * 1024 * 1024;
@@ -252,7 +252,7 @@ export function createTink(options: TinkOptionsType): TinkProfileType {
     return { segments, size };
   }
 
-  return Object.freeze<TinkProfileType>({
+  return Object.freeze<TinkProfile>({
     segmentBytes,
     derivedKeyBytes,
     maxReadBytes,
@@ -456,7 +456,7 @@ export function createTink(options: TinkOptionsType): TinkProfileType {
 }
 
 /** Acquires native WebCrypto only when explicitly called; the resulting profile has no global registry or background work. */
-export function createNativeTink(options: Omit<TinkOptionsType, "subtle" | "randomFill"> = {}): TinkProfileType {
+export function createNativeTink(options: Omit<TinkOptionsType, "subtle" | "randomFill"> = {}): TinkProfile {
   const crypto = globalThis.crypto;
   if (crypto?.subtle === undefined) {
     throw new TinkError("key", "Native WebCrypto is unavailable; inject explicit capabilities.");

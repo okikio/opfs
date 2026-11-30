@@ -3,7 +3,7 @@ import { openQcow2 } from "@okikio/opfs/image/qcow2";
 import { createByteSource } from "@okikio/opfs/source";
 
 const qcow2OptionsTyped: import("@okikio/opfs/image/qcow2").Qcow2OpenOptionsType = { maxGuestBytes: 1048576 };
-const qcow2Typed: import("@okikio/opfs/image/qcow2").Qcow2ImageType = await openQcow2(
+const qcow2Typed: import("@okikio/opfs/image/qcow2").Qcow2Image = await openQcow2(
   createByteSource(new Uint8Array()),
   qcow2OptionsTyped,
 );
@@ -13,7 +13,7 @@ const qcow2IntegrityTyped: "none" = qcow2Typed.integrity;
 const qcow2ReadOptionsTyped: import("@okikio/opfs/image/qcow2").Qcow2ReadOptionsType = { offset: 0, length: 1 };
 const qcow2ReadTyped: import("@okikio/opfs/image/qcow2").Qcow2ReadType = await qcow2Typed.read(qcow2ReadOptionsTyped);
 const qcow2SourceOptionsTyped: import("@okikio/opfs/image/qcow2").Qcow2SourceOptionsType = { maxRequests: 64 };
-const qcow2SourceTyped: import("@okikio/opfs/source").ByteSourceType = qcow2Typed.source(qcow2SourceOptionsTyped);
+const qcow2SourceTyped: import("@okikio/opfs/source").ByteSource = qcow2Typed.source(qcow2SourceOptionsTyped);
 void qcow2MapTyped;
 void qcow2ValidationTyped;
 void qcow2IntegrityTyped;

@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import { createArchiveLedger, openFits } from "../src/dataset/fits.ts";
 import fixture from "./fixtures/fits/independent.json" with { type: "json" };
 
@@ -232,7 +232,7 @@ describe("bounded FITS numeric preview", () => {
     parent.abort(reason);
     for (const count of [0, 1]) await expect(dataset.read(0, { count })).rejects.toBe(reason);
     await expect(dataset.verify(0)).rejects.toBe(reason);
-    const invalidSource = { ...base, stability: "invented" } as unknown as ByteSourceType;
+    const invalidSource = { ...base, stability: "invented" } as unknown as ByteSource;
     await expect(openFits(invalidSource)).rejects.toBeInstanceOf(TypeError);
     const unverified = { size: base.size, read: base.read };
     await expect(openFits(unverified)).rejects.toMatchObject({ code: "unsupported-profile" });

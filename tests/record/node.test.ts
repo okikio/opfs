@@ -10,7 +10,7 @@ import { withReleases } from "../close.ts";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { drizzle } from "drizzle-orm/sqlite-proxy";
 import { createDrizzleDriver } from "../../src/backend/drizzle/driver.ts";
-import type { RecordDriverType } from "../../src/driver/record.ts";
+import type { RecordDriver } from "../../src/driver/record.ts";
 
 /**
  * Real SQLite deliberately retains connector integer text in caller-owned columns.
@@ -118,7 +118,7 @@ describe("SQLite persisted record kinds and file fields", () => {
         await withReleases(async (releases) => {
           const db = new DatabaseSync(":memory:");
           releases.push(() => db.close());
-          let driver: RecordDriverType;
+          let driver: RecordDriver;
           let name: "entries" | "records";
           if (lane === "db0") {
             table(db);

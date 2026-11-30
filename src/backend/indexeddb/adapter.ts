@@ -1,4 +1,4 @@
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 import { createRecordAdapter } from "../../adapter/record.ts";
 import {
   createIndexedDbDriver,
@@ -22,7 +22,7 @@ export type { IndexedDbOpenOptionsType };
  * The caller keeps control over how the database was opened, versioned, and
  * shared with other application code.
  */
-export function createIndexedDbAdapter(database: IDBDatabase, options: IndexedDbAdapterOptionsType = {}): AdapterType {
+export function createIndexedDbAdapter(database: IDBDatabase, options: IndexedDbAdapterOptionsType = {}): Adapter {
   const driver = createIndexedDbDriver(database, options);
   return createRecordAdapter(driver, {
     name: "indexeddb",
@@ -37,7 +37,7 @@ export function createIndexedDbAdapter(database: IDBDatabase, options: IndexedDb
  * This is the convenience path when the package should both prepare the
  * database schema and expose the resulting OPFS-shaped adapter.
  */
-export async function openIndexedDbAdapter(options: IndexedDbOpenOptionsType = {}): Promise<AdapterType> {
+export async function openIndexedDbAdapter(options: IndexedDbOpenOptionsType = {}): Promise<Adapter> {
   const driver = await openIndexedDbDriver(options);
   return createRecordAdapter(driver, {
     name: "indexeddb",

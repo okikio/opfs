@@ -11,10 +11,10 @@ failure, so the application does not close a retained client connection:
 
 ```ts
 import { NatsClient } from "@okikio/opfs/nats";
-import type { NatsChannelType, NatsMessageType } from "@okikio/opfs/nats";
+import type { NatsChannel, NatsMessageType } from "@okikio/opfs/nats";
 
 export async function save(
-  openChannel: (options: { readonly signal: AbortSignal }) => Promise<NatsChannelType>,
+  openChannel: (options: { readonly signal: AbortSignal }) => Promise<NatsChannel>,
   token: string,
   bytes: Uint8Array,
   publishInbox: string,

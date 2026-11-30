@@ -1,13 +1,13 @@
 /** Bounded selected-tree ISO 9660 and Joliet image inspection, without host mounting. @module */
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { ArchiveBudget, assertInteger, createArchiveLedger } from "../format/budget.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** One physical directory record. Names remain literal components, including primary ;version suffixes. */
 export interface IsoEntryType {
@@ -63,7 +63,7 @@ export interface IsoMemberOptionsType extends ArchiveLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Immutable index of one selected namespace. Payload aliases keep distinct physical record identities. */
-export interface IsoArchiveType {
+export interface IsoArchive {
   readonly namespace: "primary" | "joliet";
   readonly volumeBytes: number;
   /** Parent pointers never drive traversal. Each retained deviation reserves 24 output-accounting bytes. */
@@ -84,7 +84,7 @@ export interface IsoArchiveType {
    */
   read(id: number, options?: IsoReadOptionsType): Promise<IsoReadType>;
   /** Borrow a regular member extent. Names never become host paths or identity evidence. */
-  member(id: number, options?: IsoMemberOptionsType): ByteSourceType;
+  member(id: number, options?: IsoMemberOptionsType): ByteSource;
 }
 
 /** ISO records duplicate multibyte numbers in both byte orders; neither copy is silently preferred. */
@@ -144,7 +144,7 @@ function recordOf(
 }
 
 /** Open one 2048-byte user-data-sector, single-volume image. Boot/system areas and alternate namespaces are inert. */
-export async function openIso(source: ByteSourceType, options: IsoOpenOptionsType = {}): Promise<IsoArchiveType> {
+export async function openIso(source: ByteSource, options: IsoOpenOptionsType = {}): Promise<IsoArchive> {
   options = { ...options };
   const namespace = options.namespace ?? "primary";
   if (namespace === "rock-ridge") {
@@ -168,7 +168,7 @@ export async function openIso(source: ByteSourceType, options: IsoOpenOptionsTyp
   if (!stability && !options.allowUnverifiedSource) {
     throw unsupported("ISO requires source stability or explicit unverified acceptance.");
   }
-  const snapshot: ByteSourceType = {
+  const snapshot: ByteSource = {
     size,
     ...(identity === undefined ? {} : { identity }),
     ...(stability === undefined ? {} : { stability }),
@@ -176,7 +176,7 @@ export async function openIso(source: ByteSourceType, options: IsoOpenOptionsTyp
   };
   const localLedger = createArchiveLedger(options);
   const openingLedger = options.ledger;
-  const lifetime: ArchiveLedgerType = {
+  const lifetime: ArchiveLedger = {
     reserve(kind, count) {
       localLedger.reserve(kind, count);
       openingLedger?.reserve(kind, count);
@@ -361,7 +361,7 @@ export async function openIso(source: ByteSourceType, options: IsoOpenOptionsTyp
     const active = options.signal && supplied.signal
       ? AbortSignal.any([options.signal, supplied.signal])
       : options.signal ?? supplied.signal;
-    const ledger: ArchiveLedgerType = {
+    const ledger: ArchiveLedger = {
       reserve(kind, count) {
         lifetime.reserve(kind, count);
         if (extra && extra !== openingLedger) extra.reserve(kind, count);
@@ -408,12 +408,12 @@ export async function openIso(source: ByteSourceType, options: IsoOpenOptionsTyp
     work: budget.inspect(),
     source: Object.freeze({ ...(identity === undefined ? {} : { identity }), stability: stability ?? "unverified" }),
     read,
-    member(id: number, supplied: IsoMemberOptionsType = {}): ByteSourceType {
+    member(id: number, supplied: IsoMemberOptionsType = {}): ByteSource {
       const entry = fileOf(id);
       const { signal, ...limits } = { ...supplied };
       const memberLedger = createArchiveLedger(limits);
       const extra = limits.ledger;
-      const ledger: ArchiveLedgerType = {
+      const ledger: ArchiveLedger = {
         reserve(kind, count) {
           memberLedger.reserve(kind, count);
           if (extra && extra !== openingLedger) extra.reserve(kind, count);

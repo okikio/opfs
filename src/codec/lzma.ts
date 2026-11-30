@@ -1,5 +1,5 @@
 /** Bounded pure LZMA1/LZMA2 decoding over borrowed exact-range sources. @module */
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { isBytes, toView } from "../bytes.ts";
 import { ArchiveBudget, assertInteger } from "../format/budget.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
@@ -8,7 +8,7 @@ import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Framing is explicit: raw properties belong to the enclosing format, not an inferred filename. */
 export type LzmaFormatType =
@@ -464,7 +464,7 @@ class Kernel {
 }
 
 /** Allocate no decoder until consumption starts; finished rejects on source/parser errors and resolves pending on cancellation. */
-export function createLzmaDecoder(input: ByteSourceType, supplied: LzmaOptionsType): LzmaDecoderType {
+export function createLzmaDecoder(input: ByteSource, supplied: LzmaOptionsType): LzmaDecoderType {
   let options: LzmaOptionsType = { ...supplied };
   if (options.format === "raw-lzma1") {
     if (!isBytes(options.properties) || options.properties.length !== 5) {
@@ -490,7 +490,7 @@ export function createLzmaDecoder(input: ByteSourceType, supplied: LzmaOptionsTy
   if (!stability && !options.allowUnverifiedSource) {
     throw unsupported("LZMA requires stable source evidence or explicit unverified acceptance.");
   }
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size,
     ...(identity === undefined ? {} : { identity }),
     ...(stability === undefined ? {} : { stability }),

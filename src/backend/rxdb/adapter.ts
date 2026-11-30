@@ -1,10 +1,10 @@
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 import { createRecordAdapter } from "../../adapter/record.ts";
 import {
   createRxDbDriver,
-  type RxDbCollectionType,
-  type RxDbDocumentType,
-  type RxDbQueryType,
+  type RxDbCollection,
+  type RxDbDocument,
+  type RxDbQuery,
   RxDbRecordJsonSchema,
 } from "./driver.ts";
 
@@ -12,7 +12,7 @@ import {
 export { RxDbRecordJsonSchema };
 
 /** RxDB collection, document, and query contracts consumed by the driver. */
-export type { RxDbCollectionType, RxDbDocumentType, RxDbQueryType };
+export type { RxDbCollection, RxDbDocument, RxDbQuery };
 
 /**
  * Creates the OPFS primitive translation over one RxDB collection driver.
@@ -21,7 +21,7 @@ export type { RxDbCollectionType, RxDbDocumentType, RxDbQueryType };
  * collection. Closing the filesystem therefore does not close the caller's
  * RxDB database or collection.
  */
-export function createRxDbAdapter(collection: RxDbCollectionType): AdapterType {
+export function createRxDbAdapter(collection: RxDbCollection): Adapter {
   return createRecordAdapter(createRxDbDriver(collection), {
     name: "rxdb",
     disposeDriver: true,

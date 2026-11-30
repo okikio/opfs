@@ -66,7 +66,7 @@ export function isNativeMethod(
 }
 
 /** Private read rejection, acquisition binding and native closed-access provenance. */
-export const reads = new WeakMap<ByteReaderType, {
+export const reads = new WeakMap<ByteReader, {
   native: boolean;
   readonly bound: boolean;
   eligible: boolean;
@@ -88,7 +88,7 @@ export function settle<Value>(pending: PromiseLike<Value>): Promise<OutcomeType<
 }
 
 /** Internal reader capability bound to one exact acquired stream. */
-export interface ByteReaderType {
+export interface ByteReader {
   /** Declared reader terminal observation; native authority requires a separate private receipt. */
   readonly closed: Promise<void>;
   /** Reads one native chunk, observing an actual terminal rejection. */
@@ -114,7 +114,7 @@ export interface ByteReaderType {
  * Foreign and replaced methods keep uncertain correlations as separate observations. Fields are snapshotted once
  * inside the pending read, so an acquired owner's retirement also owns their faults.
  */
-export function openBytes(source: ReadableStream<Uint8Array>): ByteReaderType {
+export function openBytes(source: ReadableStream<Uint8Array>): ByteReader {
   const acquire = source.getReader;
   const reader = Reflect.apply(acquire, source, []) as ReadableStreamDefaultReader<Uint8Array>;
   const owner = owners.get(source);
@@ -125,7 +125,7 @@ export function openBytes(source: ReadableStream<Uint8Array>): ByteReaderType {
     closed: { readonly promise: Promise<void>; readonly native: boolean } | undefined;
   } = { native: false, bound: acquire === nativeGetReader, eligible: true, closed: undefined };
   let released = false;
-  const bytes: ByteReaderType = {
+  const bytes: ByteReader = {
     get closed() {
       receipt.closed = undefined;
       // Snapshot provenance before a borrowed accessor can delete or replace

@@ -10,7 +10,7 @@
 
 export { openBytes } from "./reader.ts";
 
-export type { ByteReaderType } from "./reader.ts";
+export type { ByteReader } from "./reader.ts";
 
 export { collectBytes, toByteStream } from "./source.ts";
 

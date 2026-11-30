@@ -1,12 +1,12 @@
 /** Bounded LHA header levels 0–2 with stored-member ranges and explicit CRC scopes. @module */
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { ArchiveBudget, assertInteger, createArchiveLedger } from "../format/budget.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** One physical record. Names are inert archive metadata, never host paths or source identities. */
 export interface LhaEntryType {
@@ -70,7 +70,7 @@ export interface LhaMemberOptionsType extends ArchiveLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Indexed physical members. The caller retains ownership of the source and any provider resources. */
-export interface LhaArchiveType {
+export interface LhaArchive {
   readonly entries: readonly LhaEntryType[];
   readonly work: ArchiveWorkType;
   /**
@@ -80,7 +80,7 @@ export interface LhaArchiveType {
    */
   read(id: number, options?: LhaReadOptionsType): Promise<LhaReadType>;
   /** Exact stored bytes for nesting. Partial nested reads do not imply a whole-member CRC check. */
-  member(id: number, options?: LhaMemberOptionsType): ByteSourceType;
+  member(id: number, options?: LhaMemberOptionsType): ByteSource;
 }
 
 /** Reflected CRC-16/ARC (polynomial 0xA001, initial zero), authored as a fixed eight-step byte recurrence. */
@@ -98,8 +98,8 @@ function signalOf(left: AbortSignal | undefined, right: AbortSignal | undefined)
   return left && right ? AbortSignal.any([left, right]) : left ?? right;
 }
 /** Each distinct aggregate owner is charged once. Reservations are not rolled back after later refusal. */
-function together(owners: readonly (ArchiveLedgerType | undefined)[]): ArchiveLedgerType {
-  const unique = [...new Set(owners.filter((owner): owner is ArchiveLedgerType => owner !== undefined))];
+function together(owners: readonly (ArchiveLedger | undefined)[]): ArchiveLedger {
+  const unique = [...new Set(owners.filter((owner): owner is ArchiveLedger => owner !== undefined))];
   return {
     reserve(kind, count) {
       for (const owner of unique) owner.reserve(kind, count);
@@ -109,7 +109,7 @@ function together(owners: readonly (ArchiveLedgerType | undefined)[]): ArchiveLe
 }
 
 /** Index one archive at offset zero; no executable-stub search, extraction, repair or source disposal occurs. */
-export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsType = {}): Promise<LhaArchiveType> {
+export async function openLha(input: ByteSource, supplied: LhaOpenOptionsType = {}): Promise<LhaArchive> {
   const options = { ...supplied };
   const { size, identity, stability } = input;
   assertInteger(size, "LHA source size");
@@ -122,7 +122,7 @@ export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsTyp
   if (stability === undefined && !options.allowUnverifiedSource) {
     throw unsupported("LHA requires stable source evidence.");
   }
-  const source: ByteSourceType = Object.freeze({
+  const source: ByteSource = Object.freeze({
     size,
     read: input.read.bind(input),
     ...(identity === undefined ? {} : { identity }),
@@ -378,7 +378,7 @@ export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsTyp
     // these credits, so one operation never charges source/request work twice.
     let sourceCredit = total;
     let requestCredit = requests;
-    const ledger: ArchiveLedgerType = {
+    const ledger: ArchiveLedger = {
       reserve(kind, count) {
         if (kind === "sourceBytes" && count <= sourceCredit) sourceCredit -= count;
         else if (kind === "requests" && count <= requestCredit) requestCredit -= count;
@@ -415,7 +415,7 @@ export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsTyp
     entries: Object.freeze(entries),
     work: budget.inspect(),
     read,
-    member(id: number, suppliedMember: LhaMemberOptionsType = {}): ByteSourceType {
+    member(id: number, suppliedMember: LhaMemberOptionsType = {}): ByteSource {
       const entry = entryOf(id);
       const opts = { ...suppliedMember };
       const memberLedger = createArchiveLedger(opts);

@@ -4,7 +4,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import native from "./fixtures/qcow2/independent.json" with { type: "json" };
 import { ArchiveError, createArchiveLedger, openQcow2 } from "../src/image/qcow2.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 
 // Authored specification controls, not a native interoperability claim. Each
 // table has one fixed physical cluster, independent of the candidate's parser.
@@ -39,7 +39,7 @@ function fixture(version: 2 | 3 = 3) {
 function source(
   bytes: Uint8Array,
   action?: (offset: number, length: number, signal?: AbortSignal) => void,
-): ByteSourceType {
+): ByteSource {
   return {
     size: bytes.length,
     stability: "caller",
@@ -441,7 +441,7 @@ describe("QCOW2 standalone guest bytes", () => {
   it("requires truthful stability and bounded source identity", async () => {
     const item = fixture(), input = source(item.bytes);
     await refusal(() => openQcow2({ size: input.size, read: input.read }), "unsupported-profile");
-    await expect(openQcow2({ ...input, stability: "invalid" } as unknown as ByteSourceType)).rejects.toBeInstanceOf(
+    await expect(openQcow2({ ...input, stability: "invalid" } as unknown as ByteSource)).rejects.toBeInstanceOf(
       TypeError,
     );
     await expect(openQcow2({ ...input, identity: "x".repeat(8193) })).rejects.toBeInstanceOf(TypeError);

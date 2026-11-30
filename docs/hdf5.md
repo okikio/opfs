@@ -34,9 +34,9 @@ To compose with another byte reader, use the stored byte extent:
 
 ```ts
 import { openHdf5 } from "@okikio/opfs/dataset/hdf5";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
-export async function rawPreview(source: ByteSourceType) {
+export async function rawPreview(source: ByteSource) {
   const file = await openHdf5(source, { profile: "classic-contiguous" });
   const dataset = await file.dataset("i32_le");
   const stored = dataset.source();

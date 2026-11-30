@@ -9,7 +9,7 @@ import { createCompressedTar, scanCompressedTar } from "@okikio/opfs/archive/tar
 const lz4 = createLz4Decoder(new Blob().stream());
 const finished: Promise<import("@okikio/opfs/codec/lz4").Lz4ResultType> = lz4.finished;
 void finished;
-const xz: import("@okikio/opfs/archive/xz").XzArchiveType = await openXz(createByteSource(new Uint8Array()));
+const xz: import("@okikio/opfs/archive/xz").XzArchive = await openXz(createByteSource(new Uint8Array()));
 const xzRead: import("@okikio/opfs/archive/xz").XzReadType = await xz.read({ length: 1 });
 void xzRead;
 const bzip: import("@okikio/opfs/codec/bzip").BzipDecoderType = createBzipDecoder(createByteSource(new Uint8Array()));

@@ -4,7 +4,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { decodeLzx } from "../../src/codec/lzx.ts";
 import { createArchiveLedger, openWim } from "../../src/archive/wim.ts";
 import { createBlobSource } from "../../src/source.ts";
-import type { ByteSourceType } from "../../src/source.ts";
+import type { ByteSource } from "../../src/source.ts";
 import genuine from "../fixtures/wim/lzx-independent.json" with { type: "json" };
 import authored from "../fixtures/wim/lzx-authored.json" with { type: "json" };
 import tails from "../fixtures/wim/lzx-tail-receipt.json" with { type: "json" };
@@ -12,7 +12,7 @@ import rawTails from "../fixtures/wim/lzx-authored-tail.json" with { type: "json
 
 const chunks = genuine.nativeResources.flatMap((resource) => resource.chunks.filter((chunk) => chunk.compressed));
 const raw = authored.nativeResources.find((resource) => resource.decoded === 200000)!.chunks[0]!;
-const source = (bytes: Uint8Array): ByteSourceType => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
+const source = (bytes: Uint8Array): ByteSource => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
 /** The oracle contains full original/native bytes, never output from the candidate. */
 function exact(actual: Uint8Array, expected: Uint8Array): void {
   expect(actual.length).toBe(expected.length);
@@ -296,7 +296,7 @@ describe("LZX WIM public resource and image composition", () => {
     const bytes = decodeBase64(genuine.base64),
       native = genuine.nativeResources.find((resource) => resource.decoded === 200000)!;
     let calls = 0;
-    const input: ByteSourceType = {
+    const input: ByteSource = {
       size: bytes.length,
       stability: "immutable",
       async read(offset, length) {
@@ -358,7 +358,7 @@ describe("LZX WIM public resource and image composition", () => {
     );
     await expect(child.read(0, 1, { signal: new AbortController().signal })).rejects.toBe(failure);
     let fail = false;
-    const provider: ByteSourceType = {
+    const provider: ByteSource = {
       size: bytes.length,
       stability: "immutable",
       async read(offset, length) {

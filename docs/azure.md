@@ -11,11 +11,11 @@ but it also means this repository owns the protocol work it chooses to implement
 make the exact REST contract explicit.
 
 ```text
-AzureClientType
+AzureClient
       |
       +--> direct protocol use
       |
-      `--> Azure object driver -> object adapter -> FileSystemType
+      `--> Azure object driver -> object adapter -> FileSystem
 
 Blob REST request construction
         |

@@ -6,10 +6,10 @@ Publish confirmed AMQP messages and explicitly remove queued messages.
 
 ```ts
 import { AmqpClient, AmqpCompletionError, AmqpOutcomeError } from "@okikio/opfs/amqp";
-import type { AmqpChannelType } from "@okikio/opfs/amqp";
+import type { AmqpChannel } from "@okikio/opfs/amqp";
 
 export async function exchangeMessage(
-  openChannel: (options: { readonly signal: AbortSignal }) => Promise<AmqpChannelType>,
+  openChannel: (options: { readonly signal: AbortSignal }) => Promise<AmqpChannel>,
   auth: { readonly user: string; readonly password: string },
   bytes: Uint8Array,
 ): Promise<Uint8Array | null> {

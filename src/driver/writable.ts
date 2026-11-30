@@ -8,7 +8,7 @@
  */
 import { toView } from "../bytes.ts";
 import { FileSystemError } from "../error.ts";
-import type { FileDriverWritableFileType } from "./file.ts";
+import type { DriverWritableFile } from "./file.ts";
 
 /** Admission limits for one positional resource, independent of other files. */
 export interface WritableOptionsType {
@@ -70,8 +70,8 @@ export function validateWritableOptions(options: WritableOptionsType = {}): void
  * A terminal action has a separate slot: a full data queue cannot block cleanup.
  * This queue owns one resource, not application staging or path coordination.
  */
-export class QueuedWritableFile implements FileDriverWritableFileType {
-  readonly #file: FileDriverWritableFileType;
+export class QueuedWritableFile implements DriverWritableFile {
+  readonly #file: DriverWritableFile;
   readonly #maxBytes: number;
   readonly #maxOperations: number;
   #bytes = 0;
@@ -84,7 +84,7 @@ export class QueuedWritableFile implements FileDriverWritableFileType {
    * Wraps one native writable `file`, which this queue then owns until close or abort. `options` set the pending
    * byte and operation capacity; the defaults are 64 MiB and 64 operations.
    */
-  constructor(file: FileDriverWritableFileType, options: WritableOptionsType = {}) {
+  constructor(file: DriverWritableFile, options: WritableOptionsType = {}) {
     validateWritableOptions(options);
     this.#file = file;
     this.#maxBytes = options.maxPendingBytes ?? 64 * 1024 * 1024;

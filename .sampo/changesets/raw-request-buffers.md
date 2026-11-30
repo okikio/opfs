@@ -20,9 +20,9 @@ Each attempt keeps that captured body even when the original input changes; call
 This function accepts an already configured, caller-owned S3 client:
 
 ```ts
-import type { S3ClientType } from "@okikio/opfs/s3";
+import type { S3Client } from "@okikio/opfs/s3";
 
-export async function writeRaw(client: S3ClientType): Promise<number> {
+export async function writeRaw(client: S3Client): Promise<number> {
   const body = new ArrayBuffer(3, { maxByteLength: 6 });
   new Uint8Array(body).set([1, 2, 3]);
   const writing = client.request({ method: "PUT", key: "raw.bin", body });

@@ -1,4 +1,4 @@
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 import { createRecordAdapter } from "../../adapter/record.ts";
 import {
   createDrizzleDriver,
@@ -25,7 +25,7 @@ export type { DrizzleRowType, DrizzleTableType };
 export function createDrizzleAdapter<
   TDatabase extends object,
   TTable extends DrizzleTableType,
->(options: DrizzleAdapterOptionsType<TDatabase, TTable>): AdapterType {
+>(options: DrizzleAdapterOptionsType<TDatabase, TTable>): Adapter {
   return createRecordAdapter(createDrizzleDriver(options), {
     name: "drizzle",
     disposeDriver: true,

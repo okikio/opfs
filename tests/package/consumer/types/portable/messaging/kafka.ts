@@ -11,7 +11,7 @@ const kafkaOptionsTyped: import("@okikio/opfs/kafka").KafkaOptionsType = {
   topic: "owned",
   partition: 0,
   brokerId: 1,
-  openChannel: async (): Promise<import("@okikio/opfs/kafka").KafkaChannelType> => {
+  openChannel: async (): Promise<import("@okikio/opfs/kafka").KafkaChannel> => {
     throw new Error("type-only");
   },
 };

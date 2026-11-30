@@ -1,7 +1,7 @@
 /** Compressed TAR: stream a TAR archive through a native Web codec, or scan one, with separate layer budgets. @module */
 import { close } from "../../close.ts";
 import { createArchiveLedger } from "../../format/budget.ts";
-import type { ArchiveLedgerType, ArchiveWorkType } from "../../format/budget.ts";
+import type { ArchiveLedger, ArchiveWorkType } from "../../format/budget.ts";
 import { codecStream, decompressStream } from "../../codec/native.ts";
 import type { CompressionFormatType, CompressionOptionsType } from "../../codec/native.ts";
 import { createTarStream, scanTar } from "./stream.ts";
@@ -69,7 +69,7 @@ export async function scanCompressedTar(
   const ledger = createArchiveLedger(options.compression);
   const signal = joinedSignal(options.signal, options.tar?.signal, options.compression?.signal);
   const shared = options.compression?.ledger;
-  const accounting: ArchiveLedgerType = {
+  const accounting: ArchiveLedger = {
     reserve(kind, length) {
       ledger.reserve(kind, length);
       shared?.reserve(kind, length);

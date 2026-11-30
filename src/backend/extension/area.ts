@@ -51,7 +51,7 @@ export type StorageChangeListenerType = (changes: Record<string, StorageChangeTy
  * const driver = createExtensionDriver(chrome.storage.local, { area: "local" });
  * ```
  */
-export interface StorageAreaType {
+export interface StorageArea {
   /** Reads keys. `null` reads every key in the area. */
   get(keys?: string | readonly string[] | null): Promise<Record<string, unknown>>;
   /** Writes keys. The browser stores JSON-compatible values only. */

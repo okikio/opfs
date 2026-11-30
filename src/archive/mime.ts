@@ -1,12 +1,12 @@
 /** Bounded physical MIME indexing and explicit transfer-decoded previews. @module */
 import { ArchiveBudget, assertAtMost, assertInteger } from "../format/budget.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { invalid, unsupported } from "../format/error.ts";
 import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Ordered raw header meaning: unfolding removes CRLF but preserves following space/tab. */
 export interface MimeFieldType {
@@ -76,7 +76,7 @@ export interface MimeReadType {
   readonly work: ArchiveWorkType;
 }
 /** A borrowed stable source and a bounded physical MIME tree, with no renderer or resolver. */
-export interface MimeArchiveType {
+export interface MimeArchive {
   readonly entries: readonly MimeEntryType[];
   readonly work: ArchiveWorkType;
   readonly source: {
@@ -139,9 +139,9 @@ const interpreted = new Set(["content-type", "content-transfer-encoding", "conte
  * Inspect strict CRLF EML and MIME without rendering HTML, authenticating signatures or decrypting opaque bodies.
  * Multipart indexing scans stored wire bytes once; leaf transfer decoding occurs only on explicit read/prefix.
  */
-export async function openMime(input: ByteSourceType, options: MimeOpenOptionsType = {}): Promise<MimeArchiveType> {
+export async function openMime(input: ByteSource, options: MimeOpenOptionsType = {}): Promise<MimeArchive> {
   // Preserve the admitted source capabilities even if its descriptor is later mutated.
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size: input.size,
     ...(input.identity === undefined ? {} : { identity: input.identity }),
     ...(input.stability === undefined ? {} : { stability: input.stability }),

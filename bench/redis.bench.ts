@@ -1,7 +1,7 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { openRedisClient } from "../src/backend/redis/client.ts";
-import type { RedisChannelType } from "../src/backend/redis/client.ts";
+import type { RedisChannel } from "../src/backend/redis/client.ts";
 import { expectBytes, finish, report } from "./result.ts";
 import fixture from "../tests/fixtures/redis/independent.json" with { type: "json" };
 
@@ -32,7 +32,7 @@ for (
 expectBytes(envelope, new Uint8Array([36, 54, 13, 10, ...oracle, 13, 10]), "redis/native-envelope");
 
 /** Each exact GET write supplies one unchanged borrowed native transport chunk. */
-function channel(): RedisChannelType {
+function channel(): RedisChannel {
   let controller: ReadableStreamDefaultController<Uint8Array>;
   let closed = false;
   return {

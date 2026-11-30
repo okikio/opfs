@@ -15,7 +15,7 @@ import { resolveLimit } from "../../integer.ts";
 import { z } from "zod";
 import { aggregate } from "../../close.ts";
 import { FileSystemError, throwIfAborted } from "../../error.ts";
-import type { DenoKvAtomicType, DenoKvCheckType, DenoKvEntryType, DenoKvKeyType, DenoKvType } from "./driver.ts";
+import type { DenoKv, DenoKvAtomic, DenoKvCheckType, DenoKvEntryType, DenoKvKeyType } from "./driver.ts";
 
 /** Private generation protocol. Deadlines permit revocation; only version changes fence work. */
 const GenerationSchema = z.object({
@@ -77,7 +77,7 @@ export interface GenerationOptionsType {
 }
 
 /** One operation-owned pin, retaining its attempt token through unknown acquisition/cleanup. */
-export interface KvPinType {
+export interface KvPin {
   /** Throws a `locked` error when the pin expired or the generation changed, so the read must not trust its bytes. */
   check(): Promise<void>;
   /** Releases the pin. Safe to call after an unknown acquisition outcome. */
@@ -155,7 +155,7 @@ async function inspect<Value>(primary: unknown, action: () => Promise<Value>): P
  * operation accepting caller-supplied generation IDs and no hidden timers.
  */
 export class KvGeneration {
-  readonly #db: DenoKvType;
+  readonly #db: DenoKv;
   readonly #prefix: string;
   readonly #now: () => number;
   /** Resolved writer lease, in milliseconds. */
@@ -179,7 +179,7 @@ export class KvGeneration {
    * Borrows `db` and owns the keys under `[prefix, ...]`. Validates `options` and performs no I/O; the first
    * operation opens the namespace's accounting record.
    */
-  constructor(db: DenoKvType, prefix: string, options: GenerationOptionsType) {
+  constructor(db: DenoKv, prefix: string, options: GenerationOptionsType) {
     this.#db = db;
     this.#prefix = prefix;
     this.#now = options.clock ?? Date.now;
@@ -395,7 +395,7 @@ export class KvGeneration {
   }
 
   /** Adds generation publication/retirement to the logical visibility transaction. */
-  async publish(transaction: DenoKvAtomicType, path: string, next?: string, previous?: string): Promise<void> {
+  async publish(transaction: DenoKvAtomic, path: string, next?: string, previous?: string): Promise<void> {
     if (next !== undefined) {
       const owner = await this.#writer(path, next);
       const state = await this.#state(path, next);
@@ -426,7 +426,7 @@ export class KvGeneration {
    * Pins `generation` of `path` for one read, fenced on the logical entry version `logical`, so collection keeps
    * its parts until the pin is released or expires. Call `check()` after reading parts and `release()` when done.
    */
-  async pin(path: string, generation: string, logical: DenoKvCheckType): Promise<KvPinType> {
+  async pin(path: string, generation: string, logical: DenoKvCheckType): Promise<KvPin> {
     await this.open();
     if (this.#pending.size >= this.maxReaders) {
       throw lost(path, "Unknown reader cleanup capacity is full; run maintenance before admitting another reader.");

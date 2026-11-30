@@ -7,7 +7,7 @@ import { createFileSystem, FileSystemError } from "../mod.ts";
 import { createObjectAdapter } from "../src/adapter/object.ts";
 import {
   defineObjectDriver,
-  type ObjectBackendType,
+  type ObjectBackend,
   type ObjectCopyOptionsType,
   type ObjectEntryType,
   type ObjectGetOptionsType,
@@ -35,7 +35,7 @@ async function collect(source: ReadableStream<Uint8Array>): Promise<Uint8Array> 
  * pretending to be a filesystem. Counters make it possible to prove when the
  * facade takes a provider-native path instead of silently downloading bytes.
  */
-class MemoryObjectBackend implements ObjectBackendType {
+class MemoryObjectBackend implements ObjectBackend {
   /** Stable adapter/provider name surfaced through the object-store contract. */
   readonly name = "object-test";
   /** Native paths the provider double deliberately claims for facade-selection tests. */

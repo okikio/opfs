@@ -1,18 +1,18 @@
 /**
- * Option, entry and stat types for the filesystem facade, and the `FileSystemType` contract it implements.
+ * Option, entry and stat types for the filesystem facade, and the `FileSystem` contract it implements.
  *
  * @module
  */
 import type { WritableOptionsType } from "../driver/file.ts";
-import type { AdapterType } from "../adapter/definition.ts";
+import type { Adapter } from "../adapter/definition.ts";
 import type { RevisionType } from "../driver/file.ts";
 import type { EntryKindType, MetricsModeType, OptimizationType, WriteModeType } from "../schema/types.ts";
 import { type InspectionType } from "../capability.ts";
 import { type MetricsType } from "../metrics.ts";
 import { type PlanInputType, type PlanType } from "../plan.ts";
 import { type WriteDataType } from "../stream/mod.ts";
-import { type SyncFileType } from "./sync.ts";
-import { type WritableFileType } from "./writable.ts";
+import { type SyncFile } from "./sync.ts";
+import { type WritableFile } from "./writable.ts";
 import { type DirectoryHandleType, type FileHandleType } from "./handle.ts";
 
 /**
@@ -143,7 +143,7 @@ export interface OpenSyncFileOptionsType extends SignalOptionsType {
   readonly parents?: boolean;
 }
 
-/** One direct child returned by {@link FileSystemType.readDir}. */
+/** One direct child returned by {@link FileSystem.readDir}. */
 export interface DirectoryEntryType {
   /** Canonical virtual path. */
   readonly path: string;
@@ -155,13 +155,13 @@ export interface DirectoryEntryType {
   readonly handle: FileHandleType | DirectoryHandleType;
 }
 
-/** One recursive entry returned by {@link FileSystemType.walk}. */
+/** One recursive entry returned by {@link FileSystem.walk}. */
 export interface WalkEntryType extends DirectoryEntryType {
   /** Depth below the requested walk root. */
   readonly depth: number;
 }
 
-/** Portable file metadata returned by {@link FileSystemType.stat}. */
+/** Portable file metadata returned by {@link FileSystem.stat}. */
 export interface FileStatType {
   /** Discriminator for file metadata. */
   readonly kind: "file";
@@ -184,7 +184,7 @@ export interface FileStatType {
   readonly revision?: RevisionType;
 }
 
-/** Portable directory metadata returned by {@link FileSystemType.stat}. */
+/** Portable directory metadata returned by {@link FileSystem.stat}. */
 export interface DirectoryStatType {
   /** Discriminator for directory metadata. */
   readonly kind: "directory";
@@ -210,9 +210,9 @@ export type StatType = FileStatType | DirectoryStatType;
  * The facade owns mutation locks. It does not own the adapter unless
  * `disposeAdapter` was enabled at creation time.
  */
-export interface FileSystemType<Backend = unknown> extends AsyncDisposable {
+export interface FileSystem<Backend = unknown> extends AsyncDisposable {
   /** Persistence adapter that implements this facade's backend operations. */
-  readonly adapter: AdapterType<Backend>;
+  readonly adapter: Adapter<Backend>;
   /**
    * The client, database or store behind this filesystem, typed by the adapter that made it, or undefined when its
    * driver exposes none.
@@ -275,9 +275,9 @@ export interface FileSystemType<Backend = unknown> extends AsyncDisposable {
   /** Removes every direct or nested child while preserving the requested directory. */
   emptyDir(path?: string, options?: EmptyDirectoryOptionsType): Promise<void>;
   /** Opens long-lived asynchronous positional writes when the selected adapter supports them. */
-  openWritableFile(path: string, options?: OpenWritableFileOptionsType): Promise<WritableFileType>;
+  openWritableFile(path: string, options?: OpenWritableFileOptionsType): Promise<WritableFile>;
   /** Opens synchronous random access when the selected adapter supports it. */
-  openSyncFile(path: string, options?: OpenSyncFileOptionsType): Promise<SyncFileType>;
+  openSyncFile(path: string, options?: OpenSyncFileOptionsType): Promise<SyncFile>;
   /** Releases an adapter only when ownership was transferred at creation. */
   close(): Promise<void>;
 }

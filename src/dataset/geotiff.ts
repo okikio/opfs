@@ -2,13 +2,13 @@
 import { resolveLimit } from "../integer.ts";
 import { assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
 import { isBytes, toView } from "../bytes.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Opening limits remain lifetime owners through selected reads and derived block sources. */
 export interface GeotiffCallOptionsType extends ArchiveLimitsType {
@@ -105,7 +105,7 @@ export interface GeotiffReadType {
   readonly work: GeotiffWorkType;
 }
 /** Borrows the source without closing it. Main-chain inspection is not full TIFF/GeoTIFF/COG conformance. */
-export interface GeotiffType {
+export interface Geotiff {
   readonly images: readonly GeotiffImageType[];
   readonly cog: "not-evaluated";
   readonly work: GeotiffWorkType;
@@ -123,7 +123,7 @@ export interface GeotiffType {
    */
   read(image: number, window: GeotiffWindowType, options?: GeotiffCallOptionsType): Promise<GeotiffReadType>;
   /** Exact physical strip or padded tile bytes, with inherited source provenance and cancellation authority. */
-  source(image: number, block: number, options?: GeotiffCallOptionsType): ByteSourceType;
+  source(image: number, block: number, options?: GeotiffCallOptionsType): ByteSource;
 }
 interface WorkType {
   sourceBytes: number;
@@ -137,8 +137,8 @@ interface WorkType {
   metadataBytes: number;
 }
 interface OwnerType {
-  identity: ArchiveLedgerType;
-  reserve: ArchiveLedgerType["reserve"];
+  identity: ArchiveLedger;
+  reserve: ArchiveLedger["reserve"];
 }
 interface AuthorityType {
   owners: readonly OwnerType[];
@@ -256,7 +256,7 @@ function numberAt(v: DataView, offset: number, sample: GeotiffSampleType, little
   }
 }
 /** Inspect only explicitly admitted classic, uncompressed geospatial raster storage. */
-export async function openGeotiff(input: ByteSourceType, inputOptions: GeotiffOpenOptionsType): Promise<GeotiffType> {
+export async function openGeotiff(input: ByteSource, inputOptions: GeotiffOpenOptionsType): Promise<Geotiff> {
   const options = { ...inputOptions };
   if (options.profile !== "classic-geotiff-raw") throw new TypeError("Select classic-geotiff-raw explicitly.");
   const { size, identity, stability } = input, read = input.read.bind(input);
@@ -728,7 +728,7 @@ export async function openGeotiff(input: ByteSourceType, inputOptions: GeotiffOp
         work: Object.freeze(work),
       });
     },
-    source(id: number, block: number, call: GeotiffCallOptionsType = {}): ByteSourceType {
+    source(id: number, block: number, call: GeotiffCallOptionsType = {}): ByteSource {
       const auth = authority({ ...call }, opening);
       auth.signal?.throwIfAborted();
       const img = image(id);

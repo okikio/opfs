@@ -1,6 +1,6 @@
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 import { createRecordAdapter } from "../../adapter/record.ts";
-import { createLocalStorageDriver, type LocalStorageDriverOptionsType, type LocalStorageType } from "./driver.ts";
+import { createLocalStorageDriver, type LocalStorage, type LocalStorageDriverOptionsType } from "./driver.ts";
 
 /**
  * Options for the localStorage-backed adapter.
@@ -20,9 +20,9 @@ export interface LocalStorageAdapterOptionsType extends LocalStorageDriverOption
  * underlying record driver while exposing the portable filesystem facade above it.
  */
 export function createLocalStorageAdapter(
-  storage: LocalStorageType,
+  storage: LocalStorage,
   options: LocalStorageAdapterOptionsType = {},
-): AdapterType {
+): Adapter {
   return createRecordAdapter(createLocalStorageDriver(storage, options), {
     name: "localstorage",
     readOnly: options.readOnly ?? false,
@@ -30,4 +30,4 @@ export function createLocalStorageAdapter(
   });
 }
 
-export type { LocalStorageType } from "./driver.ts";
+export type { LocalStorage } from "./driver.ts";

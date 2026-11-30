@@ -2,11 +2,11 @@
   ".": [
     "reference ActionKindType",
     "reference ActionType",
+    "reference Adapter",
     "reference AdapterCapabilitiesType",
     "reference AdapterInspectionType",
     "reference AdapterLimitsType",
     "reference AdapterPartitionType",
-    "reference AdapterType",
     "interface BrowserGlobalType",
     "reference CoordinationModeType",
     "reference CopyOptionsType",
@@ -17,6 +17,7 @@
     "reference DirectoryHandleType",
     "reference DirectoryOptionsType",
     "reference DirectoryStatType",
+    "reference Driver",
     "reference DriverInspectionType",
     "reference DriverKindType",
     "reference DriverMetricsType",
@@ -25,11 +26,13 @@
     "reference DriverOwnershipType",
     "reference DriverPlanInputType",
     "reference DriverPlanType",
-    "reference DriverType",
+    "reference DriverSyncFile",
+    "reference DriverWritableFile",
     "reference EmptyDirectoryOptionsType",
     "reference EntryKindType",
     "reference ErrorCodeType",
     "reference ExistsOptionsType",
+    "reference FileDriver",
     "reference FileDriverCapabilitiesType",
     "reference FileDriverCopyOptionsType",
     "reference FileDriverDirectoryEntryType",
@@ -37,18 +40,15 @@
     "reference FileDriverReadOptionsType",
     "reference FileDriverSignalOptionsType",
     "reference FileDriverStatType",
-    "reference FileDriverSyncFileType",
-    "reference FileDriverType",
-    "reference FileDriverWritableFileType",
     "reference FileDriverWriteOptionsType",
     "reference FileEntryKindType",
     "reference FileEntryType",
     "reference FileHandleType",
     "reference FileOptionsType",
     "reference FileStatType",
+    "reference FileSystem",
     "reference FileSystemError",
     "reference FileSystemOptionsType",
-    "reference FileSystemType",
     "reference getErrorMessage",
     "reference getErrorName",
     "function getOpfsContext",
@@ -75,12 +75,12 @@
     "interface OpfsCapabilitiesType",
     "reference OpfsContextType",
     "reference OpfsDirectoryChildHandleType",
-    "reference OpfsDirectoryHandleType",
-    "reference OpfsDriverType",
-    "reference OpfsFileHandleType",
+    "reference OpfsDirectoryHandle",
+    "reference OpfsDriver",
+    "reference OpfsFileHandle",
     "interface OpfsProbeErrorType",
     "interface OpfsStorageEstimateType",
-    "reference OpfsWritableFileStreamType",
+    "reference OpfsWritableFileStream",
     "reference OptimizationType",
     "reference PartitionModeType",
     "reference PathType",
@@ -103,14 +103,14 @@
     "reference StatType",
     "reference SupportModeType",
     "reference SupportType",
-    "reference SyncFileType",
+    "reference SyncFile",
     "reference toFileSystemError",
     "reference WalkEntryType",
     "reference WalkOptionsType",
     "reference WritableChunkType",
+    "reference WritableFile",
     "reference WritableFileStream",
     "reference WritableFileStreamType",
-    "reference WritableFileType",
     "reference WritableInspectionType",
     "reference WritableOptionsType",
     "reference WriteCommandType",
@@ -138,7 +138,7 @@
     "function retainCancellation"
   ],
   "./_chunk": [
-    "interface ChunkSourceType",
+    "interface ChunkSource",
     "function open",
     "function split"
   ],
@@ -171,7 +171,7 @@
     "function map"
   ],
   "./_stream": [
-    "interface ByteReaderType",
+    "interface ByteReader",
     "function collectBytes",
     "function isAsyncIterable",
     "function isReadableStream",
@@ -194,7 +194,7 @@
     "function stringifyXml"
   ],
   "./adapter": [
-    "interface AdapterType",
+    "interface Adapter",
     "function defineAdapter",
     "interface FileSystemOptionsType"
   ],
@@ -223,9 +223,9 @@
   "./adapter/db0": [
     "function createDb0Adapter",
     "typeAlias Db0AdapterOptionsType",
-    "reference Db0DatabaseType",
+    "reference Db0Database",
     "reference Db0PrimitiveType",
-    "reference Db0StatementType"
+    "reference Db0Statement"
   ],
   "./adapter/deno": [
     "function createDenoAdapter",
@@ -244,20 +244,20 @@
     "variable DENO_KV_MAX_VALUE_BYTES",
     "variable DENO_KV_SAFE_INLINE_BYTES",
     "variable DENO_KV_SAFE_PART_BYTES",
+    "reference DenoKv",
+    "interface DenoKvAdapter",
     "typeAlias DenoKvAdapterOptionsType",
-    "interface DenoKvAdapterType",
-    "reference DenoKvAtomicType",
+    "reference DenoKvAtomic",
     "reference DenoKvCheckType",
     "reference DenoKvCollectOptionsType",
     "reference DenoKvCollectResultType",
     "class DenoKvCommitError",
     "reference DenoKvCommitType",
-    "reference DenoKvDriverType",
+    "reference DenoKvDriver",
     "reference DenoKvEntryType",
     "reference DenoKvKeyType",
     "reference DenoKvListOptionsType",
     "reference DenoKvListSelectorType",
-    "reference DenoKvType",
     "reference DenoKvUsageType"
   ],
   "./adapter/drizzle": [
@@ -270,9 +270,9 @@
     "function createExtensionAdapter",
     "typeAlias ExtensionAdapterOptionsType",
     "function getStorageArea",
+    "interface StorageArea",
     "interface StorageAreaEventType",
     "typeAlias StorageAreaNameType",
-    "interface StorageAreaType",
     "function watchStorageArea",
     "interface WatchStorageAreaOptionsType"
   ],
@@ -292,13 +292,13 @@
   ],
   "./adapter/localstorage": [
     "function createLocalStorageAdapter",
-    "interface LocalStorageAdapterOptionsType",
-    "reference LocalStorageType"
+    "reference LocalStorage",
+    "interface LocalStorageAdapterOptionsType"
   ],
   "./adapter/memory": [
     "function createMemoryAdapter",
     "reference createMemoryDriver",
-    "reference MemoryDriverType"
+    "reference MemoryDriver"
   ],
   "./adapter/node": [
     "function createNodeAdapter",
@@ -312,7 +312,7 @@
     "function createOpfsAdapter",
     "function openFileSystem",
     "typeAlias OpenFileSystemOptionsType",
-    "interface OpfsAdapterType"
+    "interface OpfsAdapter"
   ],
   "./adapter/r2": [
     "function createR2Adapter",
@@ -320,7 +320,7 @@
   ],
   "./adapter/read": [
     "function defineReadAdapter",
-    "interface ReadAdapterType"
+    "interface ReadAdapter"
   ],
   "./adapter/record": [
     "function createRecordAdapter",
@@ -328,9 +328,9 @@
   ],
   "./adapter/rxdb": [
     "function createRxDbAdapter",
-    "reference RxDbCollectionType",
-    "reference RxDbDocumentType",
-    "reference RxDbQueryType",
+    "reference RxDbCollection",
+    "reference RxDbDocument",
+    "reference RxDbQuery",
     "reference RxDbRecordJsonSchema"
   ],
   "./adapter/s3": [
@@ -340,8 +340,8 @@
   "./adapter/sqlite": [
     "function createSqliteAdapter",
     "typeAlias SqliteAdapterOptionsType",
-    "reference SqliteDatabaseType",
-    "reference SqliteStatementType"
+    "reference SqliteDatabase",
+    "reference SqliteStatement"
   ],
   "./adapter/swift": [
     "function createSwiftAdapter",
@@ -350,7 +350,7 @@
   "./adapter/unstorage": [
     "function createUnstorageAdapter",
     "typeAlias UnstorageAdapterOptionsType",
-    "reference UnstorageStorageType"
+    "reference UnstorageStorage"
   ],
   "./adapter/webdav": [
     "function createWebdavAdapter",
@@ -361,7 +361,7 @@
     "interface WebhdfsAdapterOptionsType"
   ],
   "./amqp": [
-    "interface AmqpChannelType",
+    "interface AmqpChannel",
     "class AmqpClient",
     "class AmqpCompletionError",
     "class AmqpError",
@@ -371,10 +371,10 @@
     "interface AmqpReceiptType"
   ],
   "./archive/ar": [
-    "interface ArArchiveType",
+    "interface ArArchive",
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "interface ArEntryType",
@@ -386,11 +386,11 @@
     "function openAr"
   ],
   "./archive/arc": [
-    "interface ArcArchiveType",
+    "interface ArcArchive",
     "interface ArcEntryType",
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "interface ArcOpenOptionsType",
@@ -402,10 +402,10 @@
   "./archive/arj": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
-    "interface ArjArchiveType",
+    "interface ArjArchive",
     "interface ArjEntryType",
     "interface ArjMemberOptionsType",
     "interface ArjOpenOptionsType",
@@ -417,10 +417,10 @@
   "./archive/bagit": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
-    "interface BagitArchiveType",
+    "interface BagitArchive",
     "interface BagitCoverageType",
     "interface BagitFetchType",
     "interface BagitFieldType",
@@ -439,10 +439,10 @@
   "./archive/binhex": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
-    "interface BinHexArchiveType",
+    "interface BinHexArchive",
     "interface BinHexEvidenceType",
     "typeAlias BinHexForkType",
     "interface BinHexMemberOptionsType",
@@ -456,10 +456,10 @@
   "./archive/cab": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
-    "interface CabArchiveType",
+    "interface CabArchive",
     "interface CabBlockReadType",
     "interface CabBlockType",
     "interface CabEntryType",
@@ -473,10 +473,10 @@
   "./archive/cpio": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
-    "interface CpioArchiveType",
+    "interface CpioArchive",
     "interface CpioEntryType",
     "interface CpioOpenOptionsType",
     "interface CpioReadOptionsType",
@@ -487,11 +487,11 @@
   "./archive/iso": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
-    "interface IsoArchiveType",
+    "interface IsoArchive",
     "interface IsoEntryType",
     "interface IsoMemberOptionsType",
     "interface IsoOpenOptionsType",
@@ -503,11 +503,11 @@
   "./archive/lha": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
-    "interface LhaArchiveType",
+    "interface LhaArchive",
     "interface LhaEntryType",
     "interface LhaMemberOptionsType",
     "interface LhaOpenOptionsType",
@@ -518,25 +518,25 @@
   "./archive/mbox": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
-    "interface MboxArchiveType",
+    "interface MboxArchive",
     "interface MboxEntryType",
+    "interface MboxMessage",
     "interface MboxMessageOptionsType",
-    "interface MboxMessageType",
     "interface MboxOpenOptionsType",
     "function openMbox"
   ],
   "./archive/mime": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
-    "interface MimeArchiveType",
+    "interface MimeArchive",
     "interface MimeEntryType",
     "interface MimeFieldType",
     "interface MimeOpenOptionsType",
@@ -548,12 +548,12 @@
   "./archive/ocfl": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "variable inventorySchema",
-    "interface OcflArchiveType",
+    "interface OcflArchive",
     "interface OcflCoverageType",
     "interface OcflEntryType",
     "interface OcflFileType",
@@ -569,12 +569,12 @@
   ],
   "./archive/rar": [
     "reference ArchiveError",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "function openRar",
-    "interface RarArchiveType",
+    "interface RarArchive",
     "interface RarEntryType",
     "interface RarOpenOptionsType",
     "interface RarReadOptionsType",
@@ -583,12 +583,12 @@
   "./archive/seven": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "function openSeven",
-    "reference SevenArchiveType",
+    "reference SevenArchive",
     "reference SevenCheckType",
     "reference SevenCoderType",
     "reference SevenEntryType",
@@ -600,7 +600,7 @@
     "reference SevenReadType"
   ],
   "./archive/seven/types": [
-    "interface SevenArchiveType",
+    "interface SevenArchive",
     "interface SevenCheckType",
     "interface SevenCoderType",
     "interface SevenEntryType",
@@ -614,12 +614,12 @@
   "./archive/tar": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "function openTar",
-    "interface TarArchiveType",
+    "interface TarArchive",
     "interface TarEntryType",
     "class TarHeaders",
     "interface TarOpenOptionsType",
@@ -648,12 +648,12 @@
   ],
   "./archive/udf": [
     "reference ArchiveError",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "function openUdf",
-    "interface UdfArchiveType",
+    "interface UdfArchive",
     "interface UdfEntryType",
     "interface UdfExtentType",
     "interface UdfMemberOptionsType",
@@ -670,7 +670,7 @@
     "function getTimestamp",
     "function openWacz",
     "function parseCdxj",
-    "reference WaczArchiveType",
+    "reference WaczArchive",
     "reference WaczDigestSchema",
     "reference WaczOpenOptionsType",
     "reference WaczPackageSchema",
@@ -692,7 +692,7 @@
   ],
   "./archive/wacz/_manifest": [
     "function checkManifest",
-    "interface ManifestSourceType",
+    "interface ManifestSource",
     "variable WaczDigestSchema",
     "variable WaczPackageSchema",
     "interface WaczPackageType",
@@ -703,14 +703,14 @@
     "function checkReplay",
     "function checkZipnum",
     "interface ReplayResultType",
-    "interface ReplaySourceType",
-    "interface ZipnumSourceType"
+    "interface ReplaySource",
+    "interface ZipnumSource"
   ],
   "./archive/wacz/types": [
     "reference CdxjInputType",
     "reference CdxjRecordType",
     "reference DigestOptionsType",
-    "interface WaczArchiveType",
+    "interface WaczArchive",
     "interface WaczOpenOptionsType",
     "reference WaczPackageType",
     "interface WaczPageType",
@@ -741,12 +741,12 @@
   "./archive/warc": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "function openWarc",
-    "interface WarcArchiveType",
+    "interface WarcArchive",
     "typeAlias WarcCompressionType",
     "interface WarcEntryType",
     "reference WarcFieldType",
@@ -799,16 +799,16 @@
   "./archive/wim": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "function openWim",
-    "interface WimArchiveType",
+    "interface WimArchive",
     "interface WimEntryType",
     "interface WimImageOptionsType",
     "interface WimImageType",
-    "interface WimImageViewType",
+    "interface WimImageView",
     "interface WimOpenOptionsType",
     "interface WimReadOptionsType",
     "interface WimReadType",
@@ -818,12 +818,12 @@
   "./archive/xar": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "function openXar",
-    "interface XarArchiveType",
+    "interface XarArchive",
     "typeAlias XarChecksumStatusType",
     "interface XarChecksumType",
     "interface XarEntryType",
@@ -834,12 +834,12 @@
   ],
   "./archive/xz": [
     "reference ArchiveError",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "function openXz",
-    "interface XzArchiveType",
+    "interface XzArchive",
     "interface XzBlockType",
     "interface XzCheckType",
     "typeAlias XzLzmaOptionsType",
@@ -850,14 +850,14 @@
   "./archive/zip": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "function openZip",
     "reference ZipAesMetadataType",
     "reference ZipAesOptionsType",
-    "reference ZipArchiveType",
+    "reference ZipArchive",
     "reference ZipBzipOptionsType",
     "reference ZipEntryType",
     "reference ZipInflateType",
@@ -877,7 +877,7 @@
   "./archive/zip/_cipher": [
     "function openZipAes",
     "interface ZipAesOptionsType",
-    "interface ZipAesStateType"
+    "interface ZipAesState"
   ],
   "./archive/zip/_directory": [
     "function hasExtra",
@@ -897,12 +897,12 @@
   ],
   "./archive/zip/_zipcrypto": [
     "function createZipCrypto",
-    "interface ZipCryptoType"
+    "interface ZipCrypto"
   ],
   "./archive/zip/types": [
     "interface DirectoryRecordType",
     "interface ZipAesMetadataType",
-    "interface ZipArchiveType",
+    "interface ZipArchive",
     "interface ZipEntryType",
     "typeAlias ZipInflateType",
     "interface ZipOpenOptionsType",
@@ -916,17 +916,17 @@
     "interface ZipWriteOptionsType"
   ],
   "./arweave": [
+    "interface ArweaveClient",
     "interface ArweaveClientOptionsType",
-    "interface ArweaveClientType",
     "interface ArweaveOpenOptionsType",
-    "interface ArweaveRemoteTransactionType",
+    "interface ArweaveRemoteTransaction",
     "function createArweaveClient"
   ],
   "./azure": [
     "variable AZURE_LIMITS",
     "variable AZURE_STORAGE_VERSION",
+    "reference AzureClient",
     "reference AzureClientOptionsType",
-    "reference AzureClientType",
     "class AzureCommitError",
     "reference AzureCredentialType",
     "class AzureError",
@@ -937,10 +937,10 @@
     "function createAzureClient"
   ],
   "./azure/types": [
-    "interface AzureBlockSourceType",
+    "interface AzureBlockSource",
     "interface AzureBlockType",
+    "interface AzureClient",
     "interface AzureClientOptionsType",
-    "interface AzureClientType",
     "interface AzureCopyBlockType",
     "typeAlias AzureCredentialType",
     "interface AzureLimitsType",
@@ -952,8 +952,8 @@
     "variable B2_UPLOAD_BYTES",
     "variable B2AuthorizationSchema",
     "typeAlias B2AuthorizationType",
+    "interface B2Client",
     "interface B2ClientOptionsType",
-    "interface B2ClientType",
     "class B2Error",
     "variable B2FileSchema",
     "typeAlias B2FileType",
@@ -998,30 +998,30 @@
   "./bridge": [
     "function createKeyValueBridge",
     "function createUnstorageBridge",
+    "interface KeyValueBridge",
     "class KeyValueBridgeImpl",
     "interface KeyValueBridgeOptionsType",
-    "interface KeyValueBridgeType",
     "interface KeyValueInspectionType",
     "interface KeyValueMetaType",
+    "interface UnstorageBridge",
     "interface UnstorageBridgeMetaType",
     "interface UnstorageBridgeOptionsType",
-    "interface UnstorageBridgeTransactionOptionsType",
-    "interface UnstorageBridgeType"
+    "interface UnstorageBridgeTransactionOptionsType"
   ],
   "./bridge/kv": [
     "function createKeyValueBridge",
+    "interface KeyValueBridge",
     "class KeyValueBridgeImpl",
     "interface KeyValueBridgeOptionsType",
-    "interface KeyValueBridgeType",
     "interface KeyValueInspectionType",
     "interface KeyValueMetaType"
   ],
   "./bridge/unstorage": [
     "function createUnstorageBridge",
+    "interface UnstorageBridge",
     "interface UnstorageBridgeMetaType",
     "interface UnstorageBridgeOptionsType",
-    "interface UnstorageBridgeTransactionOptionsType",
-    "interface UnstorageBridgeType"
+    "interface UnstorageBridgeTransactionOptionsType"
   ],
   "./capability": [
     "interface AdapterInspectionType",
@@ -1112,7 +1112,7 @@
   "./codec/bzip": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "interface BzipDecoderType",
@@ -1123,7 +1123,7 @@
   ],
   "./codec/lz4": [
     "reference ArchiveError",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
@@ -1136,7 +1136,7 @@
   "./codec/lzma": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
@@ -1160,7 +1160,7 @@
     "interface ArfsDataInputType",
     "interface ArfsDriveType",
     "interface ArfsEntityType",
-    "interface ArfsFileType",
+    "interface ArfsFile",
     "interface ArfsFolderType",
     "interface ArfsInputType",
     "interface ArfsIssueType",
@@ -1169,17 +1169,17 @@
     "interface ArfsReadOptionsType",
     "interface ArfsReadType",
     "interface ArfsTagType",
-    "interface ArfsViewType",
+    "interface ArfsView",
     "reference createArchiveLedger",
     "function openArfs"
   ],
   "./content/arweave": [
+    "interface ArweaveData",
     "interface ArweaveDataOptionsType",
-    "interface ArweaveDataType",
     "class ArweaveError",
     "interface ArweaveLimitsType",
     "interface ArweaveTagType",
-    "interface ArweaveTransactionType",
+    "interface ArweaveTransaction",
     "interface ArweaveVerifyOptionsType",
     "interface ArweaveWorkType",
     "reference createArchiveLedger",
@@ -1190,7 +1190,7 @@
     "interface CarBlockType",
     "interface CarEntryType",
     "interface CarOptionsType",
-    "interface CarReaderType",
+    "interface CarReader",
     "function openCar"
   ],
   "./content/cid": [
@@ -1205,7 +1205,7 @@
     "function encodeGitTree",
     "typeAlias GitAlgorithmType",
     "typeAlias GitModeType",
-    "interface GitObjectType",
+    "interface GitObject",
     "interface GitOptionsType",
     "interface GitTreeEntryType",
     "interface GitTreeInputType",
@@ -1237,9 +1237,9 @@
     "interface UnixfsBaseType",
     "typeAlias UnixfsBlockReaderType",
     "interface UnixfsCallOptionsType",
-    "interface UnixfsDirectoryType",
-    "interface UnixfsFileType",
-    "interface UnixfsHamtType",
+    "interface UnixfsDirectory",
+    "interface UnixfsFile",
+    "interface UnixfsHamt",
     "interface UnixfsLinkType",
     "interface UnixfsListingType",
     "interface UnixfsMetadataType",
@@ -1273,30 +1273,30 @@
     "function createCouchdbClient"
   ],
   "./crypto/age": [
-    "interface AgeAeadType",
+    "interface AgeAead",
     "class AgeError",
     "interface AgeHeaderType",
-    "interface AgeOpenedType",
+    "interface AgeOpened",
     "interface AgeOpenOptionsType",
     "interface AgePlanType",
     "variable AgeProfileSchema",
     "typeAlias AgeProfileType",
     "interface AgeReadOptionsType",
     "interface AgeReadType",
-    "interface AgeSourceType",
+    "interface AgeSource",
     "variable AgeStanzaSchema",
     "typeAlias AgeStanzaType",
     "interface AgeVerifyType",
     "interface AgeWorkType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "function openAge"
   ],
   "./crypto/age/node": [
-    "interface AgeNodeCryptoType",
-    "interface AgeNodeDecipherType",
+    "interface AgeNodeCrypto",
+    "interface AgeNodeDecipher",
     "function createNodeAgeAead"
   ],
   "./crypto/cryptomator": [
@@ -1305,19 +1305,19 @@
     "interface CryptomatorOptionsType",
     "interface CryptomatorReadOptionsType",
     "interface CryptomatorReadType",
-    "interface CryptomatorSourceType",
-    "interface CryptomatorVaultType",
+    "interface CryptomatorSource",
+    "interface CryptomatorVault",
     "function openCryptomator"
   ],
   "./crypto/jwe": [
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "class JweError",
     "interface JweHeaderType",
     "typeAlias JweKeyType",
-    "interface JweOpenedType",
+    "interface JweOpened",
     "interface JweOpenOptionsType",
     "variable JweProfileSchema",
     "typeAlias JweProfileType",
@@ -1325,7 +1325,7 @@
     "typeAlias JweProtectedType",
     "interface JweReadOptionsType",
     "interface JweReadType",
-    "interface JweSourceType",
+    "interface JweSource",
     "interface JweWorkType",
     "function openJwe"
   ],
@@ -1336,21 +1336,21 @@
     "typeAlias TinkKeyType",
     "interface TinkOpenOptionsType",
     "interface TinkOptionsType",
-    "interface TinkProfileType",
+    "interface TinkProfile",
     "interface TinkReadType",
-    "interface TinkSourceType"
+    "interface TinkSource"
   ],
   "./dataset/arrow": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "interface ArrowBatchIndexType",
     "reference ArrowColumnBaseType",
     "reference ArrowColumnLimitsType",
     "reference ArrowColumnType",
-    "interface ArrowDatasetType",
+    "interface ArrowDataset",
     "reference ArrowFieldType",
     "reference ArrowKeyValueType",
     "reference ArrowMetadataLimitsType",
@@ -1361,7 +1361,7 @@
     "reference ArrowSchemaType",
     "interface ArrowStreamBatchType",
     "interface ArrowStreamOptionsType",
-    "reference ByteSourceType",
+    "reference ByteSource",
     "reference createArchiveLedger",
     "reference FlatBufferLimitsType",
     "function openArrow",
@@ -1415,11 +1415,11 @@
   "./dataset/bam": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference BamAuxiliaryType",
-    "interface BamDatasetType",
+    "interface BamDataset",
     "interface BamHeaderType",
     "reference BamLimitsType",
     "interface BamOptionsType",
@@ -1428,7 +1428,7 @@
     "reference BamRecordType",
     "reference BamReferenceType",
     "reference BamWorkType",
-    "reference ByteSourceType",
+    "reference ByteSource",
     "function openBam",
     "reference SourceReadOptionsType"
   ],
@@ -1448,12 +1448,12 @@
   ],
   "./dataset/fits": [
     "reference ArchiveError",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "typeAlias FitsBitpixType",
-    "interface FitsDatasetType",
+    "interface FitsDataset",
     "interface FitsHduType",
     "interface FitsOpenOptionsType",
     "interface FitsReadOptionsType",
@@ -1464,10 +1464,11 @@
   ],
   "./dataset/geotiff": [
     "reference ArchiveError",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
+    "interface Geotiff",
     "interface GeotiffCallOptionsType",
     "interface GeotiffGeoType",
     "interface GeotiffImageType",
@@ -1476,7 +1477,6 @@
     "interface GeotiffPlanType",
     "interface GeotiffReadType",
     "typeAlias GeotiffSampleType",
-    "interface GeotiffType",
     "typeAlias GeotiffValuesType",
     "interface GeotiffWindowType",
     "interface GeotiffWorkType",
@@ -1484,14 +1484,14 @@
   ],
   "./dataset/hdf5": [
     "reference ArchiveError",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "interface Hdf5CallOptionsType",
-    "interface Hdf5DatasetType",
+    "interface Hdf5Dataset",
     "interface Hdf5DatatypeType",
-    "interface Hdf5FileType",
+    "interface Hdf5File",
     "interface Hdf5LinkType",
     "interface Hdf5OpenOptionsType",
     "interface Hdf5ReadOptionsType",
@@ -1502,11 +1502,11 @@
   ],
   "./dataset/las": [
     "reference ArchiveError",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
-    "interface LasDatasetType",
+    "interface LasDataset",
     "interface LasOpenOptionsType",
     "interface LasReadOptionsType",
     "interface LasReadType",
@@ -1516,14 +1516,14 @@
   ],
   "./dataset/mcap": [
     "reference ArchiveError",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "interface McapAttachmentType",
     "interface McapCallOptionsType",
     "interface McapChannelType",
-    "interface McapFileType",
+    "interface McapFile",
     "interface McapIntegrityType",
     "interface McapMessageType",
     "interface McapOpenOptionsType",
@@ -1538,12 +1538,12 @@
   ],
   "./dataset/netcdf": [
     "reference ArchiveError",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "interface NetcdfAttributeType",
-    "interface NetcdfDatasetType",
+    "interface NetcdfDataset",
     "interface NetcdfDimensionType",
     "interface NetcdfOpenOptionsType",
     "interface NetcdfReadOptionsType",
@@ -1556,13 +1556,13 @@
   "./dataset/orc": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "function openOrc",
     "reference OrcColumnType",
-    "reference OrcDatasetType",
+    "reference OrcDataset",
     "reference OrcOpenOptionsType",
     "reference OrcReadOptionsType",
     "reference OrcReadType",
@@ -1572,7 +1572,7 @@
   ],
   "./dataset/orc/types": [
     "interface OrcColumnType",
-    "interface OrcDatasetType",
+    "interface OrcDataset",
     "interface OrcOpenOptionsType",
     "interface OrcReadOptionsType",
     "interface OrcReadType",
@@ -1584,13 +1584,13 @@
   "./dataset/parquet": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "function openParquet",
     "reference ParquetColumnType",
-    "reference ParquetDatasetType",
+    "reference ParquetDataset",
     "reference ParquetOpenOptionsType",
     "reference ParquetPageEvidenceType",
     "reference ParquetReadOptionsType",
@@ -1600,7 +1600,7 @@
   ],
   "./dataset/parquet/types": [
     "interface ParquetColumnType",
-    "interface ParquetDatasetType",
+    "interface ParquetDataset",
     "interface ParquetOpenOptionsType",
     "interface ParquetPageEvidenceType",
     "interface ParquetReadOptionsType",
@@ -1611,11 +1611,12 @@
   ],
   "./dataset/shapefile": [
     "reference ArchiveError",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "function openShapefile",
+    "interface Shapefile",
     "interface ShapefileAttributesType",
     "interface ShapefileCallOptionsType",
     "interface ShapefileFeatureType",
@@ -1626,24 +1627,23 @@
     "interface ShapefilePageType",
     "interface ShapefileReadType",
     "interface ShapefileSourcesType",
-    "interface ShapefileType",
     "interface ShapefileWorkType"
   ],
   "./dataset/zarr": [
     "reference ArchiveError",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "function createZarrLedger",
     "function openZarr",
-    "interface ZarrArrayType",
+    "interface ZarrArray",
     "interface ZarrLimitsType",
-    "interface ZarrObjectLedgerType",
+    "interface ZarrObjectLedger",
     "interface ZarrOpenOptionsType",
     "interface ZarrReadOptionsType",
     "interface ZarrReadType",
-    "interface ZarrStoreType",
+    "interface ZarrStore",
     "typeAlias ZarrValuesType",
     "interface ZarrWorkType"
   ],
@@ -1666,6 +1666,7 @@
     "interface ActionType",
     "function defineDriver",
     "interface DefineDriverOptionsType",
+    "interface Driver",
     "variable DriverInspectionSchema",
     "interface DriverInspectionType",
     "variable DriverOperationSchema",
@@ -1674,7 +1675,6 @@
     "interface DriverPlanInputType",
     "variable DriverPlanSchema",
     "interface DriverPlanType",
-    "interface DriverType",
     "variable ProblemLayerSchema",
     "typeAlias ProblemLayerType",
     "variable ProblemSchema",
@@ -1706,7 +1706,7 @@
     "class BunBackend",
     "typeAlias BunDriverOptionsType",
     "interface BunFileType",
-    "interface BunRuntimeType",
+    "interface BunRuntime",
     "function createBunDriver",
     "function getBun"
   ],
@@ -1716,8 +1716,8 @@
   ],
   "./driver/cloudflare-kv": [
     "variable CLOUDFLARE_KV_BYTES",
-    "interface CloudflareKvBindingType",
-    "interface CloudflareKvDriverType",
+    "interface CloudflareKvBinding",
+    "interface CloudflareKvDriver",
     "interface CloudflareKvOptionsType",
     "interface CloudflareKvPageType",
     "class CloudflareKvPublicationError",
@@ -1727,24 +1727,24 @@
     "function createD1Driver",
     "variable D1_FILE_BYTES",
     "variable D1_ROW_BYTES",
-    "interface D1BindingType",
+    "interface D1Binding",
     "interface D1DriverOptionsType",
     "class D1Error",
     "class D1MutationError",
     "typeAlias D1ParameterType",
     "interface D1ResultType",
-    "interface D1StatementType"
+    "interface D1Statement"
   ],
   "./driver/db0": [
     "function createDb0Driver",
     "variable DB0_ROW_COLUMNS_SQL",
     "variable DB0_WRITE_COLUMNS_SQL",
     "class Db0Backend",
-    "interface Db0DatabaseType",
+    "interface Db0Database",
     "interface Db0DriverOptionsType",
     "typeAlias Db0PrimitiveType",
     "interface Db0RowType",
-    "interface Db0StatementType",
+    "interface Db0Statement",
     "function getTableSql",
     "function getUpsertSql"
   ],
@@ -1771,19 +1771,19 @@
     "reference DENO_KV_MAX_VALUE_BYTES",
     "reference DENO_KV_SAFE_INLINE_BYTES",
     "reference DENO_KV_SAFE_PART_BYTES",
-    "reference DenoKvAtomicType",
+    "reference DenoKv",
+    "reference DenoKvAtomic",
     "reference DenoKvCheckType",
     "reference DenoKvCollectOptionsType",
     "reference DenoKvCollectResultType",
     "reference DenoKvCommitError",
     "reference DenoKvCommitType",
+    "reference DenoKvDriver",
     "reference DenoKvDriverOptionsType",
-    "reference DenoKvDriverType",
     "reference DenoKvEntryType",
     "reference DenoKvKeyType",
     "reference DenoKvListOptionsType",
     "reference DenoKvListSelectorType",
-    "reference DenoKvType",
     "reference DenoKvUsageType"
   ],
   "./driver/deno-kv/_generation": [
@@ -1791,27 +1791,27 @@
     "interface GenerationCollectResultType",
     "interface GenerationOptionsType",
     "class KvGeneration",
-    "interface KvPinType",
+    "interface KvPin",
     "interface KvUsageType"
   ],
   "./driver/deno-kv/types": [
-    "interface DenoKvAtomicType",
+    "interface DenoKv",
+    "interface DenoKvAtomic",
     "interface DenoKvCheckType",
     "interface DenoKvCollectOptionsType",
     "interface DenoKvCollectResultType",
     "interface DenoKvCommitType",
+    "interface DenoKvDriver",
     "interface DenoKvDriverOptionsType",
-    "interface DenoKvDriverType",
     "interface DenoKvEntryType",
     "typeAlias DenoKvKeyType",
     "interface DenoKvListOptionsType",
     "typeAlias DenoKvListSelectorType",
-    "interface DenoKvType",
     "typeAlias DenoKvUsageType"
   ],
   "./driver/drizzle": [
     "function createDrizzleDriver",
-    "interface DrizzleColumnType",
+    "interface DrizzleColumn",
     "interface DrizzleDriverOptionsType",
     "interface DrizzleRowType",
     "interface DrizzleTableType"
@@ -1819,15 +1819,18 @@
   "./driver/extension": [
     "function createExtensionDriver",
     "interface ExtensionDriverOptionsType",
+    "reference StorageArea",
     "reference StorageAreaNameType",
-    "reference StorageAreaType",
     "typeAlias StorageChangeListenerType",
     "interface StorageChangeType"
   ],
   "./driver/file": [
     "function defineFileDriver",
     "interface DefineFileDriverOptionsType",
-    "interface FileBackendType",
+    "interface DriverSyncFile",
+    "interface DriverWritableFile",
+    "interface FileBackend",
+    "interface FileDriver",
     "variable FileDriverCapabilitiesSchema",
     "reference FileDriverCapabilitiesType",
     "interface FileDriverCopyOptionsType",
@@ -1836,9 +1839,6 @@
     "interface FileDriverReadOptionsType",
     "interface FileDriverSignalOptionsType",
     "typeAlias FileDriverStatType",
-    "interface FileDriverSyncFileType",
-    "interface FileDriverType",
-    "interface FileDriverWritableFileType",
     "interface FileDriverWriteOptionsType",
     "typeAlias FileEntryKindType",
     "interface FileEntryType",
@@ -1849,7 +1849,7 @@
   ],
   "./driver/gcs": [
     "function createGcsDriver",
-    "interface GcsDriverType"
+    "interface GcsDriver"
   ],
   "./driver/host": [
     "function admitHost",
@@ -1889,12 +1889,12 @@
   ],
   "./driver/localstorage": [
     "function createLocalStorageDriver",
-    "interface LocalStorageDriverOptionsType",
-    "interface LocalStorageType"
+    "interface LocalStorage",
+    "interface LocalStorageDriverOptionsType"
   ],
   "./driver/memory": [
     "function createMemoryDriver",
-    "interface MemoryDriverType"
+    "interface MemoryDriver"
   ],
   "./driver/node": [
     "function createNodeDriver",
@@ -1911,12 +1911,12 @@
   "./driver/object": [
     "function defineObjectDriver",
     "interface DefineObjectDriverOptionsType",
-    "interface ObjectBackendType",
+    "interface ObjectBackend",
     "interface ObjectCopyOptionsType",
     "interface ObjectDeleteOptionsType",
+    "interface ObjectDriver",
     "variable ObjectDriverCapabilitiesSchema",
     "typeAlias ObjectDriverCapabilitiesType",
-    "interface ObjectDriverType",
     "interface ObjectEntryType",
     "interface ObjectGetOptionsType",
     "interface ObjectListOptionsType",
@@ -1929,10 +1929,10 @@
   "./driver/opfs": [
     "function createOpfsDriver",
     "interface OpfsDirectoryChildHandleType",
-    "interface OpfsDirectoryHandleType",
-    "interface OpfsDriverType",
-    "interface OpfsFileHandleType",
-    "interface OpfsWritableFileStreamType"
+    "interface OpfsDirectoryHandle",
+    "interface OpfsDriver",
+    "interface OpfsFileHandle",
+    "interface OpfsWritableFileStream"
   ],
   "./driver/r2": [
     "function createR2Driver"
@@ -1943,19 +1943,19 @@
     "interface DefineRecordDriverOptionsType",
     "function mutates",
     "function readOnlyPlan",
-    "interface RecordBackendType",
+    "interface RecordBackend",
+    "interface RecordDriver",
     "variable RecordDriverCapabilitiesSchema",
     "typeAlias RecordDriverCapabilitiesType",
-    "interface RecordDriverType",
     "typeAlias RecordListType",
     "variable RecordReplacementSchema",
     "typeAlias RecordReplacementType"
   ],
   "./driver/rxdb": [
     "function createRxDbDriver",
-    "interface RxDbCollectionType",
-    "interface RxDbDocumentType",
-    "interface RxDbQueryType",
+    "interface RxDbCollection",
+    "interface RxDbDocument",
+    "interface RxDbQuery",
     "variable RxDbRecordJsonSchema",
     "interface RxDbRecordJsonSchemaType"
   ],
@@ -1964,9 +1964,9 @@
   ],
   "./driver/sqlite": [
     "function createSqliteDriver",
-    "interface SqliteDatabaseType",
+    "interface SqliteDatabase",
     "interface SqliteDriverOptionsType",
-    "interface SqliteStatementType"
+    "interface SqliteStatement"
   ],
   "./driver/swift": [
     "function createSwiftDriver"
@@ -1974,7 +1974,7 @@
   "./driver/unstorage": [
     "function createUnstorageDriver",
     "interface UnstorageDriverOptionsType",
-    "interface UnstorageStorageType"
+    "interface UnstorageStorage"
   ],
   "./driver/webdav": [
     "function createWebdavDriver",
@@ -2040,16 +2040,16 @@
     "class WriteSession"
   ],
   "./filesystem/_lock": [
-    "interface HeldLockType",
+    "interface HeldLock",
     "class MutationLocks"
   ],
   "./filesystem/_sync": [
     "class ManagedSyncFile",
-    "interface SyncFileType"
+    "interface SyncFile"
   ],
   "./filesystem/_writable": [
     "class ManagedWritableFile",
-    "interface WritableFileType"
+    "interface WritableFile"
   ],
   "./firebase": [
     "variable FIREBASE_BUFFER_BYTES",
@@ -2070,7 +2070,7 @@
   ],
   "./format/_budget": [
     "class ArchiveBudget",
-    "interface ArchiveLedgerType",
+    "interface ArchiveLedger",
     "interface ArchiveLimitsType",
     "interface ArchiveWorkType",
     "function assertAtMost",
@@ -2096,11 +2096,11 @@
     "class FtpError",
     "interface FtpOptionsType",
     "class FtpPublicationError",
-    "interface FtpReadType",
+    "interface FtpRead",
     "interface FtpReceiptType",
     "interface FtpSecureSocketType",
-    "interface FtpSocketType",
-    "interface FtpTransportType",
+    "interface FtpSocket",
+    "interface FtpTransport",
     "function openFtpClient"
   ],
   "./gcs": [
@@ -2108,8 +2108,8 @@
     "function createGcsUploadDestination",
     "variable GCS_CHUNK_BYTES",
     "variable GCS_MAX_BYTES",
+    "reference GcsClient",
     "reference GcsClientOptionsType",
-    "reference GcsClientType",
     "reference GcsCopyOptionsType",
     "reference GcsDeleteOptionsType",
     "class GcsError",
@@ -2127,8 +2127,8 @@
     "reference GcsUploadWriteOptionsType"
   ],
   "./gcs/types": [
+    "interface GcsClient",
     "interface GcsClientOptionsType",
-    "interface GcsClientType",
     "interface GcsCopyOptionsType",
     "interface GcsDeleteOptionsType",
     "interface GcsGetOptionsType",
@@ -2156,7 +2156,7 @@
     "function glacierMultipartHash",
     "reference GlacierOperationOptionsType",
     "reference GlacierOptionsType",
-    "reference GlacierOutputSourceType",
+    "reference GlacierOutputSource",
     "variable GlacierPartSchema",
     "reference GlacierPartsType",
     "typeAlias GlacierPartType",
@@ -2173,7 +2173,7 @@
     "typeAlias GlacierCredentialSourceType",
     "interface GlacierOperationOptionsType",
     "interface GlacierOptionsType",
-    "interface GlacierOutputSourceType",
+    "interface GlacierOutputSource",
     "interface GlacierPartsType",
     "interface GlacierReceiptType",
     "interface GlacierUploadsType"
@@ -2190,12 +2190,12 @@
   "./image/qcow2": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
+    "reference ArchiveLedger",
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
     "function openQcow2",
-    "interface Qcow2ImageType",
+    "interface Qcow2Image",
     "interface Qcow2OpenOptionsType",
     "interface Qcow2ReadOptionsType",
     "interface Qcow2ReadType",
@@ -2225,13 +2225,13 @@
   ],
   "./ipfs": [
     "interface IpfsOptionsType",
-    "interface IpfsSourceType",
+    "interface IpfsSource",
     "function openIpfsSource"
   ],
   "./kafka": [
     "function createKafkaClient",
     "interface KafkaBrokerType",
-    "reference KafkaChannelType",
+    "reference KafkaChannel",
     "class KafkaClient",
     "class KafkaCompletionError",
     "class KafkaError",
@@ -2263,7 +2263,7 @@
     "function snapshotRecords"
   ],
   "./kafka/_session": [
-    "interface KafkaChannelType",
+    "interface KafkaChannel",
     "class KafkaSession",
     "interface KafkaSessionOptionsType",
     "function withKafkaSession"
@@ -2295,7 +2295,7 @@
   ],
   "./memcached": [
     "variable AbsoluteSchema",
-    "interface MemcachedChannelType",
+    "interface MemcachedChannel",
     "class MemcachedClient",
     "interface MemcachedEntryType",
     "class MemcachedError",
@@ -2320,7 +2320,7 @@
   ],
   "./nats": [
     "typeAlias NatsAuthType",
-    "interface NatsChannelType",
+    "interface NatsChannel",
     "class NatsClient",
     "class NatsCompletionError",
     "class NatsError",
@@ -2483,10 +2483,10 @@
   "./r2": [
     "function createR2Client",
     "variable R2_UPLOAD_BYTES",
-    "interface R2BindingType",
+    "interface R2Binding",
     "interface R2BodyType",
+    "interface R2Client",
     "interface R2ClientOptionsType",
-    "interface R2ClientType",
     "class R2Error",
     "interface R2ObjectType",
     "class R2PublicationError"
@@ -2497,7 +2497,7 @@
     "function openRedisClient",
     "variable PersistSchema",
     "interface RedisAuthType",
-    "interface RedisChannelType",
+    "interface RedisChannel",
     "class RedisClient",
     "class RedisError",
     "variable RedisExpirySchema",
@@ -2530,8 +2530,8 @@
     "variable S3_LIMITS",
     "variable S3AddressingSchema",
     "reference S3AddressingType",
+    "reference S3Client",
     "reference S3ClientOptionsType",
-    "reference S3ClientType",
     "class S3CommitError",
     "reference S3CommitType",
     "reference S3CompleteOptionsType",
@@ -2549,10 +2549,10 @@
   ],
   "./s3/types": [
     "typeAlias S3AddressingType",
-    "interface S3ChunkSourceType",
+    "interface S3ChunkSource",
     "interface S3ChunkType",
+    "interface S3Client",
     "interface S3ClientOptionsType",
-    "interface S3ClientType",
     "interface S3CommitType",
     "interface S3CompleteOptionsType",
     "interface S3CopyRangeType",
@@ -2689,11 +2689,11 @@
   "./sftp": [
     "function openSftpClient",
     "interface SftpAttributesType",
-    "interface SftpChannelType",
+    "interface SftpChannel",
     "class SftpClient",
     "interface SftpEntryType",
     "class SftpError",
-    "interface SftpFileType",
+    "interface SftpFile",
     "interface SftpOperationType",
     "interface SftpOptionsType",
     "class SftpProtocolError",
@@ -2703,7 +2703,7 @@
   ],
   "./source": [
     "function assertExtent",
-    "interface ByteSourceType",
+    "interface ByteSource",
     "function createBlobSource",
     "function createByteSource",
     "function createSourceBudget",
@@ -2711,8 +2711,8 @@
     "typeAlias ObjectSourceBackendType",
     "interface ObjectSourceOptionsType",
     "function openObjectSource",
+    "interface SourceBudget",
     "interface SourceBudgetOptionsType",
-    "interface SourceBudgetType",
     "interface SourceReadOptionsType",
     "interface StreamSourceType"
   ],
@@ -2733,8 +2733,8 @@
   ],
   "./swift": [
     "function createSwiftClient",
+    "interface SwiftClient",
     "interface SwiftClientOptionsType",
-    "interface SwiftClientType",
     "class SwiftError",
     "class SwiftPublicationError"
   ],
@@ -2750,7 +2750,7 @@
     "typeAlias TransferCheckpointType",
     "class TransferError",
     "interface TransferOptionsType",
-    "interface UploadDestinationType",
+    "interface UploadDestination",
     "interface UploadRequestOptionsType",
     "interface UploadStatusType"
   ],
@@ -2792,7 +2792,7 @@
     "interface ExistsOptionsType",
     "interface FileOptionsType",
     "interface FileStatType",
-    "interface FileSystemType",
+    "interface FileSystem",
     "interface MakeDirectoryOptionsType",
     "typeAlias MoveOptionsType",
     "interface OpenSyncFileOptionsType",
@@ -2819,7 +2819,7 @@
     "interface UploadOpenOptionsType",
     "interface UploadReceiptType",
     "interface UploadRequestOptionsType",
-    "interface UploadResourceType",
+    "interface UploadResource",
     "variable UploadSessionSchema",
     "typeAlias UploadSessionType",
     "interface UploadStatusType"
@@ -2843,8 +2843,8 @@
   ],
   "./webdav": [
     "function createWebdavClient",
+    "interface WebdavClient",
     "interface WebdavClientOptionsType",
-    "interface WebdavClientType",
     "interface WebdavCopyOptionsType",
     "interface WebdavEntryType",
     "class WebdavError",
@@ -2854,8 +2854,8 @@
   "./webhdfs": [
     "function createWebhdfsClient",
     "interface WebhdfsAuthType",
+    "interface WebhdfsClient",
     "interface WebhdfsClientOptionsType",
-    "interface WebhdfsClientType",
     "interface WebhdfsEntryType",
     "class WebhdfsError",
     "class WebhdfsPublicationError",

@@ -6,7 +6,7 @@ type AssertTrue<T extends true> = T;
 /** Bidirectional assignability check used to catch schema/type drift. */
 type IsEquivalent<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
-import type { AdapterType } from "./adapter/definition.ts";
+import type { Adapter } from "./adapter/definition.ts";
 import { getSupport } from "./capability.ts";
 import {
   ActionSchema,
@@ -278,7 +278,7 @@ type _PlanTypeMatchesSchema = AssertTrue<IsEquivalent<PlanType, z.output<typeof 
  * state it needs instead of reaching into a concrete filesystem instance.
  */
 export interface PlanContextType {
-  readonly adapter: AdapterType;
+  readonly adapter: Adapter;
   readonly optimizations: OptimizationType;
   readonly maxBufferedWriteBytes: number;
 }
@@ -312,7 +312,7 @@ function action(kind: ActionType["kind"], detail?: string): ActionType {
  */
 export function getDriverInput(
   value: PlanInputType,
-  adapter: AdapterType,
+  adapter: Adapter,
   optimizations: OptimizationType,
 ): DriverPlanInputType {
   const input = PlanInputSchema.parse(value);
@@ -364,7 +364,7 @@ export function getDriverInput(
 /** Uses the same selected physical request as executable hard admission. */
 function getDriverPlan(
   input: ResolvedPlanInputType,
-  adapter: AdapterType,
+  adapter: Adapter,
   optimizations: OptimizationType,
 ): DriverPlanType {
   const result = (adapter.plan?.bind(adapter) ?? adapter.driver.plan.bind(adapter.driver))(

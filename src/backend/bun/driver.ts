@@ -2,16 +2,16 @@ import { assertHostAdmission } from "../../driver/host.ts";
 import type { DriverPlanInputType, DriverPlanType } from "../../driver/definition.ts";
 import type { WritableOptionsType } from "../../driver/writable.ts";
 import type {
-  FileBackendType,
+  DriverSyncFile,
+  DriverWritableFile,
+  FileBackend,
+  FileDriver,
   FileDriverCopyOptionsType,
   FileDriverDirectoryEntryType,
   FileDriverMoveOptionsType,
   FileDriverReadOptionsType,
   FileDriverSignalOptionsType,
   FileDriverStatType,
-  FileDriverSyncFileType,
-  FileDriverType,
-  FileDriverWritableFileType,
   FileDriverWriteOptionsType,
 } from "../../driver/file.ts";
 import { defineFileDriver } from "../../driver/file.ts";
@@ -25,7 +25,7 @@ import { withAbortSignal } from "../../stream/mod.ts";
 export interface BunFileType extends Blob {}
 
 /** Bun runtime methods required by the fast read and replace-write paths. */
-export interface BunRuntimeType {
+export interface BunRuntime {
   /** Opens a lazy `BunFile` for one host path. */
   file(path: string): BunFileType;
   /** Replaces one host file with bytes or a stream-compatible body. */
@@ -46,8 +46,8 @@ export type BunDriverOptionsType = NodeDriverOptionsType;
  * Keeping this lookup out of module evaluation lets Node and Deno inspect or
  * type-check the explicit Bun subpath without requiring the `Bun` global.
  */
-export function getBun(): BunRuntimeType {
-  const runtime = Reflect.get(globalThis, "Bun") as BunRuntimeType | undefined;
+export function getBun(): BunRuntime {
+  const runtime = Reflect.get(globalThis, "Bun") as BunRuntime | undefined;
   if (runtime === undefined || typeof runtime.file !== "function" || typeof runtime.write !== "function") {
     throw new TypeError("Bun driver requires the Bun runtime.");
   }
@@ -64,26 +64,26 @@ export function getBun(): BunRuntimeType {
  * link already present below that root can resolve outside it, so this mapping
  * is not a security isolation mechanism for untrusted host filesystem content.
  */
-export class BunBackend implements FileBackendType {
+export class BunBackend implements FileBackend {
   /** Stable driver identity used in diagnostics. */
   readonly name = "bun";
   /** Native capabilities inherited from Bun's Node-compatible filesystem. */
-  readonly capabilities: FileDriverType["capabilities"];
-  readonly publication?: NonNullable<FileDriverType["publication"]>;
-  readonly hostProfile?: NonNullable<FileDriverType["hostProfile"]>;
+  readonly capabilities: FileDriver["capabilities"];
+  readonly publication?: NonNullable<FileDriver["publication"]>;
+  readonly hostProfile?: NonNullable<FileDriver["hostProfile"]>;
   /** Uses the same immutable host admission as the delegated Node mechanics. */
   admit(input: DriverPlanInputType): DriverPlanType {
     return this.#node.admit!(input);
   }
-  readonly reserve?: NonNullable<FileDriverType["reserve"]>;
-  readonly entry?: NonNullable<FileDriverType["entry"]>;
-  readonly entries?: NonNullable<FileDriverType["entries"]>;
+  readonly reserve?: NonNullable<FileDriver["reserve"]>;
+  readonly entry?: NonNullable<FileDriver["entry"]>;
+  readonly entries?: NonNullable<FileDriver["entries"]>;
   /** Bun runtime used by lazy reads and replacement writes. */
-  readonly #bun: BunRuntimeType;
+  readonly #bun: BunRuntime;
   /** Maps canonical virtual paths below the configured host root. */
   readonly #hostPath: (path: string) => string;
   /** Node-compatible driver that owns operations Bun does not improve. */
-  readonly #node: FileDriverType;
+  readonly #node: FileDriver;
 
   /** Resolves Bun and creates the shared Node-compatible host driver. */
   constructor(options: BunDriverOptionsType) {
@@ -202,7 +202,7 @@ export class BunBackend implements FileBackendType {
   }
 
   /** Opens one long-lived asynchronous positional host file. */
-  openWritableFile(path: PathType, options?: WritableOptionsType): Promise<FileDriverWritableFileType> {
+  openWritableFile(path: PathType, options?: WritableOptionsType): Promise<DriverWritableFile> {
     if (this.#node.openWritableFile === undefined) {
       throw new TypeError("Bun host driver does not expose positional writes.");
     }
@@ -210,7 +210,7 @@ export class BunBackend implements FileBackendType {
   }
 
   /** Opens one synchronous random-access host file. */
-  openSyncFile(path: PathType): Promise<FileDriverSyncFileType> {
+  openSyncFile(path: PathType): Promise<DriverSyncFile> {
     if (this.#node.openSyncFile === undefined) {
       throw new TypeError("Bun host driver does not expose synchronous access.");
     }
@@ -239,7 +239,7 @@ export class BunBackend implements FileBackendType {
  * await fs.writeFile("/result.bin", new Uint8Array([1, 2, 3]));
  * ```
  */
-export function createBunDriver(options: BunDriverOptionsType): FileDriverType {
+export function createBunDriver(options: BunDriverOptionsType): FileDriver {
   return defineFileDriver(new BunBackend(options), {
     name: "bun",
     ownership: "none",
