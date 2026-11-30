@@ -38,9 +38,9 @@ tools/
   check/     types, exports, commits, examples, security   (check:* tasks with a program of their own)
   test/      suite, discover, netlify, ecosystems, linux, command, attest, container/ (staging, tree, archive, catalog, verify)
   bench/     local                                    (bench:local)
-  ci/        plan, lane, result, stack, evidence      (ci:plan, ci:lane and the Quality workflow)
-  release/   plan, version, publish, verify, manifest, sampo
-  fixtures/  store                                    (prepare:fixtures, check:fixtures, build:fixtures)
+  ci/        plan, lane, result, stack, evidence, act (ci:plan, ci:lane, ci:result, ci:evidence, ci:act)
+  release/   plan, version, propose, publish, verify, tag, manifest, sampo
+  fixtures/  store, publish                           (prepare:fixtures, check:fixtures, build:fixtures, release:fixtures)
   npm/       build, pack                              (build:npm, check:package)
   schema/    types, compiler                          (build:schema, check:schema)
   security/  secrets and native Git scan verification (check:secrets, test:secrets)

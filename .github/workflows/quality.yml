@@ -67,7 +67,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.sha }}
           RUN_ID: ${{ github.run_id }}
-        run: node tools/ci/evidence.ts baseline --head "$HEAD_SHA" --run-id "$RUN_ID"
+        run: mise run ci:evidence -- baseline --head "$HEAD_SHA" --run-id "$RUN_ID"
       - id: plan
         env:
           BASE_SHA: ${{ steps.stack.outputs.base-sha || github.event.pull_request.base.sha || steps.baseline.outputs.base }}
@@ -98,7 +98,7 @@ jobs:
       # Skip the rest of this job when a trusted run already passed the same inputs.
       - name: Skip when these inputs already passed
         id: passed
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: check
           lane: source
@@ -109,7 +109,7 @@ jobs:
         with:
           version: 2026.12.8
           cache: true
-      - uses: $/.github/actions/dependency-cache
+      - uses: $/.github/actions/cache/dependency
         if: steps.passed.outputs.hit != 'true'
       - run: mise run prepare:deps
         if: steps.passed.outputs.hit != 'true'
@@ -124,7 +124,7 @@ jobs:
         if: steps.passed.outputs.hit != 'true'
       - name: Restore native Deno compiler state
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/deno-cache
+        uses: $/.github/actions/cache/deno
         with:
           mode: restore
           cohort: opfs-source
@@ -136,19 +136,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - name: Save native Deno compiler state
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/deno-cache
+        uses: $/.github/actions/cache/deno
         with:
           mode: save
           cohort: opfs-source
           bypass: ${{ inputs.fresh }}
       - name: Save dependency downloads after successful checks
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/dependency-cache
+        uses: $/.github/actions/cache/dependency
         with:
           mode: save
       - name: Record this pass for identical inputs
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: record
           lane: source
@@ -184,7 +184,7 @@ jobs:
       # Skip the rest of this job when a trusted run already passed the same inputs.
       - name: Skip when these inputs already passed
         id: passed
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: check
           lane: runtimes-${{ matrix.runtime }}${{ matrix.node }}
@@ -195,7 +195,7 @@ jobs:
         with:
           version: 2026.12.8
           cache: true
-      - uses: $/.github/actions/dependency-cache
+      - uses: $/.github/actions/cache/dependency
         if: steps.passed.outputs.hit != 'true'
       - run: mise run prepare:deps
         if: steps.passed.outputs.hit != 'true'
@@ -210,7 +210,7 @@ jobs:
         if: steps.passed.outputs.hit != 'true'
       - name: Restore native Deno compiler state
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/deno-cache
+        uses: $/.github/actions/cache/deno
         with:
           mode: restore
           cohort: opfs-runtime-${{ matrix.runtime }}
@@ -228,19 +228,19 @@ jobs:
           retention-days: 14
       - name: Save native Deno compiler state
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/deno-cache
+        uses: $/.github/actions/cache/deno
         with:
           mode: save
           cohort: opfs-runtime-${{ matrix.runtime }}
           bypass: ${{ inputs.fresh }}
       - name: Save dependency downloads after successful checks
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/dependency-cache
+        uses: $/.github/actions/cache/dependency
         with:
           mode: save
       - name: Record this pass for identical inputs
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: record
           lane: runtimes-${{ matrix.runtime }}${{ matrix.node }}
@@ -268,7 +268,7 @@ jobs:
       # Skip the rest of this job when a trusted run already passed the same inputs.
       - name: Skip when these inputs already passed
         id: passed
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: check
           lane: platforms-${{ matrix.os }}-${{ matrix.runtime }}
@@ -279,7 +279,7 @@ jobs:
         with:
           version: 2026.12.8
           cache: true
-      - uses: $/.github/actions/dependency-cache
+      - uses: $/.github/actions/cache/dependency
         if: steps.passed.outputs.hit != 'true'
       - run: mise run prepare:deps
         if: steps.passed.outputs.hit != 'true'
@@ -296,12 +296,12 @@ jobs:
         if: steps.passed.outputs.hit != 'true'
       - name: Save dependency downloads after successful checks
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/dependency-cache
+        uses: $/.github/actions/cache/dependency
         with:
           mode: save
       - name: Record this pass for identical inputs
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: record
           lane: platforms-${{ matrix.os }}-${{ matrix.runtime }}
@@ -328,7 +328,7 @@ jobs:
       # Skip the rest of this job when a trusted run already passed the same inputs.
       - name: Skip when these inputs already passed
         id: passed
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: check
           lane: browser
@@ -339,7 +339,7 @@ jobs:
         with:
           version: 2026.12.8
           cache: true
-      - uses: $/.github/actions/dependency-cache
+      - uses: $/.github/actions/cache/dependency
         if: steps.passed.outputs.hit != 'true'
       - run: mise run prepare:deps
         if: steps.passed.outputs.hit != 'true'
@@ -365,12 +365,12 @@ jobs:
           retention-days: 14
       - name: Save dependency downloads after successful checks
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/dependency-cache
+        uses: $/.github/actions/cache/dependency
         with:
           mode: save
       - name: Record this pass for identical inputs
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: record
           lane: browser
@@ -397,7 +397,7 @@ jobs:
       # Skip the rest of this job when a trusted run already passed the same inputs.
       - name: Skip when these inputs already passed
         id: passed
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: check
           lane: providers
@@ -408,7 +408,7 @@ jobs:
         with:
           version: 2026.12.8
           cache: true
-      - uses: $/.github/actions/dependency-cache
+      - uses: $/.github/actions/cache/dependency
         if: steps.passed.outputs.hit != 'true'
       - run: mise run prepare:deps
         if: steps.passed.outputs.hit != 'true'
@@ -436,12 +436,12 @@ jobs:
           retention-days: 14
       - name: Save dependency downloads after successful checks
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/dependency-cache
+        uses: $/.github/actions/cache/dependency
         with:
           mode: save
       - name: Record this pass for identical inputs
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: record
           lane: providers
@@ -464,7 +464,7 @@ jobs:
       # Skip the rest of this job when a trusted run already passed the same inputs.
       - name: Skip when these inputs already passed
         id: passed
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: check
           lane: interop
@@ -475,7 +475,7 @@ jobs:
         with:
           version: 2026.12.8
           cache: true
-      - uses: $/.github/actions/dependency-cache
+      - uses: $/.github/actions/cache/dependency
         if: steps.passed.outputs.hit != 'true'
       - run: mise run prepare:deps
         if: steps.passed.outputs.hit != 'true'
@@ -495,12 +495,12 @@ jobs:
         if: steps.passed.outputs.hit != 'true'
       - name: Save dependency downloads after successful checks
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/dependency-cache
+        uses: $/.github/actions/cache/dependency
         with:
           mode: save
       - name: Record this pass for identical inputs
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: record
           lane: interop
@@ -521,7 +521,7 @@ jobs:
       # Skip the rest of this job when a trusted run already passed the same inputs.
       - name: Skip when these inputs already passed
         id: passed
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: check
           lane: netlify
@@ -532,7 +532,7 @@ jobs:
         with:
           version: 2026.12.8
           cache: true
-      - uses: $/.github/actions/dependency-cache
+      - uses: $/.github/actions/cache/dependency
         if: steps.passed.outputs.hit != 'true'
       - run: mise run prepare:deps
         if: steps.passed.outputs.hit != 'true'
@@ -552,12 +552,12 @@ jobs:
           OPFS_FIXTURE_GITHUB_TOKEN: ${{ github.token }}
       - name: Save dependency downloads after successful checks
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/dependency-cache
+        uses: $/.github/actions/cache/dependency
         with:
           mode: save
       - name: Record this pass for identical inputs
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: record
           lane: netlify
@@ -578,7 +578,7 @@ jobs:
       # Skip the rest of this job when a trusted run already passed the same inputs.
       - name: Skip when these inputs already passed
         id: passed
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: check
           lane: package
@@ -589,7 +589,7 @@ jobs:
         with:
           version: 2026.12.8
           cache: true
-      - uses: $/.github/actions/dependency-cache
+      - uses: $/.github/actions/cache/dependency
         if: steps.passed.outputs.hit != 'true'
       - run: mise run prepare:deps
         if: steps.passed.outputs.hit != 'true'
@@ -632,12 +632,12 @@ jobs:
           retention-days: 14
       - name: Save dependency downloads after successful checks
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/dependency-cache
+        uses: $/.github/actions/cache/dependency
         with:
           mode: save
       - name: Record this pass for identical inputs
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: record
           lane: package
@@ -673,7 +673,7 @@ jobs:
       # Skip the rest of this job when a trusted run already passed the same inputs.
       - name: Skip when these inputs already passed
         id: passed
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: check
           lane: bench-${{ matrix.kind }}${{ matrix.shard }}
@@ -684,7 +684,7 @@ jobs:
         with:
           version: 2026.12.8
           cache: true
-      - uses: $/.github/actions/dependency-cache
+      - uses: $/.github/actions/cache/dependency
         if: steps.passed.outputs.hit != 'true'
       - run: mise run prepare:deps
         if: steps.passed.outputs.hit != 'true'
@@ -710,12 +710,12 @@ jobs:
           retention-days: 14
       - name: Save dependency downloads after successful checks
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/dependency-cache
+        uses: $/.github/actions/cache/dependency
         with:
           mode: save
       - name: Record this pass for identical inputs
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: record
           lane: bench-${{ matrix.kind }}${{ matrix.shard }}
@@ -736,7 +736,7 @@ jobs:
       # Skip the rest of this job when a trusted run already passed the same inputs.
       - name: Skip when these inputs already passed
         id: passed
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: check
           lane: stress
@@ -747,7 +747,7 @@ jobs:
         with:
           version: 2026.12.8
           cache: true
-      - uses: $/.github/actions/dependency-cache
+      - uses: $/.github/actions/cache/dependency
         if: steps.passed.outputs.hit != 'true'
       - run: mise run prepare:deps
         if: steps.passed.outputs.hit != 'true'
@@ -773,12 +773,12 @@ jobs:
           retention-days: 14
       - name: Save dependency downloads after successful checks
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/dependency-cache
+        uses: $/.github/actions/cache/dependency
         with:
           mode: save
       - name: Record this pass for identical inputs
         if: steps.passed.outputs.hit != 'true'
-        uses: $/.github/actions/result-cache
+        uses: $/.github/actions/cache/result
         with:
           mode: record
           lane: stress
@@ -801,7 +801,7 @@ jobs:
         with:
           version: 2026.12.8
           cache: true
-      - uses: $/.github/actions/dependency-cache
+      - uses: $/.github/actions/cache/dependency
       - run: mise run check:security
 
   result:
@@ -823,4 +823,4 @@ jobs:
       - name: Report selected checks
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: node tools/ci/result.ts
+        run: mise run ci:result
