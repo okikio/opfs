@@ -11,7 +11,7 @@ describe("CI lane plan", () => {
   });
   it("runs every lane except the Rust lanes for a code change outside the kernels", () => {
     const result = plan(["src/archive/xz/mod.ts"], families);
-    expect(lanes.filter((lane) => !result[lane])).toEqual(["rust", "native"]);
+    expect(lanes.filter((lane) => !result[lane])).toEqual(["rust", "native", "addon"]);
   });
   it("runs the Rust lanes when a crate, the toolchain or an adapter changes", () => {
     for (const path of ["crates/core/src/lib.rs", "Cargo.lock", "rust-toolchain.toml", "src/native/wasm.ts"]) {

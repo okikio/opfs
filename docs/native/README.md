@@ -42,6 +42,35 @@ Deno also loads it as a module (`import source module from "@okikio/opfs/native/
 `createWasmNative(module)` accepts that `WebAssembly.Module`. The browser build is `wasm32-unknown-unknown` without
 threads, so it needs no `SharedArrayBuffer` or cross-origin isolation.
 
+## Load the best available kernels
+
+`loadNative()` from `@okikio/opfs/native/load` picks a backend for you. It tries the Node-API addon, then the Wasm
+module, then the TypeScript kernels, and it records why it skipped each faster one:
+
+```ts
+import { loadNative } from "@okikio/opfs/native/load";
+import { openXz } from "@okikio/opfs/archive/xz";
+
+using loaded = await loadNative();
+console.log(loaded.backend, loaded.skipped); // for example "wasm" [{ backend: "node", kind: "unavailable", … }]
+const xz = await openXz(source, { native: loaded.native });
+```
+
+The addon comes from npm as `@okikio/opfs-native`. That package lists one prebuilt package per platform in
+`optionalDependencies`, and each one declares its `os`, `cpu` and `libc`, so npm, pnpm, Bun and Deno install only the
+binary that matches:
+
+| Package                               | Platform               |
+| ------------------------------------- | ---------------------- |
+| `@okikio/opfs-native-linux-x64-gnu`   | Linux x64, glibc       |
+| `@okikio/opfs-native-linux-arm64-gnu` | Linux arm64, glibc     |
+| `@okikio/opfs-native-darwin-arm64`    | macOS on Apple silicon |
+| `@okikio/opfs-native-darwin-x64`      | macOS on Intel         |
+| `@okikio/opfs-native-win32-x64-msvc`  | Windows x64            |
+
+Other platforms, musl Linux included, have no prebuilt addon yet. `loadNative()` uses the Wasm module there. Pass
+`backends: ["wasm"]` to skip the addon, or `backends: []` for the TypeScript kernels.
+
 ## Fallback and inspection
 
 A `Native` value may supply only some kernels. A reader uses the TypeScript kernel for each one that it lacks. Leave a
@@ -90,11 +119,12 @@ the TypeScript decoder, which needs its own port.
 The Rust workspace is at the repository root: `crates/core` holds the kernels, and `crates/wasm`, `crates/node` and
 `crates/ffi` wrap them. `rust-toolchain.toml` pins the toolchain, and Mise reads it.
 
-| Task                       | What it does                                                              |
-| -------------------------- | ------------------------------------------------------------------------- |
-| `build:wasm`, `check:wasm` | Build `crates/wasm` into `src/native/opfs.wasm`, or check that it matches |
-| `build:native`             | Build the addon and the C library into `.tmp/native`                      |
-| `check:rust`, `test:rust`  | rustfmt, Clippy with warnings denied (host and Wasm), and the Rust tests  |
-| `test:miri`                | The core, Wasm and C ABI tests under Miri, on one dated nightly           |
-| `test:native <runtime>`    | The equivalence tests against the built addon and library                 |
-| `bench:native`             | The table above                                                           |
+| Task                        | What it does                                                               |
+| --------------------------- | -------------------------------------------------------------------------- |
+| `build:wasm`, `check:wasm`  | Build `crates/wasm` into `src/native/opfs.wasm`, or check that it matches  |
+| `build:native`              | Build the addon and the C library into `.tmp/native`                       |
+| `check:rust`, `test:rust`   | rustfmt, Clippy with warnings denied (host and Wasm), and the Rust tests   |
+| `test:miri`                 | The core, Wasm and C ABI tests under Miri, on one dated nightly            |
+| `build:addon`, `test:addon` | Build this host's addon package and the loader, then install and load them |
+| `test:native <runtime>`     | The equivalence tests against the built addon and library                  |
+| `bench:native`              | The table above                                                            |
