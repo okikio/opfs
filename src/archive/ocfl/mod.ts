@@ -1,17 +1,8 @@
 /** OCFL 1.1 inventory inspection and selected-content fixity over caller-supplied files. @module */
-import {
-  assertAtMost,
-  assertInteger,
-  createChildLedger,
-  createFormatLedger,
-  FormatBudget,
-} from "../../format/budget.ts";
+import { assertAtMost, assertInteger, createChildLedger } from "../../format/budget.ts";
 import { z } from "zod";
 import type { ByteSource } from "../../source.ts";
-import { assertExtent } from "../../source.ts";
-import { FormatError, invalid, jsonError, unsupported } from "../../format/error.ts";
-import { parseJson } from "../../json.ts";
-import type { FormatWorkType } from "../../format/budget.ts";
+import { invalid, unsupported } from "../../format/error.ts";
 import type {
   OcflArchive,
   OcflCoverageType,
@@ -19,182 +10,17 @@ import type {
   OcflFileType,
   OcflInputType,
   OcflOpenOptionsType,
-  OcflSelectOptionsType,
-  OcflVerificationType,
-  OcflVerifyOptionsType,
 } from "./types.ts";
+import { Archive } from "./archive.ts";
+import { hex, nonconflicting, parseInventory, pathOf, timestamp, utf8 } from "./check.ts";
+import { OcflInventorySchema } from "./schema.ts";
+import { bytesOf } from "./work.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
+export { OcflInventorySchema, OcflUserSchema, OcflVersionSchema } from "./schema.ts";
+export type { OcflInventoryType } from "./schema.ts";
 export type { FormatErrorCodeType } from "../../format/error.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
-
-// Schemas enforce only the serialized shape. Cross-record path and digest invariants follow below.
-/** The `user` object of an OCFL version: a name and an optional address. */
-export const OcflUserSchema: z.ZodObject<{ name: z.ZodString; address: z.ZodOptional<z.ZodString> }> = z.strictObject({
-  name: z.string(),
-  address: z.string().optional(),
-});
-/** One entry of the OCFL inventory `versions` map: creation time, logical state, message and user. */
-export const OcflVersionSchema: z.ZodObject<{
-  created: z.ZodString;
-  state: z.ZodRecord<z.ZodString, z.ZodArray<z.ZodString>>;
-  message: z.ZodOptional<z.ZodString>;
-  user: z.ZodOptional<typeof OcflUserSchema>;
-}> = z.strictObject({
-  created: z.string(),
-  state: z.record(z.string(), z.array(z.string())),
-  message: z.string().optional(),
-  user: OcflUserSchema.optional(),
-});
-/** The serialized shape of an OCFL 1.1 `inventory.json`. The parser checks path and digest rules after this schema. */
-export const OcflInventorySchema: z.ZodObject<{
-  id: z.ZodString;
-  type: z.ZodLiteral<"https://ocfl.io/1.1/spec/#inventory">;
-  digestAlgorithm: z.ZodEnum<{ sha256: "sha256"; sha512: "sha512" }>;
-  head: z.ZodString;
-  contentDirectory: z.ZodOptional<z.ZodString>;
-  manifest: z.ZodRecord<z.ZodString, z.ZodArray<z.ZodString>>;
-  versions: z.ZodRecord<z.ZodString, typeof OcflVersionSchema>;
-  fixity: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodRecord<z.ZodString, z.ZodArray<z.ZodString>>>>;
-}> = z.strictObject({
-  id: z.string().min(1),
-  type: z.literal("https://ocfl.io/1.1/spec/#inventory"),
-  digestAlgorithm: z.enum(["sha256", "sha512"]),
-  head: z.string(),
-  contentDirectory: z.string().optional(),
-  manifest: z.record(z.string(), z.array(z.string())),
-  versions: z.record(z.string(), OcflVersionSchema),
-  fixity: z.record(z.string(), z.record(z.string(), z.array(z.string()))).optional(),
-});
-/** Validated metadata keeps unsupported fixity algorithm labels inert. */
-export type OcflInventoryType = z.infer<typeof OcflInventorySchema>;
-
-/** Checks that a string is well-formed Unicode and within the length limit. Returns its UTF-8 size. */
-function utf8(value: string, maximum: number, label: string): number {
-  assertAtMost(value.length, maximum, label);
-  // TextEncoder otherwise silently replaces unpaired surrogates, creating aliases.
-  if (!value.isWellFormed()) throw invalid(`${label} has an unpaired surrogate.`);
-  const bytes = new TextEncoder().encode(value).length;
-  assertAtMost(bytes, maximum, label);
-  return bytes;
-}
-/** Checks a content or logical path of the inventory: relative, with no empty, `.` or `..` segments. */
-function pathOf(value: string, maximum: number): void {
-  if (typeof value !== "string") throw invalid("OCFL paths must be strings.");
-  utf8(value, maximum, "OCFL path bytes");
-  const controls = Array.from(value).some((character) =>
-    character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127
-  );
-  if (
-    !value || controls || value.includes("\\") || /^[A-Za-z]:/.test(value) ||
-    value.split("/").some((part) => !part || part === "." || part === "..")
-  ) {
-    throw invalid("OCFL paths must be safe literal relative paths without empty or dot components.");
-  }
-}
-/** Append a separator before sorting so punctuation cannot hide a file/descendant conflict. */
-function nonconflicting(paths: readonly string[]): void {
-  const ordered = paths.map((path) => path + "/").sort();
-  for (let index = 1; index < ordered.length; index++) {
-    if (ordered[index]!.startsWith(ordered[index - 1]!)) throw invalid("Duplicate or conflicting OCFL file paths.");
-  }
-}
-
-/** Checks a hexadecimal digest, with an exact length when one is given, and returns it in lower case. */
-function hex(value: string, length?: number): string {
-  if (!/^[0-9a-fA-F]+$/.test(value) || (length !== undefined && value.length !== length)) {
-    throw invalid("Malformed OCFL hexadecimal digest.");
-  }
-  return value.toLowerCase();
-}
-/**
- * Parses an OCFL inventory within the policy limits.
- *
- * A repeated key is refused, because `JSON.parse` keeps only the last copy and
- * an inventory with two `head` or two `manifest` values has no single meaning.
- * Zod drops a `__proto__` key without an error, so that key is refused too,
- * except directly inside `fixity`, where the keys are algorithm labels that
- * the reader never uses as object properties.
- */
-function parseInventory(text: string, depth: number, tokens: number, stringBytes: number): unknown {
-  return parseJson(text, {
-    label: "OCFL inventory",
-    maxDepth: depth,
-    maxTokens: tokens,
-    maxString: stringBytes * 6 + 2,
-    maxBytes: stringBytes,
-    maxScalar: Number.MAX_SAFE_INTEGER,
-    wellFormed: true,
-    reserved: (key, path) => key === "__proto__" && !(path.length === 1 && path[0] === "fixity"),
-    number: Number,
-    error: jsonError,
-  });
-}
-/** RFC3339 profile admits calendar-valid dates and zones, but refuses leap seconds without a leap-second table. */
-function timestamp(value: string): void {
-  const m = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:[Zz]|([+-])(\d{2}):(\d{2}))$/.exec(value);
-  if (!m) throw invalid("OCFL created requires an RFC3339 timestamp with seconds and zone.");
-  const [year, month, day, hour, minute, second] = m.slice(1, 7).map(Number);
-  if (second === 60) throw unsupported("OCFL timestamp leap seconds are outside this reader profile.");
-  const days = [
-    31,
-    year! % 4 === 0 && (year! % 100 !== 0 || year! % 400 === 0) ? 29 : 28,
-    31,
-    30,
-    31,
-    30,
-    31,
-    31,
-    30,
-    31,
-    30,
-    31,
-  ];
-  if (
-    month! < 1 || month! > 12 || day! < 1 || day! > days[month! - 1]! || hour! > 23 || minute! > 59 || second! > 59 ||
-    (m[7] && (+m[8]! > 23 || +m[9]! > 59))
-  ) throw invalid("Invalid OCFL timestamp calendar or zone.");
-}
-/** Reserve whole-buffer and physical acquisition before allocation; internal reads do not double-charge the outer ledger. */
-async function bytesOf(
-  source: ByteSource,
-  offset: number,
-  length: number,
-  options: OcflSelectOptionsType,
-  chunk: number,
-  decoded: boolean,
-): Promise<{ bytes: Uint8Array; work: FormatWorkType }> {
-  assertExtent(source.size, offset, length);
-  options.signal?.throwIfAborted();
-  const outer = options.ledger;
-  const work = new FormatBudget(source, {
-    ...options,
-    ...(outer
-      ? {
-        ledger: {
-          reserve(kind, count) {
-            if (kind !== "sourceBytes" && kind !== "requests") outer.reserve(kind, count);
-          },
-          inspect: () => outer.inspect(),
-        },
-      }
-      : {}),
-  }, options.signal);
-  assertAtMost(length, work.limits.maxSourceBytes, "OCFL source bytes");
-  assertAtMost(Math.ceil(length / chunk), work.limits.maxRequests, "OCFL requests");
-  outer?.reserve("sourceBytes", length);
-  outer?.reserve("requests", Math.ceil(length / chunk));
-  if (decoded) work.decoded(length);
-  else work.output(length);
-  const bytes = new Uint8Array(length);
-  for (let written = 0; written < length;) {
-    const part = await work.read(offset + written, Math.min(chunk, length - written));
-    bytes.set(part, written);
-    written += part.length;
-  }
-  options.signal?.throwIfAborted();
-  return { bytes, work: work.inspect() };
-}
 /**
  * Reads one OCFL 1.1 object from the files you supply, starting with its `inventory.json`.
  *
@@ -474,143 +300,21 @@ export async function openOcfl(
     historicalInventories: "unexamined",
   });
   const files = Object.freeze([...provenance.values()]);
-  function selection(
-    version: string,
-    path: string,
-    selected?: string,
-  ): { entry: OcflEntryType; source: ByteSource; file: OcflFileType } {
-    const state = states.get(version);
-    if (!state) throw new RangeError("Unknown OCFL version.");
-    const entry = state.get(path);
-    if (!entry) throw new RangeError("Unknown OCFL logical file.");
-    if (selected === undefined && entry.copies.length !== 1) {
-      throw new TypeError("OCFL contentPath is required for multiple physical copies.");
-    }
-    const chosen = selected ?? entry.copies[0]!.path;
-    if (!entry.copies.some((copy) => copy.path === chosen)) {
-      throw new RangeError("Selected OCFL copy does not belong to logical file digest.");
-    }
-    const source = sources.get(chosen);
-    const file = provenance.get(chosen);
-    if (!source || !file) throw invalid("Selected OCFL content source is missing.");
-    return { entry, source, file };
-  }
-  function operation(call: OcflSelectOptionsType): OcflSelectOptionsType {
-    const local = createFormatLedger(call);
-    const extra = call.ledger;
-    return {
-      ...call,
-      ledger: {
-        reserve(kind, count) {
-          local.reserve(kind, count);
-          ledger.reserve(kind, count);
-          if (extra && extra !== options.ledger) extra.reserve(kind, count);
-        },
-        inspect: () => local.inspect(),
-      },
-      ...(call.signal ? { signal: call.signal } : options.signal ? { signal: options.signal } : {}),
-    };
-  }
-  async function verify(bytes: Uint8Array, checksum: string, call: OcflVerifyOptionsType): Promise<void> {
-    const result = await call.subtle.digest(
-      inventory.digestAlgorithm === "sha256" ? "SHA-256" : "SHA-512",
-      bytes.buffer as ArrayBuffer,
-    );
-    call.signal?.throwIfAborted();
-    const actual = Array.from(new Uint8Array(result), (byte) => byte.toString(16).padStart(2, "0")).join("");
-    if (actual !== checksum) {
-      throw new FormatError("checksum-mismatch", "OCFL digest does not match exact selected bytes.");
-    }
-  }
-  function verifyLimit(length: number, call: OcflVerifyOptionsType): void {
-    const maximum = call.maxVerifyBytes ?? 1024 * 1024;
-    assertInteger(maximum, "maxVerifyBytes");
-    if (maximum > 16 * 1024 * 1024) throw new RangeError("OCFL whole-buffer verification hard ceiling is 16 MiB.");
-    assertAtMost(length, maximum, "OCFL whole-buffer verifier bytes");
-  }
-  return Object.freeze({
-    inventory,
-    files,
-    coverage,
-    work: ledger.inspect(),
-    entries(version: string) {
-      const state = states.get(version);
-      if (!state) throw new RangeError("Unknown OCFL version.");
-      return Object.freeze([...state.values()]);
-    },
-    source(version: string, path: string, call: OcflSelectOptionsType = {}): ByteSource {
-      const chosen = selection(version, path, call.contentPath);
-      const captured = operation({ ...call });
-      return Object.freeze({
-        size: chosen.source.size,
-        ...(chosen.source.identity === undefined ? {} : { identity: chosen.source.identity }),
-        ...(chosen.source.stability === undefined ? {} : { stability: chosen.source.stability }),
-        async read(offset: number, length: number, readOptions: { signal?: AbortSignal } = {}) {
-          const signal = captured.signal && readOptions.signal
-            ? AbortSignal.any([captured.signal, readOptions.signal])
-            : readOptions.signal ?? captured.signal;
-          return (await bytesOf(
-            chosen.source,
-            offset,
-            length,
-            { ...captured, ...(signal ? { signal } : {}) },
-            policy.chunk,
-            false,
-          )).bytes;
-        },
-      });
-    },
-    async read(version: string, path: string, call: OcflSelectOptionsType = {}) {
-      const chosen = selection(version, path, call.contentPath);
-      const result = await bytesOf(chosen.source, 0, chosen.source.size, operation(call), policy.chunk, false);
-      return { ...result, integrity: "none" as const };
-    },
-    async verifyContent(version: string, path: string, call: OcflVerifyOptionsType): Promise<OcflVerificationType> {
-      call = { ...call };
-      const chosen = selection(version, path, call.contentPath);
-      verifyLimit(chosen.source.size, call);
-      const resolved = operation(call);
-      const result = await bytesOf(chosen.source, 0, chosen.source.size, resolved, policy.chunk, true);
-      await verify(result.bytes, chosen.entry.digest, { ...call, ...resolved });
-      return {
-        scope: "selected-content",
-        algorithm: inventory.digestAlgorithm,
-        digest: chosen.entry.digest,
-        path: chosen.file.path,
-        file: chosen.file,
-        version,
-        logicalPath: path,
-        work: result.work,
-      };
-    },
-    async verifyInventory(call: OcflVerifyOptionsType): Promise<OcflVerificationType> {
-      call = { ...call };
-      if (!expected) throw invalid("OCFL root inventory has no admitted matching sidecar.");
-      verifyLimit(raw.length, call);
-      const resolved = operation(call);
-      resolved.signal?.throwIfAborted();
-      const work = new FormatBudget(
-        {
-          size: 0,
-          async read() {
-            return new Uint8Array();
-          },
-        },
-        resolved,
-        resolved.signal,
-      );
-      work.decoded(raw.length);
-      await verify(raw, expected, { ...call, ...resolved });
-      return {
-        scope: "inventory-digest",
-        algorithm: inventory.digestAlgorithm,
-        digest: expected,
-        path: "inventory.json",
-        file: provenance.get("inventory.json")!,
-        work: work.inspect(),
-      };
-    },
-  });
+  return Object.freeze(
+    new Archive({
+      inventory,
+      files,
+      coverage,
+      states,
+      sources,
+      provenance,
+      ledger,
+      options,
+      chunk: policy.chunk,
+      raw,
+      expected,
+    }),
+  );
 }
 
 export type {
