@@ -10,6 +10,7 @@ use alloc::vec::Vec;
 
 use crate::bzip::Bzip;
 use crate::lz4::XxHash32;
+use crate::lzma::Lzma;
 use crate::{Crc64, Sha256};
 
 /// One kernel state that a handle can name.
@@ -23,6 +24,8 @@ pub enum State {
     Xxh32(XxHash32),
     /// A BZip2 block decoder.
     Bzip(Box<Bzip>),
+    /// An LZMA or LZMA2 decoder.
+    Lzma(Box<Lzma>),
 }
 
 #[derive(Debug)]

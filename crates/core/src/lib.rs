@@ -10,10 +10,13 @@
 //!
 //! [`bzip`] holds the resumable BZip2 block phases, which `src/codec/bzip/mod.ts` calls for each block.
 //!
+//! [`lzma`] holds the resumable LZMA range decoder and symbol loop, which `src/codec/lzma/mod.ts` calls for each
+//! output quantum.
+//!
 //! [`lz4`] holds the LZ4 block decoder and XXH32, which `src/codec/lz4/mod.ts` calls for each block.
 //!
-//! The crate has no host imports. The checksum and LZ4 kernels do not allocate; the `alloc` feature adds [`bzip`],
-//! whose state owns its block table. The Wasm, Node-API and C ABI adapters share the crate as is.
+//! The crate has no host imports. The checksum and LZ4 kernels do not allocate; the `alloc` feature adds [`bzip`] and
+//! [`lzma`], whose states own their block table or dictionary. The Wasm, Node-API and C ABI adapters share the crate as is.
 //! The tables are built at compile time, so nothing runs when a host loads the module.
 #![no_std]
 
@@ -27,6 +30,9 @@ pub mod lz4;
 
 #[cfg(feature = "alloc")]
 pub mod bzip;
+
+#[cfg(feature = "alloc")]
+pub mod lzma;
 
 use sha2::Digest;
 
