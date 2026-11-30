@@ -1,8 +1,9 @@
 /** The data and contract types of `mod.ts`, which re-exports the public ones. @module */
 import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+import type { NativeOptionsType } from "../../native/types.ts";
 
 /** Finite input, block, output and work admission. A whole archive is never buffered. */
-export interface Lz4OptionsType extends FormatLimitsType {
+export interface Lz4OptionsType extends FormatLimitsType, NativeOptionsType {
   /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** Maximum acquired upstream chunk before making an owned snapshot. Default 64 KiB. */

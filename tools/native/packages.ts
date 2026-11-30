@@ -155,6 +155,9 @@ declare const addon: {
   crc32(bytes: Uint8Array, state: number): number;
   readonly Crc64: new () => Checksum & { hex(): string };
   readonly Sha256: new () => Checksum & { digest(): Uint8Array };
+  readonly Xxh32: new () => Checksum & { digest(): number };
+  lz4Measure(block: Uint8Array, history: number, maximum: number): number;
+  lz4Decode(block: Uint8Array, history: Uint8Array, length: number): Uint8Array;
 };
 export = addon;
 `;

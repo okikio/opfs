@@ -18,8 +18,16 @@
  *
  * @module
  */
+import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
-import type { Crc64Check, Native, Sha256Digest } from "./types.ts";
+import {
+  type Crc64Check,
+  LZ4_STATUS_BASE,
+  type Lz4Kernel,
+  type Native,
+  type Sha256Digest,
+  type Xxh32Hash,
+} from "./types.ts";
 
 /** The protocol version of `crates/ffi` that this adapter speaks. */
 export const FFI_ABI_VERSION = 1;
@@ -68,6 +76,19 @@ export interface FfiSymbolsType {
   opfs_finish(handle: number, out: Uint8Array, capacity: number): number;
   /** Closes a state. A closed or stale handle returns an error code. */
   opfs_close(handle: number): number;
+  /** Opens an XXH32 state and returns its handle, or 0 when the table is full. */
+  opfs_xxh32_open(): number;
+  /** Measures one LZ4 block: its decoded size, or a negative status. */
+  opfs_lz4_measure(block: Uint8Array, length: number, history: number, maximum: number): number;
+  /** Decodes one LZ4 block into `out`. Returns 0 or a negative status. */
+  opfs_lz4_decode(
+    block: Uint8Array,
+    length: number,
+    history: Uint8Array,
+    historyLength: number,
+    out: Uint8Array,
+    outLength: number,
+  ): number;
 }
 
 /** Kernels in one loaded C ABI library. Dispose it to close its states and the library. */
@@ -80,6 +101,8 @@ export interface FfiNative extends Native, Disposable {
   readonly createCrc64: () => Crc64Check;
   /** Opens a SHA-256 digest. */
   readonly createSha256: () => Sha256Digest;
+  /** The LZ4 block decoder and XXH32. */
+  readonly lz4: Lz4Kernel;
 }
 
 /** The symbol table in one host's notation: parameter types, then the result type. */
@@ -97,6 +120,9 @@ function definitions(
     opfs_reset: shape([u32], i32),
     opfs_finish: shape([u32, pointer, size], i32),
     opfs_close: shape([u32], i32),
+    opfs_xxh32_open: shape([], u32),
+    opfs_lz4_measure: shape([pointer, size, size, size], i32),
+    opfs_lz4_decode: shape([pointer, size, pointer, size, pointer, size], i32),
   };
 }
 
@@ -151,6 +177,7 @@ export function createFfiNative(path: string, host: FfiHostType): FfiNative {
     if (disposed) throw new TypeError("The FFI kernels were disposed.");
   };
   const status = (code: number) => {
+    if (code <= LZ4_STATUS_BASE - 1) throw blockError(LZ4_STATUS_BASE - code);
     if (code === -1) throw new TypeError("The kernel state is closed.");
     if (code === -3) throw new Error("The native kernel panicked.");
     if (code < 0) throw new TypeError("The native kernel refused a range.");
@@ -220,6 +247,40 @@ export function createFfiNative(path: string, host: FfiHostType): FfiNative {
       };
       collected.register(digest, handle);
       return digest;
+    },
+    lz4: {
+      measure(block, history, maximum) {
+        live();
+        return status(symbols.opfs_lz4_measure(block, block.length, history, maximum));
+      },
+      decode(block, history, length) {
+        live();
+        const out = new Uint8Array(length);
+        status(symbols.opfs_lz4_decode(block, block.length, history, history.length, out, length));
+        return out;
+      },
+      hash(bytes) {
+        const hash = this.createXxh32();
+        try {
+          hash.update(bytes);
+          return hash.digest();
+        } finally {
+          hash[Symbol.dispose]?.();
+        }
+      },
+      createXxh32() {
+        live();
+        const handle = symbols.opfs_xxh32_open();
+        const { reset, update, finish, shut } = state(handle, 4);
+        const hash: Xxh32Hash = {
+          reset,
+          update,
+          digest: () => new DataView(finish().buffer).getUint32(0, true),
+          [Symbol.dispose]: shut,
+        };
+        collected.register(hash, handle);
+        return hash;
+      },
     },
     [Symbol.dispose]() {
       if (disposed) return;

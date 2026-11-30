@@ -13,6 +13,7 @@ import { openXz } from "../../src/archive/xz/mod.ts";
 import { crc32, crc32Bitwise, Crc64, Sha256 } from "../../src/hash.ts";
 import type { Native } from "../../src/native/types.ts";
 import fixtures from "../fixtures/xz/independent.json" with { type: "json" };
+import { lz4Equivalence } from "./lz4.ts";
 
 /** Deterministic bytes, so a failure names a reproducible input. */
 export function bytes(length: number, seed = 1): Uint8Array {
@@ -34,6 +35,8 @@ function split(input: Uint8Array, size: number, update: (part: Uint8Array) => vo
 
 /** Registers the equivalence cases for one backend. `open` returns the backend for each case. */
 export function equivalence(open: () => Native | Promise<Native>): void {
+  lz4Equivalence(open);
+
   it("advances CRC-32 registers like the TypeScript kernel for every short length and chunk split", async () => {
     const native = await open();
     const input = bytes(300, 7);

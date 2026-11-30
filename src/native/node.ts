@@ -16,8 +16,16 @@
  *
  * @module
  */
+import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
-import type { Checksum, Crc64Check, Native, Sha256Digest } from "./types.ts";
+import {
+  type Checksum,
+  type Crc64Check,
+  LZ4_STATUS_BASE,
+  type Lz4Kernel,
+  type Native,
+  type Sha256Digest,
+} from "./types.ts";
 
 /** The protocol version of `crates/node` that this adapter speaks. */
 export const NODE_ABI_VERSION = 1;
@@ -32,6 +40,12 @@ export interface NodeAddon {
   readonly Crc64: new () => Crc64Check;
   /** A SHA-256 digest class. */
   readonly Sha256: new () => Checksum & { digest(): Uint8Array };
+  /** An XXH32 class with seed zero. */
+  readonly Xxh32: new () => Checksum & { digest(): number };
+  /** Measures one LZ4 block: its decoded size, or `LZ4_STATUS_BASE - e` for block error `e`. */
+  lz4Measure(block: Uint8Array, history: number, maximum: number): number;
+  /** Decodes one LZ4 block. Throws an error whose message is the status `LZ4_STATUS_BASE - e`. */
+  lz4Decode(block: Uint8Array, history: Uint8Array, length: number): Uint8Array;
 }
 
 /** Kernels in a loaded Node-API addon. */
@@ -44,6 +58,14 @@ export interface NodeNative extends Native {
   readonly createCrc64: () => Crc64Check;
   /** Opens a SHA-256 digest. */
   readonly createSha256: () => Sha256Digest;
+  /** The LZ4 block decoder and XXH32. */
+  readonly lz4: Lz4Kernel;
+}
+
+/** Throws the TypeScript kernel's error for an addon status. */
+function check(status: number): number {
+  if (status <= LZ4_STATUS_BASE - 1) throw blockError(LZ4_STATUS_BASE - status);
+  return status;
 }
 
 /** Wraps a loaded `@okikio/opfs-native` addon. Throws when its protocol version differs. */
@@ -63,6 +85,24 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
         digest: () => state.digest(),
         hex: () => toHex(state.digest()),
       };
+    },
+    lz4: {
+      measure: (block, history, maximum) => check(addon.lz4Measure(block, history, maximum)),
+      decode(block, history, length) {
+        try {
+          return addon.lz4Decode(block, history, length);
+        } catch (error) {
+          const status = Number((error as Error).message);
+          if (Number.isInteger(status)) check(status);
+          throw error;
+        }
+      },
+      hash(bytes) {
+        const hash = new addon.Xxh32();
+        hash.update(bytes);
+        return hash.digest();
+      },
+      createXxh32: () => new addon.Xxh32(),
     },
   };
 }

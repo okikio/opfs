@@ -7,6 +7,7 @@
 
 use alloc::vec::Vec;
 
+use crate::lz4::XxHash32;
 use crate::{Crc64, Sha256};
 
 /// One kernel state that a handle can name.
@@ -16,6 +17,8 @@ pub enum State {
     Crc64(Crc64),
     /// A SHA-256 digest.
     Sha256(Sha256),
+    /// An XXH32 hash, for LZ4 frames.
+    Xxh32(XxHash32),
 }
 
 #[derive(Debug)]
