@@ -92,7 +92,27 @@ export interface TarArchive {
   read(id: number, options?: TarReadOptionsType): Promise<TarReadType>;
 }
 
-/** Open uncompressed ustar/PAX, GNU long metadata, and indexed GNU PAX sparse 1.0 without following links. */
+/**
+ * Indexes an uncompressed TAR file: ustar, PAX and GNU long names, and GNU PAX sparse 1.0 files.
+ *
+ * TAR has no central directory, so opening walks the headers from the start and skips each member's data. A member
+ * is read only when you call `read`. Links are reported, never followed, and no path is written anywhere. TAR headers
+ * carry only a header checksum, so a read reports `integrity: "header-checksum-only"`: the data itself is not
+ * verified. For a compressed `.tar.gz`, decompress first or use the one-pass `scanCompressedTar`.
+ *
+ * The source must declare its stability, or you must set `allowUnverifiedSource`, because the index keeps byte
+ * offsets. The format work limits bound the work of opening and of every later read; a passed limit throws
+ * `FormatError` with code `budget-exceeded`.
+ *
+ * @example
+ * ```ts
+ * import { openTar } from "@okikio/opfs/archive/tar";
+ * import { createBlobSource } from "@okikio/opfs/source";
+ *
+ * const tar = await openTar(createBlobSource(file));
+ * for (const entry of tar.entries) console.log(entry.name, entry.size);
+ * ```
+ */
 export async function openTar(input: ByteSource, supplied: TarOpenOptionsType = {}): Promise<TarArchive> {
   const options = { ...supplied };
   const { size, identity, stability } = input;

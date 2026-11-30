@@ -124,7 +124,27 @@ export function limitSource(source: ByteSource, budget: SourceBudget): ByteSourc
   };
 }
 
-/** Borrows an immutable Blob. A caller identity is an assertion used for resume comparison. */
+/**
+ * Reads a `Blob` or `File` as a {@link ByteSource}, the random-access input of every reader in this package.
+ *
+ * A `Blob` cannot change after it is made, so the source reports `stability: "immutable"` and readers can index it
+ * once and read members later without a stability option. Each `read` slices only the requested range, so opening a
+ * 4 GiB archive reads its directory, not the whole file. The source borrows the blob; it holds no other resource and
+ * needs no disposal.
+ *
+ * `identity` is your own name for the content, such as a digest or a version ID. Resumable transfers compare it to
+ * decide whether a saved checkpoint still matches the same bytes. The source does not check it, so pass a value that
+ * changes when the content changes.
+ *
+ * @example Index a ZIP file that the user selected.
+ * ```ts
+ * import { openZip } from "@okikio/opfs/archive/zip";
+ * import { createBlobSource } from "@okikio/opfs/source";
+ *
+ * const zip = await openZip(createBlobSource(file));
+ * console.log(zip.entries.map((entry) => entry.name));
+ * ```
+ */
 export function createBlobSource(blob: Blob, options: { readonly identity?: string } = {}): ByteSource {
   const { size } = blob;
   assertInteger(size, "size");
@@ -142,7 +162,23 @@ export function createBlobSource(blob: Blob, options: { readonly identity?: stri
   };
 }
 
-/** Owns a snapshot copy; later mutations to the input cannot change an archive index. */
+/**
+ * Reads bytes that are already in memory as a {@link ByteSource}.
+ *
+ * The function copies `bytes` first. A reader can keep an index of offsets and read members later, so a source that
+ * changed under it would return different bytes for the same entry. After the copy, a change to your array cannot
+ * reach the source. The copy costs one allocation of `bytes.byteLength`; use {@link createBlobSource} when you
+ * already have a `Blob` and want no copy.
+ *
+ * @example Read a small TAR that a test builds in memory.
+ * ```ts
+ * import { openTar } from "@okikio/opfs/archive/tar";
+ * import { createByteSource } from "@okikio/opfs/source";
+ *
+ * const tar = await openTar(createByteSource(bytes));
+ * const first = await tar.read(tar.entries[0]!.id);
+ * ```
+ */
 export function createByteSource(bytes: Uint8Array, options: { readonly identity?: string } = {}): ByteSource {
   return createBlobSource(new Blob([new Uint8Array(bytes)]), options);
 }
