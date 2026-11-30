@@ -172,9 +172,8 @@ WebKit OPFS capability skip. Disposable provider measurements passed 26 Node and
 filesystem measurements passed sixteen runs across both providers, four layers and two operations. These checks
 establish result/sample validity, not a universal latency budget.
 
-Deno 2.9.7, Node 26.10.0 and Bun 1.3.14 supplied host evidence. Linux compatibility lanes additionally used Node 22.18
-and 24.21. That isolated run did not exercise Windows; the CI host matrix owns Windows evidence. Original staged changes
-and ignored local evidence were preserved.
+Deno 2.9.7, Node 26.10.0 and Bun 1.3.14 supplied host evidence. That isolated run did not exercise Windows; the CI host
+matrix owns Windows evidence. Original staged changes and ignored local evidence were preserved.
 
 ## HTTP storage and streaming archive expansion
 

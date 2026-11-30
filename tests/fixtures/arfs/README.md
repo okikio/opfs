@@ -66,7 +66,7 @@ GiB/two CPU/256 PID limits:
 node /tool/produce.ts /tmp/new-arfs-receipt.json
 ```
 
-Node 22.18 or later strips these erasable TypeScript annotations directly. The producers still replace SDK API methods
+Node 26 or later strips these erasable TypeScript annotations directly. The producers still replace SDK API methods
 and Fetch with throwing monitors, require zero network calls, and never submit/fund a transaction or retain a private
 wallet in their output. ArDrive native builders still consume exact metadata through the injected byte gateway and check
 names, file sizes, data transaction IDs and dates.

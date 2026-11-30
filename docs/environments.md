@@ -133,8 +133,8 @@ Node supports native streaming, ranges, copy, rename/move, positional writes, an
 implemented by the driver. The root check is lexical. Existing or concurrently created symbolic links can resolve
 outside the configured directory, so use a trusted root rather than relying on it for security isolation.
 
-The package engine range starts at Node 22.18. A validation host below that version can provide supplemental evidence
-but cannot stand in for the declared runtime matrix.
+The package supports Node.js 26 and later. A validation host below that version can provide supplemental evidence but
+cannot stand in for the declared runtime matrix.
 
 ## Bun
 

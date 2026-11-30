@@ -38,7 +38,7 @@ so a later feature keeps its original row association. No signature, checksum or
 
 ## Current authored TypeScript controls
 
-Run `node tests/fixtures/shapefile/produce.ts --output /ABS/NEW-shapefile.json` with Node 22.18 or later. The output
+Run `node tests/fixtures/shapefile/produce.ts --output /ABS/NEW-shapefile.json` with Node 26 or later. The output
 path must not exist. Stage this directory with `../iso/native.ts` and `../codec.ts` if copying it into an isolated
 runner. No package is acquired.
 

@@ -5,7 +5,7 @@ evidence. The production tests still consume that corpus unchanged. `create.py.s
 historical harness as inert data; `source-map.json` records its bytes and SHA-256 without relabelling old receipts as
 TypeScript executions.
 
-Use Node 22.18 or later from the repository root:
+Use Node 26 or later from the repository root:
 
 ```sh
 node --max-old-space-size=256 tests/fixtures/zarr/create.ts --output /tmp/new-zarr-authored.json

@@ -16,7 +16,7 @@ environment setting during root admission, ordinary worker startup and Deno test
 
 This policy belongs to the offline maintainer lanes. It does not change application environments or library behavior.
 The selected portable, upstream, Deno filesystem and Deno KV tests use Deno directly; their maintained test closure does
-not require a child named `node`. The independent Node 22 and Node 24 lanes still use real Node. Deno's `node:` built-in
+not require a child named `node`. The independent Node lane still uses real Node. Deno's `node:` built-in
 compatibility remains available. If a future Deno fixture launches a runtime child, use the explicit native Deno
 executable, such as `Deno.execPath()`, or admit a separate Node emulation fixture rather than relying on an implicit
 external alias.

@@ -5,7 +5,7 @@
 
 ## Current TypeScript harness
 
-Use Node 22.18 or later with the selected native tools already available:
+Use Node 26 or later with the selected native tools already available:
 
 ```sh
 node --max-old-space-size=128 tests/fixtures/iso/create.ts --output /tmp/new-iso-receipt.json

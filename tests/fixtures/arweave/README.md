@@ -77,7 +77,7 @@ GiB/two CPU/256 PID limits:
 node /tool/produce-pss32.ts /tmp/new-arweave-receipt.json
 ```
 
-Node 22.18 or later strips these erasable TypeScript annotations directly. The producers still replace SDK API methods
+Node 26 or later strips these erasable TypeScript annotations directly. The producers still replace SDK API methods
 and Fetch with throwing monitors, require zero network calls, and never submit/fund a transaction or retain a private
 wallet in their output. `produce.ts` retains the default-salt profile, while `produce-pss32.ts` retains explicit salt
 length 32 and separate Node crypto verification. Neither profile is silently substituted for the other.

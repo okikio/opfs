@@ -30,7 +30,7 @@
     "unstorage"
   ],
   "engines": {
-    "node": ">=22.18.0"
+    "node": ">=26"
   },
   "exports": {
     ".": "./mod.ts",

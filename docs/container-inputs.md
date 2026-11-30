@@ -67,10 +67,10 @@ write permission. See Deno's
 
 These Deno lanes select `test:portable`, `test:upstream`, `test:deno` and `test:deno-kv`. Their maintained test closure
 does not require a native child named `node`. The process controls that explicitly launch `node` belong to separate
-Node/Bun commands. The Node 22 and Node 24 Linux lanes continue to use real Node. A future Deno test that needs a child
-runtime must invoke the explicit native Deno executable, for example `Deno.execPath()`, or declare a separate Node
-emulation scenario with its own admitted launcher. Importing `node:` built-ins in Deno still uses Deno's native
-compatibility implementation.
+Node/Bun commands. The Node Linux lane continues to use real Node. A future Deno test that needs a child runtime must
+invoke the explicit native Deno executable, for example `Deno.execPath()`, or declare a separate Node emulation scenario
+with its own admitted launcher. Importing `node:` built-ins in Deno still uses Deno's native compatibility
+implementation.
 
 Root admission uses a separate UUID-named `DENO_DIR` under `/tmp/opfs-bootstrap-*`. This worker imports only copied
 local modules and native built-ins, so it needs no downloaded dependencies. Deno can create analysis databases, their

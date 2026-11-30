@@ -117,7 +117,7 @@ try {
   const directory = "/tmp/opfs-container";
   // These offline lanes run Deno itself. Its optional native `node` launcher
   // would point outside the sealed cache before worker admission begins. Real
-  // Node compatibility remains the responsibility of the separate Node lanes.
+  // Node behavior remains the responsibility of the separate Node lane.
   const deno = [
     ...native,
     "--env",
@@ -126,8 +126,7 @@ try {
     "DENO_DISABLE_NODE_SHIM=1",
   ];
   const cases: [string, string[], string[], string[]][] = [
-    ["node:22.18.0-bookworm-slim", native, ["node"], ["node", ...nodeArgs]],
-    ["node:24.21.0-slim", native, ["node"], ["node", ...nodeArgs]],
+    ["node:26.13.1-slim", native, ["node"], ["node", ...nodeArgs]],
     ["denoland/deno:2.9.7", deno, [
       "deno",
       "run",
