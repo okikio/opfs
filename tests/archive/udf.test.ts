@@ -5,6 +5,7 @@ import { createBlobSource } from "../../src/source.ts";
 import { createFormatLedger, openUdf } from "../../src/archive/udf/mod.ts";
 import type { UdfArchive } from "../../src/archive/udf/mod.ts";
 import fixture from "../fixtures/udf/independent.json" with { type: "json" };
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 
 const sector = 2048;
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
@@ -141,6 +142,12 @@ describe("bounded UDF 1.02", () => {
     expect((await archive.read(0)).bytes).toEqual(new Uint8Array([42, 0, 255]));
     expect((await archive.read(0, { offset: 1, length: 1 })).bytes).toEqual(new Uint8Array([0]));
     expect((await archive.read(0)).integrity).toBe("none");
+  });
+  it("shares its methods between archives through the prototype", async () => {
+    const first = await openUdf(source(wire())), second = await openUdf(source(wire()));
+    expectShared(first, second, ["read", "member"]);
+    await expectDetached(first.read, 0);
+    expect((await first.read.bind(first)(0)).bytes).toEqual(new Uint8Array([42, 0, 255]));
   });
   it("reads every original file through the genuine UDF namespace", async () => {
     expect(fixture.listing).toContain("Type = Udf");
