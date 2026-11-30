@@ -159,9 +159,10 @@ TypeScript loop would await or throw. The decoder then refills, yields or throws
 code names one message in `BZIP_ERRORS` in `src/codec/bzip/mod.ts`, so both paths throw the same `FormatError`.
 
 `tests/native/bzip.ts` checks the bytes, the result, the work counters, the yield count and the errors against the
-TypeScript decoder for every backend, on every fixture, with small reads and a yield callback, on 48 one-bit flips and
-48 cut points per stream, and at step, decoded-byte and shared-ledger limits. A BZip2 block CRC is checked only after
-the whole block is decoded, so a flipped bit always reaches the kernel; no checksum-free copy is needed.
+TypeScript decoder for every backend, on every fixture, with small reads and a yield callback, on up to 24 one-bit flips
+and 16 cut points per stream (6 and 4 for the 212 KB `multiblock` stream), and at step, decoded-byte and shared-ledger
+limits. A BZip2 block CRC is checked only after the whole block is decoded, so a flipped bit always reaches the kernel;
+no checksum-free copy is needed.
 
 `bench/native/bzip.bench.ts` decodes three bzip2 streams through the whole decoder (Node.js 26.13.1, Linux x64, 2 cores;
 decoded MiB/s, higher is better). The runner is noisy, so treat the numbers as ranges:
