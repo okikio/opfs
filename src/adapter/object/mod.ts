@@ -24,7 +24,12 @@ import type {
 } from "../../driver/object.ts";
 import { applyWrite } from "../../driver/image.ts";
 
-/** Filesystem mapping options for an object store. */
+/**
+ * Options for an adapter over an object store such as S3 or Azure Blob. `prefix` keeps this filesystem in one part
+ * of the bucket. Object stores have no real directories, so the adapter lists keys to answer directory questions;
+ * `maxListPages` (default 10,000) and `maxListEntries` (default 1,000,000) bound that work, and a scan that reaches
+ * a bound throws instead of reporting that a path is missing.
+ */
 export interface ObjectAdapterOptionsType {
   /** Prefix reserved for this virtual filesystem. The default is the bucket/container root. */
   readonly prefix?: string;

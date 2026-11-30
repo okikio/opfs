@@ -25,7 +25,11 @@ import { mutates, readOnlyPlan, type RecordDriver } from "../driver/record.ts";
 import type { DriverPlanInputType, DriverPlanType } from "../driver/definition.ts";
 import { applyWrite } from "../driver/image.ts";
 
-/** Options for a filesystem adapter created from a record driver. */
+/**
+ * Options for an adapter built on a record driver. `limits` and `partition` describe what the store underneath
+ * can hold, so plans can warn before a write fails. `readOnly` refuses every change. With `disposeDriver`, closing
+ * the adapter also closes the driver.
+ */
 export interface RecordAdapterOptionsType {
   /** Diagnostic adapter name. Defaults to `record`. */
   readonly name?: string;
