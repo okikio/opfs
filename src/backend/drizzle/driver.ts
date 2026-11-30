@@ -66,7 +66,10 @@ export interface DrizzleRowType {
   readonly mediaType: string | null;
 }
 
-/** Options for the Drizzle-backed record driver. */
+/**
+ * Options for the Drizzle record driver: a connected Drizzle `database` and the `table` you defined for it. You
+ * own the table definition and its migration; the driver only needs the columns of {@link DrizzleRowType}.
+ */
 export interface DrizzleDriverOptionsType<TDatabase extends object, TTable extends DrizzleTableType> {
   /** Connected Drizzle database from any supported driver. */
   readonly database: TDatabase;

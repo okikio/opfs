@@ -17,7 +17,11 @@ export interface KeyValueInspectionType extends InspectionType {
   readonly namespace: { readonly root: string; readonly layout: "opfs-kv-v2"; readonly keys: "exact" };
 }
 
-/** Options for the reverse key-value bridge. */
+/**
+ * Options for {@link createKeyValueBridge}. The bridge keeps its keys under `root` (default `/.opfs-kv`), which it
+ * treats as its own directory; `/` is refused. With `disposeFileSystem`, closing the bridge also closes the
+ * filesystem.
+ */
 export interface KeyValueBridgeOptionsType {
   /** Exclusive format directory containing bridge data. Defaults to `/.opfs-kv`; `/` is rejected. */
   readonly root?: string;

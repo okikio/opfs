@@ -39,7 +39,11 @@ export const RecordReplacementSchema: z.ZodType<RecordReplacementType, RecordRep
   "unknown",
 ]);
 
-/** A validated record replacement guarantee. */
+/**
+ * How a record backend replaces a value: `atomic` (a reader sees the old or the new value, never a mix),
+ * `best-effort`, or `unknown`. The record adapter
+ * uses it to decide whether a copy can replace a file without losing the old one on failure.
+ */
 export type RecordReplacementType = import("../schema/types.ts").RecordReplacementType;
 
 /**
@@ -75,7 +79,10 @@ export const RecordDriverCapabilitiesSchema: z.ZodType<RecordDriverCapabilitiesT
     transactions: z.boolean(),
   }).strict();
 
-/** A validated record-driver capability description. */
+/**
+ * What a record driver can do natively: its replacement guarantee and whether it has transactions. A transaction
+ * flag does not make the generic adapter's read-then-write append atomic; that needs a native write mode.
+ */
 export type RecordDriverCapabilitiesType = import("../schema/types.ts").RecordDriverCapabilitiesType;
 
 /**
@@ -127,7 +134,11 @@ export interface RecordDriver<Backend = unknown> extends Driver<Backend>, Record
   readonly capabilities: RecordDriverCapabilitiesType;
 }
 
-/** Construction options for {@link defineRecordDriver}. */
+/**
+ * Options for {@link defineRecordDriver}: the facts every driver reports, plus capability facts the backend does not
+ * declare itself. `readOnly` refuses every write, copy, move and remove at plan time, before the backend is asked.
+ * With `disposeBackend`, closing the driver also closes the backend you passed in.
+ */
 export interface DefineRecordDriverOptionsType extends Omit<DefineDriverOptionsType, "kind" | "plan" | "dispose"> {
   /** Overrides or fills capability facts that the backend does not declare inline. */
   readonly capabilities?: Partial<RecordDriverCapabilitiesType>;

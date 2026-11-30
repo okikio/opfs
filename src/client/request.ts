@@ -27,7 +27,11 @@ export const RequestPolicySchema: z.ZodType<RequestPolicyType, RequestPolicyType
   timeoutMs: z.union([z.number().int().positive(), z.literal(false)]).optional(),
 }).strict();
 
-/** A validated direct-client request policy. */
+/**
+ * The retry and timeout policy of a protocol client, such as the S3 or Azure client. By default a client retries 3
+ * times with exponential backoff from 200 ms up to 20 s, with jitter. `timeoutMs` bounds each attempt; without it,
+ * Fetch's own timeout applies.
+ */
 export type RequestPolicyType = import("../schema/types.ts").RequestPolicyType;
 
 /**
@@ -41,7 +45,11 @@ export type RequestPolicyType = import("../schema/types.ts").RequestPolicyType;
  */
 export type FetchType = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
-/** Detached counters for one direct protocol client. */
+/**
+ * A snapshot of one protocol client's counters, from its `getMetrics()`. `requests` counts every HTTP attempt,
+ * retries included, and `failures` counts calls that failed after all retries. `durationMs` stays 0 unless timing
+ * is on.
+ */
 export interface RequestMetricsType {
   /** Total HTTP requests actually sent, including retries. */
   readonly requests: number;
@@ -139,7 +147,12 @@ export interface RequestAttemptType {
   readonly init?: RequestInit;
 }
 
-/** Resolves and validates the shared request policy. */
+/**
+ * Fill in the defaults of a {@link RequestPolicyType} and check it: 3 retries, a 200 ms first delay, a 20 s
+ * maximum delay, multiplier 2 and jitter 0.5.
+ *
+ * @throws When a value is out of range, for example a maximum delay below the minimum delay.
+ */
 export function parseRequestPolicy(
   policy: RequestPolicyType | undefined,
 ): Required<Omit<RequestPolicyType, "timeoutMs">> & {

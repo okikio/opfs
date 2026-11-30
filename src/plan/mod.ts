@@ -49,10 +49,14 @@ export interface ResolvedWriteInputType {
   readonly mode: "replace" | "append" | "update";
 }
 
-/** Validated copy preflight input. */
+/**
+ * A copy plan request after schema checks. It has the same fields as {@link CopyPlanInputType}.
+ */
 export type ResolvedCopyInputType = CopyPlanInputType;
 
-/** Validated move preflight input. */
+/**
+ * A move plan request after schema checks. It has the same fields as {@link MovePlanInputType}.
+ */
 export type ResolvedMoveInputType = MovePlanInputType;
 
 /** Validated preflight input shape after schema defaults are applied. */
