@@ -3,16 +3,10 @@ import { assertAtMost, assertInteger, createChildLedger } from "../../format/bud
 import { z } from "zod";
 import type { ByteSource } from "../../source.ts";
 import { invalid, unsupported } from "../../format/error.ts";
-import type {
-  OcflArchive,
-  OcflCoverageType,
-  OcflEntryType,
-  OcflFileType,
-  OcflInputType,
-  OcflOpenOptionsType,
-} from "./types.ts";
+import type { OcflArchive, OcflCoverageType, OcflFileType, OcflInputType, OcflOpenOptionsType } from "./types.ts";
 import { Archive } from "./archive.ts";
-import { hex, nonconflicting, parseInventory, pathOf, timestamp, utf8 } from "./check.ts";
+import { nonconflicting, parseInventory, pathOf, utf8 } from "./check.ts";
+import { checkInventory, freeze } from "./inventory.ts";
 import { OcflInventorySchema } from "./schema.ts";
 import { bytesOf } from "./work.ts";
 export { FormatError } from "../../format/error.ts";
@@ -140,116 +134,12 @@ export async function openOcfl(
     if (!block.success) throw invalid("Malformed OCFL fixity algorithm block.");
     Object.defineProperty(inventory.fixity!, "__proto__", { value: block.data, enumerable: true, configurable: true });
   }
-  const digestLength = inventory.digestAlgorithm === "sha256" ? 64 : 128;
-  const directory = inventory.contentDirectory ?? "content";
-  pathOf(directory, policy.path);
-  if (directory.includes("/")) throw invalid("OCFL contentDirectory must be one component.");
-  const versions = Object.keys(inventory.versions);
-  assertAtMost(versions.length, policy.versions, "OCFL versions");
-  if (!versions.length) throw invalid("OCFL inventory needs at least one version.");
-  // The specification's E011 rule forbids a padded sequence from exhausting its leading zero.
-  // For example, v0001..v0100 is valid, while v001..v100 crosses the forbidden boundary.
-  const padded = /^v0/.test(inventory.head);
-  const width = inventory.head.length;
-  const ordered = versions.map((name) => {
-    if (
-      !/^v[0-9]+$/.test(name) ||
-      (padded ? name.length !== width || !name.startsWith("v0") : !/^v[1-9][0-9]*$/.test(name))
-    ) throw invalid("Mixed or invalid OCFL version padding.");
-    const index = BigInt(name.slice(1));
-    if (index < 1n || index > BigInt(versions.length)) {
-      throw invalid("OCFL version sequence has gaps or exceeds admitted versions.");
-    }
-    return { name, index: Number(index) };
-  }).sort((a, b) => a.index - b.index);
-  for (let i = 0; i < ordered.length; i++) {
-    if (ordered[i]!.index !== i + 1) throw invalid("OCFL versions must be continuous.");
-  }
-  if (ordered.at(-1)!.name !== inventory.head) throw invalid("OCFL head must name the highest version.");
-  const versionNames = new Set(versions);
-  const manifest = new Map<string, readonly string[]>();
-  const physical = new Set<string>();
-  for (const [digest, paths] of Object.entries(inventory.manifest)) {
-    const canonical = hex(digest, digestLength);
-    if (manifest.has(canonical)) throw invalid("Case-colliding OCFL manifest digests.");
-    if (!paths.length) throw invalid("Empty OCFL manifest copy array.");
-    for (const path of paths) {
-      reference(path);
-      const parts = path.split("/");
-      if (!versionNames.has(parts[0]!) || parts[1] !== directory || parts.length < 3) {
-        throw invalid("OCFL content path is outside an admitted version content directory.");
-      }
-      if (physical.has(path)) throw invalid("OCFL physical content paths must be globally unique.");
-      physical.add(path);
-    }
-    manifest.set(canonical, Object.freeze(paths));
-  }
-  nonconflicting([...physical]);
-  const copyRecords = new Map(
-    [...manifest].map(([digest, paths]) => [
-      digest,
-      Object.freeze(
-        paths.map((path) => Object.freeze({ path, ...(provenance.has(path) ? { file: provenance.get(path)! } : {}) })),
-      ),
-    ]),
+  const { digestLength, directory, versionNames, physical, states } = checkInventory(
+    inventory,
+    { versions: policy.versions, path: policy.path },
+    provenance,
+    reference,
   );
-  const usedDigests = new Set<string>();
-  const states = new Map<string, Map<string, OcflEntryType>>();
-  for (const { name } of ordered) {
-    const version = inventory.versions[name]!;
-    timestamp(version.created);
-    const entries = new Map<string, OcflEntryType>();
-    const stateDigests = new Set<string>();
-    for (const [digest, paths] of Object.entries(version.state)) {
-      const canonical = hex(digest, digestLength);
-      if (stateDigests.has(canonical)) throw invalid("Case-colliding OCFL state digests.");
-      stateDigests.add(canonical);
-      const copies = manifest.get(canonical);
-      if (!copies) throw invalid("OCFL state refers to an unknown manifest digest.");
-      if (!paths.length) throw invalid("Empty OCFL state path array.");
-      usedDigests.add(canonical);
-      for (const path of paths) {
-        reference(path);
-        if (entries.has(path)) throw invalid("Duplicate OCFL logical path in version.");
-        entries.set(
-          path,
-          Object.freeze({ version: name, path, digest: canonical, copies: copyRecords.get(canonical)! }),
-        );
-      }
-    }
-    nonconflicting([...entries.keys()]);
-    states.set(name, entries);
-  }
-  for (const digest of manifest.keys()) {
-    if (!usedDigests.has(digest)) throw invalid("OCFL manifest digest is not used in any version state.");
-  }
-  for (const [algorithm, block] of Object.entries(inventory.fixity ?? {})) {
-    const seen = new Set<string>();
-    const pathsSeen = new Set<string>();
-    const length = new Map<string, number>([["md5", 32], ["sha1", 40], ["sha256", 64], ["sha512", 128], [
-      "blake2b-512",
-      128,
-    ]]).get(algorithm);
-    for (const [digest, paths] of Object.entries(block)) {
-      const canonical = hex(digest, length);
-      if (seen.has(canonical)) throw invalid("Case-colliding OCFL fixity digests.");
-      seen.add(canonical);
-      for (const path of paths) {
-        reference(path);
-        if (!physical.has(path) || pathsSeen.has(path)) {
-          throw invalid("OCFL fixity must refer once to manifested content paths.");
-        }
-        pathsSeen.add(path);
-      }
-    }
-  }
-  // Freeze the serialized metadata recursively so callers cannot change later selection or integrity authority.
-  function freeze(value: unknown): void {
-    if (value && typeof value === "object") {
-      for (const child of Object.values(value)) freeze(child);
-      Object.freeze(value);
-    }
-  }
   freeze(inventory);
   const issues: { code: OcflCoverageType["issues"][number]["code"]; path: string }[] = [];
   function issue(code: OcflCoverageType["issues"][number]["code"], path: string): void {
