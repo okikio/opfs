@@ -1,10 +1,9 @@
 /**
  * Build the npm package directory from the Deno source with dnt: `deno run -A tools/npm/build.ts <version> <out>`.
  *
- * Every subpath in `deno.json` `exports` becomes an entry point, so npm consumers import the same subpaths as JSR
+ * Every subpath in `deno.jsonc` `exports` becomes an entry point, so npm consumers import the same subpaths as JSR
  * consumers. The output directory is emptied first. dnt's own test step is off: `tests/package/verify.ts` checks
- * the packed tarball from a clean consumer instead. `tools/npm/pack.ts` calls this with its own config
- * The tools workspace supplies dnt, while the root Deno config owns public exports.
+ * the packed tarball from a clean consumer. The private tools package owns dnt.
  *
  * @module
  */
