@@ -52,7 +52,7 @@ export class LakefsFixture implements AsyncDisposable {
   }
 }
 /** Native HTTP readiness, ephemeral port, bounded resources, and cleanup even if repository initialization fails. */
-export async function startLakefs(): Promise<LakefsFixture> {
+export async function openLakefs(): Promise<LakefsFixture> {
   const { GenericContainer, Wait } = await import("testcontainers");
   const container = await new GenericContainer(LAKEFS_IMAGE)
     .withCommand(["run", "--local-settings"])

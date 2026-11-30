@@ -33,7 +33,7 @@ export class SeafileFixture implements AsyncDisposable {
 }
 
 /** Testcontainers owns native readiness, ephemeral ports, finite quotas and reverse-order partial cleanup. */
-export async function startSeafile(): Promise<SeafileFixture> {
+export async function openSeafile(): Promise<SeafileFixture> {
   const { BoundPorts, GenericContainer, Network, Wait, getContainerRuntimeClient } = await import("testcontainers");
   const resources: (() => Promise<unknown>)[] = [];
   let network: StartedNetwork;

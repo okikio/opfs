@@ -5,7 +5,7 @@ import { Buffer } from "node:buffer";
 import { writeFileSync } from "node:fs";
 import { env } from "node:process";
 import { createHash } from "node:crypto";
-import { withAmqpFixture } from "../../backend/amqp/container.ts";
+import { withAmqp } from "../../backend/amqp/container.ts";
 import { close } from "../../../src/close.ts";
 import type { AmqpChannel } from "../../../src/backend/amqp/client.ts";
 
@@ -162,7 +162,7 @@ class Tape {
 const original = Buffer.from([0, 255, 13, 10, 128, 9]);
 const outputPath = env.OPFS_AMQP_CAPTURE_OUTPUT;
 if (!outputPath) throw new Error("Set an explicit new capture output path.");
-await withAmqpFixture(async (fixture) => {
+await withAmqp(async (fixture) => {
   async function capture(operation: "take" | "publish") {
     const signal = AbortSignal.timeout(30000), channel: AmqpChannel = await fixture.openChannel({ signal });
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined,

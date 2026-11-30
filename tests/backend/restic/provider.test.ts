@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { ResticClient, ResticError, ResticPublicationError } from "../../../src/backend/restic/client.ts";
-import { startRestic } from "./container.ts";
+import { openRestic } from "./container.ts";
 import { withReleases } from "../../harness/close.ts";
 
 describe("native restic REST opaque repository interoperability", () => {
@@ -9,7 +9,7 @@ describe("native restic REST opaque repository interoperability", () => {
     timeout: 300_000,
   }, async () => {
     await withReleases(async (release) => {
-      const fixture = await startRestic();
+      const fixture = await openRestic();
       release.push(() => fixture.close());
       const options = { allowHttp: true, credentials: () => fixture.authorization, subtle: crypto.subtle };
       const scaffold = new ResticClient({ endpoint: `${fixture.endpoint}scaffold/`, ...options });

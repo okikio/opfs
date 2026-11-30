@@ -73,7 +73,7 @@ export class FirebaseFixture implements AsyncDisposable {
   }
 }
 /** Reproducible primary artifact pins; npm resolves test-tool transitive dependencies during build, not production. */
-export async function openFirebaseFixture(): Promise<FirebaseFixture> {
+export async function openFirebase(): Promise<FirebaseFixture> {
   const { GenericContainer, Wait } = await import("testcontainers");
   const directory = await mkdtemp(join(tmpdir(), "opfs-firebase-"));
   let container: StartedTestContainer | undefined;

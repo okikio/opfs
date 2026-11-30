@@ -11,77 +11,10 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 
 import { fileURLToPath } from "node:url";
+import { retire, wrap as channel } from "../../provider/socket.ts";
 
-function retire(socket: Socket): Promise<void> {
-  if (socket.closed) return Promise.resolve();
-  return new Promise<void>((resolve, reject) => {
-    const ended = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    const timer = setTimeout(() => {
-      socket.off("close", ended);
-      reject(new Error("Owned AMQP fixture socket close deadline."));
-    }, 5000);
-    socket.once("close", ended);
-    socket.destroy();
-  });
-}
-/** Test-only socket transport bounds chunks without changing any native command/reply bytes. It makes no TLS proof. */
 function wrap(socket: Socket, retired: () => void): AmqpChannel {
-  let closing: Promise<void> | undefined;
-  return {
-    security: "plaintext",
-    readable: new ReadableStream<Uint8Array>({
-      pull(controller) {
-        return new Promise<void>((resolve, reject) => {
-          const clean = () => {
-            socket.off("readable", read);
-            socket.off("end", read);
-            socket.off("close", read);
-            socket.off("error", error);
-          };
-          const error = (reason: Error) => {
-            clean();
-            reject(reason);
-          };
-          const read = () => {
-            const bytes: unknown = socket.read(Math.min(65536, socket.readableLength));
-            if (bytes instanceof Uint8Array && bytes.length) {
-              clean();
-              controller.enqueue(new Uint8Array(bytes));
-              resolve();
-            } else if (socket.readableEnded) {
-              clean();
-              controller.close();
-              resolve();
-            } else if (socket.destroyed) error(new Error("Owned AMQP fixture socket closed."));
-          };
-          socket.on("readable", read);
-          socket.once("end", read);
-          socket.once("close", read);
-          socket.once("error", error);
-          read();
-        });
-      },
-      cancel() {
-        socket.destroy();
-      },
-    }, { highWaterMark: 0 }),
-    writable: new WritableStream<Uint8Array>({
-      write(bytes) {
-        return new Promise<void>((resolve, reject) => {
-          socket.write(bytes, (reason) => reason ? reject(reason) : resolve());
-        });
-      },
-      abort() {
-        socket.destroy();
-      },
-    }),
-    close() {
-      return closing ??= retire(socket).then(retired);
-    },
-  };
+  return { security: "plaintext", ...channel(socket, retired, "AMQP") };
 }
 /** This fixture adapter is plaintext only and does not qualify TLS or certificate checks. */
 async function connect(
@@ -122,7 +55,7 @@ async function connect(
     return wrap(socket, () => sockets.delete(socket));
   } catch (reason) {
     sockets.delete(socket);
-    await close([() => retire(socket)], [reason]);
+    await close([() => retire(socket, "AMQP")], [reason]);
     throw reason;
   }
 }
@@ -154,7 +87,7 @@ export interface AmqpFixtureType {
   count(): Promise<Record<string, unknown>>;
 }
 /** Acquires the pinned native fixture and retires its private containers and network after the test. */
-export async function withAmqpFixture<T>(
+export async function withAmqp<T>(
   body: (fixture: AmqpFixtureType) => Promise<T>,
 ): Promise<T> {
   const tool = JSON.parse(readFileSync(createRequire(import.meta.url).resolve("testcontainers/package.json"), "utf8"));
@@ -375,7 +308,7 @@ export async function withAmqpFixture<T>(
     };
     console.log(JSON.stringify({ native: await run("init") }));
     const sockets = new Set<Socket>();
-    releases.push(() => close([...sockets].map((socket) => () => retire(socket))));
+    releases.push(() => close([...sockets].map((socket) => () => retire(socket, "AMQP"))));
     return await body({
       openChannel: ({ signal }) => connect(server.getHost(), server.getMappedPort(5672), signal, sockets),
       host: server.getHost(),

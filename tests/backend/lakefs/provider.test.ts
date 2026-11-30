@@ -2,14 +2,14 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { close } from "../../../src/close.ts";
 import { LakefsClient, LakefsError } from "../../../src/backend/lakefs/client.ts";
-import { startLakefs } from "./container.ts";
+import { openLakefs } from "./container.ts";
 
 describe("native lakeFS server and official lakectl interoperability", () => {
   it(
     "keeps branch staging, native write conditions and committed full bytes distinct",
     { timeout: 180_000 },
     async () => {
-      const fixture = await startLakefs();
+      const fixture = await openLakefs();
       let primary: readonly unknown[] = [];
       try {
         const client = new LakefsClient({

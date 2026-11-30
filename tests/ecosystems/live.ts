@@ -15,7 +15,8 @@ import { createUnstorageBridge } from "../../src/bridge/unstorage.ts";
 import { createDb0Adapter } from "../../src/backend/db0/adapter.ts";
 import { createDrizzleAdapter } from "../../src/backend/drizzle/adapter.ts";
 import { createRxDbAdapter, RxDbRecordJsonSchema } from "../../src/backend/rxdb/adapter.ts";
-import { expectBytes, fixtureBytes, verifyBytes } from "../harness/facade.ts";
+import { fixtureBytes, verifyBytes } from "../harness/facade.ts";
+import { expectBytes } from "../harness/bytes.ts";
 
 import type { UnstorageStorage } from "../../src/backend/unstorage/driver.ts";
 import type { Db0Database } from "../../src/backend/db0/driver.ts";

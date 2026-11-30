@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { SupabaseClient, SupabaseError, SupabasePublicationError } from "../../../src/backend/supabase/client.ts";
-import { openSupabaseFixture, SUPABASE_BYTES } from "./container.ts";
+import { openSupabase, SUPABASE_BYTES } from "./container.ts";
 import { withReleases } from "../../harness/close.ts";
 
 describe("native Supabase Storage REST and official storage-js", () => {
@@ -9,7 +9,7 @@ describe("native Supabase Storage REST and official storage-js", () => {
     timeout: 600_000,
   }, async () => {
     await withReleases(async (releases) => {
-      const fixture = await openSupabaseFixture();
+      const fixture = await openSupabase();
       releases.push(() => fixture.close());
       const open = (bucket: string, accessToken?: string) =>
         new SupabaseClient({

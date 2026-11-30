@@ -23,7 +23,8 @@ import {
   STORAGE_NAME,
 } from "./fixture.ts";
 import { streamBytes } from "../harness/stream.ts";
-import { expectBytes, fixtureBytes, verifyBytes } from "../harness/facade.ts";
+import { fixtureBytes, verifyBytes } from "../harness/facade.ts";
+import { expectBytes } from "../harness/bytes.ts";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { BlobServiceClient, StorageSharedKeyCredential } from "@azure/storage-blob";
 

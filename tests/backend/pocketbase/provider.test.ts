@@ -5,7 +5,7 @@ import {
   PocketbaseError,
   PocketbasePublicationError,
 } from "../../../src/backend/pocketbase/client.ts";
-import { openPocketbaseFixture, POCKETBASE_BYTES } from "./container.ts";
+import { openPocketbase, POCKETBASE_BYTES } from "./container.ts";
 import { withReleases } from "../../harness/close.ts";
 
 describe("native PocketBase and official SDK", () => {
@@ -13,7 +13,7 @@ describe("native PocketBase and official SDK", () => {
     timeout: 600_000,
   }, async () => {
     await withReleases(async (releases) => {
-      const fixture = await openPocketbaseFixture();
+      const fixture = await openPocketbase();
       releases.push(() => fixture.close());
       const result = await fixture.sdk("setup");
       const schemas = result.slice(0, 3) as { collection: string; record: { id: string; documents: string[] } }[];

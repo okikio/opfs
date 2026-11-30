@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { FirebaseClient, FirebaseError, FirebasePublicationError } from "../../../src/backend/firebase/client.ts";
-import { FIREBASE_BUCKET, FIREBASE_BYTES, FIREBASE_TEST_TOKEN, openFirebaseFixture } from "./container.ts";
+import { FIREBASE_BUCKET, FIREBASE_BYTES, FIREBASE_TEST_TOKEN, openFirebase } from "./container.ts";
 import { withReleases } from "../../harness/close.ts";
 describe("official Firebase Storage emulator and independent SDK", () => {
   it(
@@ -9,7 +9,7 @@ describe("official Firebase Storage emulator and independent SDK", () => {
     { timeout: 600_000 },
     async () => {
       await withReleases(async (releases) => {
-        const fixture = await openFirebaseFixture();
+        const fixture = await openFirebase();
         releases.push(() => fixture.close());
         const client = new FirebaseClient({ bucket: FIREBASE_BUCKET, endpoint: fixture.endpoint, allowHttp: true });
         await fixture.sdk("seed", "allowed/producer.txt", FIREBASE_BYTES);

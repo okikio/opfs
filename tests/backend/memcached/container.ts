@@ -6,80 +6,14 @@ import type { Socket } from "node:net";
 import { execFileSync } from "node:child_process";
 import { close } from "../../../src/close.ts";
 import type { MemcachedChannel } from "../../../src/backend/memcached/client.ts";
+import { retire, wrap as channel } from "../../provider/socket.ts";
 import type { StartedTestContainer } from "testcontainers";
 
 export const MEMCACHED_IMAGE =
   "memcached:1.6.45-alpine@sha256:6a089e37cbb8acd75c80c6c0667fe57ec54db68782fb1b3afb1d0eb265e50070";
 /** Socket destruction is awaited, with a finite fixture-only close deadline and no remote graceful-close dependency. */
-function retire(socket: Socket): Promise<void> {
-  if (socket.closed) return Promise.resolve();
-  return new Promise<void>((resolve, reject) => {
-    const ended = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    const timer = setTimeout(() => {
-      socket.off("close", ended);
-      reject(new Error("Owned fixture socket close deadline."));
-    }, 5000);
-    socket.once("close", ended);
-    socket.destroy();
-  });
-}
-/** Node's native socket adapter is test-only. Its chunk splitting changes transport delivery, never command bytes or replies. */
 function wrap(socket: Socket, retired: () => void): MemcachedChannel {
-  let closing: Promise<void> | undefined;
-  return {
-    readable: new ReadableStream<Uint8Array>({
-      pull(controller) {
-        return new Promise<void>((resolve, reject) => {
-          const clean = () => {
-            socket.off("readable", read);
-            socket.off("end", read);
-            socket.off("close", read);
-            socket.off("error", error);
-          };
-          const error = (reason: Error) => {
-            clean();
-            reject(reason);
-          };
-          const read = () => {
-            const bytes: unknown = socket.read(Math.min(65536, socket.readableLength));
-            if (bytes instanceof Uint8Array && bytes.length) {
-              clean();
-              controller.enqueue(new Uint8Array(bytes));
-              resolve();
-            } else if (socket.readableEnded) {
-              clean();
-              controller.close();
-              resolve();
-            } else if (socket.destroyed) error(new Error("Owned Memcached fixture socket closed."));
-          };
-          socket.on("readable", read);
-          socket.once("end", read);
-          socket.once("close", read);
-          socket.once("error", error);
-          read();
-        });
-      },
-      cancel() {
-        socket.destroy();
-      },
-    }, { highWaterMark: 0 }),
-    writable: new WritableStream<Uint8Array>({
-      write(bytes) {
-        return new Promise<void>((resolve, reject) => {
-          socket.write(bytes, (reason) => reason ? reject(reason) : resolve());
-        });
-      },
-      abort() {
-        socket.destroy();
-      },
-    }),
-    close() {
-      return closing ??= retire(socket).then(retired);
-    },
-  };
+  return channel(socket, retired, "Memcached");
 }
 function field(output: string, prefix: string): string {
   const rows = output.split(/\r?\n/u).filter((row) => row.startsWith(prefix + ":"));
@@ -139,7 +73,7 @@ export class MemcachedFixture implements AsyncDisposable {
       return wrap(socket, () => this.#sockets.delete(socket));
     } catch (reason) {
       this.#sockets.delete(socket);
-      await close([() => retire(socket)], [reason]);
+      await close([() => retire(socket, "Memcached")], [reason]);
       throw reason;
     }
   }
@@ -176,7 +110,7 @@ export class MemcachedFixture implements AsyncDisposable {
   }
   close(): Promise<void> {
     return this.#closure ??= close([async () => {
-      await close([...this.#sockets].map((socket) => () => retire(socket)));
+      await close([...this.#sockets].map((socket) => () => retire(socket, "Memcached")));
       this.#sockets.clear();
     }, ...[...this.#resources].reverse()]);
   }

@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { openPubsub } from "./container.ts";
 import { createPubsubClient, PubsubError } from "../../../src/backend/pubsub/client.ts";
-import { expectBytes } from "../../harness/facade.ts";
+import { expectBytes } from "../../harness/bytes.ts";
 import { close } from "../../harness/close.ts";
 
 describe("official Pub/Sub emulator with isolated official SDK", () => {

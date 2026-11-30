@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { NatsClient, NatsError } from "../../../src/backend/nats/client.ts";
 import { close } from "../../../src/close.ts";
 import { openNats } from "./container.ts";
-import { expectBytes } from "../../harness/facade.ts";
+import { expectBytes } from "../../harness/bytes.ts";
 
 it(
   "qualifies the selected native JetStream profile against the independent official SDK",

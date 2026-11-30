@@ -92,7 +92,7 @@ export class SupabaseFixture implements AsyncDisposable {
   }
 }
 /** Testcontainers controls the private network, mapped-port readiness and reverse-order partial-construction cleanup. */
-export async function openSupabaseFixture(): Promise<SupabaseFixture> {
+export async function openSupabase(): Promise<SupabaseFixture> {
   const { GenericContainer, Network, Wait } = await import("testcontainers");
   const releases: (() => Promise<unknown>)[] = [];
   const directory = await mkdtemp(join(tmpdir(), "opfs-supabase-"));
