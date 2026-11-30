@@ -15,7 +15,12 @@ export type MetricOperationType =
   | "writable"
   | "sync";
 
-/** Immutable counters for one operation family. */
+/**
+ * Counters for one operation family, such as `read` or `copy`.
+ *
+ * `native` and `emulated` show how often the facade used the backend's own route or composed one from simpler calls.
+ * The duration fields stay 0 unless the filesystem was created with `metrics: "timing"`.
+ */
 export interface MetricEntryType {
   /** Completed and failed attempts. */
   readonly count: number;
@@ -35,7 +40,21 @@ export interface MetricEntryType {
   readonly maxDurationMs: number;
 }
 
-/** Immutable metrics snapshot returned to callers. */
+/**
+ * A snapshot of the facade's metrics, from {@link FileSystem.getMetrics}. The snapshot does not change later;
+ * call `getMetrics()` again for new values. With `metrics: "none"`, the counters stay empty.
+ *
+ * @example Count reads.
+ * ```ts
+ * import { createFileSystem } from "@okikio/opfs";
+ * import { createMemoryAdapter } from "@okikio/opfs/adapter/memory";
+ *
+ * await using files = createFileSystem(createMemoryAdapter(), { disposeAdapter: true });
+ * await files.writeFile("/a.txt", "abc");
+ * await files.readFile("/a.txt");
+ * console.log(files.getMetrics().operations.read?.count); // 1
+ * ```
+ */
 export interface MetricsType {
   /** Configured instrumentation cost. */
   readonly mode: MetricsModeType;

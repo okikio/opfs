@@ -50,13 +50,51 @@ export interface ReadOptionsType extends SignalOptionsType {
   readonly length?: number;
 }
 
-/** Options for decoding text after a byte read. */
+/**
+ * Options for {@link FileSystem.readText}: the byte range of {@link ReadOptionsType}, plus the text encoding.
+ *
+ * The facade reads the bytes first and then decodes them with `TextDecoder`. So `at` and `length` count bytes, not
+ * characters, and a range that cuts a multi-byte character decodes that character as U+FFFD. An encoding label that
+ * `TextDecoder` does not know throws a `RangeError`.
+ *
+ * @example Read the first 5 bytes as UTF-8, then the whole file as UTF-16LE.
+ * ```ts
+ * import { createFileSystem } from "@okikio/opfs";
+ * import { createMemoryAdapter } from "@okikio/opfs/adapter/memory";
+ *
+ * await using files = createFileSystem(createMemoryAdapter(), { disposeAdapter: true });
+ * await files.writeFile("/note.txt", "hello world");
+ * console.log(await files.readText("/note.txt", { length: 5 })); // "hello"
+ * await files.writeFile("/wide.txt", new Uint8Array([104, 0, 105, 0]));
+ * console.log(await files.readText("/wide.txt", { encoding: "utf-16le" })); // "hi"
+ * ```
+ */
 export interface ReadTextOptionsType extends ReadOptionsType {
   /** Encoding passed to TextDecoder. Defaults to UTF-8. */
   readonly encoding?: string;
 }
 
-/** Options for writing a file. */
+/**
+ * Options for {@link FileSystem.writeFile}.
+ *
+ * `mode` selects how the new bytes meet the old ones: `replace` (the default) swaps the whole file, `append` adds to the
+ * end, and `update` writes at `at` and keeps the rest. The parent directory must exist unless `parents` is true;
+ * otherwise the write throws `not-found`. Writing to a directory throws `type-mismatch`.
+ *
+ * `ifRevision` turns the write into a compare-and-swap. The facade refuses it with `not-supported` before it takes a
+ * lock when the adapter cannot hold the condition, so a write never runs without the check you asked for.
+ *
+ * @example Create a file under new folders, then change two bytes in place.
+ * ```ts
+ * import { createFileSystem } from "@okikio/opfs";
+ * import { createMemoryAdapter } from "@okikio/opfs/adapter/memory";
+ *
+ * await using files = createFileSystem(createMemoryAdapter(), { disposeAdapter: true });
+ * await files.writeFile("/logs/today.txt", "abcdef", { parents: true });
+ * await files.writeFile("/logs/today.txt", "XY", { mode: "update", at: 2 });
+ * console.log(await files.readText("/logs/today.txt")); // "abXYef"
+ * ```
+ */
 export interface WriteOptionsType extends SignalOptionsType {
   /** Relationship between new and existing bytes. Defaults to `replace`. */
   readonly mode?: WriteModeType;
@@ -76,19 +114,71 @@ export interface WriteOptionsType extends SignalOptionsType {
   readonly ifRevision?: RevisionType;
 }
 
-/** Options for advisory entry existence checks. */
+/**
+ * Options for {@link FileSystem.exists}.
+ *
+ * The answer is advisory: another context can create or remove the path before your next call. Do not use it as a
+ * write precondition; use `ifRevision` or an exclusive copy for that. With `kind`, an entry of the other kind answers
+ * `false`. The root always exists as a directory.
+ *
+ * @example Tell a file from a directory.
+ * ```ts
+ * import { createFileSystem } from "@okikio/opfs";
+ * import { createMemoryAdapter } from "@okikio/opfs/adapter/memory";
+ *
+ * await using files = createFileSystem(createMemoryAdapter(), { disposeAdapter: true });
+ * await files.writeFile("/a.txt", "x");
+ * console.log(await files.exists("/a.txt", { kind: "file" })); // true
+ * console.log(await files.exists("/a.txt", { kind: "directory" })); // false
+ * ```
+ */
 export interface ExistsOptionsType extends SignalOptionsType {
   /** Requires a specific observed entry kind. */
   readonly kind?: EntryKindType;
 }
 
-/** Options for creating directories. */
+/**
+ * Options for {@link FileSystem.mkdir}.
+ *
+ * Without `recursive`, `mkdir` creates one directory: it throws `already-exists` when the path exists and
+ * `not-found` when the parent is missing. With `recursive`, it creates every missing ancestor and accepts a directory
+ * that already exists. The call holds the structural tree lock.
+ *
+ * @example Create a nested directory in one call.
+ * ```ts
+ * import { createFileSystem } from "@okikio/opfs";
+ * import { createMemoryAdapter } from "@okikio/opfs/adapter/memory";
+ *
+ * await using files = createFileSystem(createMemoryAdapter(), { disposeAdapter: true });
+ * await files.mkdir("/a/b/c", { recursive: true });
+ * console.log((await files.stat("/a/b")).kind); // "directory"
+ * ```
+ */
 export interface MakeDirectoryOptionsType extends SignalOptionsType {
   /** Creates all missing parent directories. */
   readonly recursive?: boolean;
 }
 
-/** Options for lazy recursive traversal. */
+/**
+ * Options for {@link FileSystem.walk}, a lazy depth-first traversal.
+ *
+ * `maxDepth` counts levels below the requested root: `1` yields only direct children, and `0` yields nothing unless
+ * `includeRoot` is set. A negative `maxDepth` yields nothing; a fraction throws. The root itself is skipped unless
+ * `includeRoot` is true. Walking a file path yields at most that file.
+ *
+ * @example List only files, at any depth.
+ * ```ts
+ * import { createFileSystem } from "@okikio/opfs";
+ * import { createMemoryAdapter } from "@okikio/opfs/adapter/memory";
+ *
+ * await using files = createFileSystem(createMemoryAdapter(), { disposeAdapter: true });
+ * await files.writeFile("/docs/a.md", "a", { parents: true });
+ * await files.writeFile("/docs/sub/b.md", "b", { parents: true });
+ * for await (const entry of files.walk("/docs", { includeDirectories: false })) {
+ *   console.log(entry.path, entry.depth); // "/docs/a.md" 1, then "/docs/sub/b.md" 2
+ * }
+ * ```
+ */
 export interface WalkOptionsType extends SignalOptionsType {
   /** Maximum depth below the requested root. `0` yields only the root when included. */
   readonly maxDepth?: number;
@@ -100,7 +190,29 @@ export interface WalkOptionsType extends SignalOptionsType {
   readonly includeDirectories?: boolean;
 }
 
-/** Options for recursive copy and move. */
+/**
+ * Options for {@link FileSystem.copy} and {@link FileSystem.move}.
+ *
+ * By default an existing destination throws, and a file replacement must not lose the old file if the copy fails
+ * (`preserve`). An adapter without a failure-preserving route refuses such a replacement; set `preserve: false` to
+ * accept a best-effort overwrite. `exclusive` asks for an atomic no-replace guarantee and throws when the route can only
+ * check the destination first. A copy or move never runs when source and destination overlap.
+ *
+ * `concurrency` limits how many file bodies of a tree copy run at once (default 4).
+ *
+ * @example Copy a tree, then replace one file in it.
+ * ```ts
+ * import { createFileSystem } from "@okikio/opfs";
+ * import { createMemoryAdapter } from "@okikio/opfs/adapter/memory";
+ *
+ * await using files = createFileSystem(createMemoryAdapter(), { disposeAdapter: true });
+ * await files.writeFile("/src/a.txt", "one", { parents: true });
+ * await files.copy("/src", "/backup");
+ * await files.writeFile("/src/a.txt", "two");
+ * await files.copy("/src/a.txt", "/backup/a.txt", { overwrite: true, preserve: false });
+ * console.log(await files.readText("/backup/a.txt")); // "two"
+ * ```
+ */
 export interface CopyOptionsType extends SignalOptionsType {
   /** Replaces an existing destination. Defaults to false. */
   readonly overwrite?: boolean;
@@ -115,13 +227,47 @@ export interface CopyOptionsType extends SignalOptionsType {
 /** Move has the same policy inputs as recursive copy. */
 export type MoveOptionsType = CopyOptionsType;
 
-/** Options for removing an entry. */
+/**
+ * Options for {@link FileSystem.remove}.
+ *
+ * A missing path is success, so remove is idempotent. A non-empty directory needs `recursive: true`, which removes the
+ * descendants first and holds the tree lock. The virtual root cannot be removed; use {@link FileSystem.emptyDir}.
+ *
+ * @example Remove a directory tree.
+ * ```ts
+ * import { createFileSystem } from "@okikio/opfs";
+ * import { createMemoryAdapter } from "@okikio/opfs/adapter/memory";
+ *
+ * await using files = createFileSystem(createMemoryAdapter(), { disposeAdapter: true });
+ * await files.writeFile("/tmp/a/b.txt", "x", { parents: true });
+ * await files.remove("/tmp", { recursive: true });
+ * console.log(await files.exists("/tmp")); // false
+ * ```
+ */
 export interface RemoveOptionsType extends SignalOptionsType {
   /** Removes directory descendants before the directory. */
   readonly recursive?: boolean;
 }
 
-/** Options for removing every child of one directory. */
+/**
+ * Options for {@link FileSystem.emptyDir}.
+ *
+ * `emptyDir` removes every child and keeps the directory. `concurrency` limits how many direct children are removed at
+ * once (default 4). After the first failure no new removal starts, and the ones already running settle before the call
+ * throws. A file path throws `type-mismatch`, and so does a link, which is removed as an entry instead.
+ *
+ * @example Clear a cache directory.
+ * ```ts
+ * import { createFileSystem } from "@okikio/opfs";
+ * import { createMemoryAdapter } from "@okikio/opfs/adapter/memory";
+ *
+ * await using files = createFileSystem(createMemoryAdapter(), { disposeAdapter: true });
+ * await files.writeFile("/cache/a", "x", { parents: true });
+ * await files.writeFile("/cache/b", "y");
+ * await files.emptyDir("/cache", { concurrency: 2 });
+ * console.log(await Array.fromAsync(files.readDir("/cache"))); // []
+ * ```
+ */
 export interface EmptyDirectoryOptionsType extends SignalOptionsType {
   /** Maximum direct-child removals started concurrently. Defaults to four. */
   readonly concurrency?: number;
@@ -135,7 +281,13 @@ export interface OpenWritableFileOptionsType extends SignalOptionsType, Writable
   readonly parents?: boolean;
 }
 
-/** Options for opening synchronous random access. */
+/**
+ * Options for {@link FileSystem.openSyncFile}.
+ *
+ * Synchronous access exists only where the adapter has it, for example OPFS in a dedicated Worker or a host file
+ * adapter. Other adapters throw `not-supported`. A missing file throws `not-found` unless `create` is true;
+ * `parents` then also creates the missing directories. The returned file holds the file lock until you close it.
+ */
 export interface OpenSyncFileOptionsType extends SignalOptionsType {
   /** Creates the file when it does not exist. */
   readonly create?: boolean;
@@ -196,7 +348,23 @@ export interface DirectoryStatType {
   readonly lastModified?: number;
 }
 
-/** Portable file or directory metadata. */
+/**
+ * Metadata of one entry, as {@link FileSystem.stat} returns it.
+ *
+ * Check `kind` first: only a file has `size`, `mediaType` and `revision`, and a directory may have no
+ * `lastModified` when the backend does not record it.
+ *
+ * @example Branch on the entry kind.
+ * ```ts
+ * import { createFileSystem } from "@okikio/opfs";
+ * import { createMemoryAdapter } from "@okikio/opfs/adapter/memory";
+ *
+ * await using files = createFileSystem(createMemoryAdapter(), { disposeAdapter: true });
+ * await files.writeFile("/a.txt", "abc");
+ * const stat = await files.stat("/a.txt");
+ * if (stat.kind === "file") console.log(stat.size); // 3
+ * ```
+ */
 export type StatType = FileStatType | DirectoryStatType;
 
 /**
