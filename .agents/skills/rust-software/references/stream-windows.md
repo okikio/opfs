@@ -54,9 +54,9 @@ UTF-8, absent delimiters, oversized records, wraparound, and EOF at every state.
 For concurrent producers, additionally test bounded queues and cancellation
 while partially consumed data is retained.
 
-For a byte-matching probe, enumerate partitions and overlapping matches on the
-required hosts. That establishes the tested matcher contract, not an HTML
-parser or arbitrary streaming grammar. Test the real parser separately.
+The research KMP probe passed 1,781 partitions on native Linux and WASI Preview
+1, including overlapping patterns. This is narrow evidence for exact byte
+matching, not proof that an HTML parser or arbitrary streaming grammar works.
 
 ## Sources
 
@@ -66,4 +66,4 @@ parser or arbitrary streaming grammar. Test the real parser separately.
 - [Incomplete UTF-8 suffixes](https://doc.rust-lang.org/std/str/struct.Utf8Error.html)
 
 
-Read the [reproducible evidence requirements](evidence-index.md) before relying on a research observation.
+Read the [dated fixtures and raw results](evidence-index.md) before reusing a research observation.

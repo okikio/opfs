@@ -25,7 +25,7 @@ license. Native tools are test-only dependencies; production imports no native S
 
 ## Current TypeScript harness
 
-Use Node 22.18 or later with the selected native tools already available:
+Use Node 26 or later with the selected native tools already available:
 
 ```sh
 node --max-old-space-size=128 tests/fixtures/xar/produce.ts --xar /usr/bin/xar --bsdtar /usr/bin/bsdtar --output /tmp/new-xar-receipt.json

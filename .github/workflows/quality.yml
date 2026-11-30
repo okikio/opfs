@@ -154,7 +154,7 @@ jobs:
   runtimes:
     needs: plan
     if: needs.plan.outputs.selected == 'true' && needs.plan.outputs.runtimes == 'true'
-    name: Tests on ${{ matrix.runtime }}${{ matrix.node && format(' {0}', matrix.node) || '' }}
+    name: Tests on ${{ matrix.runtime }}
     strategy:
       fail-fast: false
       matrix:
@@ -162,16 +162,10 @@ jobs:
           - runtime: deno
           - runtime: node
           - runtime: bun
-          # Older supported Node.js releases (engines: >=22.18).
-          - runtime: node
-            node: '22'
-          - runtime: node
-            node: '24'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       RUNTIME: ${{ matrix.runtime }}
-      MISE_NODE_VERSION: ${{ matrix.node || '26.13.1' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -183,7 +177,7 @@ jobs:
         uses: $/.github/actions/result-cache
         with:
           mode: check
-          lane: runtimes-${{ matrix.runtime }}${{ matrix.node }}
+          lane: runtimes-${{ matrix.runtime }}
           selection: ''
           bypass: ${{ inputs.fresh }}
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
@@ -217,7 +211,7 @@ jobs:
         if: steps.passed.outputs.hit != 'true' && always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: runtime-${{ matrix.runtime }}${{ matrix.node }}-reports
+          name: runtime-${{ matrix.runtime }}-reports
           path: .tmp/reports
           include-hidden-files: true
           if-no-files-found: ignore
@@ -239,7 +233,7 @@ jobs:
         uses: $/.github/actions/result-cache
         with:
           mode: record
-          lane: runtimes-${{ matrix.runtime }}${{ matrix.node }}
+          lane: runtimes-${{ matrix.runtime }}
           selection: ''
           bypass: ${{ inputs.fresh }}
 

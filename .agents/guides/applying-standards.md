@@ -27,7 +27,7 @@ capability and affected domain owners; no umbrella skill is required. Add these 
 | Layout, hierarchy, visual direction, interface polish | `design-interfaces` |
 | Generator, CI/task, build or release tooling | `build-devtools` |
 | Code run/tested by Deno, Deno/JSR imports/exports/publication, permissions or package artifacts; no manifest edit required | `deno-software` |
-| Packages from `okikio/utils`, when selected by the consumer | `use-utils` |
+| Kaiju Utils package (`@kaiju-ind/*`) API or programming model | `use-kaiju-utils` |
 | Okikio library such as `@okikio/undent` | `use-okikio` |
 | Material dependency choice or integration | `explore-ecosystems` |
 
@@ -75,7 +75,7 @@ ordinary obvious choices.
 | Purpose | Apply when | Do not infer |
 | --- | --- | --- |
 | Names make an operation exact at the call site | Use short concrete operations in a coherent namespace; preserve protocol/provider names until an explicit mapping | Every import must be a namespace; `describe`, `it`, `expect`, schemas, and types can remain direct |
-| Schemas own validated data | Preserve the selected validator; Zod v4 is a default for new TypeScript contracts. Infer schema-owned types, document meaningful fields, and use Standard Schema for validator-neutral integration | Every ephemeral object, callback, live handle, or test fixture needs a schema |
+| Schemas own validated data | Use strict Zod v4 for first-party serialized contracts, infer schema-owned types, document meaningful fields; use Standard Schema for validator-neutral integration | Every ephemeral object, callback, live handle, or test fixture needs a schema |
 | Documentation teaches semantics | Document public APIs and non-obvious internal invariants, units, defaults, ownership, failure, and limits | Trivial test setup needs an essay or a mechanical coverage comment |
 | Formatting exposes structure | Follow the local formatter on changed code; expand meaningful groups and long expressions | Unrelated files or Markdown should be reformatted |
 | Tests protect observable behavior | Identify the regression and smallest meaningful proof; preserve visible setup and the selected runner | Mirror private lines or run every scenario for every change |
@@ -97,12 +97,13 @@ computations, async work, and the owner that disposes them. Do not solve a stale
 read by copying React's render/effect recipe. Load the selected renderer
 reference for exact primitives and verify the changed reactive behavior.
 
-For utility APIs from [okikio/utils](https://github.com/okikio/utils), select
-`use-utils` and inspect the consumer's actual resolver and export map. The public
-source establishes implementation at a commit; registry metadata and installed
-artifacts establish release availability. Preserve another existing utility
-owner when it already fits. Historical workspace identities do not override
-the current consumer contract.
+For current utility APIs, start from the published Kaiju Utils packages
+(`use-kaiju-utils`): each package owns its implementation and its export map
+establishes public entries.
+A repository may use local utility identities; inspect the resolved consumer revision. Core and application archives supply context for explicit historical
+work, not competing defaults. Verify the consumer's resolved revision and
+exports. A source hash establishes which snapshot was read, not that it remains
+current or has been published.
 
 Start with the value the caller needs. A CSV parse does not require Context,
 Task, or workflow. When service contracts are needed, distinguish import-safe

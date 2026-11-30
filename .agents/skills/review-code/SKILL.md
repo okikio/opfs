@@ -92,9 +92,9 @@ For example, a helper named in minutes that returns seconds requires tracing
 its consumers and examples. A positive-number assertion does not establish the
 unit contract. Review the misleading comment and README as well as the code.
 
-## Project procedures
+## Kaiju projects
 
-When the project adopts this playbook, use its procedure and evidence gates: [Failure catalogue](../../handbook/failures/README.md), [Retrospective coverage](../../handbook/failures/retrospectives/README.md), [Task prompts](../../handbook/tasks/README.md).
+In a Kaiju project, the playbook says which procedure this work belongs to and what evidence it needs: [Failure catalogue](../../handbook/failures/README.md), [Retrospective coverage](../../handbook/failures/retrospectives/README.md), [Task prompts](../../handbook/tasks/README.md).
 
 For any project using the pack, see [Product development](../../handbook/product/README.md).
 

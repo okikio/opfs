@@ -1,8 +1,7 @@
 # Make Wasm support an executable product contract
 
 Use this before adding a Rust package, binary, dependency, or public capability.
-Use this reference when the project requires a working Wasm path. Inventory
-which packages and binaries provide that path and which remain native-only.
+The project requires a working Wasm path for every maintained Rust package and binary.
 An empty entrypoint, omitted binary, or permanent `Unsupported` result cannot
 satisfy that requirement. If the operation cannot be supplied, keep the design
 blocked and change the implementation or product contract explicitly.

@@ -14,5 +14,3 @@ Historical entrypoints are retained in Git.
 | [references/sparql.md](sparql.md) | Inspect the corresponding decision or exact example only when it is in scope. |
 | [references/undent.md](undent.md) | Inspect the corresponding decision or exact example only when it is in scope. |
 | [references/wikitext.md](wikitext.md) | Inspect the corresponding decision or exact example only when it is in scope. |
-| [backend composition](backend.md) | Combine standalone libraries with current service, query and resource owners. |
-| [workflow composition](workflows.md) | Separate local observation, Task lifetime and durable execution. |

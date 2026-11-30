@@ -2,7 +2,8 @@
 import { randomUUID } from "node:crypto";
 import process from "node:process";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { open, own } from "./container/staging.ts";
+import { open } from "./container/staging.ts";
+import { own } from "./container/tree.ts";
 import { capture, diagnostic, observation, retain } from "./command.ts";
 import type { DiagnosticType } from "./command.ts";
 
@@ -116,7 +117,7 @@ try {
   const directory = "/tmp/opfs-container";
   // These offline lanes run Deno itself. Its optional native `node` launcher
   // would point outside the sealed cache before worker admission begins. Real
-  // Node compatibility remains the responsibility of the separate Node lanes.
+  // Node behavior remains the responsibility of the separate Node lane.
   const deno = [
     ...native,
     "--env",
@@ -125,8 +126,7 @@ try {
     "DENO_DISABLE_NODE_SHIM=1",
   ];
   const cases: [string, string[], string[], string[]][] = [
-    ["node:22.18.0-bookworm-slim", native, ["node"], ["node", ...nodeArgs]],
-    ["node:24.21.0-slim", native, ["node"], ["node", ...nodeArgs]],
+    ["node:26.13.1-slim", native, ["node"], ["node", ...nodeArgs]],
     ["denoland/deno:2.9.7", deno, [
       "deno",
       "run",

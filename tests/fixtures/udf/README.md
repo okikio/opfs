@@ -5,7 +5,7 @@
 
 ## Current TypeScript harness
 
-Use Node 22.18 or later with the selected native tools already available:
+Use Node 26 or later with the selected native tools already available:
 
 ```sh
 node --max-old-space-size=128 tests/fixtures/udf/create.ts --seven /path/to/7zz --output /tmp/new-udf-receipt.json

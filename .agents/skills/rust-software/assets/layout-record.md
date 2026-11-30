@@ -22,7 +22,7 @@ Keep this within the repository's current task record. Fill only relevant fields
 - Exact files/symbols/commands; proposed files and untested APIs marked:
 - Direct first probe and prerequisite blockers:
 
-| Case | Independent expected output | Lifecycle/limit risk | Required-host proof |
+| Case | Independent expected output | Lifecycle/limit risk | Native/Wasm proof |
 | --- | --- | --- | --- |
 | | | | |
 

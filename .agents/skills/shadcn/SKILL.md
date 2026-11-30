@@ -1,6 +1,8 @@
 ---
 name: shadcn
 description: Manages shadcn components and projects — adding, searching, fixing, debugging, styling, and composing UI, including chat interfaces. Provides project context, component docs, and usage examples. Applies when working with shadcn/ui, component registries, presets, --preset codes, or any project with a components.json file. Also triggers for "shadcn init", "create an app with --preset", "switch to --preset", and for building a design system or applying a DESIGN.md or brand spec to shadcn/ui.
+user-invocable: false
+allowed-tools: Bash(npx shadcn@latest *), Bash(pnpm dlx shadcn@latest *), Bash(bunx --bun shadcn@latest *)
 ---
 
 # shadcn/ui
@@ -34,20 +36,11 @@ A framework for building ui, components and design systems. Components are added
 
 ## Current Project Context
 
-Run the following command from the project root, using the project's package
-runner as described above:
-
-```sh
-npx shadcn@latest info --json
+```json
+!`npx shadcn@latest info --json`
 ```
 
-Read the returned JSON for the project config and installed components. If the
-host already provides this output, confirm it belongs to the current checkout
-and is still current. A command written in this file does not execute itself.
-If the CLI cannot run, inspect `components.json`, installed component files and
-package versions directly, then state which context remains unavailable.
-Use `npx shadcn@latest docs <component>` to get documentation and example URLs
-for any component.
+The JSON above contains the project config and installed components. Use `npx shadcn@latest docs <component>` to get documentation and example URLs for any component.
 
 ## Principles
 
@@ -179,7 +172,7 @@ These are the most common patterns that differentiate correct shadcn/ui code. Fo
 
 ## Key Fields
 
-The project context returned by `info --json` contains these key fields:
+The injected project context contains these key fields:
 
 - **`aliases`** → use the actual alias prefix for imports (e.g. `@/`, `~/`), never hardcode.
 - **`isRSC`** → when `true`, components using `useState`, `useEffect`, event handlers, or browser APIs need `"use client"` at the top of the file. Always reference this field when advising on the directive.
@@ -207,7 +200,7 @@ npx shadcn@latest docs button dialog select
 
 ## Workflow
 
-1. **Get project context.** Run `npx shadcn@latest info --json` with the project runner, or verify fresh host-provided output from the current checkout. Read the result before making component decisions.
+1. **Get project context** — already injected above. Run `npx shadcn@latest info` again if you need to refresh.
 2. **Check installed components first** — before running `add`, always check the `components` list from project context or list the `resolvedPaths.ui` directory. Don't import components that haven't been added, and don't re-add ones already installed.
 3. **Find components** — `npx shadcn@latest search`.
 4. **Get docs and examples** — run `npx shadcn@latest docs <component>` to get URLs, then fetch them. Use `npx shadcn@latest view` to browse registry items you haven't installed. To preview changes to installed components, use `npx shadcn@latest add --diff`.
@@ -327,7 +320,7 @@ npx shadcn@latest view owner/repo/item
 
 ## Local ownership and companions
 
-Inspect components.json, installed primitive files and exact versions before relying on command output. Use build-web for renderer/focus/lifetime, design-interfaces for visual choices and accessibility for the access contract. Preserved install/registry recipes are actions only when the actual task requires and authorizes them; do not install every component or ask again for authorization already supplied. Keep the user's renderer and design tokens authoritative.
+Inspect components.json, installed primitive files and exact versions before assuming injected command facts. Use build-web for renderer/focus/lifetime, design-interfaces for visual choices and accessibility for the access contract. Preserved install/registry recipes are actions only when the actual task requires and authorizes them; do not install every component or ask again for authorization already supplied. Keep the user's renderer and design tokens authoritative.
 
 ## Resource navigation
 

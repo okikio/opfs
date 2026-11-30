@@ -40,11 +40,11 @@ For small owned code, `rustc --emit=asm` can isolate an optimization question.
 Preserve source, compiler, target, flags, and output files.
 Do not derive instruction semantics from a token count alone.
 
-For example, compile the same small iterator-based operation with the selected
-throughput and size profiles. Inspect its native instructions and any required
-Wasm artifact. Report which operation vectorized under which flags. That
-observation still needs a benchmark and runtime-path check before claiming a
-speedup or broader CPU support.
+The 2026-11-26 probe compiled a safe iterator-based ASCII-digit count with Rust
+1.100.0. At `opt-level=3`, the generated x86-64 function contained SSE2 operations
+and the `+simd128` Wasm function contained vector operations. At `opt-level=z`,
+those functions used scalar loops. This observes generated code for that function;
+it does not prove a speedup, every input's dispatch path, or other CPU behavior.
 
 An optimization decision must include its full cost: runtime work, allocation,
 peak retention, artifact size, compile/link time, portability, and maintenance.
@@ -60,4 +60,4 @@ Primary sources, reviewed 2026-11-26:
 [Valgrind platforms](https://valgrind.org/info/platforms.html),
 [rustc emission](https://doc.rust-lang.org/rustc/command-line-arguments.html#--emit-specifies-the-types-of-output-files-to-generate).
 
-Read the [reproducible evidence requirements](evidence-index.md) before relying on a research observation.
+Read the [dated fixtures and raw results](evidence-index.md) before reusing a research observation.

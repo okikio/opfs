@@ -77,9 +77,9 @@ receipt SHA256 is `b5368ec2ab861af64f0d9d4b785be1d42924e5c72283d8bd502f54a41fda8
 
 ## Current TypeScript tooling
 
-From the repository root, use Node 22.18 or later. Native Kubo commands need the bounded offline Linux ARM64 runner and
-the exact archive described in the [parent fixture guide](../README.md). Copy the shared `native.ts` and `wire.ts` with
-the fixture tree; a single isolated `.ts` file is not the complete input.
+From the repository root, use Node 26 or later. Native Kubo commands need the bounded offline Linux ARM64 runner and the
+exact archive described in the [parent fixture guide](../README.md). Copy the shared `native.ts` and `wire.ts` with the
+fixture tree; a single isolated `.ts` file is not the complete input.
 
 ```sh
 node --max-old-space-size=256 tests/fixtures/unixfs/hamt/produce.ts --archive /kubo.tar.gz --output /tmp/new-hamt.json

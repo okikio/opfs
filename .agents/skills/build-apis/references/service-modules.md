@@ -24,19 +24,16 @@ the listener. These are different operations even when one file composes them.
 
 ## Select the actual API
 
-The public [okikio/utils source](https://github.com/okikio/utils/blob/32ecdf41cf9d29ea2cd0ffe2605f9199d4afa0a7/packages/server/package.json) declares
-`@okikio/server` and `@okikio/http` source packages. Use `use-utils` to verify
-registry availability and the consumer's actual resolution before adopting
-an import. Source version `1.0.0` is not proof of a published release.
-`@okikio/utils/<package>` forwards focused entries; `/all` loads the broad graph.
-Package ownership does not prescribe an application's folder tree.
+The Kaiju-Ind/utils workspace publishes `@kaiju-ind/server/*` and
+`@kaiju-ind/http/*`, both at 1.0.0. This is not a requirement to reproduce an
+application's folder tree. `@kaiju-ind/utils/<package>` forwards focused public
+entries; `/all` deliberately loads the broad graph. Use `use-kaiju-utils` for
+the package map and adoption.
 
-Inspect the current export map, implementation and tests.
-`service.compile(implementation)` links executable bindings;
-`service.compileDefinition(definition)` prepares the definition graph without
-runtime handlers. Both are public. `server/client` and `server/gateway/openapi`
-are declared subpaths; `http/client` is absent. A source file alone does not
-create a package export.
+Resolve the consumer manifest, public entrypoint, implementation, and tests.
+The current service exports `compile`, not `compileDefinition`; server client
+and gateway OpenAPI subpaths are not declared. Do not infer API availability
+from another repository or infer publication from a local manifest.
 
 ## One complete current service
 
@@ -46,27 +43,30 @@ The two explicit polyfill imports belong at the host when Temporal/disposal
 globals are absent, never in import-safe endpoint definitions.
 
 ```ts
-import '@okikio/duration/polyfill';
-import '@okikio/dispose/polyfill';
-import * as endpoint from '@okikio/server/endpoint';
-import * as service from '@okikio/server/service';
-import * as response from '@okikio/http/response';
-import * as schema from '@okikio/schema';
+import '@kaiju-ind/duration/polyfill';
+import '@kaiju-ind/dispose/polyfill';
+import * as endpoint from '@kaiju-ind/server/endpoint';
+import * as service from '@kaiju-ind/server/service';
+import * as response from '@kaiju-ind/http/response';
+import { z } from 'zod';
 
-const GreetingSchema = schema.object({ message: schema.string() });
-const QuerySchema = schema.object({ name: schema.string({ minLength: 1 }) });
+const GreetingSchema = z.strictObject({ message: z.string() });
+const QuerySchema = z.strictObject({ name: z.string().min(1) });
 const Greeting = response.ok(GreetingSchema, {
   id: 'greeting.ok', description: 'A greeting for the supplied name.',
 });
-const Greet = endpoint.get({ id: 'greeting.get', path: '/greeting', query: QuerySchema, responses: [Greeting] });
+const Greet = endpoint.get({
+  id: 'greeting.get', path: '/greeting', query: QuerySchema,
+  responses: [Greeting],
+});
 const Api = service.define({ id: 'greeting-api', path: '/api', endpoints: [Greet] });
 const implementation = service.implement(Api, {
   endpoints: [endpoint.handler(Greet, ({ input }) =>
     response.create(Greeting, { message: `Hello, ${input.query.name}!` }))],
 });
 await using runtime = service.create(service.compile(implementation), { host: {} });
-const reply = await runtime.fetch(new Request('https://service.invalid/api/greeting?name=Sam'));
-console.log(reply.status, await reply.text()); // 200 {"message":"Hello, Sam!"}
+const result = await runtime.fetch(new Request('https://service.invalid/api/greeting?name=Sam'));
+console.log(result.status, await result.text());
 ```
 
 The request runs in process; it starts no network listener. The response body is
@@ -117,7 +117,7 @@ availability does not authenticate an actor or implement a permission check;
 the live host supplies that behavior. Keep generic execution context lifetime
 separate from endpoint `input`, `host`, and `resources`.
 
-`@okikio/capability/effect` declares required side-effect announcements;
+`@kaiju-ind/capability/effect` declares required side-effect announcements;
 they are not the Effect TypeScript runtime. An observer records lifecycle
 metadata. A required effect needs an accepting emitter. Neither log delivery
 nor sequential calls create a transactional outbox.
@@ -149,11 +149,8 @@ authorization. Read the gateway reference when a network hop is involved.
 
 ## Sources and freshness
 
-Checked 2026-11-26 at `32ecdf41cf9d29ea2cd0ffe2605f9199d4afa0a7`:
-[service exports](https://github.com/okikio/utils/blob/32ecdf41cf9d29ea2cd0ffe2605f9199d4afa0a7/packages/server/service/mod.ts),
-[compilation](https://github.com/okikio/utils/blob/32ecdf41cf9d29ea2cd0ffe2605f9199d4afa0a7/packages/server/service/compile.ts),
-[HTTP responses](https://github.com/okikio/utils/blob/32ecdf41cf9d29ea2cd0ffe2605f9199d4afa0a7/packages/http/response/mod.ts), and
-[resources](https://github.com/okikio/utils/blob/32ecdf41cf9d29ea2cd0ffe2605f9199d4afa0a7/packages/capability/resource/mod.ts).
-The example targets those public source entries. It does not assert a published
-package, listener or deployment. Recheck the consumer and run its request,
-rejection and cleanup paths before claiming the integration works.
+Inspected 2026-11-22: the example above type-checks and runs against the
+published `@kaiju-ind/server` 1.0.0 and `@kaiju-ind/http` 1.0.0. Earlier
+observations came from the HTTP/server/resource source, guides and tests. These
+establish package contracts, not deployment. Recheck current exports and the consumer revision
+before an upgrade; an archived application is not the forward contract.

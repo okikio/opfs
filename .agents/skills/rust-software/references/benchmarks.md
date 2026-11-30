@@ -46,13 +46,21 @@ For [data-layout comparisons](data-oriented-design.md), isolate pointer layout,
 string ownership and allocator choice. Pair narrow scans with complete lifetime
 costs, and report retained memory independently from timed allocation activity.
 
-## Verify the selected harness in this project
+## What the research executed
 
-Run a small representative operation on each required host before adopting a
-harness. Record features, transitive dependencies, artifact size and observed
-behavior. Keep output/baseline directories separate across runtimes; never
-compare a native baseline with a WASI or browser result by accident. A feasibility
-probe does not rank harnesses or establish production performance.
+On 2026-11-26, Divan 0.1.21 and Criterion 0.8.2 both built and ran one byte-count
+kernel at 16, 1,024, and 65,536 bytes on Linux native and Node 24.22.3 WASI Preview 1.
+Rust/Cargo were 1.100.0. Divan defaults were disabled; Criterion defaults were
+disabled with `cargo_bench_support` enabled. Independent byte-alphabet tests passed.
+This is harness feasibility evidence. Short shared-host timings do not rank the
+harnesses, compare native and Wasm speed, or establish browser compatibility.
+The retained first Criterion cross-runtime baseline comparison is marked invalid;
+the corrected WASI run used a separate output root.
+
+The resolved Linux graphs contained 14 registry packages for the Divan fixture
+and 44 for Criterion, including each harness and transitive build dependencies.
+WASI graphs contained 13 and 39. These counts describe the saved lockfiles and
+feature selections, not a permanent size or performance guarantee.
 
 See [profiling](profiling.md) for allocation/CPU evidence and [CI](ci.md) for gates.
 Primary sources:
@@ -63,4 +71,4 @@ Primary sources:
 [Iai-Callgrind](https://docs.rs/iai-callgrind/0.16.1/iai_callgrind/),
 [black_box](https://doc.rust-lang.org/std/hint/fn.black_box.html).
 
-Read the [reproducible evidence requirements](evidence-index.md) before relying on a research observation.
+Read the [dated fixtures and raw results](evidence-index.md) before reusing a research observation.

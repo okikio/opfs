@@ -117,8 +117,8 @@ metadata alone, to establish freshness.
    license, runtime, manifest exports, and active consumers.
    As soon as source and docs identify a useful public operation, run the
    smallest authorized direct probe. Do not postpone all execution until the
-   topology survey ends. Timebox research and experiments according to their
-   cost and uncertainty, and let observed behavior change the next question.
+   topology survey ends. Apply the core method's 60:10 cadence and let observed
+   behavior change the next research question.
 3. **Map topology.** Discover verified workspace siblings, official adapters,
    plugins, presets, integration packages, companion repos, standards, and
    protocol implementations. Classify every edge.
@@ -200,8 +200,8 @@ listed as unresolved rather than being averaged into a confident conclusion.
 The [complete resource index](references/resources.md) lists this capability’s maintained detail and assets. Use it only to
 locate a decision-specific resource; it is not a reading checklist.
 
-## Project procedures
+## Kaiju projects
 
-When the project adopts this playbook, use its procedure and evidence gates: [Task prompts](../../handbook/tasks/README.md).
+In a Kaiju project, the playbook says which procedure this work belongs to and what evidence it needs: [Task prompts](../../handbook/tasks/README.md).
 
 For any project using the pack, see [Product development](../../handbook/product/README.md).

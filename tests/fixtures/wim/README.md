@@ -56,12 +56,12 @@ node --max-old-space-size=256 tests/fixtures/wim/lzx-audit.ts /tmp/new-lzx.json 
 node --max-old-space-size=256 tests/fixtures/wim/lzx-audit.ts /tmp/new-lzx-authored.json --output /tmp/new-lzx-authored-audit.json
 ```
 
-Node 22.18 or later runs the erasable annotations directly. Copy this directory with `../iso/native.ts` and
-`../codec.ts` when staging a disposable container. The native helper explicitly selects Linux C.UTF-8 or macOS
-en_US.UTF-8 so Unicode names survive capture/apply/extraction. Producers accept `--wim`, `--seven` and `--compiler` for
-explicit executable paths. The native-tools environment needs wimtools, libwim15, matching libwim-dev headers, a C11
-compiler and 7zz. Package identity and the actual runtime version remain separate evidence; the historical Debian
-version discrepancy described above is preserved.
+Node 26 or later runs the erasable annotations directly. Copy this directory with `../iso/native.ts` and `../codec.ts`
+when staging a disposable container. The native helper explicitly selects Linux C.UTF-8 or macOS en_US.UTF-8 so Unicode
+names survive capture/apply/extraction. Producers accept `--wim`, `--seven` and `--compiler` for explicit executable
+paths. The native-tools environment needs wimtools, libwim15, matching libwim-dev headers, a C11 compiler and 7zz.
+Package identity and the actual runtime version remain separate evidence; the historical Debian version discrepancy
+described above is preserved.
 
 `bridge.c` is a small test-only adapter to the
 [wimlib public compression API](https://github.com/ebiggers/wimlib/blob/v1.13.6/include/wimlib.h). It links the

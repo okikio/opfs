@@ -1,4 +1,4 @@
-/* Test-only independent producer. Run in a disposable Node >=22.18 container.
+/* Test-only independent producer. Run in a disposable Node >=26 container.
  * Dependencies are never imported by library code. No network call is allowed
  * during this script, and no wallet private key is written to the receipt.
  */

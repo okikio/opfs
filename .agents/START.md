@@ -16,12 +16,12 @@ any missing guidance](guides/software-quality.md#recheck-after-discovery).
 Before proposing code, [find the reusable owner](guides/software-quality.md#check-for-reuse-before-designing),
 including local components and blocks when the change renders UI.
 
-The project keeps its own instructions, supported hosts, tools and delivery
-requirements. Use the [generic profile](handbook/profiles/generic.md) unless its
-current instructions select another policy. The [handbook](handbook/README.md)
-explains the method; its [playbook](handbook/playbook.md) selects procedures and
-evidence gates. Skills carry out the engineering inside those procedures.
-[Guidance ownership](GUIDANCE.md) explains which source answers each question.
+A project using this distribution keeps its playbook in `docs/kaiju/`, a retained
+path that also works outside Kaiju. Use the generic profile by default and the
+Kaiju profile only when the repository adopts it. The playbook names the
+procedure for a task, its gates and the skills that carry it out; the skills below
+say how to do the engineering inside that procedure. The repository's root
+`AGENTS.md` routes both, and the repository's ADRs decide where they disagree.
 
 | Requested work | Capability |
 | --- | --- |
@@ -54,7 +54,7 @@ Choose companions by changed decisions, not every technology mentioned.
 | Deno execution or Deno/JSR package contract | `deno-software` |
 | Python code/runtime | `python-software` |
 | Rust source, Cargo, memory, SIMD, Wasm or native FFI | `rust-software` |
-| Public utility packages from `okikio/utils` and their exact APIs | `use-utils` |
+| Kaiju Utils packages (`@kaiju-ind/*`) and their APIs | `use-kaiju-utils` |
 | Okikio libraries such as `@okikio/undent` | `use-okikio` |
 | Material dependency comparison or integration | `explore-ecosystems` |
 | Renderer/browser/hydration/focus/motion execution | `build-web` |
@@ -77,8 +77,6 @@ applicable detail before making that decision. Each skill states its reading
 boundary. Resource indexes are lookup maps, not reading checklists. Historical
 entrypoints are available through Git rather than the active skill tree.
 
-For upkeep, run this collection's `deno task validate` and inspect an isolated
-bundle from `deno task bundle`. Structural checks establish metadata, routing
-and installation integrity. Model behavior and customer outcomes need their
-own evidence. Source directories share files; use the documented bundle or
-whole-pack adoption procedure before installing them elsewhere.
+For upkeep, run the repository's guidance check; in Crawl it is
+`tools/lint/guidance.test.ts`. It checks links, skill routes and the utility
+authority, not model compliance or human comprehension.

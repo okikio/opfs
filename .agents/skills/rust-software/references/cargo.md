@@ -3,8 +3,7 @@
 Use this page when changing packages, features, profiles, or build scope.
 Inventory every `Cargo.toml`, including manifests outside the root workspace.
 Compare that inventory with `cargo metadata --format-version 1 --no-deps`.
-Every maintained Rust artifact needs an explicit supported-host contract. A
-Wasm deliverable is required only when the project selects it; record its runtime
+Every maintained Rust package and executable needs a declared Wasm artifact and runtime
 check. Workspace defaults, `required-features`, and exclusions must not hide it.
 
 ## Own the public contract

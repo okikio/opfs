@@ -60,4 +60,4 @@ Sources: [wgpu30](https://docs.rs/wgpu/30.0.2/wgpu/),
 [WebGPU](https://www.w3.org/TR/webgpu/),
 [WGSL layout](https://www.w3.org/TR/WGSL/#alignment-and-size).
 
-Read the [reproducible evidence requirements](evidence-index.md) before relying on a research observation.
+Read the [dated fixtures and raw results](evidence-index.md) before reusing a research observation.

@@ -31,3 +31,4 @@ The rule directories retain useful technical examples from Vercel's MIT-licensed
 [agent skills](https://github.com/vercel-labs/agent-skills). Their filenames are
 lookup keys, not mandatory read order or unconditional optimization requirements.
 Consult [React](https://react.dev/reference/react) for version-sensitive behavior.
+Git retains prior compiled copies and entrypoint wording.

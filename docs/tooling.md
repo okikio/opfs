@@ -11,6 +11,23 @@ mise run check          # every check
 mise run test           # the discovered suite on Deno, Node.js and Bun
 ```
 
+## Pinned tools
+
+`mise.toml` names each tool's exact version. `mise.lock` records, for every platform CI and contributors use, the
+download URL and SHA-256 of that version, so an install fetches the same bytes everywhere. `locked = true` in
+`mise.toml` makes `mise install` refuse a tool the lock does not cover. A version change in `mise.toml` therefore fails
+in CI until the lock is refreshed in the same pull request:
+
+```sh
+mise lock --platform linux-x64,linux-arm64,macos-arm64,macos-x64,windows-x64
+mise lock --dry-run --platform linux-x64,linux-arm64,macos-arm64,macos-x64,windows-x64   # what would change
+```
+
+`mise lock` reads checksums from release metadata without downloading every platform's file. The platform you run on is
+checked when `mise install` downloads it; the others are checked the first time a runner on that platform installs them.
+
+## Task files
+
 Task files live in `.mise/tasks/<family>/<kind>.sh`. Each one selects a program under its capability in `tools/`, so
 `check:types` runs `tools/check/types.ts` and `ci:plan` runs `tools/ci/plan.ts`. `mise tasks` lists every task with its
 description.
@@ -18,7 +35,7 @@ description.
 ```text
 tools/
   check/     types, exports, commits, examples, security   (check:* tasks with a program of their own)
-  test/      suite, discover, netlify, ecosystems, linux, command, attest, container/
+  test/      suite, discover, netlify, ecosystems, linux, command, attest, container/ (staging, tree, archive, catalog, verify)
   bench/     local                                    (bench:local)
   ci/        plan, lane, result, stack, evidence      (ci:plan, ci:lane and the Quality workflow)
   release/   plan, version, publish, verify, manifest, sampo

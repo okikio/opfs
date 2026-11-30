@@ -1,4 +1,7 @@
+/// <reference lib="esnext" />
 /// <reference lib="webworker" />
+/// <reference lib="webworker.iterable" />
+/// <reference lib="webworker.asynciterable" />
 import type { OpfsDirectoryHandleType, OpfsFileHandleType } from "../../../src/backend/opfs/driver.ts";
 
 /** Fails compilation when `Actual` cannot be used where the worker OPFS driver expects `Expected`. */

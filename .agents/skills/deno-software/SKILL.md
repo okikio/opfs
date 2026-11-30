@@ -4,7 +4,9 @@ description: Apply Deno 2 runtime, toolchain, test, package, and permission cont
 license: MIT
 metadata:
   author: Okiki Ojo
-  based_on: "denoland/skills; original okikio/skills delivery guidance"
+  based_on:
+    - denoland/skills
+    - deliver-software
   knowledge_baseline: Deno 2.0 through 2.9
   version: "2.2.0"
   last_reviewed: "2026-08-19"
@@ -205,7 +207,7 @@ change.
     `Schema`; project-owned schema-derived data types normally end in `Type`;
     behavior interfaces/classes keep their concrete domain noun.
 12. **Run the repository's real task authority.** When mise owns tasks/CI, use
-    the mise tasks. For Deno-first projects that select these tools, preserve `node:test` plus
+    the mise tasks. For current Okikio/Kaiju projects, preserve `node:test` plus
     `@std/expect` where selected and still run Deno-specific runtime, permission,
     package, build, and clean-consumer checks that the changed surface requires.
 
@@ -225,9 +227,9 @@ A successful response or implementation makes clear:
 A response that only recommends `deno fmt`, `deno lint`, and `deno test` is not
 sufficient.
 
-## Project procedures
+## Kaiju projects
 
-When the project adopts this playbook, use its procedure and evidence gates: [Engineering and CI](../../handbook/engineering/README.md), [Task prompts](../../handbook/tasks/README.md).
+In a Kaiju project, the playbook says which procedure this work belongs to and what evidence it needs: [Engineering and CI](../../handbook/engineering/README.md), [Task prompts](../../handbook/tasks/README.md).
 
 ## Resource navigation
 

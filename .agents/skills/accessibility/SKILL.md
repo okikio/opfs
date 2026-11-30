@@ -81,7 +81,7 @@ If the live tools are unavailable, use Lighthouse CLI or axe for automated cover
 
 <!-- ✅ Complex image with longer description -->
 <figure>
-  <img src="infographic.png" alt="2024 market trends infographic"
+  <img src="infographic.png" alt="2024 market trends infographic" 
        aria-describedby="infographic-desc">
   <figcaption id="infographic-desc">
     <!-- Detailed description -->
@@ -490,7 +490,7 @@ See the [screen reader commands reference](references/A11Y-PATTERNS.md#screen-re
 
 Use build-web for semantic/focus/renderer and reduced-motion execution, design-interfaces for visual/motion judgment and write-docs for substantial explanations. Preserve meaningful non-motion feedback and cleanup instead of imposing one global near-zero duration. Automated checks and screenshots do not establish complete keyboard or assistive-technology behavior.
 
-For text contrast, use the [WCAG 2.2 criterion and large-scale definition](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html): large text is 18pt regular or 14pt bold (24 CSS px or approximately 18.67 CSS px), not 18px/14px. Contrast is at least 4.5:1 for normal text and 3:1 for large text, subject to the criterion's exceptions. The active table uses these point thresholds.
+For text contrast, use the [WCAG 2.2 criterion and large-scale definition](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html): large text is 18pt regular or 14pt bold (24 CSS px or approximately 18.67 CSS px), not 18px/14px. Contrast is at least 4.5:1 for normal text and 3:1 for large text, subject to the criterion's exceptions. The active table uses these point thresholds; Git retains the earlier wording.
 
 ## Resource navigation
 

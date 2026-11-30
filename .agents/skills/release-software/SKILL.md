@@ -34,9 +34,9 @@ Inspect the shipped artifact and clean-consumer behavior, including exports, met
 
 For multiple targets, capture independent immutable results. If one succeeds and another fails, report the partial release and forward-fix plan; never erase an already-public result or overwrite an immutable version to claim success. Verify from the actual registry/deployment when authorized; local workspace imports do not establish public installation. Write outcome-focused notes with explicit breaking actions. Do not claim an unmeasured speedup or bury blocked gates. Use commit-changes and prepare-pull-requests only when those artifacts are requested.
 
-## Project procedures
+## Kaiju projects
 
-When the project adopts this playbook, use its procedure and evidence gates: [Procedures](../../handbook/procedures/README.md), [Failure catalogue](../../handbook/failures/README.md), [Task prompts](../../handbook/tasks/README.md).
+In a Kaiju project, the playbook says which procedure this work belongs to and what evidence it needs: [Procedures](../../handbook/procedures/README.md), [Failure catalogue](../../handbook/failures/README.md), [Task prompts](../../handbook/tasks/README.md).
 
 ## Resource navigation
 

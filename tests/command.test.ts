@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { capture, diagnostic, observation, retain } from "../tools/test/command.ts";
 import type { DiagnosticType } from "../tools/test/command.ts";
-import { own } from "../tools/test/container/staging.ts";
+import { own } from "../tools/test/container/tree.ts";
 import { withReleases } from "./close.ts";
 
 /** One shared native program; each runtime uses its documented ESM evaluator. */

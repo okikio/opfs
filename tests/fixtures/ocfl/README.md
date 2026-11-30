@@ -19,7 +19,7 @@ and are checked by the independent extractor before being saved; candidate outpu
 
 ## Current authored controls
 
-Run `node tests/fixtures/ocfl/produce.ts --output /ABS/NEW-ocfl.json` with Node 22.18 or later. The output path must not
+Run `node tests/fixtures/ocfl/produce.ts --output /ABS/NEW-ocfl.json` with Node 26 or later. The output path must not
 exist. Stage this directory with `../iso/native.ts` and `../codec.ts` in an isolated runner. No Python or SDK
 acquisition occurs.
 

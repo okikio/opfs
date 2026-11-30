@@ -7,8 +7,8 @@ Use these rules for delivery agents, reusable research notes, and repo-local aut
 
 Use [anchor-based product development](../../../guides/product/README.md).
 Start with the customer question and run the first useful direct probe as soon
-as current research identifies it. Alternate research with experiments using a timebox
-that fits the uncertainty, cost and feedback speed. Existing notes can suggest a probe, but their claims
+as current research identifies it. Alternate research with experiments under
+the 60:10 operating rule. Existing notes can suggest a probe, but their claims
 need current scope and source checks. Do not finish a long research survey
 before trying an operation that can answer the question in minutes.
 

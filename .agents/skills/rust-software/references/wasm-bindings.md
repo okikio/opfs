@@ -51,9 +51,10 @@ reentrant allocation, repeated allocate/use/free cycles, cancellation, and
 adapter errors. Assert full output and ownership transitions. Inspect memory
 growth/retention separately from process RSS and JS garbage collection.
 
-Force an allocation that grows memory and inspect old and reacquired views
-through the actual host. Check preserved contents and view lifetimes. Repeat
-with the chosen binding generator and memory model before claiming support.
+The local research probe demonstrated detached old views after a Rust
+allocation grew memory, while the original allocation's contents survived.
+That observation supports reacquiring views; it does not validate every binding
+generator, shared-memory race, or browser host.
 
 ## Sources
 
@@ -62,4 +63,4 @@ with the chosen binding generator and memory model before claiming support.
 - [WIT contracts and resources](https://component-model.bytecodealliance.org/design/wit.html)
 
 
-Read the [reproducible evidence requirements](evidence-index.md) before relying on a research observation.
+Read the [dated fixtures and raw results](evidence-index.md) before reusing a research observation.

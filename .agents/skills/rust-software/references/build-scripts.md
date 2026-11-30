@@ -27,8 +27,8 @@ Do not run a target executable on the host to discover target layout.
 Do not assume the host compiler or system library can produce a Wasm object.
 
 Compiler build scripts are host build machinery, not evidence that a shipped
-executable supports Wasm. A task executable needs Wasm execution only when its
-own supported-host contract requires it. If that requirement cannot be met, change
+executable supports Wasm. Every maintained task executable still needs the
+project's required Wasm execution contract. If it cannot provide one, change
 the design or avoid introducing that executable; do not invent an exemption.
 
 ## Make generation reproducible and cheap

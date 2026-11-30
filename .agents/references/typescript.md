@@ -154,7 +154,7 @@ Prefer constant objects plus derived types over TypeScript `enum` when the runti
 
 ## Formatting
 
-Follow the repository formatter and local configuration. Use the indentation and width selected by the repository config, keep opening braces on the declaration line, use explicit file extensions, and use `import type` for type-only imports. Prefer direct schema/type imports and coherent namespace imports for short operation families. Do not impose a new import grouping scheme over the repository formatter.
+Follow the repository formatter and local configuration. In the current Okikio/Kaiju style, use tab indentation with a visual width of 2 when the repository config selects it, keep opening braces on the declaration line, use explicit file extensions, and use `import type` for type-only imports. Prefer direct schema/type imports and coherent namespace imports for short operation families. Do not impose a new import grouping scheme over the repository formatter.
 
 Use the repository formatter for changed code. Do not let a functional change trigger repository-wide formatting churn.
 

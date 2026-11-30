@@ -126,8 +126,8 @@ The importer previously treated every normalized CSV header as if the generic
 CSV package understood company fields. Import now assigns company, domain,
 email, website, and unknown roles after structural CSV parsing.
 
-That keeps CRM vocabulary in the import feature. A caller can reuse the CSV
-parser without inheriting application account-column semantics.
+That keeps CRM vocabulary in the import feature. A caller can reuse @utils/csv
+without inheriting Kaiju account-column semantics.
 ```
 
 The body should answer the natural follow-up questions created by the subject. Do not repeat the subject with more words.

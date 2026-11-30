@@ -57,9 +57,9 @@ Measure cold build and edit/rebuild costs using the same inputs and cache state.
 Check changed target defaults and generated code before repeating SIMD claims.
 Keep old experiment results versioned so a new compiler does not rewrite history.
 
-Record `rustc -Vv` and `cargo -V` for each relevant result. A past experiment
-is not a reason to freeze later projects on its compiler version. Recheck
-current target and tooling support when adopting the result.
+The 2026-11-26 research probe used Rust 1.100.0 / LLVM 23.1.5 and Cargo 1.100.0.
+That identifies the evidence; it is not a promise that later projects should
+freeze on that version indefinitely. Recheck current support when adopting it.
 
 Primary sources:
 [Rustup overrides](https://rust-lang.github.io/rustup/overrides.html),

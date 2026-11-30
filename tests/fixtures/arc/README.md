@@ -90,7 +90,7 @@ claiming full historical ARC conformance or deployed-provider behavior.
 
 ## Current TypeScript harness
 
-Use Node 22.18 or later with the selected native tools already available:
+Use Node 26 or later with the selected native tools already available:
 
 ```sh
 node --max-old-space-size=128 tests/fixtures/arc/produce.ts --java /path/to/jdk/bin/java --tools /tmp/opfs-arc-tools --output /tmp/new-arc-receipt.json

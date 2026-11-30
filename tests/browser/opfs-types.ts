@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import type { OpfsAdapterType } from "../../src/backend/opfs/adapter.ts";
 import type {
   OpfsDirectoryHandleType,

@@ -100,7 +100,7 @@ unchanged.
 
 ## Current TypeScript tooling
 
-Use Node 22.18 or later inside the same bounded offline Linux ARM64 runner. Copy this fixture directory, including
+Use Node 26 or later inside the same bounded offline Linux ARM64 runner. Copy this fixture directory, including
 `native.ts` and `wire.ts`, beside the verified Kubo archive. From the repository root:
 
 ```sh
