@@ -1574,12 +1574,12 @@
     "interface OrcColumnType",
     "interface OrcDataset",
     "interface OrcOpenOptionsType",
+    "interface OrcPolicyType",
     "interface OrcReadOptionsType",
     "interface OrcReadType",
     "interface OrcStripeReadType",
     "interface OrcStripeType",
-    "typeAlias OrcValuesType",
-    "interface PolicyType"
+    "typeAlias OrcValuesType"
   ],
   "./dataset/parquet": [
     "reference createFormatLedger",
@@ -1603,11 +1603,11 @@
     "interface ParquetDataset",
     "interface ParquetOpenOptionsType",
     "interface ParquetPageEvidenceType",
+    "interface ParquetPolicyType",
     "interface ParquetReadOptionsType",
     "interface ParquetReadType",
     "interface ParquetRowGroupType",
-    "typeAlias ParquetValuesType",
-    "interface PolicyType"
+    "typeAlias ParquetValuesType"
   ],
   "./dataset/shapefile": [
     "reference createFormatLedger",
@@ -2371,11 +2371,11 @@
     "interface NetlifyOperationType",
     "interface NetlifyOptionsType",
     "interface NetlifyPageType",
+    "interface NetlifyPolicyType",
     "interface NetlifyPutOptionsType",
     "interface NetlifyPutType",
     "typeAlias NetlifyReceiptType",
-    "interface NetlifyWorkType",
-    "interface PolicyType"
+    "interface NetlifyWorkType"
   ],
   "./nextcloud": [
     "variable NEXTCLOUD_BUFFER_BYTES",

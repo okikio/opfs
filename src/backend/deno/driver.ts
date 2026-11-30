@@ -351,7 +351,7 @@ export class DenoBackend implements FileBackend {
   }
 
   /** Creates one directory after facade parent resolution. */
-  async createDir(path: PathType, options: FileDriverSignalOptionsType = {}): Promise<void> {
+  async mkdir(path: PathType, options: FileDriverSignalOptionsType = {}): Promise<void> {
     this.#admit({ operation: "write", path });
     await this.#parents(path, options);
     throwIfAborted(options.signal, "mkdir", path);

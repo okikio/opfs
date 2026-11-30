@@ -393,7 +393,7 @@ describe("filesystem retirement", () => {
       it(`drains ${route} siblings and retains both independently rejected ${String(reason)} events`, async () => {
         await withReleases(async (releases) => {
           const memory = createMemoryAdapter();
-          await memory.createDir("/from", {});
+          await memory.mkdir("/from", {});
           for (const name of ["a", "b", "c"]) {
             await memory.writeFile(`/from/${name}`, Uint8Array.of(1), { mode: "replace" });
           }
@@ -443,7 +443,7 @@ describe("filesystem retirement", () => {
   for (const traversal of [undefined, null]) {
     it(`rejects emptyDir after actual ${String(traversal)} traversal failure without admitting removal`, async () => {
       const memory = createMemoryAdapter();
-      await memory.createDir("/from", {});
+      await memory.mkdir("/from", {});
       await memory.writeFile("/from/a", Uint8Array.of(1), { mode: "replace" });
       let removals = 0;
       const adapter = wrap(memory, {
@@ -473,7 +473,7 @@ describe("filesystem retirement", () => {
     it(`retains actual ${String(traversal)} traversal rejection while draining admitted copy`, async () => {
       await withReleases(async (releases) => {
         const memory = createMemoryAdapter();
-        await memory.createDir("/from", {});
+        await memory.mkdir("/from", {});
         await memory.writeFile("/from/a", Uint8Array.of(1), { mode: "replace" });
         const entered = Promise.withResolvers<void>();
         const finish = Promise.withResolvers<void>();

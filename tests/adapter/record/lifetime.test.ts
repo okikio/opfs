@@ -75,7 +75,7 @@ describe("record adapter operation ownership", () => {
           : lane === "stat"
           ? () => adapter.stat("/value", { signal: signal.signal })
           : lane === "mkdir"
-          ? () => adapter.createDir("/value", { signal: signal.signal })
+          ? () => adapter.mkdir("/value", { signal: signal.signal })
           : () =>
             adapter.writeFile("/value", new Uint8Array([100]), {
               mode: lane === "append" ? "append" : "replace",

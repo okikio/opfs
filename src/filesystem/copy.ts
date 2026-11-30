@@ -203,7 +203,7 @@ export async function copyEntry(
       failed = false;
       return;
     }
-    await context.adapter.createDir(to, signalOptions(options.signal));
+    await context.adapter.mkdir(to, signalOptions(options.signal));
     const active = new Set<Promise<void>>();
     const failures: ChildFailureType[] = [];
     let prior: { reason: unknown } | undefined;
@@ -214,7 +214,7 @@ export async function copyEntry(
         const relative = entry.path.slice(from.length).replace(/^\//, "");
         const target = joinPath(to, relative);
         if (entry.kind === "directory") {
-          await context.adapter.createDir(target, signalOptions(options.signal));
+          await context.adapter.mkdir(target, signalOptions(options.signal));
         } else {
           while (active.size >= concurrency) await Promise.race(active);
           if (failures.length > 0) break;

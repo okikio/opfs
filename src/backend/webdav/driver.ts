@@ -155,7 +155,7 @@ export function createWebdavDriver(
       const entries = await translated("list", path, () => client.list(path, request));
       for (const entry of entries) yield { name: basename(entry.path), kind: entry.kind };
     },
-    createDir: (path, request) => translated("mkdir", path, () => client.mkdir(path, request)),
+    mkdir: (path, request) => translated("mkdir", path, () => client.mkdir(path, request)),
     // HTTP validators do not bind DAV resource kind. Even a checked file can
     // become a collection before recursive DELETE, so no one-entry removal is admitted.
     remove: (path) => {

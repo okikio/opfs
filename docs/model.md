@@ -249,7 +249,7 @@ That single `writeFile()` call does different work at each layer:
 
 | Layer          | Receives                                                | Does                                                                                                                                                                                                 | Calls next                                                            |
 | -------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Filesystem     | `writeFile("/reports/q3.csv", text, { parents: true })` | Checks the write against the backend's limits, locks the file path, creates the missing `/reports` directory, checks the parent and destination, encodes the text                                    | `adapter.createDir("/reports")`, then `adapter.writeFile(...)`        |
+| Filesystem     | `writeFile("/reports/q3.csv", text, { parents: true })` | Checks the write against the backend's limits, locks the file path, creates the missing `/reports` directory, checks the parent and destination, encodes the text                                    | `adapter.mkdir("/reports")`, then `adapter.writeFile(...)`            |
 | Object adapter | Paths                                                   | Maps `/reports` to the marker key `reports/` and the file to the key `reports/q3.csv`. Checks the path is not a directory. Adds an ETag condition so a concurrent change is not silently overwritten | `driver.head(...)`, `driver.put("reports/q3.csv", bytes, conditions)` |
 | S3 driver      | Keys and bytes                                          | Holds S3's limits and requirements for planning, and forwards object calls                                                                                                                           | `client.put(...)`                                                     |
 | S3 client      | Keys and bytes                                          | Signs the request, sends one `PUT` or a multipart upload, returns a receipt with the ETag                                                                                                            | HTTPS to S3                                                           |
@@ -271,7 +271,7 @@ sequenceDiagram
   App->>FS: writeFile("/reports/q3.csv", text, { parents: true })
   FS->>A: stat("/reports")
   A->>S: checks "reports"
-  FS->>A: createDir("/reports")
+  FS->>A: mkdir("/reports")
   A->>S: checks "reports" again
   A->>D: put("reports/", empty marker)
   D->>S: signed PUT reports/
@@ -296,7 +296,7 @@ HEAD reports            ┐
 HEAD reports/           ├ filesystem: does /reports exist? (no)
 LIST prefix=reports/    ┘
 HEAD reports            ┐
-HEAD reports/           ├ adapter, inside createDir: check again before writing
+HEAD reports/           ├ adapter, inside mkdir: check again before writing
 LIST prefix=reports/    ┘
 PUT  reports/ (0 bytes)   adapter: the directory marker
 HEAD reports            ┐
@@ -316,7 +316,7 @@ file)? Is there a marker object `reports/` (an empty directory)? Does any key st
 only exists because files are under it)? Object storage has no real directories, so this is how the adapter makes them.
 
 Seventeen requests for one small file is the cost of making object storage behave like a filesystem safely. Two checks
-repeat on purpose. The adapter checks again inside `createDir()` and `writeFile()` because another writer can change the
+repeat on purpose. The adapter checks again inside `mkdir()` and `writeFile()` because another writer can change the
 bucket between the filesystem's check and the write. The filesystem checks the destination itself unless you set
 `optimizations.writeAdmission: true`, which lets an adapter that validates replacements do that check alone for a
 complete replacement; [architecture and invariants](design.md) explains the conditions. A file adapter on a local disk
@@ -334,7 +334,7 @@ Knowing where a layer stops is as useful as knowing what it does:
 - A **driver** does not walk directories recursively or emulate an operation its backend lacks. It reports what the
   backend can do and what it cannot.
 - An **adapter** holds no credentials and no provider limits. It asks its driver, and it supports only six required
-  operations: `stat`, `readFile`, `writeFile`, `readDir`, `createDir` and `remove`.
+  operations: `stat`, `readFile`, `writeFile`, `readDir`, `mkdir` and `remove`.
 - The **filesystem** does not know which backend it is on. Recursive copy, move and walk, parent creation and locks live
   here, built from the adapter's six operations when the adapter has no faster route.
 - A **bridge** adds no storage. It gives an existing filesystem another library's interface, with that library's naming

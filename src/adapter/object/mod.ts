@@ -450,7 +450,7 @@ class ObjectAdapter<Backend extends ObjectBackend = ObjectBackend> implements Ad
   }
 
   /** Creates an empty-directory marker without replacing a file at the same path. */
-  async createDir(path: PathType, options?: FileDriverSignalOptionsType): Promise<void> {
+  async mkdir(path: PathType, options?: FileDriverSignalOptionsType): Promise<void> {
     throwIfAborted(options?.signal, "mkdir", path);
     if (await this.#getFile(path, options?.signal)) {
       throw new FileSystemError("type-mismatch", "mkdir", path, `'${path}' is a file.`);

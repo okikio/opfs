@@ -8,7 +8,7 @@
  * @module
  */
 import { fail } from "./parse.ts";
-import type { NetlifyReceiptType, NetlifyWorkType, PolicyType } from "./types.ts";
+import type { NetlifyPolicyType, NetlifyReceiptType, NetlifyWorkType } from "./types.ts";
 import { close } from "../../close.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import type { FetchType } from "../../client/request.ts";
@@ -20,7 +20,7 @@ export class Operation {
   readonly #timer: ReturnType<typeof setTimeout>;
   readonly #parent: AbortSignal | undefined;
   readonly #abort: () => void;
-  readonly #policy: PolicyType;
+  readonly #policy: NetlifyPolicyType;
   readonly #fetch: FetchType;
   #requests = 0;
   #bytes = 0;
@@ -29,7 +29,7 @@ export class Operation {
   mutation: { operation: "put" | "delete"; key: string } | undefined;
   /** An admitted final status survives later response admission, abort or retirement failures. */
   receipt: NetlifyReceiptType | undefined;
-  constructor(fetch: FetchType, policy: PolicyType, signal?: AbortSignal) {
+  constructor(fetch: FetchType, policy: NetlifyPolicyType, signal?: AbortSignal) {
     this.#fetch = fetch;
     this.#policy = policy;
     this.#parent = signal;

@@ -85,7 +85,7 @@ export interface Adapter<Backend = unknown> {
   /** Lists direct children without recursive facade behavior. */
   readDir(path: PathType, options?: FileDriverSignalOptionsType): AsyncIterableIterator<FileDriverDirectoryEntryType>;
   /** Creates one native directory node for the translated backend. */
-  createDir(path: PathType, options?: FileDriverSignalOptionsType): Promise<void>;
+  mkdir(path: PathType, options?: FileDriverSignalOptionsType): Promise<void>;
   /** Removes one translated backend entry. */
   remove(path: PathType, options?: FileDriverSignalOptionsType): Promise<void>;
   /** Opens a native read stream when the adapter can avoid full buffering. */
@@ -153,7 +153,7 @@ export interface FileSystemOptionsType {
  *   readFile,
  *   writeFile,
  *   readDir,
- *   createDir,
+ *   mkdir,
  *   remove,
  * });
  * ```
@@ -170,7 +170,7 @@ export function defineAdapter<T extends Adapter<unknown>>(adapter: T): T {
   if (adapter.limits !== undefined) parseOption(AdapterLimitsSchema, adapter.limits, "adapter limits");
   if (adapter.partition !== undefined) parseOption(AdapterPartitionSchema, adapter.partition, "adapter partition");
 
-  for (const name of ["stat", "readFile", "writeFile", "readDir", "createDir", "remove"] as const) {
+  for (const name of ["stat", "readFile", "writeFile", "readDir", "mkdir", "remove"] as const) {
     if (typeof adapter[name] !== "function") {
       throw new TypeError(`Adapter '${adapter.name}' is missing required method '${name}'.`);
     }

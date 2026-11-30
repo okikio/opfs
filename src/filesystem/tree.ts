@@ -77,7 +77,7 @@ export async function ensureParents(adapter: Adapter, path: string, signal?: Abo
         `Cannot create directory '${current}' because a file exists at that path.`,
       );
     }
-    if (stat === null) await adapter.createDir(current, signalOptions(signal));
+    if (stat === null) await adapter.mkdir(current, signalOptions(signal));
   }
 }
 

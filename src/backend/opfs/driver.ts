@@ -296,7 +296,7 @@ class OpfsBackend<RootType extends OpfsDirectoryHandle> implements FileBackend {
   }
 
   /** Creates one direct native directory after facade parent resolution. */
-  async createDir(path: PathType, options: FileDriverSignalOptionsType = {}): Promise<void> {
+  async mkdir(path: PathType, options: FileDriverSignalOptionsType = {}): Promise<void> {
     throwIfAborted(options.signal, "mkdir", path);
     const parent = await getDirectory(this.#root, dirname(path));
     await parent.getDirectoryHandle(basename(path), { create: true });

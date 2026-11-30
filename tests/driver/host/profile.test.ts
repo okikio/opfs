@@ -39,8 +39,8 @@ function observed(profile: HostProfileType) {
     async *readDir() {
       yield fail("readDir");
     },
-    async createDir() {
-      fail("createDir");
+    async mkdir() {
+      fail("mkdir");
     },
     async remove() {
       fail("remove");
@@ -187,7 +187,7 @@ describe("declared host deployment admission", () => {
           () => fs.move("/source", "/target"),
           () => fs.openWritableFile("/file", { create: true }),
           () => fs.openSyncFile("/file", { create: true }),
-          () => driver.createDir("/parent"),
+          () => driver.mkdir("/parent"),
           () => driver.remove("/file"),
           () => kv.set("a", "b"),
           () => kv.setRaw("a", new Uint8Array()),

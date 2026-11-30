@@ -174,7 +174,7 @@ describe("B2 native protocol", () => {
         fileInfo: { okikio_opfs_kind: "directory" },
       });
     });
-    await createB2Adapter(value).createDir("/folder");
+    await createB2Adapter(value).mkdir("/folder");
     expect(writes).toBe(1);
     const spaced = { ...file, fileName: "a b" };
     expect(

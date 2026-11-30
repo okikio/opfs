@@ -206,7 +206,7 @@ export interface NetlifyDeleteType {
 export type NetlifyReceiptType = NetlifyPutType | NetlifyDeleteType;
 
 /** Independent operation allowances; no byte limit substitutes for the request or read-step limit. */
-export interface PolicyType {
+export interface NetlifyPolicyType {
   /** Largest blob body to read or write, in bytes. */
   bytes: number;
   /** Largest JSON response body, in bytes. */

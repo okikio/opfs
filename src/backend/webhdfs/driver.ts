@@ -166,7 +166,7 @@ export function createWebhdfsDriver(
       }
       for (const entry of entries) yield { name: entry.name, kind: entry.kind as "file" | "directory" };
     },
-    createDir: (path) => {
+    mkdir: (path) => {
       throw new FileSystemError(
         "not-supported",
         "mkdir",
