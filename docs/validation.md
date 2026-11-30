@@ -60,8 +60,8 @@ retain request state.
 | Multipart allocation and joined cleanup       | `tests/backend/s3/allocation.test.ts`  | No separate allocation request            |
 | Independent completion XML readers            | `tests/backend/s3/fixture.test.ts`     | `tests/backend/azure/fixture.test.ts`     |
 
-For example, `mise run test:node --family portable tests/s3 tests/azure` selects these owners and the existing
-deterministic transfer tests. The provider family separately owns the suites that acquire actual services.
+For example, `mise run test:node --family portable tests/backend/s3 tests/backend/azure` selects these owners and the
+existing deterministic transfer tests. The provider family separately owns the suites that acquire actual services.
 
 Maintained task runners and fixture recipes use `.ts` source. Files ending in `.py.snapshot`, `.mjs.snapshot` or
 `.cjs.snapshot` retain the exact old executable bytes as inert evidence. They are not commands to run. A source map
@@ -212,10 +212,10 @@ tests/adapter/object/mod.test.ts
     generic object driver -> object adapter -> facade contract
     provider-safe private directory-marker metadata
 
-tests/s3/*.test.ts
+tests/backend/s3/*.test.ts
     deterministic S3 REST/SigV4/multipart/copy/retry behavior
 
-tests/azure/*.test.ts
+tests/backend/azure/*.test.ts
     deterministic Azure REST/auth/block/copy/retry behavior
     metadata contract validation before provider I/O
 
