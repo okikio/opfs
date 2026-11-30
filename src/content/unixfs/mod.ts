@@ -536,10 +536,30 @@ function node(cid: string, bytes: Uint8Array, codec: number, work: Work, hamt: b
   return { cid, kind: "directory", bytes, data: body, links, size: 0, metadata };
 }
 
-/** Open one verified node. No gateway, filesystem, credentials or hash capability is discovered.
- * Raw and DAG-PB SHA2-256 nodes are supported; unopened references can use other profiles but fail if selected.
- * Read ranges inspect selected branches only. verify() on a file explicitly walks every descendant, including
- * zero-size links; neither operation verifies directory siblings or an entire CAR. The reader remains borrowed.
+/**
+ * Opens one IPFS UnixFS node by its CID and checks every block it loads against that CID.
+ *
+ * You supply `readBlock`, a function that returns the bytes of one block by CID, from a CAR file, a gateway or a
+ * local store. The reader never discovers a gateway, a filesystem or credentials, and it hashes each block with the
+ * `subtle` you pass, so a block that does not match its SHA-256 CID is refused. Raw and DAG-PB blocks are supported.
+ *
+ * The result is a file, a directory, a HAMT-sharded directory (with `hamtProfile: "kubo-fanout-256"`) or a symlink.
+ * A file `read` loads only the branches that cover the requested range. `verify()` walks every block of the file,
+ * including zero-size links, when you need evidence for the whole file. A directory `open(name)` looks up one literal
+ * name; it is not a path or URI resolver. No operation checks sibling directories or a whole CAR. `readBlock` stays
+ * borrowed.
+ *
+ * @example Read a file inside a directory from a CAR you already indexed.
+ * ```ts
+ * import { openUnixfs } from "@okikio/opfs/content/unixfs";
+ *
+ * const readBlock = (cid: string, { maxBytes }: { maxBytes: number }) => blocks.read(cid, maxBytes);
+ * const root = await openUnixfs(rootCid, readBlock, { subtle: crypto.subtle });
+ * if (root.kind === "directory") {
+ *   const file = await root.open("readme.txt");
+ *   if (file.kind === "file") console.log(new TextDecoder().decode((await file.read()).bytes));
+ * }
+ * ```
  */
 export async function openUnixfs(
   root: string | Uint8Array,
