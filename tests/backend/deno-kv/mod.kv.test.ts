@@ -6,7 +6,8 @@ import { createFileSystem } from "../../../mod.ts";
 import { createDenoKvAdapter } from "../../../src/backend/deno-kv/adapter.ts";
 import { createDenoKvDriver } from "../../../src/backend/deno-kv/driver.ts";
 import { withReleases } from "../../harness/close.ts";
-import { expectBytes, fixtureBytes, verifyBytes, verifyPendingAbort } from "../../harness/facade.ts";
+import { fixtureBytes, verifyBytes, verifyPendingAbort } from "../../harness/facade.ts";
+import { expectBytes } from "../../harness/bytes.ts";
 
 describe("Deno KV adapter", () => {
   it("closes real databases and removes roots after body and independent release failures", async () => {

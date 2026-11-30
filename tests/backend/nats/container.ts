@@ -6,80 +6,13 @@ import { createConnection } from "node:net";
 import type { Socket } from "node:net";
 import { close } from "../../../src/close.ts";
 import type { NatsChannel } from "../../../src/backend/nats/client.ts";
+import { retire, wrap as channel } from "../../provider/socket.ts";
 import type { StartedTestContainer } from "testcontainers";
 
 export const NATS_IMAGE = "nats:2.15.2@sha256:991242c32d2738ffd358fd6614dd96c735017b4b3b34bfdb2c52a072d66db211";
 /** Await destruction of only fixture-owned sockets under a finite close deadline. */
-function retire(socket: Socket): Promise<void> {
-  if (socket.closed) return Promise.resolve();
-  return new Promise<void>((resolve, reject) => {
-    const ended = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    const timer = setTimeout(() => {
-      socket.off("close", ended);
-      reject(new Error("Owned NATS fixture socket close deadline."));
-    }, 5000);
-    socket.once("close", ended);
-    socket.destroy();
-  });
-}
-/** Test-only socket transport bounds chunks without changing any native command/reply bytes. It makes no TLS proof. */
 function wrap(socket: Socket, retired: () => void): NatsChannel {
-  let closing: Promise<void> | undefined;
-  return {
-    security: "plaintext",
-    readable: new ReadableStream<Uint8Array>({
-      pull(controller) {
-        return new Promise<void>((resolve, reject) => {
-          const clean = () => {
-            socket.off("readable", read);
-            socket.off("end", read);
-            socket.off("close", read);
-            socket.off("error", error);
-          };
-          const error = (reason: Error) => {
-            clean();
-            reject(reason);
-          };
-          const read = () => {
-            const bytes: unknown = socket.read(Math.min(65536, socket.readableLength));
-            if (bytes instanceof Uint8Array && bytes.length) {
-              clean();
-              controller.enqueue(new Uint8Array(bytes));
-              resolve();
-            } else if (socket.readableEnded) {
-              clean();
-              controller.close();
-              resolve();
-            } else if (socket.destroyed) error(new Error("Owned NATS fixture socket closed."));
-          };
-          socket.on("readable", read);
-          socket.once("end", read);
-          socket.once("close", read);
-          socket.once("error", error);
-          read();
-        });
-      },
-      cancel() {
-        socket.destroy();
-      },
-    }, { highWaterMark: 0 }),
-    writable: new WritableStream<Uint8Array>({
-      write(bytes) {
-        return new Promise<void>((resolve, reject) => {
-          socket.write(bytes, (reason) => reason ? reject(reason) : resolve());
-        });
-      },
-      abort() {
-        socket.destroy();
-      },
-    }),
-    close() {
-      return closing ??= retire(socket).then(retired);
-    },
-  };
+  return { security: "plaintext", ...channel(socket, retired, "NATS") };
 }
 /** Disposable single-node JetStream server and independent SDK; no caller service or credentials are used. */
 export class NatsFixture implements AsyncDisposable {
@@ -131,7 +64,7 @@ export class NatsFixture implements AsyncDisposable {
       return wrap(socket, () => this.#sockets.delete(socket));
     } catch (reason) {
       this.#sockets.delete(socket);
-      await close([() => retire(socket)], [reason]);
+      await close([() => retire(socket, "NATS")], [reason]);
       throw reason;
     }
   }
@@ -196,7 +129,7 @@ export class NatsFixture implements AsyncDisposable {
   }
   close(): Promise<void> {
     return this.#closing ??= close([async () => {
-      await close([...this.#sockets].map((socket) => () => retire(socket)));
+      await close([...this.#sockets].map((socket) => () => retire(socket, "NATS")));
       this.#sockets.clear();
     }, ...[...this.#resources].reverse()]);
   }

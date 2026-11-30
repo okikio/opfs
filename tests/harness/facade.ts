@@ -1,6 +1,7 @@
 import { expect } from "@std/expect";
 import type { FileSystem } from "../../src/filesystem/types.ts";
 import { streamBytes } from "./stream.ts";
+import { expectBytes } from "./bytes.ts";
 import { within } from "./gate.ts";
 export { within } from "./gate.ts";
 
@@ -29,12 +30,6 @@ export async function withFileSystem(
 /** Builds reproducible binary fixtures independently of backend serialization. */
 export function fixtureBytes(size: number, seed = 17): Uint8Array {
   return Uint8Array.from({ length: size }, (_, index) => (index * 29 + seed) % 251);
-}
-
-/** Compares every byte without building a large structural assertion report. */
-export function expectBytes(actual: Uint8Array, expected: Uint8Array): void {
-  expect(actual.byteLength).toBe(expected.byteLength);
-  expect(actual.findIndex((value, index) => value !== expected[index])).toBe(-1);
 }
 
 /**

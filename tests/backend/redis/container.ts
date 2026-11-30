@@ -6,6 +6,7 @@ import { createConnection } from "node:net";
 import type { Socket } from "node:net";
 import { close } from "../../../src/close.ts";
 import type { RedisChannel } from "../../../src/backend/redis/client.ts";
+import { retire, wrap as channel } from "../../provider/socket.ts";
 import type { StartedTestContainer } from "testcontainers";
 
 const PASSWORD = "fixture-only-redis";
@@ -13,75 +14,8 @@ const PASSWORD = "fixture-only-redis";
 export const REDIS_IMAGE = "redis:8.10.3@sha256:f245f4c83b84a9e9a0588da1c9456e579455310f0945d5db52cd2ba27f2000cc";
 export const VALKEY_IMAGE =
   "valkey/valkey:9.1.3@sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7";
-function retire(socket: Socket): Promise<void> {
-  if (socket.closed) return Promise.resolve();
-  return new Promise<void>((resolve, reject) => {
-    const ended = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    const timer = setTimeout(() => {
-      socket.off("close", ended);
-      reject(new Error("Owned Redis fixture socket close deadline."));
-    }, 5000);
-    socket.once("close", ended);
-    socket.destroy();
-  });
-}
-/** Test-only socket transport bounds chunks without changing any native command/reply bytes. It makes no TLS proof. */
 function wrap(socket: Socket, retired: () => void): RedisChannel {
-  let closing: Promise<void> | undefined;
-  return {
-    readable: new ReadableStream<Uint8Array>({
-      pull(controller) {
-        return new Promise<void>((resolve, reject) => {
-          const clean = () => {
-            socket.off("readable", read);
-            socket.off("end", read);
-            socket.off("close", read);
-            socket.off("error", error);
-          };
-          const error = (reason: Error) => {
-            clean();
-            reject(reason);
-          };
-          const read = () => {
-            const bytes: unknown = socket.read(Math.min(65536, socket.readableLength));
-            if (bytes instanceof Uint8Array && bytes.length) {
-              clean();
-              controller.enqueue(new Uint8Array(bytes));
-              resolve();
-            } else if (socket.readableEnded) {
-              clean();
-              controller.close();
-              resolve();
-            } else if (socket.destroyed) error(new Error("Owned Redis fixture socket closed."));
-          };
-          socket.on("readable", read);
-          socket.once("end", read);
-          socket.once("close", read);
-          socket.once("error", error);
-          read();
-        });
-      },
-      cancel() {
-        socket.destroy();
-      },
-    }, { highWaterMark: 0 }),
-    writable: new WritableStream<Uint8Array>({
-      write(bytes) {
-        return new Promise<void>((resolve, reject) => {
-          socket.write(bytes, (reason) => reason ? reject(reason) : resolve());
-        });
-      },
-      abort() {
-        socket.destroy();
-      },
-    }),
-    close() {
-      return closing ??= retire(socket).then(retired);
-    },
-  };
+  return channel(socket, retired, "Redis");
 }
 /** Disposable single-node database and independent SDK. No caller endpoint, database or credentials are borrowed. */
 export class RedisFixture implements AsyncDisposable {
@@ -133,7 +67,7 @@ export class RedisFixture implements AsyncDisposable {
       return wrap(socket, () => this.#sockets.delete(socket));
     } catch (reason) {
       this.#sockets.delete(socket);
-      await close([() => retire(socket)], [reason]);
+      await close([() => retire(socket, "Redis")], [reason]);
       throw reason;
     }
   }
@@ -205,7 +139,7 @@ export class RedisFixture implements AsyncDisposable {
   }
   close(): Promise<void> {
     return this.#closing ??= close([async () => {
-      await close([...this.#sockets].map((socket) => () => retire(socket)));
+      await close([...this.#sockets].map((socket) => () => retire(socket, "Redis")));
       this.#sockets.clear();
     }, ...[...this.#resources].reverse()]);
   }

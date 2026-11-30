@@ -50,7 +50,7 @@ export class NextcloudFixture implements AsyncDisposable {
 }
 
 /** Testcontainers owns mapped ports, native HTTP readiness, resource bounds and partial-acquisition cleanup. */
-export async function startNextcloud(): Promise<NextcloudFixture> {
+export async function openNextcloud(): Promise<NextcloudFixture> {
   const { GenericContainer, Wait } = await import("testcontainers");
   let container: StartedTestContainer | undefined;
   try {
