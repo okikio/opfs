@@ -40,14 +40,21 @@ export interface CdxjRecordType {
 
 /** Input for one line. `key` and `timestamp` are derived when absent. */
 export interface CdxjInputType {
+  /** Original URL. It becomes the SURT `key`, unless `fields` already hold one. */
   readonly url: string;
   /** Capture time. A `Date`, an ISO string, a 14-digit timestamp, or a WARC-Date value. */
   readonly date: Date | string;
+  /** WARC file name under `archive/`. */
   readonly filename: string;
+  /** Record offset in the WARC file. For `.warc.gz`, the gzip member offset, as `onRecord` reports it. */
   readonly offset: number;
+  /** Record length in the WARC file. For `.warc.gz`, the whole gzip member. */
   readonly length: number;
+  /** HTTP media type without parameters, such as `text/html`. Revisits are usually `warc/revisit`. */
   readonly mime?: string;
+  /** HTTP status code. */
   readonly status?: number;
+  /** Payload digest, such as the `payloadDigest` that `onRecord` reports. */
   readonly digest?: string;
   /** More JSON fields to keep on the line. */
   readonly fields?: Readonly<Record<string, unknown>>;

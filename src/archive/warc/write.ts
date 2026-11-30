@@ -6,7 +6,7 @@
 import { Sha256 } from "../../hash.ts";
 import { assertInteger } from "../budget.ts";
 import { base32, token, type WarcFieldType } from "./header.ts";
-import { readHttpHead } from "./http.ts";
+import { getPayloadDigest, readHttpHead } from "./http.ts";
 export {
   createWarcSegments,
   getSegmentName,
@@ -18,9 +18,13 @@ export {
 export {
   createRequestRecord,
   createResponseRecord,
+  createRevisitRecord,
+  getPayloadDigest,
   type HttpHeadType,
   type HttpRequestInputType,
   type HttpResponseInputType,
+  type HttpRevisitInputType,
+  IDENTICAL_PAYLOAD_PROFILE,
   readHttpHead,
 } from "./http.ts";
 
@@ -48,13 +52,23 @@ export interface WarcWriteRecordType {
   readonly fields?: readonly WarcFieldType[];
   /** The block: header bytes and body for HTTP records, the resource bytes for `resource`. */
   readonly block: Uint8Array | WarcStreamBlockType;
+  /**
+   * `WARC-Payload-Digest` to write instead of one computed from the block.
+   * A `revisit` record sets it to the original capture's value, because its
+   * own block has no body; `createRevisitRecord` does this.
+   */
+  readonly payloadDigest?: string;
 }
 
 /** Where one written record landed, for building a CDXJ index. */
 export interface WarcWrittenType {
+  /** `WARC-Record-ID` written, with angle brackets. A revisit's `WARC-Refers-To` names it. */
   readonly recordId: string;
+  /** `WARC-Type` written. */
   readonly type: string;
+  /** `WARC-Target-URI` written, when there is one. */
   readonly targetUri: string | undefined;
+  /** `WARC-Date` written, such as `2026-11-24T10:00:00Z`. */
   readonly date: string;
   /** Offset of the record, or its gzip member, in the output. */
   readonly offset: number;
@@ -139,7 +153,10 @@ function getHeader(
     lines.push(`Content-Type: ${record.contentType}`);
   }
   if (digest !== undefined) lines.push(`WARC-Block-Digest: ${digest}`);
-  if (payload !== undefined) lines.push(`WARC-Payload-Digest: ${payload}`);
+  if (payload !== undefined) {
+    assertValue(payload, "WARC-Payload-Digest");
+    lines.push(`WARC-Payload-Digest: ${payload}`);
+  }
   for (const field of record.fields ?? []) {
     if (!token.test(field.name)) throw new TypeError(`Invalid WARC field name: ${field.name}.`);
     if (reserved.has(field.name.toLowerCase())) {
@@ -273,12 +290,11 @@ export function createWarcStream(
         const hash = new Sha256();
         hash.update(record.block);
         blockDigest = `sha256:${base32(hash.digest())}`;
-        if (head !== undefined) {
-          const body = new Sha256();
-          body.update(record.block.subarray(head.bodyOffset));
-          payloadDigest = `sha256:${base32(body.digest())}`;
+        if (head !== undefined && record.payloadDigest === undefined) {
+          payloadDigest = getPayloadDigest(record.block.subarray(head.bodyOffset));
         }
       }
+      if (record.payloadDigest !== undefined) payloadDigest = record.payloadDigest;
       const header = encoder.encode(getHeader(record, recordId, date, size, blockDigest, payloadDigest));
       const chunks = getRecordBytes(header, record.block, signal);
       let length = 0;

@@ -311,12 +311,13 @@ export async function openWarc(input: ByteSourceType, options: WarcOpenOptionsTy
       if (maximum > 16 * 1024 * 1024) throw new RangeError("Verification ceiling cannot exceed 16 MiB.");
       assertAtMost(entry.size, maximum, "WARC whole-block verification");
       const labelled = entry.fields.find((field) => field.name.toLowerCase() === "warc-block-digest")?.value;
-      const match = /^(sha1|sha256):([A-Z2-7]+)$/.exec(labelled ?? "");
+      // warcio and other writers pad Base32 with `=`; the padding carries no bits, so it is dropped.
+      const match = /^(sha1|sha256):([A-Z2-7]+)=*$/.exec(labelled ?? "");
       if (
         !match || match[2]!.length !== (match[1] === "sha1" ? 32 : 52) ||
         (match[1] === "sha256" && !/[AQ]$/.test(match[2]!))
       ) {
-        throw unsupported("Block verification requires canonical unpadded uppercase Base32 SHA1 or SHA256.");
+        throw unsupported("Block verification requires uppercase Base32 SHA1 or SHA256.");
       }
       const algorithm = match[1] === "sha1" ? "SHA-1" : "SHA-256";
       const work = new ArchiveBudget(source, verifyOptions, verifyOptions.signal);

@@ -2,16 +2,21 @@
  * Open WACZ files: a ZIP of WARC files, CDXJ indexes, a page list and a
  * `datapackage.json` manifest (WACZ 1.1.1).
  *
- * | Module     | Owns                                                       |
- * | ---------- | ---------------------------------------------------------- |
- * | `mod.ts`   | `openWacz`: manifest, pages, indexes, WARC access, verify  |
- * | `cdxj.ts`  | CDXJ lines and SURT keys                                   |
- * | `write.ts` | `createWaczStream`, the writer (`archive/wacz/write`)      |
+ * | Module        | Owns                                                                      |
+ * | ------------- | ------------------------------------------------------------------------- |
+ * | `mod.ts`      | `openWacz`: pages, indexes, URL lookup, WARC access, `verify`             |
+ * | `manifest.ts` | `datapackage.json` types and schemas, and the size and sha256 checks     |
+ * | `cdxj.ts`     | CDXJ lines and SURT keys                                                  |
+ * | `zipnum.ts`   | The compressed index: `index.cdx.gz` and `index.idx` (`archive/wacz/zipnum`) |
+ * | `verify.ts`   | Replay and compressed-index checks (`archive/wacz/_verify`)               |
+ * | `digest.ts`   | WARC block and payload digest checks (`archive/wacz/_digest`)             |
+ * | `write.ts`    | `createWaczStream`, the writer (`archive/wacz/write`)                     |
  *
  * ```text
  * example.wacz (ZIP)
  * ├── archive/data.warc.gz         STORED, so records can be read by offset
  * ├── indexes/index.cdxj           url, timestamp → filename, offset, length
+ * │   (or index.cdx.gz + index.idx  the same lines in gzip blocks, for large crawls)
  * ├── pages/pages.jsonl            pages to show first
  * ├── datapackage.json             every file's size and sha256
  * └── datapackage-digest.json      sha256 of datapackage.json
@@ -21,133 +26,42 @@
  */
 import { z } from "zod";
 import { type ByteSourceType, createByteSource } from "../../source.ts";
-import { Sha256 } from "../../hash.ts";
 import { ArchiveBudget } from "../budget.ts";
-import { invalid, unsupported } from "../error.ts";
+import { ArchiveError, invalid, unsupported } from "../error.ts";
 import { openZip } from "../zip/mod.ts";
-import type { ZipArchiveType, ZipEntryType, ZipOpenOptionsType } from "../zip/types.ts";
+import type { ZipArchiveType, ZipEntryType } from "../zip/types.ts";
 import { openWarc as openWarcFile, type WarcArchiveType, type WarcOpenOptionsType } from "../warc/mod.ts";
 import { scanMember } from "../warc/gzip.ts";
-import { type CdxjRecordType, parseCdxj } from "./cdxj.ts";
-import { checkReplay } from "./verify.ts";
+import { type CdxjRecordType, getSurt, parseCdxj } from "./cdxj.ts";
+import { checkManifest, WaczPackageSchema } from "./manifest.ts";
+import type {
+  WaczArchiveType,
+  WaczOpenOptionsType,
+  WaczPageType,
+  WaczVerificationType,
+  WaczVerifyOptionsType,
+} from "./types.ts";
+import { checkReplay, checkZipnum } from "./verify.ts";
+import { findBlocks, getBlockDigest, gunzipBlock, parseZipnum, type ZipnumIndexType } from "./zipnum.ts";
 export { createCdxj, getSurt, getTimestamp, parseCdxj } from "./cdxj.ts";
 export type { CdxjInputType, CdxjRecordType } from "./cdxj.ts";
-
-/** One file listed in `datapackage.json`. */
-export interface WaczResourceType {
-  /** Path inside the ZIP, such as `archive/data.warc.gz`. */
-  readonly path: string;
-  /** `sha256:<hex>` digest of the file. */
-  readonly hash: string;
-  /** File size in bytes. */
-  readonly bytes: number;
-  /** Optional display name. */
-  readonly name?: string;
-}
-
-/** `datapackage.json`. Unknown fields are kept. */
-export interface WaczPackageType {
-  readonly profile: "data-package";
-  readonly wacz_version: string;
-  readonly resources: readonly WaczResourceType[];
-  readonly title?: string;
-  readonly description?: string;
-  readonly created?: string;
-  readonly modified?: string;
-  readonly software?: string;
-  readonly mainPageUrl?: string;
-  readonly mainPageDate?: string;
-  readonly [field: string]: unknown;
-}
-
-/** One line of `pages/pages.jsonl` after the header line. */
-export interface WaczPageType {
-  /** Page URL. */
-  readonly url: string;
-  /** RFC 3339 capture time. */
-  readonly ts: string;
-  readonly title?: string;
-  readonly id?: string;
-  /** Text extracted from the page, for search. */
-  readonly text?: string;
-  /** Bytes of the page and its resources. */
-  readonly size?: number;
-  readonly [field: string]: unknown;
-}
-
-/** Result of {@link WaczArchiveType.verify}. */
-export interface WaczVerificationType {
-  /** True when nothing is missing and no check failed. */
-  readonly valid: boolean;
-  /** Failed checks, one sentence each. */
-  readonly errors: readonly string[];
-  /** Required WACZ parts that are absent: `archive/`, `indexes/`, `pages/pages.jsonl`. */
-  readonly missing: readonly string[];
-  /** Resources whose size and sha256 matched. */
-  readonly checked: number;
-  /** CDXJ lines whose WARC record matched them; see `checkReplay` in `./verify.ts`. */
-  readonly records: number;
-}
-
-/** Options for {@link openWacz}. ZIP limits apply to every later read through this WACZ. */
-export interface WaczOpenOptionsType extends ZipOpenOptionsType {
-  /** Largest `datapackage.json`, pages or index file read as text. Default 16 MiB. */
-  readonly maxTextBytes?: number;
-}
-
-/** An opened WACZ. It borrows the source and the ZIP reader. */
-export interface WaczArchiveType {
-  /** The ZIP reader, for files this API does not model. */
-  readonly zip: ZipArchiveType;
-  /** Parsed `datapackage.json`. */
-  readonly package: WaczPackageType;
-  /** WARC file names under `archive/`, without the folder. */
-  readonly warcs: readonly string[];
-  /** Reads `pages/<name>`, default `pages.jsonl`. The header line is skipped. */
-  readPages(name?: string): Promise<WaczPageType[]>;
-  /** Reads and parses every CDXJ file under `indexes/`, plain or gzip. ZipNum `.idx` files are skipped. */
-  readIndex(): Promise<CdxjRecordType[]>;
-  /** Opens `archive/<filename>` as a WARC. The file must be STORED in the ZIP. */
-  openWarc(filename: string, options?: WarcOpenOptionsType): Promise<WarcArchiveType>;
-  /**
-   * Checks `datapackage-digest.json`, then every resource's size and sha256,
-   * that every ZIP file is listed, and that the required parts exist. Reads
-   * every file once.
-   */
-  verify(): Promise<WaczVerificationType>;
-}
-
-/** Zod schema for one `datapackage.json` resource. */
-export const WaczResourceSchema: z.ZodType<WaczResourceType> = z.object({
-  path: z.string().min(1),
-  hash: z.string().min(1),
-  bytes: z.number().int().nonnegative(),
-  name: z.string().optional(),
-}).passthrough() as z.ZodType<WaczResourceType>;
-
-/** Zod schema for `datapackage.json`. */
-export const WaczPackageSchema: z.ZodType<WaczPackageType> = z.object({
-  profile: z.literal("data-package"),
-  wacz_version: z.string(),
-  resources: z.array(WaczResourceSchema),
-}).passthrough() as z.ZodType<WaczPackageType>;
-
-/** Zod schema for `datapackage-digest.json`. */
-export const WaczDigestSchema: z.ZodType<{ readonly path: string; readonly hash: string }> = z.object({
-  path: z.string(),
-  hash: z.string(),
-}).passthrough();
+export { WaczDigestSchema, WaczPackageSchema, WaczResourceSchema } from "./manifest.ts";
+export type {
+  DigestOptionsType,
+  WaczArchiveType,
+  WaczOpenOptionsType,
+  WaczPackageType,
+  WaczPageType,
+  WaczResourceType,
+  WaczVerificationType,
+  WaczVerifyOptionsType,
+} from "./types.ts";
 
 /** Zod schema for one page line. */
 export const WaczPageSchema: z.ZodType<WaczPageType> = z.object({
   url: z.string(),
   ts: z.string(),
 }).passthrough() as z.ZodType<WaczPageType>;
-
-/** Returns lowercase hex. */
-function toHex(bytes: Uint8Array): string {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
 
 /**
  * A byte source over one STORED ZIP member.
@@ -244,6 +158,35 @@ export async function openWacz(source: ByteSourceType, options: WaczOpenOptionsT
       .map((entry) => entry.name.slice(8)),
   );
 
+  /** Reads and parses one CDXJ file, plain or gzip. */
+  async function readCdxjFile(entry: ZipEntryType): Promise<CdxjRecordType[]> {
+    if (!entry.name.endsWith(".gz")) return parseCdxj(await readText(entry));
+    // A STORED file is decoded by range. A deflated one is read whole first.
+    const input = entry.method === 0 ? toSource(zip, entry) : createByteSource((await zip.read(entry.id)).bytes);
+    return parseCdxj(new TextDecoder().decode(await gunzip(input, maxText)));
+  }
+  /** Reads a byte range of a file. A DEFLATED file decodes from its start, so it is read whole and sliced. */
+  async function readRange(entry: ZipEntryType, offset: number, length: number): Promise<Uint8Array> {
+    if (entry.method === 0) return (await zip.read(entry.id, { offset, length })).bytes;
+    return (await zip.read(entry.id)).bytes.slice(offset, offset + length);
+  }
+  /** Every `indexes/*.idx`, parsed, and the data files they name. */
+  async function readCompressed(): Promise<{ indexes: ZipnumIndexType[]; data: Set<string> }> {
+    const indexes: ZipnumIndexType[] = [];
+    const data = new Set<string>();
+    for (const entry of files) {
+      if (!entry.name.startsWith("indexes/") || !entry.name.endsWith(".idx")) continue;
+      const index = parseZipnum(await readText(entry));
+      indexes.push(index);
+      data.add(index.filename);
+      for (const block of index.blocks) data.add(block.filename);
+    }
+    return { indexes, data };
+  }
+  // Lookups read the `.idx` files and the plain CDXJ files once, on first use.
+  let compressed: Promise<{ indexes: ZipnumIndexType[]; data: Set<string> }> | undefined;
+  let plain: Promise<CdxjRecordType[]> | undefined;
+
   const archive: WaczArchiveType = Object.freeze({
     zip,
     package: pkg,
@@ -274,18 +217,40 @@ export async function openWacz(source: ByteSourceType, options: WaczOpenOptionsT
       for (const entry of files) {
         if (!entry.name.startsWith("indexes/")) continue;
         if (/\.(cdxj?|cdxj?\.gz)$/.test(entry.name) === false) continue;
-        let text: string;
-        if (entry.name.endsWith(".gz")) {
-          // A STORED file is decoded by range. A deflated one is read whole first.
-          const input = entry.method === 0 ? toSource(zip, entry) : createByteSource((await zip.read(entry.id)).bytes);
-          const bytes = await gunzip(input, maxText);
-          text = new TextDecoder().decode(bytes);
-        } else {
-          text = await readText(entry);
-        }
-        records.push(...parseCdxj(text));
+        records.push(...await readCdxjFile(entry));
       }
       return records;
+    },
+    async getRecords(url: string): Promise<CdxjRecordType[]> {
+      const key = getSurt(url);
+      const found: CdxjRecordType[] = [];
+      const { indexes, data } = await (compressed ??= readCompressed());
+      for (const index of indexes) {
+        for (const block of findBlocks(index.blocks, key)) {
+          const entry = find(`indexes/${block.filename}`);
+          if (entry === undefined) {
+            throw invalid(`An index.idx block names indexes/${block.filename}, which is not in the WACZ.`);
+          }
+          if (block.offset + block.length > entry.size) throw invalid(`An index.idx block lies outside ${entry.name}.`);
+          const bytes = await readRange(entry, block.offset, block.length);
+          if (block.digest !== undefined && getBlockDigest(bytes) !== block.digest.toLowerCase()) {
+            throw new ArchiveError("checksum-mismatch", `An index.idx block digest does not match ${entry.name}.`);
+          }
+          const text = new TextDecoder().decode(await gunzipBlock(bytes, maxText));
+          for (const record of parseCdxj(text)) if (record.key === key) found.push(record);
+        }
+      }
+      plain ??= (async () => {
+        const records: CdxjRecordType[] = [];
+        for (const entry of files) {
+          const name = entry.name.slice("indexes/".length);
+          if (!entry.name.startsWith("indexes/") || data.has(name) || !/\.(cdxj?|cdxj?\.gz)$/.test(name)) continue;
+          records.push(...await readCdxjFile(entry));
+        }
+        return records;
+      })();
+      for (const record of await plain) if (record.key === key) found.push(record);
+      return found.sort((a, b) => a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0);
     },
     async openWarc(filename: string, warcOptions: WarcOpenOptionsType = {}): Promise<WarcArchiveType> {
       const entry = find(`archive/${filename}`);
@@ -297,77 +262,49 @@ export async function openWacz(source: ByteSourceType, options: WaczOpenOptionsT
       }
       return await openWarcFile(toSource(zip, entry), warcOptions);
     },
-    async verify(): Promise<WaczVerificationType> {
+    async verify(verifyOptions: WaczVerifyOptionsType = {}): Promise<WaczVerificationType> {
       const errors: string[] = [];
       const missing: string[] = [];
-      let count = 0;
-      const digestEntry = find("datapackage-digest.json");
-      if (digestEntry !== undefined) {
-        let value: unknown;
-        try {
-          value = JSON.parse(await readText(digestEntry));
-        } catch {
-          value = undefined;
-        }
-        const digest = WaczDigestSchema.safeParse(value);
-        const hash = new Sha256();
-        hash.update(new TextEncoder().encode(manifestText));
-        if (!digest.success || digest.data.path !== "datapackage.json") {
-          errors.push("datapackage-digest.json does not name datapackage.json.");
-        } else if (digest.data.hash !== `sha256:${toHex(hash.digest())}`) {
-          errors.push("datapackage-digest.json does not match datapackage.json.");
-        }
-      }
-      const listed = new Set<string>();
-      for (const resource of pkg.resources) {
-        if (listed.has(resource.path)) errors.push(`datapackage.json lists ${resource.path} twice.`);
-        listed.add(resource.path);
-        const entry = find(resource.path);
-        if (entry === undefined) {
-          errors.push(`datapackage.json lists ${resource.path}, which is not in the ZIP.`);
-          continue;
-        }
-        if (entry.size !== resource.bytes) errors.push(`${resource.path} size does not match datapackage.json.`);
-        if (!/^sha256:[0-9a-f]{64}$/i.test(resource.hash)) {
-          errors.push(`${resource.path} hash is not sha256:<hex>.`);
-          continue;
-        }
-        const hash = new Sha256();
-        if (entry.method === 0) {
-          const chunk = 1024 * 1024;
-          for (let offset = 0; offset < entry.size; offset += chunk) {
-            const length = Math.min(chunk, entry.size - offset);
-            hash.update((await zip.read(entry.id, { offset, length, verify: offset + length === entry.size })).bytes);
-          }
-        } else {
-          // A DEFLATED entry decodes from its start for any range, so read it once
-          // instead of once per chunk. The ZIP reader's limits still bound the bytes.
-          hash.update((await zip.read(entry.id, { verify: true })).bytes);
-        }
-        if (`sha256:${toHex(hash.digest())}` !== resource.hash.toLowerCase()) {
-          errors.push(`${resource.path} sha256 does not match datapackage.json.`);
-        } else if (entry.size === resource.bytes) count++;
-      }
-      for (const entry of files) {
-        if (entry.name === "datapackage.json" || entry.name === "datapackage-digest.json") continue;
-        if (!listed.has(entry.name)) errors.push(`${entry.name} is in the ZIP but not in datapackage.json.`);
-        if (entry.name.startsWith("archive/") && entry.method !== 0) errors.push(`${entry.name} is not STORED.`);
-      }
+      const count = await checkManifest({ zip, files, text: manifestText, package: pkg, readText }, errors);
       if (warcs.length === 0) missing.push("archive/");
       if (!files.some((entry) => entry.name.startsWith("indexes/"))) missing.push("indexes/");
       if (find("pages/pages.jsonl") === undefined) missing.push("pages/pages.jsonl");
-      const records = await checkReplay({
-        readIndex: () => archive.readIndex(),
-        readPages: () => archive.readPages(),
-        openWarc: (filename) => archive.openWarc(filename),
-        getWarc: (filename) => find(`archive/${filename}`),
-      }, errors);
+      const replay = await checkReplay(
+        {
+          readIndex: () => archive.readIndex(),
+          readPages: () => archive.readPages(),
+          openWarc: (filename) => archive.openWarc(filename),
+          getWarc: (filename) => find(`archive/${filename}`),
+        },
+        errors,
+        verifyOptions.digests,
+      );
+      let blocks = 0;
+      for (const entry of files) {
+        if (!entry.name.startsWith("indexes/") || !entry.name.endsWith(".idx")) continue;
+        let text: string;
+        try {
+          text = await readText(entry);
+        } catch (cause) {
+          errors.push(`${entry.name} could not be read: ${(cause as Error).message}`);
+          continue;
+        }
+        blocks += await checkZipnum({
+          name: entry.name,
+          text,
+          getData: (filename) => find(`indexes/${filename}`),
+          readData: async (filename, offset, length) => await readRange(find(`indexes/${filename}`)!, offset, length),
+          maxBytes: maxText,
+        }, errors);
+      }
       return Object.freeze({
         valid: errors.length === 0 && missing.length === 0,
         errors: Object.freeze(errors),
         missing: Object.freeze(missing),
         checked: count,
-        records,
+        records: replay.records,
+        blocks,
+        digests: replay.digests,
       });
     },
   });
