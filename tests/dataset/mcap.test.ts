@@ -6,6 +6,7 @@ import type { ByteSource } from "../../src/source.ts";
 import nativeFixture from "../fixtures/mcap/independent.json" with { type: "json" };
 import { createFormatLedger, openMcap } from "../../src/dataset/mcap/mod.ts";
 import type { McapOpenOptionsType } from "../../src/dataset/mcap/mod.ts";
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 const utf8 = new TextEncoder();
 const join = (...parts: Uint8Array[]): Uint8Array => {
   const result = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
@@ -104,6 +105,12 @@ describe("MCAP major0 bounded uncompressed view", () => {
     expect((await recording.read(0)).bytes).toEqual(payload);
     expect(recording.integrity.status).toBe("verified");
     expect((await recording.verify({ scope: "data" })).integrity.status).toBe("verified");
+  });
+  it("keeps recording methods on a shared prototype and fails a detached call", async () => {
+    const first = await open(), second = await open();
+    expectShared(first, second, ["messages", "read", "readAttachment", "source", "attachmentSource", "verify"]);
+    await expectDetached(first.read, 0);
+    expect((await first.read.bind(first)(0)).bytes).toEqual(payload);
   });
   it("checks the complete containing chunk for a one-byte selected read", async () => {
     const recording = await open(file([chunk([schema(), channel(), message(), message(new Uint8Array([7]))])]));

@@ -1,110 +1,16 @@
 /** Inspect bounded, uncompressed MCAP major-0 recordings over an explicit borrowed source. @module */
 import { resolveLimit } from "../../integer.ts";
-import { assertAtMost, assertInteger, createFormatLedger } from "../../format/budget.ts";
-import { isBytes, toView } from "../../bytes.ts";
+import { assertAtMost, assertInteger } from "../../format/budget.ts";
 import type { ByteSource } from "../../source.ts";
-import { FormatError, invalid, unsupported } from "../../format/error.ts";
+import { invalid, unsupported } from "../../format/error.ts";
 import { createView } from "../../format/field.ts";
-import type { FormatLedger, FormatWorkType } from "../../format/budget.ts";
-import { crc32 } from "../../hash.ts";
-import type {
-  McapAttachmentType,
-  McapCallOptionsType,
-  McapChannelType,
-  McapFile,
-  McapIntegrityType,
-  McapMessageType,
-  McapOpenOptionsType,
-  McapPageOptionsType,
-  McapReadOptionsType,
-  McapReadType,
-  McapSchemaType,
-  McapVerifyOptionsType,
-} from "./types.ts";
+import type { McapChannelType, McapFile, McapOpenOptionsType, McapSchemaType } from "./types.ts";
+import { Recording } from "./file.ts";
+import { authority, charge, check, fetch, fresh, safe, same } from "./work.ts";
+import type { AttachmentType, ColumnsType, SourceStateType, UnitType } from "./work.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
-/** One owner of a read: its ledger and its limits. */
-interface OwnerType {
-  readonly identity: FormatLedger;
-  readonly reserve: FormatLedger["reserve"];
-}
-/** The limits of one read and of each parent read that composes it. */
-interface AuthorityType {
-  readonly owners: readonly OwnerType[];
-  readonly signal: AbortSignal | undefined;
-}
-/** The work counters that the reader changes. */
-interface WorkType {
-  sourceBytes: number;
-  requests: number;
-  decodedBytes: number;
-  outputBytes: number;
-  metadataBytes: number;
-  records: number;
-}
-/** One CRC unit: a byte range and its expected CRC. */
-interface UnitType {
-  offset: number;
-  length: number;
-  crc: number;
-}
-/** An attachment with the location of its data and CRC. */
-interface AttachmentType extends McapAttachmentType {
-  offset: number;
-  unit: UnitType;
-}
-/** Message index columns, as typed arrays. */
-interface ColumnsType {
-  offset: Float64Array;
-  size: Float64Array;
-  channel: Uint32Array;
-  sequence: Uint32Array;
-  log: BigUint64Array;
-  publish: BigUint64Array;
-  chunk: Int32Array;
-}
-/** Returns work counters with every count at zero. */
-function fresh(): WorkType {
-  return { sourceBytes: 0, requests: 0, decodedBytes: 0, outputBytes: 0, metadataBytes: 0, records: 0 };
-}
-/** Converts a 64-bit value to a number and fails when it is not a safe integer. */
-function safe(n: bigint): number {
-  if (n > BigInt(Number.MAX_SAFE_INTEGER)) throw unsupported("MCAP extent exceeds exact JavaScript addressing.");
-  return Number(n);
-}
-/** True when two byte arrays are equal. */
-function same(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((n, i) => n === b[i]);
-}
-/** Combines two optional signals into one that aborts when either aborts. */
-function signals(a: AbortSignal | undefined, b: AbortSignal | undefined): AbortSignal | undefined {
-  return a && b && a !== b ? AbortSignal.any([a, b]) : a ?? b;
-}
-/** Snapshot borrowed ledger methods and preserve every distinct ancestor, including local lifetime policy. */
-function authority(options: McapCallOptionsType, parent?: AuthorityType): AuthorityType {
-  const owners = [...(parent?.owners ?? [])];
-  for (const ledger of [createFormatLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
-    if (owners.some((o) => o.identity === ledger)) continue;
-    const { reserve, inspect } = ledger;
-    if (typeof reserve !== "function" || typeof inspect !== "function") {
-      throw new TypeError("MCAP ledger requires reserve and inspect.");
-    }
-    owners.push({ identity: ledger, reserve: reserve.bind(ledger) });
-  }
-  assertAtMost(owners.length, 16, "MCAP inherited budget owners");
-  return { owners, signal: signals(parent?.signal, options.signal) };
-}
-/** Charges work to the counters and to each ledger of the read. */
-function charge(auth: AuthorityType, work: WorkType, kind: keyof FormatWorkType, n: number): void {
-  assertInteger(n, "MCAP work");
-  auth.signal?.throwIfAborted();
-  for (const owner of auth.owners) {
-    owner.reserve(kind, n);
-    auth.signal?.throwIfAborted();
-  }
-  work[kind] += n;
-}
 
 /** Index physical records without loading message bodies or trusting optional indexes. The source stays borrowed. */
 export async function openMcap(input: ByteSource, inputOptions: McapOpenOptionsType): Promise<McapFile> {
@@ -139,31 +45,9 @@ export async function openMcap(input: ByteSource, inputOptions: McapOpenOptionsT
     assertAtMost(n, policy.metadata - opened.metadataBytes, "MCAP retained metadata");
     opened.metadataBytes += n;
   };
-  /** Source counts are reserved before callbacks; copied bytes cannot change during a later await. */
-  async function fetch(
-    auth: AuthorityType,
-    work: WorkType,
-    offset: number,
-    length: number,
-    paid = false,
-  ): Promise<Uint8Array> {
-    assertInteger(offset, "MCAP offset");
-    assertInteger(length, "MCAP length");
-    auth.signal?.throwIfAborted();
-    if (offset > size || length > size - offset) throw invalid("MCAP extent exceeds source.");
-    if (!length) return new Uint8Array();
-    if (!paid) {
-      charge(auth, work, "sourceBytes", length);
-      charge(auth, work, "requests", 1);
-      charge(auth, work, "decodedBytes", length);
-    }
-    const value = await read(offset, length, auth.signal ? { signal: auth.signal } : {});
-    auth.signal?.throwIfAborted();
-    if (!isBytes(value)) throw invalid("MCAP source returned a non-byte extent.");
-    const bytes = toView(value);
-    if (bytes.byteLength !== length) throw invalid("MCAP source returned an incomplete extent.");
-    return new Uint8Array(bytes);
-  }
+  const source: SourceStateType = { size, read, verify: policy.verify };
+  /** Reads an extent for the open call and charges the open call's owners. */
+  const load = (offset: number, length: number) => fetch(source, opening, opened, offset, length);
   /** A field cursor never treats a length prefix as permission to allocate unbounded metadata. */
   function cursor(offset: number, end: number) {
     let at = offset;
@@ -171,7 +55,7 @@ export async function openMcap(input: ByteSource, inputOptions: McapOpenOptionsT
       assertInteger(n, "MCAP field length");
       if (n > end - at) throw invalid("MCAP field exceeds record.");
       if (retain) metadata(n);
-      const result = await fetch(opening, opened, at, n);
+      const result = await load(at, n);
       at += n;
       return result;
     }
@@ -230,25 +114,6 @@ export async function openMcap(input: ByteSource, inputOptions: McapOpenOptionsT
     opaque: { opcode: number; offset: number; size: number }[] = [],
     meta: { name: string; values: Readonly<Record<string, string>> }[] = [];
   let count = 0, recordCount = 0, library = "", profile = "", dataEnd = -1, dataCrc = 0;
-  function descriptor(id: number): McapMessageType {
-    assertInteger(id, "MCAP message id");
-    if (id >= count) throw new RangeError("Unknown MCAP message id.");
-    const col = columns[Math.floor(id / 256)]!, i = id % 256, chunk = col.chunk[i]!;
-    return Object.freeze({
-      id,
-      channelId: col.channel[i]!,
-      sequence: col.sequence[i]!,
-      logTime: col.log[i]!,
-      publishTime: col.publish[i]!,
-      size: col.size[i]!,
-      ...(chunk < 0 ? {} : { chunkId: chunk }),
-    });
-  }
-  function physical(id: number): { offset: number; length: number; chunk: number } {
-    descriptor(id);
-    const col = columns[Math.floor(id / 256)]!, i = id % 256;
-    return { offset: col.offset[i]!, length: col.size[i]!, chunk: col.chunk[i]! };
-  }
   function addMessage(offset: number, length: number, head: Uint8Array, chunk: number): void {
     assertAtMost(count + 1, policy.messages, "MCAP message count");
     const data = createView(head), channel = data.getUint16(0, true);
@@ -280,7 +145,7 @@ export async function openMcap(input: ByteSource, inputOptions: McapOpenOptionsT
     if (end - at < 9) throw invalid("Truncated MCAP record header.");
     assertAtMost(++recordCount, policy.records, "MCAP record visits");
     opened.records++;
-    const h = await fetch(opening, opened, at, 9), length = safe(createView(h).getBigUint64(1, true));
+    const h = await load(at, 9), length = safe(createView(h).getBigUint64(1, true));
     if (!h[0]) throw invalid("MCAP opcode zero is invalid.");
     if (length > end - at - 9) throw invalid("MCAP record exceeds enclosing extent.");
     return { op: h[0]!, body: at + 9, end: at + 9 + length, length };
@@ -324,7 +189,7 @@ export async function openMcap(input: ByteSource, inputOptions: McapOpenOptionsT
     }
     if (op === 5) {
       if (end - body < 22) throw invalid("Truncated MCAP Message.");
-      addMessage(body + 22, end - body - 22, await fetch(opening, opened, body, 22), chunk);
+      addMessage(body + 22, end - body - 22, await load(body, 22), chunk);
       return;
     }
     if (op === 6) {
@@ -363,7 +228,7 @@ export async function openMcap(input: ByteSource, inputOptions: McapOpenOptionsT
         length = await c.number(8),
         offset = c.position();
       if (length > end - offset - 4) throw invalid("MCAP Attachment exceeds its record.");
-      const crc = createView(await fetch(opening, opened, offset + length, 4)).getUint32(0, true);
+      const crc = createView(await load(offset + length, 4)).getUint32(0, true);
       metadata(160);
       attachments.push({
         id: attachments.length,
@@ -389,14 +254,14 @@ export async function openMcap(input: ByteSource, inputOptions: McapOpenOptionsT
   }
   if (size < 54) throw invalid("MCAP file is too short.");
   const magic = new Uint8Array([137, 77, 67, 65, 80, 48, 13, 10]);
-  if (!same(await fetch(opening, opened, 0, 8), magic) || !same(await fetch(opening, opened, size - 8, 8), magic)) {
+  if (!same(await load(0, 8), magic) || !same(await load(size - 8, 8), magic)) {
     throw invalid("MCAP major-0 magic mismatch.");
   }
   const footerAt = size - 37, footer = await header(footerAt, size - 8);
   if (footer.op !== 2 || footer.length !== 20 || footer.end !== size - 8) {
     throw invalid("MCAP Footer must be the final exact 20-byte record.");
   }
-  const fd = createView(await fetch(opening, opened, footer.body, 20)),
+  const fd = createView(await load(footer.body, 20)),
     summaryStart = safe(fd.getBigUint64(0, true)),
     offsetStart = safe(fd.getBigUint64(8, true)),
     summaryCrc = fd.getUint32(16, true);
@@ -415,7 +280,7 @@ export async function openMcap(input: ByteSource, inputOptions: McapOpenOptionsT
     if (h.op === 15) {
       if (h.length !== 4) throw invalid("MCAP DataEnd is exactly 4 bytes.");
       dataEnd = at;
-      dataCrc = createView(await fetch(opening, opened, h.body, 4)).getUint32(0, true);
+      dataCrc = createView(await load(h.body, 4)).getUint32(0, true);
       at = h.end;
       break;
     }
@@ -439,7 +304,7 @@ export async function openMcap(input: ByteSource, inputOptions: McapOpenOptionsT
     }
     if (h.op === 3 || h.op === 4) {
       if (h.length < 2) throw invalid("Truncated MCAP summary definition.");
-      const id = createView(await fetch(opening, opened, h.body, 2)).getUint16(0, true);
+      const id = createView(await load(h.body, 2)).getUint16(0, true);
       if (id !== 0 && h.op === 3 && !schemas.has(id) || h.op === 4 && !channels.has(id)) {
         throw invalid("MCAP summary definition is absent from the data section.");
       }
@@ -455,36 +320,6 @@ export async function openMcap(input: ByteSource, inputOptions: McapOpenOptionsT
     if (h.op !== 14 || h.length < 17) throw invalid("Invalid MCAP SummaryOffset framing.");
     at = h.end;
   }
-  /** Reserve full verification I/O before allocating its bounded scratch or selected result. */
-  function reserve(auth: AuthorityType, work: WorkType, offset: number, length: number): void {
-    if (offset > size || length > size - offset) throw invalid("MCAP check extent exceeds source.");
-    assertAtMost(length, policy.verify, "MCAP whole CRC unit");
-    charge(auth, work, "sourceBytes", length);
-    charge(auth, work, "requests", Math.ceil(length / 65536));
-    charge(auth, work, "decodedBytes", length);
-  }
-  async function check(
-    auth: AuthorityType,
-    work: WorkType,
-    unit: UnitType,
-    scope: McapIntegrityType["scope"],
-    id?: number,
-    paid = false,
-  ): Promise<McapIntegrityType> {
-    const result = { scope, ...(id === undefined ? {} : { id }) };
-    auth.signal?.throwIfAborted();
-    if (!unit.crc) return { ...result, status: "not-provided" };
-    if (!paid) reserve(auth, work, unit.offset, unit.length);
-    let state = 0xffffffff;
-    for (let n = 0; n < unit.length; n += 65536) {
-      state = crc32(await fetch(auth, work, unit.offset + n, Math.min(65536, unit.length - n), true), state);
-      auth.signal?.throwIfAborted();
-    }
-    if (((state ^ 0xffffffff) >>> 0) !== unit.crc) {
-      throw new FormatError("checksum-mismatch", `MCAP ${scope} CRC mismatch.`);
-    }
-    return { ...result, status: "verified" };
-  }
   const summaryUnit = {
     offset: summaryStart || footerAt,
     length: footerAt + 25 - (summaryStart || footerAt),
@@ -492,164 +327,38 @@ export async function openMcap(input: ByteSource, inputOptions: McapOpenOptionsT
   };
   const integrity = options.verifySummary === false
     ? { scope: "summary" as const, status: summaryCrc ? "pending" as const : "not-provided" as const }
-    : await check(opening, opened, summaryUnit, "summary");
+    : await check(source, opening, opened, summaryUnit, "summary");
   const dataUnit = { offset: 0, length: dataEnd, crc: dataCrc };
-  function attachment(id: number): AttachmentType {
-    assertInteger(id, "MCAP attachment id");
-    const a = attachments[id];
-    if (!a) throw new RangeError("Unknown MCAP attachment id.");
-    return a;
-  }
-  function interval(length: number, call: McapReadOptionsType): { offset: number; length: number } {
-    const offset = call.offset ?? 0, n = call.length ?? length - offset;
-    assertInteger(offset, "MCAP payload offset");
-    assertInteger(n, "MCAP payload length");
-    if (offset > length || n > length - offset) throw new RangeError("MCAP payload interval exceeds selected record.");
-    assertAtMost(n, policy.read, "MCAP returned interval");
-    return { offset, length: n };
-  }
-  async function selected(id: number, call: McapReadOptionsType, isAttachment: boolean): Promise<McapReadType> {
-    const auth = authority({ ...call }, opening),
-      work = fresh(),
-      p = isAttachment ? attachment(id) : physical(id),
-      length = "size" in p ? p.size : p.length,
-      part = interval(length, call);
-    const unit = isAttachment
-      ? (p as AttachmentType).unit
-      : (p as { chunk: number }).chunk < 0
-      ? dataUnit
-      : chunks[(p as { chunk: number }).chunk]!;
-    const scope = isAttachment ? "attachment" : (p as { chunk: number }).chunk < 0 ? "data" : "chunk";
-    // An ordinary message does not trigger whole-recording CRC work implicitly.
-    const verify = call.verify !== false && (isAttachment || scope === "chunk");
-    if (verify && unit.crc) reserve(auth, work, unit.offset, unit.length);
-    charge(auth, work, "sourceBytes", part.length);
-    charge(auth, work, "requests", part.length ? 1 : 0);
-    charge(auth, work, "decodedBytes", part.length);
-    charge(auth, work, "outputBytes", part.length);
-    const status: McapIntegrityType = verify
-      ? await check(
-        auth,
-        work,
-        unit,
-        scope,
-        isAttachment ? id : scope === "chunk" ? (p as { chunk: number }).chunk : undefined,
-        true,
-      )
-      : { scope, status: unit.crc ? "pending" as const : "not-provided" as const };
-    const bytes = await fetch(auth, work, p.offset + part.offset, part.length, true);
-    return { bytes, integrity: status, work: { ...work } };
-  }
-  function payloadSource(id: number, call: McapCallOptionsType, isAttachment: boolean): ByteSource {
-    const auth = authority({ ...call }, opening),
-      p = isAttachment ? attachment(id) : physical(id),
-      length = "size" in p ? p.size : p.length;
-    return {
-      size: length,
-      ...(identity === undefined ? {} : { identity: JSON.stringify(["mcap0", identity, p.offset, length]) }),
-      ...(stability === undefined ? {} : { stability }),
-      async read(offset, n, readOptions = {}) {
-        const child = authority({ ...readOptions }, auth), work = fresh();
-        assertInteger(offset, "MCAP source offset");
-        assertInteger(n, "MCAP source length");
-        if (offset > length || n > length - offset) throw new RangeError("MCAP payload source range exceeds record.");
-        assertAtMost(n, policy.read, "MCAP source interval");
-        charge(child, work, "outputBytes", n);
-        return await fetch(child, work, p.offset + offset, n);
-      },
-    };
-  }
   const schemaOutput = [...schemas.values()].reduce((n, schema) => n + schema.data.length, 0);
   charge(opening, opened, "outputBytes", schemaOutput);
   const schemasPublic = Object.freeze(
     [...schemas.values()].map(({ tail: _, data, ...rest }) => Object.freeze({ ...rest, data: new Uint8Array(data) })),
   );
   const channelsPublic = Object.freeze([...channels.values()].map(({ tail: _, ...rest }) => Object.freeze(rest)));
-  const attachmentsPublic = Object.freeze(attachments.map(({ offset: _, unit: __, ...rest }) => Object.freeze(rest)));
   opening.signal?.throwIfAborted();
-  return Object.freeze({
-    profile: "mcap0-uncompressed",
-    library,
-    recordingProfile: profile,
-    messageCount: count,
-    chunkCount: chunks.length,
-    work: Object.freeze({ ...opened }),
-    integrity: Object.freeze(integrity),
-    diagnostics: Object.freeze([
-      "Optional indexes and statistics are not payload authority and remain unexamined.",
-      "Physical CRC checks do not authenticate or decode application payloads.",
-    ]),
-    opaque: Object.freeze(opaque.map((x) => Object.freeze(x))),
-    schemas: schemasPublic,
-    channels: channelsPublic,
-    attachments: attachmentsPublic,
-    metadata: Object.freeze(meta.map((x) => Object.freeze(x))),
-    messages(call: McapPageOptionsType = {}) {
-      const auth = authority({ ...call }, opening);
-      auth.signal?.throwIfAborted();
-      let at = call.cursor ?? 0;
-      assertInteger(at, "MCAP page cursor");
-      if (at > count) throw new RangeError("MCAP page cursor exceeds messages.");
-      const take = resolveLimit(call.limit, 256, 4096, "MCAP page results"),
-        scan = resolveLimit(call.maxScanned, 8192, 65536, "MCAP page scan");
-      if (!take || !scan) throw new RangeError("MCAP page limits must be positive.");
-      if (call.channelId !== undefined) {
-        assertInteger(call.channelId, "MCAP channel filter");
-        if (call.channelId > 65535) throw new RangeError("MCAP channel id exceeds uint16.");
-      }
-      for (
-        const t of [call.startLogTime, call.endLogTime]
-      ) {
-        if (t !== undefined && (typeof t !== "bigint" || t < 0n || t > 0xffffffffffffffffn)) {
-          throw new RangeError("MCAP time filter must be uint64 bigint.");
-        }
-      }
-      if (
-        call.startLogTime !== undefined && call.endLogTime !== undefined && call.endLogTime < call.startLogTime
-      ) throw new RangeError("MCAP time interval is reversed.");
-      const messages: McapMessageType[] = [];
-      let scanned = 0;
-      while (at < count && scanned < scan && messages.length < take) {
-        auth.signal?.throwIfAborted();
-        const d = descriptor(at++);
-        scanned++;
-        if (
-          call.channelId !== undefined && d.channelId !== call.channelId ||
-          call.startLogTime !== undefined && d.logTime < call.startLogTime ||
-          call.endLogTime !== undefined && d.logTime >= call.endLogTime
-        ) continue;
-        messages.push(d);
-      }
-      return Object.freeze({ messages: Object.freeze(messages), scanned, ...(at < count ? { cursor: at } : {}) });
-    },
-    read(id: number, call: McapReadOptionsType = {}) {
-      return selected(id, { ...call }, false);
-    },
-    readAttachment(id: number, call: McapReadOptionsType = {}) {
-      return selected(id, { ...call }, true);
-    },
-    source(id: number, call: McapCallOptionsType = {}) {
-      return payloadSource(id, call, false);
-    },
-    attachmentSource(id: number, call: McapCallOptionsType = {}) {
-      return payloadSource(id, call, true);
-    },
-    async verify(inputCall: McapVerifyOptionsType) {
-      const call = { ...inputCall };
-      const auth = authority({ ...call }, opening), work = fresh();
-      let unit: UnitType;
-      if (call.scope === "summary") unit = summaryUnit;
-      else if (call.scope === "data") unit = dataUnit;
-      else if (call.scope === "attachment") unit = attachment(call.id!).unit;
-      else if (call.scope === "chunk") {
-        assertInteger(call.id!, "MCAP chunk id");
-        const found = chunks[call.id!];
-        if (!found) throw new RangeError("Unknown MCAP chunk id.");
-        unit = found;
-      } else throw new TypeError("Unknown MCAP verification scope.");
-      return { integrity: await check(auth, work, unit, call.scope, call.id), work: { ...work } };
-    },
-  });
+  return Object.freeze(
+    new Recording({
+      source,
+      identity,
+      stability,
+      opening,
+      maxRead: policy.read,
+      count,
+      columns,
+      chunks,
+      attachments,
+      dataUnit,
+      summaryUnit,
+      library,
+      recordingProfile: profile,
+      work: Object.freeze({ ...opened }),
+      integrity: Object.freeze(integrity),
+      opaque: Object.freeze(opaque.map((x) => Object.freeze(x))),
+      schemas: schemasPublic,
+      channels: channelsPublic,
+      metadata: Object.freeze(meta.map((x) => Object.freeze(x))),
+    }),
+  );
 }
 
 export type {
