@@ -30,6 +30,8 @@ const shown = 6;
 export interface SpawnOptionsType {
   /** Variables set or removed for the child. An undefined value removes the variable. */
   readonly env?: Readonly<NodeJS.ProcessEnv>;
+  /** Working directory for the child. Defaults to the repository root. */
+  readonly cwd?: string;
 }
 
 /**
@@ -40,7 +42,11 @@ export interface SpawnOptionsType {
 export function spawn(program: string, args: readonly string[], options: SpawnOptionsType = {}): void {
   const line = args.length > shown ? `${args.slice(0, 3).join(" ")} … (${args.length} arguments)` : args.join(" ");
   console.log(`==> ${program} ${line}`);
-  const result = spawnSync(program, args, { cwd: root, stdio: "inherit", env: { ...process.env, ...options.env } });
+  const result = spawnSync(program, args, {
+    cwd: options.cwd ?? root,
+    stdio: "inherit",
+    env: { ...process.env, ...options.env },
+  });
   if (result.error) throw new Error(`${program} ${line} could not start: ${result.error.message}`);
   if (result.status !== 0) throw new Error(`${program} ${line} exited with ${result.status ?? result.signal}.`);
 }

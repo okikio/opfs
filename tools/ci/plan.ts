@@ -40,6 +40,7 @@ export const lanes = [
   "stress",
   "rust",
   "native",
+  "addon",
 ] as const;
 /** One lane name, such as `"source"` or `"browser"`. */
 export type LaneType = (typeof lanes)[number];
@@ -88,6 +89,7 @@ export function plan(
     stress: selected("stress"),
     rust: native,
     native: native && families.has("native"),
+    addon: native && families.has("native"),
   };
 }
 
