@@ -3,13 +3,13 @@
  *
  * @module
  */
-import type { WritableOptionsType } from "../driver/file.ts";
+import type { WritableOptionsType } from "../driver/file/mod.ts";
 import type { Adapter } from "../adapter/definition.ts";
-import type { RevisionType } from "../driver/file.ts";
+import type { RevisionType } from "../driver/file/mod.ts";
 import type { EntryKindType, MetricsModeType, OptimizationType, WriteModeType } from "../schema/types.ts";
 import { type InspectionType } from "../capability.ts";
 import { type MetricsType } from "../metrics.ts";
-import { type PlanInputType, type PlanType } from "../plan.ts";
+import { type PlanInputType, type PlanType } from "../plan/mod.ts";
 import { type WriteDataType } from "../stream/mod.ts";
 import { type SyncFile } from "./sync.ts";
 import { type WritableFile } from "./writable.ts";

@@ -7,7 +7,7 @@ import { close } from "../../close.ts";
 import { openBytes } from "../../stream/mod.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { resolveRange } from "../../client/range.ts";
-import type { FileDriverReadOptionsType, FileDriverSignalOptionsType } from "../../driver/file.ts";
+import type { FileDriverReadOptionsType, FileDriverSignalOptionsType } from "../../driver/file/mod.ts";
 
 /** Per-target credentials are evaluated only after routing admission.
  * Redirected authentication query fields are stripped. A DataNode callback must

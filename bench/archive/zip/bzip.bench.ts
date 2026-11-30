@@ -1,7 +1,7 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { openZip } from "../../../src/archive/zip/mod.ts";
-import { createBzipDecoder } from "../../../src/codec/bzip.ts";
+import { createBzipDecoder } from "../../../src/codec/bzip/mod.ts";
 import { createBlobSource } from "../../../src/source.ts";
 import { expectBytes, report } from "../../harness/result.ts";
 import fixtures from "../../../tests/fixtures/zip-bzip/independent.json" with { type: "json" };

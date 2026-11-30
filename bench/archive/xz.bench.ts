@@ -1,7 +1,7 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
-import { openXz } from "../../src/archive/xz.ts";
+import { openXz } from "../../src/archive/xz/mod.ts";
 import { expectBytes, report } from "../harness/result.ts";
 import fixtures from "../../tests/fixtures/xz/independent.json" with { type: "json" };
 

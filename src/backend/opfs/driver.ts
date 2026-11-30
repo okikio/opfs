@@ -8,8 +8,8 @@ import type {
   FileDriverSignalOptionsType,
   FileDriverStatType,
   FileDriverWriteOptionsType,
-} from "../../driver/file.ts";
-import { defineFileDriver } from "../../driver/file.ts";
+} from "../../driver/file/mod.ts";
+import { defineFileDriver } from "../../driver/file/mod.ts";
 import { FileSystemError, throwIfAborted, toFileSystemError } from "../../error.ts";
 import { basename, dirname, type PathType, ROOT_PATH, splitPath } from "../../path.ts";
 import { openBytes, toByteStream, withAbortSignal } from "../../stream/mod.ts";

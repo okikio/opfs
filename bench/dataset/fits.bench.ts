@@ -1,7 +1,7 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
-import { openFits } from "../../src/dataset/fits.ts";
+import { openFits } from "../../src/dataset/fits/mod.ts";
 import { expectBytes, report } from "../harness/result.ts";
 import receipt from "../../tests/fixtures/fits/independent.json" with { type: "json" };
 

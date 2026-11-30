@@ -41,7 +41,7 @@ import {
   SupportModeSchema,
   WriteModeSchema,
 } from "../../src/schema/mod.ts";
-import { FileDriverCapabilitiesSchema } from "../../src/driver/file.ts";
+import { FileDriverCapabilitiesSchema } from "../../src/driver/file/mod.ts";
 import { RecordDriverCapabilitiesSchema, RecordReplacementSchema } from "../../src/driver/record.ts";
 import { ObjectDriverCapabilitiesSchema } from "../../src/driver/object.ts";
 import { RequestPolicySchema } from "../../src/client/request.ts";

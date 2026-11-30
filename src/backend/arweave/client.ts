@@ -4,14 +4,14 @@ import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
 import { createFormatLedger } from "../../format/budget.ts";
 import type { FormatLedger, FormatWorkType } from "../../format/budget.ts";
-import { ArweaveError, parseArweaveId, verifyArweaveTransaction } from "../../content/arweave.ts";
+import { ArweaveError, parseArweaveId, verifyArweaveTransaction } from "../../content/arweave/mod.ts";
 import type {
   ArweaveData,
   ArweaveDataOptionsType,
   ArweaveLimitsType,
   ArweaveTransaction,
   ArweaveVerifyOptionsType,
-} from "../../content/arweave.ts";
+} from "../../content/arweave/mod.ts";
 
 /** Constructor limits remain authoritative across all transactions created by this client. No globals are acquired. */
 export interface ArweaveClientOptionsType extends Omit<ArweaveVerifyOptionsType, "expectedId" | "expectedOwner"> {

@@ -43,7 +43,7 @@ import { z } from "zod";
 
 import { FileSystemError, throwIfAborted } from "../../error.ts";
 import { defineRecordDriver, type RecordBackend, type RecordListType } from "../../driver/record.ts";
-import type { FileDriverReadOptionsType, FileDriverWriteOptionsType } from "../../driver/file.ts";
+import type { FileDriverReadOptionsType, FileDriverWriteOptionsType } from "../../driver/file/mod.ts";
 import { basename, dirname } from "../../path.ts";
 import { open } from "../../chunk.ts";
 import { aggregate, close } from "../../close.ts";

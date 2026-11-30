@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { decodeLfsPointer, encodeLfsPointer, LfsClient } from "../../../src/content/lfs.ts";
+import { decodeLfsPointer, encodeLfsPointer, LfsClient } from "../../../src/content/lfs/mod.ts";
 import { LFS_BYTES, openLfs } from "./container.ts";
 import { withReleases } from "../../harness/close.ts";
 describe("native Gitea and official Git LFS CLI", () => {

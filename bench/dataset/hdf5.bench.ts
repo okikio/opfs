@@ -1,6 +1,6 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
-import { openHdf5 } from "../../src/dataset/hdf5.ts";
+import { openHdf5 } from "../../src/dataset/hdf5/mod.ts";
 import { createByteSource } from "../../src/source.ts";
 import fixture from "../../tests/fixtures/hdf5/independent.json" with { type: "json" };
 import { expectBytes, report } from "../harness/result.ts";

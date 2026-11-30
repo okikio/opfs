@@ -3,7 +3,7 @@ import { withReleases } from "../harness/close.ts";
 import { expect } from "@std/expect";
 import { expectBytes } from "../harness/bytes.ts";
 import { decodeBase64 } from "@std/encoding/base64";
-import { openCryptomator } from "../../src/crypto/cryptomator.ts";
+import { openCryptomator } from "../../src/crypto/cryptomator/mod.ts";
 import { createFormatLedger } from "../../src/format/budget.ts";
 import { openZip } from "../../src/archive/zip/mod.ts";
 import type { ByteSource } from "../../src/source.ts";

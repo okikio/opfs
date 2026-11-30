@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createFileSystem } from "../../../mod.ts";
 import { createFileAdapter } from "../../../src/adapter/file.ts";
-import { defineFileDriver, type FileBackend } from "../../../src/driver/file.ts";
+import { defineFileDriver, type FileBackend } from "../../../src/driver/file/mod.ts";
 import { createKeyValueBridge } from "../../../src/bridge/kv.ts";
 import { createUnstorageBridge } from "../../../src/bridge/unstorage.ts";
 import {

@@ -1,6 +1,6 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
-import { openMcap } from "../../src/dataset/mcap.ts";
+import { openMcap } from "../../src/dataset/mcap/mod.ts";
 import { createByteSource } from "../../src/source.ts";
 import fixture from "../../tests/fixtures/mcap/independent.json" with { type: "json" };
 import { expectBytes, report } from "../harness/result.ts";

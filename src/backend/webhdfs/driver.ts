@@ -1,8 +1,8 @@
 /** Conservative file projection of native WebHDFS; mkdir and rename retain client-only semantics. @module */
 import { WebhdfsError, WebhdfsRejectionError } from "./client.ts";
 import type { WebhdfsClient } from "./client.ts";
-import { defineFileDriver } from "../../driver/file.ts";
-import type { FileBackend, FileDriver } from "../../driver/file.ts";
+import { defineFileDriver } from "../../driver/file/mod.ts";
+import type { FileBackend, FileDriver } from "../../driver/file/mod.ts";
 import type { DriverPlanInputType, DriverPlanType } from "../../driver/definition.ts";
 import { resolveRange } from "../../client/range.ts";
 import { collectBytes } from "../../stream/mod.ts";

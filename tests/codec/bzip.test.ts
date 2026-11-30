@@ -3,8 +3,8 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
 import type { ByteSource } from "../../src/source.ts";
-import { createBzipDecoder, createFormatLedger } from "../../src/codec/bzip.ts";
-import type { BzipOptionsType } from "../../src/codec/bzip.ts";
+import { createBzipDecoder, createFormatLedger } from "../../src/codec/bzip/mod.ts";
+import type { BzipOptionsType } from "../../src/codec/bzip/mod.ts";
 import fixture from "../fixtures/bzip/independent.json" with { type: "json" };
 
 function source(bytes: Uint8Array) {

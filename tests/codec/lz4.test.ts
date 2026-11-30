@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { expectBytes } from "../harness/bytes.ts";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createFormatLedger, createLz4Decoder } from "../../src/codec/lz4.ts";
+import { createFormatLedger, createLz4Decoder } from "../../src/codec/lz4/mod.ts";
 import fixtures from "../fixtures/lz4/independent.json" with { type: "json" };
 
 /** Independent producer bytes are split without using candidate token/header helpers. */

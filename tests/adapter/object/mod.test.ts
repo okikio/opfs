@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 
 import { createFileSystem, FileSystemError } from "../../../mod.ts";
-import { createObjectAdapter } from "../../../src/adapter/object.ts";
+import { createObjectAdapter } from "../../../src/adapter/object/mod.ts";
 import {
   defineObjectDriver,
   type ObjectBackend,

@@ -1,6 +1,6 @@
 /** ZIP method-14 framing over the bounded authored raw-LZMA1 decoder. @module */
-import { createLzmaDecoder } from "../../codec/lzma.ts";
-import type { LzmaLimitsType, LzmaResultType } from "../../codec/lzma.ts";
+import { createLzmaDecoder } from "../../codec/lzma/mod.ts";
+import type { LzmaLimitsType, LzmaResultType } from "../../codec/lzma/mod.ts";
 import { createView } from "../../format/field.ts";
 import { invalid, unsupported } from "../../format/error.ts";
 import type { FormatBudget, FormatLimitsType } from "../../format/budget.ts";

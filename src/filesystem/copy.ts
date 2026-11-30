@@ -30,7 +30,7 @@ import { dirname, isAncestorPath, joinPath, normalizePath } from "../path.ts";
 import type { OptimizationType } from "../schema/types.ts";
 import { resolveSupport } from "../capability.ts";
 import type { Metrics } from "../metrics.ts";
-import { getDriverInput } from "../plan.ts";
+import { getDriverInput } from "../plan/mod.ts";
 import { collectBytes, retire, withAbortSignal } from "../stream/mod.ts";
 
 /** What copy and move need from the facade that calls them. */

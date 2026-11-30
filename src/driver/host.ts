@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { FileSystemError } from "../error.ts";
 import { DriverPlanInputSchema, type DriverPlanInputType, type DriverPlanType } from "./definition.ts";
-import type { FileDriverCapabilitiesType, PublicationType } from "./file.ts";
+import type { FileDriverCapabilitiesType, PublicationType } from "./file/mod.ts";
 
 /** Immutable declaration for one trusted host root; false means a route is not admitted. */
 export interface HostProfileType {

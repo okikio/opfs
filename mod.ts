@@ -114,7 +114,7 @@ export type {
   RevisionType,
   WritableInspectionType,
   WritableOptionsType,
-} from "./src/driver/file.ts";
+} from "./src/driver/file/mod.ts";
 export type {
   AdapterCapabilitiesType,
   AdapterLimitsType,
@@ -163,5 +163,5 @@ export type {
   ReadPlanInputType,
   WritePlanInputType,
   WriteSourceType,
-} from "./src/plan.ts";
+} from "./src/plan/mod.ts";
 export type { OpfsCapabilitiesType, OpfsProbeErrorType, OpfsStorageEstimateType } from "./src/browser/probe.ts";
