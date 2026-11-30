@@ -75,9 +75,9 @@ forces writable capabilities off; the facade refuses writes, directory creation,
 metadata acquisition. A handle's `createWritable({ keepExistingData: true })` also refuses before reading existing
 bytes.
 
-The [ZIP view](archive/README.md) is a working example: it validates a namespace projection, creates synthetic parents and
-rejects duplicate/path-kind/link conflicts. It borrows its archive. The archive in turn borrows its byte source. Opening
-or closing the view cannot silently dispose a provider supplied by the application.
+The [ZIP view](archive/README.md) is a working example: it validates a namespace projection, creates synthetic parents
+and rejects duplicate/path-kind/link conflicts. It borrows its archive. The archive in turn borrows its byte source.
+Opening or closing the view cannot silently dispose a provider supplied by the application.
 
 ## Bridges and optional format components
 

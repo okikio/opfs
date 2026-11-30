@@ -111,9 +111,9 @@ storage behavior.
 
 `bench/provider/contract.ts` observes bounded physical HTTP work during untimed preflight and closes before timing. It
 checks acknowledgements, independent bytes and request roles. Primitive publication and projected filesystem replacement
-have different namespace costs, as explained in [Provider benchmarks](benchmarks.md).
-`tests/provider/fuse/mounts.ts` supplies the same explicit mounted-host profiles to correctness and benchmark fixtures.
-The mounted fixture checks preserving-operation rejection and explicit best-effort copying separately.
+have different namespace costs, as explained in [Provider benchmarks](benchmarks.md). `tests/provider/fuse/mounts.ts`
+supplies the same explicit mounted-host profiles to correctness and benchmark fixtures. The mounted fixture checks
+preserving-operation rejection and explicit best-effort copying separately.
 
 These synthetic storage sizes identify primitive/layer costs and boundary behavior. They are not a representative
 application trace, remote cloud SLA, or universal regression threshold. No performance claim should be inferred from a

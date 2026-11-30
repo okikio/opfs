@@ -31,9 +31,9 @@ Continue the existing `src/` model. The following are proposed owners, not files
 | Location | Responsibility |
 | --- | --- |
 | `src/source.ts` | Public revision/replay source contract and construction decisions. |
-| `src/transfer.ts` and focused private transfer files | Session/checkpoint orchestration; keep provider session protocol in its client. |
-| `src/archive/zip.ts`, `src/archive/tar.ts` | Public archive operations. |
-| `src/archive/zip/record.ts`, `index.ts` | Private record parsing and member-offset index; index here means the data index, not a barrel. |
+| `src/transfer/mod.ts` and focused private transfer files | Session/checkpoint orchestration; keep provider session protocol in its client. |
+| `src/archive/zip/mod.ts`, `src/archive/tar/mod.ts` | Public archive operations. |
+| `src/archive/zip/directory.ts`, `member.ts` | Private record parsing and member-offset index; index here means the data index, not a barrel. |
 | `src/codec/<codec>.ts` | Codec contract/binding; explicit dictionaries and framing profile. |
 | `src/crypto/<envelope>.ts` | Named envelope/profile operations; no umbrella that imports all envelopes. |
 | `src/view/<format>.ts` | Read-only filesystem projection over opened archive/vault/repository. |
@@ -45,7 +45,7 @@ Continue the existing `src/` model. The following are proposed owners, not files
 
 Do not create an oversized `core`, a global plugin registry, runtime forks, or vague `common`/`manager` directories. Do not migrate all existing monofiles merely to match this table. Split when independently changing parsing, indexing, lifecycle or protocol knowledge justifies it. Generic new mechanics belong in the current utility workspace only when independently useful and compatible with its stronger programming model.
 
-Expose explicit subpaths in Deno and npm artifacts. Keep internal packed layouts, generated corpora, native SDK code and runners out of root exports. The existing `scripts/schema.ts` generation owner remains authoritative for schema type output; do not hand-edit generated `_schema_types.ts` as a substitute. New repository tasks follow `.mise/tasks/` and existing Deno ownership rather than a second task framework.
+Expose explicit subpaths in Deno and npm artifacts. Keep internal packed layouts, generated corpora, native SDK code and runners out of root exports. The existing `tools/schema/types.ts` generation owner remains authoritative for schema type output; do not hand-edit generated `src/schema/types.ts` as a substitute. New repository tasks follow `.mise/tasks/` and existing Deno ownership rather than a second task framework.
 
 ## Data-oriented design with measurable reasons
 

@@ -114,15 +114,16 @@ This may exceed a preview budget and fail. CRC32 detects accidental corruption; 
 protect against a maliciously constructed archive. Parsed directory fields are not authenticated.
 
 Legacy ZipCrypto STORED and DEFLATE members accept explicit password bytes; see the complete
-[password preview guide](zip/password.md). A partial read can return plaintext with a pending CRC, and even a verified CRC
-provides no authentication. The optional [WinZip AES STORED/DEFLATE profile](zip/aes.md) authenticates the complete bounded
-ciphertext before decrypting selected blocks. Unencrypted BZip2 method 12 and EOS-marked LZMA1 method 14 have explicit
-bounded policies; see [ZIP BZip2](zip/bzip.md) and [ZIP LZMA](zip/lzma.md) for their work and integrity boundaries.
-These codecs do not extend password support to those methods. Other strong encryption profiles, split volumes, extra
-directory records/signatures and unsupported compression methods return `FormatError` with `code: "unsupported-profile"`
-when requested. ZIP64 values above `Number.MAX_SAFE_INTEGER` are refused instead of rounded. Data-descriptor members can
-be read using their central-directory sizes; descriptor bytes are not independently verified. Self-extracting or
-offset-rebased archives require an explicit supported profile rather than automatic offset guessing.
+[password preview guide](zip/password.md). A partial read can return plaintext with a pending CRC, and even a verified
+CRC provides no authentication. The optional [WinZip AES STORED/DEFLATE profile](zip/aes.md) authenticates the complete
+bounded ciphertext before decrypting selected blocks. Unencrypted BZip2 method 12 and EOS-marked LZMA1 method 14 have
+explicit bounded policies; see [ZIP BZip2](zip/bzip.md) and [ZIP LZMA](zip/lzma.md) for their work and integrity
+boundaries. These codecs do not extend password support to those methods. Other strong encryption profiles, split
+volumes, extra directory records/signatures and unsupported compression methods return `FormatError` with
+`code: "unsupported-profile"` when requested. ZIP64 values above `Number.MAX_SAFE_INTEGER` are refused instead of
+rounded. Data-descriptor members can be read using their central-directory sizes; descriptor bytes are not independently
+verified. Self-extracting or offset-rebased archives require an explicit supported profile rather than automatic offset
+guessing.
 
 `maxDirectoryBytes` defaults to 16 MiB and `maxEntries` to 100,000. Opening limits default to 64 MiB source bytes, 4,096
 source requests, 64 MiB decoded bytes and 16 MiB returned bytes. These are cumulative allowances for directory parsing
@@ -220,7 +221,7 @@ a property of the format for others:
 | ZIP                         | Not reliable           | The authoritative directory is at the end, and a local header can defer its sizes to a later record |
 | 7z                          | No                     | The header that lists members is at the end of the file                                             |
 | ISO, UDF                    | No                     | Directory records point at extents anywhere in the image, so reading needs random access            |
-| gzip, DEFLATE, Brotli, zstd | Yes, as codecs         | These are compression streams, not archives; see [compression](../codec/native.md)                      |
+| gzip, DEFLATE, Brotli, zstd | Yes, as codecs         | These are compression streams, not archives; see [compression](../codec/native.md)                  |
 
 If a second sequential format gets a streaming reader, a shared visitor contract could then live at a format-neutral
 path. Until then, the format path is the honest name.

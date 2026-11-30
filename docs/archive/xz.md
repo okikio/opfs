@@ -104,13 +104,13 @@ not refunded after cancellation or refusal.
 
 The `lzma` options on opening are inherited by reads and can be overridden for one read. They accept
 `maxDictionaryBytes`, `maxMemoryBytes`, `maxDecisions`, `maxSteps`, `maxChunks`, `inputChunkBytes` and injected `yield`.
-Defaults and hard ceilings match [the raw LZMA decoder](../codec/lzma.md). Decisions, steps and chunk limits are cumulative
-across all selected blocks in one read. A per-block restart does not reset the CPU allowance. The public result reports
-those counters. Only one block decoder is active at a time, with its own bounded dictionary, flat probability model,
-packed cursor and output quantum; retained selected bytes and Index records are separate container allocations. CRC64
-adds one operation-owned 2 KiB table and two uint32 state words, created only when a selected block needs CRC64 and
-reused with a state reset for each selected block. CRC32 and `none` reads do not allocate that table. The table is not a
-module cache and is outside the raw decoder's `maxMemoryBytes` allowance.
+Defaults and hard ceilings match [the raw LZMA decoder](../codec/lzma.md). Decisions, steps and chunk limits are
+cumulative across all selected blocks in one read. A per-block restart does not reset the CPU allowance. The public
+result reports those counters. Only one block decoder is active at a time, with its own bounded dictionary, flat
+probability model, packed cursor and output quantum; retained selected bytes and Index records are separate container
+allocations. CRC64 adds one operation-owned 2 KiB table and two uint32 state words, created only when a selected block
+needs CRC64 and reused with a state reset for each selected block. CRC32 and `none` reads do not allocate that table.
+The table is not a module cache and is outside the raw decoder's `maxMemoryBytes` allowance.
 
 CRC64 evidence uses `crc64`, exactly sixteen lowercase hexadecimal digits, so no 64-bit value passes through an
 imprecise JavaScript number. Verified CRC64 checks report `crc64-verified`; the existing CRC32 numeric `crc` and
