@@ -195,7 +195,7 @@
     "./crypto/cryptomator": "./src/crypto/cryptomator/mod.ts",
     "./etcd": "./src/backend/etcd/client.ts",
     "./upload": "./src/transfer/upload/mod.ts",
-    "./archive/arj": "./src/archive/arj.ts",
+    "./archive/arj": "./src/archive/arj/mod.ts",
     "./memcached": "./src/backend/memcached/client.ts",
     "./dataset/mcap": "./src/dataset/mcap/mod.ts",
     "./archive/binhex": "./src/archive/binhex/mod.ts",
