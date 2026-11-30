@@ -1,6 +1,6 @@
 /** Bounded classic Memcached ASCII commands over an explicitly owned byte channel. @module */
 import { raceAbort } from "../../cancellation.ts";
-import { resolveLimit, toInteger } from "../../integer.ts";
+import { checkInteger, resolveLimit } from "../../integer.ts";
 import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
@@ -346,7 +346,7 @@ export class MemcachedClient implements AsyncDisposable {
     const name = key(input),
       mode = options.mode,
       suppliedCas = options.cas,
-      flags = toInteger(options.flags, "Memcached integer", 0xffffffff);
+      flags = checkInteger(options.flags, "Memcached integer", 0xffffffff);
     if (!["set", "add", "cas"].includes(mode) || (mode === "cas") !== (suppliedCas !== undefined)) {
       throw new TypeError("Memcached write needs one native mode and matching CAS token.");
     }
@@ -355,7 +355,7 @@ export class MemcachedClient implements AsyncDisposable {
     if (!expiry.success) throw new TypeError("Invalid Memcached expiry policy.");
     if (!isBytes(bytes)) throw new TypeError("Memcached values require bytes.");
     const view = toView(bytes);
-    toInteger(view.length, "Memcached integer", this.#maximum);
+    checkInteger(view.length, "Memcached integer", this.#maximum);
     const header = new TextEncoder().encode(
       `${mode} ${name} ${flags} ${expiry.data.seconds} ${view.length}${token === undefined ? "" : ` ${token}`}\r\n`,
     );

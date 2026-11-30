@@ -1,5 +1,5 @@
 /** One raw KV value plus associated versioned metadata; no base64 record tree or Worker discovery. @module */
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
 import { openBytes } from "../../stream/mod.ts";
@@ -118,24 +118,28 @@ export function createCloudflareKvDriver(
   if (!prefix || !prefix.endsWith("/")) {
     throw new TypeError("Workers KV needs an explicitly reserved prefix ending in a slash.");
   }
-  const maxReadBytes = toInteger(
+  const maxReadBytes = checkInteger(
     options.maxReadBytes ?? CLOUDFLARE_KV_BYTES,
     "Workers KV read policy",
     CLOUDFLARE_KV_BYTES,
   );
-  const maxUploadBytes = toInteger(
+  const maxUploadBytes = checkInteger(
     options.maxUploadBytes ?? CLOUDFLARE_KV_BYTES,
     "Workers KV upload policy",
     CLOUDFLARE_KV_BYTES,
   );
-  const maxChunkBytes = toInteger(options.maxChunkBytes ?? 1024 * 1024, "Workers KV chunk policy", CLOUDFLARE_KV_BYTES);
+  const maxChunkBytes = checkInteger(
+    options.maxChunkBytes ?? 1024 * 1024,
+    "Workers KV chunk policy",
+    CLOUDFLARE_KV_BYTES,
+  );
   if (!maxChunkBytes) throw new RangeError("Workers KV chunk policy must be positive.");
   const cacheTtl = options.cacheTtl;
   const expirationTtl = options.expirationTtl;
-  if (cacheTtl !== undefined && toInteger(cacheTtl, "Workers KV cache TTL") < 30) {
+  if (cacheTtl !== undefined && checkInteger(cacheTtl, "Workers KV cache TTL") < 30) {
     throw new RangeError("Workers KV cache TTL must be at least 30 seconds.");
   }
-  if (expirationTtl !== undefined && toInteger(expirationTtl, "Workers KV expiration TTL") < 60) {
+  if (expirationTtl !== undefined && checkInteger(expirationTtl, "Workers KV expiration TTL") < 60) {
     throw new RangeError("Workers KV expiration TTL must be at least 60 seconds.");
   }
   /** No encoding layer aliases arbitrary provider keys into another path. */
@@ -169,7 +173,7 @@ export function createCloudflareKvDriver(
   /** Native cursors can advance through empty pages; no logical directory grouping is fabricated. */
   async function listKeys(request: Omit<ObjectListOptionsType, "delimiter">): Promise<CloudflareKvPageType> {
     const selected = physical(request.prefix, true);
-    const limit = toInteger(request.limit ?? 1000, "Workers KV page limit", 1000);
+    const limit = checkInteger(request.limit ?? 1000, "Workers KV page limit", 1000);
     if (!limit) throw new RangeError("Workers KV page limit must be positive.");
     if (request.cursor !== undefined) text(request.cursor, 8192);
     request.signal?.throwIfAborted();
@@ -188,7 +192,7 @@ export function createCloudflareKvDriver(
       if (!entry.name.startsWith(selected)) throw new TypeError("Workers KV listing escaped its reserved prefix.");
       const key = entry.name.slice(prefix.length);
       const value = envelope(entry.metadata, key);
-      if (entry.expiration !== undefined) toInteger(entry.expiration, "Workers KV expiration");
+      if (entry.expiration !== undefined) checkInteger(entry.expiration, "Workers KV expiration");
       return { key, ...stat(value), ...(entry.expiration === undefined ? {} : { expiration: entry.expiration }) };
     });
     return { keys, ...(page.list_complete ? {} : { cursor: page.cursor! }) };

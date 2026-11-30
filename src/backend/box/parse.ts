@@ -7,7 +7,7 @@
  * @module
  */
 import type { BoxFileType, BoxItemType, BoxTargetType } from "./types.ts";
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import { encodeBase64 } from "@std/encoding/base64";
 import { z } from "zod";
 
@@ -64,7 +64,7 @@ export function digest(value: string): string {
 }
 
 /** Metadata wire optionals are mapped to absent public properties. */
-export function item(value: unknown): BoxItemType {
+export function parseItem(value: unknown): BoxItemType {
   const data = ItemSchema.parse(value);
   return {
     id: data.id,
@@ -79,8 +79,8 @@ export function item(value: unknown): BoxItemType {
 }
 
 /** Only stored files with an explicit current version support selected-version reads. */
-export function file(value: unknown, selected?: string): BoxFileType {
-  const data = item(value);
+export function parseFile(value: unknown, selected?: string): BoxFileType {
+  const data = parseItem(value);
   if (
     data.kind !== "file" || data.size === undefined || data.versionId === undefined ||
     selected !== undefined && selected !== data.id
@@ -129,5 +129,5 @@ export function retry(response: Response): number {
   if (value === null || !/^\d{1,8}$/.test(value)) {
     throw new TypeError("Box pending receipt requires bounded Retry-After seconds.");
   }
-  return toInteger(Number(value), "Box Retry-After", 86400);
+  return checkInteger(Number(value), "Box Retry-After", 86400);
 }

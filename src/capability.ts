@@ -112,7 +112,7 @@ function native(enabled: boolean, fallback: boolean): SupportModeType {
  * The result answers the practical question, "What can this configured
  * filesystem do right now, and which paths are native versus emulated?"
  */
-export function getSupport(adapter: Adapter, optimizations: OptimizationType): SupportType {
+export function resolveSupport(adapter: Adapter, optimizations: OptimizationType): SupportType {
   const readable = adapter.capabilities.read;
   const writable = adapter.capabilities.write;
   const streamWrite = (mode: WriteModeType): SupportModeType => {

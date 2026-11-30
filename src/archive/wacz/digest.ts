@@ -17,7 +17,7 @@
  */
 import { ArchiveError } from "../../format/error.ts";
 import { base32 } from "../warc/header.ts";
-import { readHttpHead } from "../warc/http.ts";
+import { parseHead } from "../warc/http.ts";
 import type { WarcArchive, WarcEntryType } from "../warc/mod.ts";
 
 /** Options that turn on record digest checks in `verify()`. */
@@ -43,14 +43,14 @@ export function getField(entry: WarcEntryType, name: string): string | undefined
  * may not carry `=` padding (warcio pads, this library does not). The label,
  * case and padding are normalized; the encoding (base32 or hex) must match.
  */
-export function getDigest(value: string): string {
+export function normalizeDigest(value: string): string {
   const colon = value.indexOf(":");
   const body = value.slice(colon + 1).replace(/=+$/, "").toLowerCase();
   return colon < 0 ? body : `${value.slice(0, colon).replace("-", "").toLowerCase()}:${body}`;
 }
 
 /** Splits `sha1:<base32>` or `sha256:<base32>` into a Web Crypto name and the value. Other forms return `undefined`. */
-function getAlgorithm(value: string): { readonly name: "SHA-1" | "SHA-256"; readonly value: string } | undefined {
+function parseDigest(value: string): { readonly name: "SHA-1" | "SHA-256"; readonly value: string } | undefined {
   const match = /^(sha-?1|sha-?256):([A-Za-z2-7]+)=*$/i.exec(value.trim());
   if (match === undefined || match === null) return undefined;
   const name = match[1]!.replace("-", "").toLowerCase() === "sha1" ? "SHA-1" : "SHA-256";
@@ -72,7 +72,7 @@ export async function checkBlockDigest(
 ): Promise<DigestResultType> {
   if (!entry.readable) return "absent";
   const labelled = getField(entry, "WARC-Block-Digest");
-  if (labelled === undefined || getAlgorithm(labelled) === undefined) return "absent";
+  if (labelled === undefined || parseDigest(labelled) === undefined) return "absent";
   const maximum = options.maxVerifyBytes ?? 1024 * 1024;
   if (entry.size > maximum) return "skipped";
   try {
@@ -100,12 +100,12 @@ export async function checkPayloadDigest(
 ): Promise<DigestResultType> {
   if (entry.type !== "response" || !entry.readable) return "absent";
   const labelled = getField(entry, "WARC-Payload-Digest");
-  const algorithm = labelled === undefined ? undefined : getAlgorithm(labelled);
+  const algorithm = labelled === undefined ? undefined : parseDigest(labelled);
   if (algorithm === undefined) return "absent";
   const maximum = options.maxVerifyBytes ?? 1024 * 1024;
   if (entry.size > maximum) return "skipped";
   const block = (await warc.read(entry.id)).bytes;
-  const head = readHttpHead(block);
+  const head = parseHead(block);
   if (head === undefined) return "absent";
   const text = new TextDecoder().decode(block.subarray(0, head.bodyOffset));
   if (/\r?\ntransfer-encoding:[^\r\n]*chunked/i.test(text)) return "absent";

@@ -131,12 +131,12 @@ export interface ArfsView {
 }
 
 /** Schemas own serialized authority; unknown JSON remains available only as inert original text. */
-const entitySchema: z.ZodObject<{ name: z.ZodString; isHidden: z.ZodOptional<z.ZodBoolean> }> = z.object({
+const EntitySchema: z.ZodObject<{ name: z.ZodString; isHidden: z.ZodOptional<z.ZodBoolean> }> = z.object({
   name: z.string(),
   isHidden: z.boolean().optional(),
 });
-const driveSchema: z.ZodObject<{ rootFolderId: z.ZodString }> = z.object({ rootFolderId: z.string() });
-const fileSchema: z.ZodObject<
+const DriveSchema: z.ZodObject<{ rootFolderId: z.ZodString }> = z.object({ rootFolderId: z.string() });
+const FileSchema: z.ZodObject<
   {
     size: z.ZodNumber;
     dataTxId: z.ZodString;
@@ -234,7 +234,13 @@ async function collect(
   return { bytes, integrity: "caller-supplied-data", scope: "selected-file-range", work };
 }
 /** Bound recursive grammar and duplicate decoded keys before JSON.parse can discard overwritten authority. */
-function jsonOf(text: string, depth: number, tokens: number, stringBytes: number, fileAuthority: boolean): unknown {
+function parseMetadata(
+  text: string,
+  depth: number,
+  tokens: number,
+  stringBytes: number,
+  fileAuthority: boolean,
+): unknown {
   let at = 0, count = 0;
   const whitespace = (): void => {
     while (/[ \t\r\n]/.test(text[at] ?? "x")) at++;
@@ -487,8 +493,8 @@ export async function openArfs(input: ArfsInputType, options: ArfsOptionsType = 
       throw invalid("ArFS metadata requires strict UTF8.");
     }
     if (text.charCodeAt(0) === 0xfeff) throw invalid("ArFS JSON BOM is outside this profile.");
-    const parsed = jsonOf(text, policy.depth, policy.tokens, policy.metadata, kind === "file");
-    const base = entitySchema.safeParse(parsed);
+    const parsed = parseMetadata(text, policy.depth, policy.tokens, policy.metadata, kind === "file");
+    const base = EntitySchema.safeParse(parsed);
     if (!base.success) throw invalid("Malformed ArFS name or isHidden field.");
     utf8(base.data.name, policy.name, "ArFS literal name");
     const parentRaw = record.authority.get("Parent-Folder-Id");
@@ -512,13 +518,13 @@ export async function openArfs(input: ArfsInputType, options: ArfsOptionsType = 
     };
     if (kind === "drive") {
       if (parentId !== undefined) throw invalid("Drive metadata cannot select a parent folder.");
-      const drive = driveSchema.safeParse(parsed);
+      const drive = DriveSchema.safeParse(parsed);
       if (!drive.success) throw invalid("ArFS drive requires rootFolderId.");
       output.push(Object.freeze({ ...common, kind: "drive", rootFolderId: uuid(drive.data.rootFolderId) }));
     } else if (kind === "folder") output.push(Object.freeze({ ...common, kind: "folder" }));
     else {
       if (parentId === undefined) throw invalid("ArFS file requires Parent-Folder-Id.");
-      const file = fileSchema.safeParse(parsed);
+      const file = FileSchema.safeParse(parsed);
       if (!file.success) throw invalid("Malformed public ArFS file authority fields.");
       txid(file.data.dataTxId);
       utf8(file.data.dataContentType, policy.tag, "ArFS data content type");

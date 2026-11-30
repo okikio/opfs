@@ -1,5 +1,5 @@
 /** PocketBase record-file operations with explicit API and protected-file authority. @module */
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import { exactLength } from "../../client/body.ts";
 import { type JsonLimitsType, parseJson, readFiniteNumber } from "../../client/json.ts";
 import { z } from "zod";
@@ -173,7 +173,11 @@ export class PocketbaseClient {
     this.#credentials = options.credentials;
     this.#fetch = options.fetch ?? globalThis.fetch;
     this.#request = options.request === undefined ? undefined : { ...options.request };
-    this.#max = toInteger(options.maxBytes ?? 8 * 1024 * 1024, "PocketBase budget or extent", POCKETBASE_BUFFER_BYTES);
+    this.#max = checkInteger(
+      options.maxBytes ?? 8 * 1024 * 1024,
+      "PocketBase budget or extent",
+      POCKETBASE_BUFFER_BYTES,
+    );
   }
   #url(path: string): URL {
     return new URL(`api/${path}`, this.#base);
@@ -277,8 +281,8 @@ export class PocketbaseClient {
   async listPage(
     options: { readonly page?: number; readonly perPage?: number; readonly signal?: AbortSignal } = {},
   ): Promise<PocketbasePageType> {
-    const page = toInteger(options.page ?? 1, "PocketBase budget or extent", 1_000_000),
-      perPage = toInteger(options.perPage ?? 30, "PocketBase budget or extent", 500),
+    const page = checkInteger(options.page ?? 1, "PocketBase budget or extent", 1_000_000),
+      perPage = checkInteger(options.perPage ?? 30, "PocketBase budget or extent", 500),
       signal = options.signal;
     if (!page || !perPage) throw new RangeError("PocketBase pages start at one.");
     const target = this.#url(this.#recordPath());
@@ -290,8 +294,8 @@ export class PocketbaseClient {
       if (data.page !== page || data.perPage !== perPage || data.items.length > perPage) {
         throw new TypeError("PocketBase page extent differs.");
       }
-      toInteger(data.totalItems, "PocketBase budget or extent");
-      toInteger(data.totalPages, "PocketBase budget or extent");
+      checkInteger(data.totalItems, "PocketBase budget or extent");
+      checkInteger(data.totalPages, "PocketBase budget or extent");
       const items = data.items.map((item) => this.#record(item));
       if (new Set(items.map((item) => item.id)).size !== items.length) {
         throw new TypeError("PocketBase page repeats a record.");
@@ -338,7 +342,7 @@ export class PocketbaseClient {
       if (!isBytes(supplied)) throw new TypeError("PocketBase file requires bytes.");
       const view = toView(supplied);
       bytes += view.length;
-      toInteger(bytes, "PocketBase budget or extent", this.#max);
+      checkInteger(bytes, "PocketBase budget or extent", this.#max);
       return { name, blob: new Blob([new Uint8Array(view)], { type: mediaType }) };
     });
     const body = new FormData();
@@ -478,7 +482,7 @@ export class PocketbaseClient {
       let size: number | undefined;
       if (raw !== null) {
         if (!/^(0|[1-9][0-9]*)$/.test(raw)) throw new TypeError("Invalid PocketBase file length.");
-        size = toInteger(Number(raw), "PocketBase budget or extent");
+        size = checkInteger(Number(raw), "PocketBase budget or extent");
       }
       if (selected.header !== undefined) {
         const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(contentRange!);

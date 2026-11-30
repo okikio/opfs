@@ -7,7 +7,7 @@ type AssertTrue<T extends true> = T;
 type IsEquivalent<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
 import type { Adapter } from "./adapter/definition.ts";
-import { getSupport } from "./capability.ts";
+import { resolveSupport } from "./capability.ts";
 import {
   ActionSchema,
   type ActionType,
@@ -22,7 +22,7 @@ import type { OptimizationType, SupportModeType } from "./schema/types.ts";
 import { SupportModeSchema, WriteModeSchema } from "./schema/mod.ts";
 
 /** Validated read preflight input after defaults are applied. */
-interface ReadPlanInputResolvedType {
+interface ResolvedReadInputType {
   readonly operation: "read";
   readonly path?: string | undefined;
   readonly size?: number | undefined;
@@ -30,7 +30,7 @@ interface ReadPlanInputResolvedType {
 }
 
 /** Validated write preflight input after defaults are applied. */
-interface WritePlanInputResolvedType {
+interface ResolvedWriteInputType {
   readonly operation: "write";
   readonly path?: string | undefined;
   readonly size?: number | undefined;
@@ -40,17 +40,17 @@ interface WritePlanInputResolvedType {
 }
 
 /** Validated copy preflight input. */
-type CopyPlanInputResolvedType = CopyPlanInputType;
+type ResolvedCopyInputType = CopyPlanInputType;
 
 /** Validated move preflight input. */
-type MovePlanInputResolvedType = MovePlanInputType;
+type ResolvedMoveInputType = MovePlanInputType;
 
 /** Validated preflight input shape after schema defaults are applied. */
 type ResolvedPlanInputType =
-  | ReadPlanInputResolvedType
-  | WritePlanInputResolvedType
-  | CopyPlanInputResolvedType
-  | MovePlanInputResolvedType;
+  | ResolvedReadInputType
+  | ResolvedWriteInputType
+  | ResolvedCopyInputType
+  | ResolvedMoveInputType;
 
 /**
  * Physical source form supplied to a planned write.
@@ -147,7 +147,7 @@ export interface MovePlanInputType {
  * `createPlan()` normalizes those values before it asks the driver for a native
  * planning result.
  */
-const PlanInputSchemaDefinition = z.discriminatedUnion("operation", [
+const PlanInputUnionSchema = z.discriminatedUnion("operation", [
   z.object({
     /** Selects a read preflight request. */
     operation: z.literal("read"),
@@ -204,19 +204,19 @@ const PlanInputSchemaDefinition = z.discriminatedUnion("operation", [
 export type PlanInputType = ReadPlanInputType | WritePlanInputType | CopyPlanInputType | MovePlanInputType;
 
 /** Public preflight validator with explicit input and resolved-output contracts. */
-export const PlanInputSchema: z.ZodType<ResolvedPlanInputType, PlanInputType> = PlanInputSchemaDefinition;
+export const PlanInputSchema: z.ZodType<ResolvedPlanInputType, PlanInputType> = PlanInputUnionSchema;
 
 type _ReadPlanInputTypeMatchesSchema = AssertTrue<
-  IsEquivalent<ReadPlanInputType, z.input<(typeof PlanInputSchemaDefinition.options)[0]>>
+  IsEquivalent<ReadPlanInputType, z.input<(typeof PlanInputUnionSchema.options)[0]>>
 >;
 type _WritePlanInputTypeMatchesSchema = AssertTrue<
-  IsEquivalent<WritePlanInputType, z.input<(typeof PlanInputSchemaDefinition.options)[1]>>
+  IsEquivalent<WritePlanInputType, z.input<(typeof PlanInputUnionSchema.options)[1]>>
 >;
 type _CopyPlanInputTypeMatchesSchema = AssertTrue<
-  IsEquivalent<CopyPlanInputType, z.input<(typeof PlanInputSchemaDefinition.options)[2]>>
+  IsEquivalent<CopyPlanInputType, z.input<(typeof PlanInputUnionSchema.options)[2]>>
 >;
 type _MovePlanInputTypeMatchesSchema = AssertTrue<
-  IsEquivalent<MovePlanInputType, z.input<(typeof PlanInputSchemaDefinition.options)[3]>>
+  IsEquivalent<MovePlanInputType, z.input<(typeof PlanInputUnionSchema.options)[3]>>
 >;
 type _PlanInputTypeMatchesSchema = AssertTrue<IsEquivalent<PlanInputType, z.input<typeof PlanInputSchema>>>;
 
@@ -416,7 +416,7 @@ function getDriverPlan(
 export function createPlan(input: PlanInputType, context: PlanContextType): PlanType {
   const request = PlanInputSchema.parse(input);
   const driver = getDriverPlan(request, context.adapter, context.optimizations);
-  const support = getSupport(context.adapter, context.optimizations);
+  const support = resolveSupport(context.adapter, context.optimizations);
   const problems: ProblemType[] = [...driver.problems];
   const actions: ActionType[] = [...driver.actions];
   let route: SupportModeType;

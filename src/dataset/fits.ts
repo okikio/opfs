@@ -91,7 +91,7 @@ function policy(value: number | undefined, fallback: number, label: string): num
   return result;
 }
 /** Parse a value without treating a slash inside a quoted string as a comment. */
-function valueOf(card: string): string | bigint | number | boolean {
+function parseCardValue(card: string): string | bigint | number | boolean {
   if (card.slice(8, 10) !== "= ") throw invalid("FITS interpreted keyword lacks '= ' value indicator.");
   const text = card.slice(10).trimStart();
   if (text.startsWith("'")) {
@@ -123,7 +123,7 @@ function valueOf(card: string): string | bigint | number | boolean {
   throw invalid("Unsupported FITS interpreted keyword value.");
 }
 function integerValue(card: string): bigint {
-  const value = valueOf(card);
+  const value = parseCardValue(card);
   if (typeof value !== "bigint") throw invalid("FITS integer keyword requires decimal integer syntax.");
   return value;
 }
@@ -227,8 +227,8 @@ export async function openFits(input: ByteSource, options: FitsOpenOptionsType =
     };
     const primary = hdus.length === 0;
     if (primary) {
-      if (valueOf(required("SIMPLE", 0)) !== true) throw unsupported("FITS primary SIMPLE must be T.");
-    } else if (valueOf(required("XTENSION", 0)) !== "IMAGE") {
+      if (parseCardValue(required("SIMPLE", 0)) !== true) throw unsupported("FITS primary SIMPLE must be T.");
+    } else if (parseCardValue(required("XTENSION", 0)) !== "IMAGE") {
       throw unsupported("Only FITS IMAGE extensions are supported; table sizing/semantics are not implemented.");
     }
     if (!primary && cards[0]!.slice(10, 20) !== "'IMAGE   '") {
@@ -253,12 +253,12 @@ export async function openFits(input: ByteSource, options: FitsOpenOptionsType =
       ) throw unsupported("FITS IMAGE requires PCOUNT=0 and GCOUNT=1.");
     }
     const groups = get("GROUPS"), inherit = get("INHERIT");
-    if (groups && valueOf(groups) !== false) throw unsupported("FITS random groups are not supported.");
-    if (inherit && valueOf(inherit) !== false) throw unsupported("FITS inherited headers are not supported.");
+    if (groups && parseCardValue(groups) !== false) throw unsupported("FITS random groups are not supported.");
+    if (inherit && parseCardValue(inherit) !== false) throw unsupported("FITS inherited headers are not supported.");
     const numberOf = (key: string, fallback: number): number => {
       const card = get(key);
       if (!card) return fallback;
-      const value = valueOf(card);
+      const value = parseCardValue(card);
       if (typeof value !== "number" && typeof value !== "bigint") throw invalid(`FITS ${key} must be numeric.`);
       const result = Number(value);
       if (!Number.isFinite(result)) throw invalid(`FITS ${key} must be finite.`);
@@ -276,7 +276,7 @@ export async function openFits(input: ByteSource, options: FitsOpenOptionsType =
     const stringOf = (key: string): string | undefined => {
       const card = get(key);
       if (!card) return undefined;
-      const value = valueOf(card);
+      const value = parseCardValue(card);
       if (typeof value !== "string") throw invalid(`FITS ${key} must be a string.`);
       if (value.endsWith("&")) throw unsupported(`FITS long-string ${key} is not interpreted.`);
       return value;

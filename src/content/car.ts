@@ -1,5 +1,5 @@
 /** CAR v1 block locations and independently verified block reads; no DAG traversal. @module */
-import { toInteger } from "../integer.ts";
+import { checkInteger } from "../integer.ts";
 import { createSourceBudget, limitSource } from "../source.ts";
 import type { ByteSource, SourceBudget, SourceReadOptionsType } from "../source.ts";
 import { MAX_CID_BYTES, parseCid, readCid, readUnsigned, verifyBlock } from "./cid.ts";
@@ -102,11 +102,11 @@ function header(bytes: Uint8Array, maxRoots: number): readonly string[] {
 export async function openCar(source: ByteSource, options: CarOptionsType = {}): Promise<CarReader> {
   const { signal } = options;
   signal?.throwIfAborted();
-  const maxArchiveBytes = toInteger(options.maxArchiveBytes ?? 1024 * 1024 * 1024, `CAR ${"archive bytes"} limit`);
-  const maxHeaderBytes = toInteger(options.maxHeaderBytes ?? 65536, `CAR ${"header bytes"} limit`);
-  const maxBlockBytes = toInteger(options.maxBlockBytes ?? 8 * 1024 * 1024, `CAR ${"block bytes"} limit`);
-  const maxBlocks = toInteger(options.maxBlocks ?? 100000, `CAR ${"block count"} limit`);
-  const maxRoots = toInteger(options.maxRoots ?? 1024, `CAR ${"root count"} limit`);
+  const maxArchiveBytes = checkInteger(options.maxArchiveBytes ?? 1024 * 1024 * 1024, `CAR ${"archive bytes"} limit`);
+  const maxHeaderBytes = checkInteger(options.maxHeaderBytes ?? 65536, `CAR ${"header bytes"} limit`);
+  const maxBlockBytes = checkInteger(options.maxBlockBytes ?? 8 * 1024 * 1024, `CAR ${"block bytes"} limit`);
+  const maxBlocks = checkInteger(options.maxBlocks ?? 100000, `CAR ${"block count"} limit`);
+  const maxRoots = checkInteger(options.maxRoots ?? 1024, `CAR ${"root count"} limit`);
   if (!Number.isSafeInteger(source.size) || source.size < 1 || source.size > maxArchiveBytes) {
     throw new RangeError("CAR source size exceeds its archive limit or is empty.");
   }

@@ -31,11 +31,11 @@ import { isBytes, toView } from "../bytes.ts";
  * A pending pull cannot publish cancel-induced EOF or late bytes while retiring.
  * Read/cancel/release observations remain unless exact receipts prove correlation.
  */
-export class AbortByteSource implements UnderlyingDefaultSource<Uint8Array> {
+export class AbortStreamSource implements UnderlyingDefaultSource<Uint8Array> {
   /** Reader acquired once; an already borrowed source lock is never stolen. */
   readonly #reader: ByteReader;
   /** Exact upstream capability; only first-party owned stream identities can join this chain. */
-  readonly #upstream: AbortByteSource | undefined;
+  readonly #upstream: AbortStreamSource | undefined;
   /** Optional signal adds no listener when the caller supplies none. */
   readonly #signal: AbortSignal | undefined;
   /** Stable filesystem error context. */
@@ -407,7 +407,7 @@ export function owned(
   operation: string,
   observe?: (chunk: Uint8Array) => void,
 ): ReadableStream<Uint8Array> {
-  const owner = new AbortByteSource(source, signal, operation, path, observe);
+  const owner = new AbortStreamSource(source, signal, operation, path, observe);
   const stream = new ReadableStream(owner, { highWaterMark: 0 });
   owners.set(stream, owner);
   return stream;

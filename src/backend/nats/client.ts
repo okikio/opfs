@@ -270,7 +270,7 @@ class Session {
     if (line.startsWith("-ERR '") && line.endsWith("'")) throw new NatsError("protocol-refusal");
     return false;
   }
-  async initialize(connect: Uint8Array, security: NatsChannel["security"]): Promise<number> {
+  async handshake(connect: Uint8Array, security: NatsChannel["security"]): Promise<number> {
     const first = await this.line();
     if (!first.startsWith("INFO ")) return fail();
     const info = InfoSchema.parse(parseJson(first.slice(5), jsonLimits)), maximum = Number(info.max_payload);
@@ -401,7 +401,7 @@ export class NatsClient {
       writer = channel.writable.getWriter();
       combined.throwIfAborted();
       const session = new Session(reader, writer, combined),
-        maximum = await session.initialize(this.#connect(security), security);
+        maximum = await session.handshake(this.#connect(security), security);
       const payloadSize = body.length + (headers?.length ?? 0);
       if (payloadSize > maximum) throw new RangeError("NATS request exceeds advertised max_payload.");
       const prefix = encodeText(

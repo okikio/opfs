@@ -385,7 +385,7 @@ class Session {
     }
     return value;
   }
-  async initialize(auth: Uint8Array, vhost: Uint8Array, heartbeat: number): Promise<void> {
+  async handshake(auth: Uint8Array, vhost: Uint8Array, heartbeat: number): Promise<void> {
     await this.send(new Uint8Array([65, 77, 81, 80, 0, 0, 9, 1]));
     const start = await this.expect(0, 10, 10);
     if (start.uint(1) !== 0 || start.uint(1) !== 9) throw invalid();
@@ -514,7 +514,7 @@ export class AmqpClient {
       writer = channel.writable.getWriter();
       combined.throwIfAborted();
       const session = new Session(reader, writer, combined);
-      await session.initialize(this.#auth, this.#vhost, this.#heartbeat);
+      await session.handshake(this.#auth, this.#vhost, this.#heartbeat);
       receipt = await run(session, () => {
         dispatched = true;
       }, (value) => {

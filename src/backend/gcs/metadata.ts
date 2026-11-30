@@ -8,7 +8,7 @@
  * @module
  */
 import type { GcsReceiptType } from "./types.ts";
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import { z } from "zod";
 import type { ObjectPutOptionsType, RevisionType } from "../../driver/object.ts";
 
@@ -96,7 +96,7 @@ export function metadata(value: unknown, key?: string): GcsReceiptType & { reado
   const data = GcsMetadataSchema.parse(value);
   if (key !== undefined && data.name !== key) throw new TypeError("GCS acknowledgement names a different object.");
   const size = Number(data.size);
-  toInteger(size, "Object size", GCS_MAX_BYTES);
+  checkInteger(size, "Object size", GCS_MAX_BYTES);
   const modified = data.updated === undefined ? undefined : Date.parse(data.updated);
   if (modified !== undefined && !Number.isFinite(modified)) throw new TypeError("Invalid GCS update timestamp.");
   return {

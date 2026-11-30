@@ -335,20 +335,20 @@ function recordData(record: { data: string; size: number }): boolean {
 }
 
 /** Persisted directory record used by record-store adapters. */
-const DirectoryRecordSchemaDefinition = RecordBaseSchema.extend({
+const DirectoryRecordObjectSchema = RecordBaseSchema.extend({
   /** Discriminator that prevents a directory row from carrying file bytes. */
   kind: z.literal("directory"),
 });
 
 /** Persisted directory validator with an explicit public type boundary. */
-export const DirectoryRecordSchema: z.ZodType<DirectoryRecordType, DirectoryRecordType> =
-  DirectoryRecordSchemaDefinition.refine(recordIdentity, "Record path, parent and name must agree.");
+export const DirectoryRecordSchema: z.ZodType<DirectoryRecordType, DirectoryRecordType> = DirectoryRecordObjectSchema
+  .refine(recordIdentity, "Record path, parent and name must agree.");
 
 /** A validated persisted directory record. */
 export type DirectoryRecordType = import("./types.ts").DirectoryRecordType;
 
 /** Persisted file record used by record-store adapters. */
-const FileRecordSchemaDefinition = RecordBaseSchema.extend({
+const FileRecordObjectSchema = RecordBaseSchema.extend({
   /** Discriminator that selects the file-record branch. */
   kind: z.literal("file"),
   /** Base64 file body used by JSON/document/SQL-compatible record stores. */
@@ -360,14 +360,14 @@ const FileRecordSchemaDefinition = RecordBaseSchema.extend({
 });
 
 /** Persisted file validator with an explicit public type boundary. */
-export const FileRecordSchema: z.ZodType<FileRecordType, FileRecordType> = FileRecordSchemaDefinition
+export const FileRecordSchema: z.ZodType<FileRecordType, FileRecordType> = FileRecordObjectSchema
   .refine(recordIdentity, "Record path, parent and name must agree.")
   .refine(recordData, "File data must be canonical base64 with the declared decoded size.");
 
 /** Listing metadata validates identity without requiring or decoding a file body. */
 export const RecordMetadataSchema: z.ZodType<RecordMetadataType, RecordMetadataType> = z.discriminatedUnion("kind", [
-  DirectoryRecordSchemaDefinition,
-  FileRecordSchemaDefinition.omit({ data: true }),
+  DirectoryRecordObjectSchema,
+  FileRecordObjectSchema.omit({ data: true }),
 ]).refine(recordIdentity, "Record path, parent and name must agree.");
 
 /** Validated listing metadata with no file body. */
@@ -383,14 +383,14 @@ export type FileRecordType = import("./types.ts").FileRecordType;
  * strings. This costs about one third more storage than raw bytes. Native file
  * adapters do not use this format.
  */
-const RecordSchemaDefinition = z.discriminatedUnion("kind", [
-  DirectoryRecordSchemaDefinition,
-  FileRecordSchemaDefinition,
+const RecordUnionSchema = z.discriminatedUnion("kind", [
+  DirectoryRecordObjectSchema,
+  FileRecordObjectSchema,
 ]).refine(recordIdentity, "Record path, parent and name must agree.")
   .refine((record) => record.kind === "directory" || recordData(record), "File data must match its decoded size.");
 
 /** Persisted record validator with an explicit public type boundary. */
-export const RecordSchema: z.ZodType<RecordType, RecordType> = RecordSchemaDefinition;
+export const RecordSchema: z.ZodType<RecordType, RecordType> = RecordUnionSchema;
 
 /** A validated record-store filesystem entry. */
 export type RecordType = import("./types.ts").RecordType;

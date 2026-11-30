@@ -18,8 +18,8 @@
  *
  * @module
  */
-import { readHttpHead } from "../warc/http.ts";
-import { checkBlockDigest, checkPayloadDigest, type DigestOptionsType, getDigest, getField } from "./digest.ts";
+import { parseHead } from "../warc/http.ts";
+import { checkBlockDigest, checkPayloadDigest, type DigestOptionsType, getField, normalizeDigest } from "./digest.ts";
 import type { WarcArchive, WarcEntryType } from "../warc/mod.ts";
 import type { CdxjRecordType } from "./cdxj.ts";
 import type { WaczPageType } from "./types.ts";
@@ -147,7 +147,7 @@ export async function checkReplay(
     }
     if (record.digest !== undefined) {
       const payload = getField(entry, "WARC-Payload-Digest");
-      if (payload !== undefined && getDigest(payload) !== getDigest(record.digest)) {
+      if (payload !== undefined && normalizeDigest(payload) !== normalizeDigest(record.digest)) {
         errors.push(`CDXJ digest for ${record.url} does not match WARC-Payload-Digest at ${at}.`);
       }
     }
@@ -157,7 +157,7 @@ export async function checkReplay(
       if (entry.type === "response") {
         try {
           const head = await opened.warc.read(entry.id, { length: Math.min(entry.size, HEAD_BYTES) });
-          const parsed = readHttpHead(head.bytes, HEAD_BYTES);
+          const parsed = parseHead(head.bytes, HEAD_BYTES);
           status = parsed?.status;
           mime = parsed?.mime;
         } catch (cause) {

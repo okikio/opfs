@@ -32,7 +32,7 @@ import { openZip } from "../zip/mod.ts";
 import type { ZipArchive, ZipEntryType } from "../zip/types.ts";
 import { openWarc as openWarcFile, type WarcArchive, type WarcOpenOptionsType } from "../warc/mod.ts";
 import { scanMember } from "../warc/gzip.ts";
-import { type CdxjRecordType, getSurt, parseCdxj } from "./cdxj.ts";
+import { type CdxjRecordType, parseCdxj, surt } from "./cdxj.ts";
 import { checkManifest, WaczPackageSchema } from "./manifest.ts";
 import type {
   WaczArchive,
@@ -43,7 +43,7 @@ import type {
 } from "./types.ts";
 import { checkReplay, checkZipnum } from "./verify.ts";
 import { findBlocks, getBlockDigest, gunzipBlock, parseZipnum, type ZipnumIndexType } from "./zipnum.ts";
-export { createCdxj, getSurt, getTimestamp, parseCdxj } from "./cdxj.ts";
+export { createCdxj, getTimestamp, parseCdxj, surt } from "./cdxj.ts";
 export type { CdxjInputType, CdxjRecordType } from "./cdxj.ts";
 export { WaczDigestSchema, WaczPackageSchema, WaczResourceSchema } from "./manifest.ts";
 export type {
@@ -221,8 +221,8 @@ export async function openWacz(source: ByteSource, options: WaczOpenOptionsType 
       }
       return records;
     },
-    async getRecords(url: string): Promise<CdxjRecordType[]> {
-      const key = getSurt(url);
+    async findRecords(url: string): Promise<CdxjRecordType[]> {
+      const key = surt(url);
       const found: CdxjRecordType[] = [];
       const { indexes, data } = await (compressed ??= readCompressed());
       for (const index of indexes) {

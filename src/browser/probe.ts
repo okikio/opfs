@@ -131,7 +131,7 @@ function getEmbedding(): { readonly embedded: boolean | null; readonly sameOrigi
 }
 
 /** Checks API exposure separately from the DedicatedWorker placement requirement. */
-function hasSyncAccessHandle(): boolean {
+export function hasSyncAccessHandle(): boolean {
   const constructor = Reflect.get(globalThis, "FileSystemFileHandle");
   if (typeof constructor !== "function") return false;
   const prototype = Reflect.get(constructor, "prototype");

@@ -7,7 +7,7 @@
  *
  * @module
  */
-import { getAdapterSignalOptions } from "./options.ts";
+import { signalOptions } from "./options.ts";
 import type { DirectoryEntryType, FileSystem, WalkEntryType, WalkOptionsType } from "./types.ts";
 import type { Adapter } from "../adapter/definition.ts";
 import type { EntryKindType } from "../schema/types.ts";
@@ -68,7 +68,7 @@ export async function ensureParents(adapter: Adapter, path: string, signal?: Abo
   for (const part of splitPath(path)) {
     current = joinPath(current, part);
     throwIfAborted(signal, "mkdir", current);
-    const stat = await adapter.stat(current, getAdapterSignalOptions(signal));
+    const stat = await adapter.stat(current, signalOptions(signal));
     if (stat?.kind === "file") {
       throw new FileSystemError(
         "type-mismatch",
@@ -77,7 +77,7 @@ export async function ensureParents(adapter: Adapter, path: string, signal?: Abo
         `Cannot create directory '${current}' because a file exists at that path.`,
       );
     }
-    if (stat === null) await adapter.createDir(current, getAdapterSignalOptions(signal));
+    if (stat === null) await adapter.createDir(current, signalOptions(signal));
   }
 }
 
@@ -153,7 +153,7 @@ export async function* walkAdapter(
   path: string,
   signal?: AbortSignal,
 ): AsyncIterableIterator<{ path: string; kind: EntryKindType }> {
-  for await (const entry of adapter.readDir(path, getAdapterSignalOptions(signal))) {
+  for await (const entry of adapter.readDir(path, signalOptions(signal))) {
     throwIfAborted(signal, "walk", path);
     const child = childPath(path, entry.name);
     EntryKindSchema.parse(entry.kind);
@@ -169,18 +169,18 @@ export async function removeEntry(
   recursive: boolean,
   signal?: AbortSignal,
 ): Promise<void> {
-  const identity = await adapter.entry?.(path, getAdapterSignalOptions(signal));
+  const identity = await adapter.entry?.(path, signalOptions(signal));
   if (identity === "link" || identity === "foreign") {
-    await adapter.remove(path, getAdapterSignalOptions(signal));
+    await adapter.remove(path, signalOptions(signal));
     return;
   }
-  const stat = await adapter.stat(path, getAdapterSignalOptions(signal));
+  const stat = await adapter.stat(path, signalOptions(signal));
   if (stat === null) return;
   if (stat.kind === "directory") {
     const children: string[] = [];
     for await (
-      const entry of (adapter.entries?.(path, getAdapterSignalOptions(signal)) ??
-        adapter.readDir(path, getAdapterSignalOptions(signal)))
+      const entry of (adapter.entries?.(path, signalOptions(signal)) ??
+        adapter.readDir(path, signalOptions(signal)))
     ) {
       children.push(childPath(path, entry.name));
     }
@@ -194,5 +194,5 @@ export async function removeEntry(
     }
     for (const child of children) await removeEntry(adapter, child, true, signal);
   }
-  await adapter.remove(path, getAdapterSignalOptions(signal));
+  await adapter.remove(path, signalOptions(signal));
 }

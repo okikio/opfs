@@ -1,4 +1,4 @@
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import { z } from "zod";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
 import type { FetchType } from "../../client/request.ts";
@@ -193,7 +193,7 @@ export function createB2Client(options: B2ClientOptionsType): B2Client {
   const fetch = options.fetch;
   const subtle = options.subtle;
   const maxUploadBytes = options.maxUploadBytes ?? B2_UPLOAD_BYTES;
-  if (toInteger(maxUploadBytes, "maxUploadBytes") < 1 || maxUploadBytes > B2_UPLOAD_BYTES) {
+  if (checkInteger(maxUploadBytes, "maxUploadBytes") < 1 || maxUploadBytes > B2_UPLOAD_BYTES) {
     throw new RangeError("B2 upload policy exceeds the implementation ceiling.");
   }
   /** Every call is one attempt; redirect refusal prevents token forwarding to another endpoint. */
@@ -238,10 +238,10 @@ export function createB2Client(options: B2ClientOptionsType): B2Client {
       request.revision !== undefined &&
       (request.revision.kind !== "version" || request.revision.value !== snapshot.fileId)
     ) throw new TypeError("B2 snapshot revision must equal its native file ID.");
-    const at = toInteger(request.at ?? 0, "Read offset");
+    const at = checkInteger(request.at ?? 0, "Read offset");
     const length = request.length === undefined
       ? snapshot.contentLength - at
-      : toInteger(request.length, "Read length");
+      : checkInteger(request.length, "Read length");
     if (at > snapshot.contentLength || length < 0 || !Number.isSafeInteger(at + length)) {
       throw new RangeError("B2 range exceeds safe offsets.");
     }
@@ -461,7 +461,9 @@ export function createB2Client(options: B2ClientOptionsType): B2Client {
         throw new TypeError("This B2 profile admits only the slash delimiter.");
       }
       const limit = request.limit ?? 1000;
-      if (toInteger(limit, "List limit") < 1 || limit > 10000) throw new RangeError("B2 list limit must be 1..10000.");
+      if (checkInteger(limit, "List limit") < 1 || limit > 10000) {
+        throw new RangeError("B2 list limit must be 1..10000.");
+      }
       const result = z.object({ files: z.array(z.unknown()).max(limit), nextFileName: z.string().nullable() }).parse(
         await call("b2_list_file_names", {
           bucketId,

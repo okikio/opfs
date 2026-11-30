@@ -31,7 +31,7 @@ function request(prefix: string, path: PathType): Request {
  * Invalid or foreign requests are ignored so the injected cache can contain
  * unrelated application entries without corrupting filesystem listing.
  */
-function getPath(prefix: string, value: Request): PathType | null {
+function decodePath(prefix: string, value: Request): PathType | null {
   const url = new URL(value.url);
   if (url.origin !== "https://opfs.invalid" || url.search !== "" || value.method !== "GET") return null;
   const parts = url.pathname.slice(1).split("/");
@@ -88,7 +88,7 @@ class CacheBackend implements RecordBackend {
   async *list(parent: PathType) {
     const parentDepth = splitPath(parent).length;
     for (const cacheRequest of await this.#cache.keys()) {
-      const path = getPath(this.#prefix, cacheRequest);
+      const path = decodePath(this.#prefix, cacheRequest);
       if (path === null || splitPath(path).length !== parentDepth + 1) continue;
       const response = await this.#cache.match(cacheRequest);
       if (response === undefined) continue;

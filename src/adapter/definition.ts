@@ -30,6 +30,7 @@ import type {
   PublicationType,
   WritableOptionsType,
 } from "../driver/file.ts";
+import { parseOption } from "../schema/option.ts";
 
 /**
  * Filesystem primitive translation consumed by {@link createFileSystem}.
@@ -127,20 +128,6 @@ export interface FileSystemOptionsType {
 }
 
 /**
- * Parses one adapter-owned schema and normalizes invalid configuration to `TypeError`.
- *
- * Custom adapter authors usually want one predictable construction failure type
- * instead of several raw schema exceptions.
- */
-function parseAdapterSchema<T>(schema: { parse(value: unknown): T }, value: unknown, name: string): T {
-  try {
-    return schema.parse(value);
-  } catch (cause) {
-    throw new TypeError(`Invalid adapter ${name}.`, { cause });
-  }
-}
-
-/**
  * Validates a custom adapter without registering global state.
  *
  * The associated driver is mandatory. This keeps provider requirements and
@@ -172,16 +159,16 @@ function parseAdapterSchema<T>(schema: { parse(value: unknown): T }, value: unkn
  * ```
  */
 export function defineAdapter<T extends Adapter<unknown>>(adapter: T): T {
-  parseAdapterSchema(AdapterNameSchema, adapter.name, "name");
-  parseAdapterSchema(AdapterCapabilitiesSchema, adapter.capabilities, "capabilities");
+  parseOption(AdapterNameSchema, adapter.name, "adapter name");
+  parseOption(AdapterCapabilitiesSchema, adapter.capabilities, "adapter capabilities");
   if (
     adapter.driver === undefined || typeof adapter.driver.inspect !== "function" ||
     typeof adapter.driver.plan !== "function"
   ) {
     throw new TypeError(`Adapter '${adapter.name}' must expose its configured backend driver.`);
   }
-  if (adapter.limits !== undefined) parseAdapterSchema(AdapterLimitsSchema, adapter.limits, "limits");
-  if (adapter.partition !== undefined) parseAdapterSchema(AdapterPartitionSchema, adapter.partition, "partition");
+  if (adapter.limits !== undefined) parseOption(AdapterLimitsSchema, adapter.limits, "adapter limits");
+  if (adapter.partition !== undefined) parseOption(AdapterPartitionSchema, adapter.partition, "adapter partition");
 
   for (const name of ["stat", "readFile", "writeFile", "readDir", "createDir", "remove"] as const) {
     if (typeof adapter[name] !== "function") {

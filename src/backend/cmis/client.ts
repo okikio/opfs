@@ -1,5 +1,5 @@
 /** Native CMIS 1.1 Browser Binding operations. Repository objects are not filesystem paths. @module */
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import { type JsonLimitsType, parseJson } from "../../client/json.ts";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
 import { sendRequest } from "../../client/request.ts";
@@ -135,7 +135,7 @@ class Numeric {
 }
 function count(value: unknown): number {
   if (!(value instanceof Numeric) || !/^(0|[1-9][0-9]*)$/u.test(value.raw)) throw new TypeError("Invalid CMIS count.");
-  return toInteger(Number(value.raw), "CMIS integer");
+  return checkInteger(Number(value.raw), "CMIS integer");
 }
 function endpoint(value: string | URL, allowHttp: boolean): URL {
   const url = new URL(value);
@@ -262,7 +262,7 @@ export class CmisClient {
     this.#fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
     const policy = options.policy;
     this.#policy = policy === undefined ? undefined : { ...policy };
-    this.#max = toInteger(options.maxBytes ?? 8 * 1024 * 1024, "CMIS integer", CMIS_BUFFER_BYTES);
+    this.#max = checkInteger(options.maxBytes ?? 8 * 1024 * 1024, "CMIS integer", CMIS_BUFFER_BYTES);
   }
   #url(root: boolean, query: Readonly<Record<string, string>>): URL {
     const url = new URL(root ? this.#rootUrl : this.#repositoryUrl);
@@ -390,8 +390,8 @@ export class CmisClient {
   async list(id: string, options: CmisListType = {}): Promise<CmisPageType> {
     id = text(id);
     const signal = options.signal,
-      skip = toInteger(options.skip ?? 0, "CMIS integer"),
-      limit = toInteger(options.limit ?? 100, "CMIS integer", 1000);
+      skip = checkInteger(options.skip ?? 0, "CMIS integer"),
+      limit = checkInteger(options.limit ?? 100, "CMIS integer", 1000);
     if (limit === 0) throw new RangeError("CMIS page limit must be positive.");
     const data = record(
       await this.#control(
@@ -419,7 +419,7 @@ export class CmisClient {
     return Object.freeze({
       objects: Object.freeze(objects),
       more: data.hasMoreItems,
-      ...(data.hasMoreItems ? { next: toInteger(skip + objects.length, "CMIS integer") } : {}),
+      ...(data.hasMoreItems ? { next: checkInteger(skip + objects.length, "CMIS integer") } : {}),
       ...(data.numItems === undefined || data.numItems === null ? {} : { total: count(data.numItems) }),
     });
   }
@@ -446,7 +446,7 @@ export class CmisClient {
         if (!/^(0|[1-9][0-9]*)$/u.test(declared) || declared.length > 16) {
           throw new TypeError("Invalid CMIS content length.");
         }
-        size = toInteger(Number(declared), "CMIS integer", this.#max);
+        size = checkInteger(Number(declared), "CMIS integer", this.#max);
       }
     } catch (reason) {
       return await readResponse(response, () => {
@@ -465,7 +465,7 @@ export class CmisClient {
   #content(bytes: Uint8Array, mediaType: string): Blob {
     if (!isBytes(bytes)) throw new TypeError("CMIS content must be bytes.");
     const view = toView(bytes);
-    toInteger(view.byteLength, "CMIS integer", this.#max);
+    checkInteger(view.byteLength, "CMIS integer", this.#max);
     if (!/^[\x21-\x7e]+$/u.test(mediaType) || mediaType.length > 1024) throw new TypeError("Invalid CMIS media type.");
     return new Blob([toRequestBytes(view)], { type: mediaType });
   }

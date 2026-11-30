@@ -1,7 +1,7 @@
 /**
  * Split one stream of WARC records across numbered files.
  *
- * A long crawl writes more than one WARC file should hold. {@link createWarcSegments}
+ * A long crawl writes more than one WARC file should hold. {@link createSegments}
  * starts a new file once the current one reaches `maxSegmentBytes`, but only
  * between records, so no record is ever split across files. Each file starts
  * with its own `warcinfo` record and is a complete WARC on its own.
@@ -42,7 +42,7 @@ export interface WarcSegmentRecordType extends WarcWrittenType {
   readonly sequence: number;
 }
 
-/** Options for {@link createWarcSegments}. */
+/** Options for {@link createSegments}. */
 export interface WarcSegmentOptionsType extends Omit<WarcWriteOptionsType, "onRecord" | "compression"> {
   /**
    * Starts a new segment after the record that brings the current one to this
@@ -95,10 +95,10 @@ function getInfo(name: string, fields: Readonly<Record<string, string>>): WarcWr
  *
  * @example Write segments and collect a CDXJ index as they stream.
  * ```ts
- * import { createWarcSegments } from "@okikio/opfs/archive/warc/write";
+ * import { createSegments } from "@okikio/opfs/archive/warc/write";
  *
  * const index = [];
- * for await (const segment of createWarcSegments(records, {
+ * for await (const segment of createSegments(records, {
  *   maxSegmentBytes: 1024 ** 3,
  *   onRecord: (r) => r.targetUri && index.push({ url: r.targetUri, date: r.date, filename: r.filename, offset: r.offset, length: r.length }),
  * })) {
@@ -106,7 +106,7 @@ function getInfo(name: string, fields: Readonly<Record<string, string>>): WarcWr
  * }
  * ```
  */
-export async function* createWarcSegments(
+export async function* createSegments(
   records: Iterable<WarcWriteRecordType> | AsyncIterable<WarcWriteRecordType>,
   options: WarcSegmentOptionsType,
 ): AsyncGenerator<WarcSegmentType> {

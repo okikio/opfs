@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { setImmediate } from "node:timers/promises";
 import { isCancellation, isPart, settle } from "./operation.ts";
 import { within } from "../gate.ts";
-import { map } from "../../src/pool.ts";
+import { pooledMap } from "../../src/pool.ts";
 import { RequestMetrics, sendRequest } from "../../src/client/request.ts";
 import { createCancellation, getCancellation, retainCancellation } from "../../src/cancellation.ts";
 import type { CancellationPrimaryType } from "../../src/cancellation.ts";
@@ -39,7 +39,7 @@ describe("Provider upload operational deadlines", () => {
 
   for (const reason of [undefined, null, new Error("Authored caller cancellation.")]) {
     it(`recognizes actual raw and sole mapper cancellation without hiding other faults (${String(reason)})`, async () => {
-      const actual = await reject(Array.fromAsync(map(1, [1], async () => {
+      const actual = await reject(Array.fromAsync(pooledMap(1, [1], async () => {
         throw reason;
       })));
       expect(actual).toBeInstanceOf(AggregateError);
@@ -48,7 +48,7 @@ describe("Provider upload operational deadlines", () => {
       // Native abort(undefined) creates its default AbortError, not undefined.
       const expected = controller.signal.reason;
       expect(isCancellation(expected, controller.signal)).toBe(true);
-      const mapper = await reject(Array.fromAsync(map(1, [1], async () => {
+      const mapper = await reject(Array.fromAsync(pooledMap(1, [1], async () => {
         throw expected;
       })));
       expect(isCancellation(mapper, controller.signal)).toBe(true);
@@ -102,7 +102,7 @@ describe("Provider upload operational deadlines", () => {
       if (!(actual instanceof AggregateError)) throw actual;
       expect(actual.errors).toEqual([reason, reason]);
       expect(isCancellation(actual, controller.signal)).toBe(true);
-      const mapped = await reject(Array.fromAsync(map(1, [1], async () => {
+      const mapped = await reject(Array.fromAsync(pooledMap(1, [1], async () => {
         throw actual;
       })));
       expect(mapped).toBeInstanceOf(AggregateError);

@@ -102,17 +102,17 @@ export interface ArweaveTransaction {
   verifyData(source: ByteSource, options: ArweaveDataOptionsType): Promise<ArweaveData>;
 }
 
-const tagSchema: z.ZodObject<{ name: z.ZodString; value: z.ZodString }> = z.strictObject({
+const TagSchema: z.ZodObject<{ name: z.ZodString; value: z.ZodString }> = z.strictObject({
   name: z.string(),
   value: z.string(),
 });
 /** Exact accepted JSON envelope. Unsupported denomination or signature grammars are not silently discarded. */
-const transactionSchema: z.ZodObject<{
+const TransactionSchema: z.ZodObject<{
   format: z.ZodLiteral<2>;
   id: z.ZodString;
   last_tx: z.ZodString;
   owner: z.ZodString;
-  tags: z.ZodArray<typeof tagSchema>;
+  tags: z.ZodArray<typeof TagSchema>;
   target: z.ZodString;
   quantity: z.ZodString;
   data: z.ZodOptional<z.ZodString>;
@@ -126,7 +126,7 @@ const transactionSchema: z.ZodObject<{
   id: z.string(),
   last_tx: z.string(),
   owner: z.string(),
-  tags: z.array(tagSchema),
+  tags: z.array(TagSchema),
   target: z.string(),
   quantity: z.string(),
   data: z.string().optional(),
@@ -298,7 +298,7 @@ function meter(
   };
 }
 /** The envelope is shallow; bounded grammar catches escaped duplicate keys and numeric rounding before Zod. */
-function jsonOf(text: string): unknown {
+function parseTransactionJson(text: string): unknown {
   let at = 0, tokens = 0;
   const space = (): void => {
     while (/[ \t\n\r]/.test(text[at] ?? "x")) at++;
@@ -451,11 +451,11 @@ export async function verifyArweaveTransaction(
     throw invalid("Arweave JSON requires strict UTF8.");
   }
   if (text.charCodeAt(0) === 0xfeff) throw invalid("Arweave JSON BOM is unsupported.");
-  const json = jsonOf(text);
+  const json = parseTransactionJson(text);
   if (json !== null && typeof json === "object" && "tags" in json && Array.isArray(json.tags)) {
     cap(json.tags.length, tagsMax, "Arweave tag count");
   }
-  const parsed = transactionSchema.safeParse(json);
+  const parsed = TransactionSchema.safeParse(json);
   if (!parsed.success) {
     throw unsupported("Transaction envelope is outside the selected format 2 zero-denomination profile.");
   }

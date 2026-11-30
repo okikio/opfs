@@ -42,7 +42,7 @@ export interface LocalStorageDriverOptionsType {
  * The driver stores the canonical path verbatim after URL encoding so it can be
  * recovered without inventing a second path-normalization rule.
  */
-function getKey(prefix: string, path: PathType): string {
+function encodeKey(prefix: string, path: PathType): string {
   return `${prefix}:${encodeURIComponent(path)}`;
 }
 
@@ -52,12 +52,12 @@ function getKey(prefix: string, path: PathType): string {
  * Invalid or foreign keys are ignored instead of throwing so the driver can
  * coexist with unrelated storage entries under the same Web Storage area.
  */
-function getPath(prefix: string, key: string): PathType | null {
+function decodeKey(prefix: string, key: string): PathType | null {
   const marker = `${prefix}:`;
   if (!key.startsWith(marker)) return null;
   try {
     const path = normalizePath(decodeURIComponent(key.slice(marker.length)));
-    return getKey(prefix, path) === key ? path : null;
+    return encodeKey(prefix, path) === key ? path : null;
   } catch {
     return null;
   }
@@ -78,18 +78,18 @@ class LocalStorageBackend implements RecordBackend {
 
   /** Reads and validates one record from the prefixed key namespace. */
   async get(path: PathType): Promise<RecordType | null> {
-    const value = this.#storage.getItem(getKey(this.#prefix, path));
+    const value = this.#storage.getItem(encodeKey(this.#prefix, path));
     return value === null ? null : RecordSchema.parse(JSON.parse(value));
   }
 
   /** Replaces one complete record as one synchronous string write. */
   async set(record: RecordType): Promise<void> {
-    this.#storage.setItem(getKey(this.#prefix, record.path), JSON.stringify(record));
+    this.#storage.setItem(encodeKey(this.#prefix, record.path), JSON.stringify(record));
   }
 
   /** Removes one exact record key. */
   async delete(path: PathType): Promise<void> {
-    this.#storage.removeItem(getKey(this.#prefix, path));
+    this.#storage.removeItem(encodeKey(this.#prefix, path));
   }
 
   /** Scans all prefixed keys and yields only direct children of the requested parent. */
@@ -102,7 +102,7 @@ class LocalStorageBackend implements RecordBackend {
       if (value !== null) keys.push(value);
     }
     for (const key of keys) {
-      const path = getPath(this.#prefix, key);
+      const path = decodeKey(this.#prefix, key);
       if (path === null || splitPath(path).length !== parentDepth + 1) continue;
       const value = this.#storage.getItem(key);
       if (value === null) continue;

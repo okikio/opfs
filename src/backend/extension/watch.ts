@@ -3,7 +3,7 @@ import { Observable } from "@okikio/observables";
 import type { PathType } from "../../path.ts";
 import { FileSystemError } from "../../error.ts";
 import { RecordSchema } from "../../schema/mod.ts";
-import { getPath, type StorageArea, type StorageChangeListenerType, toPrefix } from "./area.ts";
+import { decodeKey, type StorageArea, type StorageChangeListenerType, toPrefix } from "./area.ts";
 
 /**
  * One filesystem change seen in a storage area.
@@ -72,7 +72,7 @@ export function watchStorageArea(
   return new Observable<StorageAreaEventType>((observer) => {
     const listener: StorageChangeListenerType = (changes) => {
       for (const [key, change] of Object.entries(changes)) {
-        const path = getPath(prefix, key);
+        const path = decodeKey(prefix, key);
         if (path === null) continue;
         const removed = !("newValue" in change) || change.newValue === undefined;
         const kind = getKind(removed ? change.oldValue : change.newValue);

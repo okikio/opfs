@@ -38,7 +38,7 @@ export function getByteStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
 }
 
 /** Assigns stable ordered IDs while owning the byte reader and its cleanup. */
-export function getBlocks(
+export function readBlocks(
   source: ReadableStream<Uint8Array>,
   size: number,
   signal?: AbortSignal,
@@ -68,7 +68,7 @@ export function getBlocks(
 }
 
 /** Generates server-side source ranges without allocating the source object. */
-export function* getCopyBlocks(size: number, blockSize: number): IterableIterator<AzureCopyBlockType> {
+export function* planCopyBlocks(size: number, blockSize: number): IterableIterator<AzureCopyBlockType> {
   const session = crypto.getRandomValues(new Uint8Array(16));
   let number = 0;
   for (let start = 0; start < size; start += blockSize) {

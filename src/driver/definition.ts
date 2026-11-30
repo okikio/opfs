@@ -24,6 +24,7 @@ import {
   SupportModeSchema,
   WriteModeSchema,
 } from "../schema/mod.ts";
+import { parseOption } from "../schema/option.ts";
 
 /**
  * Layer that identified one storage planning problem.
@@ -415,20 +416,6 @@ export interface DefineDriverOptionsType {
   readonly dispose?: () => void | Promise<void>;
 }
 
-/**
- * Normalizes custom-driver definition failures to one extension-facing error class.
- *
- * Third-party extension code usually wants one predictable failure shape during
- * startup or test setup, not raw Zod errors from several validation paths.
- */
-function parseDriverSchema<T>(label: string, schema: { parse(value: unknown): T }, value: unknown): T {
-  try {
-    return schema.parse(value);
-  } catch (cause) {
-    throw new TypeError(`Invalid driver ${label}.`, { cause });
-  }
-}
-
 /** Freezes validated plain metadata recursively so advertised facts cannot rewrite admission. */
 function freezeFacts(value: unknown): void {
   if (value === null || typeof value !== "object") return;
@@ -484,7 +471,7 @@ export function defineDriver<Backend = unknown>(
     readonly backend?: Backend;
   },
 ): Driver<Backend> {
-  const inspection = parseDriverSchema("definition", DriverInspectionSchema, {
+  const inspection = parseOption(DriverInspectionSchema, {
     name: options.name,
     kind: options.kind,
     provides: options.provides ?? [],
@@ -492,7 +479,7 @@ export function defineDriver<Backend = unknown>(
     requirements: options.requirements ?? [],
     limits: options.limits ?? [],
     optimizations: options.optimizations ?? [],
-  });
+  }, "driver definition");
 
   freezeFacts(inspection);
   return {

@@ -93,7 +93,7 @@ export function toPrefix(prefix: string | undefined): string {
  *
  * The path is URL encoded so the key can be decoded back to the same path.
  */
-export function getKey(prefix: string, path: PathType): string {
+export function encodeKey(prefix: string, path: PathType): string {
   return `${prefix}:${encodeURIComponent(path)}`;
 }
 
@@ -103,12 +103,12 @@ export function getKey(prefix: string, path: PathType): string {
  * Other code in the extension can use the same area. Keys that do not round
  * trip are ignored instead of read.
  */
-export function getPath(prefix: string, key: string): PathType | null {
+export function decodeKey(prefix: string, key: string): PathType | null {
   const marker = `${prefix}:`;
   if (!key.startsWith(marker)) return null;
   try {
     const path = normalizePath(decodeURIComponent(key.slice(marker.length)));
-    return getKey(prefix, path) === key ? path : null;
+    return encodeKey(prefix, path) === key ? path : null;
   } catch {
     return null;
   }

@@ -1,5 +1,5 @@
 /** Native Yandex Disk REST paths, explicit content authority and asynchronous receipts. @module */
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import { exactLength } from "../../client/body.ts";
 import { type JsonLimitsType, parseJson } from "../../client/json.ts";
 import { z } from "zod";
@@ -181,7 +181,7 @@ function resource(value: unknown, expected?: string): YandexResourceType {
     expected !== undefined && selected !== expected ||
     selected !== "disk:/" && selected.slice(selected.lastIndexOf("/") + 1) !== data.name
   ) throw new TypeError("Yandex Disk resource path/name differs.");
-  const size = data.type === "file" ? toInteger(data.size!, "Yandex Disk file size") : undefined;
+  const size = data.type === "file" ? checkInteger(data.size!, "Yandex Disk file size") : undefined;
   return {
     path: selected,
     name: data.name,
@@ -224,9 +224,9 @@ export class YandexClient {
         throw new TypeError("Yandex Disk download credential grant needs the same content-origin grant.");
       }
     }
-    this.#bytes = toInteger(options.maxBytes ?? 8 * 1024 * 1024, "Yandex Disk byte budget", YANDEX_BUFFER_BYTES);
-    this.#pages = toInteger(options.maxPages ?? 1000, "Yandex Disk page budget", 100000);
-    this.#entries = toInteger(options.maxEntries ?? 100000, "Yandex Disk entry budget", 1000000);
+    this.#bytes = checkInteger(options.maxBytes ?? 8 * 1024 * 1024, "Yandex Disk byte budget", YANDEX_BUFFER_BYTES);
+    this.#pages = checkInteger(options.maxPages ?? 1000, "Yandex Disk page budget", 100000);
+    this.#entries = checkInteger(options.maxEntries ?? 100000, "Yandex Disk entry budget", 1000000);
   }
   #url(route: string, params: Record<string, string> = {}): URL {
     const result = new URL(route, this.#api);
@@ -327,8 +327,8 @@ export class YandexClient {
     options: { readonly offset?: number; readonly limit?: number; readonly signal?: AbortSignal } = {},
   ): Promise<YandexPageType> {
     const selected = path(value),
-      offset = toInteger(options.offset ?? 0, "Yandex Disk offset"),
-      limit = toInteger(options.limit ?? 100, "Yandex Disk page limit", 1000),
+      offset = checkInteger(options.offset ?? 0, "Yandex Disk offset"),
+      limit = checkInteger(options.limit ?? 100, "Yandex Disk page limit", 1000),
       signal = options.signal;
     if (limit === 0) throw new RangeError("Yandex Disk list pages need a positive limit.");
     const target = this.#url("resources", {
@@ -354,7 +354,7 @@ export class YandexClient {
             path: z.string(),
           }),
         }).parse(value)._embedded;
-        const total = toInteger(data.total, "Yandex Disk total");
+        const total = checkInteger(data.total, "Yandex Disk total");
         if (
           data.offset !== offset || data.limit !== limit || path(data.path) !== selected ||
           data.items.length > Math.max(0, total - offset)
@@ -386,7 +386,7 @@ export class YandexClient {
         entries.push(entry);
       }
       if (data.entries.length >= data.total - offset) return entries;
-      offset = toInteger(offset + data.entries.length, "Yandex Disk next offset");
+      offset = checkInteger(offset + data.entries.length, "Yandex Disk next offset");
     }
     throw new RangeError("Yandex Disk listing exceeds its page budget.");
   }

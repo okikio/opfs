@@ -49,7 +49,7 @@ const report = await wacz.verify(); // { valid, errors, missing, checked }
 ```
 
 `createWaczStream({ warcs, index, pages })` writes the ZIP with STORED WARC files and a `datapackage.json` that lists
-every file's size and SHA-256, computed while streaming. `createCdxj()`, `parseCdxj()` and `getSurt()` format and read
+every file's size and SHA-256, computed while streaming. `createCdxj()`, `parseCdxj()` and `surt()` format and read
 CDXJ index lines.
 
 Breaking: the "gzip is unsupported" error is gone. A truncated or corrupt gzip input now fails with `invalid-archive`,

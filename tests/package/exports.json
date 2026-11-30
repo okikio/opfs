@@ -123,6 +123,7 @@
   ],
   "./_bytes": [
     "function encodeText",
+    "function hex",
     "function isBuffer",
     "function isBytes",
     "function toRequestBuffer",
@@ -161,14 +162,14 @@
   ],
   "./_integer": [
     "function assertInteger",
-    "function resolveLimit",
-    "function toInteger"
+    "function checkInteger",
+    "function resolveLimit"
   ],
   "./_iteration": [
     "function project"
   ],
   "./_pool": [
-    "function map"
+    "function pooledMap"
   ],
   "./_stream": [
     "interface ByteReader",
@@ -552,7 +553,7 @@
     "reference ArchiveLimitsType",
     "reference ArchiveWorkType",
     "reference createArchiveLedger",
-    "variable inventorySchema",
+    "variable InventorySchema",
     "interface OcflArchive",
     "interface OcflCoverageType",
     "interface OcflEntryType",
@@ -564,8 +565,8 @@
     "interface OcflVerificationType",
     "interface OcflVerifyOptionsType",
     "function openOcfl",
-    "variable userSchema",
-    "variable versionSchema"
+    "variable UserSchema",
+    "variable VersionSchema"
   ],
   "./archive/rar": [
     "reference ArchiveError",
@@ -666,10 +667,10 @@
     "interface CdxjRecordType",
     "function createCdxj",
     "reference DigestOptionsType",
-    "function getSurt",
     "function getTimestamp",
     "function openWacz",
     "function parseCdxj",
+    "function surt",
     "reference WaczArchive",
     "reference WaczDigestSchema",
     "reference WaczOpenOptionsType",
@@ -687,8 +688,8 @@
     "function checkPayloadDigest",
     "interface DigestOptionsType",
     "typeAlias DigestResultType",
-    "function getDigest",
-    "function getField"
+    "function getField",
+    "function normalizeDigest"
   ],
   "./archive/wacz/_manifest": [
     "function checkManifest",
@@ -778,7 +779,7 @@
     "function createRequestRecord",
     "function createResponseRecord",
     "function createRevisitRecord",
-    "function createWarcSegments",
+    "function createSegments",
     "function createWarcStream",
     "function getPayloadDigest",
     "function getSegmentName",
@@ -787,7 +788,7 @@
     "interface HttpResponseInputType",
     "interface HttpRevisitInputType",
     "variable IDENTICAL_PAYLOAD_PROFILE",
-    "function readHttpHead",
+    "function parseHead",
     "interface WarcSegmentOptionsType",
     "interface WarcSegmentRecordType",
     "interface WarcSegmentType",
@@ -998,8 +999,8 @@
   "./bridge": [
     "function createKeyValueBridge",
     "function createUnstorageBridge",
+    "class FileSystemKeyValue",
     "interface KeyValueBridge",
-    "class KeyValueBridgeImpl",
     "interface KeyValueBridgeOptionsType",
     "interface KeyValueInspectionType",
     "interface KeyValueMetaType",
@@ -1010,8 +1011,8 @@
   ],
   "./bridge/kv": [
     "function createKeyValueBridge",
+    "class FileSystemKeyValue",
     "interface KeyValueBridge",
-    "class KeyValueBridgeImpl",
     "interface KeyValueBridgeOptionsType",
     "interface KeyValueInspectionType",
     "interface KeyValueMetaType"
@@ -1025,8 +1026,8 @@
   ],
   "./capability": [
     "interface AdapterInspectionType",
-    "function getSupport",
     "interface InspectionType",
+    "function resolveSupport",
     "interface SupportType",
     "typeAlias WriteSupportType"
   ],
@@ -1065,14 +1066,13 @@
   ],
   "./client/_sigv4": [
     "function deriveSigningKey",
-    "function hex",
     "function hmac",
     "function sha256"
   ],
   "./client/request": [
     "typeAlias FetchType",
-    "function getRequestPolicy",
     "function isRetryStatus",
+    "function parseRequestPolicy",
     "interface RequestAttemptType",
     "class RequestMetrics",
     "interface RequestMetricsType",
@@ -2044,11 +2044,11 @@
     "class MutationLocks"
   ],
   "./filesystem/_sync": [
-    "class ManagedSyncFile",
+    "class LockedSyncFile",
     "interface SyncFile"
   ],
   "./filesystem/_writable": [
-    "class ManagedWritableFile",
+    "class LockedWritableFile",
     "interface WritableFile"
   ],
   "./firebase": [
@@ -2431,11 +2431,9 @@
     "interface PcloudReadOptionsType"
   ],
   "./plan": [
-    "typeAlias CopyPlanInputResolvedType",
     "interface CopyPlanInputType",
     "function createPlan",
     "function getDriverInput",
-    "typeAlias MovePlanInputResolvedType",
     "interface MovePlanInputType",
     "interface PlanContextType",
     "variable PlanInputSchema",
@@ -2444,10 +2442,12 @@
     "typeAlias PlanOperationType",
     "variable PlanSchema",
     "interface PlanType",
-    "interface ReadPlanInputResolvedType",
     "interface ReadPlanInputType",
+    "typeAlias ResolvedCopyInputType",
+    "typeAlias ResolvedMoveInputType",
     "typeAlias ResolvedPlanInputType",
-    "interface WritePlanInputResolvedType",
+    "interface ResolvedReadInputType",
+    "interface ResolvedWriteInputType",
     "interface WritePlanInputType",
     "variable WriteSourceSchema",
     "typeAlias WriteSourceType"

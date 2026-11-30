@@ -140,7 +140,7 @@ interface RequestAttemptType {
 }
 
 /** Resolves and validates the shared request policy. */
-export function getRequestPolicy(
+export function parseRequestPolicy(
   policy: RequestPolicyType | undefined,
 ): Required<Omit<RequestPolicyType, "timeoutMs">> & {
   readonly timeoutMs?: number | false;
@@ -405,7 +405,7 @@ export async function sendRequest(
     readonly metrics?: RequestMetrics;
   },
 ): Promise<Response> {
-  const policy = getRequestPolicy(options.policy);
+  const policy = parseRequestPolicy(options.policy);
   const attempts = options.replayable === false ? 1 : policy.retries! + 1;
   let attempt = 0;
   let fetches = 0;
