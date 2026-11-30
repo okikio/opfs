@@ -3,8 +3,9 @@ import { runInNewContext } from "node:vm";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import native from "../fixtures/qcow2/independent.json" with { type: "json" };
-import { createFormatLedger, FormatError, openQcow2 } from "../../src/image/qcow2.ts";
+import { createFormatLedger, FormatError, openQcow2 } from "../../src/image/qcow2/mod.ts";
 import type { ByteSource } from "../../src/source.ts";
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 
 // Authored specification controls, not a native interoperability claim. Each
 // table has one fixed physical cluster, independent of the candidate's parser.
@@ -108,6 +109,13 @@ describe("QCOW2 standalone guest bytes", () => {
     for (const item of native.controls) {
       await refusal(() => openQcow2(source(decodeBase64(item.image.base64))), "unsupported-profile");
     }
+  });
+  it("keeps image methods on a shared prototype and fails a detached call", async () => {
+    const bytes = fixture().bytes, first = await openQcow2(source(bytes)), second = await openQcow2(source(bytes));
+    expectShared(first, second, ["map", "read", "source"]);
+    await expectDetached(first.read, { offset: 0, length: 1 });
+    expect((await first.read.bind(first)({ offset: 0, length: 1 })).bytes.length).toBe(1);
+    expect(first.source().read).toBeInstanceOf(Function);
   });
   it("admits exact serialized L1 EOF while retaining rounded metadata protection", async () => {
     const item = fixture(), bytes = new Uint8Array(4104);
