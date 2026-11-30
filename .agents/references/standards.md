@@ -2,8 +2,9 @@
 
 ## Purpose
 
-This reference collects shared conventions for software libraries, services,
-applications and developer tools. It exists so a task does not need to restate the same naming,
+This reference collects the cross-project conventions that now recur across
+Kaiju Platform, Kaiju Crawl, OPFS, MediaD, RDF/SPARQL, extension, and utility
+work. It exists so a task does not need to restate the same naming,
 documentation, schema, lifecycle, formatting, and verification rules.
 
 A project-specific requirement, current repository behavior, or explicit user
@@ -127,8 +128,8 @@ Use namespace imports for coherent operation families when the namespace makes a
 short operation precise:
 
 ```ts
-import * as csv from '@okikio/format/csv';
-import * as result from '@okikio/result';
+import * as csv from '@kaiju-ind/format/csv';
+import * as result from '@kaiju-ind/result';
 
 const document = csv.parse('name\nSam\n', { headerRow: 1 });
 const parsed = result.ok(document);
@@ -311,9 +312,8 @@ generated-file churn.
 
 Use repository placement to preserve ownership. The example below describes
 one application layout; it does not reserve `packages/` for domain code. The
-[okikio/utils](https://github.com/okikio/utils) workspace owns generic source
-packages under `packages/*`. A consumer may adopt their verified public entries;
-source versions alone do not establish available registry releases.
+Kaiju-Ind/utils workspace owns generic mechanisms under `packages/*` and
+publishes them as `@kaiju-ind/*`; a repository consumes them, not a local copy.
 
 ```text
 utils/
@@ -407,7 +407,7 @@ semantics are equivalent, prefer:
 
 1. Web platform APIs.
 2. `@std/*` packages.
-3. Existing focused utility contracts verified from the consumer's resolved exports. Use `use-utils` for the public `okikio/utils` source and verify publication separately.
+3. Existing focused utility programming models verified from the consumer's current exports; Kaiju utility implementations are the published `@kaiju-ind/*` packages (`use-kaiju-utils`).
 4. Established focused third-party libraries.
 
 Keep Deno-specific process, permission, filesystem, and stdout/stderr behavior

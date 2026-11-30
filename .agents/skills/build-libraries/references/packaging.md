@@ -44,7 +44,7 @@ Define the public contract with `exports`:
 
 ```json
 {
-  "name": "@example/analysis",
+  "name": "@kaiju/analysis",
   "type": "module",
   "exports": {
     ".": {

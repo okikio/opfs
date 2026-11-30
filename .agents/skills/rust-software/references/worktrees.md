@@ -22,17 +22,23 @@ Do not run `cargo clean` against another agent's active output.
 Do not hand a consumer a fixed executable path that another build can replace.
 Record and verify the produced artifact's hash and source revision at handoff.
 
-## Test a proposed shared output directory
+## Observed failure and scope
 
-Create two disposable worktrees with the same package name/version and distinct
-observable output. Compare their resolved target directories, build each version,
-and verify the executed artifact and source hash. Include divergent source,
-concurrent builds, stale artifacts and cleanup. A warm build alone cannot prove
-that a shared output cache is safe. Keep the default isolated until the proposed
-sharing contract passes these checks.
+On 2026-11-26, an isolated Cargo 1.100.0 experiment created two real Git worktrees
+from one commit. Both used the same package name/version but different source:
+one executable should print `worktree-a`, the other `worktree-b`.
+Default Cargo metadata resolved different target directories.
+Forcing both into one shared directory made B report `fresh: true` and execute A's
+output. Building B in its isolated directory printed the expected `worktree-b`.
+The retained evidence includes source hashes, timestamps, commands, Git state,
+and a Cargo fingerprint trace. This is a specific shared-override failure,
+not a claim that default worktrees or every cache configuration are broken.
 
-Do not enable unstable Cargo locking or fingerprint flags as an undocumented
-fix. Pin and test any tool that changes invocation, path identity or scheduling.
+This result makes isolated writable output the default. A proposed shared build
+system must pass divergent-source, concurrent-build, stale-artifact, cleanup,
+and artifact-identity tests before adoption. Warm build speed alone is insufficient.
+Do not enable unstable Cargo locking or fingerprint flags as an undocumented fix.
+Pin and test any tool that changes Cargo invocation, path identity, or scheduling.
 
 ## Bound disk and resource costs
 
@@ -54,4 +60,4 @@ Primary sources, reviewed 2026-11-26:
 [Git worktree](https://git-scm.com/docs/git-worktree),
 [Cargo shared-build discussion](https://github.com/rust-lang/cargo/issues/16804).
 
-Read the [reproducible evidence requirements](evidence-index.md) before relying on a research observation.
+Read the [dated fixtures and raw results](evidence-index.md) before reusing a research observation.

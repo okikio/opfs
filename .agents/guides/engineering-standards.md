@@ -15,20 +15,21 @@ public API. Document test helpers when they own a non-obvious invariant, not to
 meet a mechanical comment quota. Runtime schemas own validated serialized data,
 not every ephemeral local object or live behavioral interface.
 
-When using [okikio/utils](https://github.com/okikio/utils), read `use-utils`, the
-consumer's resolved public exports and the relevant implementation/tests. Source
-versions and published releases are separate evidence. Preserve the existing
-dependency owner when it meets the task; historical workspace aliases do not
-establish a current API.
+Use the published Kaiju Utils packages (`@kaiju-ind/*`), their exports and their tests for utility contracts.
+Core utilities and older application snapshots supply historical context when
+that source is explicitly the task. They do not override the forward contract.
+Read the selected skill's current utility reference and verify the consumer's
+resolved revision before adapting an example.
 
 ## Relationship to the compact baseline
 
-[Software quality](software-quality.md) owns the shared obligations. The
-[base reference](../references/base.md) supplies the compact engineering detail;
-this guide explains the rationale and examples. Use the owning project's
-requirements for runtime, toolchain, schema and naming choices. Installed
-bundles carry the same required sources with local links. Do not treat an older
-handoff or a copied example as a newer contract.
+`skills/deliver-software/references/base.md` is the repository's compact current
+cross-project baseline. This guide supplies rationale and examples when a
+decision needs depth; it does not silently override that baseline or a newer
+repository instruction. In an isolated installation, load the installed
+delivery skill's base reference when available and use the bundled application
+guide if it is absent. The path here identifies ownership, not a required
+sibling file dependency.
 
 ## Why this standard exists
 
@@ -584,7 +585,7 @@ A public `defineConfig(...)`-style helper should provide schema-derived contextu
 
 ## Standard Schema is for validator interoperability
 
-Zod is the default executable schema authoring example in this collection. Preserve a project's selected validator when it meets the contract.
+Zod is the normal first-party executable schema authoring tool in these projects.
 
 A generic package should not require Zod-specific introspection merely to accept a validator. When the real requirement is:
 
@@ -871,13 +872,13 @@ Use hierarchical categories that follow subsystem ownership:
 ```text
 media.convert
 media.download
-app.browser.capture
-app.analysis.collect
+kaiju.browser.capture
+kaiju.analysis.extract
 ```
 
 Avoid encoding all searchable dimensions in a message string. Keep stable properties structured. Use lazy properties for expensive diagnostic values and rate controls for repetitive hot paths when the record volume justifies them.
 
-Keep a repository-selected formatter when it communicates its records, stages, metrics, resource trees and completion summaries clearly. Treat `@logtape/pretty` as a useful reference or fallback, not an automatic replacement. Test narrow terminals, non-TTY output, multiline values, causes, and structured property rendering.
+The custom Kaiju formatter remains the default when it communicates Kaiju records, stages, metrics, process/resource trees, and compact success summaries better than a generic formatter. Treat `@logtape/pretty` as a useful reference or fallback, not an automatic replacement. Test narrow terminals, non-TTY output, multiline values, causes, and structured property rendering.
 
 ### Logs do not replace domain authority
 
@@ -919,7 +920,7 @@ Current LogTape 2.3.1 keeps a plain `Sink` synchronous. When output requires asy
 
 ## Optique is selected per CLI, not imposed on every library
 
-CLIs that use Optique should let Optique own command grammar, choices, aliases, typo suggestions, source-aware parsing, help, completion, and manuals instead of duplicating those systems. Use `@optique/logtape` when its logging grammar matches the CLI instead of hand-building equivalent verbosity/output options.
+Kaiju CLIs that use Optique should let Optique own command grammar, choices, aliases, typo suggestions, source-aware parsing, help, completion, and manuals instead of duplicating those systems. Use `@optique/logtape` when its logging grammar matches the CLI instead of hand-building equivalent verbosity/output options.
 
 That does not make Optique the parser for every project. A project can deliberately own a native parser. Luchalibre is an example of the distinction:
 
@@ -1221,15 +1222,11 @@ consumer flow
 
 Use the repository's canonical Deno tasks when available. Record every native gate as **passed**, **failed**, **blocked**, or **not applicable**. A blocked runtime check is not success. State the exact runtime/tool that was unavailable.
 
-When Deno or JSR is unavailable in an agent host, keep production imports unchanged. A disposable host adaptation can prove only the behavior it actually exercises. Keep it in the repository-approved ignored investigation workspace, and record the native checks that remain unavailable. Do not migrate production code to Node to satisfy the validation host.
+When Deno or JSR is unavailable in an agent host, keep production imports unchanged. Use disposable `.agents/` validation with Node tooling only to prove what can be proved. Do not migrate production code to Node to satisfy the validation host.
 
-## Keep maintained guidance separate from disposable investigation
+## `.agents/` is disposable validation infrastructure
 
-An installed `.agents/` tree contains maintained skills, guides and references.
-Preserve its source ownership and complete document dependencies. Do not place
-temporary shims, generated test builds or one-off scripts beside that guidance.
-
-Use the repository's established ignored investigation directory for:
+`.agents/` can hold:
 
 - temporary host shims;
 - generated test builds;
@@ -1237,14 +1234,9 @@ Use the repository's established ignored investigation directory for:
 - compatibility declarations used only by the validation host;
 - investigation scripts and reports.
 
-Verify that Git ignores the directory and that normal test discovery, package
-contents, build inputs and container contexts exclude it. Do not impose a new
-directory name when the project already has an appropriate location. Temporary
-validation code must not become a production dependency or package export.
+It must not become a production dependency or package export.
 
-Keep durable regression tests and recurring tooling with their maintained
-owners. Preserve useful investigation evidence through the project's recovery
-process before discarding scratch files.
+Canonical repository tests should remain in the repository's normal test architecture.
 
 ## `.mise/tasks/` owns repository tasks
 
@@ -1309,7 +1301,7 @@ Do not call work complete when a claimed behavior remains untested.
 These cross-project rules were rechecked on 2026-08-19. Repository lockfiles and current primary documentation still decide version-specific implementation details.
 
 - LogTape: https://logtape.org/ and https://logtape.org/changelog. LogTape 2.3.1 is the current release verified for this refresh. A plain `Sink` remains synchronous; asynchronous output uses `AsyncSink` and `fromAsyncSink()`.
-- Optique: https://optique.dev/ and its changelog. The earlier source snapshot used Optique 1.2.1 and treated 1.3.0 as unreleased. Check the installed version and current release evidence before applying those examples.
+- Optique: https://optique.dev/ and its changelog. Optique 1.2.1 is the current stable release verified for this refresh; 1.3.0 material is unreleased and must not be presented as current stable behavior.
 - Oxc: https://oxc.rs/docs/. Reuse the repository-selected Oxc parser, transform, lint, format, or resolver path when it satisfies the need instead of silently creating a parallel compiler stack.
 - Standard Schema: https://standardschema.dev/. Standard Schema validator interoperability and Standard JSON Schema representation are separate contracts.
 - Unplugin Icons: https://github.com/unplugin/unplugin-icons. Verify the exact bundler/framework compiler and generated SSR/SSG output rather than assuming an integration is correct because the package is installed.

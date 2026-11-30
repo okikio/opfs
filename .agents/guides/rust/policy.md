@@ -5,20 +5,20 @@ reviewing portability, or deciding whether a change is ready to deliver.
 Apply the [product method](../product/README.md) and the Rust skill's mandatory
 [contract](../../skills/rust-software/references/contract.md) together.
 
-## Every maintained artifact has a declared host contract
+## Every maintained artifact has a real Wasm contract
 
 Inventory actual Cargo packages and targets, including implicit binaries,
 excluded workspace members, generated targets, workers, maintained executable examples,
 and internal tools. Folder names such as `crates/` and `workers/` describe
 placement; they do not establish the artifact's ownership or portability.
 
-For each artifact, record the customer or operator operation, required native
-and optional Wasm hosts, runtime/version, imports, feature set, permissions,
+For each artifact, record the customer or operator operation, native hosts,
+Wasm target, runtime/version, required imports, feature set, permissions,
 entrypoint, error behavior, limits, and proof. Use the
 [support matrix](../../skills/rust-software/assets/support-matrix.md) when useful.
 
-Each required operation must execute with its agreed semantics on every host
-the project claims. Wasm is required when the project contract includes it. A compiled helper library does not prove the full worker works.
+The required operation must execute with its agreed semantics on the declared
+Wasm host. A compiled helper library does not prove the full worker works.
 Deleting a target from CI, returning success without doing the work, skipping
 a required feature, or remotely invoking the original native service cannot
 satisfy the portability requirement.
@@ -29,10 +29,10 @@ interface. Ask only when the remaining product or deployment choice requires
 the user. Preserve the failing acceptance row; do not invent an exemption.
 
 Cargo build scripts and procedural macros run on the build host. Record this
-construction step separately from target execution. Keep reusable generator
-logic independent of host details when that serves its consumers. A native
-build hook does not need a Wasm build unless its own contract requires one;
-a hook building a Wasm product does not prove that product runs correctly.
+construction step separately from target execution. Keep substantive generator
+logic reusable and portable. An owned macro/generator package must identify
+and prove its required Wasm operation; an unmet contract stays blocked. A maintained task binary still
+needs its own functioning Wasm contract; "internal" is not an exception.
 
 ## Preserve correctness and ownership while improving cost
 

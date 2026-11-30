@@ -1,13 +1,13 @@
 # Query execution, safety, pagination, and count semantics
 
-## Select the utility owner
+## Snapshot scope (2026-10-14)
 
-Use `use-utils` when the consumer selects the public `okikio/utils` contracts. Verify source or release resolution. Query parsing,
+Use the published Kaiju Utils packages (`use-kaiju-utils`) for utility contracts. Query parsing,
 local Task control, recorded workflow instructions, and durable external
 execution have distinct owners and guarantees. Inspect the selected package and
 adapter; apply transaction, authorization, and recovery criteria to the actual
-claim. Verify public exports in the resolved artifact and keep the consumer's existing
-architecture when it already meets the task.
+claim. Dated application observations do not establish current package defects,
+public exports, required folder layouts, or a need for a workflow engine.
 
 
 Use this reference when translating a normalized query contract into SQL, SPARQL, search requests, or another storage protocol. The query layer must preserve server authority, public semantics, parameter safety, ordering, resource bounds, and error classification. A typed builder does not prove those properties.
@@ -48,11 +48,11 @@ transport decoder
 
 Transport syntax does not own database identifiers. A public field such as `createdAt` maps through an allowlisted registry to a specific SQL column or SPARQL variable/pattern. The server owns tenant, organization, lifecycle, visibility, and other non-overridable constraints.
 
-The current `@okikio/query` package owns checked query definitions and their supported wire encoding. Inspect its public field/operator, sort, and pagination contracts. An application adapter owns SQL/SPARQL execution, count semantics, authorization, and rejection of unsupported operators. A parsed query is data, not an executed or authorized query.
+The current `@kaiju-ind/query` package owns checked query definitions and their supported wire encoding. Inspect its public field/operator, sort, and pagination contracts. An application adapter owns SQL/SPARQL execution, count semantics, authorization, and rejection of unsupported operators. A parsed query is data, not an executed or authorized query.
 
 ## Normalized query model
 
-Use one internal model after source decoding. The following is an application design sketch, not the exported `@okikio/query` type or an exhaustive list of its operators:
+Use one internal model after source decoding:
 
 ```ts
 type QuerySpec = {
@@ -72,7 +72,7 @@ type QuerySpec = {
 }
 ```
 
-Disabled features need explicit semantics. If a consumer represents unavailable filters, sorts or fields as `null`, distinguish that from an empty request. Reject supplied unsupported parameters or document their treatment; do not silently accept a filter and ignore it.
+Disabled features need explicit semantics. The retained query factory normalizes disabled filters/sorts/fields to `null`; that is useful if handlers/executors distinguish “feature unavailable” from an empty client request. Do not silently accept a public filter and then ignore it. Either reject it or document the disabled contract.
 
 Cap complexity before compilation: number of filters/sorts/selected fields, values in `in`, nesting if supported, offset, limit, decoded cursor size, query timeout, and maximum response rows/bytes.
 
@@ -110,7 +110,7 @@ Registry rules:
 - identifier/expression values come from code-owned registry entries only;
 - sortable/selectable/filterable are separate capabilities.
 
-An empty registry must have intentional semantics. Prefer deny-all for public input. An unrestricted internal mode needs an explicit name and a separate trusted caller; an empty configuration must not accidentally authorize arbitrary identifiers.
+An empty registry must have intentional semantics. The retained tests sometimes treat an empty allowlist as “allow any.” That is dangerous at a public storage compiler unless the expression mapping still prevents arbitrary identifiers. Prefer explicit deny-all or a separately named unrestricted internal mode.
 
 ## Server-owned constraints
 
@@ -307,4 +307,4 @@ For SPARQL, run queries against the selected QLever/Blazegraph/other engine; par
 
 ## Sources and freshness
 
-Primary utility source: [`query`](https://github.com/okikio/utils/blob/32ecdf41cf9d29ea2cd0ffe2605f9199d4afa0a7/packages/query/mod.ts) and [`query/postgres`](https://github.com/okikio/utils/blob/32ecdf41cf9d29ea2cd0ffe2605f9199d4afa0a7/packages/query/postgres.ts). The PostgreSQL adapter compiles SQL and parameters; it does not execute queries. The conceptual model in this guide is application-owned. Consult the selected database's official documentation and test identifier safety, cursor context, count policy and datatype comparisons against its installed version.
+Grounded in the two retained archives of a product application's `utils/query` schemas, filtering, sorting, field-selection, cursor pagination, composite query factory, tests/benchmarks, `utils/execution/{db,sparql}.ts`, PopModern SPARQL/search endpoints, and `@okikio/sparql` consumer evidence, reviewed 2026-07-17. Several implementation choices are counterexamples requiring correction or proof, especially empty allowlists, cursor context binding, raw SPARQL composition, and datatype comparisons. Recheck public exports and engine/builder behavior at installed versions.

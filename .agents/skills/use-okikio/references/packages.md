@@ -1,92 +1,233 @@
-# Package evidence and integration
+# Okikio package map, evidence, release, and integration protocol
 
-Resolve the exact package and consumer before writing usage code. A scope, name
-or README example does not establish publication, exports or runtime behavior.
+Use this reference to decide whether and how to use an Okikio-owned package or private workspace utility. Names from memory are discovery leads. Only inspected manifests, public registry metadata, export maps, source, tests, and consuming imports establish identity and capability.
 
-## Reference scope
+## Contents
 
-The detailed references preserve the following dated API scopes. These are not
-claims about the latest version available today. Recheck the registry and
-resolved artifact when installing, upgrading or relying on a changed contract.
+- Evidence classes
+- Current package map
+- Selection and verification workflow
+- Public package integration
+- Private workspace integration
+- Release and generated-package contracts
+- Cross-package ecosystem analysis
+- Unknown or missing packages
+- Test matrix
+- Executable verification
+- Deliberate exclusions
+- Sources and freshness
 
-| Library | Reference scope | Main decision | Detail |
+## Evidence classes
+
+Label every claim:
+
+| Class | Meaning | Allowed claim |
+|---|---|---|
+| verified public | official registry/repo/export evidence inspected | exact version/export/capability at verified date |
+| observed uploaded source | code exists in retained archive | capability/status of that snapshot only |
+| private workspace | local package/export map in an app repo | usable only in that workspace/revision unless published separately |
+| experimental/unreleased | version/status or docs show prototype | do not recommend as stable production dependency |
+| remembered/unresolved | name supplied from memory, source not established | search/ask; never invent APIs |
+
+Do not convert an observed `deno.json` name into proof that a package was published. Do not convert a registry package into proof that the consumer uses it.
+
+## Current package map
+
+These rows are dated observations and require registry and export verification. The Kaiju Utils packages
+(`@kaiju-ind/*`) are not Okikio packages; `use-kaiju-utils` owns them.
+
+| Identity | Evidence/status | Scope | Reference |
 | --- | --- | --- | --- |
-| `@okikio/undent` | Reviewed source 0.3.3; publication must be checked | Dedentation, interpolation and Unicode display width | [Undent](undent.md) |
-| `@okikio/observables` | 1.4.0; npm metadata rechecked 2026-11-26 | Subscriptions, operators, EventBus and bounded consumption | [Observables](observables.md) |
-| `@okikio/sparql` | Dated 0.0.2 reference | Query construction, terms and execution ownership | [SPARQL](sparql.md) |
-| `@okikio/wikitext` | Experimental source 0.0.0 | Token/event/tree APIs and unimplemented targets | [Wikitext](wikitext.md) |
-| `@okikio/opfs` and storage-related projects | Resolve the actual source; no universal release is asserted | Client, driver, adapter and filesystem contracts | [OPFS](opfs.md) |
-| RDF/media projects | Repository-specific source and tests | Parsing, conformance, streaming and ownership | [RDF](rdf.md), [media patterns](mediad.md) |
+| `@okikio/undent` | historical supplied `0.3.3` | Dedentation, interpolation, Unicode width | `undent.md` |
+| `@okikio/observables` | registry evidence dated 2026-07-17 at `1.4.0` | Observable/operators and adapters | `observables.md` |
+| `@okikio/sparql` | registry evidence dated 2026-07-17 at `0.0.2` | Query/term/execution helpers | `sparql.md` |
+| `@okikio/wikitext` | historical supplied `0.0.0` | Token/event/tree/session experiments | `wikitext.md` |
 
-The separate [okikio/utils](https://github.com/okikio/utils) workspace owns
-Context, Task, Workflow, Server, HTTP, Schema, Env and the related focused
-packages. Use [use-utils](../../use-utils/SKILL.md). Its source package versions
-must not be presented as registry releases without verification.
+Core utilities and older application snapshots are historical context unless
+the request targets them. Their layout, exports, and defects do not define the
+current utility API. Local names and versions do not establish publication.
 
-## Classify the evidence
+A remembered `obserables` (missing the `v`) is a misspelling of `@okikio/observables` until proven otherwise; do not install it. “Backend utils,” “service modules,” or “custom ClickHouse Drizzle library” describe code/architecture and do not establish a public package name.
 
-| Evidence | Allowed claim |
-| --- | --- |
-| Registry metadata plus downloaded/built artifact | Exact published version and declared consumer exports |
-| Public source at an immutable commit | Implementation and public source exports at that revision |
-| Consumer manifest, lockfile and import resolution | What this consumer actually uses |
-| Executed fixture | Behavior exercised in its stated runtime and conditions |
-| Design note, old snapshot or remembered name | A question to verify, not a current API |
+## Selection and verification workflow
 
-Confirm source availability and publication separately. A `deno.json` name or
-version does not prove a JSR release. A package tarball does not prove a browser,
-worker, database or deployment path was tested.
+For each dependency request:
 
-## Trace a candidate
+1. Normalize the remembered name but preserve possible spellings.
+2. Search the consumer's manifests, lockfiles, import maps, source imports, vendored code, and workspace config.
+3. Search official JSR/npm/GitHub owner sources when public identity matters.
+4. Record exact selected version/source and whether it is public/private/experimental.
+5. Inspect the export map and relevant source at that version.
+6. Inspect sibling packages, subpaths, adapters, tests, benchmarks, examples, release tooling, and consumers—the ecosystem hypothesis.
+7. Build a capability matrix including unsupported/unknown behavior.
+8. Choose the smallest package/subpath that matches the use case.
+9. Run an import/type/runtime integration fixture.
+10. Record sources/freshness and unresolved questions.
 
-1. Check exact spelling, repository, license, version, lockfile and resolver.
-2. Inspect the root/subpath export map and follow symbols into implementation,
-   tests and a consumer. Separate public APIs from internal source files.
-3. Inspect relevant siblings or adapters only far enough to find the correct
-   owner. Record unsupported behavior and version-sensitive dependencies.
-4. Compare schema, error, configuration, resource and runtime contracts with
-   the existing application. Choose the smallest matching integration.
-5. Verify import/type inference and representative success, rejection,
-   cancellation and cleanup paths in the consumer's required hosts.
+Never answer “what API does this have?” from name familiarity. If official source cannot be inspected, define the required interface generically and state that integration is blocked.
 
-Treat `@okikio/obserables` as an unresolved misspelling, not an install target.
-Terms such as "backend utilities" or "ClickHouse Drizzle adapter" do not
-establish a public package name. The utility workspace does not provide an
-implied generic database/auth factory or SPARQL executor under a new alias.
+## Public package integration
 
-## Preserve explicit lifecycle and capability limits
+### `@okikio/undent`
 
-- Observables compose local observation. Define buffering, errors, cancellation,
-  teardown and async-consumption policy; do not infer durable delivery.
-- SPARQL builders serialize query terms and expressions. Verify the installed
-  transport/executor API separately from authorization, limits and engine behavior.
-- Undent formats intended text. Do not apply it to machine JSON or arbitrary
-  user content merely to normalize whitespace.
-- Wikitext's prototype status matters. Verify public exports before relying on
-  round-trip editing or progressive parsing described only in a design.
-- Storage providers have different durability, atomicity and lifecycle contracts.
-  Inspect the selected adapter and test the operation against that provider.
+Observed uploaded `deno.json`:
 
-For composition, read [backend contracts](backend.md) or
-[workflow contracts](workflows.md) only when that integration is in scope.
+```json
+{
+  "name": "@okikio/undent",
+  "version": "0.3.3",
+  "exports": { ".": "./mod.ts", "./unicode": "./unicode.ts" }
+}
+```
 
-## Validate generated and installed packages
+The package owns two explicit entrypoints. Inspect their exported functions and use `references/undent.md`; do not invent additional subpaths. The release verifies Deno lint/doc/test/bench, generated npm build, dry-run publish, and Unicode data synchronization. Consumer tests must cover whitespace/newline/tab/Unicode width semantics relevant to output.
 
-Inspect the producer's actual tasks, dependencies and permissions. Verify source
-imports first, then clean generation, export/types metadata, package contents and
-a packed install into a clean consumer. Test each claimed runtime and ESM/CJS
-policy. Source maps, Unicode data, licenses, README and versions must match the
-artifact actually shipped. A generation script alone does not establish its output.
+### `@okikio/observables`
 
-Do not publish or run migrations simply to inspect an API. Avoid broad Markdown
-formatting during generation. Record exact passed, failed and unavailable checks;
-performance or standards claims need their own equivalent-workload tests.
+Use `references/observables.md` for the verified 1.4.0 capability map. Inspect actual JSR exports and avoid importing internal source paths. Establish subscription, teardown, error/completion, scheduling, reentrancy, async iteration, and interop semantics. Do not treat it as RxJS or Solid signals by resemblance.
+
+### `@okikio/sparql`
+
+Use `references/sparql.md`. At verified public version 0.0.2, treat it as early and pin deliberately. Separate term construction, query building, transport, parsing, and domain mapping. Verify escaping/datatypes/prefixes/engine compatibility and never use raw fragments with untrusted input.
+
+### `@okikio/wikitext`
+
+Uploaded manifest version is `0.0.0`; do not represent it as a stable public release. Observed export is only root `./mod.ts`, while published include candidates list AST, events, text source, tokenizer, parsers, parse/tree/stringify/filter/session source. Inclusion does not create subpath exports. Import only from the declared root unless the manifest changes.
+
+## Private workspace integration
+
+Private `@utils/*` packages use workspace/import-map resolution. Preserve their package API:
+
+- do not publish accidentally because a manifest has a name/version;
+- use declared export subpaths only;
+- align Deno/npm dependency versions across workspace;
+- keep import-time code environment/network/global-side-effect free;
+- run each package's tasks with the repository's permissions/tool wrapper;
+- verify service-level composition, not only package unit tests;
+- decide whether extraction to a public package is actually beneficial.
+
+Inspect the current focused manifest and public module. For a generic utility, use the Kaiju Utils packages through `use-kaiju-utils`. Package folder names do not prescribe the consuming repository's layout.
+
+Before importing an internal file to access a missing symbol, decide whether it should become an explicit supported export or remain internal. Do not bypass the export map casually.
+
+## Release and generated-package contracts
+
+The uploaded Undent project demonstrates a thorough cross-runtime release pattern:
+
+- one Deno source package;
+- explicit JSR include/exclude;
+- clean generated npm output;
+- root and `./unicode` entrypoints;
+- generated Node checks;
+- Deno-only tests excluded from npm artifact where necessary;
+- `sideEffects: false`/Node engine/package metadata in generated artifact (inspect generator);
+- version validation/propagation;
+- deterministic license/README/changelog copying;
+- release verification/dry run.
+
+For any dual JSR/npm package verify separately:
+
+```text
+source Deno import/type/test
+  -> clean generation
+  -> generated package exports/types/runtime
+  -> package contents/metadata
+  -> packed install into clean Node consumer
+  -> ESM/CJS policy and Node floor
+  -> version/license/readme/changelog parity
+```
+
+Generated files should be reproducible and checked for drift. Never format unrelated handwritten Markdown as a side effect of generation.
+
+Unicode/generated-data update also needs:
+
+- pinned immutable upstream version behind mutable discovery URL;
+- download checksum/content validation;
+- check versus write modes;
+- AST/targeted update instead of broad formatting;
+- explicit Deno permissions;
+- no rewrite when content is unchanged;
+- tests covering the new table/data behavior.
+
+## Cross-package ecosystem analysis
+
+Assume every package may have an ecosystem, then verify relationships:
+
+- owner monorepo/workspace siblings;
+- root/subpath entrypoints;
+- framework/runtime adapters;
+- testing/benchmark/build packages;
+- examples and real consumers;
+- shared schemas/types/protocols;
+- version compatibility and peer dependencies;
+- generated artifacts and release channels.
+
+Do not force every discovered sibling. Example integration hypotheses:
+
+- `@okikio/undent` can improve multiline stable CLI/docs output, but should not transform machine JSON or arbitrary user content;
+- `@okikio/sparql` can back graph query construction, but the API query contract and engine remain separate owners;
+- Observables can model event streams, but do not replace durable event storage, SSE replay, or Solid's own reactivity without evidence;
+- Wikitext parsing can feed pipelines, but its `0.0.0` status and performance/memory experiments require deliberate adoption;
+- private query/execution utilities can compose, but public package extraction would need stable contracts, exports, fixtures, docs, and release work.
+
+## Unknown or missing packages
+
+When source/API is unavailable:
+
+```text
+Requested capability: ClickHouse Drizzle-like adapter
+Identity: unresolved/private code architecture
+Verified exports: none
+Do not assume: package name, transactions, migrations, RETURNING, Drizzle compatibility
+Required interface: schema -> dialect -> driver/session -> result mapping -> migration artifacts
+Next evidence: owner repo/imports/manifest/source/conformance fixtures
+```
+
+This is more useful than fabricating a code example. A generic interface example must be labeled conceptual and must not use invented import paths.
+
+## Test matrix
+
+For every selected package:
+
+- identity/source/version resolution and lockfile pin;
+- declared root and subpath exports;
+- typecheck and runtime import in each supported Deno/Node/browser host;
+- documented primary use case;
+- edge/error/cancellation/resource-lifetime behavior;
+- framework/engine integration at installed versions;
+- unsupported import/subpath/API rejection;
+- clean consumer without monorepo path leakage;
+- duplicate dependency/class identity where relevant;
+- generated package tarball/JSR dry run and contents;
+- version/license/readme/changelog provenance;
+- regression benchmark only where it protects an actual workflow;
+- source freshness and security/advisory review.
+
+For private utilities, also run whole-service boot, requests, migrations, worker loops, and shutdown.
+
+## Executable verification
+
+Inspect exact exports:
+
+```bash
+deno info jsr:@okikio/undent@0.3.3
+deno info jsr:@okikio/observables@1.4.0
+deno info jsr:@okikio/sparql@0.0.2
+```
+
+Network/registry access may be unavailable; use the consumer lockfile/cache/source and record the limitation. In uploaded source, run repository tasks such as `deno task release:verify` only with required dependencies/permissions, inspect the generated npm package, pack/install it in a clean consumer, and compare exports. For current utility packages, discover the owning workspace tasks and exercise the actual consumer through its public entrypoints. The current workspace uses its pinned TypeScript `type` task for diagnostics; Deno runtime tests are a separate gate.
+
+## Deliberate exclusions
+
+- Do not invent package names, exports, subpaths, or maturity from memory.
+- Do not claim a private workspace package is public.
+- Do not claim Wikitext `0.0.0` is a stable release.
+- Do not import internal files past an export map without an explicit ownership decision.
+- Do not force Okikio packages where the consumer has selected another owner or the package adds no value.
+- Do not equate Observables with durability, SPARQL builders with engine safety, or Drizzle-shaped APIs with Drizzle parity.
+- Do not publish generated packages without clean-consumer verification.
+- Do not format unrelated Markdown during generation/release.
 
 ## Sources and freshness
 
-Standalone reference sources are linked in each detail file. Current npm
-[`@okikio/observables`](https://registry.npmjs.org/@okikio/observables) metadata was
-read on 2026-11-26 and reported 1.4.0 with public root and focused subpaths.
-Utility source provenance and registry limits are recorded in
-[utility adoption](../../use-utils/references/adoption.md). Recheck dated source
-observations before treating them as current installation advice.
+Grounded in uploaded `@okikio/undent` 0.3.3 source/build/release tooling, uploaded `@okikio/wikitext` 0.0.0 source/experiments, retained public-registry verification for `@okikio/observables` 1.4.0 and `@okikio/sparql` 0.0.2, reviewed 2026-07-17. Public registry state can change; reverify before release or upgrade. Private/workspace identities remain local unless independently published.

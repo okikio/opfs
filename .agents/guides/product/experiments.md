@@ -116,7 +116,7 @@ volume. Optimize the useful decisions the evidence supports.
 ## Keep the loop visible
 
 Track research and active experimentation as the work proceeds, using the
-research and experiment loop in the [core method](README.md). After each useful result,
+60:10 operating rule in the [core method](README.md). After each useful result,
 write a short [anchor](anchors.md), choose the next question, and update the
 plan. For a blocked experiment, report the last actual observation, the blocked
 operation, and the next attempt that could resolve it. Avoid a long impasse

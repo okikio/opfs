@@ -81,7 +81,7 @@ Library code may use hierarchical LogTape categories and structured properties:
 ```ts
 import { getLogger, lazy } from "@logtape/logtape";
 
-const logger = getLogger(["project", "analysis"]);
+const logger = getLogger(["kaiju", "analysis"]);
 
 logger.debug("Compiled {ruleCount} rules", {
   ruleCount,
@@ -182,7 +182,7 @@ The CLI may be one first-party adapter:
 ```text
 Optique parser + c12 resolution + LogTape configuration
   -> AnalyzeDomainsRequest
-  -> @example/analysis
+  -> @kaiju/analysis
   -> result/failure/events
   -> CLI renderer and exit mapping
 ```

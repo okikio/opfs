@@ -38,7 +38,7 @@ rules by purpose; test-runner imports and trivial private fixtures are not
 public runtime APIs. If a companion is absent, use the bundled compact defaults
 and inspect local instructions rather than inventing unavailable guidance.
 
-The shared quality contract owns request authority and repository completion.
+the shared quality contract owns request authority and repository completion.
 `deno-software` owns Deno manifests, tasks, permissions, compilation, and
 publication. `explore-ecosystems` owns dependency topology. `build-libraries`
 owns reusable programming models extracted from or consumed by the CLI. This
@@ -203,7 +203,7 @@ resource. Do not let handlers call the full resolver again.
   streams, secrets, TTYs, paging, progress, risk, and recovery.
 - [lifecycle.md](references/lifecycle.md): cancellation, resources,
   checkpoints, reconciliation, exit status, and error ownership.
-- [cli-testing.md](references/cli-testing.md): layered, subprocess, generated-surface,
+- [testing.md](references/cli-testing.md): layered, subprocess, generated-surface,
   cancellation, packaging, and clean-machine verification.
 - [benchmarking.md](references/benchmarking.md): correctness-gated mitata and
   installed-artifact benchmarks for parsing, config loading, merging, Zod,
@@ -222,8 +222,8 @@ resource. Do not let handlers call the full resolver again.
   nypm, Magicast, giget, changelogen, automd, rc9, or std-env implementation.
 - [integration.md](references/integration.md): worked end-to-end sequences that
   join parsing, source resolution, logging, execution, recovery, and release.
-- [casebook.md](references/casebook.md): load for anonymized CLI trace
-  examples and portable policy maps covering command-language governance,
+- [casebook.md](references/casebook.md): load for codebase-grounded Kaiju
+  traces and portable CLI policy maps covering command-language governance,
   human versus machine output, dangerous-operation plans, standard streams,
   secrets, paging, consentful config edits, telemetry, root program resources,
   sparse adapters, config/provenance, browser/Common Crawl/WARC/domains flows,

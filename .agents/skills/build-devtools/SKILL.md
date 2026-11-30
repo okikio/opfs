@@ -168,9 +168,9 @@ packaged output has been inspected, changed workflows fail clearly, and any
 release or performance claim has the corresponding executable evidence. Report
 unavailable native tools/runtimes as blocked, not passed.
 
-## Project procedures
+## Kaiju projects
 
-When the project adopts this playbook, use its procedure and evidence gates: [Procedures](../../handbook/procedures/README.md), [Engineering and CI](../../handbook/engineering/README.md), [Task prompts](../../handbook/tasks/README.md).
+In a Kaiju project, the playbook says which procedure this work belongs to and what evidence it needs: [Procedures](../../handbook/procedures/README.md), [Engineering and CI](../../handbook/engineering/README.md), [Task prompts](../../handbook/tasks/README.md).
 
 ## Resource navigation
 

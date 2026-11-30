@@ -57,4 +57,4 @@ Sources: [GPUI](https://gpui.rs/),
 [pinned manifest](https://github.com/zed-industries/zed/blob/a3ce8d5e88e35697b2ba1cf9cb3c6816089b8281/crates/gpui_platform/Cargo.toml),
 [pinned web contract](https://github.com/zed-industries/zed/blob/a3ce8d5e88e35697b2ba1cf9cb3c6816089b8281/crates/gpui_web/src/gpui_web.rs).
 
-Read the [reproducible evidence requirements](evidence-index.md) before relying on a research observation.
+Read the [dated fixtures and raw results](evidence-index.md) before reusing a research observation.

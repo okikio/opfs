@@ -13,10 +13,10 @@ early. A direct function call or tiny Rust program often answers a compiler,
 ownership, SIMD, or stream question before a full worker is needed.
 
 Read current primary sources, then test their relevant claim in the selected
-version. Run an early relevant probe and use the observation to choose the next
-question. Stop at sufficient evidence. A cycle that claims an experimental
-result must include execution or direct observation. Record setup blockers
-instead of treating preparation as proof of the intended capability.
+version. For each 60 minutes of active research, spend at least 10 minutes on
+relevant experiment preparation, execution, inspection, or interpretation.
+Start early; do not pad solved work. Each cycle must include execution or direct
+observation. Record setup blockers instead of inventing timing or capability.
 
 ## Keep these evidence stages distinct
 
@@ -58,8 +58,9 @@ CI, docs, and package consumers. A diff is not the whole behavior. Respect
 paused-build instructions and read-only authority; a review does not authorize
 fixes. Link findings to exact source, consequences, and a useful next check.
 
-A prior review belongs to its pinned revision and coverage record. Recheck
-current source before applying its findings to another branch or project.
+A dated review of Crawl PR 108 is an example of this process. Its findings
+belong to its pinned revision and coverage record. Recheck current source
+before applying those findings to another branch or project.
 
 ## Report a usable anchor
 

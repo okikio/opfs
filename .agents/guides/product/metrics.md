@@ -58,6 +58,6 @@ production capacity, capture representative load, saturation, failures, and
 resource limits. Measurement effort follows the claim's consequence.
 
 For full benchmark design, use [benchmarking](../../references/benchmarks.md)
-and the installed benchmark-code skill. The [Okikio Utils benchmark guide](https://github.com/okikio/utils/blob/32ecdf41cf9d29ea2cd0ffe2605f9199d4afa0a7/docs/benchmarks/01-running.md)
-provides a source example of scoped measurements; repository commands remain
-local bindings.
+and the installed benchmark-code skill. The Kaiju Utils baseline informed this
+guide's scope and failure-retention rules; repository commands remain local
+bindings, not universal requirements.

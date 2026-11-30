@@ -3,7 +3,7 @@
 Start with the [repository rules](../AGENTS.md), [programming model](../README.md),
 [architecture](../docs/design.md) and [tooling](../docs/tooling.md). Use [START.md](START.md) to select a capability and
 [GUIDANCE.md](GUIDANCE.md) to understand the roles of skills, guides, references, the playbook and the handbook.
-This directory adopts the complete connected collection from [okikio/skills](https://github.com/okikio/skills).
+This directory adopts the complete skills, guides and handbook collection, release 1.5.0 (26 November 2026).
 
 ## Bind the method to this repository
 
@@ -53,14 +53,13 @@ prerequisites. Record actual passes, failures and unavailable hosts separately.
 
 ## Keep the collection reproducible
 
-[source.json](source.json) records the upstream commit, copied paths, sizes and SHA-256 values. It covers `START.md`,
+[source.json](source.json) records the collection release, copied paths, sizes and SHA-256 values. It covers `START.md`,
 `GUIDANCE.md`, `LICENSE`, `guides/`, `references/`, `skills/` and `handbook/`. This local profile, provenance record and
 the existing [validation programs](validation/README.md) belong to OPFS. Change reusable guidance in its upstream
-owner, then refresh the connected collection and manifest from a verified commit. Compare the old manifest before
+owner, then refresh the connected collection and manifest from a verified release. Compare the old manifest before
 removing retired files and preserve local validation programs and evidence.
 
-Run the collection's `deno task check`, `deno task validate`, `deno task test` and `deno task bundle` in an upstream
-skills checkout. Those maintenance commands are not OPFS tasks. Check copied hashes and links, review this profile,
+Check copied hashes and links, review this profile,
 and exercise a fresh task through `AGENTS.md` and `START.md` after an update. Reference examples and their nested
 configurations keep their upstream validation owner. Local `.agents/validation/` programs remain in OPFS checks.
 

@@ -63,4 +63,4 @@ every supported ABI. Keep native and Wasm results separate in the ledger.
 - [Wasm C/C++ target considerations](https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html)
 
 
-Read the [reproducible evidence requirements](evidence-index.md) before relying on a research observation.
+Read the [dated fixtures and raw results](evidence-index.md) before reusing a research observation.

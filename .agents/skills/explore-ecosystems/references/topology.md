@@ -204,8 +204,8 @@ Official examples are topology evidence, not universal compatibility proof.
 
 ## Private, personal, and generated ecosystems
 
-For packages from `okikio/utils` (see `use-utils`), standalone Okikio libraries
-(see `use-okikio`), custom adapters or unpublished packages:
+For `@kaiju-ind/*` (private GitHub Packages; see `use-kaiju-utils`), `@okikio/*`,
+custom adapters, or unpublished packages:
 
 - search consuming workspaces, lockfiles, local registries, import maps, source
   directories, docs, tests, and package metadata;

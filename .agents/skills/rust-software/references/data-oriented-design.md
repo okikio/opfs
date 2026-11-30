@@ -53,8 +53,8 @@ Keep source offsets distinct from normalized or decoded text positions.
 Prefer safe `Vec` columns before a custom single-allocation container. A custom
 container must prove alignment, arithmetic, initialization, growth, panic safety,
 drop behavior and Send/Sync assumptions. Upstream unsafe code is not a local proof.
-Measure actual `size_of`, alignment and capacity on each required target.
-Account for native and Wasm pointer-width differences when both are supported. `repr(C)` defines a representation, not an optimal layout.
+Measure actual `size_of`, alignment and capacity on each target; native and Wasm
+pointer widths differ. `repr(C)` defines a representation, not an optimal layout.
 
 ## Measure the operation at the lifetime the customer pays for
 
@@ -67,7 +67,7 @@ at FFI/Wasm or pipeline handoffs when the alternative requires it.
 Use multiple sizes and access patterns, balanced repeated order, raw samples and
 a fresh confirmatory comparison. A fast hot-field scan does not settle random
 whole-record access. Consume inputs/outputs and inspect suspicious generated code.
-Keep timing baselines separate for each required target and host. Follow [benchmarks](benchmarks.md).
+Keep native and Wasm timing baselines separate. Follow [benchmarks](benchmarks.md).
 
 Measure arena/buffer state after small, large, then small requests and at teardown.
 Capacity, used bytes, requested allocations, process RSS and Wasm linear memory

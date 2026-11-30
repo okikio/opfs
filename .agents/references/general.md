@@ -137,7 +137,7 @@ These tools are not universal requirements. They are owners only where the repos
 
 ## Validate the behavior you claim
 
-For Deno-first TypeScript packages, the default in this collection is `node:test` with `@std/expect`. The same source should run in Deno and Node when the package claims both. Runtime-specific suites remain necessary for behavior that only exists in browsers, workers, Deno, Bun, Node, databases, containers, or other concrete environments.
+The current Okikio/Kaiju default for package tests is `node:test` with `@std/expect`. The same source should run in Deno and Node when the package claims both. Runtime-specific suites remain necessary for behavior that only exists in browsers, workers, Deno, Bun, Node, databases, containers, or other concrete environments.
 
 A type-only green check is not enough for runtime behavior. Run the relevant formatter, lint, strict type checks, tests, builds, runtime smoke tests, output inspection, public consumer/type fixtures, and user flows.
 

@@ -8,7 +8,8 @@ rule one out, expose a different problem, or explain precisely why a question
 remains unanswered. It need not be a positive result.
 
 This method applies to product discovery, technical research, diagnosis,
-implementation, performance work, and progress reports. Use the current project's language, runtime, customers, and deployment
+implementation, performance work, and progress reports. It also applies outside
+Kaiju. Use the current project's language, runtime, customers, and deployment
 contracts. The name describes this pack's synthesis of established discovery
 and experiment practices; it does not claim a new scientific method.
 
@@ -53,15 +54,17 @@ as soon as it can distinguish relevant possibilities. Use the observation to
 choose the next research question or experiment. A documentation claim creates
 a testable expectation, not proof that the current environment supports it.
 
-Run the first useful probe early and alternate research with observations.
-Choose a timebox from the consequence of the decision and the cost of the next
-probe. A project can set a research/experiment cadence; record it as local
-policy, not a universal optimum or a proxy for evidence quality. Count an
-experiment only when it includes an executed relevant probe or direct
-observation. Preparation or interpretation alone cannot establish the result.
-If execution is blocked, retain setup evidence and leave the intended question
-open. Do not invent timing compliance or build a general harness to satisfy a
-quota.
+**Operating rule: for every 60 minutes of active research, spend at least
+10 minutes actively preparing, executing, inspecting, or interpreting relevant
+experiments.** This is Carl's working rule, not a published optimum or a measure
+of evidence quality. Begin the first useful probe early; do not wait an hour to
+start. Count necessary narrow setup, execution, and interpretation. Do not count
+idle waiting, reading alone, or building a general harness as experimentation.
+Use elapsed records or clearly labeled estimates; never invent compliance.
+An experimentation cycle must include an executed relevant probe or direct
+observation. Preparation or interpretation alone cannot satisfy the rule. If
+execution remains blocked, record setup evidence and leave the intended
+question open rather than claiming a completed experiment.
 
 If a quick experiment answers the decision sooner, stop at sufficient evidence.
 Do not pad time or repeat an irrelevant experiment to meet a ratio. If execution

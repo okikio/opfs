@@ -34,9 +34,9 @@ Lead with the concrete problem, resulting behavior and mechanism. Preserve the c
 
 Distinguish implemented behavior, future design and live verification. State exact tests and material gaps; never copy a plan as deployed proof or invent a percentage, integration or successful migration. Diagrams must preserve relevant branches and authority, and each arrow needs evidence. A draft request is read-only; use available authorized publication tooling only when explicitly asked to open/update a PR. Shared comments/docs/naming/imports/readability/correctness duties also apply to the code being explained.
 
-## Project procedures
+## Kaiju projects
 
-When the project adopts this playbook, use its procedure and evidence gates: [Agent execution](../../handbook/agents/README.md).
+In a Kaiju project, the playbook says which procedure this work belongs to and what evidence it needs: [Agent execution](../../handbook/agents/README.md).
 
 ## Resource navigation
 

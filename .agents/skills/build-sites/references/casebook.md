@@ -1,21 +1,14 @@
 # Site evidence casebook
 
-These are anonymized illustrative examples adapted from historical project
-reviews. Local paths, identifiers, and commands describe example ownership;
-they do not establish maintained APIs or executed evidence for this project.
-Trace the active consumer, verify public package sources for the installed
-version, and run the relevant checks before adoption.
-
-
-Use these cases as reasoning patterns, not templates. Each case separates example architecture, useful pattern, counterexample, unresolved claim, and verification.
+Use these cases as reasoning patterns, not templates. Each case separates observed active architecture, useful pattern, counterexample, unresolved claim, and verification.
 
 ## Contents
 
 - How to use the casebook
-- Marketing site example
-- Documentation site example
+- Kaiju marketing site
+- Kaiju documentation site
 - Hybrid site and application with server auth
-- Runtime CMS site example
+- ThunderStrike runtime CMS site
 - Solid motion experiment
 - Cross-case decisions
 - Sources and freshness
@@ -24,15 +17,15 @@ Use these cases as reasoning patterns, not templates. Each case separates exampl
 
 For a similar repository:
 
-1. Identify the current entrypoints, consumers, and installed versions.
+1. Prove the same entrypoints and versions exist.
 2. Classify observed source as positive, counterexample, experimental, or unresolved.
 3. Extract the ownership principle, not package/file names alone.
 4. Recompute the decision for current routes and deployment.
 5. Run the case's verification and failure checks.
 
-## Marketing site example
+## Kaiju marketing site
 
-### Example architecture
+### Observed active architecture
 
 - Astro page imports marketing sections and prerenders the homepage even though project output defaults to server.
 - Astro owns title/description, layout, content, headings, anchors, and sections.
@@ -77,9 +70,9 @@ The island hydration scope corresponds to resource ownership, not visual region 
 - assert listener/frame/WebGL cleanup;
 - inspect icon/font output and CSP/resource needs.
 
-## Documentation site example
+## Kaiju documentation site
 
-### Example architecture
+### Observed active architecture
 
 - Separate Astro app uses static output.
 - `getStaticPaths()` enumerates service catalog entries.
@@ -113,7 +106,7 @@ For browser “try it,” the docs origin, service origin, cookie scope, trusted
 
 ## Hybrid site and application with server auth
 
-### Example architecture
+### Observed active architecture
 
 - Astro server output and Node-targeted auto adapter.
 - React integration for form and application islands.
@@ -154,9 +147,9 @@ The client sees enabled provider ids, not server environment configuration. Fiel
 - test expired session, auth callback/origin, and provider capability mismatch;
 - inspect route bundles, fonts, icons, and headers.
 
-## Runtime CMS site example
+## ThunderStrike runtime CMS site
 
-### Example architecture
+### Observed active architecture
 
 - Astro server output with auto-selected adapter and Emdash integration.
 - local SQLite/media defaults for development, with configured runtime env.
@@ -238,5 +231,5 @@ The case teaches:
 
 ## Sources and freshness
 
-- Historical source scope: marketing, documentation, hybrid application, runtime CMS, and experimental Solid motion reviews from 2026-07-17, adapted into anonymized cases.
-- These illustrative cases preserve ownership and failure lessons. Verify package APIs, versions, active consumers, experimental configuration, and runtime behavior in the target repository.
+- `kaiju-website(6).zip`, `kaiju-site-scope(17).zip`, two archives of one product application, `thunderstrike-blog(4).zip`, and `solid-motion-experiments.zip`, reviewed 2026-07-17.
+- These cases preserve observed ownership and failure lessons. Package APIs, versions, and experimental configs must be reverified in the target repository.

@@ -1,18 +1,18 @@
-# Carry intent through execution and interruption
+# Agent execution
 
-Keep the intended result, accepted decisions, actual state and next action usable throughout a long task. One compact active record should point to the full plan and evidence rather than compete with them.
+Controls AE01 to AE08 that keep agent work aligned through long tasks and resumed sessions.
 
-Skills: `plan-changes`, `commit-changes`, `prepare-pull-requests`, `build-workflows`.
+Skills: `plan-changes`, `commit-changes`, `prepare-pull-requests`.
 
-| Need | Read |
-| --- | --- |
-| Keep current task state | [Active record](task-record.md) |
-| Establish access and report owner actions | [Access](access.md) |
-| Avoid unjustified new infrastructure or scope | [Scope](scope.md) |
-| Verify the action the user actually requested | [Acceptance](acceptance.md) |
-| Coordinate parallel work and meaningful exits | [Milestones](milestones.md) |
-| Retry without repeating unrelated work | [Retries](retries.md) |
-| Resume from current source and actual state | [Resumption](resume.md) |
-| Repair recurring instructions after a failure | [Closure](closure.md) |
-
-These practices supplement the task's existing authority. They do not create a new approval policy, require a particular tracking system or establish that a runtime enforces the documented rules. Scale the record to the work; a small change needs a clear next action, not a collection of forms.
+| Part                                                                                                         | What it covers                                                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Overview](00-overview.md)                                                                                   | The intended user outcome must survive a long session, parallel work and a fresh start.                                                                                                                  |
+| [AE01 Maintain the active task record](01-ae01-maintain-the-active-task-record.md)                           | Record the user's goal before implementation choices.                                                                                                                                                    |
+| [AE02 Prove access and report owner actions early](02-ae02-prove-access-and-report-owner-actions-early.md)   | Read the agreed repository and platform references before declaring a credential or capability missing.                                                                                                  |
+| [AE03 Prove requirements before expanding maintenance](03-ae03-prove-requirements-before-expanding.md)       | Before adding a maintained image, operator, SDK fork or platform service, establish the requirement that forces it.                                                                                      |
+| [AE04 Test the exact user action](04-ae04-test-the-exact-user-action.md)                                     | Write the acceptance case before diagnosing a user-visible failure: **actor, action, target runtime, source/configuration, recipient or resource, permitted side effect, expected observation and cle... |
+| [AE05 Deliver bounded milestones with one integration owner](05-ae05-deliver-bounded-milestones-with-one.md) | Give each milestone an observable exit.                                                                                                                                                                  |
+| [AE06 Retry at the smallest valid scope](06-ae06-retry-at-the-smallest-valid-scope.md)                       | Preserve the first error and inspect actual state before retrying.                                                                                                                                       |
+| [AE07 Preserve work and resume from current sources](07-ae07-preserve-work-and-resume-from-current.md)       | For CI/tooling changes, carry the affected-work oracle, cache-admission conditions, representative scenario results and actual test/build execution status in the handoff.                               |
+| [AE08 Close incidents in fresh-install instructions](08-ae08-close-incidents-in-fresh-install.md)            | A live remedy is incomplete when the next operator follows an old recipe and recreates the failure.                                                                                                      |
+| [Evidence and validation limits](09-evidence-and-validation-limits.md)                                       | The two linked deployment retrospectives are supplied incident evidence.                                                                                                                                 |

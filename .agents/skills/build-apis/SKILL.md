@@ -136,7 +136,7 @@ route actually implements it.
 7. **Own resources at the composition root.** Pools, auth clients, workflow
    runtimes, long-lived HTTP clients, and application LogTape configuration are
    not rebuilt per request and are closed/drained deliberately.
-8. **Effect is conditional.** `@okikio/capability/effect` announces
+8. **Effect is conditional.** `@kaiju-ind/capability/effect` announces
    declared side effects; it is distinct from the Effect TypeScript runtime.
    If the repository selected the Effect runtime, keep services,
    Layers, typed errors, Scope/finalizers, and request runtime composition
@@ -247,9 +247,9 @@ artifacts agree with the mounted service, and deployment/streaming behavior has
 been tested where claimed. Report unrun external-provider or deployment gates
 explicitly.
 
-## Project procedures
+## Kaiju projects
 
-When the project adopts this playbook, use its procedure and evidence gates: [Service readiness](../../handbook/services/README.md).
+In a Kaiju project, the playbook says which procedure this work belongs to and what evidence it needs: [Service readiness](../../handbook/services/README.md).
 
 ## Resource navigation
 
