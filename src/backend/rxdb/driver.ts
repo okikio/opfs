@@ -10,7 +10,10 @@ import { RecordSchema, type RecordType } from "../../schema/mod.ts";
  */
 const RXDB_PATH_MAX_LENGTH = 4096;
 
-/** RxDB document methods used by the driver. */
+/**
+ * The part of an RxDB document the driver uses: `toJSON()` without revision data, and `incrementalRemove()`,
+ * which removes the latest revision safely under concurrent writes.
+ */
 export interface RxDbDocument {
   /** Returns document data without RxDB revision metadata. */
   toJSON(withRevisionAndAttachments?: false): unknown;

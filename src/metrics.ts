@@ -112,7 +112,10 @@ interface MutableMetricType {
   maxDurationMs: number;
 }
 
-/** Data required to record one completed attempt. */
+/**
+ * What a layer reports when one attempt ends: the route it took, the bytes it saw, the start time from
+ * `Metrics.start()` and whether it failed. A `started` of 0 means timing was off, so no duration is added.
+ */
 export interface MetricRecordType {
   /** Native, emulated, or partitioned route used by the operation. */
   readonly support?: SupportModeType;

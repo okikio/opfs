@@ -67,13 +67,19 @@ export interface ObjectReceiptType extends ObjectStatType {
   readonly requestId?: string;
 }
 
-/** One object returned from a prefix listing. */
+/**
+ * One object from a prefix listing: its key and the same metadata as a `head` call. Keys are provider keys, not
+ * virtual paths; the object adapter translates them.
+ */
 export interface ObjectEntryType extends ObjectStatType {
   /** Provider object key. */
   readonly key: string;
 }
 
-/** One page from an object-store prefix listing. */
+/**
+ * One page of a prefix listing. Pass `cursor` back in {@link ObjectListOptionsType.cursor} to get the next page;
+ * no `cursor` means the last page. `prefixes` holds the grouped "folders" when you asked for a `delimiter`.
+ */
 export interface ObjectListType {
   /** Objects returned in this page. */
   readonly objects: readonly ObjectEntryType[];
@@ -83,7 +89,11 @@ export interface ObjectListType {
   readonly cursor?: string;
 }
 
-/** Options for one object GET. */
+/**
+ * Options for one object `get`. `at` and `length` ask for a byte range. `revision` pins the read to one exact
+ * version; a backend that cannot pin that kind of revision must refuse before it sends a request, so a read never
+ * returns a newer version by mistake.
+ */
 export interface ObjectGetOptionsType {
   /** Binds reads to the specified provider revision. Unsupported kinds must reject before I/O. */
   readonly revision?: RevisionType;
@@ -95,7 +105,12 @@ export interface ObjectGetOptionsType {
   readonly signal?: AbortSignal;
 }
 
-/** Options for one object PUT. */
+/**
+ * Options for one object `put`. `ifMatch` and `ifNoneMatch` are the HTTP ETag conditions; `ifNoneMatch: "*"`
+ * creates the object only if it does not exist. `revision` is the provider's native version condition, kept apart
+ * from the ETag fields. `size` gives the length of a stream to a provider that needs it, for
+ * example to plan a multipart upload.
+ */
 export interface ObjectPutOptionsType {
   /** Native destination revision condition, distinct from the ETag-only ifMatch field. */
   readonly revision?: RevisionType;
@@ -113,7 +128,11 @@ export interface ObjectPutOptionsType {
   readonly signal?: AbortSignal;
 }
 
-/** Options for one provider-side object copy. */
+/**
+ * Options for one copy inside the provider. The destination conditions (`revision`, `ifMatch`,
+ * `ifNoneMatch`) and the source conditions (`sourceRevision`, `sourceIfMatch` and the others) are separate, so a
+ * copy can refuse both a changed source and an existing destination.
+ */
 export interface ObjectCopyOptionsType {
   /** Native destination revision condition. */
   readonly revision?: RevisionType;
@@ -143,7 +162,11 @@ export interface ObjectDeleteOptionsType {
   readonly signal?: AbortSignal;
 }
 
-/** Options for prefix listing. */
+/**
+ * Options for one page of a prefix listing. `limit` is a request, not a promise: the provider may return fewer
+ * objects. With a `delimiter`, keys below the next delimiter are grouped into
+ * {@link ObjectListType.prefixes}.
+ */
 export interface ObjectListOptionsType {
   /** Prefix to enumerate. */
   readonly prefix: string;
@@ -220,7 +243,11 @@ export interface ObjectDriver<Backend extends ObjectBackend = ObjectBackend>
   readonly portableLimits?: AdapterLimitsType;
 }
 
-/** Construction options for an object driver. */
+/**
+ * Options for `defineObjectDriver`: the name, ownership, limits and requirements every driver reports, plus an
+ * optional `plan` that replaces the default size check. The default plan refuses a size over the `file-bytes` limit.
+ * With `disposeBackend`, closing the driver also closes the backend you passed in.
+ */
 export interface DefineObjectDriverOptionsType extends Omit<DefineDriverOptionsType, "kind" | "plan" | "dispose"> {
   /** Optional backend-native planner override. */
   readonly plan?: (input: DriverPlanInputType) => DriverPlanType;

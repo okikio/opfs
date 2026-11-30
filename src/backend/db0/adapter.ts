@@ -8,7 +8,9 @@ import {
   type Db0Statement,
 } from "./driver.ts";
 
-/** Options forwarded to the db0 record driver. */
+/**
+ * Options for the db0 adapter. They are the db0 driver's options: see {@link Db0DriverOptionsType}.
+ */
 export type Db0AdapterOptionsType = Db0DriverOptionsType;
 
 /** db0 database, parameter, and statement contracts consumed by the driver. */

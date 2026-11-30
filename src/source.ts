@@ -188,7 +188,14 @@ export type ObjectSourceBackendType = Pick<ObjectBackend, "identity" | "head" | 
   readonly capabilities: Pick<ObjectBackend["capabilities"], "rangeRead">;
 };
 
-/** Policy for a bounded remote object snapshot. */
+/**
+ * Options for {@link openObjectSource}, which reads one remote object as a {@link ByteSource}.
+ *
+ * Each range read allocates at most `maxReadBytes` (default 8 MiB). The source reads one exact version: it needs a
+ * backend that holds revision conditions, or `assumeStable` when you can promise the object does not change.
+ * `assumeStable` is your claim, not evidence; the source reports it as caller-asserted. Give `namespace` when the
+ * backend has no identity of its own, so sources from two services or buckets are never confused.
+ */
 export interface ObjectSourceOptionsType extends SourceReadOptionsType {
   /** Explicit namespace identity for a backend that cannot supply one. Must distinguish services and buckets. */
   readonly namespace?: string;

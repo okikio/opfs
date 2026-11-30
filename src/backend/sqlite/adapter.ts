@@ -7,7 +7,9 @@ import {
   type SqliteStatement,
 } from "./driver.ts";
 
-/** Options forwarded to the SQLite record driver. */
+/**
+ * Options for the SQLite adapter. They are the SQLite driver's options: see {@link SqliteDriverOptionsType}.
+ */
 export type SqliteAdapterOptionsType = SqliteDriverOptionsType;
 
 /** Minimal connected SQLite database and statement contracts consumed by the driver. */

@@ -4,7 +4,10 @@ import type { MetricsType } from "../metrics.ts";
 import type { PlanInputType, PlanType } from "../plan/mod.ts";
 import { createKeyValueBridge } from "./kv.ts";
 
-/** Metadata shape understood by unstorage bridges. */
+/**
+ * What `getMeta()` returns: `mtime` and `atime` when the filesystem knows them, plus any other provider
+ * metadata, in the shape unstorage expects.
+ */
 export interface UnstorageBridgeMetaType {
   /** Last access time when known. */
   readonly atime?: Date;
@@ -14,7 +17,10 @@ export interface UnstorageBridgeMetaType {
   readonly [key: string]: string | number | boolean | object | Date | null | undefined;
 }
 
-/** Options accepted by unstorage bridge methods. */
+/**
+ * The options unstorage passes to each driver call. The bridge reads only `maxDepth`, in `getKeys`, and accepts
+ * the rest so unstorage can pass them through.
+ */
 export interface UnstorageBridgeTransactionOptionsType {
   /** Optional traversal depth used by getKeys. */
   readonly maxDepth?: number;
@@ -60,7 +66,10 @@ export interface UnstorageBridge {
   dispose(): Promise<void>;
 }
 
-/** Options for the reverse unstorage bridge. */
+/**
+ * Options for {@link createUnstorageBridge}. Keys live under `root` (default `/.opfs-kv`). With
+ * `disposeFileSystem`, unstorage's `dispose()` also closes the filesystem.
+ */
 export interface UnstorageBridgeOptionsType {
   /** Virtual directory that contains unstorage keys. Defaults to `/.opfs-kv`. */
   readonly root?: string;

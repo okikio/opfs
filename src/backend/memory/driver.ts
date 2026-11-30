@@ -47,7 +47,11 @@ class MemoryBackend implements RecordBackend {
   }
 }
 
-/** Creates a deterministic in-memory record driver. */
+/**
+ * Create a record driver that keeps every entry in memory. Records are cloned on the way in and out, so callers
+ * cannot change stored data by accident. Replacement is atomic. Use it for tests and short-lived data; nothing
+ * survives the process.
+ */
 export function createMemoryDriver(): MemoryDriver {
   const backend = new MemoryBackend();
   return {

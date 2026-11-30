@@ -7,7 +7,9 @@ import {
   type DrizzleTableType,
 } from "./driver.ts";
 
-/** Options forwarded to the Drizzle record driver. */
+/**
+ * Options for the Drizzle adapter. They are the Drizzle driver's options: see {@link DrizzleDriverOptionsType}.
+ */
 export type DrizzleAdapterOptionsType<
   TDatabase extends object,
   TTable extends DrizzleTableType,
