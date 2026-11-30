@@ -81,6 +81,9 @@ tools/
 | `test:ecosystems`                          | unstorage, db0, Drizzle and RxDB installed fresh at pinned versions                                        |
 | `bench:local`                              | Every container-free benchmark once, as a correctness check; reports in `.tmp/reports/bench/`              |
 | `bench:providers`, `bench:browser`         | Provider baselines and browser OPFS benchmarks                                                             |
+| `build:wasm`, `check:wasm`, `build:native` | Build or check the Rust kernels; see [native kernels](../native/README.md)                                 |
+| `check:rust`, `test:rust`, `test:native`   | rustfmt and Clippy, the Rust tests, and the native equivalence tests on one runtime                        |
+| `bench:native`                             | TypeScript, Wasm, Node-API and C ABI hash kernels compared on Node.js                                      |
 | `release:plan`, `release:version`          | Preview, then write, the next version from Sampo changesets; see [releasing](releasing.md)                 |
 | `release:publish`, `release:verify`        | Publish to one registry (`--target npm\|jsr`); install it back in a fresh consumer                         |
 | `ci:plan`, `ci:lane`                       | Select the lanes a change needs; run one lane's tasks in order                                             |
