@@ -18,8 +18,10 @@ console.log((await finished).steps); // the same count as without `native`
 ```
 
 A decoder with any backend gives the same bytes, result, work counters, yields and errors as the TypeScript decoder. The
-kernel stops where the TypeScript loop would await, so a yield callback runs at the same step counts, and a step,
-decoded-byte or ledger limit fails at the same charge.
+kernel stops where the TypeScript loop would await, so a yield callback runs at the same step counts, and a step or
+decoded-byte limit fails at the same charge. The kernel charges a caller's `ledger` once each time it returns, not once
+per symbol. The ledger throws the same error, but after a failure its counts can be lower than with the TypeScript
+loops, because the failing batch is not added.
 
 Measured through the whole decoder on Node.js 26.13.1, Linux x64, 2 cores (decoded MiB/s):
 

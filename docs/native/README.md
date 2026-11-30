@@ -172,6 +172,10 @@ decoded MiB/s, higher is better). The runner is noisy, so treat the numbers as r
 | `run-boundaries` (58,048 bytes of runs) | 59         | 186  | 144      | 189   |
 | `long-run` (2,000,000 equal bytes)      | 77         | 278  | 295      | 349   |
 
+The kernel charges a caller's `ledger` once each time it returns, not once per symbol. Every source read, yield and
+output chunk happens at a return, after that charge, so a failing ledger throws the same error before the same
+observable event. Only the ledger's own counts can differ after a failure: the failing batch is not added.
+
 The gain is about 3 to 7 times. It is largest on random data, where the TypeScript loop spends most of its time on one
 bit read and one MTF move per byte.
 
