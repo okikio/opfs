@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { ChildProcessByStdio } from "node:child_process";
 import type { Readable } from "node:stream";
 import type { EventEmitter } from "node:events";
-import { own } from "./container/staging.ts";
+import { own } from "./container/tree.ts";
 
 /** A bounded cause tree that never invokes getters or serializes object prototypes. */
 export type DiagnosticType = null | boolean | number | string | { [key: string]: DiagnosticType };
