@@ -236,7 +236,7 @@
     "./netlify/types": "./src/backend/netlify/types.ts",
     "./_cancellation": "./src/cancellation.ts",
     "./client/_body": "./src/client/body.ts",
-    "./client/_json": "./src/client/json.ts",
+    "./_json": "./src/json.ts",
     "./_integer": "./src/integer.ts",
     "./_bytes": "./src/bytes.ts",
     "./_chunk": "./src/chunk.ts",

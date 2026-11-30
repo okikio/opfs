@@ -168,6 +168,12 @@
   "./_iteration": [
     "function project"
   ],
+  "./_json": [
+    "interface JsonLimitsType",
+    "function parseJson",
+    "function readFiniteNumber",
+    "function readSafeInteger"
+  ],
   "./_pool": [
     "function pooledMap"
   ],
@@ -1044,12 +1050,6 @@
     "function resolveETagCopy",
     "function resolveETagPut",
     "function snapshotPut"
-  ],
-  "./client/_json": [
-    "interface JsonLimitsType",
-    "function parseJson",
-    "function readFiniteNumber",
-    "function readSafeInteger"
   ],
   "./client/_range": [
     "function assertRangeResponse",
