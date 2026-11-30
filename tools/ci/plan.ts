@@ -38,12 +38,26 @@ export const lanes = [
   "package",
   "bench",
   "stress",
+  "rust",
+  "native",
 ] as const;
 /** One lane name, such as `"source"` or `"browser"`. */
 export type LaneType = (typeof lanes)[number];
 
 /** A plan: which lanes run. CI reads it from step outputs. */
 export type PlanType = Readonly<Record<LaneType, boolean>>;
+
+/**
+ * Paths that the Rust kernels and their adapters read. A change to one selects the `rust` and `native` lanes; other
+ * code changes do not, because the TypeScript kernels stay the default and the other lanes test them.
+ */
+export const isNative = (path: string) =>
+  ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rustfmt.toml", "src/hash.ts", "mise.toml", "mise.lock"]
+    .includes(path) ||
+  ["crates/", ".cargo/", "src/native/", "tests/native/", "tools/native/", "bench/native/"].some((prefix) =>
+    path.startsWith(prefix)
+  ) ||
+  path === "tools/ci/plan.ts" || path === "tools/ci/lane.ts" || path === ".github/workflows/quality.yml";
 
 /** Paths whose change never affects runtime behavior: prose and planning records. */
 const isProse = (path: string) => path.endsWith(".md") || path.startsWith("planning/");
@@ -60,6 +74,7 @@ export function plan(
 ): PlanType {
   const code = full || paths.some((path) => !isProse(path));
   const selected = (lane: LaneType) => lane === "source" || code;
+  const native = full || paths.some(isNative);
   return {
     source: true,
     runtimes: selected("runtimes"),
@@ -71,6 +86,8 @@ export function plan(
     package: selected("package"),
     bench: selected("bench"),
     stress: selected("stress"),
+    rust: native,
+    native: native && families.has("native"),
   };
 }
 

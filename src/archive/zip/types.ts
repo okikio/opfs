@@ -1,5 +1,6 @@
 /** The ZIP reader's public data shapes and its private directory record. @module */
 import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+import type { NativeOptionsType } from "../../native/types.ts";
 import type { ZipAesOptionsType } from "./cipher.ts";
 import type { ZipBzipOptionsType } from "./bzip.ts";
 import type { ZipLzmaOptionsType } from "./lzma.ts";
@@ -58,7 +59,7 @@ export interface ZipOpenOptionsType extends FormatLimitsType {
 export type ZipInflateType = () => TransformStream<Uint8Array, Uint8Array>;
 
 /** A decoded interval; per-read limits can narrow, but cannot raise, the remaining opening allowance. */
-export interface ZipReadOptionsType extends FormatLimitsType {
+export interface ZipReadOptionsType extends FormatLimitsType, NativeOptionsType {
   /** Cancels this read. The opening signal still applies. */
   readonly signal?: AbortSignal;
   /** First uncompressed byte to return. Defaults to 0. */

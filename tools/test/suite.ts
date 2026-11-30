@@ -4,7 +4,7 @@
  * `node tools/test/suite.ts <deno|node|bun> [--family name ...] [--shard i/n] [file-or-directory ...]`
  *
  * Without selectors it runs every file the runtime supports, except the families that need an external
- * resource (`provider`, `netlify`, `interop`); CI runs those in their own lanes with `--family`. Selectors
+ * resource (`provider`, `netlify`, `interop`, `native`); CI runs those in their own lanes with `--family`. Selectors
  * narrow to exact files or folders. Unknown selectors and families unsupported by the requested runtime are
  * errors. A nonempty selection may yield an empty explicit shard, which is valid for a fixed CI matrix.
  *
@@ -31,7 +31,7 @@ import { discover, type FamilyType, runsOn, runtimes, type RuntimeType, select, 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
 /** Families that need a container engine, a native tool or an acquired SDK. They run only when named. */
-export const external: readonly FamilyType[] = ["provider", "netlify", "interop"];
+export const external: readonly FamilyType[] = ["provider", "netlify", "interop", "native"];
 
 /** Deno permissions for test programs. Loopback only: a test must never reach the internet. */
 const permissions = [
@@ -70,6 +70,8 @@ export function createCommand(
         ...(mode.stress ? ["--shuffle=424242", "--repeats=2"] : []),
         ...(mode.coverage ? ["--clean", "--coverage=.tmp/reports/coverage"] : []),
         ...(families.has("kv") ? ["--unstable-kv"] : []),
+        // The native family loads the built Node-API addon and C ABI library.
+        ...(families.has("native") ? ["--allow-ffi"] : []),
         ...(families.has("netlify") ? ["--allow-all"] : [
           ...permissions,
           // These tooling tests load Rolldown's native parser from the installed dependency tree.

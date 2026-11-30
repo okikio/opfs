@@ -27,6 +27,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
   queue: single
 
+
+# rust-toolchain.toml makes Mise install Rust. No job here needs it.
+env:
+  MISE_DISABLE_TOOLS: rust
+
 jobs:
   quality:
     name: Quality

@@ -1,22 +1,11 @@
 /** Lower stack layers and failed combined candidates must never become passing required checks. */
 import { it } from "node:test";
 import { expect } from "@std/expect";
+import { lanes } from "./plan.ts";
 import * as result from "./result.ts";
 
 /** A documentation-only plan deliberately leaves every resource lane unselected. */
 function documentation() {
-  const lanes = [
-    "source",
-    "runtimes",
-    "platforms",
-    "browser",
-    "providers",
-    "interop",
-    "netlify",
-    "package",
-    "bench",
-    "stress",
-  ];
   return {
     plan: {
       result: "success",

@@ -23,6 +23,11 @@ on:
 permissions:
   contents: read
 
+
+# rust-toolchain.toml makes Mise install Rust. No job here needs it.
+env:
+  MISE_DISABLE_TOOLS: rust
+
 jobs:
   upload:
     runs-on: ubuntu-latest
