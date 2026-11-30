@@ -1,21 +1,28 @@
 # Generic project profile
 
-Use the current project's language, runtime, layout, task runner and dependencies. Start with the intended user or caller action, inspect the actual source and choose the smallest useful step. The method applies to applications, libraries, command-line tools, internal workflows and research tasks.
+This is the default. Start with the customer's goal and the [product question](../product/README.md), then use the
+project's verified source, tooling and constraints. The method also works for an API, library, command-line program,
+internal workflow, mobile application or product research task. A web preview or production deployment is required only
+when the agreed outcome calls for one.
 
-Bind only the fields the task needs:
+Fill only the applicable fields in the existing [project contract](../project/01-project-identity-and-first-value.md).
 
-| Contract | Establish from current evidence |
+| Bind from current evidence | Record |
 | --- | --- |
-| Outcome | Reader or customer, useful action, problem and decision. |
-| Source | Repository or source set, branch and revision, applicable instructions, local changes and owned scope. |
-| Runtime | Installed versions, supported hosts, native commands and required public APIs. |
-| Dependencies | Existing capabilities, public exports, resolved versions, publication status and access constraints. |
-| Investigation | Consequential unknown, relevant probe, controls, allowed effects, evidence and cleanup. |
-| Delivery | Requested artifact or journey, meaningful checks, publication or deployment only when required. |
-| Ownership | Decision owner, implementation owners, reviewer and unresolved prerequisites. |
+| Customer and outcome | Intended audience, first useful action, problem and decision to enable. |
+| Source and authority | Exact repository or source set, branch/revision, current instructions, applicable skills and owned scope. |
+| Runtime and tooling | Installed versions, supported environments, native commands and supported public APIs. |
+| Dependencies | Existing maintained packages, public exports, access constraints and verified consumer behavior. |
+| Experiments | Earliest useful test, baseline, controls, metrics, allowed effects and cleanup. |
+| Delivery | Required artifact or user journey, acceptance evidence, deployment only if requested, and recovery. |
+| Owners | Decision owner, implementation owners, reviewers and any external prerequisites. |
 
-An existing architecture is a starting point to inspect. Change it when the requested work or a demonstrated limitation justifies the cost. Keep examples conditional: a Python project retains its Python contract, a native Rust tool retains its declared hosts, and a library need not acquire a web preview or cloud stack.
+Use an existing repository's architecture, package manager and task runner unless the requested work or a demonstrated
+limitation requires a change. Do not add Kubernetes, Bunny, Deno, Mise, private Kaiju packages, a monorepo layout, an AI
+provider or a deployment system because a worked example contains one. The runtime-specific skills and service cards
+apply only when their contracts are part of the task.
 
-Require truthful support claims. If a project promises browser or Wasm behavior, verify the required operation there. If it does not, assess portability as a design choice rather than silently adding a new delivery gate.
-
-Use early experiments when they can change a decision. Scale records and checks to risk and uncertainty. A working cadence can be chosen locally; elapsed time alone does not establish evidence quality.
+Keep reusable principles from historical examples: verify the true consumer, separate source from installed artifacts,
+measure relevant outcomes, preserve failed evidence, maintain ownership, and carry an honest continuation. Refresh
+provider behavior and source identities before executing an example's command. Historical success is not current
+acceptance evidence.

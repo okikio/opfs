@@ -2,7 +2,7 @@
 
 Use this guide when changing the shape, ownership or processing order of data.
 The [Rust procedure](../../skills/rust-software/references/data-oriented-design.md)
-owns implementation detail. [The handbook procedure](../../handbook/rust/data-design.md)
+owns implementation detail. [R06](../../handbook/rust/06-r06-measure-data-oriented-design.md)
 turns it into project steps. Use both within the existing product task record.
 
 ## Establish the operation before selecting a container
@@ -53,8 +53,8 @@ linear-memory size separate. A low allocation count does not prove low memory.
 
 Use balanced repeated measurements, exact raw samples and comparable conditions.
 Do not run builds or other benchmarks beside a controlled timing run. Shared
-hosts still limit small-effect claims. Test the actual operation on every required host. Keep
-Wasm and native timing baselines separate when both hosts are supported. Follow the shared benchmark owner.
+hosts still limit small-effect claims. Test the actual Wasm operation and keep
+its baseline separate from native timing. Follow the shared benchmark owner.
 
 ## Close with a decision the team can use
 

@@ -125,10 +125,9 @@ Prefer library-first composition.
 
 Separate generic mechanisms, domain capabilities, declarative definitions, and
 executable composition. The layout below is one application example, not a
-required directory taxonomy. [okikio/utils](https://github.com/okikio/utils)
-provides generic source packages under `packages/*`. When selected, verify their
-public exports and actual release or source resolution with `use-utils`; do not
-copy their implementation into a second utility tree.
+required directory taxonomy. The Kaiju-Ind/utils workspace publishes generic
+mechanisms as `@kaiju-ind/*`; consume them without creating a second
+`utils/` tree.
 
 ```text
 utils/       generic programming models and reusable mechanics
@@ -202,7 +201,7 @@ Schemas own structural data contracts. Interfaces, classes, and functions own be
 
 For TypeScript projects:
 
-- For a new TypeScript project without a selected validator, Zod v4 is a default candidate for executable validation or transformation. Preserve an existing validator that meets the contract.
+- Zod v4 is the normal first-party schema authoring tool when executable validation or transformation is required.
 - Every project-owned Zod schema constant ends in `Schema`.
 - Project-owned data types normally end in `Type`.
 - Behavior interfaces use the precise noun without `Type` when that noun describes an object with operations, such as `Writer`, `Task<Result>`, or `FileHandle`.

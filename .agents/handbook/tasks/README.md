@@ -1,40 +1,34 @@
-# Start a focused engineering task
+# Task prompts
 
-These prompts carry one task's outcome, source, capability selection and evidence requirements into a new session. They are templates, not authority to act on an unspecified repository or environment.
+Prompts for product questions, experiments, progress updates, concrete plans and engineering tasks. Each prompt names
+the skills to load and the playbook rules to follow, so a session started from it uses the same methods as the playbook. Copy one fenced prompt
+into a new session and fill in the repository and branch. See [how to use them](00-overview.md).
 
-Skills: `plan-changes`, `explore-ecosystems`, `build-devtools`, `benchmark-code`, `verify-behavior`, `test-code`, `review-code`, `build-libraries`, `release-software`, `refactor-code`, `write-docs`, `rust-software`.
+Skills: `plan-changes`, `explore-ecosystems`, `build-devtools`, `benchmark-code`, `verify-behavior`, `deno-software`,
+`test-code`, `review-code`, `build-libraries`, `release-software`, `refactor-code`, `use-kaiju-utils`, `write-docs`, `rust-software`.
 
-## Use the complete prompt
-
-Choose the task, fill its source, mode, outcome and allowed effects, and provide current project context. Read the linked procedure and selected installed skills. Add runtime or domain companions only when their contracts are affected.
-
-Keep the existing task record and plan. A prompt for review does not authorize fixes; a plan does not authorize implementation; preparation does not authorize publication. Preserve authorization already established for the same action and destination.
-
-An existing operation or small fixture can answer the first consequential question. No prompt requires a new platform, a fixed research-time ratio or every possible check. Completion follows the promised outcome and evidence needed to establish it.
-
-| Task | When to use it |
-| --- | --- |
-| [Map the source owners of a change](source-owners.md) | Before changing CI, tests, packages or a contract with several consumers. |
-| [Audit custom tooling against native capabilities](native-capabilities.md) | When a repository maintains selection, caching, discovery or build logic. |
-| [Record the CI baseline before changing it](ci-baseline.md) | Before claiming that an engineering change reduces time or cost. |
-| [Regenerate a lock and verify reproducible preparation](frozen-install.md) | When dependency resolution changes or installations differ between environments. |
-| [Prove affected-work selection against complete discovery](affected-selection.md) | When changed paths determine jobs, packages or tests to run. |
-| [Record a task’s inputs, outputs and environment](task-inputs.md) | Before caching a result or reconciling competing task definitions. |
-| [Pilot one result cache on a bounded task](task-cache.md) | After a task’s deterministic inputs and outputs are understood. |
-| [Order caches and constrain their writers](cache-order.md) | After a cache is correct and before expanding it across jobs. |
-| [Select and shard tests with their native runner](test-shards.md) | When a test job is slow or selection depends on a maintained file list. |
-| [Use controlled clocks for deterministic timing logic](test-clocks.md) | When tests wait on real time without needing to prove real timing. |
-| [Evaluate a compiler or build-tool change](build-tool.md) | Before replacing or upgrading a compiler, bundler or major toolchain. |
-| [Verify container build cache reuse](image-cache.md) | When image construction is a measured source of engineering cost. |
-| [Report CI impact by change class](ci-impact.md) | After an engineering change alters selection, caching or execution cost. |
-| [Review the final candidate against the agreed outcome](final-review.md) | Before handing off a substantial CI or tooling change. |
-| [Classify tests by the contract they protect](test-purpose.md) | When a suite mixes durable tests with temporary investigation or source-text checks. |
-| [Adopt an existing utility through its public contract](reuse-utilities.md) | When a project duplicates a maintained mechanism or chooses a utility dependency. |
-| [Replace source reach-through with a package contract](package-exports.md) | When a consumer imports another package’s private source or checkout layout. |
-| [Consolidate tests on a selected runner](test-runner.md) | When the project explicitly chooses one compatible runner and assertion contract. |
-| [Answer one question with the smallest useful experiment](product-question.md) | Before implementation depends on an uncertain product or technical claim. |
-| [Report an observation the team can act on](team-anchor.md) | When a progress update must connect evidence to the next decision. |
-| [Make the next implementation step concrete](implementation-plan.md) | When findings must become an executable change plan. |
-| [Deliver a Rust capability on its required hosts](rust.md) | For Rust implementation, reviews, host support, ownership, performance, FFI or builds. |
-
-For ordinary API, authentication, data, workflow, CLI or web implementation, select the actual capability through the [main router](../../START.md) and follow the [playbook](../playbook.md). These prompts supplement those skills; they do not form a second technical rulebook.
+| Part                                                                                           | Skills                                                      | Use it                                                                                              |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| [Overview](00-overview.md)                                                                     |                                                             | How to run a prompt and how prompts are checked.                                                    |
+| [T01 Map the source owners of a change](01-t01-map-source-owners.md)                           | `plan-changes`, `explore-ecosystems`                        | Before any CI, test or package change, or when a branch has changed paths nobody has accounted for. |
+| [T02 Audit custom tooling against native capabilities](02-t02-audit-native-capabilities.md)    | `explore-ecosystems`, `build-devtools`                      | When a repository keeps its own scripts for task selection, caching, test discovery or builds.      |
+| [T03 Record the CI baseline before changing it](03-t03-record-ci-baseline.md)                  | `benchmark-code`, `verify-behavior`                         | Before a change that claims to make CI faster or cheaper.                                           |
+| [T04 Regenerate a lock and prove a frozen install](04-t04-frozen-install.md)                   | `deno-software`, `explore-ecosystems`                       | When a lock file is stale, a dependency moves, or an install differs between machines.              |
+| [T05 Prove affected-work selection against a full oracle](05-t05-prove-affected-selection.md)  | `test-code`, `build-devtools`                               | When CI selects jobs or tests from changed paths.                                                   |
+| [T06 Register each task's inputs, outputs and environment](06-t06-register-task-inputs.md)     | `build-devtools`, `deno-software`                           | Before any task result is cached, or when task definitions are spread across tools.                 |
+| [T07 Pilot one native task cache](07-t07-pilot-task-cache.md)                                  | `build-devtools`, `deno-software`, `benchmark-code`         | After the task register exists, to test one cache owner on one task.                                |
+| [T08 Order CI caches and scope their saves](08-t08-order-ci-caches.md)                         | `build-devtools`, `review-code`                             | After one task cache is proven, before adding caches to more jobs.                                  |
+| [T09 Select and shard tests with the native runner](09-t09-shard-tests.md)                     | `test-code`, `benchmark-code`, `deno-software`              | When one test job is slow, or tests are listed by hand in task files.                               |
+| [T10 Replace real waits in tests with controlled clocks](10-t10-control-test-clocks.md)        | `test-code`                                                 | When tests sleep or wait on real timers without testing real timing.                                |
+| [T11 Evaluate a compiler or build tool change](11-t11-evaluate-build-tool.md)                  | `build-libraries`, `release-software`, `explore-ecosystems` | Before moving to a new compiler, bundler or major tool version.                                     |
+| [T12 Cache container image layers](12-t12-cache-image-layers.md)                               | `build-devtools`, `release-software`                        | When image builds dominate CI time.                                                                 |
+| [T13 Report CI impact per change class](13-t13-report-ci-impact.md)                            | `benchmark-code`, `verify-behavior`                         | After a CI change, to show what it does for each kind of edit.                                      |
+| [T14 Decide on the final head with measured cost](14-t14-decide-final-head.md)                 | `verify-behavior`, `review-code`                            | At the end of a CI or tooling project, before asking for review.                                    |
+| [T15 Classify tests by purpose and remove disposable checks](15-t15-classify-tests.md)         | `test-code`, `refactor-code`                                | When a suite mixes real tests with one-off verification scripts or source-text checks.              |
+| [T16 Move generic utilities to Kaiju-Ind/utils](16-t16-adopt-kaiju-utils.md)                   | `use-kaiju-utils`, `refactor-code`                          | When the Kaiju profile is selected and a project duplicates a shared mechanism.                                           |
+| [T17 Replace cross-package source imports with package exports](17-t17-use-package-exports.md) | `build-libraries`, `refactor-code`                          | When one package reaches into another package's source with relative or aliased paths.              |
+| [T18 Standardize tests on node:test and @std/expect](18-t18-standardize-tests.md)              | `test-code`, `deno-software`                                | When tests use several assertion and runner styles that could share one.                            |
+| [T19 Answer one product question with the smallest experiment](19-t19-answer-one-product-question.md) | `plan-changes`, `explore-ecosystems`, `benchmark-code` | Before building around an untested product hypothesis. |
+| [T20 Report a team anchor](20-t20-report-a-team-anchor.md) | `verify-behavior`, `write-docs` | When the team needs an evidence-based progress update. |
+| [T21 Make the next action concrete](21-t21-make-the-next-action-concrete.md) | `plan-changes`, `explore-ecosystems`, `review-code` | When findings must become an executable implementation plan. |
+| [T22 Deliver a Rust product capability](22-t22-rust-product-engineering.md) | `rust-software`, `plan-changes`, `verify-behavior` | For Rust portability, ownership, performance, bindings and build/CI work with explicit evidence. |

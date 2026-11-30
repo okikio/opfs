@@ -1,21 +1,20 @@
-# Keep a usable project record
+# Project record
 
-Use these templates inside the project's existing record system. Fill only fields that affect the task. Keep one source for each fact and link evidence rather than copying competing summaries.
+The project contract and the operating records that each project keeps.
 
 Skills: `plan-changes`, `write-docs`.
 
-| Record | Use it for |
-| --- | --- |
-| [Identity](identity.md) | Outcome, source, constraints and first value. |
-| [Acceptance](acceptance.md) | Exact user or caller action and observed checks. |
-| [Ownership](ownership.md) | Components, resources, state and consumers. |
-| [Prerequisites](prerequisites.md) | Missing results, owners and independent work. |
-| [Commands](commands.md) | Verified procedure-to-command bindings. |
-| [Engineering evidence](ci.md) | Selection, caching, builds and measurement. |
-| [Services](services.md) | Consumer-specific readiness and invalidation. |
-| [Models and runners](models.md) | Actual capability, quality, resource and execution contracts. |
-| [Delivery](delivery.md) | Candidate, publication, preview, production and cleanup identities. |
-| [Incidents](incidents.md) | Failures, partial state, recovery and prevention. |
-| [Examples](scenarios.md) | How the same records scale to a library, CLI or application. |
-
-Reference secrets by role or secure location. Keep personal payloads and private operational evidence in their approved storage. A public handoff should contain the information its audience needs without exposing credentials or unrelated source history.
+| Part                                                                                          | What it covers                                                                                                                                                                                           |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Overview](00-overview.md)                                                                    | Copy this template for a new project.                                                                                                                                                                    |
+| [Project identity and first value](01-project-identity-and-first-value.md)                    | Describe the journey in a way another person can execute.                                                                                                                                                |
+| [Exact acceptance action](02-exact-acceptance-action.md)                                      | For cross-repository journeys, add one activation row per owner: exact code merged, configuration applied, valid content published, artifact deployed, runtime request observed and accepted user act... |
+| [Component and ownership map](03-component-and-ownership-map.md)                              | Record each process role separately even when images are shared.                                                                                                                                         |
+| [Owner actions before long implementation](04-owner-actions-before-long-implementation.md)    | Send this table as soon as known blockers appear.                                                                                                                                                        |
+| [Bind procedures to real commands](05-bind-procedures-to-real-commands.md)                    | Before running an operation, verify its current `--help`, task source and caller.                                                                                                                        |
+| [CI and engineering change evidence](06-ci-and-engineering-change-evidence.md)                | Use this compact record when the project modifies tests, packages, builds or CI.                                                                                                                         |
+| [Service readiness record](07-service-readiness-record.md)                                    | Make one record per contract, environment and principal.                                                                                                                                                 |
+| [Model and agent selection record](08-model-and-agent-selection-record.md)                    | A cheaper advertised token rate does not prove a cheaper successful task.                                                                                                                                |
+| [Candidate, preview and production receipts](09-candidate-preview-and-production-receipts.md) | The records should link to one another without conflating their identities.                                                                                                                              |
+| [Timing and incident records](10-timing-and-incident-records.md)                              | Record these timestamps in one time zone: request accepted, first prerequisite report, prerequisite ready, candidate ready, URL ready, journey passed, production selected, production deployed and p... |
+| [Three scenario walkthroughs](11-three-scenario-walkthroughs.md)                              | These are document walkthroughs.                                                                                                                                                                         |

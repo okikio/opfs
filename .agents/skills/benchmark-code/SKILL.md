@@ -109,9 +109,9 @@ this workflow does not replace them. Use review-code for a broader diff review,
 build-devtools for harness/CI mechanics, and domain/runtime companions when their
 contracts are involved. Keep one investigation and report, not repeated plans.
 
-## Project procedures
+## Kaiju projects
 
-When the project adopts this playbook, use its procedure and evidence gates: [Engineering and CI](../../handbook/engineering/README.md), [Task prompts](../../handbook/tasks/README.md).
+In a Kaiju project, the playbook says which procedure this work belongs to and what evidence it needs: [Engineering and CI](../../handbook/engineering/README.md), [Task prompts](../../handbook/tasks/README.md).
 
 For any project using the pack, see [Product development](../../handbook/product/README.md).
 

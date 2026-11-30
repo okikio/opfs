@@ -1,11 +1,15 @@
-# Review the decisions that produced the result
+# Retrospective coverage
 
-Use a retrospective after a material failure or repeated operational friction. Reconstruct the decisions from their available evidence and distinguish incorrect assumptions, external constraints, changed requirements and unknown causes.
+How each finding from the deployment retrospectives changed the procedures.
 
 Skills: `review-code`.
 
-Ask which contract was assumed, which consumer was actually tested, which state was visible at the time and which prerequisite appeared too late. Trace whether source, published artifact, active configuration and accepted user action were treated as if they were the same stage.
-
-Check whether recovery preserved generated identities and partial effects, whether a retry repeated unrelated work, and whether a handoff retained the actual next action. For tooling changes, check whether a claimed speedup preserved the complete work inventory and required release protections.
-
-Turn each selected lesson into one owned improvement with observable closure. Keep the [incident record](../../project/incidents.md) and current procedure connected. A retrospective is evidence about its recorded case; it does not become a mandatory checklist of every failure for every task.
+| Part                                                                                              | What it covers                                                                                                                           |
+| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| [Overview](00-overview.md)                                                                        | This appendix preserves every supplied problem class and accountability finding.                                                         |
+| [Read the original evidence with its limits](01-read-the-original-evidence-with-its-limits.md)    | Interpret the supplied historical reports with their source and attribution limits; verify access to original attachments separately. |
+| [ItsAPlan problem classes](02-itsaplan-problem-classes.md)                                        |                                                                                                                                          |
+| [ItsAPlan accountability findings](03-itsaplan-accountability-findings.md)                        |                                                                                                                                          |
+| [OpenATS problem classes](04-openats-problem-classes.md)                                          |                                                                                                                                          |
+| [OpenATS accountability findings](05-openats-accountability-findings.md)                          |                                                                                                                                          |
+| [Close coverage with a rehearsal, not a claim](06-close-coverage-with-a-rehearsal-not-a-claim.md) | Before the next project, use the selected normal path and its actual command bindings.                                                   |

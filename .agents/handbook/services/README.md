@@ -1,20 +1,18 @@
-# Check the service contract the journey needs
+# Service readiness
 
-A service is ready for a named operation, consumer, environment and execution identity. Select the cards that apply to the agreed journey. They describe evidence to collect, not a platform to install.
+How to prove required service contracts from their actual consumers. Apply a named provider card only when the
+selected project uses it; the [Kaiju profile](../profiles/kaiju.md) supplies the original platform examples.
 
-Skills: `build-apis`, `build-auth`, `build-data`, `build-workflows`, `use-utils`.
+Skills: `build-apis`, `build-data`, `use-kaiju-utils`.
 
-| Dependency | Card |
-| --- | --- |
-| Packages, tooling and generated dependencies | [Packages and artifacts](packages.md) |
-| Databases and retained state | [Data and recovery](data.md) |
-| Application endpoints and background roles | [HTTP and runtime health](http.md) |
-| Network routes and workload identity | [Connectivity](network.md) |
-| Invitations, notifications and other messages | [Email](email.md) |
-| Uploads, downloads and retained object versions | [Object storage](objects.md) |
-| Model calls and agent execution | [Models and runners](models.md) |
-| Sign-in, cross-repository activation, content and presentation | [Connected user actions](connected.md) |
-
-Bind each operation to current source, supported client behavior and provider documentation. Apply [service verification](../procedures/service-contracts.md) and record its scope in the [service record](../project/services.md). A credential's presence or a dashboard screenshot is insufficient evidence of the required consumer operation.
-
-Separate one-time setup, cheap deployment checks and capability revalidation. Refresh a result when its relevant identity, client, configuration, topology or provider contract changes. Preserve already valid evidence when those inputs remain unchanged.
+| Part                                                                                                           | What it covers                                                                                                                                                                           |
+| -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Overview](00-overview.md)                                                                                     | Use these readiness cards during P01 intake and P02 service checks.                                                                                                                      |
+| [Private tooling, packages and runnable artifacts](01-private-tooling-packages-and-runnable-artifacts.md)      | Keep a compatibility record for the selected shared-tooling revision, action versus binary versions, native compiler/checker split, provider/schema and supported local/hosted runtimes. |
+| [Kubernetes, KubeBlocks and recoverable data](02-kubernetes-kubeblocks-and-recoverable-data.md)                | Before selecting a new database major or custom image, prove the application requirement from its actual client/migration contract and compatibility evidence.                           |
+| [Bunny application, public routes and health](03-bunny-application-public-routes-and-health.md)                | Report DNS, certificate validation, origin response, each required container, private route and worker rollout separately.                                                               |
+| [Tailscale and private application connectivity](04-tailscale-and-private-application-connectivity.md)         | ItsAPlan separates management OAuth, a limited application client, and ephemeral CI deployment access.                                                                                   |
+| [Resend and the complete email journey](05-resend-and-the-complete-email-journey.md)                           | Use the native Resend API integration when the application supports it.                                                                                                                  |
+| [Backblaze B2, application objects and retained versions](06-backblaze-b2-application-objects-and-retained.md) | B2's S3 endpoint uses HTTPS and Signature Version4.                                                                                                                                      |
+| [Models, application agents and coding runners](07-models-application-agents-and-coding-runners.md)            | Inspect the outgoing request when correctness or cost depends on an SDK option.                                                                                                          |
+| [User access and connected capabilities](08-user-access-and-connected-capabilities.md)                         | Use these branches only when the agreed journey includes the capability.                                                                                                                 |

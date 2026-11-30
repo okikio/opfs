@@ -42,9 +42,9 @@ Keep diagnosis separate from a fix unless both are authorized. Start with the sm
 
 For browser rendered-content fixtures, read the shared [Break UI catalog](../design-interfaces/references/rendered-content.md) with build-web. Pure contract tests do not need that browser detail or a visual redesign companion.
 
-## Project procedures
+## Kaiju projects
 
-When the project adopts this playbook, use its procedure and evidence gates: [Engineering and CI](../../handbook/engineering/README.md), [Task prompts](../../handbook/tasks/README.md).
+In a Kaiju project, the playbook says which procedure this work belongs to and what evidence it needs: [Engineering and CI](../../handbook/engineering/README.md), [Task prompts](../../handbook/tasks/README.md).
 
 ## Resource navigation
 

@@ -13,19 +13,19 @@ Ask only for a missing human choice that changes the intended outcome or scope.
 Run the smallest useful direct probe before substantial solution implementation.
 Use a function, existing executable or tiny fixture before adding infrastructure.
 
-Alternate research and useful execution. Begin with a probe that can change
-the next decision. Count an experimental result only when it includes execution
-or direct observation; setup alone establishes a setup result. Stop at sufficient
-evidence. Keep source claims, observed behavior, inference and blocked checks
-distinct. Apply a specific time ratio only when the project explicitly selects it.
+Alternate research and execution. For each 60 minutes of active research, spend
+at least 10 minutes actively preparing, running or interpreting relevant probes.
+Begin early. Count a cycle only when it includes execution or direct observation.
+Do not count idle waits, pad solved questions or invent timing compliance.
+Keep source claims, observed behavior, inference and blocked checks distinct.
+This cadence is the user's operating rule, not an experimentally optimal ratio.
 
 ## Non-negotiable product rules
 
-1. Every maintained Rust package and binary needs an explicit supported-host
-   contract. Include workers, tools and maintained executable examples. Native-only
-   projects do not acquire Wasm requirements from this guide.
-2. Preserve the required operation on each declared host, including Wasm when
-   selected. A removed required target,
+1. Every maintained Rust package and binary needs an explicit Wasm compilation
+   and execution contract. Include internal workers, tools and maintained executable examples.
+   Inventory actual Cargo targets; a folder name does not determine ownership.
+2. Preserve the required operation on a declared Wasm host. A removed target,
    empty main, `Unsupported` result or remote call to the original native service
    does not establish a portable implementation. See [portability](portability.md).
 3. Verify scalar/reference correctness before ranking accelerated paths. Keep
@@ -69,5 +69,6 @@ gate blocks release; preserve the best recoverable state and name the gap.
 Do not claim that prose, lint or a skill can guarantee future agent compliance.
 Use executable gates plus explicit evidence and a resumable record.
 
-Sources: the current project requirements and guides; [Rust targets](https://doc.rust-lang.org/rustc/platform-support.html)
+Sources: the user's Rust and anchor-based product requirements; the repository's
+current original guides; [Rust targets](https://doc.rust-lang.org/rustc/platform-support.html)
 and [Cargo targets](https://doc.rust-lang.org/cargo/reference/cargo-targets.html).

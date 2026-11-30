@@ -1,13 +1,13 @@
 # Storage ownership and authority
 
-## Select the utility owner
+## Snapshot scope (2026-10-14)
 
-Use `use-utils` when the consumer selects the public `okikio/utils` contracts. Verify source or release resolution. Query parsing,
+Use the published Kaiju Utils packages (`use-kaiju-utils`) for utility contracts. Query parsing,
 local Task control, recorded workflow instructions, and durable external
 execution have distinct owners and guarantees. Inspect the selected package and
 adapter; apply transaction, authorization, and recovery criteria to the actual
-claim. Verify public exports in the resolved artifact and keep the consumer's existing
-architecture when it already meets the task.
+claim. Dated application observations do not establish current package defects,
+public exports, required folder layouts, or a need for a workflow engine.
 
 
 Use this reference before introducing, removing, or integrating a database, search engine, graph store, cache, artifact format, or queue. The goal is not to assign one fashionable product per workload. The goal is to name the authority, guarantees, failure path, recovery path, and operational owner for every fact.
@@ -43,7 +43,7 @@ manifests and lockfiles
   -> production tasks and health checks
 ```
 
-A README label is a discovery lead. A repository can contain current deployment files, older migrations, experimental engines and documentation from different phases. Trace startup, write and read paths before assigning operational authority to any component.
+A README label is a discovery lead, not operational proof. The retained PopModern repository contains active QLever and Typesense infrastructure, PostgreSQL/Supabase migrations, ClickHouse scaffolding, older graph/export artifacts, and documentation from different phases. Determine which components actually start, receive writes, and serve reads.
 
 For each fact/domain, record:
 
@@ -249,4 +249,4 @@ Apply migrations to an empty disposable database and upgrade from a representati
 
 ## Sources and freshness
 
-Use the consumer's active deployment, migrations, startup and query paths to establish authority. Public utility storage contracts are available in [`storage`](https://github.com/okikio/utils/blob/32ecdf41cf9d29ea2cd0ffe2605f9199d4afa0a7/packages/storage/mod.ts); a focused store adapter does not supply an application-wide database policy. Review the selected database or engine's official transaction and recovery documentation at the deployed version. The ownership tables are design criteria, not deployment evidence.
+Grounded in the two retained archives of a product application's database package, generated Drizzle migration and cross-schema application and workflow schemas, application query utilities, PopModern data pipeline, QLever/Typesense/ClickHouse infrastructure, and projection code, reviewed 2026-07-17. The reviewed application repositories contain current, legacy, and prototype paths; use them to identify real contracts and counterexamples, not as proof of the consumer's deployment. Recheck database, engine, driver, and adapter guarantees at installed versions.

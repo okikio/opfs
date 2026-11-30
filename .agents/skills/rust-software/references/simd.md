@@ -12,9 +12,9 @@ enough to pay for code size, dispatch, build time, and maintenance.
 3. A portable SIMD abstraction with verified target coverage and semantics.
 4. Small target-specific intrinsics behind a safe public wrapper.
 
-Keep a simple reference implementation or independent oracle. Check the current
-`std::simd` stability contract before selecting it. If it requires nightly, do
-not silently add nightly to a stable project. Stable `std::arch` intrinsics and vetted stable crates remain options.
+Keep a simple reference implementation or independent oracle. Rust 1.100's
+`std::simd` is still nightly-only. Do not silently add nightly to a stable
+project. Stable `std::arch` intrinsics and vetted stable crates remain options.
 Portable vector types do not guarantee a single instruction or SIMD on every
 target; examine generated code for the selected operation and feature set.
 
@@ -55,9 +55,9 @@ relevant alignment, high-bit bytes, zero/matching/nonmatching lanes, malformed
 inputs, and randomized cases with saved seeds. Execute baseline and SIMD Wasm
 artifacts in required hosts. Run native paths on the architectures claimed.
 
-Retain the executed input set and host/artifact identities. Report the exact
-coverage of the probe; a kernel result does not establish a general production
-performance result or untested architecture support.
+The research byte-count probe passed 82,560 alignment/tail cases on Linux x64
+and on each of two Wasm artifacts. This validates that narrow kernel and host
+combination; it does not establish a general production performance result.
 
 ## Sources
 
@@ -66,4 +66,4 @@ performance result or untested architecture support.
 - [Target-feature safety](https://doc.rust-lang.org/reference/attributes/codegen.html)
 
 
-Read the [reproducible evidence requirements](evidence-index.md) before relying on a research observation.
+Read the [dated fixtures and raw results](evidence-index.md) before reusing a research observation.

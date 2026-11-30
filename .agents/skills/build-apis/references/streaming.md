@@ -1,12 +1,13 @@
 # SSE and streaming API contracts
 
-## Select the utility owner
+## Current utility scope (2026-10-14)
 
-Use `use-utils` when the consumer selects the public `okikio/utils` contracts. Verify source or release resolution and read the
+Use the published Kaiju Utils packages (`use-kaiju-utils`) for utility contracts and read the
 service reference for definitions, compilation, and Fetch runtime ownership.
 The rules below apply to the selected implementation, not a required app layout.
 Hono validation examples apply only to a Hono-owned validation path; compiled
-services supply validated `input` and their own rejection contract. Verify each example against the resolved artifact before implementation.
+services supply validated `input` and their own rejection contract. Historical
+sources establish their dated observations, not current exports or defects.
 
 
 ## Contents
@@ -256,4 +257,6 @@ cursor.
   (primary protocol source, checked 2026-07-17).
 - Hono streaming helper documentation: https://hono.dev/docs/helpers/streaming
   (primary framework source; verify selected runtime adapter behavior).
-- Public utility source: [contract at the pinned revision](https://github.com/okikio/utils/blob/32ecdf41cf9d29ea2cd0ffe2605f9199d4afa0a7/packages/streams/events.ts). Source availability is separate from release availability; inspect the selected consumer adapter and test its claimed behavior.
+- Attachments, verified 2026-07-17: `evidence/app/product/utils/workflows/`
+  and `evidence/web/kaiju-site-scope/` (workflow/status and product authorization
+  context; the full SSE design is inferred and must be executable-tested).

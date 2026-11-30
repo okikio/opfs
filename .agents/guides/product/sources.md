@@ -1,9 +1,9 @@
 # Research behind the method
 
-These primary sources explain the established practices behind the method.
-Check the current source when its details affect a decision. Repository source and local experiments still
-control claims about a specific implementation. The term “anchor” names this collection's record of an observation and next
-decision; it does not claim a new scientific method.
+Reviewed for this edition on 2026-11-25. These sources explain the established
+practices behind the synthesis. Repository source and local experiments still
+control claims about a specific implementation. The core method, naming, and
+60:10 working cadence are this pack's operating choices.
 
 | Primary source | Relevant contribution | Limit |
 | --- | --- | --- |
@@ -16,16 +16,21 @@ decision; it does not claim a new scientific method.
 | Google SRE, [Monitoring Distributed Systems](https://sre.google/sre-book/monitoring-distributed-systems/) | Relate latency, traffic, errors, and saturation to service behavior | Operational telemetry alone does not establish customer value or durable completion |
 | Marty Cagan, [Discovery Judgement](https://www.svpg.com/discovery-judgement/) | Match discovery effort to risk and consequence | Professional judgment remains necessary; no universal experiment quota |
 
-## Source and local policy have different roles
+The Kaiju Crawl guidance baseline is commit
+`22d258f771126c53e963e35a51cd86289646fa45`, the head of PR 106 when inspected.
+The full existing skills and playbook were retained before this edition's
+changes. The Kaiju Utils baseline is `Kaiju-Ind/Utils` main at
+`b64c3fea26431012f75d924045a1cf9873077da5`, after PR 68 merged. Its benchmark,
+profiling, capability, artifact, and telemetry guides informed measurement and
+evidence rules. The source manifest in this distribution records exact paths
+and hashes. A similarly named personal utility repository is not a source for Kaiju Utils.
 
-A source provides a documented claim or an implementation to inspect. Local
-experiments establish behavior for recorded inputs, versions and conditions.
-A project's operating rules choose its cadence, permissions, supported hosts
-and delivery gates. None of the sources above establishes a universal time
-ratio, mandatory provider, toolchain or deployment architecture.
+The current Utils tree has its own guides and a local GitButler skill. It does
+not contain the shared `docs/kaiju/` playbook or the complete skill pack. This
+edition therefore preserves Crawl's full distribution and incorporates reusable
+Utils lessons with their provenance. It does not pretend the two trees were
+identical or claim to have merged their Git histories.
 
-For the optional utility ecosystem, start with
-[`okikio/utils`](https://github.com/okikio/utils) and
-[use-utils](../../skills/use-utils/SKILL.md). Verify the resolved package source,
-public exports, installed artifact and consumer behavior. A source manifest's
-version is not proof that a matching registry release exists.
+The 60:10 cadence is an explicit user requirement. None of the sources above
+establishes that ratio as statistically optimal. Experiment quality depends on
+the question, controls, observations, and consequence of the decision.

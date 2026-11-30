@@ -3,9 +3,9 @@
 Use this reference to design or verify the repository's quality gates. The goal
 is not to maximize command count. Each gate must prove a distinct contract.
 
-## Example shared test convention
+## Current Okikio/Kaiju default
 
-Where the repository has selected this shared convention:
+Where the repository follows the current shared convention:
 
 - test runner: `node:test`;
 - expectations: `@std/expect`;

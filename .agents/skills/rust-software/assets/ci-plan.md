@@ -23,9 +23,8 @@ Compare disk inventory with metadata; inspect other workspaces and excluded path
 Review these exclusions against actual generated/third-party directories; never
 exclude a maintained tool merely because it is hidden or outside the root workspace.
 For each maintained Rust package/bin, assign native, browser Wasm, and/or WASI host contracts.
-Require a real Wasm deliverable for the packages/binaries whose project contract
-includes it. Keep native-only build hooks distinct. A missing required host
-feature needs an adapter, alternative or recorded blocker.
+Every maintained Rust package/bin requires a real Wasm deliverable; unsupported host features
+must be addressed through an explicit adapter, alternative, or recorded blocker.
 List required acceptance cases and fixture identities. Empty inventories fail.
 Keep host build machinery separately identified without treating maintained tools as exempt.
 

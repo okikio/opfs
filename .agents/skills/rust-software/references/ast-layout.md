@@ -69,7 +69,7 @@ Check equal semantic output, identity stability, source offsets, and drop counts
 Test memory after the request and after a high-water workload, not only allocations.
 Keep a simpler layout as the reference until the alternative proves useful.
 Do not claim that an upstream architecture makes this product fast or portable.
-Use [layout evidence and limits](layout-evidence.md) to interpret a comparison.
+Read [the executed layout/Oxc follow-up](layout-evidence.md) for measured tradeoffs.
 
 Primary sources, reviewed 2026-11-26:
 [Oxc allocator](https://github.com/oxc-project/oxc/blob/58b07b7fe4d2213dacb737a059a93d0be6a0d3da/crates/oxc_allocator/src/allocator.rs),

@@ -46,8 +46,9 @@ as success. A successful `cargo check` is not a runtime result.
 
 For a test harness that cannot create threads, a supported sequential runner
 may exercise pure logic; it cannot establish the product's parallel execution.
-Use `--test-threads=1` only when the chosen harness supports it and sequential
-execution answers the question. Record host warnings and the narrower coverage.
+The research suite ran its stream tests with `--test-threads=1` on Node's
+Preview 1 implementation. That is evidence for those tests on that host only;
+Node emitted its experimental-WASI warning, which was retained.
 
 For Preview 3, separately probe async cancellation, stream termination,
 resource drop, and any required cooperative threading. Do not promote an

@@ -23,12 +23,11 @@ terminal result. A cooperative checkpoint cannot preempt an indivisible call.
 Do not infer durability from the word workflow, a retry loop, or two successful
 executions in one process. Do not require a workflow engine for every async job.
 
-## Current utility source model
+## Current supplied utility model
 
-The Okikio Utils packages separate Context, Task, Activity and Workflow.
-Capability subpaths own resource, requirement and effect contracts.
-`@okikio/capability/effect` announces consequences; it is distinct from the
-third-party Effect TypeScript runtime.
+The Kaiju Utils packages separate Context, Task, activity,
+workflow, resource, requirement, and effect capabilities. Its effect package
+announces consequences; it is distinct from the Effect TypeScript runtime.
 
 ```text
 import-safe workflow/activity descriptions + exact implementations
@@ -44,8 +43,9 @@ Dispatch owns admission/claim attempts. The provider owns actual side effects.
 Placement selects eligible engines/hosts. Stable instruction and effect identity
 must survive retries according to the selected version and input contract.
 
-A memory dispatch/history composition demonstrates replay while those owners
-live. Reconstructing a fresh process from durable stores is a separate proof, as is preventing duplication after a crash between an external
+The current workspace example uses memory dispatch and history. It demonstrates replay
+while those owners live. Reconstructing a fresh process from durable stores is a
+separate proof, as is preventing duplication after a crash between an external
 write and recording the instruction result.
 
 ## Distinct lifetimes and authority
@@ -64,11 +64,10 @@ retries; do not substitute attempt identity for consequence identity.
 
 ## Select and verify the implementation
 
-The source manifest for `@okikio/workflow` declares `/dispatch`, `/history`
-and `/replay`; `@okikio/task` and `@okikio/scheduler` are separate packages.
-Inspect the actual resolver, exports and tests before choosing a path. Use
-`use-utils` for source identity and registry availability; a source version is
-not evidence that a release can be installed.
+The published `@kaiju-ind/workflow` 1.0.0 exports `/dispatch`, `/history` and
+`/replay`; `@kaiju-ind/task` and `@kaiju-ind/scheduler` are separate packages.
+Inspect the installed exports and tests before choosing a path. Use
+`use-kaiju-utils` for exact identity and versions.
 
 Test only the layers affected by the claim: local checkpoint/control semantics;
 recorded instruction compatibility; bounded parallelism; stale claim rejection;
@@ -78,10 +77,7 @@ executed runtime or deployment evidence.
 
 ## Sources and limits
 
-Checked 2026-11-26 at `32ecdf41cf9d29ea2cd0ffe2605f9199d4afa0a7`:
-[Context](https://github.com/okikio/utils/blob/32ecdf41cf9d29ea2cd0ffe2605f9199d4afa0a7/packages/context/mod.ts), [Task](https://github.com/okikio/utils/blob/32ecdf41cf9d29ea2cd0ffe2605f9199d4afa0a7/packages/task/mod.ts),
-[Activity](https://github.com/okikio/utils/blob/32ecdf41cf9d29ea2cd0ffe2605f9199d4afa0a7/packages/activity/mod.ts),
-[Workflow](https://github.com/okikio/utils/blob/32ecdf41cf9d29ea2cd0ffe2605f9199d4afa0a7/packages/workflow/mod.ts), and
-[package exports](https://github.com/okikio/utils/blob/32ecdf41cf9d29ea2cd0ffe2605f9199d4afa0a7/packages/workflow/package.json).
-These source contracts support the selection criteria. They do not certify a
-registry release, durable database integration or deployed host.
+Inspected 2026-11-22: the published `@kaiju-ind/context`, `task`, `activity`,
+`workflow` and `capability` packages and the Kaiju-Ind/utils guides.
+This reference defines selection and proof criteria; it does not certify a
+durable external engine, database adapter, or deployed host.

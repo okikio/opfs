@@ -36,9 +36,9 @@ Update real registration, exports, imports, dependencies, config, generators, fi
 
 Run focused characterization, affected full checks and real public-path verification. Use verify-behavior for a distinct evidence pass. Do not report complete while an obsolete path remains authoritative.
 
-## Project procedures
+## Kaiju projects
 
-When the project adopts this playbook, use its procedure and evidence gates: [Handbook](../../handbook/architecture/README.md), [Task prompts](../../handbook/tasks/README.md).
+In a Kaiju project, the playbook says which procedure this work belongs to and what evidence it needs: [Handbook](../../handbook/handbook/README.md), [Task prompts](../../handbook/tasks/README.md).
 
 ## Resource navigation
 

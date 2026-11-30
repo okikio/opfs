@@ -190,9 +190,9 @@ succeed. Do not print an error and then report the run as complete.
   new-dialect design.
 - [clickhouse.md](references/clickhouse.md): MergeTree choices, analytics,
   ingestion, deduplication, mutations, views, backfills, and operations.
-- [clickhouse-adapter.md](references/clickhouse-adapter.md): custom
-  ClickHouse adapter design, native client ownership, capability evidence and
-  publication checks.
+- [clickhouse-adapter.md](references/clickhouse-adapter.md): local Kaiju
+  Drizzle-like ClickHouse adapter implementation, gaps, verification, and
+  publication commit points.
 - [projections.md](references/projections.md): Typesense, QLever/Blazegraph,
   search/graph versioning, synchronization, rebuild, and reconciliation.
 - [artifacts.md](references/artifacts.md): raw evidence, JSONL, Parquet,
@@ -210,9 +210,9 @@ and reconciled, crash or partial-failure behavior is understood, resource
 lifetime is proven, and performance claims use representative volume. A green
 typecheck, migration generation, or process exit is not enough.
 
-## Project procedures
+## Kaiju projects
 
-When the project adopts this playbook, use its procedure and evidence gates: [Procedures](../../handbook/procedures/README.md), [Service readiness](../../handbook/services/README.md).
+In a Kaiju project, the playbook says which procedure this work belongs to and what evidence it needs: [Procedures](../../handbook/procedures/README.md), [Service readiness](../../handbook/services/README.md).
 
 ## Resource navigation
 
