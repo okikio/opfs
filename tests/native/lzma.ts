@@ -89,8 +89,25 @@ const profiles: readonly Partial<LzmaOptionsType>[] = [
   { inputChunkBytes: 97, yield: () => Promise.resolve() },
 ];
 
-/** The fixtures that the corruption and limit cases use: each framing, matches, wraps and LZMA2 chunk kinds. */
-const shapes = ["alone-overlap", "alone-wrap", "lzma2-overlap", "lzma2-mixed", "lzma2-reset-composition", "7zip-lzma1"];
+/**
+ * The fixtures that the corruption and limit cases use (each framing, matches, dictionary wraps and LZMA2 chunk kinds),
+ * with how many corrupt and cut copies each gets. The three large streams take 10 to 50 times as long to decode as the
+ * others, so they get fewer copies. The counts keep the Wasm suite inside the 10-minute limit of the shuffled,
+ * repeated coverage run in CI, which runs every case three times and once more under coverage.
+ */
+const copies: Record<string, number> = {
+  "alone-overlap": 24,
+  "alone-wrap": 6,
+  "lzma2-overlap": 24,
+  "lzma2-mixed": 6,
+  "lzma2-reset-composition": 24,
+  "7zip-lzma1": 6,
+};
+
+/** The fractions of a full decode's work at which the limit cases stop: seven for small streams, three for large. */
+function fractionsOf(name: string): readonly number[] {
+  return copies[name]! < 24 ? [0.1, 0.5, 0.999] : [0.001, 0.1, 0.37, 0.5, 0.9, 0.999, 1];
+}
 
 /** Registers the LZMA cases for one backend. */
 export function lzmaEquivalence(open: () => Native | Promise<Native>): void {
@@ -114,16 +131,17 @@ export function lzmaEquivalence(open: () => Native | Promise<Native>): void {
 
   it("fails on corrupt and cut LZMA streams with the same error, bytes and work", async () => {
     const native = await open();
-    for (const name of shapes) {
+    for (const [name, count] of Object.entries(copies)) {
       const fixture = fixtures.cases.find((entry) => entry.name === name)!;
       const input = decodeBase64(fixture.packed);
       // Flip one bit at evenly spaced positions, so the corruption lands in headers, chunk controls, range bytes and
-      // the end. Then cut the stream short at evenly spaced lengths.
-      const step = Math.max(1, Math.floor(input.length / 48));
-      for (let at = 0; at < input.length; at += step) {
+      // the end. Every fourth flip also runs with small reads and a yield callback. Then cut the stream short at evenly
+      // spaced lengths.
+      const step = Math.max(1, Math.floor(input.length / count));
+      for (let at = 0, flip = 0; at < input.length; at += step, flip++) {
         const corrupt = new Uint8Array(input);
         corrupt[at] = corrupt[at]! ^ (1 << (at % 8));
-        for (const profile of profiles) {
+        for (const profile of flip % 4 ? [profiles[0]!] : profiles) {
           const options = { ...framing(fixture), ...profile } as LzmaOptionsType;
           expect({ name, at, ...await outcome(corrupt, options, native) }).toEqual({
             name,
@@ -132,7 +150,11 @@ export function lzmaEquivalence(open: () => Native | Promise<Native>): void {
           });
         }
       }
-      for (let length = 0; length < input.length; length += step) {
+      for (
+        let length = 0;
+        length < input.length;
+        length += Math.max(1, Math.floor(input.length / Math.ceil(count * 2 / 3)))
+      ) {
         const cut = input.slice(0, length);
         expect({ name, cut: length, ...await outcome(cut, framing(fixture), native) }).toEqual({
           name,
@@ -145,13 +167,13 @@ export function lzmaEquivalence(open: () => Native | Promise<Native>): void {
 
   it("stops at the same step, decision, decoded-byte and output-byte limits as the TypeScript loop", async () => {
     const native = await open();
-    for (const name of shapes) {
+    for (const name of Object.keys(copies)) {
       const fixture = fixtures.cases.find((entry) => entry.name === name)!;
       const input = decodeBase64(fixture.packed);
       const full = await outcome(input, framing(fixture));
       const { steps, decisions } = full.result!;
       const { decodedBytes, outputBytes } = full.result!.work;
-      for (const fraction of [0.001, 0.1, 0.37, 0.5, 0.9, 0.999, 1]) {
+      for (const fraction of fractionsOf(name)) {
         const part = (value: number) => Math.max(1, Math.floor(value * fraction));
         const limits: (() => Partial<LzmaOptionsType>)[] = [
           () => ({ maxSteps: part(steps) }),

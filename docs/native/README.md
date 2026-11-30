@@ -201,8 +201,8 @@ source read or output. An error code names one message in `LZMA_ERRORS` in `src/
 
 `tests/native/lzma.ts` checks the bytes, the result, the work counters, the yield count and the errors against the
 TypeScript decoder for every backend, on every fixture with default reads and with 97-byte reads and a yield callback,
-on 48 one-bit flips and 48 cut points per stream, and at step, decision, decoded-byte, output-byte and ledger limits.
-Raw LZMA has no checksum, so every flipped bit reaches the kernel.
+on up to 24 one-bit flips and 16 cut points per stream (6 and 4 for the three large streams), and at step, decision,
+decoded-byte, output-byte and ledger limits. Raw LZMA has no checksum, so every flipped bit reaches the kernel.
 
 `bench/native/lzma.bench.ts` decodes three streams through the whole decoder (Node.js 26.13.1, Linux x64, 2 cores;
 decoded MiB/s, higher is better). The runner is noisy, so treat the numbers as ranges:
