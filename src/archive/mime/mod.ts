@@ -2,7 +2,7 @@
 import { assertAtMost, assertInteger, FormatBudget } from "../../format/budget.ts";
 import type { ByteSource } from "../../source.ts";
 import { invalid, unsupported } from "../../format/error.ts";
-import type { FormatLimitsType } from "../../format/budget.ts";
+import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 import type {
   MimeArchive,
   MimeEntryType,
@@ -58,7 +58,7 @@ export async function openMime(input: ByteSource, options: MimeOpenOptionsType =
   if (!source.stability && !options.allowUnverifiedSource) {
     throw unsupported("MIME indexing requires source stability or explicit acceptance.");
   }
-  const policy = {
+  const policy: PolicyType = {
     parts: options.maxParts ?? 1000,
     depth: options.maxDepth ?? 16,
     header: options.maxHeaderBytes ?? 65536,
@@ -72,200 +72,303 @@ export async function openMime(input: ByteSource, options: MimeOpenOptionsType =
   assertInteger(policy.padding + 74, "Boundary candidate extent");
   if (policy.chunk < 1 || policy.chunk > 65536) throw new RangeError("MIME chunk ceiling must be 1..65536 bytes.");
   const budget = new FormatBudget(source, options, options.signal);
-  const wire = new MimeCursor(source.size, 0, budget, policy.chunk, true);
-  const pending: PendingType[] = [];
-  let metadata = 0;
-  async function part(parent: MultipartType | undefined, depth: number): Promise<PendingType> {
-    assertAtMost(pending.length + 1, policy.parts, "MIME part count");
-    assertAtMost(depth, policy.depth, "MIME nesting depth");
-    const start = wire.offset;
-    const fields: { name: string; value: string }[] = [];
-    const seen = new Set<string>();
-    while (true) {
-      const allowance = Math.min(policy.header - (wire.offset - start), policy.metadata - metadata);
-      const line = await wire.line(policy.line, allowance, true);
-      metadata += line.length + 2;
-      if (!line.crlf) throw invalid("MIME headers require a blank CRLF line before the body.");
-      let value: string;
-      if (!options.utf8Headers && line.bytes.some((byte) => byte > 127)) {
-        throw unsupported("Non-ASCII mail headers require utf8Headers.");
-      }
-      try {
-        value = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(line.bytes);
-      } catch {
-        throw invalid("Invalid UTF8 MIME header.");
-      }
-      if (line.bytes.some((byte) => (byte < 32 && byte !== 9) || byte === 127)) {
-        throw invalid("Control byte in MIME header.");
-      }
-      if (!value) break;
-      if (/^[ \t]/.test(value)) {
-        const previous = fields.at(-1);
-        if (!previous) throw invalid("MIME folded header has no preceding field.");
-        previous.value += value;
-        continue;
-      }
-      assertAtMost(fields.length + 1, policy.fields, "MIME field count");
-      const colon = value.indexOf(":");
-      const name = value.slice(0, colon);
-      if (colon < 1 || !/^[\x21-\x39\x3b-\x7e]+$/.test(name)) throw invalid("Invalid MIME field name.");
-      const lower = name.toLowerCase();
-      if (interpreted.has(lower) && seen.has(lower)) throw invalid("Ambiguous duplicate MIME interpretation field.");
-      seen.add(lower);
-      fields.push({ name, value: value.slice(colon + 1) });
-    }
-    const get = (name: string): string | undefined =>
-      fields.find((field) => field.name.toLowerCase() === name)?.value.replace(/^[ \t]+|[ \t]+$/g, "");
-    const version = get("mime-version");
-    if (version && version !== "1.0") {
-      throw unsupported("Only literal MIME-Version 1.0 is supported; comments/obsolete syntax are not interpreted.");
-    }
-    const fallback = parent?.part.entry.type === "multipart/digest" ? "message/rfc822" : "text/plain";
-    const media = parseMedia(get("content-type") ?? fallback, true);
-    const disposition = get("content-disposition");
-    const naming = disposition ? parseMedia(disposition, false) : undefined;
-    const filename = filenameOf(
-      naming?.parameters ?? media.parameters.filter((parameter) => parameter.name.startsWith("name")),
-      naming ? "filename" : "name",
+  const index: IndexType = {
+    wire: new MimeCursor(source.size, 0, budget, policy.chunk, true),
+    pending: [],
+    policy,
+    utf8Headers: options.utf8Headers ?? false,
+    size: source.size,
+    metadata: 0,
+  };
+  const root = await parsePart(index, undefined, 0);
+  if (root.boundary) await scanParts(index, root);
+  const entries = Object.freeze(
+    index.pending.map((record) => Object.freeze({ ...record.entry, size: record.end - record.entry.offset })),
+  );
+  return Object.freeze(new Archive(source, entries, budget.inspect(), policy.chunk));
+}
+/** Resolved open limits; see the `max*` fields of {@link MimeOpenOptionsType}. */
+interface PolicyType {
+  readonly parts: number;
+  readonly depth: number;
+  readonly header: number;
+  readonly line: number;
+  readonly fields: number;
+  readonly metadata: number;
+  readonly padding: number;
+  readonly chunk: number;
+}
+/**
+ * State of one {@link openMime} index pass.
+ *
+ * The cursor only moves forward, so {@link parsePart} and {@link scanParts}
+ * share this object instead of closures. `pending` keeps parts in file order,
+ * which is also their ID order. `metadata` counts header bytes across all
+ * parts against `policy.metadata`.
+ */
+interface IndexType {
+  readonly wire: MimeCursor;
+  readonly pending: PendingType[];
+  readonly policy: PolicyType;
+  readonly utf8Headers: boolean;
+  /** Source size, the end of the last part until a boundary ends it sooner. */
+  readonly size: number;
+  metadata: number;
+}
+
+/**
+ * Reads the header block of the next part and records it.
+ *
+ * The cursor must be at the start of the part's headers. On return it is at
+ * the first body byte. The part's `end` is the source end until
+ * {@link scanParts} finds the boundary that closes it.
+ */
+async function parsePart(index: IndexType, parent: MultipartType | undefined, depth: number): Promise<PendingType> {
+  assertAtMost(index.pending.length + 1, index.policy.parts, "MIME part count");
+  assertAtMost(depth, index.policy.depth, "MIME nesting depth");
+  const start = index.wire.offset;
+  const fields: { name: string; value: string }[] = [];
+  const seen = new Set<string>();
+  while (true) {
+    const allowance = Math.min(
+      index.policy.header - (index.wire.offset - start),
+      index.policy.metadata - index.metadata,
     );
-    const encoding = (get("content-transfer-encoding") ?? "7bit").toLowerCase();
-    if (!mimeToken.test(encoding)) throw unsupported("Unsupported MIME transfer encoding syntax.");
-    const boundary = media.value.startsWith("multipart/")
-      ? media.parameters.find((parameter) => parameter.name === "boundary")?.value
-      : undefined;
-    if (media.value.startsWith("multipart/")) {
-      if (!boundary || !/^[0-9A-Za-z'()+_,\-./:=? ]{1,70}$/.test(boundary) || boundary.endsWith(" ")) {
-        throw invalid("Invalid MIME multipart boundary.");
-      }
-      if (!["7bit", "8bit", "binary"].includes(encoding)) {
-        throw unsupported("Multipart transfer encoding cannot be base64 or quoted-printable.");
-      }
+    const line = await index.wire.line(index.policy.line, allowance, true);
+    index.metadata += line.length + 2;
+    if (!line.crlf) throw invalid("MIME headers require a blank CRLF line before the body.");
+    let value: string;
+    if (!index.utf8Headers && line.bytes.some((byte) => byte > 127)) {
+      throw unsupported("Non-ASCII mail headers require utf8Headers.");
     }
-    let protection = parent?.part.entry.protection ?? "none";
-    if (media.value === "multipart/signed") protection = "signed-unverified";
-    if (media.value === "multipart/encrypted" || media.value === "application/pgp-encrypted") {
-      protection = "encrypted-opaque";
+    try {
+      value = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(line.bytes);
+    } catch {
+      throw invalid("Invalid UTF8 MIME header.");
     }
-    if (["application/pkcs7-signature", "application/pgp-signature"].includes(media.value)) {
-      protection = "signed-unverified";
+    if (line.bytes.some((byte) => (byte < 32 && byte !== 9) || byte === 127)) {
+      throw invalid("Control byte in MIME header.");
     }
-    if (["application/pkcs7-mime", "application/x-pkcs7-mime"].includes(media.value)) {
-      const smime = media.parameters.find((parameter) => parameter.name === "smime-type")?.value.toLowerCase();
-      protection = smime === "signed-data"
-        ? "signed-unverified"
-        : smime === "enveloped-data" || smime === "authenveloped-data"
-        ? "encrypted-opaque"
-        : "opaque-security";
+    if (!value) break;
+    if (/^[ \t]/.test(value)) {
+      const previous = fields.at(-1);
+      if (!previous) throw invalid("MIME folded header has no preceding field.");
+      previous.value += value;
+      continue;
     }
-    const entry: MimeEntryType = {
-      id: pending.length,
-      parent: parent?.part.entry.id ?? null,
-      type: media.value,
-      charset: media.parameters.find((parameter) => parameter.name === "charset")?.value ??
-        (media.value.startsWith("text/") ? "us-ascii" : undefined),
-      encoding,
-      fields: Object.freeze(fields.map((field) => Object.freeze(field))),
-      headerOffset: start,
-      headerSize: wire.offset - start,
-      offset: wire.offset,
-      size: 0,
-      filename: filename.value,
-      filenameStatus: filename.status,
-      protection,
-    };
-    const result = { entry, boundary, end: source.size };
-    pending.push(result);
-    return result;
+    assertAtMost(fields.length + 1, index.policy.fields, "MIME field count");
+    const colon = value.indexOf(":");
+    const name = value.slice(0, colon);
+    if (colon < 1 || !/^[\x21-\x39\x3b-\x7e]+$/.test(name)) throw invalid("Invalid MIME field name.");
+    const lower = name.toLowerCase();
+    if (interpreted.has(lower) && seen.has(lower)) throw invalid("Ambiguous duplicate MIME interpretation field.");
+    seen.add(lower);
+    fields.push({ name, value: value.slice(colon + 1) });
   }
-  const root = await part(undefined, 0);
-  const stack: MultipartType[] = root.boundary ? [{ part: root, child: undefined, children: 0 }] : [];
-  if (stack.length) {
-    while (wire.offset < source.size) {
-      const line = await wire.line(74 + policy.padding, Infinity, false);
-      let matched = -1;
-      let closing = false;
-      const prefix = new TextDecoder().decode(line.bytes);
-      if (!line.tailWhitespace) continue;
-      for (let index = stack.length - 1; index >= 0; index--) {
-        const state = stack[index]!;
-        const marker = `--${state.part.boundary!}`;
-        if (!prefix.startsWith(marker)) continue;
-        let suffix = prefix.slice(marker.length);
-        const close = suffix.startsWith("--");
-        if (close) suffix = suffix.slice(2);
-        if (!/^[ \t]*$/.test(suffix)) continue;
-        const padding = line.length - marker.length - (close ? 2 : 0);
-        assertAtMost(padding, policy.padding, "MIME boundary padding");
-        matched = index;
-        closing = close;
+  const get = (name: string): string | undefined =>
+    fields.find((field) => field.name.toLowerCase() === name)?.value.replace(/^[ \t]+|[ \t]+$/g, "");
+  const version = get("mime-version");
+  if (version && version !== "1.0") {
+    throw unsupported("Only literal MIME-Version 1.0 is supported; comments/obsolete syntax are not interpreted.");
+  }
+  const fallback = parent?.part.entry.type === "multipart/digest" ? "message/rfc822" : "text/plain";
+  const media = parseMedia(get("content-type") ?? fallback, true);
+  const disposition = get("content-disposition");
+  const naming = disposition ? parseMedia(disposition, false) : undefined;
+  const filename = filenameOf(
+    naming?.parameters ?? media.parameters.filter((parameter) => parameter.name.startsWith("name")),
+    naming ? "filename" : "name",
+  );
+  const encoding = (get("content-transfer-encoding") ?? "7bit").toLowerCase();
+  if (!mimeToken.test(encoding)) throw unsupported("Unsupported MIME transfer encoding syntax.");
+  const boundary = media.value.startsWith("multipart/")
+    ? media.parameters.find((parameter) => parameter.name === "boundary")?.value
+    : undefined;
+  if (media.value.startsWith("multipart/")) {
+    if (!boundary || !/^[0-9A-Za-z'()+_,\-./:=? ]{1,70}$/.test(boundary) || boundary.endsWith(" ")) {
+      throw invalid("Invalid MIME multipart boundary.");
+    }
+    if (!["7bit", "8bit", "binary"].includes(encoding)) {
+      throw unsupported("Multipart transfer encoding cannot be base64 or quoted-printable.");
+    }
+  }
+  let protection = parent?.part.entry.protection ?? "none";
+  if (media.value === "multipart/signed") protection = "signed-unverified";
+  if (media.value === "multipart/encrypted" || media.value === "application/pgp-encrypted") {
+    protection = "encrypted-opaque";
+  }
+  if (["application/pkcs7-signature", "application/pgp-signature"].includes(media.value)) {
+    protection = "signed-unverified";
+  }
+  if (["application/pkcs7-mime", "application/x-pkcs7-mime"].includes(media.value)) {
+    const smime = media.parameters.find((parameter) => parameter.name === "smime-type")?.value.toLowerCase();
+    protection = smime === "signed-data"
+      ? "signed-unverified"
+      : smime === "enveloped-data" || smime === "authenveloped-data"
+      ? "encrypted-opaque"
+      : "opaque-security";
+  }
+  const entry: MimeEntryType = {
+    id: index.pending.length,
+    parent: parent?.part.entry.id ?? null,
+    type: media.value,
+    charset: media.parameters.find((parameter) => parameter.name === "charset")?.value ??
+      (media.value.startsWith("text/") ? "us-ascii" : undefined),
+    encoding,
+    fields: Object.freeze(fields.map((field) => Object.freeze(field))),
+    headerOffset: start,
+    headerSize: index.wire.offset - start,
+    offset: index.wire.offset,
+    size: 0,
+    filename: filename.value,
+    filenameStatus: filename.status,
+    protection,
+  };
+  const result = { entry, boundary, end: index.size };
+  index.pending.push(result);
+  return result;
+}
+/**
+ * Scans the body of a multipart root for boundaries and indexes each child.
+ *
+ * One pass over the wire bytes: each line that starts with an open boundary
+ * either ends the current child and starts the next one, or closes the
+ * multipart. Nested multiparts push onto the stack; an outer boundary seen
+ * before an inner one closes is refused, because the nesting would be unclear.
+ */
+async function scanParts(index: IndexType, root: PendingType): Promise<void> {
+  const stack: MultipartType[] = [{ part: root, child: undefined, children: 0 }];
+  while (index.wire.offset < index.size) {
+    const line = await index.wire.line(74 + index.policy.padding, Infinity, false);
+    let matched = -1;
+    let closing = false;
+    const prefix = new TextDecoder().decode(line.bytes);
+    if (!line.tailWhitespace) continue;
+    for (let level = stack.length - 1; level >= 0; level--) {
+      const state = stack[level]!;
+      const marker = `--${state.part.boundary!}`;
+      if (!prefix.startsWith(marker)) continue;
+      let suffix = prefix.slice(marker.length);
+      const close = suffix.startsWith("--");
+      if (close) suffix = suffix.slice(2);
+      if (!/^[ \t]*$/.test(suffix)) continue;
+      const padding = line.length - marker.length - (close ? 2 : 0);
+      assertAtMost(padding, index.policy.padding, "MIME boundary padding");
+      matched = level;
+      closing = close;
+      break;
+    }
+    if (matched < 0) continue;
+    if (matched !== stack.length - 1) {
+      throw invalid("Outer MIME boundary encountered before nested multipart closed.");
+    }
+    const state = stack[matched]!;
+    if (state.child) state.child.end = Math.max(state.child.entry.offset, line.start - 2);
+    if (closing) {
+      if (!state.children) throw invalid("MIME multipart contains no parts.");
+      stack.pop();
+      if (!stack.length) {
+        // Epilogue remains inert but is scanned/charged under the same finite work budget.
+        while (await index.wire.next() !== undefined) { /* bounded cursor owns reads */ }
         break;
       }
-      if (matched < 0) continue;
-      if (matched !== stack.length - 1) {
-        throw invalid("Outer MIME boundary encountered before nested multipart closed.");
-      }
-      const state = stack[matched]!;
-      if (state.child) state.child.end = Math.max(state.child.entry.offset, line.start - 2);
-      if (closing) {
-        if (!state.children) throw invalid("MIME multipart contains no parts.");
-        stack.pop();
-        if (!stack.length) {
-          // Epilogue remains inert but is scanned/charged under the same finite work budget.
-          while (await wire.next() !== undefined) { /* bounded cursor owns reads */ }
-          break;
+    } else {
+      if (!line.crlf) throw invalid("MIME opening boundary requires CRLF before part headers.");
+      const child = await parsePart(index, state, stack.length);
+      state.child = child;
+      state.children++;
+      if (child.boundary) {
+        if (
+          stack.some((ancestor) =>
+            ancestor.part.boundary!.startsWith(child.boundary!) || child.boundary!.startsWith(ancestor.part.boundary!)
+          )
+        ) {
+          throw unsupported("Prefix-colliding ancestor MIME boundaries are unsupported.");
         }
-      } else {
-        if (!line.crlf) throw invalid("MIME opening boundary requires CRLF before part headers.");
-        const child = await part(state, stack.length);
-        state.child = child;
-        state.children++;
-        if (child.boundary) {
-          if (
-            stack.some((ancestor) =>
-              ancestor.part.boundary!.startsWith(child.boundary!) || child.boundary!.startsWith(ancestor.part.boundary!)
-            )
-          ) {
-            throw unsupported("Prefix-colliding ancestor MIME boundaries are unsupported.");
-          }
-          stack.push({ part: child, child: undefined, children: 0 });
-        }
+        stack.push({ part: child, child: undefined, children: 0 });
       }
     }
-    if (stack.length) throw invalid("MIME multipart is missing its closing boundary.");
   }
-  const entries = Object.freeze(
-    pending.map((record) => Object.freeze({ ...record.entry, size: record.end - record.entry.offset })),
-  );
-  function at(id: number, decode = false): MimeEntryType {
+  if (stack.length) throw invalid("MIME multipart is missing its closing boundary.");
+}
+
+/**
+ * The index that {@link openMime} returns.
+ *
+ * The methods are on the prototype and read the frozen entry list, so one
+ * archive costs its entries and two fields. Reads charge a new budget per call
+ * and never change the index.
+ */
+class Archive implements MimeArchive {
+  readonly entries: readonly MimeEntryType[];
+  readonly work: FormatWorkType;
+  readonly source: MimeArchive["source"];
+  readonly #source: ByteSource;
+  readonly #chunk: number;
+
+  constructor(source: ByteSource, entries: readonly MimeEntryType[], work: FormatWorkType, chunk: number) {
+    this.entries = entries;
+    this.work = work;
+    this.source = Object.freeze({
+      ...(source.identity === undefined ? {} : { identity: source.identity }),
+      stability: source.stability ?? "unverified",
+    });
+    this.#source = source;
+    this.#chunk = chunk;
+  }
+
+  read(id: number, options: MimeReadOptionsType = {}): Promise<MimeReadType> {
+    return this.#decode(id, options);
+  }
+
+  prefix(id: number, maximum: number, options: MimePrefixOptionsType = {}): Promise<MimeReadType> {
+    assertInteger(maximum, "Prefix byte limit");
+    return this.#decode(id, options, maximum);
+  }
+
+  readRaw(id: number, options: MimeReadOptionsType = {}): Promise<MimeReadType> {
+    return this.#raw(id, options, false);
+  }
+
+  readHeaders(id: number, options: FormatLimitsType & { readonly signal?: AbortSignal } = {}): Promise<MimeReadType> {
+    return this.#raw(id, options, true);
+  }
+
+  /** Returns entry `id`; `decode` refuses a multipart container, which has no own body to decode. */
+  #at(id: number, decode = false): MimeEntryType {
     assertInteger(id, "MIME ordinal");
-    const entry = entries[id];
+    const entry = this.entries[id];
     if (!entry) throw new RangeError("MIME ordinal does not exist.");
     if (decode && entry.type.startsWith("multipart/")) throw unsupported("Select a leaf MIME part for decoded reads.");
     return entry;
   }
-  async function raw(id: number, readOptions: MimeReadOptionsType, headers: boolean): Promise<MimeReadType> {
-    const entry = at(id);
+
+  /** Reads the stored header block or body bytes of one entry, without decoding. */
+  async #raw(id: number, readOptions: MimeReadOptionsType, headers: boolean): Promise<MimeReadType> {
+    const entry = this.#at(id);
     const size = headers ? entry.headerSize : entry.size;
     const start = readOptions.offset ?? 0;
     const length = readOptions.length ?? size - start;
     assertInteger(start, "Raw offset");
     assertInteger(length, "Raw length");
     if (start > size || length > size - start) throw new RangeError("MIME raw range exceeds its extent.");
-    const work = new FormatBudget(source, readOptions, readOptions.signal);
+    const work = new FormatBudget(this.#source, readOptions, readOptions.signal);
     work.output(length);
     work.decoded(length);
     const bytes = await work.read((headers ? entry.headerOffset : entry.offset) + start, length);
     return { bytes, integrity: "none", complete: false, work: work.inspect() };
   }
-  async function read(id: number, readOptions: MimeReadOptionsType, maximum?: number): Promise<MimeReadType> {
-    const entry = at(id, true);
+
+  /** Decodes the transfer encoding of one leaf; `maximum` stops after that many output bytes. */
+  async #decode(id: number, readOptions: MimeReadOptionsType, maximum?: number): Promise<MimeReadType> {
+    const entry = this.#at(id, true);
     if (!["7bit", "8bit", "binary", "base64", "quoted-printable"].includes(entry.encoding)) {
       throw unsupported("Unknown MIME transfer encoding; use readRaw for opaque bytes.");
     }
     const start = readOptions.offset ?? 0;
     assertInteger(start, "Decoded offset");
     if (readOptions.length !== undefined) assertInteger(readOptions.length, "Decoded length");
-    const work = new FormatBudget(source, readOptions, readOptions.signal);
+    const work = new FormatBudget(this.#source, readOptions, readOptions.signal);
     readOptions.signal?.throwIfAborted();
     // Zero prefix means no examination, even for empty wire parts or high offsets.
     if (maximum === 0) return { bytes: new Uint8Array(), integrity: "none", complete: false, work: work.inspect() };
@@ -277,7 +380,7 @@ export async function openMime(input: ByteSource, options: MimeOpenOptionsType =
       const chunk of decodePart(
         entry,
         work,
-        policy.chunk,
+        this.#chunk,
         maximum === undefined ? 4096 : Math.max(1, Math.min(4096, maximum)),
       )
     ) {
@@ -310,22 +413,6 @@ export async function openMime(input: ByteSource, options: MimeOpenOptionsType =
     readOptions.signal?.throwIfAborted();
     return { bytes, integrity: "none", complete, work: work.inspect() };
   }
-  return Object.freeze({
-    entries,
-    work: budget.inspect(),
-    source: Object.freeze({
-      ...(source.identity === undefined ? {} : { identity: source.identity }),
-      stability: source.stability ?? "unverified",
-    }),
-    read: (id: number, readOptions: MimeReadOptionsType = {}) => read(id, readOptions),
-    prefix(id: number, maximum: number, readOptions: MimePrefixOptionsType = {}): Promise<MimeReadType> {
-      assertInteger(maximum, "Prefix byte limit");
-      return read(id, readOptions, maximum);
-    },
-    readRaw: (id: number, readOptions: MimeReadOptionsType = {}) => raw(id, readOptions, false),
-    readHeaders: (id: number, readOptions: FormatLimitsType & { readonly signal?: AbortSignal } = {}) =>
-      raw(id, readOptions, true),
-  });
 }
 
 /** Token/quoted-string parser deliberately refuses comments and obsolete MIME syntax instead of guessing. */
