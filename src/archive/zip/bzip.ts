@@ -6,7 +6,7 @@ import type { ByteSource } from "../../source.ts";
 import { close } from "../../close.ts";
 
 /**
- * Optional BZip2 kernel policy; defaults and implementation ceilings match archive/bzip.
+ * Optional BZip2 kernel policy; defaults and implementation ceilings match codec/bzip.
  * These bound transformed blocks, typed scratch, CPU steps, scheduling and chunk sizes.
  * ZIP's opening/read byte ledgers and signals remain authoritative and cannot be replaced here.
  */

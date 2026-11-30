@@ -36,7 +36,7 @@ export async function previewBzipZip(archiveBytes: ArrayBuffer, memberName: stri
 
 `result.bytes` contains the selected plaintext. The source remains borrowed; no provider, native executable, SDK,
 worker, registry or background connection is acquired. The production decoder is the same pure bounded kernel as
-[`archive/bzip`](bzip.md). The example's `verify` parameter controls complete-member verification, not extraction to the
+[`codec/bzip`](bzip.md). The example's `verify` parameter controls complete-member verification, not extraction to the
 host filesystem. Parsed member names remain inert strings.
 
 ## Block checks and complete-member checks have different scopes
