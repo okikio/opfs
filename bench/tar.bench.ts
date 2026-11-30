@@ -1,9 +1,9 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import { createArchiveLedger, openTar } from "../src/archive/tar/mod.ts";
+import { createFormatLedger, openTar } from "../src/archive/tar/mod.ts";
 import { createTarStream, scanTar } from "../src/archive/tar/stream.ts";
-import type { ArchiveWorkType } from "../src/format/budget.ts";
+import type { FormatWorkType } from "../src/format/budget.ts";
 import { expectBytes, payload, report } from "./result.ts";
 import fixtures from "../tests/fixtures/tar/independent.json" with { type: "json" };
 import sparseFixtures from "../tests/fixtures/tar-sparse/independent.json" with { type: "json" };
@@ -85,7 +85,7 @@ async function drain(source: ReadableStream<Uint8Array>): Promise<number> {
 }
 
 /** Work counts are part of every raw benchmark name, not an inference from elapsed time. */
-function counts(work: ArchiveWorkType): string {
+function counts(work: FormatWorkType): string {
   return `source=${work.sourceBytes} decoded=${work.decodedBytes} output=${work.outputBytes} requests=${work.requests}`;
 }
 
@@ -124,7 +124,7 @@ for (const size of [1024, 65536, 4194304]) {
   if (preview.complete || preview.work.outputBytes !== length || preview.work.decodedBytes !== length) {
     throw new Error("TAR early preview must report only delivered payload work and incomplete traversal.");
   }
-  const ledger = createArchiveLedger();
+  const ledger = createFormatLedger();
   const written = new Uint8Array(
     await new Response(createTarStream([
       { name: "payload.bin", size, body: streamed(size) },

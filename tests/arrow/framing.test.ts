@@ -4,7 +4,7 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect } from "@std/expect";
-import { ArchiveError } from "../../src/format/error.ts";
+import { FormatError } from "../../src/format/error.ts";
 import { inspectBlocks, inspectFileMagic, inspectFileTail, inspectPrefix } from "../../src/dataset/arrow/framing.ts";
 import type { ArrowBlockType } from "../../src/dataset/arrow/schema.ts";
 
@@ -57,12 +57,12 @@ function footerBlocks(bytes: Buffer<ArrayBuffer>, footer: number): ArrowBlockTyp
     };
   });
 }
-function failure(action: () => unknown, code: ArchiveError["code"]): void {
+function failure(action: () => unknown, code: FormatError["code"]): void {
   try {
     action();
   } catch (error) {
-    expect(error).toBeInstanceOf(ArchiveError);
-    expect((error as ArchiveError).code).toBe(code);
+    expect(error).toBeInstanceOf(FormatError);
+    expect((error as FormatError).code).toBe(code);
     return;
   }
   throw new Error(`Expected ${code}.`);

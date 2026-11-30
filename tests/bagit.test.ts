@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
 import type { ByteSource } from "../src/source.ts";
-import { createArchiveLedger, openBagit } from "../src/archive/bagit.ts";
+import { createFormatLedger, openBagit } from "../src/archive/bagit.ts";
 import type { BagitInputType } from "../src/archive/bagit.ts";
 import { openMime } from "../src/archive/mime.ts";
 import fixture from "./fixtures/bagit/independent.json" with { type: "json" };
@@ -248,7 +248,7 @@ describe("BagIt metadata, supplied inventory and selected-file fixity", () => {
     await expect(bag.verify(0, "data/a", { subtle: crypto.subtle })).rejects.toMatchObject({
       code: "checksum-mismatch",
     });
-    const ledger = createArchiveLedger({ maxSourceBytes: 0 });
+    const ledger = createFormatLedger({ maxSourceBytes: 0 });
     await expect(bag.verify(0, "data/a", { subtle: crypto.subtle, ledger })).rejects.toMatchObject({
       code: "budget-exceeded",
     });

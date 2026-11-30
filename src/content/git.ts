@@ -3,7 +3,7 @@ import { checkInteger } from "../integer.ts";
 import { hex, isBytes, toView } from "../bytes.ts";
 import { close } from "../close.ts";
 import { decompressStream } from "../codec/native.ts";
-import type { ArchiveLedger } from "../format/budget.ts";
+import type { FormatLedger } from "../format/budget.ts";
 import { assertExtent, createSourceBudget, limitSource } from "../source.ts";
 import type { ByteSource, SourceBudget, SourceReadOptionsType } from "../source.ts";
 import { openBytes } from "../stream/mod.ts";
@@ -42,7 +42,7 @@ export interface GitOptionsType extends GitTreeOptionsType, SourceReadOptionsTyp
   /** Physical source reservations survive failures and are never refunded. */
   readonly budget?: SourceBudget;
   /** Optional shared native codec work ledger; separate from physical source accounting. */
-  readonly ledger?: ArchiveLedger;
+  readonly ledger?: FormatLedger;
 }
 /** Payload reads copy a private verified snapshot. A tree does not prove its referenced objects exist. */
 export interface GitObject {

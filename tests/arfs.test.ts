@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createArchiveLedger, openArfs } from "../src/content/arfs.ts";
+import { createFormatLedger, openArfs } from "../src/content/arfs.ts";
 import type { ArfsInputType, ArfsMetadataInputType, ArfsTagType } from "../src/content/arfs.ts";
 import { createByteSource } from "../src/source.ts";
 import { openZip } from "../src/archive/zip/mod.ts";
@@ -439,7 +439,7 @@ describe("public ArFS supplied selected revisions", () => {
     };
     await expect(openArfs(counted, { maxSourceBytes: 1 })).rejects.toThrow(/sourceBytes/);
     expect(reads).toBe(0);
-    const opening = createArchiveLedger({ maxOutputBytes: 1 });
+    const opening = createFormatLedger({ maxOutputBytes: 1 });
     const file = (await openArfs(value, { ledger: opening })).file(ids.file);
     let payload = 0;
     const binding = {
@@ -454,14 +454,14 @@ describe("public ArFS supplied selected revisions", () => {
     };
     await expect(file.read(binding, { length: 2 })).rejects.toThrow(/outputBytes/);
     expect(payload).toBe(0);
-    const fresh = (await openArfs(value)).file(ids.file), operation = createArchiveLedger({ maxSourceBytes: 0 });
+    const fresh = (await openArfs(value)).file(ids.file), operation = createFormatLedger({ maxSourceBytes: 0 });
     await expect(fresh.read(binding, { length: 1, ledger: operation })).rejects.toThrow(/sourceBytes/);
     expect(payload).toBe(0);
   });
   it("deduplicates the same external ledger through metadata, source and reads", async () => {
     const value = input(),
       total = [value.drive, ...value.entities].reduce((n, e) => n + e.source.size, 0),
-      ledger = createArchiveLedger();
+      ledger = createFormatLedger();
     const file = (await openArfs(value, { ledger })).file(ids.file);
     await file.read(data(), { length: 1, ledger });
     await file.source(data(), { ledger }).read(1, 1);

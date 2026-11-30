@@ -15,7 +15,7 @@
  *
  * @module
  */
-import { ArchiveError } from "../../format/error.ts";
+import { FormatError } from "../../format/error.ts";
 import { base32 } from "../warc/header.ts";
 import { parseHead } from "../warc/http.ts";
 import type { WarcArchive, WarcEntryType } from "../warc/mod.ts";
@@ -79,7 +79,7 @@ export async function checkBlockDigest(
     await warc.verifyBlock(entry.id, { subtle: options.subtle, maxVerifyBytes: maximum });
     return "matched";
   } catch (cause) {
-    if (cause instanceof ArchiveError && cause.code === "checksum-mismatch") return "failed";
+    if (cause instanceof FormatError && cause.code === "checksum-mismatch") return "failed";
     throw cause;
   }
 }

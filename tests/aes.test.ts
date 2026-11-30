@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import { createArchiveLedger, openZip } from "../src/archive/zip/mod.ts";
+import { createFormatLedger, openZip } from "../src/archive/zip/mod.ts";
 import fixtures from "./fixtures/aes/independent.json" with { type: "json" };
 
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
@@ -194,7 +194,7 @@ describe("bounded WinZip AES authentication", () => {
     const deflate = await openZip(source(decodeBase64(fixtures.deflate.archive)));
     expect(deflate.entries[0]!.encryption).toBe("winzip-aes");
     expect((await deflate.read(0, { password, aes })).bytes).toEqual(decodeBase64(fixtures.deflate.entries[0]!.body));
-    const ledger = createArchiveLedger({ maxDecodedBytes: entry.size * 4 + 16 });
+    const ledger = createFormatLedger({ maxDecodedBytes: entry.size * 4 + 16 });
     await archive.read(entry.id, { password, aes, length: 1, ledger });
     await expect(archive.read(entry.id, { password, aes, length: 1, ledger })).rejects.toMatchObject({
       code: "budget-exceeded",
@@ -209,7 +209,7 @@ describe("bounded WinZip AES authentication", () => {
         if (method === "decrypt") decrypts++;
       }),
     };
-    const ledger = createArchiveLedger({ maxOutputBytes: 1 });
+    const ledger = createFormatLedger({ maxOutputBytes: 1 });
     const result = await archive.read(entry.id, { password, aes: native, length: 1, verify: true, ledger });
     expect(result.integrity).toBe("not-provided");
     expect(decrypts).toBe(1);
@@ -297,7 +297,7 @@ describe("bounded WinZip AES authentication", () => {
     await expect(archive.read(0, { password, aes: { ...aes, maxBlocks: 1 }, length: 1 })).rejects.toMatchObject({
       code: "budget-exceeded",
     });
-    const ledger = createArchiveLedger({ maxDecodedBytes: compressed * 6 + entry.size * 2 - 1 });
+    const ledger = createFormatLedger({ maxDecodedBytes: compressed * 6 + entry.size * 2 - 1 });
     await archive.read(0, { password, aes, ledger });
     await expect(archive.read(0, { password, aes, ledger })).rejects.toMatchObject({ code: "budget-exceeded" });
     for (const difference of [-1, 1]) {

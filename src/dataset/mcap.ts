@@ -1,18 +1,18 @@
 /** Inspect bounded, uncompressed MCAP major-0 recordings over an explicit borrowed source. @module */
 import { resolveLimit } from "../integer.ts";
-import { assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
+import { assertAtMost, assertInteger, createFormatLedger } from "../format/budget.ts";
 import { isBytes, toView } from "../bytes.ts";
 import type { ByteSource } from "../source.ts";
-import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 import { crc32 } from "../hash.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Ancestor byte quotas and cancellation remain authoritative on derived payload sources. */
-export interface McapCallOptionsType extends ArchiveLimitsType {
+export interface McapCallOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Implementation safety policies, separate from the format's uint64 address space. */
@@ -71,7 +71,7 @@ export interface McapIntegrityType {
   readonly id?: number;
 }
 /** Count source work, retained metadata and framing independently. */
-export interface McapWorkType extends ArchiveWorkType {
+export interface McapWorkType extends FormatWorkType {
   readonly metadataBytes: number;
   readonly records: number;
 }
@@ -158,8 +158,8 @@ export interface McapFile {
   ): Promise<{ readonly integrity: McapIntegrityType; readonly work: McapWorkType }>;
 }
 interface OwnerType {
-  readonly identity: ArchiveLedger;
-  readonly reserve: ArchiveLedger["reserve"];
+  readonly identity: FormatLedger;
+  readonly reserve: FormatLedger["reserve"];
 }
 interface AuthorityType {
   readonly owners: readonly OwnerType[];
@@ -207,7 +207,7 @@ function signals(a: AbortSignal | undefined, b: AbortSignal | undefined): AbortS
 /** Snapshot borrowed ledger methods and preserve every distinct ancestor, including local lifetime policy. */
 function authority(options: McapCallOptionsType, parent?: AuthorityType): AuthorityType {
   const owners = [...(parent?.owners ?? [])];
-  for (const ledger of [createArchiveLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
+  for (const ledger of [createFormatLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
     if (owners.some((o) => o.identity === ledger)) continue;
     const { reserve, inspect } = ledger;
     if (typeof reserve !== "function" || typeof inspect !== "function") {
@@ -218,7 +218,7 @@ function authority(options: McapCallOptionsType, parent?: AuthorityType): Author
   assertAtMost(owners.length, 16, "MCAP inherited budget owners");
   return { owners, signal: signals(parent?.signal, options.signal) };
 }
-function charge(auth: AuthorityType, work: WorkType, kind: keyof ArchiveWorkType, n: number): void {
+function charge(auth: AuthorityType, work: WorkType, kind: keyof FormatWorkType, n: number): void {
   assertInteger(n, "MCAP work");
   auth.signal?.throwIfAborted();
   for (const owner of auth.owners) {
@@ -603,7 +603,7 @@ export async function openMcap(input: ByteSource, inputOptions: McapOpenOptionsT
       auth.signal?.throwIfAborted();
     }
     if (((state ^ 0xffffffff) >>> 0) !== unit.crc) {
-      throw new ArchiveError("checksum-mismatch", `MCAP ${scope} CRC mismatch.`);
+      throw new FormatError("checksum-mismatch", `MCAP ${scope} CRC mismatch.`);
     }
     return { ...result, status: "verified" };
   }

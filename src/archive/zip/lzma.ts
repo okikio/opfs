@@ -3,7 +3,7 @@ import { createLzmaDecoder } from "../../codec/lzma.ts";
 import type { LzmaLimitsType, LzmaResultType } from "../../codec/lzma.ts";
 import { createView } from "../../format/field.ts";
 import { invalid, unsupported } from "../../format/error.ts";
-import type { ArchiveBudget, ArchiveLimitsType } from "../../format/budget.ts";
+import type { FormatBudget, FormatLimitsType } from "../../format/budget.ts";
 import type { ByteSource } from "../../source.ts";
 import { close } from "../../close.ts";
 
@@ -33,8 +33,8 @@ export async function readZipLzma(
   offset: number,
   size: number,
   unpacked: number,
-  limits: ArchiveLimitsType & { readonly signal?: AbortSignal; readonly lzma?: ZipLzmaOptionsType },
-  budget: ArchiveBudget,
+  limits: FormatLimitsType & { readonly signal?: AbortSignal; readonly lzma?: ZipLzmaOptionsType },
+  budget: FormatBudget,
   complete: boolean,
   wanted: number,
   consume: (bytes: Uint8Array) => void,

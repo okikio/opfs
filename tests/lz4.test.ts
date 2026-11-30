@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { expectBytes } from "./bytes.ts";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createArchiveLedger, createLz4Decoder } from "../src/codec/lz4.ts";
+import { createFormatLedger, createLz4Decoder } from "../src/codec/lz4.ts";
 import fixtures from "./fixtures/lz4/independent.json" with { type: "json" };
 
 /** Independent producer bytes are split without using candidate token/header helpers. */
@@ -219,7 +219,7 @@ describe("bounded LZ4 frame streaming", () => {
     expect(() => createLz4Decoder(chunks(original), { maxBlockBytes: 4194305 })).toThrow(RangeError);
     const small = decodeBase64(fixtures.frames["no-checksum"].archive);
     const body = decodeBase64(fixtures.frames["no-checksum"].body);
-    const ledger = createArchiveLedger({ maxOutputBytes: body.length });
+    const ledger = createFormatLedger({ maxOutputBytes: body.length });
     const first = createLz4Decoder(chunks(small), { ledger });
     await collect(first.stream);
     await first.finished;
@@ -234,8 +234,8 @@ describe("bounded LZ4 frame streaming", () => {
   it("snapshots policy owners and refuses an impossible block extent before another producer acquisition", async () => {
     const bytes = decodeBase64(fixtures.frames.independent.archive);
     const header = layout(bytes).header;
-    const original = createArchiveLedger();
-    const replacement = createArchiveLedger();
+    const original = createFormatLedger();
+    const replacement = createFormatLedger();
     const options = { maxDecodedBytes: 1, ledger: original };
     let pulls = 0;
     const input = new ReadableStream<Uint8Array>({

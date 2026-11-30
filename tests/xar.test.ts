@@ -5,7 +5,7 @@ import { deflateSync } from "node:zlib";
 import { createBlobSource } from "../src/source.ts";
 import type { ByteSource } from "../src/source.ts";
 import type { XarOpenOptionsType } from "../src/archive/xar.ts";
-import { createArchiveLedger, openXar } from "../src/archive/xar.ts";
+import { createFormatLedger, openXar } from "../src/archive/xar.ts";
 import fixture from "./fixtures/xar/independent.json" with { type: "json" };
 const open = (input: ByteSource, options: XarOpenOptionsType = {}) =>
   openXar(input, { subtle: crypto.subtle, ...options });
@@ -197,7 +197,7 @@ describe("Apple-profile XAR1 bounded heap preview", () => {
     const archive = await open(source(bytes), { maxVerifyBytes: 2 });
     await expect(archive.read(0, { length: 1 })).rejects.toThrow("verification bytes");
     expect([...(await archive.read(0, { length: 1, verify: false })).bytes]).toEqual([97]);
-    const ledger = createArchiveLedger({ maxOutputBytes: 2 });
+    const ledger = createFormatLedger({ maxOutputBytes: 2 });
     const plain = await open(source(authored()));
     await plain.read(0, { length: 2, ledger });
     await expect(plain.read(0, { length: 1, ledger })).rejects.toThrow("outputBytes");

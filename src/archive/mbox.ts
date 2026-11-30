@@ -1,13 +1,13 @@
 /** Explicit LF-native mboxo/mboxrd indexing and MIME preview sources. @module */
-import { ArchiveBudget, assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
+import { assertAtMost, assertInteger, createFormatLedger, FormatBudget } from "../format/budget.ts";
 import type { ByteSource } from "../source.ts";
 import { assertExtent } from "../source.ts";
 import { invalid, unsupported } from "../format/error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** A physical region, including all trailing message bytes but excluding its envelope. */
 export interface MboxEntryType {
@@ -18,7 +18,7 @@ export interface MboxEntryType {
   readonly size: number;
 }
 /** Chosen framing is a caller assertion, not automatic format detection. */
-export interface MboxOpenOptionsType extends ArchiveLimitsType {
+export interface MboxOpenOptionsType extends FormatLimitsType {
   readonly dialect: "mboxo" | "mboxrd";
   readonly signal?: AbortSignal;
   readonly allowUnverifiedSource?: boolean;
@@ -32,7 +32,7 @@ export interface MboxOpenOptionsType extends ArchiveLimitsType {
   readonly maxChunkBytes?: number;
 }
 /** No removal of a producer-owned trailing blank line is implicit. */
-export interface MboxMessageOptionsType extends ArchiveLimitsType {
+export interface MboxMessageOptionsType extends FormatLimitsType {
   readonly trailing: "preserve" | "remove-one";
   readonly signal?: AbortSignal;
   /** Maximum retained range-map pieces. Default 100000. */
@@ -50,12 +50,12 @@ export interface MboxMessage {
     readonly integrity: "none";
   };
   /** Scan work plus cumulative reads; range reads do not reset the limits supplied at opening. */
-  inspect(): ArchiveWorkType;
+  inspect(): FormatWorkType;
 }
 /** The source is borrowed. Indexing scans all bytes; opening a message scans that region again. */
 export interface MboxArchive {
   readonly entries: readonly MboxEntryType[];
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
@@ -67,8 +67,8 @@ export interface MboxArchive {
    */
   readRaw(
     id: number,
-    options?: ArchiveLimitsType & { readonly signal?: AbortSignal; readonly offset?: number; readonly length?: number },
-  ): Promise<{ readonly bytes: Uint8Array; readonly integrity: "none"; readonly work: ArchiveWorkType }>;
+    options?: FormatLimitsType & { readonly signal?: AbortSignal; readonly offset?: number; readonly length?: number },
+  ): Promise<{ readonly bytes: Uint8Array; readonly integrity: "none"; readonly work: FormatWorkType }>;
   /**
    * Parses message `id` as a MIME message so you can read its parts.
    * @param id Message ID from the index.
@@ -87,7 +87,7 @@ interface PieceType {
 
 /** Walks without buffering a whole line, including malformed very long body lines. */
 async function scan(
-  work: ArchiveBudget,
+  work: FormatBudget,
   offset: number,
   size: number,
   chunk: number,
@@ -130,7 +130,7 @@ export async function openMbox(input: ByteSource, options: MboxOpenOptionsType):
     assertInteger(maximum, label);
   }
   if (chunk < 1 || chunk > 65536) throw new RangeError("maxChunkBytes must be 1..65536.");
-  const work = new ArchiveBudget(source, options, options.signal);
+  const work = new FormatBudget(source, options, options.signal);
   options.signal?.throwIfAborted();
   const pending: MboxEntryType[] = [];
   let metadata = 0;
@@ -196,7 +196,7 @@ export async function openMbox(input: ByteSource, options: MboxOpenOptionsType):
       const offset = policy.offset ?? 0;
       const length = policy.length ?? entry.size - offset;
       assertExtent(entry.size, offset, length);
-      const budget = new ArchiveBudget(source, policy, policy.signal);
+      const budget = new FormatBudget(source, policy, policy.signal);
       budget.output(length);
       const result = new Uint8Array(length);
       for (let written = 0; written < length;) {
@@ -218,15 +218,15 @@ export async function openMbox(input: ByteSource, options: MboxOpenOptionsType):
       assertInteger(maximum, "maxPieces");
       assertInteger(metadata, "maxMetadataBytes");
       policy.signal?.throwIfAborted();
-      const total = createArchiveLedger(policy);
+      const total = createFormatLedger(policy);
       const ledger = {
-        reserve(kind: keyof ArchiveWorkType, count: number): void {
+        reserve(kind: keyof FormatWorkType, count: number): void {
           total.reserve(kind, count);
           policy.ledger?.reserve(kind, count);
         },
         inspect: () => total.inspect(),
       };
-      const budget = new ArchiveBudget(source, { ...policy, ledger }, policy.signal);
+      const budget = new FormatBudget(source, { ...policy, ledger }, policy.signal);
       const pieces: PieceType[] = [];
       let logicalSize = 0;
       let copied = entry.offset;
@@ -289,7 +289,7 @@ export async function openMbox(input: ByteSource, options: MboxOpenOptionsType):
           const signal = request.signal && policy.signal
             ? AbortSignal.any([request.signal, policy.signal])
             : request.signal ?? policy.signal;
-          const rangeBudget = new ArchiveBudget(source, { ...policy, ledger }, signal);
+          const rangeBudget = new FormatBudget(source, { ...policy, ledger }, signal);
           rangeBudget.decoded(length);
           rangeBudget.output(length);
           const result = new Uint8Array(length);

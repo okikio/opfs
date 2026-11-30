@@ -1,20 +1,20 @@
 /** Indexed Arrow IPC previews over a caller-owned stable byte source. @module */
-import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../../format/budget.ts";
+import { assertInteger, createFormatLedger, FormatBudget, toSafeInteger } from "../../format/budget.ts";
 import type { ByteSource } from "../../source.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
-import { ArchiveError } from "../../format/error.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+import { FormatError } from "../../format/error.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 import { inspectBlocks, inspectFileMagic, inspectFileTail, inspectPrefix } from "./framing.ts";
 import { parseFooter, parseMessage, requireEligibleSchema, validateBatch } from "./schema.ts";
 import type { ArrowFieldType, ArrowMetadataLimitsType, ArrowSchemaType } from "./schema.ts";
 import { admitColumns, decodeColumn } from "./columns.ts";
 import type { ArrowColumnLimitsType, ArrowColumnType } from "./columns.ts";
 
-export { ArchiveError } from "../../format/error.ts";
-export { createArchiveLedger } from "../../format/budget.ts";
-export type { ArchiveErrorCodeType } from "../../format/error.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+export { FormatError } from "../../format/error.ts";
+export { createFormatLedger } from "../../format/budget.ts";
+export type { FormatErrorCodeType } from "../../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 export type { ByteSource };
 export type { SourceReadOptionsType } from "../../source.ts";
 export type { ArrowColumnLimitsType, ArrowColumnType, ArrowFieldType, ArrowMetadataLimitsType, ArrowSchemaType };
@@ -28,7 +28,7 @@ export type { ArrowKeyValueType, ArrowPhysicalType } from "./schema.ts";
  * implementation policy, independent of Arrow's format limits.
  */
 export interface ArrowOpenOptionsType
-  extends ArchiveLimitsType, ArrowMetadataLimitsType, Omit<ArrowColumnLimitsType, "columns"> {
+  extends FormatLimitsType, ArrowMetadataLimitsType, Omit<ArrowColumnLimitsType, "columns"> {
   /** Borrowed signal for opening and every later read; abort never closes the source. */
   readonly signal?: AbortSignal;
   /** Default: 8 MiB per footer or message, including metadata padding. */
@@ -68,7 +68,7 @@ export interface ArrowReadType {
   /** Excluded payloads are unread or uninterpreted; their metadata was checked. */
   readonly scope: "selected-columns";
   /** Output bytes are conservative admitted storage, including string allowances. */
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /**
  * A borrowed range reader. Opening compares embedded/footer schemas and checks
@@ -85,7 +85,7 @@ export interface ArrowDataset {
   /** Opening checks the footer index and matching embedded/footer schemas only. */
   readonly scope: "footer-and-schema";
   /** Frozen opening work; later reads report their own work. */
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /** Decode complete selected columns after admitting all metadata in that batch. */
   read(batch: number, columns: readonly number[], options?: ArrowReadOptionsType): Promise<ArrowReadType>;
 }
@@ -106,8 +106,8 @@ export interface ArrowStreamBatchType extends Omit<ArrowReadType, "batch"> {
 }
 
 /** Creates the `invalid-archive` error with an "Arrow" prefix; call as `throw invalid("...")`. */
-function invalid(message: string): ArchiveError {
-  return new ArchiveError("invalid-archive", `Arrow ${message}`);
+function invalid(message: string): FormatError {
+  return new FormatError("invalid-archive", `Arrow ${message}`);
 }
 /** Freeze all exposed schema data so a caller cannot change a later buffer plan. */
 function freezeSchema(schema: ArrowSchemaType): ArrowSchemaType {
@@ -137,7 +137,7 @@ function sameSchema(left: ArrowSchemaType, right: ArrowSchemaType): boolean {
     });
 }
 /** Compose explicit accounting owners once. Failed reservations remain charged. */
-function joinLedgers(lifetime: ArchiveLedger, external?: ArchiveLedger): ArchiveLedger {
+function joinLedgers(lifetime: FormatLedger, external?: FormatLedger): FormatLedger {
   const reserve = external?.reserve.bind(external);
   return {
     reserve(kind, bytes) {
@@ -185,11 +185,11 @@ export async function openArrow(input: ByteSource, supplied: ArrowOpenOptionsTyp
     throw new TypeError("Arrow requires a stable source; an identity alone is insufficient.");
   }
   const source: ByteSource = { size, read };
-  const lifetime = joinLedgers(createArchiveLedger(options), options.ledger);
-  const opening = new ArchiveBudget(source, { ...options, ledger: lifetime }, options.signal);
-  const ownedRead = async (budget: ArchiveBudget, offset: number, length: number): Promise<Uint8Array> =>
+  const lifetime = joinLedgers(createFormatLedger(options), options.ledger);
+  const opening = new FormatBudget(source, { ...options, ledger: lifetime }, options.signal);
+  const ownedRead = async (budget: FormatBudget, offset: number, length: number): Promise<Uint8Array> =>
     new Uint8Array(await budget.read(offset, length));
-  const metadataRead = async (budget: ArchiveBudget, offset: number, length: number): Promise<Uint8Array> => {
+  const metadataRead = async (budget: FormatBudget, offset: number, length: number): Promise<Uint8Array> => {
     budget.decoded(length);
     return await ownedRead(budget, offset, length);
   };
@@ -237,7 +237,7 @@ export async function openArrow(input: ByteSource, supplied: ArrowOpenOptionsTyp
       const selected = [...columns], parent = options.signal, local = suppliedRead.signal;
       const signal = parent && local ? AbortSignal.any([parent, local]) : parent ?? local;
       signal?.throwIfAborted();
-      const budget = new ArchiveBudget(source, { ...options, ledger: lifetime }, signal);
+      const budget = new FormatBudget(source, { ...options, ledger: lifetime }, signal);
       const prefix = inspectPrefix(await ownedRead(budget, block.offset, 8), options);
       if (prefix.kind !== "message" || prefix.metadataLength !== block.metadataLength) {
         throw invalid("indexed metadata length disagrees with the message prefix.");
@@ -313,12 +313,12 @@ export async function* readArrow(
 ): AsyncGenerator<ArrowStreamBatchType> {
   const inputOptions = { ...supplied }, selection = inputOptions.columns;
   if (selection !== undefined && selection.length > 1024) {
-    throw new ArchiveError("budget-exceeded", "Arrow selected column count exceeds 1,024 fields.");
+    throw new FormatError("budget-exceeded", "Arrow selected column count exceeds 1,024 fields.");
   }
   const options = { ...inputOptions, ...(selection === undefined ? {} : { columns: [...selection] }) };
   const maximum = options.maxChunkBytes ?? 65536;
   assertInteger(maximum, "Arrow incoming chunk bytes");
-  const meter = joinLedgers(createArchiveLedger(options), options.ledger), signal = options.signal;
+  const meter = joinLedgers(createFormatLedger(options), options.ledger), signal = options.signal;
   signal?.throwIfAborted();
   const reader = stream.getReader();
   let pending: Uint8Array<ArrayBuffer> = new Uint8Array(), position = 0, empty = 0;
@@ -359,11 +359,11 @@ export async function* readArrow(
         if (!isBytes(item.value)) throw invalid("stream returned a non-byte chunk.");
         const bytes = toView(item.value);
         if (bytes.byteLength > maximum) {
-          throw new ArchiveError("budget-exceeded", "Arrow incoming chunk exceeds its allowance.");
+          throw new FormatError("budget-exceeded", "Arrow incoming chunk exceeds its allowance.");
         }
         meter.reserve("sourceBytes", bytes.byteLength);
         if (bytes.byteLength === 0) {
-          if (++empty > 16) throw new ArchiveError("budget-exceeded", "Arrow stream produced too many empty chunks.");
+          if (++empty > 16) throw new FormatError("budget-exceeded", "Arrow stream produced too many empty chunks.");
           continue;
         }
         empty = 0;
@@ -404,7 +404,7 @@ export async function* readArrow(
       }
       if (message.kind !== "record-batch") throw invalid("stream contains a second schema.");
       if (batch >= (options.maxBatches ?? 4096)) {
-        throw new ArchiveError("budget-exceeded", "Arrow stream batch count exceeds its allowance.");
+        throw new FormatError("budget-exceeded", "Arrow stream batch count exceeds its allowance.");
       }
       const admission = admitColumns(schema, message.batch, message.bodyLength, options);
       // Whole bounded bodies must arrive in stream order. Indexed files can avoid

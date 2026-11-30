@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
 import type { ByteSource } from "../src/source.ts";
-import { createArchiveLedger, openMbox } from "../src/archive/mbox.ts";
+import { createFormatLedger, openMbox } from "../src/archive/mbox.ts";
 import { openMime } from "../src/archive/mime.ts";
 import fixture from "./fixtures/mbox/independent.json" with { type: "json" };
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -130,7 +130,7 @@ describe("explicit LF-native mailbox previews", () => {
     expect((await preview.source.read(0, 2)).length).toBe(2);
     await expect(preview.source.read(0, 1)).rejects.toMatchObject({ code: "budget-exceeded" });
     expect(preview.inspect().outputBytes).toBe(2);
-    const ledger = createArchiveLedger({ maxSourceBytes: mailbox().length });
+    const ledger = createFormatLedger({ maxSourceBytes: mailbox().length });
     const shared = await openMbox(source(mailbox()), { dialect: "mboxo", ledger });
     await expect(shared.openMessage(0, { trailing: "preserve", ledger })).rejects.toMatchObject({
       code: "budget-exceeded",

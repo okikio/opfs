@@ -6,10 +6,10 @@ reader follows UDF descriptors and never falls back to the ISO namespace.
 
 ```ts
 import { createBlobSource } from "@okikio/opfs/source";
-import { createArchiveLedger, openUdf } from "@okikio/opfs/archive/udf";
+import { createFormatLedger, openUdf } from "@okikio/opfs/archive/udf";
 
 export async function preview(image: Blob): Promise<Uint8Array> {
-  const ledger = createArchiveLedger({
+  const ledger = createFormatLedger({
     maxSourceBytes: 16 * 1024 * 1024,
     maxRequests: 4096,
     maxDecodedBytes: 16 * 1024 * 1024,

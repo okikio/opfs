@@ -2,8 +2,8 @@
 import { resolveLimit } from "../../integer.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
-import { createArchiveLedger } from "../../format/budget.ts";
-import type { ArchiveLedger, ArchiveWorkType } from "../../format/budget.ts";
+import { createFormatLedger } from "../../format/budget.ts";
+import type { FormatLedger, FormatWorkType } from "../../format/budget.ts";
 import { ArweaveError, parseArweaveId, verifyArweaveTransaction } from "../../content/arweave.ts";
 import type {
   ArweaveData,
@@ -46,8 +46,8 @@ function signals(...values: readonly (AbortSignal | undefined)[]): AbortSignal |
   return list.length === 0 ? undefined : list.length === 1 ? list[0] : AbortSignal.any(list);
 }
 interface OwnersType {
-  readonly external: readonly ArchiveLedger[];
-  readonly all: readonly ArchiveLedger[];
+  readonly external: readonly FormatLedger[];
+  readonly all: readonly FormatLedger[];
   readonly signal: AbortSignal | undefined;
 }
 /** Flatten actual owners, never aggregate wrappers, so repeated caller ledgers are charged once. */
@@ -55,7 +55,7 @@ function owners(options: ArweaveLimitsType, parent?: OwnersType): OwnersType {
   resolveLimit(options.maxHashBytes, 67108864, 268435456, "Arweave hash bytes");
   resolveLimit(options.maxDigestCalls, 4096, 16384, "Arweave digest calls");
   resolveLimit(options.maxMaterializedBytes, 8388608, 16777216, "Arweave retained bytes");
-  const supplied: ArchiveLedger[] = [];
+  const supplied: FormatLedger[] = [];
   const list = options.ledgers;
   if (list !== undefined) {
     if (!Array.isArray(list)) throw new TypeError("Arweave ledgers must be a finite array.");
@@ -72,11 +72,11 @@ function owners(options: ArweaveLimitsType, parent?: OwnersType): OwnersType {
       throw new TypeError("Arweave ledger requires reserve and inspect.");
     }
   }
-  const all = [...new Set([...(parent?.all ?? []), createArchiveLedger(options), ...external])];
+  const all = [...new Set([...(parent?.all ?? []), createFormatLedger(options), ...external])];
   cap(all.length, 16, "Arweave total client ledger owners");
   return { external, all, signal: signals(parent?.signal, options.signal) };
 }
-function reserve(owner: OwnersType, kind: keyof ArchiveWorkType, count: number): void {
+function reserve(owner: OwnersType, kind: keyof FormatWorkType, count: number): void {
   for (const ledger of owner.all) ledger.reserve(kind, count);
 }
 /** Native body allocations are host-owned; subsequent copies and retained chunks have explicit finite caps. */

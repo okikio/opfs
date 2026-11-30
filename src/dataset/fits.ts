@@ -1,12 +1,12 @@
 /** Bounded FITS 4.0 primary/image HDU inspection and numeric previews. @module */
-import { ArchiveBudget, assertInteger, createArchiveLedger, resolveLimits, toSafeInteger } from "../format/budget.ts";
+import { assertInteger, createFormatLedger, FormatBudget, resolveLimits, toSafeInteger } from "../format/budget.ts";
 import type { ByteSource } from "../source.ts";
-import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** FITS storage types. All input values use big-endian byte order. */
 export type FitsBitpixType = 8 | 16 | 32 | 64 | -32 | -64;
@@ -33,7 +33,7 @@ export interface FitsHduType {
   readonly checksum?: string;
 }
 /** Limits are finite; opening byte/work policies also bound the lifetime of the returned reader. */
-export interface FitsOpenOptionsType extends ArchiveLimitsType {
+export interface FitsOpenOptionsType extends FormatLimitsType {
   readonly maxHdus?: number;
   readonly maxHeaderBytes?: number;
   readonly maxAxes?: number;
@@ -42,7 +42,7 @@ export interface FitsOpenOptionsType extends ArchiveLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Offset/count are zero-based elements, not bytes or multidimensional coordinates. */
-export interface FitsReadOptionsType extends ArchiveLimitsType {
+export interface FitsReadOptionsType extends FormatLimitsType {
   readonly offset?: number;
   readonly count?: number;
   readonly scale?: "raw" | "physical";
@@ -55,18 +55,18 @@ export interface FitsReadType {
   readonly bitpix: FitsBitpixType;
   readonly scale: "raw" | "physical";
   readonly integrity: "pending" | "not-provided";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** Verification concerns one complete padded HDU at this operation, never publisher authentication. */
 export interface FitsVerificationType {
   readonly datasum: "verified" | "not-provided";
   readonly checksum: "verified" | "not-provided";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** A borrowed stable byte source. No host mounting, extraction, global registry, or resource acquisition. */
 export interface FitsDataset {
   readonly hdus: readonly FitsHduType[];
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
@@ -82,7 +82,7 @@ export interface FitsDataset {
    * @param id HDU index, starting at 0 for the primary HDU.
    * @param options Limits and cancellation.
    */
-  verify(id: number, options?: ArchiveLimitsType & { readonly signal?: AbortSignal }): Promise<FitsVerificationType>;
+  verify(id: number, options?: FormatLimitsType & { readonly signal?: AbortSignal }): Promise<FitsVerificationType>;
 }
 
 function policy(value: number | undefined, fallback: number, label: string): number {
@@ -157,8 +157,8 @@ export async function openFits(input: ByteSource, options: FitsOpenOptionsType =
     ...(stability ? { stability } : {}),
     read: input.read.bind(input),
   };
-  const own = createArchiveLedger(options), opening = options.ledger;
-  const lifetime: ArchiveLedger = {
+  const own = createFormatLedger(options), opening = options.ledger;
+  const lifetime: FormatLedger = {
     reserve(kind, count) {
       own.reserve(kind, count);
       opening?.reserve(kind, count);
@@ -169,18 +169,18 @@ export async function openFits(input: ByteSource, options: FitsOpenOptionsType =
   const maxHeaderBytes = policy(options.maxHeaderBytes, 8 * 1024 * 1024, "maxHeaderBytes");
   const maxAxes = policy(options.maxAxes, 16, "maxAxes");
   const maxElements = policy(options.maxElements, 1024 * 1024, "maxElements");
-  const budget = new ArchiveBudget(source, { ...options, ledger: lifetime }, options.signal);
+  const budget = new FormatBudget(source, { ...options, ledger: lifetime }, options.signal);
   if (!size || size % 2880) throw invalid("FITS source must contain complete 2880-byte records.");
   const hdus: FitsHduType[] = [];
   let position = 0, headerTotal = 0;
   while (position < size) {
-    if (hdus.length >= maxHdus) throw new ArchiveError("budget-exceeded", "FITS HDU count limit exceeded.");
+    if (hdus.length >= maxHdus) throw new FormatError("budget-exceeded", "FITS HDU count limit exceeded.");
     const headerOffset = position;
     const cards: string[] = [];
     let ended = false;
     while (!ended) {
       if (2880 > maxHeaderBytes - headerTotal) {
-        throw new ArchiveError("budget-exceeded", "FITS aggregate header limit exceeded.");
+        throw new FormatError("budget-exceeded", "FITS aggregate header limit exceeded.");
       }
       budget.decoded(2880);
       const block = await budget.read(position, 2880);
@@ -239,7 +239,7 @@ export async function openFits(input: ByteSource, options: FitsOpenOptionsType =
     const bitpix = bitpixNumber as FitsBitpixType;
     const axesCount = toSafeInteger(integerValue(required("NAXIS", 2)), "FITS extent");
     if (axesCount > 999) throw invalid("FITS NAXIS exceeds 999.");
-    if (axesCount > maxAxes) throw new ArchiveError("budget-exceeded", "FITS axis count limit exceeded.");
+    if (axesCount > maxAxes) throw new FormatError("budget-exceeded", "FITS axis count limit exceeded.");
     const axes: number[] = [];
     let elementsBig = axesCount ? 1n : 0n;
     for (let i = 0; i < axesCount; i++) {
@@ -323,27 +323,27 @@ export async function openFits(input: ByteSource, options: FitsOpenOptionsType =
   /** Reserve the complete known physical cost before allocating selected output. Read credits
    * preserve actual per-operation counters without charging aggregate owners twice. */
   const operation = (
-    opts: ArchiveLimitsType & { readonly signal?: AbortSignal },
+    opts: FormatLimitsType & { readonly signal?: AbortSignal },
     bytes: number,
     requests: number,
-  ): { budget: ArchiveBudget; signal: AbortSignal | undefined } => {
+  ): { budget: FormatBudget; signal: AbortSignal | undefined } => {
     const signal = options.signal && opts.signal
       ? AbortSignal.any([options.signal, opts.signal])
       : options.signal ?? opts.signal;
     signal?.throwIfAborted();
     const limits = resolveLimits(opts);
     if (bytes > limits.maxSourceBytes || requests > limits.maxRequests) {
-      throw new ArchiveError("budget-exceeded", "FITS known source cost exceeds operation policy.");
+      throw new FormatError("budget-exceeded", "FITS known source cost exceeds operation policy.");
     }
     const extra = opts.ledger;
-    const reserve = (kind: keyof ArchiveWorkType, count: number): void => {
+    const reserve = (kind: keyof FormatWorkType, count: number): void => {
       lifetime.reserve(kind, count);
       if (extra && extra !== opening) extra.reserve(kind, count);
     };
     reserve("sourceBytes", bytes);
     reserve("requests", requests);
     let byteCredit = bytes, requestCredit = requests;
-    const ledger: ArchiveLedger = {
+    const ledger: FormatLedger = {
       reserve(kind, count) {
         if (kind === "sourceBytes") {
           if (count > byteCredit) throw new Error("FITS source credit invariant.");
@@ -355,7 +355,7 @@ export async function openFits(input: ByteSource, options: FitsOpenOptionsType =
       },
       inspect: lifetime.inspect,
     };
-    return { budget: new ArchiveBudget(source, { ...opts, ledger }, signal), signal };
+    return { budget: new FormatBudget(source, { ...opts, ledger }, signal), signal };
   };
   options.signal?.throwIfAborted();
   return {
@@ -373,7 +373,7 @@ export async function openFits(input: ByteSource, options: FitsOpenOptionsType =
       if (offset > hdu.elements || count > hdu.elements - offset) {
         throw new RangeError("FITS selected elements exceed array.");
       }
-      if (count > maxElements) throw new ArchiveError("budget-exceeded", "FITS selected element limit exceeded.");
+      if (count > maxElements) throw new FormatError("budget-exceeded", "FITS selected element limit exceeded.");
       if (scale !== "raw" && scale !== "physical") throw new TypeError("Invalid FITS scaling mode.");
       if (scale === "physical" && hdu.bitpix === 64) {
         throw unsupported("Physical scaling of FITS 64-bit integers is not supported; read exact raw BigInt values.");
@@ -450,11 +450,11 @@ export async function openFits(input: ByteSource, options: FitsOpenOptionsType =
         dataSum = sum32(await work.read(hdu.dataOffset + at, Math.min(65536, hdu.paddedDataBytes - at)), dataSum);
       }
       if (hdu.datasum !== undefined && dataSum !== hdu.datasum) {
-        throw new ArchiveError("checksum-mismatch", "FITS DATASUM does not match padded data.");
+        throw new FormatError("checksum-mismatch", "FITS DATASUM does not match padded data.");
       }
       const total = headerSum + dataSum, folded = ((total >>> 0) + Math.floor(total / 0x100000000)) >>> 0;
       if (hdu.checksum !== undefined && folded !== 0xffffffff) {
-        throw new ArchiveError("checksum-mismatch", "FITS CHECKSUM does not match padded HDU.");
+        throw new FormatError("checksum-mismatch", "FITS CHECKSUM does not match padded HDU.");
       }
       signal?.throwIfAborted();
       return {

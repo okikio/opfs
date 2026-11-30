@@ -1,6 +1,6 @@
 /** Checked synchronous access to one borrowed FlatBuffer metadata region. @module */
 import { assertInteger } from "../../integer.ts";
-import { ArchiveError } from "../../format/error.ts";
+import { FormatError } from "../../format/error.ts";
 
 /** Safety policy, independent of Arrow's format limits and source-read accounting. */
 export interface FlatBufferLimitsType {
@@ -27,8 +27,8 @@ export interface FlatBufferVectorType {
 }
 
 /** Creates the `invalid-archive` error with a "FlatBuffers" prefix; call as `throw invalid("...")`. */
-function invalid(message: string): ArchiveError {
-  return new ArchiveError("invalid-archive", `FlatBuffers ${message}`);
+function invalid(message: string): FormatError {
+  return new FormatError("invalid-archive", `FlatBuffers ${message}`);
 }
 
 /**
@@ -66,7 +66,7 @@ export class FlatBuffers {
   }
 
   #limit(label: string): never {
-    throw new ArchiveError("budget-exceeded", `FlatBuffers ${label} limit exceeded.`);
+    throw new FormatError("budget-exceeded", `FlatBuffers ${label} limit exceeded.`);
   }
 
   /** Admission precedes every read/view; repeated work cannot evade the ledger. */

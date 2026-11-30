@@ -1,18 +1,18 @@
 /** Sequential BinHex 4.0 fork previews with explicit replay and CRC evidence. @module */
 import type { ByteSource } from "../source.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger } from "../format/budget.ts";
-import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import { assertInteger, createFormatLedger, FormatBudget } from "../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Fork names describe two separate byte streams, not filesystem paths. */
 export type BinHexForkType = "data" | "resource";
 /** Every later replay retains these opening limits, ledger and abort authority. */
-export interface BinHexOpenOptionsType extends ArchiveLimitsType {
+export interface BinHexOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** Default: 4,096 bytes scanned through the opening body colon, including ignored text. */
   readonly maxPreambleBytes?: number;
@@ -30,7 +30,7 @@ export interface BinHexOpenOptionsType extends ArchiveLimitsType {
   readonly allowUnverifiedSource?: boolean;
 }
 /** Selected output is bounded separately from all preceding and discarded decoded work. */
-export interface BinHexReadOptionsType extends ArchiveLimitsType {
+export interface BinHexReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly offset?: number;
   readonly length?: number;
@@ -47,7 +47,7 @@ export interface BinHexEvidenceType {
   readonly paddingPolicy: "canonical" | "convert-binhex";
   /** Null until terminal framing completes; otherwise the observed literal packed zero count. */
   readonly terminalPaddingBytes: number | null;
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** Read returns bytes only after its requested verification has completed. */
 export interface BinHexReadType extends BinHexEvidenceType {
@@ -59,7 +59,7 @@ export interface BinHexStreamType {
   readonly finished: Promise<BinHexEvidenceType>;
 }
 /** Borrowed nested-source policy. Each read replays all preceding encoded content. */
-export interface BinHexMemberOptionsType extends ArchiveLimitsType {
+export interface BinHexMemberOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
 }
 /** A single file with two independent forks. No host path or extraction semantics are implied. */
@@ -75,7 +75,7 @@ export interface BinHexArchive {
   readonly preambleProfile: "rfc1741" | "macutils";
   readonly headerIntegrity: "crc16-verified";
   readonly paddingPolicy: "canonical" | "convert-binhex";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /**
    * Decodes one fork into memory, within the archive limits.
    * @param fork The data fork or the resource fork.
@@ -105,7 +105,7 @@ function combined(left?: AbortSignal, right?: AbortSignal): AbortSignal | undefi
 }
 /** Keep encoded buffering owned: a borrowed source may reuse its returned scratch on its next call. */
 class Decoder {
-  readonly budget: ArchiveBudget;
+  readonly budget: FormatBudget;
   readonly #source: ByteSource;
   readonly #signal: AbortSignal | undefined;
   readonly #window: number;
@@ -120,7 +120,7 @@ class Decoder {
   #last = -1;
   #repeat = 0;
   profile: "rfc1741" | "macutils" = "rfc1741";
-  constructor(source: ByteSource, budget: ArchiveBudget, window: number, signal?: AbortSignal) {
+  constructor(source: ByteSource, budget: FormatBudget, window: number, signal?: AbortSignal) {
     this.#source = source;
     this.budget = budget;
     this.#signal = signal;
@@ -130,7 +130,7 @@ class Decoder {
     this.#signal?.throwIfAborted();
     if (this.#cursor === this.#input.length) {
       if (this.#at === this.#source.size) return -1;
-      // ArchiveBudget admits source bytes and requests before invoking the source.
+      // FormatBudget admits source bytes and requests before invoking the source.
       const length = Math.min(this.#window, this.#source.size - this.#at);
       const borrowed = await this.budget.read(this.#at, length);
       this.#signal?.throwIfAborted();
@@ -165,7 +165,7 @@ class Decoder {
         line += String.fromCharCode(byte);
       }
     }
-    throw new ArchiveError("budget-exceeded", "BinHex preamble exceeds policy.");
+    throw new FormatError("budget-exceeded", "BinHex preamble exceeds policy.");
   }
   /** Decode one pre-RLE byte; retain and validate the unused tail bits at the closing colon. */
   async packed(): Promise<number> {
@@ -224,7 +224,7 @@ class Decoder {
   }
   async checksum(state: number, label: string): Promise<void> {
     const stored = (await this.next()) * 256 + await this.next();
-    if (stored !== state) throw new ArchiveError("checksum-mismatch", `BinHex ${label} CRC16 mismatch.`);
+    if (stored !== state) throw new FormatError("checksum-mismatch", `BinHex ${label} CRC16 mismatch.`);
   }
   async header(maximum: number, compatibility: boolean, maxFork: number): Promise<Uint8Array> {
     await this.begin(maximum, compatibility);
@@ -239,7 +239,7 @@ class Decoder {
     if (bytes[length + 1] !== 0) throw unsupported("Only BinHex 4.0 version zero is supported.");
     const fields = createView(bytes);
     if (fields.getUint32(length + 12) > maxFork || fields.getUint32(length + 16) > maxFork) {
-      throw new ArchiveError("budget-exceeded", "BinHex declared fork size exceeds policy.");
+      throw new FormatError("budget-exceeded", "BinHex declared fork size exceeds policy.");
     }
     return bytes;
   }
@@ -300,8 +300,8 @@ export async function openBinHex(
   }
   const padding = options.padding ?? "canonical";
   if (padding !== "canonical" && padding !== "convert-binhex") throw new TypeError("Unknown BinHex padding policy.");
-  const owners = new WeakMap<ArchiveLedger, ArchiveLedger>();
-  const capture = (owner?: ArchiveLedger): ArchiveLedger | undefined => {
+  const owners = new WeakMap<FormatLedger, FormatLedger>();
+  const capture = (owner?: FormatLedger): FormatLedger | undefined => {
     if (!owner) return undefined;
     let saved = owners.get(owner);
     if (!saved) {
@@ -310,15 +310,15 @@ export async function openBinHex(
     }
     return saved;
   };
-  const local = createArchiveLedger(options), opening = capture(options.ledger);
+  const local = createFormatLedger(options), opening = capture(options.ledger);
   const ledger = (
-    additional?: ArchiveLedger,
-    member?: ArchiveLedger,
+    additional?: FormatLedger,
+    member?: FormatLedger,
     signal?: AbortSignal,
-  ): ArchiveLedger => {
+  ): FormatLedger => {
     const unique = [
       ...new Set(
-        [local, opening, additional, member].filter((value): value is ArchiveLedger => value !== undefined),
+        [local, opening, additional, member].filter((value): value is FormatLedger => value !== undefined),
       ),
     ];
     return {
@@ -329,7 +329,7 @@ export async function openBinHex(
       inspect: () => local.inspect(),
     };
   };
-  const openingBudget = new ArchiveBudget(
+  const openingBudget = new FormatBudget(
     source,
     { ...options, ledger: ledger(undefined, undefined, options.signal) },
     options.signal,
@@ -357,14 +357,14 @@ export async function openBinHex(
     return fork === "data" ? dataSize : resourceSize;
   };
   /** Each operation owns its decoder and reservations; replay cannot borrow another call's credit. */
-  const prepare = (fork: BinHexForkType, supplied: BinHexReadOptionsType, member?: ArchiveLedger) => {
+  const prepare = (fork: BinHexForkType, supplied: BinHexReadOptionsType, member?: FormatLedger) => {
     const opts = { ...supplied }, lengthOfFork = forkSize(fork);
     const offset = opts.offset ?? 0, length = opts.length ?? lengthOfFork - offset;
     assertInteger(offset, "BinHex offset");
     assertInteger(length, "BinHex length");
     if (offset > lengthOfFork || length > lengthOfFork - offset) throw new RangeError("BinHex selection exceeds fork.");
     const signal = combined(options.signal, opts.signal);
-    const budget = new ArchiveBudget(source, { ...opts, ledger: ledger(capture(opts.ledger), member, signal) }, signal);
+    const budget = new FormatBudget(source, { ...opts, ledger: ledger(capture(opts.ledger), member, signal) }, signal);
     signal?.throwIfAborted();
     budget.output(length);
     signal?.throwIfAborted();
@@ -432,7 +432,7 @@ export async function openBinHex(
   const read = async (
     fork: BinHexForkType,
     opts: BinHexReadOptionsType = {},
-    member?: ArchiveLedger,
+    member?: FormatLedger,
   ): Promise<BinHexReadType> => {
     const operation = prepare(fork, opts, member);
     const bytes = new Uint8Array(operation.length);
@@ -530,9 +530,9 @@ export async function openBinHex(
       return operation.inspect();
     },
     member(fork: BinHexForkType, supplied: BinHexMemberOptionsType = {}): ByteSource {
-      const opts = { ...supplied }, memberOwner = createArchiveLedger(opts), external = capture(opts.ledger);
+      const opts = { ...supplied }, memberOwner = createFormatLedger(opts), external = capture(opts.ledger);
       const memberSignal = combined(options.signal, opts.signal), total = forkSize(fork);
-      const memberLedger: ArchiveLedger = {
+      const memberLedger: FormatLedger = {
         reserve(kind, count) {
           memberOwner.reserve(kind, count);
           external?.reserve(kind, count);

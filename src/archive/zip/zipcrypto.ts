@@ -1,6 +1,6 @@
 /** Legacy ZIP password state used by the ZIP reader. This cipher is obsolete and provides no authentication. @module */
 import { isBytes, toView } from "../../bytes.ts";
-import { ArchiveError } from "../../format/error.ts";
+import { FormatError } from "../../format/error.ts";
 import { assertInteger } from "../../format/budget.ts";
 
 /** One sequential legacy cipher state; independent reads must never reuse it. */
@@ -16,7 +16,7 @@ export function createZipCrypto(password: Uint8Array, maximum = 1024): ZipCrypto
   assertInteger(maximum, "maxPasswordBytes");
   if (!isBytes(password)) throw new TypeError("ZIP password must be explicit byte data.");
   const input = toView(password);
-  if (input.byteLength > maximum) throw new ArchiveError("budget-exceeded", "ZIP password exceeds maxPasswordBytes.");
+  if (input.byteLength > maximum) throw new FormatError("budget-exceeded", "ZIP password exceeds maxPasswordBytes.");
   const bytes = new Uint8Array(input);
   let first = 0x12345678;
   let second = 0x23456789;

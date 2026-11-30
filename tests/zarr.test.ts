@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import { createArchiveLedger, createZarrLedger, openZarr } from "../src/dataset/zarr.ts";
+import { createFormatLedger, createZarrLedger, openZarr } from "../src/dataset/zarr.ts";
 import type { ZarrStore } from "../src/dataset/zarr.ts";
 import type { ByteSource } from "../src/source.ts";
 import fixture from "./fixtures/zarr/independent.json" with { type: "json" };
@@ -129,7 +129,7 @@ describe("bounded Zarr v2 uncompressed arrays", () => {
     expect([...(await present.read({ count: 2 })).values]).toEqual([1, 2]);
   });
   it("charges absent lookups and retains opening/additional authorities without duplicate owner charges", async () => {
-    const ledger = createArchiveLedger(), objects = createZarrLedger(3), calls: string[] = [];
+    const ledger = createFormatLedger(), objects = createZarrLedger(3), calls: string[] = [];
     const array = await openZarr(store({ ".zarray": meta() }, calls), { ledger, objectLedger: objects });
     const selected = await array.read({ count: 1, ledger, objectLedger: objects });
     expect(objects.inspect()).toBe(2);
@@ -142,10 +142,10 @@ describe("bounded Zarr v2 uncompressed arrays", () => {
     expect(objects.inspect()).toBe(3);
     await expect(array.read({ count: 1 })).rejects.toThrow();
     expect(calls.length).toBe(3);
-    const output = createArchiveLedger({ maxOutputBytes: 0 });
+    const output = createFormatLedger({ maxOutputBytes: 0 });
     const second = await openZarr(store(control()), { ledger: output });
     await expect(second.read({ count: 1 })).rejects.toThrow();
-    const extra = createArchiveLedger({ maxOutputBytes: 0 });
+    const extra = createFormatLedger({ maxOutputBytes: 0 });
     await expect((await openZarr(store(control()))).read({ count: 1, ledger: extra })).rejects.toThrow();
   });
   it("admits known physical cost before chunk reads and bounds metadata, planning, chunks, segments and output", async () => {

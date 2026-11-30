@@ -174,7 +174,7 @@ cross-call history or decoded chunk cache. Signal and admission checks also run 
 | Image `maxPathLength`    | 4096    | Full path in UTF16 code units                                                    |
 | Image `maxIndexBytes`    | 4 MiB   | Occupancy bitmap + 256/entry + UTF16 path bytes + 128/stream + stream-name bytes |
 
-`ArchiveLimitsType` separately bounds requested source bytes, requests, decoded/internal verification work and returned
+`FormatLimitsType` separately bounds requested source bytes, requests, decoded/internal verification work and returned
 payload bytes. Opening limits are cumulative across later operations; image limits also span that image's metadata read
 and subsequent file reads/sources. Explicit caller ledgers span composed readers. Metadata parsing produces an index, so
 its internal metadata buffer is charged as source/decoded work, **not returned payload**. File/resource reads charge

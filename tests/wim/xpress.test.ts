@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { decodeXpress } from "../../src/codec/xpress.ts";
-import { createArchiveLedger, openWim } from "../../src/archive/wim.ts";
+import { createFormatLedger, openWim } from "../../src/archive/wim.ts";
 import { createBlobSource } from "../../src/source.ts";
 import type { ByteSource } from "../../src/source.ts";
 import fixture from "../fixtures/wim/xpress-independent.json" with { type: "json" };
@@ -164,7 +164,7 @@ describe("XPRESS WIM public resource and image composition", () => {
         return bytes.slice(offset, offset + length);
       },
     };
-    const ledger = createArchiveLedger({ maxSourceBytes: 1000000 });
+    const ledger = createFormatLedger({ maxSourceBytes: 1000000 });
     const archive = await openWim(input, { ledger });
     const resource = archive.resources.find((resource) => resource.sha1 === native.sha1)!;
     const before = calls;

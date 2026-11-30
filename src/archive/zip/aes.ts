@@ -8,8 +8,8 @@
  */
 import { close } from "../../close.ts";
 import { isBytes, toView } from "../../bytes.ts";
-import { ArchiveBudget, assertInteger } from "../../format/budget.ts";
-import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
+import { assertInteger, FormatBudget } from "../../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import { createView } from "../../format/field.ts";
 import { crc32 } from "../../hash.ts";
 import { openZipAes } from "./cipher.ts";
@@ -23,7 +23,7 @@ export async function readAesMember(
   boundary: number,
   options: ZipReadOptionsType,
   plan: ZipPlanType,
-  budget: ArchiveBudget,
+  budget: FormatBudget,
 ): Promise<ZipReadType> {
   const metadata = record.entry.aes!;
   const capability = options.aes!;
@@ -33,7 +33,7 @@ export async function readAesMember(
   if (!isBytes(options.password)) throw new TypeError("ZIP password must be explicit byte data.");
   const caller = toView(options.password);
   if (caller.length > passwordLimit) {
-    throw new ArchiveError("budget-exceeded", "ZIP password exceeds maxPasswordBytes.");
+    throw new FormatError("budget-exceeded", "ZIP password exceeds maxPasswordBytes.");
   }
   // Snapshot before the first source await, so caller mutation cannot change the admitted password.
   const password = new Uint8Array(caller);
@@ -126,7 +126,7 @@ export async function readAesMember(
       }
     }
     if (complete && ((state ^ 0xffffffff) >>> 0) !== entry.crc32) {
-      throw new ArchiveError("checksum-mismatch", "WinZip AE-1 plaintext CRC32 failed.");
+      throw new FormatError("checksum-mismatch", "WinZip AE-1 plaintext CRC32 failed.");
     }
     return {
       bytes: selected,
@@ -150,7 +150,7 @@ async function readAesDeflate(
   entry: ZipEntryType,
   options: ZipReadOptionsType,
   plan: ZipPlanType,
-  budget: ArchiveBudget,
+  budget: FormatBudget,
   cipher: ZipAesState,
   ciphertext: Uint8Array<ArrayBuffer>,
 ): Promise<ZipReadType> {
@@ -276,7 +276,7 @@ async function readAesDeflate(
       ], failures);
     }
     if (crc && ((state ^ 0xffffffff) >>> 0) !== entry.crc32) {
-      throw new ArchiveError("checksum-mismatch", "WinZip AE-1 plaintext CRC32 failed.");
+      throw new FormatError("checksum-mismatch", "WinZip AE-1 plaintext CRC32 failed.");
     }
     return {
       bytes: selected,

@@ -1,13 +1,13 @@
 /** Public ArFS 0.15 metadata and selected file bytes over an explicit supplied inventory. @module */
-import { assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
+import { assertAtMost, assertInteger, createFormatLedger } from "../format/budget.ts";
 import { z } from "zod";
 import { isBytes, toView } from "../bytes.ts";
 import { assertExtent } from "../source.ts";
 import type { ByteSource } from "../source.ts";
 import { invalid, unsupported } from "../format/error.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
 
 /** Tags are already decoded caller assertions, not verified transaction headers. */
 export interface ArfsTagType {
@@ -32,7 +32,7 @@ export interface ArfsInputType {
   readonly entities: readonly ArfsMetadataInputType[];
 }
 /** Local safety policies, not Arweave provider maxima. Opening limits remain lifetime authority. */
-export interface ArfsOptionsType extends ArchiveLimitsType {
+export interface ArfsOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** Per metadata source: default 1 MiB, hard 4 MiB. */ readonly maxMetadataBytes?: number;
   /** All raw metadata bytes: default 16 MiB, hard 64 MiB. */ readonly maxTotalMetadataBytes?: number;
@@ -48,7 +48,7 @@ export interface ArfsOptionsType extends ArchiveLimitsType {
   /** JSON values and keys per metadata document: default 100000, hard 1000000. */ readonly maxJsonTokens?: number;
 }
 /** A later call narrows opening authority. It cannot replace the opening signal or ledger. */
-export interface ArfsCallOptionsType extends ArchiveLimitsType {
+export interface ArfsCallOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Buffered exact range; remaining file by default. Returned allocation hard ceiling is 16 MiB. */
@@ -61,7 +61,7 @@ export interface ArfsReadType {
   readonly bytes: Uint8Array;
   readonly integrity: "caller-supplied-data";
   readonly scope: "selected-file-range";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** Immutable metadata copies retain raw authority for inspection, including original UUID spelling. */
 export interface ArfsEntityType {
@@ -122,7 +122,7 @@ export interface ArfsView {
   readonly drive: ArfsDriveType;
   readonly entities: readonly (ArfsFolderType | ArfsFile)[];
   readonly issues: readonly ArfsIssueType[];
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /** Literal normalized UUID lookup; missing selected revisions throw. */ file(id: string): ArfsFile;
   /** Hidden children are included: visibility is application policy. No target data is read. */
   list(
@@ -190,8 +190,8 @@ function capture(source: ByteSource): StableSourceType {
   return Object.freeze({ size, identity, stability, read: read.bind(source) });
 }
 /** Preserve every parent ledger exactly once; counts reserve before library-owned output allocation. */
-function authority(options: ArchiveLimitsType, parents: readonly ArchiveLedger[] = []): ArchiveLedger[] {
-  return [...new Set([...parents, createArchiveLedger(options), ...(options.ledger ? [options.ledger] : [])])];
+function authority(options: FormatLimitsType, parents: readonly FormatLedger[] = []): FormatLedger[] {
+  return [...new Set([...parents, createFormatLedger(options), ...(options.ledger ? [options.ledger] : [])])];
 }
 function combined(signals: readonly (AbortSignal | undefined)[]): AbortSignal | undefined {
   const values = [...new Set(signals.filter((s): s is AbortSignal => s !== undefined))];
@@ -202,7 +202,7 @@ async function collect(
   source: ByteSource,
   offset: number,
   length: number,
-  ledgers: readonly ArchiveLedger[],
+  ledgers: readonly FormatLedger[],
   signal: AbortSignal | undefined,
   metadata: boolean,
 ): Promise<ArfsReadType> {
@@ -216,7 +216,7 @@ async function collect(
     outputBytes: metadata ? 0 : length,
   };
   for (const [kind, count] of Object.entries(work)) {
-    for (const ledger of ledgers) ledger.reserve(kind as keyof ArchiveWorkType, count);
+    for (const ledger of ledgers) ledger.reserve(kind as keyof FormatWorkType, count);
   }
   const bytes = new Uint8Array(length);
   for (let at = 0; at < length;) {
@@ -450,7 +450,7 @@ export async function openArfs(input: ArfsInputType, options: ArfsOptionsType = 
     outputBytes: 0,
   };
   for (const [kind, count] of Object.entries(planned)) {
-    for (const ledger of lifetime) ledger.reserve(kind as keyof ArchiveWorkType, count);
+    for (const ledger of lifetime) ledger.reserve(kind as keyof FormatWorkType, count);
   }
   const work = { sourceBytes: 0, requests: 0, decodedBytes: 0, outputBytes: 0 };
   const output: (ArfsDriveType | ArfsFolderType | ArfsFile)[] = [];
@@ -485,7 +485,7 @@ export async function openArfs(input: ArfsInputType, options: ArfsOptionsType = 
     }
     // Pre-reserved opening work is charged only once; collection still validates all native byte extents.
     const collected = await collect(record.source, 0, record.source.size, [], options.signal, true);
-    for (const key of Object.keys(work) as (keyof ArchiveWorkType)[]) work[key] += collected.work[key];
+    for (const key of Object.keys(work) as (keyof FormatWorkType)[]) work[key] += collected.work[key];
     let text: string;
     try {
       text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(collected.bytes);
@@ -547,7 +547,7 @@ export async function openArfs(input: ArfsInputType, options: ArfsOptionsType = 
       const read = async (
         source: ByteSource,
         call: ArfsReadOptionsType,
-        parents: readonly ArchiveLedger[],
+        parents: readonly FormatLedger[],
         signal: AbortSignal | undefined,
       ): Promise<ArfsReadType> => {
         const offset = call.offset ?? 0, length = call.length ?? source.size - offset;

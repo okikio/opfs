@@ -84,7 +84,7 @@ export async function verifyFirst(image: Blob) {
 `verify(id)` rereads the entire padded header and padded data of that HDU in chunks no larger than 64 KiB, including
 fill bytes. It implements FITS big-endian 32-bit one's-complement addition. `DATASUM` is a quoted unsigned decimal sum;
 `CHECKSUM` requires the full HDU sum to be negative zero (`0xffffffff`). Missing or blank checksum strings report
-`"not-provided"`. Mismatches throw `ArchiveError` with code `"checksum-mismatch"`. A successful result applies to that
+`"not-provided"`. Mismatches throw `FormatError` with code `"checksum-mismatch"`. A successful result applies to that
 operation on that source snapshot. It is not cached authority for earlier/later reads or unrelated HDUs.
 
 ## Bounds, cancellation and supported headers

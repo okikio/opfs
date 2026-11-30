@@ -6,7 +6,7 @@ import { expect } from "@std/expect";
 import { decodeBase64, encodeBase64 } from "@std/encoding/base64";
 import { openZip } from "../src/archive/zip/mod.ts";
 import zipFixture from "./fixtures/arfs/zip.json" with { type: "json" };
-import { AgeError, createArchiveLedger, openAge } from "../src/crypto/age/mod.ts";
+import { AgeError, createFormatLedger, openAge } from "../src/crypto/age/mod.ts";
 import type { AgeAead, AgeOpened, AgeOpenOptionsType } from "../src/crypto/age/mod.ts";
 import { createNodeAgeAead } from "../src/crypto/age/node.ts";
 import type { ByteSource } from "../src/source.ts";
@@ -211,7 +211,7 @@ describe("age caller-unlocked payload preview", () => {
     });
     await expect(openAge(input, options({ maxDecodedBytes: 0 }))).rejects.toThrow();
     expect(reads).toBe(0);
-    const ledger = createArchiveLedger({ maxRequests: 100 });
+    const ledger = createFormatLedger({ maxRequests: 100 });
     const owner = await openAge(input, options({ ledger }));
     try {
       ledger.reserve("requests", 100 - ledger.inspect().requests);
@@ -234,7 +234,7 @@ describe("age caller-unlocked payload preview", () => {
     const { wire } = await envelope(original(10));
     const controller = new AbortController();
     let reads = 0, armed = false;
-    const local = createArchiveLedger({ maxRequests: 100 });
+    const local = createFormatLedger({ maxRequests: 100 });
     const ledger = {
       inspect: () => local.inspect(),
       reserve(kind: Parameters<typeof local.reserve>[0], count: number) {

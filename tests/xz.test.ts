@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import { createArchiveLedger, openXz } from "../src/archive/xz.ts";
+import { createFormatLedger, openXz } from "../src/archive/xz.ts";
 import fixtures from "./fixtures/xz/independent.json" with { type: "json" };
 
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
@@ -204,7 +204,7 @@ describe("XZ framing controls", () => {
     await expect(zero.read()).rejects.toMatchObject({ code: "invalid-archive" });
   });
   it("retains opening budgets/signals and pre-admits selected output", async () => {
-    const ledger = createArchiveLedger({ maxOutputBytes: 0 });
+    const ledger = createFormatLedger({ maxOutputBytes: 0 });
     const archive = await openXz(source(wire()), { ledger });
     await expect(archive.read()).rejects.toMatchObject({ code: "budget-exceeded" });
     const abort = new AbortController();
@@ -254,7 +254,7 @@ describe("XZ read lifetime and capability capture", () => {
   it("retains inherited codec policy snapshots and counts a repeated ledger only once", async () => {
     const bytes = wire();
     const lzma = { maxChunks: 0 };
-    const ledger = createArchiveLedger({ maxOutputBytes: 2 });
+    const ledger = createFormatLedger({ maxOutputBytes: 2 });
     const pending = openXz(source(bytes), { lzma, ledger });
     lzma.maxChunks = 100;
     const archive = await pending;
@@ -277,7 +277,7 @@ describe("XZ read lifetime and capability capture", () => {
       },
     });
     reads = 0;
-    const ledger = createArchiveLedger({ maxOutputBytes: 0 });
+    const ledger = createFormatLedger({ maxOutputBytes: 0 });
     await expect(archive.read({ ledger })).rejects.toMatchObject({ code: "budget-exceeded" });
     expect(reads).toBe(0);
   });

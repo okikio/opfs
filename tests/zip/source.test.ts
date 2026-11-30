@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createArchiveLedger, openZip } from "../../src/archive/zip/mod.ts";
+import { createFormatLedger, openZip } from "../../src/archive/zip/mod.ts";
 import type { ByteSource } from "../../src/source.ts";
 import passwordFixtures from "../fixtures/password/independent.json" with { type: "json" };
 import aesFixtures from "../fixtures/aes/independent.json" with { type: "json" };
@@ -92,13 +92,13 @@ describe("ZIP snapshot and opening authority", () => {
     });
   });
   it("retains opening/additional ledgers without charging the same owner twice", async () => {
-    const ledger = createArchiveLedger({ maxOutputBytes: 8, maxDecodedBytes: 8 }),
+    const ledger = createFormatLedger({ maxOutputBytes: 8, maxDecodedBytes: 8 }),
       archive = await openZip(source(), { ledger });
     const first = await archive.read(0, { length: 5, ledger });
     expect(ledger.inspect().outputBytes).toBe(5);
     expect(ledger.inspect().decodedBytes).toBe(first.work.decodedBytes);
     await expect(archive.read(2, { length: 4 })).rejects.toMatchObject({ code: "budget-exceeded" });
-    const extra = createArchiveLedger({ maxOutputBytes: 0 });
+    const extra = createFormatLedger({ maxOutputBytes: 0 });
     await expect((await openZip(source())).read(0, { length: 1, ledger: extra })).rejects.toMatchObject({
       code: "budget-exceeded",
     });
