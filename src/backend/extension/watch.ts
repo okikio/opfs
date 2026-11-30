@@ -21,7 +21,10 @@ export interface StorageAreaEventType {
   readonly kind?: "file" | "directory";
 }
 
-/** Options for {@link watchStorageArea}. */
+/**
+ * Options for {@link watchStorageArea}. `prefix` must match the driver's prefix (default `opfs`), so only this
+ * filesystem's keys produce change events.
+ */
 export interface WatchStorageAreaOptionsType {
   /** Key prefix used by the driver. Defaults to `opfs`. */
   readonly prefix?: string;

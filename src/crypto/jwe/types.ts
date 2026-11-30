@@ -4,16 +4,24 @@ import { JweProfileSchema, JweProtectedSchema } from "./mod.ts";
 import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 import type { ByteSource } from "../../source.ts";
 
-/** The JWE algorithms and limits that a reader accepts. */
+/**
+ * The JWE form a reader accepts: compact serialization with direct AES-GCM keys, as `jwe-compact-dir-a128gcm` or
+ * `jwe-compact-dir-a256gcm`. A token in any other form is refused.
+ */
 export type JweProfileType = z.infer<typeof JweProfileSchema>;
 
-/** The checked JWE protected header. */
+/**
+ * The checked protected header of a JWE: `alg: "dir"`, `enc` (A128GCM or A256GCM) and the optional `kid`,
+ * `typ` and `cty`.
+ */
 export type JweProtectedType = z.infer<typeof JweProtectedSchema>;
 
 /** Only high-entropy direct AES keys; no password derivation or key resolution occurs. */
 export type JweKeyType = Uint8Array | CryptoKey;
 
-/** Limits and cancellation for reading plaintext from a JWE. */
+/**
+ * Limits and cancellation for reading JWE plaintext. The caller keeps the signal.
+ */
 export interface JweReadOptionsType extends FormatLimitsType {
   /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;

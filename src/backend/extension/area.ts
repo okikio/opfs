@@ -29,7 +29,10 @@ export interface StorageChangeType {
   readonly newValue?: unknown;
 }
 
-/** Listener that a `StorageArea.onChanged` event calls. */
+/**
+ * A listener for a WebExtensions `StorageArea.onChanged` event. It gets each changed key with its old and new
+ * value.
+ */
 export type StorageChangeListenerType = (changes: Record<string, StorageChangeType>) => void;
 
 /**
