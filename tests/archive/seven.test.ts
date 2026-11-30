@@ -4,6 +4,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
 import { createFormatLedger, openSeven } from "../../src/archive/seven/mod.ts";
 import fixtures from "../fixtures/seven/independent.json" with { type: "json" };
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
 const original = decodeBase64(fixtures.copy.archive);
@@ -93,6 +94,13 @@ describe("bounded 7z inspection", () => {
       await expect(openSeven(source(bytes))).rejects.toMatchObject({ code: "checksum-mismatch" });
     });
   }
+  it("shares its read method between archives through the prototype", async () => {
+    const first = await openSeven(source(original)), second = await openSeven(source(original));
+    expectShared(first, second, ["read"]);
+    const id = first.entries.findIndex((entry) => entry.kind === "file" && entry.readable);
+    await expectDetached(first.read, id);
+    expect((await first.read.bind(first)(id)).integrity).not.toBe("pending");
+  });
   it("checks the whole selected COPY file while returning only the requested range", async () => {
     const archive = await openSeven(source(original));
     const entry = archive.entries.find((entry) => entry.name === "large.bin")!;
