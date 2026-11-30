@@ -8,7 +8,7 @@ if [[ $# -eq 0 ]]; then set -- chromium firefox webkit; fi
 # would not match the ones @playwright/test launches.
 cli=(node node_modules/@playwright/test/cli.js)
 
-# OPFS_PLAYWRIGHT_APT names a folder of Ubuntu .deb files, which CI caches (.github/actions/playwright-cache).
+# OPFS_PLAYWRIGHT_APT names a folder of Ubuntu .deb files, which CI caches (.github/actions/cache/playwright).
 # Without it, or off apt-based Linux, Playwright installs its system packages itself.
 debs="${OPFS_PLAYWRIGHT_APT:-}"
 if [[ -z "$debs" ]] || ! command -v apt-get >/dev/null; then exec "${cli[@]}" install --with-deps "$@"; fi

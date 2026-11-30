@@ -36,25 +36,14 @@ jobs:
           ref: ${{ inputs.ref }}
           fetch-depth: 0
           persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: 2026.11.12
+          install_args: node
+          cache: true
       - name: Upload missing fixtures from the source commit
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           SOURCE: ${{ inputs.source }}
-        run: |
-          set -euo pipefail
-          [[ "$SOURCE" =~ ^[0-9a-f]{7,40}$ ]] || { echo '::error::source must be a commit SHA.'; exit 1; }
-          if ! gh release view fixtures --repo "$REPOSITORY" >/dev/null 2>&1; then
-            gh release create fixtures --repo "$REPOSITORY" --prerelease --latest=false --title 'Test fixtures' \
-              --notes 'Content-addressed test fixtures, listed in tests/fixtures/store.json. Do not delete assets: older commits still reference them.'
-          fi
-          existing=$(gh release view fixtures --repo "$REPOSITORY" --json assets --jq '.assets[].name')
-          mkdir -p "$RUNNER_TEMP/fixtures"
-          node -e 'const s=require("./tests/fixtures/store.json");for(const[p,e]of Object.entries(s.files))console.log(e.sha256,p)' |
-          while read -r sha path; do
-            if grep -qx "$sha" <<<"$existing"; then continue; fi
-            git show "$SOURCE:$path" > "$RUNNER_TEMP/fixtures/$sha"
-            [[ "$(sha256sum "$RUNNER_TEMP/fixtures/$sha" | cut -d' ' -f1)" == "$sha" ]] || { echo "::error::$path differs from its manifest entry."; exit 1; }
-            gh release upload fixtures "$RUNNER_TEMP/fixtures/$sha" --repo "$REPOSITORY"
-            echo "uploaded $path ($sha)"
-          done
+        run: mise run release:fixtures -- "$SOURCE"

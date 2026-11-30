@@ -42,9 +42,9 @@ tools/
   check/     types, exports, commits, examples, security   (check:* tasks with a program of their own)
   test/      suite, discover, netlify, ecosystems, linux, command, attest, container/ (staging, tree, archive, catalog, verify)
   bench/     local                                    (bench:local)
-  ci/        plan, lane, result, stack, evidence      (ci:plan, ci:lane and the Quality workflow)
-  release/   plan, version, publish, verify, manifest, sampo
-  fixtures/  store                                    (prepare:fixtures, check:fixtures, build:fixtures)
+  ci/        plan, lane, result, stack, evidence, act (ci:plan, ci:lane, ci:result, ci:evidence, ci:act)
+  release/   plan, version, propose, publish, verify, tag, manifest, sampo
+  fixtures/  store, publish                           (prepare:fixtures, check:fixtures, build:fixtures, release:fixtures)
   npm/       build, pack                              (build:npm, check:package)
   schema/    types, compiler                          (build:schema, check:schema)
   security/  secrets and native Git scan verification (check:secrets, test:secrets)
@@ -153,7 +153,7 @@ long suites are split into shards.
   longer fit the runner image, it fetches the same files over 8 parallel connections first, because a slow mirror limits
   each connection, then has apt install from that folder; apt checks every file against the signed index and downloads
   anything missing itself. A local `.deb` has no signature for apt to check, so only trusted refs write this cache. See
-  `.github/actions/playwright-cache`. GitHub scopes caches by ref: a pull request reads its own entries and `main`'s, so
+  `.github/actions/cache/playwright`. GitHub scopes caches by ref: a pull request reads its own entries and `main`'s, so
   the first run of a new pull request misses until `main` has saved an entry.
 - **Evidence.** A push to `main` selects work changed since the last commit whose CI passed. Release requires a passing
   main-push CI run on the exact commit being published.
