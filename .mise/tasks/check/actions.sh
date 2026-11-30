@@ -2,7 +2,7 @@
 #MISE description="Validate the GitHub Actions workflows and local actions"
 #MISE hide=true
 #MISE depends=[]
-# Three pinned tools, as in Kaiju's shared Actions check:
+# Three pinned tools, each owning one part of the workflow check:
 # - jactionlint (jdx's actionlint fork): syntax, expressions, permissions and script injection,
 #   plus shellcheck on each run step.
 # - zizmor: workflow security audit. Offline, it skips its online audits.
