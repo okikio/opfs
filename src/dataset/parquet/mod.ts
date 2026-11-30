@@ -9,7 +9,7 @@ import type {
 import { width } from "./values.ts";
 import { type ChunkType, group, type GroupType, required, schema, type SchemaType } from "./metadata.ts";
 import { Compact, limit, Meter, NeedMore } from "./compact.ts";
-import { Ledgers } from "./ledger.ts";
+import { Ledgers } from "../../format/owners.ts";
 import { Dataset } from "./dataset.ts";
 import { assertInteger, createFormatLedger, FormatBudget, toSafeInteger } from "../../format/budget.ts";
 import type { ByteSource } from "../../source.ts";
