@@ -45,27 +45,38 @@ export type NextcloudUploadType = Readonly<z.infer<typeof NextcloudUploadSchema>
 
 /** One successful chunk PUT acknowledgement. This is not remote reconciliation or a content digest. */
 export interface NextcloudPartType {
+  /** Number of the chunk, from 1. */
   readonly part: number;
+  /** Size of the chunk in bytes. */
   readonly size: number;
 }
 /** A final MOVE acknowledgement, which does not authenticate or independently verify the stored bytes. */
 export interface NextcloudReceiptType {
+  /** HTTP status of the final MOVE: `201` for a new file, `204` for a replaced file. */
   readonly status: 201 | 204;
+  /** The upload session that the MOVE completed. */
   readonly upload: NextcloudUploadType;
 }
 /** Explicit native deployment and authentication capability; no account or app-password discovery. */
 export interface NextcloudClientOptionsType {
+  /** Base URL of the service. */
   readonly endpoint: string | URL;
+  /** User name for the WebDAV paths and for authentication. */
   readonly user: string;
   /** Complete native Authorization header. The callback must not add cookie or ambient credential discovery. */
   readonly credentials: (url: URL, signal?: AbortSignal) => string | Promise<string>;
+  /** Fetch implementation that the client borrows. Default: `globalThis.fetch`. */
   readonly fetch?: FetchType;
+  /** Timeout and retry policy for each request. See `RequestPolicyType`. */
   readonly policy?: RequestPolicyType;
+  /** Allow a plain `http:` endpoint. Default `false`, because credentials and data then travel without encryption. */
   readonly allowHttp?: boolean;
 }
 /** Native refusal without URLs, credentials or response bodies in its message. */
 export class NextcloudError extends Error {
+  /** HTTP status of the refusal. */
   readonly status: number;
+  /** The operation that failed. */
   readonly operation: string;
   /**
    * Creates the error.
@@ -81,8 +92,11 @@ export class NextcloudError extends Error {
 }
 /** Retain this session and reconcile explicitly: a failed acknowledgement does not prove no effect. */
 export class NextcloudPublicationError extends Error {
+  /** The server may or may not have applied the change. Examine the upload session before you try again. */
   readonly outcome = "unknown";
+  /** The mutation that was in progress. */
   readonly operation: string;
+  /** The upload session. Keep it to examine or complete the upload later. */
   readonly upload: NextcloudUploadType;
   /**
    * Creates the error.

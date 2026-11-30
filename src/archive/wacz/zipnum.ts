@@ -81,6 +81,7 @@ export interface ZipnumOptionsType {
   readonly filename?: string;
 }
 
+/** One UTF-8 encoder for the whole module. */
 const encoder = new TextEncoder();
 
 /** Returns `sha256:<hex>` of the bytes, the digest form `index.idx` uses. */

@@ -15,6 +15,7 @@ import type {
   NatsRequestType,
 } from "./types.ts";
 import { NatsCompletionError, NatsError, NatsPublicationError } from "./error.ts";
+/** Fails because a response is malformed or not supported. */
 function fail(): never {
   throw new TypeError("Malformed or unsupported NATS/JetStream response.");
 }
@@ -27,12 +28,14 @@ function subject(value: string, stream = false): string {
   ) throw new TypeError("Invalid selected NATS subject or stream name.");
   return value;
 }
+/** Checks a credential or message ID: printable ASCII, at most 4096 characters. */
 function secret(value: string): string {
   if (typeof value !== "string" || value.length > 4096 || !/^[ -~]*$/.test(value)) {
     throw new TypeError("Invalid selected NATS credential or message ID.");
   }
   return value;
 }
+/** Checks a stream sequence number: a positive decimal unsigned 64-bit integer. */
 function sequence(value: string): string {
   if (
     typeof value !== "string" || value.length > 20 || !/^[1-9][0-9]*$/.test(value) ||
@@ -40,6 +43,7 @@ function sequence(value: string): string {
   ) throw new TypeError("Invalid JetStream uint64 sequence.");
   return value;
 }
+/** Decodes bytes as UTF-8 and fails on invalid sequences. */
 function decode(bytes: Uint8Array): string {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -47,6 +51,7 @@ function decode(bytes: Uint8Array): string {
     return fail();
   }
 }
+/** Copies bytes and fails when they are larger than `maximum`. */
 function copy(bytes: Uint8Array, maximum: number): Uint8Array<ArrayBuffer> {
   if (!isBytes(bytes)) throw new TypeError("NATS payload must be a byte view.");
   const view = toView(bytes);
@@ -77,23 +82,28 @@ const jsonLimits: JsonLimitsType = {
 
 // External envelopes intentionally admit unknown fields for forward compatibility;
 // selected authority fields remain schema-checked and contradictory errors refused.
+/** The INFO message of the server. */
 const InfoSchema = z.object({
   max_payload: z.bigint().positive().max(BigInt(Number.MAX_SAFE_INTEGER)),
   headers: z.literal(true),
   tls_required: z.boolean().optional(),
 });
+/** A JetStream error response. */
 const RefusalSchema = z.object({
   error: z.object({
     code: z.bigint().positive().max(999999n),
     err_code: z.bigint().nonnegative().max(9999999999n).optional(),
   }),
 });
+/** A JetStream sequence number. */
 const SequenceSchema = z.bigint().positive().max(18446744073709551615n);
+/** A JetStream publish acknowledgement. */
 const ReceiptSchema = z.object({
   stream: z.string().min(1).max(1024),
   seq: SequenceSchema,
   duplicate: z.boolean().optional(),
 });
+/** A JetStream message from a direct get. */
 const MessageSchema = z.object({
   type: z.literal("io.nats.jetstream.api.v1.stream_msg_get_response"),
   message: z.object({

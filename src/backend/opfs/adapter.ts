@@ -7,7 +7,9 @@ import { createOpfsDriver, type OpfsDirectoryHandle, type OpfsDriver } from "./d
 
 /** OPFS adapter with the native root retained for advanced browser interop. */
 export interface OpfsAdapter<RootType extends OpfsDirectoryHandle = OpfsDirectoryHandle> extends Adapter {
+  /** The driver that the adapter uses. */
   readonly driver: OpfsDriver<RootType>;
+  /** The native OPFS root directory handle. */
   readonly nativeRoot: RootType;
 }
 

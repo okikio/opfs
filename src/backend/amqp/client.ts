@@ -12,6 +12,7 @@ import { AmqpCompletionError, AmqpError, AmqpOutcomeError } from "./error.ts";
 function invalid(): TypeError {
   return new TypeError("AMQP peer data is outside the supported bounded protocol profile.");
 }
+/** Resolves a policy value: the given value or the fallback, which must be an integer from 1 to `maximum`. */
 function bound(value: number | undefined, fallback: number, maximum: number): number {
   const selected = value ?? fallback;
   if (!Number.isSafeInteger(selected) || selected < 1 || selected > maximum) {
@@ -28,11 +29,13 @@ function text(value: string, maximum: number, empty = true): Uint8Array<ArrayBuf
   if (bytes.length > maximum || bytes.includes(0)) throw new TypeError("Invalid AMQP UTF-8 text.");
   return bytes;
 }
+/** Encodes an exchange, queue or routing name. Only ASCII letters, digits and `_.:-` are accepted. */
 function name(value: string, empty = false): Uint8Array<ArrayBuffer> {
   const bytes = text(value, 127, empty);
   if (!/^[A-Za-z0-9_.:-]*$/.test(value)) throw new TypeError("AMQP name is outside the selected ASCII profile.");
   return bytes;
 }
+/** Decodes bytes as UTF-8 and fails on invalid sequences. */
 function utf8(bytes: Uint8Array): string {
   try {
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -40,6 +43,7 @@ function utf8(bytes: Uint8Array): string {
     throw invalid();
   }
 }
+/** Copies the parts into one array. */
 function join(...parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   const result = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));
   let at = 0;
@@ -49,6 +53,7 @@ function join(...parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   }
   return result;
 }
+/** Encodes an unsigned big-endian integer of `size` bytes. */
 function number(value: number | bigint, size: 1 | 2 | 4 | 8): Uint8Array<ArrayBuffer> {
   const result = new Uint8Array(size), view = new DataView(result.buffer);
   if (size === 8) view.setBigUint64(0, BigInt(value));
@@ -57,11 +62,15 @@ function number(value: number | bigint, size: 1 | 2 | 4 | 8): Uint8Array<ArrayBu
   else view.setUint8(0, Number(value));
   return result;
 }
+/** Encodes a short string: one length byte, then the bytes. */
 const short = (bytes: Uint8Array): Uint8Array<ArrayBuffer> => join(number(bytes.length, 1), bytes);
+/** Encodes a long string: four length bytes, then the bytes. */
 const long = (bytes: Uint8Array): Uint8Array<ArrayBuffer> => join(number(bytes.length, 4), bytes);
+/** Encodes one frame with its frame end byte. */
 function frame(type: number, channel: number, body: Uint8Array): Uint8Array<ArrayBuffer> {
   return join(number(type, 1), number(channel, 2), number(body.length, 4), body, number(206, 1));
 }
+/** Encodes one method frame from its class ID, method ID and arguments. */
 function method(
   channel: number,
   classId: number,
@@ -158,6 +167,7 @@ function properties(reader: Reader): Uint8Array<ArrayBuffer> {
   values.end();
   return new Uint8Array(raw);
 }
+/** One AMQP frame: its type, channel and payload. */
 interface FrameType {
   readonly type: number;
   readonly channel: number;

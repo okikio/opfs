@@ -3,6 +3,7 @@ import type { ResticObjectType } from "./types.ts";
 
 /** Native response status, without credential-bearing request or response text in its message. */
 export class ResticError extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
   /**
    * Creates the error.
@@ -17,8 +18,11 @@ export class ResticError extends Error {
 
 /** A lost or refused dispatched acknowledgement cannot prove absence of effects; do not blindly retry. */
 export class ResticPublicationError extends Error {
+  /** The service may or may not have applied the change. Read the current state before you try again. */
   readonly outcome = "unknown";
+  /** The mutation that was in progress. */
   readonly operation: string;
+  /** The object that the mutation addressed, when it is known. */
   readonly object: ResticObjectType | undefined;
   /**
    * Creates the error.

@@ -22,6 +22,7 @@ import type {
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+/** The work counters that the reader changes. */
 interface WorkType {
   sourceBytes: number;
   requests: number;
@@ -33,14 +34,17 @@ interface WorkType {
   spans: number;
   metadataBytes: number;
 }
+/** One owner of a read: its ledger and its limits. */
 interface OwnerType {
   identity: FormatLedger;
   reserve: FormatLedger["reserve"];
 }
+/** The limits of one read and of each parent read that composes it. */
 interface AuthorityType {
   owners: readonly OwnerType[];
   signal: AbortSignal | undefined;
 }
+/** One IFD entry: its tag, type, count and value location. */
 interface FieldType {
   tag: number;
   type: number;
@@ -48,6 +52,7 @@ interface FieldType {
   offset: number;
   length: number;
 }
+/** Private details of one image that reads need. */
 interface ImageType {
   public: GeotiffImageType;
   offsets: Float64Array;
@@ -55,11 +60,13 @@ interface ImageType {
   bytes: number;
   across: number;
 }
+/** One row span to copy from a strip or tile into the window. */
 interface SpanType {
   offset: number;
   length: number;
   output: number;
 }
+/** Returns work counters with every count at zero. */
 function fresh(): WorkType {
   return {
     sourceBytes: 0,
@@ -83,6 +90,7 @@ function product(...values: number[]): number {
   }
   return n;
 }
+/** Combines two optional signals into one that aborts when either aborts. */
 function combined(a: AbortSignal | undefined, b: AbortSignal | undefined): AbortSignal | undefined {
   return a && b && a !== b ? AbortSignal.any([a, b]) : a ?? b;
 }
@@ -100,6 +108,7 @@ function authority(options: GeotiffCallOptionsType, parent?: AuthorityType): Aut
   assertAtMost(owners.length, 16, "GeoTIFF inherited budget owners");
   return { owners, signal: combined(parent?.signal, options.signal) };
 }
+/** Charges work to the counters and to each ledger of the read. */
 function charge(auth: AuthorityType, work: WorkType, key: keyof FormatWorkType, n: number): void {
   assertInteger(n, "GeoTIFF work");
   auth.signal?.throwIfAborted();
@@ -109,6 +118,7 @@ function charge(auth: AuthorityType, work: WorkType, key: keyof FormatWorkType, 
   }
   work[key] += n;
 }
+/** Allocates the typed array for `count` samples of the sample format. */
 function valuesOf(kind: GeotiffSampleType, count: number): GeotiffValuesType {
   switch (kind) {
     case "u8":
@@ -134,6 +144,7 @@ function sampleOf(bits: number, format: number): GeotiffSampleType {
   if (format === 3 && [32, 64].includes(bits)) return bits === 32 ? "f32" : "f64";
   throw unsupported("Unsupported GeoTIFF sample width or format.");
 }
+/** Reads one sample of the sample format. */
 function numberAt(v: DataView, offset: number, sample: GeotiffSampleType, little: boolean): number {
   switch (sample) {
     case "u8":

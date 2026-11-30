@@ -1,8 +1,11 @@
 /** The errors of `client.ts`, which re-exports the public ones. @module */
 /** Only safe provider classification is exposed; bodies and credential-bearing arguments stay private. */
 export class DropboxError extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
+  /** Error tag from the response body, when there is one. */
   readonly tag?: string;
+  /** The offset that Dropbox expects, after an `incorrect_offset` error. */
   readonly correctOffset?: number;
   /**
    * Creates the error.

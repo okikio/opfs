@@ -13,6 +13,7 @@ export class DrivePublicationError extends Error {
 
 /** HTTP failure messages intentionally exclude credential-bearing URLs and bodies. */
 export class DriveError extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
   /**
    * Creates the error.

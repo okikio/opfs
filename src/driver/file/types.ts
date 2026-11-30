@@ -245,7 +245,9 @@ export interface FileDriver extends Driver {
  * optimization metadata around that behavior.
  */
 export interface FileBackend {
+  /** Name of the backend, for inspection and messages. */
   readonly name: string;
+  /** Operations that the backend supports. */
   readonly capabilities: FileDriverCapabilitiesType;
   /** Actual single-file publication and precondition boundary. */
   readonly publication?: PublicationType;

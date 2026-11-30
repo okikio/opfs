@@ -4,20 +4,31 @@ import type { ByteSource } from "../../source.ts";
 
 /** One physical directory record. Names remain literal components, including primary ;version suffixes. */
 export interface IsoEntryType {
+  /** Position of the entry in the file, from 0. It is unique in one opened file. */
   readonly id: number;
+  /** ID of the parent directory entry. */
   readonly parentId: number;
+  /** File name from the directory record, after version suffix and Joliet decoding. */
   readonly name: string;
+  /** Entry type. */
   readonly kind: "file" | "directory";
+  /** Byte offset of the directory record in the image. */
   readonly recordOffset: number;
+  /** Byte offset of the file data in the image. */
   readonly offset: number;
+  /** Size of the file data in bytes. */
   readonly size: number;
+  /** True when the hidden flag of the directory record is set. */
   readonly hidden: boolean;
 }
 
 /** Observable compatibility deviation. All three positions are byte offsets within the image. */
 export interface IsoParentMismatchType {
+  /** Byte offset of the `..` record in the image. */
   readonly recordOffset: number;
+  /** Extent that the `..` record gives. */
   readonly declaredExtent: number;
+  /** Extent of the parent directory that the reader expected. */
   readonly expectedExtent: number;
 }
 
@@ -39,39 +50,52 @@ export interface IsoOpenOptionsType extends FormatLimitsType {
   readonly maxNamesBytes?: number;
   /** Default false. An identity does not establish source stability. */
   readonly allowUnverifiedSource?: boolean;
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 
 /** Exact selected interval; the format supplies no payload checksum. */
 export interface IsoReadOptionsType extends FormatLimitsType {
+  /** First byte to read, relative to the start of the selected data. Default `0`. */
   readonly offset?: number;
+  /** Number of bytes to read. Default: to the end of the selected data. */
   readonly length?: number;
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 
 /** Owned selected bytes and actual logical work, without authentication evidence. */
 export interface IsoReadType {
+  /** The bytes that were read. The caller owns them. */
   readonly bytes: Uint8Array;
+  /** These bytes have no checksum or authentication. */
   readonly integrity: "none";
+  /** Work charged by this read. */
   readonly work: FormatWorkType;
 }
 
 /** Limits shared by all reads from one nested member source. */
 export interface IsoMemberOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 
 /** Immutable index of one selected namespace. Payload aliases keep distinct physical record identities. */
 export interface IsoArchive {
+  /** Directory tree that the reader used: the primary volume or Joliet. */
   readonly namespace: "primary" | "joliet";
+  /** Size of the volume in bytes. */
   readonly volumeBytes: number;
   /** Parent pointers never drive traversal. Each retained deviation reserves 24 output-accounting bytes. */
   readonly parents: {
     readonly policy: "validate" | "ignore-extent";
     readonly mismatches: readonly IsoParentMismatchType[];
   };
+  /** Entries in the order of the file. */
   readonly entries: readonly IsoEntryType[];
+  /** Work charged while opening. */
   readonly work: FormatWorkType;
+  /** Identity and stability of the byte source that the reader uses. */
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";

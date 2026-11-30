@@ -4,47 +4,71 @@ import type { ByteSource } from "../../source.ts";
 
 /** Physical resource identity is independent of filenames and image indices. */
 export interface WimResourceType {
+  /** Position of the resource in the lookup table, from 0. */
   readonly id: number;
+  /** `metadata` for an image metadata resource, `data` for file data. */
   readonly kind: "metadata" | "data";
+  /** Byte offset of the resource in the file. */
   readonly offset: number;
   /** Logical decoded resource bytes. */ readonly size: number;
   /** Physical bytes including a compressed resource's chunk table. */ readonly storedSize: number;
+  /** Compression of the resource. */
   readonly compression: "stored" | "xpress-huffman" | "lzx";
+  /** SHA-1 of the uncompressed resource, as hexadecimal text. */
   readonly sha1: string;
+  /** Reference count from the lookup table. */
   readonly references: number;
 }
 
 /** Metadata resources are assigned by their order in the blob table, not XML or physical order. */
 export interface WimImageType {
+  /** Image index, from 1. */
   readonly index: number;
+  /** Image name from the XML data, when there is one. */
   readonly name?: string;
+  /** Index of the metadata resource of the image. */
   readonly metadata: number;
 }
 
 /** Extra stream declarations remain visible, but this first profile does not interpret their data semantics. */
 export interface WimStreamType {
+  /** Stream name. An empty name is the unnamed data stream. */
   readonly name: string;
+  /** SHA-1 of the stream data, as hexadecimal text. */
   readonly sha1: string;
 }
 
 /** Reparse points, encrypted entries and alternate streams never become an ordinary-file read accidentally. */
 export interface WimEntryType {
+  /** Position of the entry in the file, from 0. It is unique in one opened file. */
   readonly id: number;
+  /** Path of the entry in the image, with `/` separators. */
   readonly path: string;
+  /** Entry type from the attributes. */
   readonly type: "file" | "directory" | "reparse" | "encrypted";
+  /** Windows file attributes. */
   readonly attributes: number;
+  /** Security descriptor index, or `null` when there is none. */
   readonly security: number | null;
+  /** SHA-1 of the unnamed data stream, as hexadecimal text. */
   readonly sha1: string;
+  /** Index of the resource that holds the data, when there is one. */
   readonly resource?: number;
+  /** Size of the unnamed data stream in bytes. */
   readonly size: number;
+  /** Hard link group ID, as hexadecimal text. */
   readonly hardlink: string;
+  /** Named data streams of the entry. */
   readonly streams: readonly WimStreamType[];
 }
 
 /** Source/crypto capabilities are borrowed and captured before the first asynchronous read. */
 export interface WimOpenOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
+  /** Allow a source that cannot prove that its bytes stay the same between reads. Default `false`. */
   readonly allowUnverifiedSource?: boolean;
+  /** Web Crypto implementation for the cryptographic operations. */
   readonly subtle?: SubtleCrypto;
   /** Default 128 images. */ readonly maxImages?: number;
   /** Default 50000 resources. Table entries are 50 bytes each. */ readonly maxResources?: number;
@@ -62,16 +86,22 @@ export interface WimOpenOptionsType extends FormatLimitsType {
 
 /** Full verification can read/hash the complete resource even when only a prefix is returned. */
 export interface WimReadOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
+  /** First byte to read, relative to the start of the selected data. Default `0`. */
   readonly offset?: number;
+  /** Number of bytes to read. Default: to the end of the selected data. */
   readonly length?: number;
   /** Default true. Requires injected SubtleCrypto; false returns pending evidence. */ readonly verify?: boolean;
 }
 
 /** Resource SHA1 checks are consistency evidence, not authenticity or whole-image verification. */
 export interface WimReadType {
+  /** The bytes that were read. The caller owns them. */
   readonly bytes: Uint8Array;
+  /** `resource-sha1-verified` after a whole-resource check, `pending` for a partial read, `not-provided` when the table gives no hash. */
   readonly integrity: "resource-sha1-verified" | "pending" | "not-provided";
+  /** Work charged by this read. */
   readonly work: FormatWorkType;
   /** Cumulative XPRESS work in this operation; zero for other resource encodings. */ readonly xpressSteps: number;
   /** Cumulative LZX work, including E8 reversal; zero for other encodings. */ readonly lzxSteps: number;
@@ -80,6 +110,7 @@ export interface WimReadType {
 
 /** The entire selected metadata resource is buffered; other image metadata is not parsed. */
 export interface WimImageOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** Default true. Verify the selected metadata resource SHA1 before parsing. */ readonly verify?: boolean;
   /** Default 8 MiB, hard 16 MiB. */ readonly maxMetadataBytes?: number;
@@ -95,13 +126,17 @@ export interface WimImageOptionsType extends FormatLimitsType {
 
 /** Read-only namespace; file IDs are physical dentry ordinals and paths are never host destinations. */
 export interface WimImageView {
+  /** The image. */
   readonly image: WimImageType;
+  /** Entries of the image, in directory order. */
   readonly entries: readonly WimEntryType[];
+  /** `resource-sha1-verified` after the metadata resource was checked, else `pending`. */
   readonly metadataIntegrity: "resource-sha1-verified" | "pending";
   /** Codec work for this image's metadata read; later file reads report their own work. */
   readonly xpressSteps: number;
   /** LZX steps for this selected metadata resource, including E8 reversal. */ readonly lzxSteps: number;
   /** Internal LZX blocks for this selected metadata resource. */ readonly lzxBlocks: number;
+  /** Work charged while opening. */
   readonly work: FormatWorkType;
   /**
    * Reads entry `id` into memory, within the archive limits and `options`.
@@ -118,15 +153,22 @@ export interface WimImageView {
 
 /** The original source remains borrowed. Integrity-table presence is not verification. */
 export interface WimArchive {
+  /** Always `"wim"`. */
   readonly format: "wim";
+  /** WIM version and compression profile of the file. */
   readonly profile: "uncompressed-1.13" | "xpress-huffman-32k-1.13" | "lzx-32k-1.13";
+  /** Images in the file. */
   readonly images: readonly WimImageType[];
+  /** Resources from the lookup table. */
   readonly resources: readonly WimResourceType[];
+  /** Whether the file has an integrity table. The reader does not check it. */
   readonly integrityTable: "absent" | "present-unverified";
+  /** Identity and stability of the byte source. */
   readonly provenance: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
   };
+  /** Work charged while opening. */
   readonly work: FormatWorkType;
   /**
    * Opens image `index` and reads its directory tree.

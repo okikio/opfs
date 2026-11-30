@@ -6,8 +6,11 @@ export type KafkaResultType = KafkaMetadataType | KafkaReceiptType | KafkaOffset
 
 /** A complete native refusal retains its numeric code and selected observation without echoing provider strings. */
 export class KafkaError extends Error {
+  /** The operation that failed. */
   readonly operation: string;
+  /** Kafka error code. */
   readonly code: number;
+  /** The response part that gave the error. */
   readonly observation: unknown;
   /**
    * Creates the error.
@@ -24,6 +27,7 @@ export class KafkaError extends Error {
 
 /** Produce was handed to the transport. Reconcile before retrying, including after a native nonzero response. */
 export class KafkaOutcomeError extends Error {
+  /** The service may or may not have applied the change. Read the current state before you try again. */
   readonly outcome = "unknown";
   /**
    * Creates the error.
@@ -37,6 +41,7 @@ export class KafkaOutcomeError extends Error {
 
 /** A parsed result survived a later cancellation or retirement failure. Retain it for recovery. */
 export class KafkaCompletionError extends Error {
+  /** The result that arrived before the failure. */
   readonly receipt: KafkaResultType;
   /**
    * Creates the error.

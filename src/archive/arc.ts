@@ -11,19 +11,30 @@ export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/b
 
 /** A physical ordinal distinguishes repeated captures of the same literal URL. */
 export interface ArcEntryType {
+  /** Position of the record in the file, from 0. */
   readonly id: number;
+  /** `filedesc` for the file description record, `record` for a capture. */
   readonly kind: "filedesc" | "record";
+  /** URL of the capture, as written. */
   readonly url: string;
+  /** IP address of the server, as written. */
   readonly ip: string;
+  /** Capture date as written: 14 digits, `YYYYMMDDhhmmss`. */
   readonly date: string;
+  /** Content type of the capture, as written. */
   readonly contentType: string;
+  /** Byte offset of the record header in the file. */
   readonly headerOffset: number;
+  /** Byte offset of the record block in the file. */
   readonly blockOffset: number;
+  /** Size of the record block in bytes. */
   readonly size: number;
 }
 /** The compatibility mode changes descriptor framing only; declared byte extents are never repaired. */
 export interface ArcOpenOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
+  /** Allow a source that cannot prove that its bytes stay the same between reads. Default `false`. */
   readonly allowUnverifiedSource?: boolean;
   /** Default outside-length. Native IIPC ARCWriter 3.0.5 counts the descriptor's final separator inside its length. */
   readonly filedescSeparator?: "outside-length" | "inside-length";
@@ -37,27 +48,39 @@ export interface ArcOpenOptionsType extends FormatLimitsType {
 }
 /** An exact range within the stored protocol block, not an HTTP entity range. */
 export interface ArcReadOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
+  /** First byte of the block to read. Default `0`. */
   readonly offset?: number;
+  /** Number of bytes to read. Default: to the end of the block. */
   readonly length?: number;
 }
 /** Successful framing alone supplies no checksum or authenticity evidence. */
 export interface ArcReadType {
+  /** The block bytes. The caller owns them. */
   readonly bytes: Uint8Array;
+  /** These bytes have no checksum or authentication. */
   readonly integrity: "none";
+  /** Work charged by this read. */
   readonly work: FormatWorkType;
 }
 /** Sources and cancellation remain borrowed; the caller keeps the original snapshot available. */
 export interface ArcArchive {
+  /** Always `"internet-archive-arc"`. */
   readonly format: "internet-archive-arc";
+  /** ARC version of the file description record. */
   readonly version: "1.0";
+  /** Fields of the file description record. */
   readonly filedesc: {
     readonly origin: string;
     readonly reserved: "0";
     readonly separator: "outside-length" | "inside-length";
   };
+  /** Records in file order. */
   readonly entries: readonly ArcEntryType[];
+  /** Work charged while opening. */
   readonly work: FormatWorkType;
+  /** Identity and stability of the byte source. */
   readonly provenance: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
@@ -109,6 +132,7 @@ function dateOf(value: string): void {
     !year || month < 1 || month > 12 || day < 1 || day > days[month - 1]! || hour > 23 || minute > 59 || second > 59
   ) throw invalid("Invalid ARC UTC calendar date.");
 }
+/** Checks the IP field of a record. It must be a dotted-quad IPv4 address; the file description record can also give `0`. */
 function ipOf(value: string, descriptor: boolean): void {
   if (descriptor && value === "0") return;
   if (value.includes(":")) throw unsupported("IPv6 ARC metadata is outside this dotted-quad profile.");

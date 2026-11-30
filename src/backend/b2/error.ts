@@ -1,7 +1,9 @@
 /** The errors of `client.ts`, which re-exports the public ones. @module */
 /** B2 service rejection. No request is automatically retried, including uploads. */
 export class B2Error extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
+  /** B2 error code from the response body. */
   readonly code: string;
   /**
    * Creates the error.
@@ -17,6 +19,7 @@ export class B2Error extends Error {
 
 /** A write was sent but no attributable valid success receipt was received. Inspect versions before retrying. */
 export class B2PublicationError extends Error {
+  /** The service may or may not have applied the change. Read the current state before you try again. */
   readonly outcome = "unknown";
   /**
    * Creates the error.

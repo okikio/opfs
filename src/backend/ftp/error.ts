@@ -1,6 +1,7 @@
 /** The errors of `client.ts`, which re-exports the public ones. @module */
 /** Protocol refusal or malformed response. Replies intentionally omit credentials. */
 export class FtpError extends Error {
+  /** FTP reply code, when the server sent one. */
   readonly code: number | undefined;
   /**
    * Creates the error.

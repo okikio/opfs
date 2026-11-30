@@ -17,17 +17,21 @@ import type {
   UploadSessionType,
 } from "./types.ts";
 
+/** Largest offset or size that the draft allows: 15 decimal digits. */
 const maximum = 999999999999999;
+/** Resolves a limit option: the given value or the fallback, which must be from 1 to `hard`. */
 function finite(value: number | undefined, fallback: number, hard: number, label: string): number {
   const n = value ?? fallback;
   assertInteger(n, label, maximum);
   if (n > hard) throw new RangeError(`${label} exceeds the implementation ceiling.`);
   return n;
 }
+/** Combines optional signals into one that aborts when any of them aborts. */
 function signal(...values: readonly (AbortSignal | undefined)[]): AbortSignal | undefined {
   const distinct = [...new Set(values.filter((value): value is AbortSignal => value !== undefined))];
   return distinct.length === 0 ? undefined : distinct.length === 1 ? distinct[0] : AbortSignal.any(distinct);
 }
+/** Parses a URL and fails with a clear message. */
 function url(value: string | URL): URL {
   const text = String(value);
   if (text.length > 8192) throw new RangeError("Upload URL exceeds 8 KiB.");
@@ -37,6 +41,7 @@ function url(value: string | URL): URL {
   }
   return out;
 }
+/** True when a string is a URL in its serialized form. */
 function serializedUrl(value: string): boolean {
   try {
     return url(value).href === value;
@@ -88,12 +93,16 @@ export const UploadSessionSchema: z.ZodObject<{
 });
 /** Construction acquires only explicit transport capabilities; importing the module performs no I/O. */
 export interface UploadClientOptionsType extends UploadRequestOptionsType {
+  /** The resumable-upload draft that the client speaks. */
   readonly profile: "draft-15";
   /** Exact initial target, retained to reject a substituted saved target before authentication. */ readonly target:
     | string
     | URL;
+  /** Fetch implementation that the client borrows. Default: `globalThis.fetch`. */
   readonly fetch?: FetchType;
+  /** Extra request headers, or a function that gives them for each request URL. */
   readonly headers?: HeadersInit | ((url: URL) => HeadersInit | Promise<HeadersInit>);
+  /** Credentials mode for each Fetch request. */
   readonly credentials?: RequestCredentials;
   /** Default is the initial target's origin. The callback sees a detached URL and cannot rewrite the admitted request. */ readonly allowUploadURL?:
     (url: URL) => boolean;
@@ -104,8 +113,11 @@ export interface UploadClientOptionsType extends UploadRequestOptionsType {
 }
 /** Protocol/policy failure. A known terminal header remains visible even if its body cannot be retained. */
 export class UploadError extends Error {
+  /** Category of the failure. */
   readonly code: "protocol" | "limit" | "state" | "http";
+  /** HTTP status of the response, when there was one. */
   readonly status: number | undefined;
+  /** True when the server marked the upload complete or removed, when the response said so. */
   readonly terminal: boolean | undefined;
   /** Creates the error. */
   constructor(
@@ -133,6 +145,7 @@ function optionalInteger(headers: Headers, name: string): number | undefined {
   }
   return item.kind === "integer" && item.value >= 0 ? item.value : undefined;
 }
+/** Reads a structured boolean header (`?1` or `?0`), or `undefined` when it is absent. */
 function optionalBoolean(headers: Headers, name: string): boolean | undefined {
   const value = headers.get(name);
   if (value === null) return undefined;
@@ -182,6 +195,7 @@ function headerPairs(headers: Headers): readonly (readonly [string, string])[] {
   });
   return Object.freeze(pairs);
 }
+/** A parsed upload response: its status and headers. */
 interface ReplyType {
   readonly status: number;
   readonly headers: Headers;

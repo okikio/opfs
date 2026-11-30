@@ -15,17 +15,17 @@ import {
   GLACIER_LIMITS,
   GLACIER_MIB,
   GlacierCredentialsSchema,
+  GlacierHashSchema,
+  GlacierIdSchema,
   GlacierJobSchema,
   type GlacierJobType,
+  GlacierMarkerSchema,
   type GlacierPartType,
+  GlacierSizeSchema,
   GlacierUploadSchema,
   type GlacierUploadType,
   GlacierVaultSchema,
   type GlacierVaultType,
-  HashSchema,
-  IdSchema,
-  MarkerSchema,
-  SizeSchema,
 } from "./schema.ts";
 import { z } from "zod";
 import { deriveSigningKey, hmac, sha256 } from "../../client/sigv4.ts";
@@ -110,7 +110,7 @@ export class GlacierClient {
       ? options.credentials
       : Object.freeze(GlacierCredentialsSchema.parse(options.credentials));
     const max = options.maxBodyBytes ?? 16 * GLACIER_MIB;
-    SizeSchema.positive().parse(max);
+    GlacierSizeSchema.positive().parse(max);
     const policy = Object.freeze(parseRequestPolicy(options.requestPolicy));
     this.#endpoint = endpoint;
     this.#prefix = `${endpoint.pathname.replace(/\/$/, "")}/${encode(options.account)}/vaults/${encode(options.vault)}`;
@@ -262,7 +262,7 @@ export class GlacierClient {
   }
   /** Headers acknowledge native identity. Location is retained as evidence and never followed. */
   #receipt(response: Response, header: string): GlacierReceiptType {
-    const id = IdSchema.parse(response.headers.get(header));
+    const id = GlacierIdSchema.parse(response.headers.get(header));
     const location = z.string().min(1).parse(response.headers.get("location"));
     const target = new URL(location, this.#endpoint);
     const resource = header === "x-amz-job-id"
@@ -305,13 +305,13 @@ export class GlacierClient {
     options: GlacierOperationOptionsType & { readonly marker?: string; readonly limit?: number } = {},
   ): Promise<{ readonly jobs: readonly GlacierJobType[]; readonly marker: string | null }> {
     const limit = z.number().int().min(1).max(50).parse(options.limit ?? 50);
-    if (options.marker !== undefined) MarkerSchema.parse(options.marker);
+    if (options.marker !== undefined) GlacierMarkerSchema.parse(options.marker);
     return await this.#control(
       "GET",
       this.#url("/jobs", { limit: String(limit), marker: options.marker }),
       200,
       async (_response, text) => {
-        const page = z.object({ JobList: z.array(GlacierJobSchema).max(limit), Marker: MarkerSchema.nullable() })
+        const page = z.object({ JobList: z.array(GlacierJobSchema).max(limit), Marker: GlacierMarkerSchema.nullable() })
           .passthrough().parse(JSON.parse(await text()));
         return { jobs: page.JobList, marker: page.Marker };
       },
@@ -320,7 +320,7 @@ export class GlacierClient {
   }
   /** Inspect pending, failed, or completed jobs without polling or interpreting failure as output. */
   async describeJob(id: string, options: GlacierOperationOptionsType = {}): Promise<GlacierJobType> {
-    IdSchema.parse(id);
+    GlacierIdSchema.parse(id);
     return await this.#control("GET", this.#url(`/jobs/${encode(id)}`), 200, async (_response, text) => {
       const job = GlacierJobSchema.parse(JSON.parse(await text()));
       if (job.JobId !== id) throw new TypeError("Glacier returned a different job identity.");
@@ -337,13 +337,13 @@ export class GlacierClient {
       readonly archiveSize?: number;
     } = {},
   ): Promise<GlacierReceiptType> {
-    IdSchema.parse(id);
+    GlacierIdSchema.parse(id);
     const tier = z.enum(["Bulk", "Standard", "Expedited"]).parse(options.tier ?? "Standard");
     let selected: string | undefined;
     if (options.start !== undefined || options.end !== undefined) {
-      const start = SizeSchema.parse(options.start);
-      const end = SizeSchema.parse(options.end);
-      const size = SizeSchema.positive().parse(options.archiveSize);
+      const start = GlacierSizeSchema.parse(options.start);
+      const end = GlacierSizeSchema.parse(options.end);
+      const size = GlacierSizeSchema.positive().parse(options.archiveSize);
       if (
         end < start || end >= size || start % GLACIER_MIB !== 0 || ((end + 1) % GLACIER_MIB !== 0 && end !== size - 1)
       ) throw new RangeError("Archive retrieval requires MiB boundaries or the declared actual archive tail.");
@@ -365,8 +365,8 @@ export class GlacierClient {
     } = {},
   ): Promise<GlacierReceiptType> {
     const format = z.enum(["JSON", "CSV"]).parse(options.format ?? "JSON");
-    if (options.marker !== undefined) MarkerSchema.parse(options.marker);
-    if (options.limit !== undefined) SizeSchema.positive().parse(options.limit);
+    if (options.marker !== undefined) GlacierMarkerSchema.parse(options.marker);
+    if (options.limit !== undefined) GlacierSizeSchema.positive().parse(options.limit);
     return await this.#startJob({
       Type: "inventory-retrieval",
       Format: format,
@@ -413,7 +413,8 @@ export class GlacierClient {
       201,
       (response) => {
         if (
-          HashSchema.parse(response.headers.get("x-amz-sha256-tree-hash")) !== headers.get("x-amz-sha256-tree-hash")
+          GlacierHashSchema.parse(response.headers.get("x-amz-sha256-tree-hash")) !==
+            headers.get("x-amz-sha256-tree-hash")
         ) throw new TypeError("Glacier acknowledged a different archive checksum.");
         return this.#receipt(response, "x-amz-archive-id");
       },
@@ -425,7 +426,7 @@ export class GlacierClient {
   }
   /** Explicit idempotent deletion. It can interfere with pending retrievals and is never preview cleanup. */
   async deleteArchive(id: string, options: GlacierOperationOptionsType = {}): Promise<void> {
-    IdSchema.parse(id);
+    GlacierIdSchema.parse(id);
     await this.#control("DELETE", this.#url(`/archives/${encode(id)}`), 204, () => undefined, options);
   }
   /** Initiation allocates native upload state. A lost receipt is unknown and is never retried implicitly. */
@@ -453,16 +454,18 @@ export class GlacierClient {
     options: GlacierOperationOptionsType & { readonly marker?: string; readonly limit?: number } = {},
   ): Promise<GlacierUploadsType> {
     const limit = z.number().int().min(1).max(1000).parse(options.limit ?? 1000);
-    if (options.marker !== undefined) MarkerSchema.parse(options.marker);
+    if (options.marker !== undefined) GlacierMarkerSchema.parse(options.marker);
     return await this.#control(
       "GET",
       this.#url("/multipart-uploads", { limit: String(limit), marker: options.marker }),
       200,
       async (_response, text) => {
         const page = z.object({
-          UploadsList: z.array(z.object({ MultipartUploadId: IdSchema, PartSizeInBytes: SizeSchema }).passthrough())
+          UploadsList: z.array(
+            z.object({ MultipartUploadId: GlacierIdSchema, PartSizeInBytes: GlacierSizeSchema }).passthrough(),
+          )
             .max(limit),
-          Marker: MarkerSchema.nullable(),
+          Marker: GlacierMarkerSchema.nullable(),
         }).passthrough().parse(JSON.parse(await text()));
         return {
           uploads: page.UploadsList.map((value) => ({
@@ -483,17 +486,19 @@ export class GlacierClient {
     const captured = GlacierUploadSchema.parse(upload);
     partSize(captured.partSize);
     const limit = z.number().int().min(1).max(1000).parse(options.limit ?? 1000);
-    if (options.marker !== undefined) MarkerSchema.parse(options.marker);
+    if (options.marker !== undefined) GlacierMarkerSchema.parse(options.marker);
     return await this.#control(
       "GET",
       this.#url(`/multipart-uploads/${encode(captured.id)}`, { limit: String(limit), marker: options.marker }),
       200,
       async (_response, text) => {
         const page = z.object({
-          MultipartUploadId: IdSchema,
-          PartSizeInBytes: SizeSchema,
-          Parts: z.array(z.object({ RangeInBytes: z.string(), SHA256TreeHash: HashSchema }).passthrough()).max(limit),
-          Marker: MarkerSchema.nullable(),
+          MultipartUploadId: GlacierIdSchema,
+          PartSizeInBytes: GlacierSizeSchema,
+          Parts: z.array(z.object({ RangeInBytes: z.string(), SHA256TreeHash: GlacierHashSchema }).passthrough()).max(
+            limit,
+          ),
+          Marker: GlacierMarkerSchema.nullable(),
         }).passthrough().parse(JSON.parse(await text()));
         if (page.MultipartUploadId !== captured.id || page.PartSizeInBytes !== captured.partSize) {
           throw new TypeError(
@@ -558,7 +563,7 @@ export class GlacierClient {
     const requestOptions = operation(options);
     const captured = GlacierUploadSchema.parse(upload);
     partSize(captured.partSize);
-    SizeSchema.parse(start);
+    GlacierSizeSchema.parse(start);
     const image = this.#image(bytes, captured.partSize);
     if (
       start % captured.partSize !== 0 || image.length === 0 || image.length > captured.partSize ||
@@ -577,7 +582,7 @@ export class GlacierClient {
       this.#url(`/multipart-uploads/${encode(captured.id)}`),
       204,
       (response) => {
-        if (HashSchema.parse(response.headers.get("x-amz-sha256-tree-hash")) !== treeHash) {
+        if (GlacierHashSchema.parse(response.headers.get("x-amz-sha256-tree-hash")) !== treeHash) {
           throw new TypeError(
             "Glacier acknowledged a different part checksum.",
           );
@@ -641,7 +646,7 @@ export class GlacierClient {
     const size = outputSize(snapshot);
     assertExtent(size, offset, length);
     if (length > this.#max) throw new RangeError("Output extent exceeds the configured materialization ceiling.");
-    const expected = expectedInput === undefined ? undefined : HashSchema.parse(expectedInput);
+    const expected = expectedInput === undefined ? undefined : GlacierHashSchema.parse(expectedInput);
     requestOptions.signal?.throwIfAborted();
     if (length === 0) {
       if (requireChecksum || expected !== undefined) {
@@ -688,7 +693,7 @@ export class GlacierClient {
       if (reported !== null && !eligible) {
         throw new TypeError("A service tree checksum is not applicable to this job and output extent.");
       }
-      const service = reported === null ? undefined : HashSchema.parse(reported);
+      const service = reported === null ? undefined : GlacierHashSchema.parse(reported);
       if (requireChecksum && expected === undefined && service === undefined) {
         throw new TypeError("This output extent has no applicable checksum evidence.");
       }
@@ -735,8 +740,12 @@ export {
   GLACIER_LIMITS,
   GLACIER_MIB,
   GlacierCredentialsSchema,
+  GlacierHashSchema,
+  GlacierIdSchema,
   GlacierJobSchema,
+  GlacierMarkerSchema,
   GlacierPartSchema,
+  GlacierSizeSchema,
   GlacierUploadSchema,
   GlacierVaultSchema,
 } from "./schema.ts";

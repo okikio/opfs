@@ -33,15 +33,19 @@ export interface AgeAead {
 
 /** Limits and cancellation for reading plaintext from an age file. */
 export interface AgeReadOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 
 /** No globals, identity files, passwords, plugins or network endpoints are discovered. */
 export interface AgeOpenOptionsType extends AgeReadOptionsType {
+  /** The age profile that the reader accepts. */
   readonly profile: AgeProfileType;
   /** Exactly 16 high-entropy bytes, already unwrapped by the application. Copied before other getters. */
   readonly fileKey: Uint8Array;
+  /** Web Crypto implementation for the cryptographic operations. */
   readonly subtle: SubtleCrypto;
+  /** ChaCha20-Poly1305 implementation for the payload chunks. */
   readonly aead: AgeAead;
   /** Original header including LF framing: default 64 KiB; hard ceiling 2 MiB. */
   readonly maxHeaderBytes?: number;
@@ -67,18 +71,27 @@ export interface AgeOpenOptionsType extends AgeReadOptionsType {
 
 /** Original header bytes are authenticated without serialization or normalization. */
 export interface AgeHeaderType {
+  /** The header text as it is in the file. */
   readonly raw: string;
+  /** Size of the header in bytes. */
   readonly bytes: number;
+  /** Recipient stanzas of the header. */
   readonly stanzas: readonly AgeStanzaType[];
+  /** Header MAC, Base64 encoded. */
   readonly mac: string;
 }
 
 /** Costs include reserved work, including failed requests. Provider-internal allocation is opaque. */
 export interface AgeWorkType extends FormatWorkType {
+  /** Payload chunks that were decrypted. */
   readonly chunks: number;
+  /** Ciphertext bytes that were authenticated. */
   readonly authenticatedBytes: number;
+  /** Calls to the AEAD implementation. */
   readonly nativeCalls: number;
+  /** Plaintext bytes that the reader allocated. */
   readonly materializedBytes: number;
+  /** Largest number of plaintext bytes that the reader held at one time. */
   readonly peakMaterializedBytes: number;
 }
 
@@ -88,31 +101,49 @@ export interface AgeWorkType extends FormatWorkType {
  * The optional Node factory documents its additional bounded private copies.
  */
 export interface AgePlanType {
+  /** First plaintext byte of the range. */
   readonly offset: number;
+  /** Number of plaintext bytes in the range. */
   readonly length: number;
+  /** Index of the first payload chunk that the range touches. */
   readonly firstChunk: number;
+  /** Number of payload chunks that the range touches. */
   readonly chunkCount: number;
+  /** Source bytes that the read will request. */
   readonly sourceBytes: number;
+  /** Source read operations that the read will make. */
   readonly requests: number;
+  /** Bytes that the read will decrypt. */
   readonly decodedBytes: number;
+  /** Bytes that the read will return. */
   readonly outputBytes: number;
+  /** Ciphertext bytes that the read will authenticate. */
   readonly authenticatedBytes: number;
+  /** Plaintext bytes that the read will allocate. */
   readonly materializedBytes: number;
+  /** Largest number of plaintext bytes that the read will hold at one time. */
   readonly peakMaterializedBytes: number;
 }
 
 /** Plaintext bytes and the work it took to decrypt them. */
 export interface AgeReadType {
+  /** The plaintext bytes. The caller owns them. */
   readonly bytes: Uint8Array;
+  /** Each chunk that the range touches was authenticated. Other chunks were not checked. */
   readonly integrity: "selected-chunks-authenticated";
+  /** Index of the first payload chunk that was read. */
   readonly firstChunk: number;
+  /** Number of payload chunks that were read. */
   readonly chunkCount: number;
+  /** Work charged by this read. */
   readonly work: AgeWorkType;
 }
 
 /** The result of checking every payload chunk. */
 export interface AgeVerifyType {
+  /** Every payload chunk was authenticated. */
   readonly integrity: "all-chunks-authenticated";
+  /** Work charged by the verification. */
   readonly work: AgeWorkType;
 }
 
@@ -137,12 +168,19 @@ export interface AgeSource extends ByteSource {
  * best-effort; JavaScript cannot guarantee erasure of native/JIT/GC copies.
  */
 export interface AgeOpened extends AsyncDisposable {
+  /** The age profile of the file. */
   readonly profile: AgeProfileType;
+  /** The parsed header. */
   readonly header: AgeHeaderType;
+  /** Plaintext size in bytes. */
   readonly size: number;
+  /** Opening authenticated the header and the final chunk. Other chunks are checked when they are read. */
   readonly integrity: "header-and-final-chunk-authenticated";
+  /** The byte source of the file. */
   readonly source: AgeSource;
+  /** Work charged so far by this handle. */
   readonly work: AgeWorkType;
+  /** Settles when the handle is closed and its reads have stopped. */
   readonly closed: Promise<void>;
   /**
    * Returns which payload chunks a plaintext range needs, without reading them.

@@ -19,7 +19,9 @@ import { DriveError, DrivePublicationError } from "./error.ts";
 
 /** Nonfinal resumable extents must be multiples of this protocol alignment. */
 export const DRIVE_CHUNK_BYTES = 256 * 1024;
+/** File fields that each Drive request asks for. */
 const fields = "id,name,mimeType,size,parents,trashed,version";
+/** Drive file resource, as the client reads it. */
 const FileSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]+$/),
   name: z.string(),

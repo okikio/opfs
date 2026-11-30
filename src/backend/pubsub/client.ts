@@ -121,6 +121,7 @@ export const PubsubDeliverySchema: z.ZodObject<{
 }).strict().refine((value) => value.bytes.byteLength > 0 || Object.keys(value.attributes).length > 0);
 /** Bytes are private materialized copies; timestamps retain the original UTC fractional precision. */
 export type PubsubDeliveryType = Readonly<z.infer<typeof PubsubDeliverySchema>>;
+/** A Pub/Sub message, as the client reads it. */
 const MessageSchema = z.object({
   data: z.string().optional(),
   attributes: z.record(z.string(), z.string()).optional(),
@@ -128,6 +129,7 @@ const MessageSchema = z.object({
   publishTime: z.string(),
   orderingKey: z.string().optional(),
 });
+/** A pull response. */
 const PullSchema = z.object({
   receivedMessages: z.array(
     z.object({
@@ -137,7 +139,9 @@ const PullSchema = z.object({
     }),
   ).max(1000).nullable().optional(),
 });
+/** A publish response. */
 const PublishSchema = z.object({ messageIds: z.array(z.string()).min(1).max(1000) });
+/** An empty response, as for acknowledge. */
 const EmptySchema = z.object({}).strict();
 /** Sanitized schema failure does not echo OAuth tokens, acknowledgement IDs or message bytes. */
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -173,12 +177,15 @@ const jsonLimits: JsonLimitsType = {
 
 /** One configured project/API origin. Fetch and credential capabilities are borrowed; no socket pool or background task is acquired. */
 export interface PubsubClientOptionsType {
+  /** Base URL of the service. */
   readonly endpoint: string | URL;
   /** Selected project-ID profile: 6–30 lowercase letters/digits/hyphens, beginning with a letter. */
   readonly project: string;
+  /** Fetch implementation that the client borrows for every request. */
   readonly fetch: FetchType;
   /** Only Authorization may be returned. The detached URL cannot alter the admitted request. Omission permits an explicitly anonymous emulator. */
   readonly credentials?: (url: URL, signal?: AbortSignal) => HeadersInit | undefined | Promise<HeadersInit | undefined>;
+  /** Allow a plain `http:` endpoint. Default `false`, because credentials and data then travel without encryption. */
   readonly allowHttp?: boolean;
   /** Per-request deadline including credential preparation and owned response reading; default 60 seconds, maximum five minutes. */
   readonly timeoutMs?: number;
@@ -187,10 +194,12 @@ export interface PubsubClientOptionsType {
 }
 /** Per-operation cancellation; no consumer loop or automatic lease renewal is created. */
 export interface PubsubOperationType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 /** Explicit positive upper bound; a smaller/empty response does not prove that the backlog is empty. */
 export interface PubsubPullType extends PubsubOperationType {
+  /** Largest number of messages that one pull returns. */
   readonly maxMessages: number;
 }
 /** Strict resource IDs are literal names, not slashes, project overrides or arbitrary URL segments. */

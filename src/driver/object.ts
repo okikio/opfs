@@ -167,9 +167,11 @@ export interface ObjectListOptionsType {
 export interface ObjectBackend {
   /** Pure concrete input-route admission; called after adapter key translation. */
   admit?(input: DriverPlanInputType): DriverPlanType;
+  /** Name of the backend, for inspection and messages. */
   readonly name: string;
   /** Stable service/account/bucket namespace, excluding credentials. Required for automatic replay identity. */
   readonly identity?: string;
+  /** Operations that the backend supports. */
   readonly capabilities: {
     readonly rangeRead: boolean;
     readonly streamRead: boolean;
@@ -180,6 +182,7 @@ export interface ObjectBackend {
     readonly metadata?: boolean;
     readonly versions?: boolean;
   };
+  /** Limits of the backend. Absent means no known limit. */
   readonly limits?: AdapterLimitsType;
   /** Reads an object's metadata, or returns `null` when the object does not exist. */
   head(key: string, options?: { readonly signal?: AbortSignal }): Promise<ObjectStatType | null>;
@@ -209,6 +212,7 @@ export interface ObjectBackend {
  */
 export interface ObjectDriver<Backend extends ObjectBackend = ObjectBackend>
   extends Driver<Backend>, Omit<ObjectBackend, "limits"> {
+  /** Always `"object"`. It marks an object driver. */
   readonly kind: "object";
   /** Native object-store behaviors the backend can expose directly. */
   readonly capabilities: ObjectDriverCapabilitiesType;

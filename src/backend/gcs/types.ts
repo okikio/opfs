@@ -36,6 +36,7 @@ export interface GcsReceiptType extends ObjectReceiptType, GcsStatType {}
 
 /** One native object-list page, retaining each object's reported native metadata. */
 export interface GcsListType extends ObjectListType {
+  /** Objects of this page, each with its object name in `key`. */
   readonly objects: readonly (GcsStatType & { readonly key: string })[];
 }
 
@@ -45,6 +46,7 @@ export interface GcsHeadOptionsType {
   readonly revision?: RevisionType;
   /** Requires this metadata version together with the selected generation. */
   readonly ifMetagenerationMatch?: string;
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 
@@ -116,6 +118,7 @@ export interface GcsUploadWriteOptionsType {
   readonly total?: number;
   /** Declares this extent to be the final one; requires a complete total. */
   readonly final?: boolean;
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 

@@ -30,12 +30,15 @@ function decimal(value: string, maximum: string, zero = true): boolean {
   return value.length <= maximum.length && /^(0|[1-9][0-9]*)$/u.test(value) &&
     (zero || value !== "0") && (value.length < maximum.length || value <= maximum);
 }
+/** A decimal string for an unsigned 64-bit integer. */
 function unsigned(positive = false): z.ZodString {
   return z.string().refine((value) => decimal(value, "18446744073709551615", !positive));
 }
+/** A decimal string for a revision: a signed 64-bit integer that is not negative. */
 function revision(positive = false): z.ZodString {
   return z.string().refine((value) => decimal(value, "9223372036854775807", !positive));
 }
+/** A lease ID: a decimal string for a signed 64-bit integer. */
 const LeaseSchema = z.string().refine((value) =>
   value.startsWith("-")
     ? value !== "-0" && decimal(value.slice(1), "9223372036854775808", false)
@@ -74,8 +77,11 @@ export const EtcdCursorSchema: z.ZodObject<{
 });
 /** Dispatched mutation has no complete native transaction receipt. Reconcile key/revision; do not blindly repeat. */
 export class EtcdPublicationError extends Error {
+  /** The cluster may or may not have applied the change. Read the key and its revision before you try again. */
   readonly outcome = "unknown";
+  /** The mutation that was in progress. */
   readonly operation: "put" | "remove";
+  /** The key that the mutation addressed. */
   readonly key: string;
   /**
    * Creates the error.
@@ -96,6 +102,7 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   if (!result.success) throw new TypeError("Invalid etcd gateway data.");
   return result.data;
 }
+/** Copies a key or value and fails when it is larger than `maximum` bytes. */
 function key(value: Uint8Array, maximum = ETCD_KEY_BYTES): Uint8Array<ArrayBuffer> {
   if (!isBytes(value)) throw new TypeError("etcd keys require bytes.");
   const view = toView(value);
@@ -120,13 +127,16 @@ function decode(value: string, maximum: number, empty = false): Uint8Array<Array
   }
   return result;
 }
+/** True when two byte arrays are equal. */
 function same(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }
+/** Compares two byte arrays in byte order. */
 function compare(a: Uint8Array, b: Uint8Array): number {
   for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
   return a.length - b.length;
 }
+/** True when `a` starts with `prefix`. */
 function starts(a: Uint8Array, prefix: Uint8Array): boolean {
   return a.length >= prefix.length && prefix.every((v, i) => v === a[i]);
 }
@@ -141,6 +151,7 @@ function end(prefix: Uint8Array): Uint8Array<ArrayBuffer> {
   }
   return new Uint8Array([0]);
 }
+/** One key-value entry of an etcd JSON response. */
 const EntrySchema = z.object({
   key: z.string(),
   value: z.string().default(""),
@@ -149,6 +160,7 @@ const EntrySchema = z.object({
   version: revision(true),
   lease: LeaseSchema.default("0"),
 });
+/** An etcd range response. */
 const RangeSchema = z.object({
   header: EtcdHeaderSchema,
   kvs: z.array(EntrySchema).max(1000).default([]),
@@ -156,12 +168,14 @@ const RangeSchema = z.object({
   more: z.boolean().default(false),
 });
 // Native nested KV receipts carry revision-only headers; only the outer header is populated with cluster/member/term.
+/** Response header inside a transaction response. */
 const NestedHeaderSchema = z.object({
   revision: revision(true),
   cluster_id: unsigned().optional(),
   member_id: unsigned().optional(),
   raft_term: unsigned().optional(),
 });
+/** An etcd transaction response. */
 const TxnSchema = z.object({
   header: EtcdHeaderSchema,
   succeeded: z.boolean().default(false),

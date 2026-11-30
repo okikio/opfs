@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Lint the public API documentation"
+#MISE description="Lint the documentation of every deno.json export entry"
 #MISE depends=["prepare:deps"]
 set -euo pipefail
-exec deno doc --lint mod.ts
+exec node tools/check/docs.ts

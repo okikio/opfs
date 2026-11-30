@@ -1,6 +1,7 @@
 /** The errors of `client.ts`, which re-exports the public ones. @module */
 /** Native failure excludes provider URLs, tokens and response bodies from the message. */
 export class OnedriveError extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
   /**
    * Creates the error.

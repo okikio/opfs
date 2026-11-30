@@ -4,11 +4,13 @@ import { isBytes, toView } from "../bytes.ts";
 
 /** Options for one tus request; cancellation never terminates remote upload state. */
 export interface TusRequestOptionsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 
 /** Explicit transport and authentication policy for a tus 1.0 endpoint. */
 export interface TusClientOptionsType {
+  /** Base URL of the service. */
   readonly endpoint: string | URL;
   /** Borrowed Fetch implementation, acquired only when constructing this client. */
   readonly fetch?: FetchType;
@@ -22,14 +24,19 @@ export interface TusClientOptionsType {
 
 /** Live endpoint discovery; advertised extensions are not all implemented by this client. */
 export interface TusCapabilitiesType {
+  /** tus versions that the server supports, from `Tus-Version`. */
   readonly versions: readonly string[];
+  /** Extensions that the server supports, from `Tus-Extension`. */
   readonly extensions: readonly string[];
+  /** Largest upload that the server accepts, from `Tus-Max-Size`. */
   readonly maxSize?: number;
 }
 
 /** Protocol failure. Transport failures preserve their original rejection reason instead. */
 export class TusError extends Error {
+  /** Category of the failure. */
   readonly code: "protocol" | "conflict" | "missing" | "unsupported";
+  /** HTTP status of the response, when there was one. */
   readonly status: number | undefined;
   /**
    * Creates the error.

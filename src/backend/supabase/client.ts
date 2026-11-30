@@ -27,17 +27,24 @@ import { SupabaseError, SupabasePublicationError } from "./error.ts";
 export const SUPABASE_BUFFER_BYTES = 64 * 1024 * 1024;
 /** Explicit Storage API root and files bucket. No account, credentials, schema or backend are discovered. */
 export interface SupabaseOptionsType {
+  /** Base URL of the service. */
   readonly endpoint: string | URL;
+  /** Bucket name. */
   readonly bucket: string;
+  /** Returns the tokens for one request URL. The client calls it for each request, so tokens can rotate. */
   readonly credentials?: (
     url: URL,
     signal?: AbortSignal,
   ) => SupabaseCredentialsType | PromiseLike<SupabaseCredentialsType>;
+  /** Fetch implementation that the client borrows. Default: `globalThis.fetch`. */
   readonly fetch?: FetchType;
+  /** Timeout and retry policy for each request. See `RequestPolicyType`. */
   readonly request?: RequestPolicyType;
+  /** Allow a plain `http:` endpoint. Default `false`, because credentials and data then travel without encryption. */
   readonly allowHttp?: boolean;
   /** Exact origins allowed for signed downloads, even when the signed target is the API origin. */
   readonly signedOrigins?: readonly string[];
+  /** Largest file to read or write, in bytes. */
   readonly maxBytes?: number;
 }
 /** Segment admission precedes URL encoding, avoiding dot/separator aliases without normalizing the caller's key. */
@@ -53,6 +60,7 @@ function component(value: string): string {
   }
   return value;
 }
+/** Checks an object key: a length limit and a valid path form. */
 function key(value: string): string {
   if (typeof value !== "string" || value.length > 8192) {
     throw new RangeError("Supabase Storage key exceeds its budget.");
@@ -60,21 +68,25 @@ function key(value: string): string {
   for (const part of value.split("/")) component(part);
   return value;
 }
+/** Encodes each segment of a key for a URL path. */
 function encodeKey(value: string): string {
   return value.split("/").map(encodeURIComponent).join("/");
 }
+/** Checks a token: printable ASCII with no spaces, at most 8192 characters. */
 function token(value: string): string {
   if (typeof value !== "string" || !value || value.length > 8192 || /[^\x21-\x7e]/.test(value)) {
     throw new TypeError("Invalid Supabase Storage token.");
   }
   return value;
 }
+/** Checks a media type header value: printable ASCII, at most 256 characters. */
 function header(value: string): string {
   if (typeof value !== "string" || !value || value.length > 256 || /[^\x20-\x7e]/.test(value)) {
     throw new TypeError("Invalid Supabase Storage media header.");
   }
   return value;
 }
+/** Parses a URL and refuses `http:` unless it is allowed. */
 function url(value: string | URL, http: boolean): URL {
   if (typeof value === "string" && value.length > 65536) {
     throw new RangeError("Supabase Storage URL exceeds its budget.");
@@ -106,6 +118,7 @@ const jsonLimits: JsonLimitsType = {
   number: readFiniteNumber,
 };
 
+/** Supabase object info, as the client reads it. */
 const InfoSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -116,11 +129,13 @@ const InfoSchema = z.object({
   content_type: z.string().nullish(),
   metadata: z.record(z.string(), z.unknown()).nullish(),
 });
+/** One list entry, as the client reads it. */
 const EntrySchema = z.object({
   id: z.string().nullable(),
   name: z.string(),
   metadata: z.record(z.string(), z.unknown()).nullish(),
 });
+/** One entry of a delete response. */
 const DeletedSchema = z.object({
   id: z.string(),
   name: z.string(),

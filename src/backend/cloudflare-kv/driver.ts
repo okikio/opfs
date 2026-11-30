@@ -27,6 +27,7 @@ const MetadataSchema = z.object({
   mediaType: z.string().max(1024).optional(),
   metadata: z.record(z.string().max(1024), z.string().max(1024)),
 }).strict();
+/** Metadata that the driver stores with each value. */
 type MetadataType = z.infer<typeof MetadataSchema>;
 /** Keep string allocation bounded before UTF-8 validation and refuse replacement encoding. */
 function text(value: string, maximum: number): void {
