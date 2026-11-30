@@ -8,7 +8,7 @@
  *
  * @module
  */
-import type { AbortByteSource } from "./abort.ts";
+import type { AbortStreamSource } from "./abort.ts";
 
 /** Exact native acquisition binds the returned reader to this precise source. */
 export const nativeGetReader = ReadableStream.prototype.getReader;
@@ -197,4 +197,4 @@ export function openBytes(source: ReadableStream<Uint8Array>): ByteReader {
 }
 
 /** Exact wrapper identity owns retirement; a structural or borrowed stream does not. */
-export const owners = new WeakMap<ReadableStream<Uint8Array>, AbortByteSource>();
+export const owners = new WeakMap<ReadableStream<Uint8Array>, AbortStreamSource>();

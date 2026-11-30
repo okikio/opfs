@@ -1,5 +1,5 @@
 /** Injected Cloudflare R2 bindings; this module never discovers Worker globals or opens a service. @module */
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import type { ObjectBackend, ObjectStatType } from "../../driver/object.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
@@ -118,7 +118,7 @@ function stat(object: R2ObjectType, expected: string): ObjectStatType {
     object.key !== expected || !object.version || !/^"[\x21\x23-\x7e\x80-\xff]*"$/.test(object.httpEtag) ||
     object.httpEtag !== `"${object.etag}"`
   ) throw new TypeError("R2 metadata has inconsistent key, version or ETag.");
-  const size = toInteger(object.size, "R2 object size");
+  const size = checkInteger(object.size, "R2 object size");
   const uploaded = Date.prototype.getTime.call(object.uploaded);
   if (!Number.isFinite(uploaded)) throw new TypeError("R2 upload date is invalid.");
   return {
@@ -139,9 +139,9 @@ function condition(value: string | undefined): void {
 }
 /** Compose the portable object API over a borrowed native binding. Construction performs no binding calls. */
 export function createR2Client(binding: R2Binding, options: R2ClientOptionsType = {}): R2Client {
-  const maxUploadBytes = toInteger(options.maxUploadBytes ?? R2_UPLOAD_BYTES, "R2 upload policy", R2_UPLOAD_BYTES);
-  const maxReadBytes = toInteger(options.maxReadBytes ?? 64 * 1024 * 1024, "R2 read policy");
-  const maxChunkBytes = toInteger(options.maxChunkBytes ?? 1024 * 1024, "R2 chunk policy");
+  const maxUploadBytes = checkInteger(options.maxUploadBytes ?? R2_UPLOAD_BYTES, "R2 upload policy", R2_UPLOAD_BYTES);
+  const maxReadBytes = checkInteger(options.maxReadBytes ?? 64 * 1024 * 1024, "R2 read policy");
+  const maxChunkBytes = checkInteger(options.maxChunkBytes ?? 1024 * 1024, "R2 chunk policy");
   if (maxChunkBytes === 0) throw new RangeError("R2 chunk policy must be positive.");
   return {
     name: "r2",
@@ -280,7 +280,7 @@ export function createR2Client(binding: R2Binding, options: R2ClientOptionsType 
     },
     async list(request) {
       key(request.prefix, true);
-      const limit = toInteger(request.limit ?? 1000, "R2 page limit", 1000);
+      const limit = checkInteger(request.limit ?? 1000, "R2 page limit", 1000);
       if (!limit) throw new RangeError("R2 page limit must be positive.");
       if (request.delimiter !== undefined && request.delimiter !== "/") {
         throw new TypeError("This R2 profile admits only a slash delimiter.");

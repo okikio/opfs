@@ -1,5 +1,18 @@
 /** Box native IDs, versioned downloads and part-based upload sessions. @module */
-import { digest, endpoint, fields, file, id, item, origins, PartSchema, retry, sha1, target, text } from "./parse.ts";
+import {
+  digest,
+  endpoint,
+  fields,
+  id,
+  origins,
+  parseFile,
+  parseItem,
+  PartSchema,
+  retry,
+  sha1,
+  target,
+  text,
+} from "./parse.ts";
 import { BoxError, BoxPendingError, BoxPublicationError } from "./error.ts";
 import type {
   BoxCommitType,
@@ -16,7 +29,7 @@ import type {
   BoxUploadType,
   BoxVersionType,
 } from "./types.ts";
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import { exactLength } from "../../client/body.ts";
 import { z } from "zod";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
@@ -59,10 +72,10 @@ export class BoxClient {
     this.#token = options.token;
     this.#fetch = options.fetch ?? globalThis.fetch;
     this.#policy = options.request === undefined ? undefined : { ...options.request };
-    this.#bytes = toInteger(options.maxBytes ?? 8 * 1024 * 1024, "Box byte budget", BOX_BUFFER_BYTES);
-    this.#pages = toInteger(options.maxPages ?? 1000, "Box page budget", 100000);
-    this.#entries = toInteger(options.maxEntries ?? 100000, "Box entry budget", 1000000);
-    this.#parts = toInteger(options.maxParts ?? 10000, "Box part budget", 10000);
+    this.#bytes = checkInteger(options.maxBytes ?? 8 * 1024 * 1024, "Box byte budget", BOX_BUFFER_BYTES);
+    this.#pages = checkInteger(options.maxPages ?? 1000, "Box page budget", 100000);
+    this.#entries = checkInteger(options.maxEntries ?? 100000, "Box entry budget", 1000000);
+    this.#parts = checkInteger(options.maxParts ?? 10000, "Box part budget", 10000);
     this.#context = new Headers();
     if (options.asUser !== undefined) this.#context.set("As-User", id(options.asUser));
   }
@@ -146,7 +159,7 @@ export class BoxClient {
     return await this.#json(
       await this.#send(this.#url(`files/${selected}`), "GET", new Headers(), undefined, signal),
       200,
-      (value) => file(value, selected),
+      (value) => parseFile(value, selected),
     );
   }
   /** A retained version has its own ID and size, selected through the requested file route. */
@@ -184,7 +197,7 @@ export class BoxClient {
         next_marker: z.string().max(8192).nullable().optional(),
       }).parse(value);
       return {
-        entries: data.entries.map(item),
+        entries: data.entries.map(parseItem),
         ...(data.next_marker ? { nextMarker: text(data.next_marker, "marker", 8192) } : {}),
       };
     });
@@ -335,7 +348,7 @@ export class BoxClient {
   /** Exactly one complete File receipt is required before reporting publication. */
   #receipt(value: unknown, selected: BoxTargetType, size: number, expected?: string): BoxFileType {
     const data = z.object({ total_count: z.literal(1), entries: z.array(z.unknown()).length(1) }).parse(value);
-    const stored = file(data.entries[0], selected.kind === "replace" ? selected.fileId : undefined);
+    const stored = parseFile(data.entries[0], selected.kind === "replace" ? selected.fileId : undefined);
     if (
       stored.size !== size || expected !== undefined && stored.sha1 !== expected ||
       selected.kind === "create" && stored.parentId !== undefined && stored.parentId !== selected.folderId
@@ -400,9 +413,9 @@ export class BoxClient {
   #capture(upload: BoxUploadType): BoxUploadType {
     const sessionId = text(upload.id, "session ID", 256);
     if (!/^[A-Za-z0-9_-]+$/.test(sessionId)) throw new TypeError("Invalid Box session ID.");
-    const size = toInteger(upload.size, "Box session file size"),
-      partSize = toInteger(upload.partSize, "Box part size", this.#bytes),
-      totalParts = toInteger(upload.totalParts, "Box total parts", this.#parts);
+    const size = checkInteger(upload.size, "Box session file size"),
+      partSize = checkInteger(upload.partSize, "Box part size", this.#bytes),
+      totalParts = checkInteger(upload.totalParts, "Box total parts", this.#parts);
     if (size === 0 || partSize === 0 || totalParts !== Math.ceil(size / partSize)) {
       throw new TypeError("Box session has inconsistent fixed extents.");
     }
@@ -456,12 +469,12 @@ export class BoxClient {
     });
     return {
       upload,
-      processedParts: toInteger(data.num_parts_processed, "Box processed part count", upload.totalParts),
+      processedParts: checkInteger(data.num_parts_processed, "Box processed part count", upload.totalParts),
     };
   }
   /** Native create/replace sessions; account size permissions and minimum-size enforcement remain provider-owned. */
   async startUpload(selectedTarget: BoxTargetType, size: number, signal?: AbortSignal): Promise<BoxUploadType> {
-    const selected = target(selectedTarget), amount = toInteger(size, "Box file size");
+    const selected = target(selectedTarget), amount = checkInteger(size, "Box file size");
     if (amount === 0) {
       throw new RangeError("Box chunked sessions require a nonempty file; use multipart for empty files.");
     }
@@ -511,7 +524,7 @@ export class BoxClient {
     options: { readonly offset?: number; readonly signal?: AbortSignal } = {},
   ): Promise<BoxPartsPageType> {
     const captured = this.#capture(upload),
-      offset = toInteger(options.offset ?? 0, "Box part page offset", 10000),
+      offset = checkInteger(options.offset ?? 0, "Box part page offset", 10000),
       signal = options.signal;
     const url = new URL(`${captured.endpoint}/parts`);
     url.searchParams.set("offset", String(offset));
@@ -523,8 +536,8 @@ export class BoxClient {
         limit: z.number(),
         total_count: z.number(),
       }).parse(value);
-      const total = toInteger(data.total_count, "Box part collection bound", this.#parts),
-        limit = toInteger(data.limit, "Box part page limit", 1000);
+      const total = checkInteger(data.total_count, "Box part collection bound", this.#parts),
+        limit = checkInteger(data.limit, "Box part page limit", 1000);
       if (
         data.offset !== offset || limit === 0 || data.entries.length > limit || total < offset + data.entries.length
       ) throw new TypeError("Box part page has inconsistent positions.");
@@ -558,7 +571,7 @@ export class BoxClient {
     options: { readonly subtle: Pick<SubtleCrypto, "digest">; readonly signal?: AbortSignal },
   ): Promise<BoxPartType> {
     const captured = this.#capture(upload),
-      offset = toInteger(at, "Box part offset"),
+      offset = checkInteger(at, "Box part offset"),
       owned = this.#owned(bytes),
       subtle = options.subtle,
       signal = options.signal;

@@ -16,8 +16,8 @@ import {
   HashSchema,
   SizeSchema,
 } from "./schema.ts";
-import { hex, sha256 } from "../../client/sigv4.ts";
-import { isBytes, toView } from "../../bytes.ts";
+import { sha256 } from "../../client/sigv4.ts";
+import { hex, isBytes, toView } from "../../bytes.ts";
 
 /** Decode only an admitted digest; never hash the textual hex as a tree node. */
 export function digestBytes(value: string): Uint8Array<ArrayBuffer> {

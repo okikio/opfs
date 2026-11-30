@@ -5,7 +5,7 @@ import { expect } from "@std/expect";
 import { createByteSource } from "../../src/source.ts";
 import { openZip } from "../../src/archive/zip/mod.ts";
 import { createResponseRecord, createWarcStream } from "../../src/archive/warc/write.ts";
-import { type CdxjInputType, createCdxj, getSurt, openWacz } from "../../src/archive/wacz/mod.ts";
+import { type CdxjInputType, createCdxj, openWacz, surt } from "../../src/archive/wacz/mod.ts";
 import { checkZipnum } from "../../src/archive/wacz/verify.ts";
 import { createWaczStream } from "../../src/archive/wacz/write.ts";
 import {
@@ -130,11 +130,11 @@ describe("ZipNum compressed CDXJ index", () => {
     expect(report.records).toBe(12);
     expect(report.blocks).toBe(4);
     for (const page of crawl.pages) {
-      const found = await wacz.getRecords(page.url);
+      const found = await wacz.findRecords(page.url);
       expect(found.map((record) => record.url)).toEqual([page.url]);
-      expect(found[0]!.key).toBe(getSurt(page.url));
+      expect(found[0]!.key).toBe(surt(page.url));
     }
-    expect(await wacz.getRecords("https://example.com/missing")).toEqual([]);
+    expect(await wacz.findRecords("https://example.com/missing")).toEqual([]);
     expect((await wacz.readIndex()).length).toBe(12);
   });
 

@@ -1,5 +1,5 @@
 /** Borrowed Cloudflare D1 bindings with a versioned, bounded record layout. @module */
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import { z } from "zod";
 import { RecordMetadataSchema, RecordSchema, SqlIdentifierSchema } from "../../schema/mod.ts";
 import type { RecordType } from "../../schema/mod.ts";
@@ -149,10 +149,10 @@ export async function createD1Driver(
   const table = SqlIdentifierSchema.parse(options.table ?? "opfs_d1_v1");
   if (table.length > 64) throw new RangeError("D1 table identifier exceeds the 64-character profile.");
   const q = `"${table}"`;
-  const maximum = toInteger(options.maxFileBytes ?? D1_FILE_BYTES, "D1 file policy", D1_FILE_BYTES);
-  const pageSize = toInteger(options.pageSize ?? 64, "D1 page size", 128);
+  const maximum = checkInteger(options.maxFileBytes ?? D1_FILE_BYTES, "D1 file policy", D1_FILE_BYTES);
+  const pageSize = checkInteger(options.pageSize ?? 64, "D1 page size", 128);
   if (pageSize === 0) throw new RangeError("D1 page size must be positive.");
-  const maxListEntries = toInteger(options.maxListEntries ?? 10_000, "D1 listing entry policy", 1_000_000);
+  const maxListEntries = checkInteger(options.maxListEntries ?? 10_000, "D1 listing entry policy", 1_000_000);
   /** Every D1 API result must affirm success; successful Promise settlement alone is insufficient. */
   function checked(result: D1ResultType, operation: string): D1ResultType {
     if (result.success !== true) throw new D1Error(operation, result);

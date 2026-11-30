@@ -1,5 +1,5 @@
 /** Explicit-partition Kafka classic APIs. No transport, credentials, retry loop or filesystem is discovered. @module */
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import { Reader, Writer } from "./wire.ts";
 import { decodeRecords, encodeBatch, recordLimits, snapshotRecords } from "./records.ts";
 import type { KafkaRecordLimitsType, KafkaRecordType } from "./records.ts";
@@ -117,13 +117,13 @@ function requireValue(value: boolean, message: string): asserts value {
   if (!value) throw new TypeError(`Malformed or unsupported Kafka ${message}.`);
 }
 function throttle(reader: Reader): number {
-  return toInteger(reader.int(), "Kafka integer", 2147483647);
+  return checkInteger(reader.int(), "Kafka integer", 2147483647);
 }
 /** Validate collections before iteration; replica order remains distinct from ISR membership. */
 function nodes(reader: Reader): number[] {
   const count = reader.arrayLength(4, false, 128), result: number[] = [], seen = new Set<number>();
   for (let at = 0; at < count; at++) {
-    const id = toInteger(reader.int(), "Kafka integer", 2147483647);
+    const id = checkInteger(reader.int(), "Kafka integer", 2147483647);
     requireValue(!seen.has(id), "duplicate node ID");
     seen.add(id);
     result.push(id);
@@ -135,7 +135,7 @@ function metadata(bytes: Uint8Array, topic: string): KafkaMetadataType {
   const reader = new Reader(bytes), throttleMs = throttle(reader), count = reader.arrayLength(12, false, 128);
   const brokers: KafkaBrokerType[] = [], seen = new Set<number>();
   for (let at = 0; at < count; at++) {
-    const id = toInteger(reader.int(), "Kafka integer", 2147483647),
+    const id = checkInteger(reader.int(), "Kafka integer", 2147483647),
       host = reader.text(),
       port = reader.int(),
       rack = reader.text(true);
@@ -147,7 +147,7 @@ function metadata(bytes: Uint8Array, topic: string): KafkaMetadataType {
     seen.add(id);
     brokers.push({ id, host, port, rack });
   }
-  const clusterId = reader.text(true), controllerId = toInteger(reader.int(), "Kafka integer", 2147483647, -1);
+  const clusterId = reader.text(true), controllerId = checkInteger(reader.int(), "Kafka integer", 2147483647, -1);
   requireValue((clusterId?.length ?? 0) <= 1024 && reader.arrayLength(9, false, 1) === 1, "metadata topic extent");
   const error = reader.short(), actual = reader.text(), flag = reader.byte();
   requireValue(actual === topic && flag <= 1, "metadata topic identity");
@@ -157,8 +157,8 @@ function metadata(bytes: Uint8Array, topic: string): KafkaMetadataType {
   let remainingNodes = 8192;
   for (let at = 0; at < length; at++) {
     const error = reader.short(),
-      index = toInteger(reader.int(), "Kafka integer", 2147483647),
-      leader = toInteger(reader.int(), "Kafka integer", 2147483647, -1);
+      index = checkInteger(reader.int(), "Kafka integer", 2147483647),
+      leader = checkInteger(reader.int(), "Kafka integer", 2147483647, -1);
     requireValue(!indexes.has(index), "duplicate partition");
     indexes.add(index);
     const replicas = nodes(reader), isr = nodes(reader);
@@ -206,8 +206,8 @@ export class KafkaClient {
       throw new TypeError("Invalid Kafka topic.");
     }
     this.#topic = topic;
-    this.#partition = toInteger(options.partition, "Kafka integer", 2147483647);
-    this.#broker = toInteger(options.brokerId, "Kafka integer", 2147483647);
+    this.#partition = checkInteger(options.partition, "Kafka integer", 2147483647);
+    this.#broker = checkInteger(options.brokerId, "Kafka integer", 2147483647);
     const acquire = options.openChannel;
     if (typeof acquire !== "function") throw new TypeError("Kafka requires an explicit channel opener.");
     const { signal, timeoutMs, cleanupMs, allowPlaintext, maxBytes, maxRecords, maxHeaders, maxRecordHeaders } =

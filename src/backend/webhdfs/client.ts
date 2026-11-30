@@ -1,5 +1,5 @@
 /** Native WebHDFS requests with explicit NameNode/DataNode authority. @module */
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import { RequestMetrics, sendRequest } from "../../client/request.ts";
 import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../client/request.ts";
 import { readResponse } from "../../client/response.ts";
@@ -180,8 +180,8 @@ function entry(value: unknown, child: boolean): WebhdfsEntryType {
   return Object.freeze({
     name: row.pathSuffix,
     kind,
-    size: toInteger(row.length, "file length"),
-    lastModified: toInteger(row.modificationTime, "modification time"),
+    size: checkInteger(row.length, "file length"),
+    lastModified: checkInteger(row.modificationTime, "modification time"),
   });
 }
 
@@ -288,10 +288,10 @@ class Client implements WebhdfsClient {
     this.#auth = options.auth;
     this.#fetch = options.fetch ?? globalThis.fetch;
     this.#policy = options.policy === undefined ? undefined : { ...options.policy };
-    this.#writeBytes = toInteger(options.maxWriteBytes ?? 8 * 1024 * 1024, "maxWriteBytes");
-    this.#readBytes = toInteger(options.maxReadBytes ?? 1024 * 1024 * 1024, "maxReadBytes");
-    this.#entries = toInteger(options.maxEntries ?? 100000, "maxEntries");
-    this.#pages = toInteger(options.maxPages ?? 10000, "maxPages");
+    this.#writeBytes = checkInteger(options.maxWriteBytes ?? 8 * 1024 * 1024, "maxWriteBytes");
+    this.#readBytes = checkInteger(options.maxReadBytes ?? 1024 * 1024 * 1024, "maxReadBytes");
+    this.#entries = checkInteger(options.maxEntries ?? 100000, "maxEntries");
+    this.#pages = checkInteger(options.maxPages ?? 10000, "maxPages");
     this.name = options.name ?? "webhdfs";
   }
 
@@ -467,7 +467,7 @@ class Client implements WebhdfsClient {
           .DirectoryListing,
       );
       if (typeof listing.remainingEntries !== "number") throw new TypeError("Missing WebHDFS remainingEntries.");
-      const remaining = toInteger(listing.remainingEntries, "remaining entries");
+      const remaining = checkInteger(listing.remainingEntries, "remaining entries");
       const values = object(object(listing.partialListing).FileStatuses).FileStatus;
       if (!Array.isArray(values)) throw new TypeError("Malformed WebHDFS partial listing.");
       if (values.length > this.#entries - result.length) throw new RangeError("WebHDFS listing exceeds maxEntries.");
@@ -512,7 +512,11 @@ class Client implements WebhdfsClient {
         throw new TypeError("Encoded WebHDFS responses cannot preserve offsets.");
       }
       const text = response.headers.get("content-length");
-      const expected = text === null ? undefined : /^\d+$/.test(text) ? toInteger(Number(text), "Content-Length") : NaN;
+      const expected = text === null
+        ? undefined
+        : /^\d+$/.test(text)
+        ? checkInteger(Number(text), "Content-Length")
+        : NaN;
       const maximum = Math.min(length ?? this.#readBytes, this.#readBytes);
       if (expected !== undefined && (!Number.isSafeInteger(expected) || expected > maximum)) {
         throw new RangeError("WebHDFS Content-Length exceeds its extent or limit.");

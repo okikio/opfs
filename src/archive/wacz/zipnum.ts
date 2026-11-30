@@ -26,6 +26,7 @@
  */
 import { Sha256 } from "../../hash.ts";
 import { ArchiveError, invalid } from "../../format/error.ts";
+import { hex } from "../../bytes.ts";
 
 /** The `format` value of the `!meta` line. */
 export const ZIPNUM_FORMAT = "cdxj-gzip-1.0";
@@ -82,16 +83,11 @@ export interface ZipnumOptionsType {
 
 const encoder = new TextEncoder();
 
-/** Returns lowercase hex. */
-function toHex(bytes: Uint8Array): string {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 /** Returns `sha256:<hex>` of the bytes, the digest form `index.idx` uses. */
 export function getBlockDigest(bytes: Uint8Array): string {
   const hash = new Sha256();
   hash.update(bytes);
-  return `sha256:${toHex(hash.digest())}`;
+  return `sha256:${hex(hash.digest())}`;
 }
 
 /** Returns the key and timestamp of a CDXJ line: everything before ` {`. */

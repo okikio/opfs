@@ -21,14 +21,14 @@ import {
   walkChildren,
 } from "./tree.ts";
 import {
+  checkBufferLimit,
+  checkConcurrency,
   DEFAULT_LOCK_PREFIX,
-  getAdapterSignalOptions,
-  getBufferLimit,
-  getConcurrency,
-  getOptimizations,
   getWriteSize,
-  parseOption,
+  parseOptimizations,
+  signalOptions,
 } from "./options.ts";
+import { parseOption } from "../schema/option.ts";
 import type {
   CopyOptionsType,
   DirectoryEntryType,
@@ -62,7 +62,7 @@ import { MutationLocks } from "./lock.ts";
 import { basename, dirname, normalizePath, ROOT_PATH } from "../path.ts";
 import { CoordinationModeSchema, EntryKindSchema, MetricsModeSchema, WriteModeSchema } from "../schema/mod.ts";
 import type { MetricsModeType, OptimizationType, SupportModeType } from "../schema/types.ts";
-import { getSupport, type InspectionType } from "../capability.ts";
+import { type InspectionType, resolveSupport } from "../capability.ts";
 import { Metrics, type MetricsType } from "../metrics.ts";
 import { createPlan, type PlanInputType, type PlanType } from "../plan.ts";
 import {
@@ -76,8 +76,8 @@ import {
   withAbortSignal,
   type WriteDataType,
 } from "../stream/mod.ts";
-import { ManagedSyncFile, type SyncFile } from "./sync.ts";
-import { ManagedWritableFile, type WritableFile } from "./writable.ts";
+import { LockedSyncFile, type SyncFile } from "./sync.ts";
+import { LockedWritableFile, type WritableFile } from "./writable.ts";
 import { DirectoryHandle, type DirectoryHandleType, FileHandle, type FileHandleType } from "./handle.ts";
 
 /**
@@ -120,12 +120,12 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
   /** Acquires facade coordination state while borrowing or owning the selected adapter as configured. */
   constructor(adapter: Adapter<Backend>, options: FileSystemOptionsType) {
     this.adapter = adapter;
-    this.maxBufferedWriteBytes = getBufferLimit(options.maxBufferedWriteBytes);
-    this.optimizations = getOptimizations(options.optimizations);
-    this.metricsMode = parseOption(MetricsModeSchema, options.metrics ?? "basic", "metrics mode");
+    this.maxBufferedWriteBytes = checkBufferLimit(options.maxBufferedWriteBytes);
+    this.optimizations = parseOptimizations(options.optimizations);
+    this.metricsMode = parseOption(MetricsModeSchema, options.metrics ?? "basic", "filesystem metrics mode");
     this.#metrics = new Metrics(this.metricsMode);
     this.#locks = new MutationLocks(
-      parseOption(CoordinationModeSchema, options.coordination ?? "auto", "coordination mode"),
+      parseOption(CoordinationModeSchema, options.coordination ?? "auto", "filesystem coordination mode"),
       options.lockPrefix ?? DEFAULT_LOCK_PREFIX,
     );
     this.#disposeAdapter = options.disposeAdapter ?? false;
@@ -157,7 +157,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
         ...(this.adapter.limits === undefined ? {} : { limits: this.adapter.limits }),
         ...(this.adapter.partition === undefined ? {} : { partition: this.adapter.partition }),
       },
-      support: getSupport(this.adapter, this.optimizations),
+      support: resolveSupport(this.adapter, this.optimizations),
       optimizations: this.optimizations,
       maxBufferedWriteBytes: this.maxBufferedWriteBytes,
       metricsMode: this.metricsMode,
@@ -250,7 +250,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
       try {
         if (options.recursive) await ensureParents(this.adapter, normalized, options.signal);
         else {
-          const parent = await this.adapter.stat(dirname(normalized), getAdapterSignalOptions(options.signal));
+          const parent = await this.adapter.stat(dirname(normalized), signalOptions(options.signal));
           if (parent?.kind !== "directory") {
             throw new FileSystemError(
               "not-found",
@@ -259,7 +259,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
               `Parent directory '${dirname(normalized)}' does not exist.`,
             );
           }
-          const existing = await this.adapter.stat(normalized, getAdapterSignalOptions(options.signal));
+          const existing = await this.adapter.stat(normalized, signalOptions(options.signal));
           if (existing?.kind === "file") {
             throw new FileSystemError(
               "type-mismatch",
@@ -268,7 +268,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
               `'${normalized}' is a file.`,
             );
           }
-          if (existing === null) await this.adapter.createDir(normalized, getAdapterSignalOptions(options.signal));
+          if (existing === null) await this.adapter.createDir(normalized, signalOptions(options.signal));
         }
       } finally {
         lock.release();
@@ -276,7 +276,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
       return new DirectoryHandle(this, normalized);
     }
 
-    const stat = await this.adapter.stat(normalized, getAdapterSignalOptions(options.signal));
+    const stat = await this.adapter.stat(normalized, signalOptions(options.signal));
     if (stat === null) {
       throw new FileSystemError(
         "not-found",
@@ -308,7 +308,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
     throwIfAborted(options.signal, "get-file", normalized);
 
     if (options.create) this.#admit({ operation: "write", path: normalized, mode: "replace" });
-    let stat = await this.adapter.stat(normalized, getAdapterSignalOptions(options.signal));
+    let stat = await this.adapter.stat(normalized, signalOptions(options.signal));
     if (stat?.kind === "directory") {
       throw new FileSystemError("type-mismatch", "get-file", normalized, `'${normalized}' is a directory.`);
     }
@@ -316,7 +316,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
       const lock = await this.#locks.acquireFile(normalized, options.signal);
       try {
         if (options.parents) await ensureParents(this.adapter, dirname(normalized), options.signal);
-        const parent = await this.adapter.stat(dirname(normalized), getAdapterSignalOptions(options.signal));
+        const parent = await this.adapter.stat(dirname(normalized), signalOptions(options.signal));
         if (parent?.kind !== "directory") {
           throw new FileSystemError(
             "not-found",
@@ -325,14 +325,14 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
             `Parent directory '${dirname(normalized)}' does not exist.`,
           );
         }
-        stat = await this.adapter.stat(normalized, getAdapterSignalOptions(options.signal));
+        stat = await this.adapter.stat(normalized, signalOptions(options.signal));
         if (stat?.kind === "directory") {
           throw new FileSystemError("type-mismatch", "get-file", normalized, `'${normalized}' is a directory.`);
         }
         if (stat === null) {
           await this.adapter.writeFile(normalized, new Uint8Array(), {
             mode: "replace",
-            ...getAdapterSignalOptions(options.signal),
+            ...signalOptions(options.signal),
           });
         }
       } finally {
@@ -367,7 +367,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
     }
 
     try {
-      const stat = await this.adapter.stat(normalized, getAdapterSignalOptions(options.signal));
+      const stat = await this.adapter.stat(normalized, signalOptions(options.signal));
       if (stat === null) {
         throw new FileSystemError("not-found", "stat", normalized, `Entry '${normalized}' does not exist.`);
       }
@@ -407,7 +407,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
     const kind = options.kind === undefined ? undefined : EntryKindSchema.parse(options.kind);
     if (normalized === ROOT_PATH) return kind === undefined || kind === "directory";
     try {
-      const stat = await this.adapter.stat(normalized, getAdapterSignalOptions(options.signal));
+      const stat = await this.adapter.stat(normalized, signalOptions(options.signal));
       return stat !== null && (kind === undefined || stat.kind === kind);
     } catch (error) {
       const normalizedError = toFileSystemError(error, "exists", normalized);
@@ -428,11 +428,11 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
         await ensureParents(this.adapter, normalized, options.signal);
         return;
       }
-      const existing = await this.adapter.stat(normalized, getAdapterSignalOptions(options.signal));
+      const existing = await this.adapter.stat(normalized, signalOptions(options.signal));
       if (existing !== null) {
         throw new FileSystemError("already-exists", "mkdir", normalized, `Entry '${normalized}' already exists.`);
       }
-      const parent = await this.adapter.stat(dirname(normalized), getAdapterSignalOptions(options.signal));
+      const parent = await this.adapter.stat(dirname(normalized), signalOptions(options.signal));
       if (parent?.kind !== "directory") {
         throw new FileSystemError(
           "not-found",
@@ -441,7 +441,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
           `Parent directory '${dirname(normalized)}' does not exist.`,
         );
       }
-      await this.adapter.createDir(normalized, getAdapterSignalOptions(options.signal));
+      await this.adapter.createDir(normalized, signalOptions(options.signal));
     } finally {
       lock.release();
     }
@@ -461,7 +461,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
 
   /** Creates an empty file only when the path is missing and never truncates an existing file. */
   async ensureFile(path: string, options: SignalOptionsType = {}): Promise<void> {
-    await this.getFileHandle(path, { create: true, parents: true, ...getAdapterSignalOptions(options.signal) });
+    await this.getFileHandle(path, { create: true, parents: true, ...signalOptions(options.signal) });
   }
 
   /**
@@ -473,7 +473,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
   async *readDir(path = ROOT_PATH, options: SignalOptionsType = {}): AsyncIterableIterator<DirectoryEntryType> {
     this.#assertOpen();
     const normalized = normalizePath(path);
-    const physical = await this.adapter.entry?.(normalized, getAdapterSignalOptions(options.signal));
+    const physical = await this.adapter.entry?.(normalized, signalOptions(options.signal));
     if (physical === "link" || physical === "foreign") {
       throw new FileSystemError(
         "type-mismatch",
@@ -488,7 +488,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
     }
 
     try {
-      for await (const entry of this.adapter.readDir(normalized, getAdapterSignalOptions(options.signal))) {
+      for await (const entry of this.adapter.readDir(normalized, signalOptions(options.signal))) {
         throwIfAborted(options.signal, "read-dir", normalized);
         yield makeDirectoryEntry(this, normalized, entry);
       }
@@ -533,12 +533,12 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
     if (options.length !== undefined) assertInteger(options.length, "length");
     throwIfAborted(options.signal, "read", normalized);
     const ranged = options.at !== undefined || options.length !== undefined;
-    const support = ranged ? getSupport(this.adapter, this.optimizations).rangeRead : "native";
+    const support = ranged ? resolveSupport(this.adapter, this.optimizations).rangeRead : "native";
     const started = this.#metrics.start();
     try {
       let bytes: Uint8Array;
       if (ranged && this.adapter.capabilities.rangeRead && !this.optimizations.rangeRead) {
-        const complete = await this.adapter.readFile(normalized, getAdapterSignalOptions(options.signal));
+        const complete = await this.adapter.readFile(normalized, signalOptions(options.signal));
         const at = options.at ?? 0;
         const end = options.length === undefined
           ? complete.byteLength
@@ -548,7 +548,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
         bytes = await this.adapter.readFile(normalized, {
           ...(options.at === undefined ? {} : { at: options.at }),
           ...(options.length === undefined ? {} : { length: options.length }),
-          ...getAdapterSignalOptions(options.signal),
+          ...signalOptions(options.signal),
         });
       }
       this.#metrics.record("read", { support, bytes: bytes.byteLength, started });
@@ -586,7 +586,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
     const adapterOptions = {
       ...(at === undefined ? {} : { at }),
       ...(length === undefined ? {} : { length }),
-      ...getAdapterSignalOptions(signal),
+      ...signalOptions(signal),
     };
     let nativeStream = false;
     let acquired: ReadableStream<Uint8Array> | undefined;
@@ -671,7 +671,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
 
     try {
       if (options.parents) await ensureParents(this.adapter, dirname(normalized), options.signal);
-      const parent = await this.adapter.stat(dirname(normalized), getAdapterSignalOptions(options.signal));
+      const parent = await this.adapter.stat(dirname(normalized), signalOptions(options.signal));
       if (parent?.kind !== "directory") {
         throw new FileSystemError(
           "not-found",
@@ -688,7 +688,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
       const delegated = mode === "replace" && this.optimizations.writeAdmission &&
         this.adapter.capabilities.validatesReplacement === true && !stream &&
         (ArrayBuffer.isView(data) || data instanceof ArrayBuffer);
-      const existing = delegated ? null : await this.adapter.stat(normalized, getAdapterSignalOptions(options.signal));
+      const existing = delegated ? null : await this.adapter.stat(normalized, signalOptions(options.signal));
       if (existing?.kind === "directory") {
         throw new FileSystemError("type-mismatch", "write", normalized, `'${normalized}' is a directory.`);
       }
@@ -700,13 +700,13 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
         ...(options.truncate === undefined ? {} : { truncate: options.truncate }),
         ...(options.mediaType === undefined ? {} : { mediaType: options.mediaType }),
         ...(options.ifRevision === undefined ? {} : { ifRevision: { ...options.ifRevision } }),
-        ...getAdapterSignalOptions(options.signal),
+        ...signalOptions(options.signal),
       };
 
       const nativeStream = stream && this.optimizations.streamWrite &&
         this.adapter.capabilities.streamWriteModes.includes(mode) && this.adapter.writeStream !== undefined;
       if (nativeStream) {
-        metricSupport = getSupport(this.adapter, this.optimizations).streamWrite[mode];
+        metricSupport = resolveSupport(this.adapter, this.optimizations).streamWrite[mode];
         // Bind cancellation before metrics starts pulling or driver acquisition
         // awaits. Those steps can otherwise leave the original producer active
         // when the driver rejects before it acquires its own reader.
@@ -839,7 +839,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
     this.#assertOpen();
     const normalized = normalizePath(path);
     this.#admit({ operation: "remove", path: normalized });
-    const physical = await this.adapter.entry?.(normalized, getAdapterSignalOptions(options.signal));
+    const physical = await this.adapter.entry?.(normalized, signalOptions(options.signal));
     if (physical === "link" || physical === "foreign") {
       throw new FileSystemError(
         "type-mismatch",
@@ -852,7 +852,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
     if (stat.kind !== "directory") {
       throw new FileSystemError("type-mismatch", "empty-dir", normalized, `'${normalized}' is a file.`);
     }
-    const concurrency = getConcurrency(options.concurrency);
+    const concurrency = checkConcurrency(options.concurrency);
     const lock = await this.#locks.acquireTree(options.signal);
     const active = new Set<Promise<void>>();
     const failures: ChildFailureType[] = [];
@@ -861,8 +861,8 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
       try {
         const children: string[] = [];
         for await (
-          const entry of (this.adapter.entries?.(normalized, getAdapterSignalOptions(options.signal)) ??
-            this.adapter.readDir(normalized, getAdapterSignalOptions(options.signal)))
+          const entry of (this.adapter.entries?.(normalized, signalOptions(options.signal)) ??
+            this.adapter.readDir(normalized, signalOptions(options.signal)))
         ) {
           children.push(childPath(normalized, entry.name));
         }
@@ -916,7 +916,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
 
     const lock = await this.#locks.acquireFile(normalized, options.signal);
     try {
-      let stat = await this.adapter.stat(normalized, getAdapterSignalOptions(options.signal));
+      let stat = await this.adapter.stat(normalized, signalOptions(options.signal));
       if (stat?.kind === "directory") {
         throw new FileSystemError("type-mismatch", "open-writable-file", normalized, `'${normalized}' is a directory.`);
       }
@@ -930,7 +930,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
           );
         }
         if (options.parents) await ensureParents(this.adapter, dirname(normalized), options.signal);
-        const parent = await this.adapter.stat(dirname(normalized), getAdapterSignalOptions(options.signal));
+        const parent = await this.adapter.stat(dirname(normalized), signalOptions(options.signal));
         if (parent?.kind !== "directory") {
           throw new FileSystemError(
             "not-found",
@@ -941,9 +941,9 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
         }
         await this.adapter.writeFile(normalized, new Uint8Array(), {
           mode: "replace",
-          ...getAdapterSignalOptions(options.signal),
+          ...signalOptions(options.signal),
         });
-        stat = await this.adapter.stat(normalized, getAdapterSignalOptions(options.signal));
+        stat = await this.adapter.stat(normalized, signalOptions(options.signal));
         if (stat?.kind !== "file") {
           throw new FileSystemError(
             "unknown",
@@ -955,7 +955,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
       }
 
       const file = await this.adapter.openWritableFile(normalized, options);
-      return new ManagedWritableFile(normalized, file, lock, options.signal);
+      return new LockedWritableFile(normalized, file, lock, options.signal);
     } catch (error) {
       lock.release();
       throw toFileSystemError(error, "open-writable-file", normalized);
@@ -989,7 +989,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
 
     const lock = await this.#locks.acquireFile(normalized, options.signal);
     try {
-      let stat = await this.adapter.stat(normalized, getAdapterSignalOptions(options.signal));
+      let stat = await this.adapter.stat(normalized, signalOptions(options.signal));
       if (stat?.kind === "directory") {
         throw new FileSystemError("type-mismatch", "open-sync-file", normalized, `'${normalized}' is a directory.`);
       }
@@ -998,7 +998,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
           throw new FileSystemError("not-found", "open-sync-file", normalized, `File '${normalized}' does not exist.`);
         }
         if (options.parents) await ensureParents(this.adapter, dirname(normalized), options.signal);
-        const parent = await this.adapter.stat(dirname(normalized), getAdapterSignalOptions(options.signal));
+        const parent = await this.adapter.stat(dirname(normalized), signalOptions(options.signal));
         if (parent?.kind !== "directory") {
           throw new FileSystemError(
             "not-found",
@@ -1009,9 +1009,9 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
         }
         await this.adapter.writeFile(normalized, new Uint8Array(), {
           mode: "replace",
-          ...getAdapterSignalOptions(options.signal),
+          ...signalOptions(options.signal),
         });
-        stat = await this.adapter.stat(normalized, getAdapterSignalOptions(options.signal));
+        stat = await this.adapter.stat(normalized, signalOptions(options.signal));
         if (stat?.kind !== "file") {
           throw new FileSystemError(
             "unknown",
@@ -1023,7 +1023,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
       }
 
       const file = await this.adapter.openSyncFile(normalized);
-      return new ManagedSyncFile(normalized, file, lock);
+      return new LockedSyncFile(normalized, file, lock);
     } catch (error) {
       lock.release();
       throw toFileSystemError(error, "open-sync-file", normalized);

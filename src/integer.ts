@@ -9,7 +9,7 @@
  * | Call                                          | Use it for                                   |
  * | --------------------------------------------- | -------------------------------------------- |
  * | `assertInteger(value, label, maximum?)`       | a statement that stops on a bad value        |
- * | `toInteger(value, label, maximum?)`           | an expression that passes the value on       |
+ * | `checkInteger(value, label, maximum?)`           | an expression that passes the value on       |
  * | `resolveLimit(value, fallback, max, label)`   | an optional caller limit with a default      |
  *
  * @module
@@ -54,10 +54,10 @@ export function assertInteger(
  *
  * @example
  * ```ts
- * const size = toInteger(Number(header), "Dropbox content length", maxBytes);
+ * const size = checkInteger(Number(header), "Dropbox content length", maxBytes);
  * ```
  */
-export function toInteger(
+export function checkInteger(
   value: number,
   label: string,
   maximum: number = Number.MAX_SAFE_INTEGER,
@@ -86,5 +86,5 @@ export function resolveLimit(
   label: string,
   minimum = 0,
 ): number {
-  return toInteger(value ?? fallback, label, maximum, minimum);
+  return checkInteger(value ?? fallback, label, maximum, minimum);
 }

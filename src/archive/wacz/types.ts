@@ -91,7 +91,7 @@ export interface WaczArchive {
    * HTTP range reads. Plain CDXJ files are read whole on the first call and
    * kept. Records match on the SURT key and then the exact `url`.
    */
-  getRecords(url: string): Promise<CdxjRecordType[]>;
+  findRecords(url: string): Promise<CdxjRecordType[]>;
   /** Opens `archive/<filename>` as a WARC. The file must be STORED in the ZIP. */
   openWarc(filename: string, options?: WarcOpenOptionsType): Promise<WarcArchive>;
   /**

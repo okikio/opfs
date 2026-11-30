@@ -184,7 +184,7 @@ it. The reader lists revisits but does not resolve them: `entry.readable` is `fa
 
 ### Split a crawl across files
 
-`createWarcSegments(records, { maxSegmentBytes })` starts a new WARC file between records once the current one reaches
+`createSegments(records, { maxSegmentBytes })` starts a new WARC file between records once the current one reaches
 `maxSegmentBytes`, so no record is split. Files are named `segment-000001.warc.gz` and up, each opens with a `warcinfo`
 record, and `onRecord` adds the `filename` each record landed in. See [WACZ](wacz.md#stream-a-crawl-into-a-wacz) for the
 full crawl-to-WACZ flow. The output is valid only after the stream ends without error, so write to a temporary name and

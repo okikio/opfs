@@ -2,7 +2,7 @@ import { FileSystemError, getErrorMessage } from "../../error.ts";
 import { type PathType, splitPath } from "../../path.ts";
 import { type LimitType, RecordSchema, type RecordType } from "../../schema/mod.ts";
 import { defineRecordDriver, type RecordBackend, type RecordDriver } from "../../driver/record.ts";
-import { getItemBytes, getKey, getPath, type StorageArea, type StorageAreaNameType, toPrefix } from "./area.ts";
+import { decodeKey, encodeKey, getItemBytes, type StorageArea, type StorageAreaNameType, toPrefix } from "./area.ts";
 
 /**
  * Options for {@link createExtensionDriver}.
@@ -137,14 +137,14 @@ class ExtensionBackend implements RecordBackend {
 
   /** Reads one record. */
   async get(path: PathType): Promise<RecordType | null> {
-    const key = getKey(this.#prefix, path);
+    const key = encodeKey(this.#prefix, path);
     const value = (await this.#area.get(key))[key];
     return value === undefined ? null : this.#parse(value, path);
   }
 
   /** Replaces one record after checking the per-item quota locally. */
   async set(record: RecordType): Promise<void> {
-    const key = getKey(this.#prefix, record.path);
+    const key = encodeKey(this.#prefix, record.path);
     const limit = this.#area.QUOTA_BYTES_PER_ITEM;
     if (limit !== undefined) {
       // Checking first gives a clear error and does not spend a rate-limited write.
@@ -168,7 +168,7 @@ class ExtensionBackend implements RecordBackend {
   /** Removes one record key. */
   async delete(path: PathType): Promise<void> {
     try {
-      await this.#area.remove(getKey(this.#prefix, path));
+      await this.#area.remove(encodeKey(this.#prefix, path));
     } catch (error) {
       throw failure(error, "remove", path);
     }
@@ -181,7 +181,7 @@ class ExtensionBackend implements RecordBackend {
     if (this.#area.getKeys !== undefined) {
       // Read keys first, then fetch only this directory's values in one call.
       const keys = (await this.#area.getKeys()).filter((key) => {
-        const path = getPath(this.#prefix, key);
+        const path = decodeKey(this.#prefix, key);
         return path !== null && splitPath(path).length === depth;
       });
       values = keys.length === 0 ? {} : await this.#area.get(keys);
@@ -189,7 +189,7 @@ class ExtensionBackend implements RecordBackend {
       values = await this.#area.get(null);
     }
     for (const [key, value] of Object.entries(values)) {
-      const path = getPath(this.#prefix, key);
+      const path = decodeKey(this.#prefix, key);
       if (path === null || splitPath(path).length !== depth) continue;
       const record = this.#parse(value, path);
       if (record.parent === parent) yield record;

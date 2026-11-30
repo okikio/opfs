@@ -19,7 +19,7 @@ import {
   trackConcurrent,
   walkAdapter,
 } from "./tree.ts";
-import { getAdapterSignalOptions, getConcurrency } from "./options.ts";
+import { checkConcurrency, signalOptions } from "./options.ts";
 import type { CopyOptionsType, MoveOptionsType, SignalOptionsType, StatType } from "./types.ts";
 import type { DriverPlanInputType } from "../driver/definition.ts";
 import type { Adapter } from "../adapter/definition.ts";
@@ -28,7 +28,7 @@ import { close } from "../close.ts";
 import type { MutationLocks } from "./lock.ts";
 import { dirname, isAncestorPath, joinPath, normalizePath } from "../path.ts";
 import type { OptimizationType } from "../schema/types.ts";
-import { getSupport } from "../capability.ts";
+import { resolveSupport } from "../capability.ts";
 import type { Metrics } from "../metrics.ts";
 import { getDriverInput } from "../plan.ts";
 import { collectBytes, retire, withAbortSignal } from "../stream/mod.ts";
@@ -88,15 +88,15 @@ export async function copyEntry(
       context.optimizations,
     ),
   );
-  const concurrency = getConcurrency(options.concurrency);
+  const concurrency = checkConcurrency(options.concurrency);
   const started = context.metrics.start();
   const metricSupport = context.adapter.hostProfile !== undefined && options.preserve === false
     ? "emulated"
-    : getSupport(context.adapter, context.optimizations).copy;
+    : resolveSupport(context.adapter, context.optimizations).copy;
   let metricBytes: number | undefined;
   let failed = true;
   try {
-    const sourceEntry = await context.adapter.entry?.(from, getAdapterSignalOptions(options.signal));
+    const sourceEntry = await context.adapter.entry?.(from, signalOptions(options.signal));
     if (sourceEntry === "link" || sourceEntry === "foreign") {
       throw new FileSystemError(
         "not-supported",
@@ -119,7 +119,7 @@ export async function copyEntry(
       );
     }
     if (sourceStat.kind === "file") metricBytes = sourceStat.size;
-    const destinationStat = await context.adapter.stat(to, getAdapterSignalOptions(options.signal));
+    const destinationStat = await context.adapter.stat(to, signalOptions(options.signal));
     if (destinationStat !== null) {
       if (!options.overwrite) {
         throw new FileSystemError("already-exists", "copy", to, `Destination '${to}' already exists.`);
@@ -164,14 +164,14 @@ export async function copyEntry(
             "Preserving copy fallback requires exclusive stage reservation.",
           );
         }
-        await context.adapter.reserve(stage, getAdapterSignalOptions(options.signal));
+        await context.adapter.reserve(stage, signalOptions(options.signal));
         let consumed = false;
         let failure: { readonly reason: unknown } | undefined;
         try {
           await copyFile(context, from, stage, options.signal, true);
           await context.adapter.move(stage, to, {
             overwrite: options.overwrite ?? false,
-            ...getAdapterSignalOptions(options.signal),
+            ...signalOptions(options.signal),
           });
           consumed = true;
         } catch (reason) {
@@ -203,7 +203,7 @@ export async function copyEntry(
       failed = false;
       return;
     }
-    await context.adapter.createDir(to, getAdapterSignalOptions(options.signal));
+    await context.adapter.createDir(to, signalOptions(options.signal));
     const active = new Set<Promise<void>>();
     const failures: ChildFailureType[] = [];
     let prior: { reason: unknown } | undefined;
@@ -214,7 +214,7 @@ export async function copyEntry(
         const relative = entry.path.slice(from.length).replace(/^\//, "");
         const target = joinPath(to, relative);
         if (entry.kind === "directory") {
-          await context.adapter.createDir(target, getAdapterSignalOptions(options.signal));
+          await context.adapter.createDir(target, signalOptions(options.signal));
         } else {
           while (active.size >= concurrency) await Promise.race(active);
           if (failures.length > 0) break;
@@ -264,19 +264,19 @@ export async function copyFile(
     await context.adapter.copy(source, destination, {
       overwrite,
       ...(exclusive === undefined ? {} : { exclusive }),
-      ...getAdapterSignalOptions(signal),
+      ...signalOptions(signal),
     });
     return;
   }
 
-  const stat = await context.adapter.stat(source, getAdapterSignalOptions(signal));
+  const stat = await context.adapter.stat(source, signalOptions(signal));
   if (stat?.kind !== "file") {
     throw new FileSystemError("type-mismatch", "copy", source, `Copy source '${source}' is not a file.`);
   }
   const writeOptions = {
     mode: "replace" as const,
     ...(stat.mediaType.length === 0 ? {} : { mediaType: stat.mediaType }),
-    ...getAdapterSignalOptions(signal),
+    ...signalOptions(signal),
   };
   const streamRead = context.optimizations.streamRead && context.adapter.capabilities.streamRead &&
     context.adapter.openReadStream !== undefined;
@@ -293,7 +293,7 @@ export async function copyFile(
         `Copy fallback must materialize ${stat.size} bytes, above maxBufferedWriteBytes ${context.maxBufferedWriteBytes}.`,
       );
     }
-    const stream = await context.adapter.openReadStream!(source, getAdapterSignalOptions(signal));
+    const stream = await context.adapter.openReadStream!(source, signalOptions(signal));
     if (streamWrite) {
       const input = withAbortSignal(stream, signal, source, "copy");
       try {
@@ -322,7 +322,7 @@ export async function copyFile(
       `Copy fallback must materialize ${stat.size} bytes, above maxBufferedWriteBytes ${context.maxBufferedWriteBytes}.`,
     );
   }
-  const bytes = await context.adapter.readFile(source, getAdapterSignalOptions(signal));
+  const bytes = await context.adapter.readFile(source, signalOptions(signal));
   if (bytes.byteLength > context.maxBufferedWriteBytes) {
     throw new FileSystemError("too-large", "copy", source, "Observed copy bytes exceed maxBufferedWriteBytes.");
   }
@@ -373,7 +373,7 @@ export async function moveEntry(
     ),
   );
   const started = context.metrics.start();
-  const support = getSupport(context.adapter, context.optimizations).move;
+  const support = resolveSupport(context.adapter, context.optimizations).move;
   try {
     if (
       context.optimizations.nativeMove && context.adapter.capabilities.nativeMove && context.adapter.move !== undefined
@@ -381,19 +381,19 @@ export async function moveEntry(
       const lock = await context.locks.acquireTree(options.signal);
       try {
         if (
-          await context.adapter.stat(from, getAdapterSignalOptions(options.signal)) === null &&
-          await context.adapter.entry?.(from, getAdapterSignalOptions(options.signal)) == null
+          await context.adapter.stat(from, signalOptions(options.signal)) === null &&
+          await context.adapter.entry?.(from, signalOptions(options.signal)) == null
         ) {
           throw new FileSystemError("not-found", "move", from, `Source '${from}' does not exist.`);
         }
         if (
           !options.overwrite &&
-          (await context.adapter.entry?.(to, getAdapterSignalOptions(options.signal)) ??
-              await context.adapter.stat(to, getAdapterSignalOptions(options.signal))) !== null
+          (await context.adapter.entry?.(to, signalOptions(options.signal)) ??
+              await context.adapter.stat(to, signalOptions(options.signal))) !== null
         ) {
           throw new FileSystemError("already-exists", "move", to, `Destination '${to}' already exists.`);
         }
-        const destinationEntry = await context.adapter.stat(to, getAdapterSignalOptions(options.signal));
+        const destinationEntry = await context.adapter.stat(to, signalOptions(options.signal));
         if (
           options.overwrite && destinationEntry !== null && options.preserve !== false &&
           context.adapter.publication?.move !== "preserve"
@@ -413,7 +413,7 @@ export async function moveEntry(
           overwrite: options.overwrite ?? false,
           ...(options.preserve === undefined ? {} : { preserve: options.preserve }),
           ...(options.exclusive === undefined ? {} : { exclusive: options.exclusive }),
-          ...getAdapterSignalOptions(options.signal),
+          ...signalOptions(options.signal),
         });
       } finally {
         lock.release();

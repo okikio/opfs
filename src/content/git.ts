@@ -1,6 +1,6 @@
 /** Verified bounded Git loose objects and raw tree-entry codecs, without repository discovery. @module */
-import { toInteger } from "../integer.ts";
-import { isBytes, toView } from "../bytes.ts";
+import { checkInteger } from "../integer.ts";
+import { hex, isBytes, toView } from "../bytes.ts";
 import { close } from "../close.ts";
 import { decompressStream } from "../codec/native.ts";
 import type { ArchiveLedger } from "../format/budget.ts";
@@ -75,9 +75,6 @@ function objectId(value: string, algorithm: GitAlgorithmType): string {
     throw new TypeError("Git object ID differs from its algorithm or full lowercase format.");
   }
   return value;
-}
-function hex(bytes: Uint8Array): string {
-  return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
 }
 /** Canonical modes retain symlinks and gitlinks without following them. */
 function kind(mode: GitModeType): GitTreeEntryType["kind"] {
@@ -177,9 +174,9 @@ export function encodeGitTree(
   options: GitTreeOptionsType,
 ): Uint8Array<ArrayBuffer> {
   const algorithm = options.algorithm, oidBytes = width(algorithm);
-  const maxEntries = toInteger(options.maxEntries ?? 100000, "Git tree entry budget", 1000000);
-  const maxName = toInteger(options.maxNameBytes ?? 4096, "Git tree name budget", 1024 * 1024);
-  const maximum = toInteger(options.maxObjectBytes ?? 8 * 1024 * 1024, "Git tree byte budget", ceiling);
+  const maxEntries = checkInteger(options.maxEntries ?? 100000, "Git tree entry budget", 1000000);
+  const maxName = checkInteger(options.maxNameBytes ?? 4096, "Git tree name budget", 1024 * 1024);
+  const maximum = checkInteger(options.maxObjectBytes ?? 8 * 1024 * 1024, "Git tree byte budget", ceiling);
   if (entries.length > maxEntries) throw new RangeError("Git tree exceeds its entry budget.");
   let size = 0;
   const captured = entries.map((entry) => {
@@ -218,11 +215,15 @@ export function encodeGitTree(
 export async function openGitObject(source: ByteSource, options: GitOptionsType): Promise<GitObject> {
   const algorithm = options.algorithm, expected = objectId(options.oid, algorithm), signal = options.signal;
   const digest = options.subtle.digest.bind(options.subtle);
-  const compressed = toInteger(options.maxCompressedBytes ?? 16 * 1024 * 1024, "Git compressed byte budget", ceiling);
-  const maximum = toInteger(options.maxObjectBytes ?? 8 * 1024 * 1024, "Git decoded object byte budget", ceiling);
-  const maxEntries = toInteger(options.maxEntries ?? 100000, "Git tree entry budget", 1000000);
-  const maxName = toInteger(options.maxNameBytes ?? 4096, "Git tree name budget", 1024 * 1024);
-  const size = toInteger(source.size, "Git compressed source size", ceiling);
+  const compressed = checkInteger(
+    options.maxCompressedBytes ?? 16 * 1024 * 1024,
+    "Git compressed byte budget",
+    ceiling,
+  );
+  const maximum = checkInteger(options.maxObjectBytes ?? 8 * 1024 * 1024, "Git decoded object byte budget", ceiling);
+  const maxEntries = checkInteger(options.maxEntries ?? 100000, "Git tree entry budget", 1000000);
+  const maxName = checkInteger(options.maxNameBytes ?? 4096, "Git tree name budget", 1024 * 1024);
+  const size = checkInteger(source.size, "Git compressed source size", ceiling);
   if (size > compressed) throw new RangeError("Git compressed source exceeds its byte budget.");
   const read = source.read.bind(source);
   const budget = options.budget ?? createSourceBudget({ maxBytes: compressed, maxRequests: 1024 });
@@ -285,7 +286,7 @@ export async function openGitObject(source: ByteSource, options: GitOptionsType)
             for (let index = 0; index < headerBytes - 1; index++) header += String.fromCharCode(prefix[index]!);
             const match = /^(blob|tree|commit|tag) (0|[1-9][0-9]*)$/.exec(header);
             if (match === null) throw new TypeError("Malformed Git loose object header.");
-            const payloadSize = toInteger(Number(match[2]), "Git declared payload size", ceiling);
+            const payloadSize = checkInteger(Number(match[2]), "Git declared payload size", ceiling);
             if (payloadSize > maximum - headerBytes) {
               throw new RangeError("Git declared object exceeds its decoded byte budget.");
             }

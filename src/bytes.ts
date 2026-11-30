@@ -120,3 +120,8 @@ export function toRequestBuffer(value: ArrayBuffer): ArrayBuffer {
 export function encodeText(value: string): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(value);
 }
+
+/** Lowercase hexadecimal text of the bytes, two digits per byte. */
+export function hex(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}

@@ -8,6 +8,7 @@ import { decodeXpress } from "../codec/xpress.ts";
 import { decodeLzx } from "../codec/lzx.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import { hex } from "../bytes.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
@@ -160,9 +161,6 @@ function wide(view: DataView, offset: number): number {
   const value = view.getBigUint64(offset, true);
   if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw unsupported("WIM extent exceeds exact JavaScript integers.");
   return Number(value);
-}
-function hex(bytes: Uint8Array): string {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 /** The first seven bytes are a 56-bit stored size, followed by flags, not a single 64-bit size. */
 function extent(view: DataView, offset: number, sourceSize: number, compressed = false): ExtentType {
