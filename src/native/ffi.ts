@@ -21,6 +21,7 @@
 import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
 import {
+  type BzipKernel,
   type Crc64Check,
   LZ4_STATUS_BASE,
   type Lz4Kernel,
@@ -89,6 +90,31 @@ export interface FfiSymbolsType {
     out: Uint8Array,
     outLength: number,
   ): number;
+  /** Opens a BZip2 block state and returns its handle, or 0. */
+  opfs_bzip_open(blockBytes: number): number;
+  /** Starts a BZip2 block. Returns 0 or a negative status. */
+  opfs_bzip_start(
+    handle: number,
+    alphabet: Uint8Array,
+    alphabetLength: number,
+    selectors: Uint8Array,
+    selectorsLength: number,
+    lengths: Uint8Array,
+    lengthsLength: number,
+    trees: number,
+    origin: number,
+  ): number;
+  /** Runs one BZip2 phase. Returns its status. */
+  opfs_bzip_run(
+    handle: number,
+    op: number,
+    window: Uint8Array,
+    windowLength: number,
+    bit: number,
+    out: Uint8Array,
+    outLength: number,
+    numbers: Uint8Array,
+  ): number;
 }
 
 /** Kernels in one loaded C ABI library. Dispose it to close its states and the library. */
@@ -103,6 +129,8 @@ export interface FfiNative extends Native, Disposable {
   readonly createSha256: () => Sha256Digest;
   /** The LZ4 block decoder and XXH32. */
   readonly lz4: Lz4Kernel;
+  /** The BZip2 block phases. */
+  readonly bzip: BzipKernel;
 }
 
 /** The symbol table in one host's notation: parameter types, then the result type. */
@@ -123,6 +151,9 @@ function definitions(
     opfs_xxh32_open: shape([], u32),
     opfs_lz4_measure: shape([pointer, size, size, size], i32),
     opfs_lz4_decode: shape([pointer, size, pointer, size, pointer, size], i32),
+    opfs_bzip_open: shape([u32], u32),
+    opfs_bzip_start: shape([u32, pointer, size, pointer, size, pointer, size, u32, u32], i32),
+    opfs_bzip_run: shape([u32, u32, pointer, size, u32, pointer, size, pointer], i32),
   };
 }
 
@@ -280,6 +311,51 @@ export function createFfiNative(path: string, host: FfiHostType): FfiNative {
         };
         collected.register(hash, handle);
         return hash;
+      },
+    },
+    bzip: {
+      open(blockBytes) {
+        live();
+        const handle = symbols.opfs_bzip_open(blockBytes);
+        const { shut } = state(handle, 0);
+        let closed = false;
+        const alive = () => {
+          live();
+          if (closed) throw new TypeError("The kernel state is closed.");
+        };
+        const empty = new Uint8Array(0);
+        const bzip = {
+          start(alphabet: Uint8Array, selectors: Uint8Array, lengths: Uint8Array, trees: number, origin: number) {
+            alive();
+            const code = symbols.opfs_bzip_start(
+              handle,
+              alphabet,
+              alphabet.length,
+              selectors,
+              selectors.length,
+              lengths,
+              lengths.length,
+              trees,
+              origin,
+            );
+            if (code === -2) throw new TypeError("The BZip2 block shapes disagree.");
+            status(code);
+          },
+          run(op: number, window: Uint8Array, bit: number, numbers: Float64Array, out?: Uint8Array) {
+            alive();
+            const raw = new Uint8Array(numbers.buffer, numbers.byteOffset, 72);
+            const target = out ?? empty;
+            const code = symbols.opfs_bzip_run(handle, op, window, window.length, bit, target, target.length, raw);
+            if (code === -1 || code === -2 || code === -3) status(code);
+            return code;
+          },
+          [Symbol.dispose]() {
+            closed = true;
+            shut();
+          },
+        };
+        collected.register(bzip, handle);
+        return bzip;
       },
     },
     [Symbol.dispose]() {

@@ -16,6 +16,7 @@
 use std::alloc::{Layout, alloc, dealloc};
 use std::cell::RefCell;
 
+use opfs_core::bzip::{Bzip, NUMBERS};
 use opfs_core::lz4::{XxHash32, decode_status, measure_status};
 use opfs_core::table::{State, Table};
 use opfs_core::{Crc64, Sha256, crc32};
@@ -153,6 +154,97 @@ pub extern "C" fn opfs_lz4_decode(
     decode_status(block, previous, target)
 }
 
+/// Opens a BZip2 block state for blocks of at most `block_bytes` (1..=900,000) transformed bytes. Returns its
+/// handle, or `0` for a bad size or when too many states are open.
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_bzip_open(block_bytes: u32) -> u32 {
+    if block_bytes == 0 || block_bytes > 900_000 {
+        return 0;
+    }
+    STATES.with_borrow_mut(|table| table.open(State::Bzip(Box::new(Bzip::new(block_bytes)))))
+}
+
+/// Starts a block on the BZip2 state that `handle` names: the used byte values, the selectors, and `trees` tables
+/// of `alphabet_len + 2` code lengths. Returns [`OK`], [`STALE`], or [`RANGE`] when the shapes disagree.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn opfs_bzip_start(
+    handle: u32,
+    alphabet: *const u8,
+    alphabet_len: usize,
+    selectors: *const u8,
+    selectors_len: usize,
+    lengths: *const u8,
+    lengths_len: usize,
+    trees: u32,
+    origin: u32,
+) -> i32 {
+    let (Some(alphabet), Some(selectors), Some(lengths)) = (
+        input(alphabet, alphabet_len),
+        input(selectors, selectors_len),
+        input(lengths, lengths_len),
+    ) else {
+        return RANGE;
+    };
+    with_state(handle, |state| match state {
+        State::Bzip(bzip) => {
+            if bzip.start(alphabet, selectors, lengths, trees as usize, origin) {
+                OK
+            } else {
+                RANGE
+            }
+        }
+        _ => STALE,
+    })
+}
+
+/// Runs BZip2 phase `op` (see `opfs_core::bzip::Bzip::call`) on the state that `handle` names. `window` holds the
+/// packed bits from bit `bit` of its first byte, `out` the output range of an emit, and `numbers` nine floats in
+/// host byte order. Returns the phase status, [`STALE`], or [`RANGE`].
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments, clippy::cast_possible_truncation)]
+pub extern "C" fn opfs_bzip_run(
+    handle: u32,
+    op: u32,
+    window: *const u8,
+    window_len: usize,
+    bit: u32,
+    out: *mut u8,
+    out_len: usize,
+    numbers: *mut u8,
+) -> i32 {
+    let Some(window) = input(window, window_len) else {
+        return RANGE;
+    };
+    if numbers.is_null() || (out.is_null() && out_len > 0) {
+        return RANGE;
+    }
+    let target: &mut [u8] = if out_len == 0 {
+        &mut []
+    } else {
+        // SAFETY: the protocol requires `out..out+out_len` to be writable caller memory that nothing else reads or
+        // writes during this call, and distinct from `window`.
+        unsafe { std::slice::from_raw_parts_mut(out, out_len) }
+    };
+    let mut raw = [0u8; NUMBERS * 8];
+    // SAFETY: the protocol requires `numbers` to start NUMBERS * 8 caller bytes; they may be unaligned.
+    unsafe { std::ptr::copy_nonoverlapping(numbers, raw.as_mut_ptr(), raw.len()) };
+    let mut values = [0f64; NUMBERS];
+    for (value, bytes) in values.iter_mut().zip(raw.chunks_exact(8)) {
+        *value = f64::from_ne_bytes(bytes.try_into().unwrap_or([0; 8]));
+    }
+    let status = with_state(handle, |state| match state {
+        State::Bzip(bzip) => bzip.call(op, window, bit.min(7) as u8, target, &mut values),
+        _ => STALE,
+    });
+    for (value, bytes) in values.iter().zip(raw.chunks_exact_mut(8)) {
+        bytes.copy_from_slice(&value.to_ne_bytes());
+    }
+    // SAFETY: as above; the range is writable.
+    unsafe { std::ptr::copy_nonoverlapping(raw.as_ptr(), numbers, raw.len()) };
+    status
+}
+
 /// Adds the bytes at `ptr` to the state that `handle` names.
 #[unsafe(no_mangle)]
 pub extern "C" fn opfs_update(handle: u32, ptr: *const u8, len: usize) -> i32 {
@@ -162,6 +254,7 @@ pub extern "C" fn opfs_update(handle: u32, ptr: *const u8, len: usize) -> i32 {
             State::Crc64(check) => check.update(bytes),
             State::Sha256(digest) => digest.update(bytes),
             State::Xxh32(hash) => hash.update(bytes),
+            State::Bzip(_) => return STALE,
         }
         OK
     })
@@ -175,6 +268,7 @@ pub extern "C" fn opfs_reset(handle: u32) -> i32 {
             State::Crc64(check) => check.reset(),
             State::Sha256(digest) => digest.reset(),
             State::Xxh32(hash) => hash.reset(),
+            State::Bzip(_) => return STALE,
         }
         OK
     })
@@ -187,6 +281,7 @@ pub extern "C" fn opfs_finish(handle: u32, out: *mut u8) -> i32 {
         State::Crc64(check) => output(out, &check.value().to_le_bytes()),
         State::Sha256(digest) => output(out, &digest.digest()),
         State::Xxh32(hash) => output(out, &hash.digest().to_le_bytes()),
+        State::Bzip(_) => STALE,
     })
 }
 
@@ -248,5 +343,53 @@ mod tests {
         let handle = opfs_xxh32_open();
         assert_eq!(opfs_update(handle, b"abc".as_ptr(), 3), OK);
         assert_eq!(opfs_close(handle), OK);
+    }
+    #[test]
+    fn the_bzip_exports_run_every_phase_with_unaligned_counters() {
+        // Alphabet {97}; RUNA has code 0, RUNB 10 and the end of block 11, so the bits 0 11 give one 'a'.
+        let handle = opfs_bzip_open(16);
+        assert_ne!(handle, 0);
+        assert_eq!(opfs_bzip_open(0), 0);
+        let (alphabet, selectors, lengths) = ([97u8], [0u8], [1u8, 2, 2]);
+        let start = |trees| {
+            opfs_bzip_start(
+                handle,
+                alphabet.as_ptr(),
+                1,
+                selectors.as_ptr(),
+                1,
+                lengths.as_ptr(),
+                3,
+                trees,
+                0,
+            )
+        };
+        assert_eq!(start(2), RANGE);
+        assert_eq!(start(1), OK);
+        // The counters start one byte into the buffer, so the adapter must read and write them unaligned.
+        let mut raw = [0u8; NUMBERS * 8 + 1];
+        let large = 1e12f64;
+        for (index, value) in [0.0, large, large, large].iter().enumerate() {
+            raw[1 + index * 8..9 + index * 8].copy_from_slice(&value.to_ne_bytes());
+        }
+        let window = [0b0110_0000u8, 0, 0, 0, 0, 0];
+        let numbers = raw[1..].as_mut_ptr();
+        let empty: *mut u8 = std::ptr::null_mut();
+        let run =
+            |op, out: *mut u8, len| opfs_bzip_run(handle, op, window.as_ptr(), window.len(), 0, out, len, numbers);
+        assert_eq!(run(0, empty, 0), OK);
+        let read = |raw: &[u8], index: usize| f64::from_ne_bytes(raw[1 + index * 8..9 + index * 8].try_into().unwrap());
+        assert_eq!(read(&raw, 6), 3.0);
+        assert_eq!(read(&raw, 7), 1.0);
+        assert_eq!(run(1, empty, 0), OK);
+        assert_eq!(run(2, empty, 0), OK);
+        assert_eq!(read(&raw, 8), 1.0);
+        let mut out = [0u8; 1];
+        assert_eq!(run(3, out.as_mut_ptr(), 1), OK);
+        assert_eq!(out, [97]);
+        assert_eq!(run(9, empty, 0), opfs_core::bzip::ERROR_BASE + 1);
+        assert_eq!(opfs_update(handle, window.as_ptr(), 1), STALE);
+        assert_eq!(opfs_close(handle), OK);
+        assert_eq!(run(0, empty, 0), STALE);
     }
 }
