@@ -1,14 +1,14 @@
 /** Firebase Storage's Rules-authenticated object and resumable upload protocol. @module */
-import { toInteger } from "../../check.ts";
-import { exactLength } from "../../body.ts";
-import { type JsonLimitsType, parseJson } from "../../json.ts";
+import { toInteger } from "../../integer.ts";
+import { exactLength } from "../../client/body.ts";
+import { type JsonLimitsType, parseJson } from "../../client/json.ts";
 import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
-import { readResponse } from "../../response.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
+import { readResponse } from "../../client/response.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
 import { openBytes } from "../../stream/mod.ts";
 
 /** Implementation ceiling for each copied upload or materialized read; streams have no whole-file allocation. */

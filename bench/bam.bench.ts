@@ -4,8 +4,8 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { openBam } from "../src/dataset/bam.ts";
-import type { BamPageType } from "../src/dataset/bam.ts";
+import { openBam } from "../src/dataset/bam/mod.ts";
+import type { BamPageType } from "../src/dataset/bam/mod.ts";
 import { createByteSource } from "../src/source.ts";
 import { report } from "./result.ts";
 

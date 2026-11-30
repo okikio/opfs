@@ -6,8 +6,8 @@
  */
 import { S3Error } from "./error.ts";
 import type { S3ListEncodingType } from "./types.ts";
-import type { ResponseTextType } from "../../response.ts";
-import { readResponse } from "../../response.ts";
+import type { ResponseTextType } from "../../client/response.ts";
+import { readResponse } from "../../client/response.ts";
 import { getXmlElements, getXmlText, getXmlValue, parseXmlRoot } from "../../xml.ts";
 import type { ObjectEntryType, ObjectReceiptType, ObjectStatType } from "../../driver/object.ts";
 

@@ -3,7 +3,7 @@
  *
  * @module
  */
-import type { ArchiveLimitsType, ArchiveWorkType } from "../../archive/budget.ts";
+import type { ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 
 /** Opening authority remains active for every later read. All caps are finite admission limits. */
 export interface ParquetOpenOptionsType extends ArchiveLimitsType {

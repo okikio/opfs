@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
 import type { ByteSourceType } from "../../src/source.ts";
-import { createArchiveLedger } from "../../src/archive/budget.ts";
+import { createArchiveLedger } from "../../src/format/budget.ts";
 import { openWarc } from "../../src/archive/warc/mod.ts";
 import fixtures from "../fixtures/warc/independent.json" with { type: "json" };
 

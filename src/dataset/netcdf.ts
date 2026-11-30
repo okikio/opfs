@@ -1,12 +1,12 @@
 /** Bounded CDF-1/CDF-2 metadata and selected raw numeric ranges. @module */
-import { ArchiveBudget, assertInteger, createArchiveLedger, resolveLimits, toSafeInteger } from "../archive/budget.ts";
+import { ArchiveBudget, assertInteger, createArchiveLedger, resolveLimits, toSafeInteger } from "../format/budget.ts";
 import type { ByteSourceType } from "../source.ts";
-import { ArchiveError, invalid, unsupported } from "../archive/error.ts";
-import { createView } from "../archive/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
-export { ArchiveError } from "../archive/error.ts";
-export { createArchiveLedger } from "../archive/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
+import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import { createView } from "../format/field.ts";
+import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { ArchiveError } from "../format/error.ts";
+export { createArchiveLedger } from "../format/budget.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Classic external types; CDF-2 extends offsets, not these value types. */
 export type NetcdfStorageType = "byte" | "char" | "short" | "int" | "float" | "double";

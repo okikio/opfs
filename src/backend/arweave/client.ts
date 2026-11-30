@@ -1,9 +1,9 @@
 /** Explicit native Fetch reads compose signature checks with complete bounded data-root verification. @module */
-import { resolveLimit } from "../../check.ts";
+import { resolveLimit } from "../../integer.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
-import { createArchiveLedger } from "../../archive/budget.ts";
-import type { ArchiveLedgerType, ArchiveWorkType } from "../../archive/budget.ts";
+import { createArchiveLedger } from "../../format/budget.ts";
+import type { ArchiveLedgerType, ArchiveWorkType } from "../../format/budget.ts";
 import { ArweaveError, parseArweaveId, verifyArweaveTransaction } from "../../content/arweave.ts";
 import type {
   ArweaveDataOptionsType,

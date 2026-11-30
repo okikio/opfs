@@ -69,7 +69,7 @@ Prefer platform Fetch, Web Streams, WebCrypto, URL, TextEncoder/Decoder and comp
 
 | Candidate | Inspected evidence and proposed use | Boundary |
 | --- | --- | --- |
-| Existing OPFS `src/request.ts`, stream/chunk/abort/range code | Reuse request deadlines, admission and ownership instead of building a parallel transport framework. | Preserve exact failure/retirement semantics; a generic retry must not replay a one-shot stream. |
+| Existing OPFS `src/client/request.ts`, stream/chunk/abort/range code | Reuse request deadlines, admission and ownership instead of building a parallel transport framework. | Preserve exact failure/retirement semantics; a generic retry must not replay a one-shot stream. |
 | `@std/bytes`, `/encoding`, `/streams`, `/xml`, `/path`, `/async` | Already resolved by this repository; use relevant exported operations. | Pin through existing lock/task policy; do not install all siblings. |
 | `@std/tar` | Upstream manifest currently exposes root, `tar-stream` and `untar-stream`, version 0.1.10. | Candidate for TAR, not ZIP; pre-1.0, so pin exact version and prove actual runtime/format support. |
 | `@std/crypto` | Published 1.1.0 documentation exposes iterable digest input and bounded-buffer AES-GCM operations. | Iterable digest support does not make the encryption API streaming. Measure its actual graph and memory in all supported runtimes. |

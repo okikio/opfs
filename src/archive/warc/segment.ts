@@ -16,7 +16,7 @@
  *
  * @module
  */
-import { assertInteger } from "../budget.ts";
+import { assertInteger } from "../../format/budget.ts";
 import {
   createWarcStream,
   type WarcWriteOptionsType,

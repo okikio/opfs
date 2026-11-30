@@ -6,7 +6,7 @@ need a complete buffer can consume chunks instead.
 
 ```ts
 import { createBlobSource } from "@okikio/opfs/source";
-import { createBzipDecoder } from "@okikio/opfs/archive/bzip";
+import { createBzipDecoder } from "@okikio/opfs/codec/bzip";
 
 export async function decodeBzip(packed: ArrayBuffer): Promise<ArrayBuffer> {
   const decoder = createBzipDecoder(createBlobSource(new Blob([packed])), {

@@ -11,7 +11,7 @@ import type { RootType } from "./wpt.ts";
 describe("Copied upstream oracles", () => {
   it("skips absent APIs and policy denial but fails unexpected native acquisition errors", () => {
     // Only fields consumed by this predicate vary; the complete reported probe remains its input.
-    const probe: import("../../src/probe.ts").OpfsCapabilitiesType = {
+    const probe: import("../../src/browser/probe.ts").OpfsCapabilitiesType = {
       context: "window",
       secureContext: true,
       origin: "https://example.test",

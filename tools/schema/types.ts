@@ -44,7 +44,7 @@ import {
 import { FileDriverCapabilitiesSchema } from "../../src/driver/file.ts";
 import { RecordDriverCapabilitiesSchema, RecordReplacementSchema } from "../../src/driver/record.ts";
 import { ObjectDriverCapabilitiesSchema } from "../../src/driver/object.ts";
-import { RequestPolicySchema } from "../../src/request.ts";
+import { RequestPolicySchema } from "../../src/client/request.ts";
 import { IntegrationDirectionSchema, IntegrationDirectionsSchema } from "../../src/integration/definition.ts";
 import { S3AddressingSchema, S3CredentialsSchema } from "../../src/backend/s3/client.ts";
 import { AzureStorageVersionSchema } from "../../src/backend/azure/client.ts";

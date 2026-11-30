@@ -1,6 +1,6 @@
 /** SFTP v3 packets over an explicitly acquired SSH subsystem byte channel. @module */
-import { raceAbort } from "../../abort.ts";
-import { resolveLimit } from "../../check.ts";
+import { raceAbort } from "../../cancellation.ts";
+import { resolveLimit } from "../../integer.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
 

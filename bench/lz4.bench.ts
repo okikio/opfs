@@ -1,7 +1,7 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createLz4Decoder } from "../src/archive/lz4.ts";
-import type { Lz4ResultType } from "../src/archive/lz4.ts";
+import { createLz4Decoder } from "../src/codec/lz4.ts";
+import type { Lz4ResultType } from "../src/codec/lz4.ts";
 import { expectBytes, report } from "./result.ts";
 import fixtures from "../tests/fixtures/lz4/independent.json" with { type: "json" };
 

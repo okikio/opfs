@@ -1,8 +1,8 @@
 /** Read-only IPFS gateway access with explicit representation and block trust. @module */
 import { HttpError, openHttpSource } from "../http/client.ts";
 import type { HttpSourceOptionsType } from "../http/client.ts";
-import { sendRequest } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { sendRequest } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import { collectBytes } from "../../stream/mod.ts";
 import { createByteSource } from "../../source.ts";
 import type { ByteSourceType } from "../../source.ts";

@@ -1,12 +1,12 @@
 /** Bounded FITS 4.0 primary/image HDU inspection and numeric previews. @module */
-import { ArchiveBudget, assertInteger, createArchiveLedger, resolveLimits, toSafeInteger } from "../archive/budget.ts";
+import { ArchiveBudget, assertInteger, createArchiveLedger, resolveLimits, toSafeInteger } from "../format/budget.ts";
 import type { ByteSourceType } from "../source.ts";
-import { ArchiveError, invalid, unsupported } from "../archive/error.ts";
-import { createView } from "../archive/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
-export { ArchiveError } from "../archive/error.ts";
-export { createArchiveLedger } from "../archive/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
+import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import { createView } from "../format/field.ts";
+import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { ArchiveError } from "../format/error.ts";
+export { createArchiveLedger } from "../format/budget.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** FITS storage types. All input values use big-endian byte order. */
 export type FitsBitpixType = 8 | 16 | 32 | 64 | -32 | -64;

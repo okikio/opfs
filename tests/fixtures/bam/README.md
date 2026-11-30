@@ -21,8 +21,8 @@ trailing/concatenated-input control. The original Bun failure did not name the e
 include vector, input size and chunk size. These strict expectations remain unchanged. This diagnostic suite is separate
 from the normal required passing tests; its failures prevent portable native-codec admission.
 
-The fallback extracts the existing owned MSZIP decoder into `src/archive/deflate.ts`, with separate private raw-output
-and CK-wrapper limits. New `tests/deflate.test.ts` controls cover zero, 32 KiB and 64 KiB boundaries, explicit history,
+The fallback extracts the existing owned MSZIP decoder into `src/codec/deflate.ts`, with separate private raw-output and
+CK-wrapper limits. New `tests/deflate.test.ts` controls cover zero, 32 KiB and 64 KiB boundaries, explicit history,
 exact termination, legal padding and work/cancellation reasons. Receipt `11125dad-bb4b-49c0-8b49-3e98a3fded2d` passed
 all 32 selected tests on Node and Bun. Deno passed CAB and Netlify controls but its native zlib dictionary oracle
 rejected the authored maximum-distance vector after the candidate full-byte assertion had passed. That external oracle

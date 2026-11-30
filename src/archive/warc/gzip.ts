@@ -18,7 +18,7 @@
  *
  * @module
  */
-import type { ArchiveBudget } from "../budget.ts";
+import type { ArchiveBudget } from "../../format/budget.ts";
 
 /** Bytes read per source request while scanning or decoding. */
 const CHUNK = 64 * 1024;

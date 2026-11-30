@@ -1,6 +1,6 @@
 /** MS-XCA XPRESS-Huffman kernel for ordinary 32 KiB WIM chunks. @module */
 import { isBytes, toView } from "../bytes.ts";
-import { invalid } from "./error.ts";
+import { invalid } from "../format/error.ts";
 
 /** The writer reserves two little-endian coding words ahead of interleaved length bytes. */
 class Bits {

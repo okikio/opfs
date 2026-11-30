@@ -1,12 +1,12 @@
 /** Native WebHDFS requests with explicit NameNode/DataNode authority. @module */
-import { toInteger } from "../../check.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { toInteger } from "../../integer.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import { close } from "../../close.ts";
 import { openBytes } from "../../stream/mod.ts";
 import { isBytes, toView } from "../../bytes.ts";
-import { resolveRange } from "../../range.ts";
+import { resolveRange } from "../../client/range.ts";
 import type { FileDriverReadOptionsType, FileDriverSignalOptionsType } from "../../driver/file.ts";
 
 /** Per-target credentials are evaluated only after routing admission.

@@ -1,14 +1,14 @@
 /** PocketBase record-file operations with explicit API and protected-file authority. @module */
-import { toInteger } from "../../check.ts";
-import { exactLength } from "../../body.ts";
-import { type JsonLimitsType, parseJson, readFiniteNumber } from "../../json.ts";
+import { toInteger } from "../../integer.ts";
+import { exactLength } from "../../client/body.ts";
+import { type JsonLimitsType, parseJson, readFiniteNumber } from "../../client/json.ts";
 import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import { collectBytes } from "../../stream/mod.ts";
 
 /** Implementation ceiling for one copied multipart upload or materialized download. */

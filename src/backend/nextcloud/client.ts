@@ -1,9 +1,9 @@
 /** Nextcloud's chunk-upload wire protocol, separate from generic WebDAV and backend multipart offload. @module */
 import { z } from "zod";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 
 /** Local materialization ceiling, not Nextcloud's documented 5 GB chunk maximum. */
 export const NEXTCLOUD_BUFFER_BYTES = 64 * 1024 * 1024;

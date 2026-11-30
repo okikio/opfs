@@ -1,11 +1,11 @@
 /** Microsoft Graph drive/item IDs and native upload sessions; no filesystem namespace. @module */
-import { toInteger } from "../../check.ts";
+import { toInteger } from "../../integer.ts";
 import { z } from "zod";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 
 /** Nonfinal upload fragments follow the native 320 KiB protocol alignment. */
 export const ONEDRIVE_CHUNK_BYTES = 320 * 1024;

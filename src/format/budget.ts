@@ -9,8 +9,8 @@
 import type { ByteSourceType } from "../source.ts";
 import { isBytes, toView } from "../bytes.ts";
 import { ArchiveError, invalid, unsupported } from "./error.ts";
-import { assertInteger } from "../check.ts";
-export { assertInteger } from "../check.ts";
+import { assertInteger } from "../integer.ts";
+export { assertInteger } from "../integer.ts";
 
 /** Finite per-operation policy limits. Counts include parser reads and discarded decoded bytes. */
 export interface ArchiveLimitsType {

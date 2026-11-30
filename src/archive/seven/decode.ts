@@ -8,12 +8,12 @@
  */
 import { add } from "./cursor.ts";
 import type { SevenCoderType, SevenLzmaOptionsType, SevenPackType } from "./types.ts";
-import { ArchiveBudget } from "../budget.ts";
-import { createLzmaDecoder } from "../lzma.ts";
-import type { LzmaFormatType } from "../lzma.ts";
+import { ArchiveBudget } from "../../format/budget.ts";
+import { createLzmaDecoder } from "../../codec/lzma.ts";
+import type { LzmaFormatType } from "../../codec/lzma.ts";
 import type { ByteSourceType } from "../../source.ts";
-import { invalid, unsupported } from "../error.ts";
-import type { ArchiveLedgerType } from "../budget.ts";
+import { invalid, unsupported } from "../../format/error.ts";
+import type { ArchiveLedgerType } from "../../format/budget.ts";
 import { crc32 } from "../../hash.ts";
 
 /** Select a frozen codec from exact method properties; no registry or caller-supplied decoder runs. */

@@ -1,5 +1,5 @@
 /** Bounded RFC 1951 decoder shared by explicit container profiles. @module */
-import { invalid } from "./error.ts";
+import { invalid } from "../format/error.ts";
 
 /** Bit positions refer to the original packed block, so final-byte consumption is exact. */
 class Bits {

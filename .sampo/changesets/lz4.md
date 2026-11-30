@@ -6,7 +6,7 @@ Decode a single modern LZ4 frame incrementally with bounded blocks and explicit 
 stream cleanup; already emitted prefixes cannot be retracted after a later footer error.
 
 ```ts
-import { createLz4Decoder } from "@okikio/opfs/archive/lz4";
+import { createLz4Decoder } from "@okikio/opfs/codec/lz4";
 
 export async function decode(
   input: ReadableStream<Uint8Array>,

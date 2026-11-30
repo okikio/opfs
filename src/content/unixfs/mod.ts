@@ -1,12 +1,12 @@
 /** Verified UnixFS file ranges and literal directory links, without a transport or mutable filesystem. @module */
-import { assertAtMost, assertInteger, createArchiveLedger, toSafeInteger } from "../archive/budget.ts";
-import { isBytes, toView } from "../bytes.ts";
-import { parseCid } from "./cid.ts";
+import { assertAtMost, assertInteger, createArchiveLedger, toSafeInteger } from "../../format/budget.ts";
+import { isBytes, toView } from "../../bytes.ts";
+import { parseCid } from "../cid.ts";
 import { murmur } from "./murmur.ts";
-import { assertExtent } from "../source.ts";
-import type { ByteSourceType } from "../source.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
-export { createArchiveLedger } from "../archive/budget.ts";
+import { assertExtent } from "../../source.ts";
+import type { ByteSourceType } from "../../source.ts";
+import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+export { createArchiveLedger } from "../../format/budget.ts";
 
 /** Borrowed block acquisition. Honor maxBytes before collecting a response when the backing API permits it.
  * The returned native byte view is copied and independently hashed; a reader's verification label is never trusted.

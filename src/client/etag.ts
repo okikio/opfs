@@ -7,7 +7,7 @@
  *
  * @module
  */
-import type { ObjectCopyOptionsType, ObjectPutOptionsType, ObjectStatType, RevisionType } from "./driver/object.ts";
+import type { ObjectCopyOptionsType, ObjectPutOptionsType, ObjectStatType, RevisionType } from "../driver/object.ts";
 
 /**
  * Returns the ETag a conditional request must match, from a revision, an explicit `ifMatch`, or both.

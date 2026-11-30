@@ -1,14 +1,14 @@
 /** Bounded Git LFS pointers, Batch API and basic object transfer, without Git discovery. @module */
-import { toInteger } from "../check.ts";
-import { exactLength } from "../body.ts";
-import { type JsonLimitsType, parseJson } from "../json.ts";
+import { toInteger } from "../integer.ts";
+import { exactLength } from "../client/body.ts";
+import { type JsonLimitsType, parseJson } from "../client/json.ts";
 import { z } from "zod";
 import { encodeHex } from "@std/encoding/hex";
 import { isBytes, toView } from "../bytes.ts";
 import { close } from "../close.ts";
-import { readResponse } from "../response.ts";
-import { RequestMetrics, sendRequest } from "../request.ts";
-import type { FetchType, RequestPolicyType } from "../request.ts";
+import { readResponse } from "../client/response.ts";
+import { RequestMetrics, sendRequest } from "../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../client/request.ts";
 import { collectBytes } from "../stream/mod.ts";
 import { assertExtent } from "../source.ts";
 import type { ByteSourceType } from "../source.ts";

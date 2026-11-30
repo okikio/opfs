@@ -1,11 +1,11 @@
 /** Installed archive compression contracts. Each case owns its state and exact source oracle. */
 import { describe, it } from "node:test";
 import { createByteSource } from "@okikio/opfs/source";
-import { createLz4Decoder } from "@okikio/opfs/archive/lz4";
-import { createLzmaDecoder } from "@okikio/opfs/archive/lzma";
-import { createBzipDecoder } from "@okikio/opfs/archive/bzip";
+import { createLz4Decoder } from "@okikio/opfs/codec/lz4";
+import { createLzmaDecoder } from "@okikio/opfs/codec/lzma";
+import { createBzipDecoder } from "@okikio/opfs/codec/bzip";
 import { openXz } from "@okikio/opfs/archive/xz";
-import { compressStream, decompressStream } from "@okikio/opfs/archive/compress";
+import { compressStream, decompressStream } from "@okikio/opfs/codec/native";
 import { archivePayload, assertBytes } from "../../bytes.mjs";
 import nativeCodecsInput from "../../data/archive/nativecodecs.json" with { type: "json" };
 import lz4Input from "../../data/archive/lz4.json" with { type: "json" };

@@ -28,7 +28,7 @@ flowchart LR
 
 ## First implementation contract
 
-The draft uses a focused `src/dataset/arrow.ts` entry and internal files with separate metadata, framing and column
+The draft uses a focused `src/dataset/arrow/mod.ts` entry and internal files with separate metadata, framing and column
 invariants. A proposed `./dataset/arrow` subpath must be added to both manifests only with implementation and public
 consumer proof. Keep root imports inert. This is a dataset reader, not a writable filesystem driver or a bridge. A later
 read-only filesystem projection must name its path and serialization rules separately.

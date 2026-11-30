@@ -26,8 +26,8 @@
  */
 import { z } from "zod";
 import { type ByteSourceType, createByteSource } from "../../source.ts";
-import { ArchiveBudget } from "../budget.ts";
-import { ArchiveError, invalid, unsupported } from "../error.ts";
+import { ArchiveBudget } from "../../format/budget.ts";
+import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
 import { openZip } from "../zip/mod.ts";
 import type { ZipArchiveType, ZipEntryType } from "../zip/types.ts";
 import { openWarc as openWarcFile, type WarcArchiveType, type WarcOpenOptionsType } from "../warc/mod.ts";

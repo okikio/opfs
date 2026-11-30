@@ -11,7 +11,7 @@ import { fail } from "./parse.ts";
 import type { NetlifyReceiptType, NetlifyWorkType, PolicyType } from "./types.ts";
 import { close } from "../../close.ts";
 import { isBytes, toView } from "../../bytes.ts";
-import type { FetchType } from "../../request.ts";
+import type { FetchType } from "../../client/request.ts";
 
 /** One operation owns its deadline, response bodies and finite request/byte ledger. */
 export class Operation {

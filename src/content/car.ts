@@ -1,5 +1,5 @@
 /** CAR v1 block locations and independently verified block reads; no DAG traversal. @module */
-import { toInteger } from "../check.ts";
+import { toInteger } from "../integer.ts";
 import { createSourceBudget, limitSource } from "../source.ts";
 import type { ByteSourceType, SourceBudgetType, SourceReadOptionsType } from "../source.ts";
 import { MAX_CID_BYTES, parseCid, readCid, readUnsigned, verifyBlock } from "./cid.ts";

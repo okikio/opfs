@@ -1,4 +1,4 @@
-import type { FetchType } from "../request.ts";
+import type { FetchType } from "../client/request.ts";
 import type { UploadDestinationType, UploadStatusType } from "./mod.ts";
 import { isBytes, toView } from "../bytes.ts";
 

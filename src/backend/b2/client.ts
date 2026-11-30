@@ -1,8 +1,8 @@
-import { toInteger } from "../../check.ts";
+import { toInteger } from "../../integer.ts";
 import { z } from "zod";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
-import type { FetchType } from "../../request.ts";
-import { readResponse, readText } from "../../response.ts";
+import type { FetchType } from "../../client/request.ts";
+import { readResponse, readText } from "../../client/response.ts";
 import type {
   ObjectBackendType,
   ObjectGetOptionsType,

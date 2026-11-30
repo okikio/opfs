@@ -857,7 +857,7 @@ follow the same release rules as every other subpath: a breaking change is liste
 They track the internal design more closely, so expect them to change more often.
 
 Current advanced entry points, by owner. Shortened names share the owner's prefix, so `_lzx` is
-`@okikio/opfs/archive/_lzx`. `tests/package/exports.json` records every symbol each one exports.
+`@okikio/opfs/codec/_lzx`. `tests/package/exports.json` records every symbol each one exports.
 
 | Owner   | Entry points                                                                                    | Mechanism                                                                                                                          |
 | ------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |

@@ -10,7 +10,7 @@ decoded-byte and delivered-output budgets. `createCompressedTar()` connects the 
 [the complete streaming example](docs/compression.md) for separate TAR/codec policies and early preview.
 
 ```ts
-import { createCompressedTar, scanCompressedTar } from "@okikio/opfs/archive/compress";
+import { createCompressedTar, scanCompressedTar } from "@okikio/opfs/archive/tar/compress";
 
 const gzip = createCompressedTar([
   { name: "hello.txt", size: 5, body: new Blob(["hello"]).stream() },

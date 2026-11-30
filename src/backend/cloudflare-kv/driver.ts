@@ -1,11 +1,11 @@
 /** One raw KV value plus associated versioned metadata; no base64 record tree or Worker discovery. @module */
-import { toInteger } from "../../check.ts";
+import { toInteger } from "../../integer.ts";
 import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
 import { openBytes } from "../../stream/mod.ts";
 import { close } from "../../close.ts";
-import { resolveRange } from "../../range.ts";
-import { snapshotPut } from "../../publication.ts";
+import { resolveRange } from "../../client/range.ts";
+import { snapshotPut } from "../../client/etag.ts";
 import type {
   ObjectBackendType,
   ObjectDriverType,

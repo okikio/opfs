@@ -121,21 +121,6 @@
     "reference WriteSourceType",
     "reference WriteSupportType"
   ],
-  "./_abort": [
-    "typeAlias CancellationPrimaryType",
-    "interface CancellationType",
-    "function createCancellation",
-    "function getCancellation",
-    "function raceAbort",
-    "function retainCancellation"
-  ],
-  "./_body": [
-    "function assertRequestStream",
-    "function exactLength",
-    "interface ExactLengthOptionsType",
-    "function isStream",
-    "function supportsRequestStream"
-  ],
   "./_bytes": [
     "function encodeText",
     "function isBuffer",
@@ -144,10 +129,13 @@
     "function toRequestBytes",
     "function toView"
   ],
-  "./_check": [
-    "function assertInteger",
-    "function resolveLimit",
-    "function toInteger"
+  "./_cancellation": [
+    "typeAlias CancellationPrimaryType",
+    "interface CancellationType",
+    "function createCancellation",
+    "function getCancellation",
+    "function raceAbort",
+    "function retainCancellation"
   ],
   "./_chunk": [
     "interface ChunkSourceType",
@@ -166,68 +154,21 @@
     "function throwIfAborted",
     "function toFileSystemError"
   ],
-  "./_handle": [
-    "class BaseHandle",
-    "interface CreateWritableOptionsType",
-    "class DirectoryHandle",
-    "interface DirectoryHandleType",
-    "class FileHandle",
-    "interface FileHandleType",
-    "interface HandleCreateOptionsType",
-    "interface HandleRemoveOptionsType",
-    "interface HandleType",
-    "typeAlias WritableChunkType",
-    "class WritableFileStream",
-    "typeAlias WritableFileStreamType",
-    "typeAlias WriteCommandType",
-    "class WriteSession"
-  ],
   "./_hash": [
     "function crc32",
     "class Crc64",
     "class Sha256"
   ],
+  "./_integer": [
+    "function assertInteger",
+    "function resolveLimit",
+    "function toInteger"
+  ],
   "./_iteration": [
     "function project"
   ],
-  "./_json": [
-    "interface JsonLimitsType",
-    "function parseJson",
-    "function readFiniteNumber",
-    "function readSafeInteger"
-  ],
-  "./_lock": [
-    "interface HeldLockType",
-    "class MutationLocks"
-  ],
   "./_pool": [
     "function map"
-  ],
-  "./_publication": [
-    "function applyProperties",
-    "function resolveETag",
-    "function resolveETagCopy",
-    "function resolveETagPut",
-    "function snapshotPut"
-  ],
-  "./_range": [
-    "function assertRangeResponse",
-    "interface RangeType",
-    "function resolveRange"
-  ],
-  "./_response": [
-    "variable MAX_CONTROL_BYTES",
-    "variable MAX_CONTROL_EMPTY_READS",
-    "variable MAX_CONTROL_READS",
-    "function readResponse",
-    "function readText",
-    "typeAlias ResponseTextType"
-  ],
-  "./_sigv4": [
-    "function deriveSigningKey",
-    "function hex",
-    "function hmac",
-    "function sha256"
   ],
   "./_stream": [
     "interface ByteReaderType",
@@ -241,14 +182,6 @@
     "function toByteStream",
     "function withAbortSignal",
     "reference WriteDataType"
-  ],
-  "./_sync": [
-    "class ManagedSyncFile",
-    "interface SyncFileType"
-  ],
-  "./_writable": [
-    "class ManagedWritableFile",
-    "interface WritableFileType"
   ],
   "./_xml": [
     "function createXmlElement",
@@ -437,40 +370,6 @@
     "class AmqpOutcomeError",
     "interface AmqpReceiptType"
   ],
-  "./archive/_budget": [
-    "class ArchiveBudget",
-    "interface ArchiveLedgerType",
-    "interface ArchiveLimitsType",
-    "interface ArchiveWorkType",
-    "function assertAtMost",
-    "reference assertInteger",
-    "function createArchiveLedger",
-    "function createChildLedger",
-    "function resolveLimits",
-    "function toSafeInteger"
-  ],
-  "./archive/_deflate": [
-    "function readDeflate"
-  ],
-  "./archive/_error": [
-    "class ArchiveError",
-    "typeAlias ArchiveErrorCodeType",
-    "function invalid",
-    "function unsupported"
-  ],
-  "./archive/_field": [
-    "function createView",
-    "function getUint64"
-  ],
-  "./archive/_lzx": [
-    "function decodeLzx"
-  ],
-  "./archive/_mszip": [
-    "function readMszip"
-  ],
-  "./archive/_xpress": [
-    "function decodeXpress"
-  ],
   "./archive/ar": [
     "interface ArArchiveType",
     "reference ArchiveError",
@@ -554,18 +453,6 @@
     "reference createArchiveLedger",
     "function openBinHex"
   ],
-  "./archive/bzip": [
-    "reference ArchiveError",
-    "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
-    "reference ArchiveLimitsType",
-    "reference ArchiveWorkType",
-    "interface BzipDecoderType",
-    "interface BzipOptionsType",
-    "interface BzipResultType",
-    "reference createArchiveLedger",
-    "function createBzipDecoder"
-  ],
   "./archive/cab": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
@@ -582,17 +469,6 @@
     "interface CabReadType",
     "reference createArchiveLedger",
     "function openCab"
-  ],
-  "./archive/compress": [
-    "interface CompressedTarOptionsType",
-    "interface CompressedTarScanType",
-    "interface CompressedTarWriteOptionsType",
-    "typeAlias CompressionFormatType",
-    "interface CompressionOptionsType",
-    "function compressStream",
-    "function createCompressedTar",
-    "function decompressStream",
-    "function scanCompressedTar"
   ],
   "./archive/cpio": [
     "reference ArchiveError",
@@ -638,32 +514,6 @@
     "interface LhaReadOptionsType",
     "interface LhaReadType",
     "function openLha"
-  ],
-  "./archive/lz4": [
-    "reference ArchiveError",
-    "reference ArchiveLedgerType",
-    "reference ArchiveLimitsType",
-    "reference ArchiveWorkType",
-    "reference createArchiveLedger",
-    "function createLz4Decoder",
-    "interface Lz4DecoderType",
-    "interface Lz4HeaderType",
-    "interface Lz4OptionsType",
-    "interface Lz4ResultType"
-  ],
-  "./archive/lzma": [
-    "reference ArchiveError",
-    "reference ArchiveErrorCodeType",
-    "reference ArchiveLedgerType",
-    "reference ArchiveLimitsType",
-    "reference ArchiveWorkType",
-    "reference createArchiveLedger",
-    "function createLzmaDecoder",
-    "interface LzmaDecoderType",
-    "typeAlias LzmaFormatType",
-    "interface LzmaLimitsType",
-    "typeAlias LzmaOptionsType",
-    "interface LzmaResultType"
   ],
   "./archive/mbox": [
     "reference ArchiveError",
@@ -767,6 +617,13 @@
   ],
   "./archive/tar/_block": [
     "function padding"
+  ],
+  "./archive/tar/compress": [
+    "interface CompressedTarOptionsType",
+    "interface CompressedTarScanType",
+    "interface CompressedTarWriteOptionsType",
+    "function createCompressedTar",
+    "function scanCompressedTar"
   ],
   "./archive/tar/stream": [
     "function createTarStream",
@@ -1135,6 +992,56 @@
     "interface SupportType",
     "typeAlias WriteSupportType"
   ],
+  "./client/_body": [
+    "function assertRequestStream",
+    "function exactLength",
+    "interface ExactLengthOptionsType",
+    "function isStream",
+    "function supportsRequestStream"
+  ],
+  "./client/_etag": [
+    "function applyProperties",
+    "function resolveETag",
+    "function resolveETagCopy",
+    "function resolveETagPut",
+    "function snapshotPut"
+  ],
+  "./client/_json": [
+    "interface JsonLimitsType",
+    "function parseJson",
+    "function readFiniteNumber",
+    "function readSafeInteger"
+  ],
+  "./client/_range": [
+    "function assertRangeResponse",
+    "interface RangeType",
+    "function resolveRange"
+  ],
+  "./client/_response": [
+    "variable MAX_CONTROL_BYTES",
+    "variable MAX_CONTROL_EMPTY_READS",
+    "variable MAX_CONTROL_READS",
+    "function readResponse",
+    "function readText",
+    "typeAlias ResponseTextType"
+  ],
+  "./client/_sigv4": [
+    "function deriveSigningKey",
+    "function hex",
+    "function hmac",
+    "function sha256"
+  ],
+  "./client/request": [
+    "typeAlias FetchType",
+    "function getRequestPolicy",
+    "function isRetryStatus",
+    "interface RequestAttemptType",
+    "class RequestMetrics",
+    "interface RequestMetricsType",
+    "variable RequestPolicySchema",
+    "typeAlias RequestPolicyType",
+    "function sendRequest"
+  ],
   "./cmis": [
     "variable CMIS_BUFFER_BYTES",
     "class CmisClient",
@@ -1152,8 +1059,62 @@
     "typeAlias CmisScalarType",
     "function createCmisClient"
   ],
-  "./content/_murmur": [
-    "function murmur"
+  "./codec/_deflate": [
+    "function readDeflate"
+  ],
+  "./codec/_lzx": [
+    "function decodeLzx"
+  ],
+  "./codec/_mszip": [
+    "function readMszip"
+  ],
+  "./codec/_xpress": [
+    "function decodeXpress"
+  ],
+  "./codec/bzip": [
+    "reference ArchiveError",
+    "reference ArchiveErrorCodeType",
+    "reference ArchiveLedgerType",
+    "reference ArchiveLimitsType",
+    "reference ArchiveWorkType",
+    "interface BzipDecoderType",
+    "interface BzipOptionsType",
+    "interface BzipResultType",
+    "reference createArchiveLedger",
+    "function createBzipDecoder"
+  ],
+  "./codec/lz4": [
+    "reference ArchiveError",
+    "reference ArchiveLedgerType",
+    "reference ArchiveLimitsType",
+    "reference ArchiveWorkType",
+    "reference createArchiveLedger",
+    "function createLz4Decoder",
+    "interface Lz4DecoderType",
+    "interface Lz4HeaderType",
+    "interface Lz4OptionsType",
+    "interface Lz4ResultType"
+  ],
+  "./codec/lzma": [
+    "reference ArchiveError",
+    "reference ArchiveErrorCodeType",
+    "reference ArchiveLedgerType",
+    "reference ArchiveLimitsType",
+    "reference ArchiveWorkType",
+    "reference createArchiveLedger",
+    "function createLzmaDecoder",
+    "interface LzmaDecoderType",
+    "typeAlias LzmaFormatType",
+    "interface LzmaLimitsType",
+    "typeAlias LzmaOptionsType",
+    "interface LzmaResultType"
+  ],
+  "./codec/native": [
+    "function codecStream",
+    "typeAlias CompressionFormatType",
+    "interface CompressionOptionsType",
+    "function compressStream",
+    "function decompressStream"
   ],
   "./content/arfs": [
     "reference ArchiveError",
@@ -1252,6 +1213,9 @@
     "interface UnixfsVerificationType",
     "interface UnixfsWorkType"
   ],
+  "./content/unixfs/_murmur": [
+    "function murmur"
+  ],
   "./couchdb": [
     "variable COUCHDB_BUFFER_BYTES",
     "interface CouchdbAttachmentType",
@@ -1292,7 +1256,7 @@
     "reference createArchiveLedger",
     "function openAge"
   ],
-  "./crypto/age-node": [
+  "./crypto/age/node": [
     "interface AgeNodeCryptoType",
     "interface AgeNodeDecipherType",
     "function createNodeAgeAead"
@@ -1984,6 +1948,34 @@
     "interface EtcdReceiptType",
     "interface EtcdRemoveType"
   ],
+  "./filesystem/_handle": [
+    "class BaseHandle",
+    "interface CreateWritableOptionsType",
+    "class DirectoryHandle",
+    "interface DirectoryHandleType",
+    "class FileHandle",
+    "interface FileHandleType",
+    "interface HandleCreateOptionsType",
+    "interface HandleRemoveOptionsType",
+    "interface HandleType",
+    "typeAlias WritableChunkType",
+    "class WritableFileStream",
+    "typeAlias WritableFileStreamType",
+    "typeAlias WriteCommandType",
+    "class WriteSession"
+  ],
+  "./filesystem/_lock": [
+    "interface HeldLockType",
+    "class MutationLocks"
+  ],
+  "./filesystem/_sync": [
+    "class ManagedSyncFile",
+    "interface SyncFileType"
+  ],
+  "./filesystem/_writable": [
+    "class ManagedWritableFile",
+    "interface WritableFileType"
+  ],
   "./firebase": [
     "variable FIREBASE_BUFFER_BYTES",
     "variable FIREBASE_CHUNK_BYTES",
@@ -2000,6 +1992,28 @@
     "interface FirebaseStatusType",
     "typeAlias FirebaseUploadType",
     "interface FirebaseWriteMetadataType"
+  ],
+  "./format/_budget": [
+    "class ArchiveBudget",
+    "interface ArchiveLedgerType",
+    "interface ArchiveLimitsType",
+    "interface ArchiveWorkType",
+    "function assertAtMost",
+    "reference assertInteger",
+    "function createArchiveLedger",
+    "function createChildLedger",
+    "function resolveLimits",
+    "function toSafeInteger"
+  ],
+  "./format/_error": [
+    "class ArchiveError",
+    "typeAlias ArchiveErrorCodeType",
+    "function invalid",
+    "function unsupported"
+  ],
+  "./format/_field": [
+    "function createView",
+    "function getUint64"
   ],
   "./ftp": [
     "class FtpClient",
@@ -2378,17 +2392,6 @@
     "interface RedisReceiptType",
     "typeAlias RedisTtlType",
     "variable RelativeSchema"
-  ],
-  "./request": [
-    "typeAlias FetchType",
-    "function getRequestPolicy",
-    "function isRetryStatus",
-    "interface RequestAttemptType",
-    "class RequestMetrics",
-    "interface RequestMetricsType",
-    "variable RequestPolicySchema",
-    "typeAlias RequestPolicyType",
-    "function sendRequest"
   ],
   "./restic": [
     "variable RESTIC_BUFFER_BYTES",

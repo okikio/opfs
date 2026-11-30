@@ -44,7 +44,7 @@ join cancellation and cleanup, preserving the primary reason and independent cle
 strings own their data; later reads cannot overwrite them. No import may discover credentials, open files or select a
 runtime. A future forward-only stream API would need a separately documented transfer of reader/cancellation ownership.
 
-Proposed ownership is `src/dataset/bam.ts` for acquisition and consumer contracts, private `src/dataset/bam/` modules
+Proposed ownership is `src/dataset/bam/mod.ts` for acquisition and consumer contracts, private `src/dataset/bam/` modules
 for record/header grammar, and a reusable private BGZF module only when its block contract is actually reusable. Do not
 add a public BGZF export solely because BAM needs it. Tests and native fixtures belong in `tests/fixtures/bam/`.
 
@@ -81,7 +81,7 @@ sections 4 and 5. Keep these checks distinct:
 Empty blocks inside a BGZF sequence are not end-of-file. Check physical completion separately, and do not stop at an
 embedded empty marker. Require a qualified final-marker policy without describing that marker as proof of intact middle
 blocks. Ordinary gzip decoding does not supply block addressing or BAM record boundaries. The existing
-[compression stream](../../src/archive/compress.ts) is therefore an input to investigation, not an existing BGZF reader.
+[compression stream](../../src/codec/native.ts) is therefore an input to investigation, not an existing BGZF reader.
 
 Reuse exact-range checks and a shared physical request ledger from [source.ts](../../src/source.ts). The existing
 [CRC32 primitive](../../src/archive/record.ts) uses incremental state; its final complement must be applied correctly.
@@ -114,7 +114,7 @@ vector; the maintained tests now label every refusal with its input and chunk si
 tests, separate from the required passing regression suite. Their expectations have not been weakened. Block CRC/ISIZE
 alone cannot repair those consumption gaps.
 
-The source-only fallback extracts the existing owned MSZIP RFC 1951 core into `src/archive/deflate.ts`. It checks exact
+The source-only fallback extracts the existing owned MSZIP RFC 1951 core into `src/codec/deflate.ts`. It checks exact
 final-byte consumption, permits zero through 65,536 decoded bytes, and retains a caller-owned per-block work ledger.
 MSZIP keeps its CK framing, positive-size 32 KiB output limit and 32 KiB folder history. A future BGZF wrapper must
 admit one bounded member, pass empty history for every member, then verify its CRC32 and ISIZE. Focused native-zlib and

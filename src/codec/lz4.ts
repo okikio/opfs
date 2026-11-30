@@ -1,12 +1,12 @@
 /** Bounded single-frame LZ4 decoding; checksum evidence becomes complete only at successful EOF. @module */
 import { isBytes, toView } from "../bytes.ts";
 import { close } from "../close.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import { assertInteger, createArchiveLedger } from "./budget.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import { assertInteger, createArchiveLedger } from "../format/budget.ts";
+import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { ArchiveError } from "../format/error.ts";
+export { createArchiveLedger } from "../format/budget.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Finite input, block, output and work admission. A whole archive is never buffered. */
 export interface Lz4OptionsType extends ArchiveLimitsType {

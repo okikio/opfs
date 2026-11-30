@@ -5,8 +5,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createByteSource } from "../src/source.ts";
-import { openArrow, readArrow } from "../src/dataset/arrow.ts";
-import type { ArrowColumnType, ArrowReadType, ArrowStreamBatchType } from "../src/dataset/arrow.ts";
+import { openArrow, readArrow } from "../src/dataset/arrow/mod.ts";
+import type { ArrowColumnType, ArrowReadType, ArrowStreamBatchType } from "../src/dataset/arrow/mod.ts";
 import { expectBytes, report } from "./result.ts";
 
 interface BlobType {

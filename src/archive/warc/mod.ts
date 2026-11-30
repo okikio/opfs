@@ -11,16 +11,16 @@
  * @module
  */
 import type { ByteSourceType } from "../../source.ts";
-import { ArchiveBudget, assertAtMost, assertInteger } from "../budget.ts";
-import { ArchiveError, invalid, unsupported } from "../error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "../budget.ts";
+import { ArchiveBudget, assertAtMost, assertInteger } from "../../format/budget.ts";
+import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
+import type { ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 import { base32, type HeaderLimitsType, type HeaderType, isSeparator, parseHeader } from "./header.ts";
 import type { WarcFieldType } from "./header.ts";
 import { inflate, isGzip, scanMember } from "./gzip.ts";
-export { ArchiveError } from "../error.ts";
-export { createArchiveLedger } from "../budget.ts";
-export type { ArchiveErrorCodeType } from "../error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../budget.ts";
+export { ArchiveError } from "../../format/error.ts";
+export { createArchiveLedger } from "../../format/budget.ts";
+export type { ArchiveErrorCodeType } from "../../format/error.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 export type { WarcFieldType } from "./header.ts";
 
 /** How the records are stored in the source. */

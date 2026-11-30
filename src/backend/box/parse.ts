@@ -7,7 +7,7 @@
  * @module
  */
 import type { BoxFileType, BoxItemType, BoxTargetType } from "./types.ts";
-import { toInteger } from "../../check.ts";
+import { toInteger } from "../../integer.ts";
 import { encodeBase64 } from "@std/encoding/base64";
 import { z } from "zod";
 

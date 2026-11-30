@@ -853,7 +853,7 @@ toFileSystemError
 
 ## Shared HTTP request API
 
-`@okikio/opfs/request` exports the retry and transport contracts used by the direct S3 and Azure clients.
+`@okikio/opfs/client/request` exports the retry and transport contracts used by the direct S3 and Azure clients.
 
 - `RequestPolicySchema` / `RequestPolicyType`: retries, delay, jitter, and optional per-attempt timeout.
 - `FetchType`: the standard callable Fetch shape accepted for dependency injection. It intentionally does not include

@@ -1,17 +1,17 @@
 /** Bounded Apple-profile XAR1 inspection. The heap is borrowed, never extracted to host paths. @module */
-import { ArchiveBudget, assertAtMost, assertInteger, createArchiveLedger } from "./budget.ts";
+import { ArchiveBudget, assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
 import type { XmlElement } from "@std/xml/types";
 import type { ByteSourceType } from "../source.ts";
 import { assertExtent } from "../source.ts";
 import { parseXmlRoot } from "../xml.ts";
 import { close } from "../close.ts";
-import { decompressStream } from "./compress.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { decompressStream } from "../codec/native.ts";
+import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { ArchiveError } from "../format/error.ts";
+export { createArchiveLedger } from "../format/budget.ts";
+export type { ArchiveErrorCodeType } from "../format/error.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Checksums are consistency evidence, never proof of a trusted signer. */
 export type XarChecksumStatusType = "verified" | "pending" | "not-provided";

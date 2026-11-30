@@ -1,7 +1,7 @@
 /** Compile-only installed crypto contracts; never execute these expressions. */
 import { JweProtectedSchema, openJwe } from "@okikio/opfs/crypto/jwe";
 import { openAge } from "@okikio/opfs/crypto/age";
-import { createNodeAgeAead } from "@okikio/opfs/crypto/age-node";
+import { createNodeAgeAead } from "@okikio/opfs/crypto/age/node";
 import { openCryptomator } from "@okikio/opfs/crypto/cryptomator";
 import { createByteSource } from "@okikio/opfs/source";
 

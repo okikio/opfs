@@ -1,11 +1,11 @@
 /** ID-based Google Drive stored-file operations. No filesystem namespace is implied. @module */
-import { toInteger } from "../../check.ts";
+import { toInteger } from "../../integer.ts";
 import { z } from "zod";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import type { UploadDestinationType } from "../../transfer/mod.ts";
 
 /** Nonfinal resumable extents must be multiples of this protocol alignment. */

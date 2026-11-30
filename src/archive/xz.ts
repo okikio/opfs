@@ -1,15 +1,15 @@
 /** Bounded indexed XZ single-stream inspection and selected LZMA2 block reads. @module */
-import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "./budget.ts";
+import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../format/budget.ts";
 import type { ByteSourceType } from "../source.ts";
-import { createLzmaDecoder } from "./lzma.ts";
-import type { LzmaLimitsType } from "./lzma.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import { createView } from "./field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { createLzmaDecoder } from "../codec/lzma.ts";
+import type { LzmaLimitsType } from "../codec/lzma.ts";
+import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import { createView } from "../format/field.ts";
+import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 import { crc32, Crc64, Sha256 } from "../hash.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+export { ArchiveError } from "../format/error.ts";
+export { createArchiveLedger } from "../format/budget.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Codec CPU counters are cumulative across all blocks selected by one read. Memory is bounded per active decoder. */
 export type XzLzmaOptionsType = Pick<

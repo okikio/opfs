@@ -1,14 +1,20 @@
 /** OCFL 1.1 inventory inspection and selected-content fixity over caller-supplied files. @module */
-import { ArchiveBudget, assertAtMost, assertInteger, createArchiveLedger, createChildLedger } from "./budget.ts";
+import {
+  ArchiveBudget,
+  assertAtMost,
+  assertInteger,
+  createArchiveLedger,
+  createChildLedger,
+} from "../format/budget.ts";
 import { z } from "zod";
 import type { ByteSourceType } from "../source.ts";
 import { assertExtent } from "../source.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { ArchiveError } from "../format/error.ts";
+export { createArchiveLedger } from "../format/budget.ts";
+export type { ArchiveErrorCodeType } from "../format/error.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 // Schemas enforce only the serialized shape. Cross-record path and digest invariants follow below.
 const userSchema: z.ZodObject<{ name: z.ZodString; address: z.ZodOptional<z.ZodString> }> = z.strictObject({

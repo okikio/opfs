@@ -1,13 +1,19 @@
 /** Bounded Internet Archive ARC 1.0 stored-record inspection, distinct from SEA ARC compression. @module */
-import { ArchiveBudget, assertAtMost, assertInteger, createArchiveLedger, createChildLedger } from "./budget.ts";
+import {
+  ArchiveBudget,
+  assertAtMost,
+  assertInteger,
+  createArchiveLedger,
+  createChildLedger,
+} from "../format/budget.ts";
 import type { ByteSourceType } from "../source.ts";
 import { assertExtent } from "../source.ts";
-import { invalid, unsupported } from "./error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { invalid, unsupported } from "../format/error.ts";
+import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { ArchiveError } from "../format/error.ts";
+export { createArchiveLedger } from "../format/budget.ts";
+export type { ArchiveErrorCodeType } from "../format/error.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** A physical ordinal distinguishes repeated captures of the same literal URL. */
 export interface ArcEntryType {

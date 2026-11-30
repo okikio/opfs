@@ -52,13 +52,13 @@ import type {
   WalkOptionsType,
   WriteOptionsType,
 } from "./types.ts";
-import { assertInteger } from "../check.ts";
+import { assertInteger } from "../integer.ts";
 import type { DriverPlanInputType } from "../driver/definition.ts";
 import { validateWritableOptions } from "../driver/writable.ts";
 import type { AdapterType, FileSystemOptionsType } from "../adapter/definition.ts";
 import { FileSystemError, throwIfAborted, toFileSystemError } from "../error.ts";
 import { close } from "../close.ts";
-import { MutationLocks } from "../lock.ts";
+import { MutationLocks } from "./lock.ts";
 import { basename, dirname, normalizePath, ROOT_PATH } from "../path.ts";
 import { CoordinationModeSchema, EntryKindSchema, MetricsModeSchema, WriteModeSchema } from "../schema/mod.ts";
 import type { MetricsModeType, OptimizationType, SupportModeType } from "../schema/types.ts";
@@ -76,9 +76,9 @@ import {
   withAbortSignal,
   type WriteDataType,
 } from "../stream/mod.ts";
-import { ManagedSyncFile, type SyncFileType } from "../sync.ts";
-import { ManagedWritableFile, type WritableFileType } from "../writable.ts";
-import { DirectoryHandle, type DirectoryHandleType, FileHandle, type FileHandleType } from "../handle.ts";
+import { ManagedSyncFile, type SyncFileType } from "./sync.ts";
+import { ManagedWritableFile, type WritableFileType } from "./writable.ts";
+import { DirectoryHandle, type DirectoryHandleType, FileHandle, type FileHandleType } from "./handle.ts";
 
 /**
  * Concrete facade that owns coordination and delegates persistence to one adapter.

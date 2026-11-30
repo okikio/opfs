@@ -1,5 +1,5 @@
 /** Bounded AMQP 0-9-1 publication confirms and explicitly destructive queue reads. @module */
-import { raceAbort } from "../../abort.ts";
+import { raceAbort } from "../../cancellation.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
 

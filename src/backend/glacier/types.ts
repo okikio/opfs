@@ -9,7 +9,7 @@ import {
   type GlacierPartType,
   type GlacierUploadType,
 } from "./schema.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import type { ByteSourceType } from "../../source.ts";
 
 /** A supplier is called again for each admitted attempt. */

@@ -1,12 +1,12 @@
 /** Private BGZF acquisition. Each member is fully decoded and checked before its bytes become visible. @module */
 import type { ByteSourceType } from "../../source.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../archive/budget.ts";
+import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 import { assertExtent } from "../../source.ts";
 import { isBytes, toView } from "../../bytes.ts";
-import { ArchiveError, invalid, unsupported } from "../../archive/error.ts";
-import { assertInteger, createArchiveLedger } from "../../archive/budget.ts";
-import { createView } from "../../archive/field.ts";
-import { readDeflate } from "../../archive/deflate.ts";
+import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
+import { assertInteger, createArchiveLedger } from "../../format/budget.ts";
+import { createView } from "../../format/field.ts";
+import { readDeflate } from "../../codec/deflate.ts";
 import { crc32 } from "../../hash.ts";
 
 /** Separate format maxima and finite lifetime policy: failed reservations are never refunded. */

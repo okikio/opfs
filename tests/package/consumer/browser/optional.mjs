@@ -8,6 +8,6 @@ export { openOrc } from "@okikio/opfs/dataset/orc";
 export { openArrow, readArrow } from "@okikio/opfs/dataset/arrow";
 export { openBam } from "@okikio/opfs/dataset/bam";
 export { openAge } from "@okikio/opfs/crypto/age";
-export { createNodeAgeAead } from "@okikio/opfs/crypto/age-node";
+export { createNodeAgeAead } from "@okikio/opfs/crypto/age/node";
 export { AmqpClient } from "@okikio/opfs/amqp";
 export { createGlacierClient, glacierTreeHash } from "@okikio/opfs/glacier";

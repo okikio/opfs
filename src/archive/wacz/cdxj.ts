@@ -12,7 +12,7 @@
  *
  * @module
  */
-import { invalid } from "../error.ts";
+import { invalid } from "../../format/error.ts";
 
 /** One CDXJ line, parsed. */
 export interface CdxjRecordType {

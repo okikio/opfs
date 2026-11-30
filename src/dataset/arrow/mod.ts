@@ -1,26 +1,26 @@
 /** Indexed Arrow IPC previews over a caller-owned stable byte source. @module */
-import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../archive/budget.ts";
-import type { ByteSourceType } from "../source.ts";
-import { isBytes, toView } from "../bytes.ts";
-import { close } from "../close.ts";
-import { ArchiveError } from "../archive/error.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
-import { inspectBlocks, inspectFileMagic, inspectFileTail, inspectPrefix } from "./arrow/framing.ts";
-import { parseFooter, parseMessage, requireEligibleSchema, validateBatch } from "./arrow/schema.ts";
-import type { ArrowFieldType, ArrowMetadataLimitsType, ArrowSchemaType } from "./arrow/schema.ts";
-import { admitColumns, decodeColumn } from "./arrow/columns.ts";
-import type { ArrowColumnLimitsType, ArrowColumnType } from "./arrow/columns.ts";
+import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../../format/budget.ts";
+import type { ByteSourceType } from "../../source.ts";
+import { isBytes, toView } from "../../bytes.ts";
+import { close } from "../../close.ts";
+import { ArchiveError } from "../../format/error.ts";
+import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+import { inspectBlocks, inspectFileMagic, inspectFileTail, inspectPrefix } from "./framing.ts";
+import { parseFooter, parseMessage, requireEligibleSchema, validateBatch } from "./schema.ts";
+import type { ArrowFieldType, ArrowMetadataLimitsType, ArrowSchemaType } from "./schema.ts";
+import { admitColumns, decodeColumn } from "./columns.ts";
+import type { ArrowColumnLimitsType, ArrowColumnType } from "./columns.ts";
 
-export { ArchiveError } from "../archive/error.ts";
-export { createArchiveLedger } from "../archive/budget.ts";
-export type { ArchiveErrorCodeType } from "../archive/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
+export { ArchiveError } from "../../format/error.ts";
+export { createArchiveLedger } from "../../format/budget.ts";
+export type { ArchiveErrorCodeType } from "../../format/error.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 export type { ByteSourceType };
-export type { SourceReadOptionsType } from "../source.ts";
+export type { SourceReadOptionsType } from "../../source.ts";
 export type { ArrowColumnLimitsType, ArrowColumnType, ArrowFieldType, ArrowMetadataLimitsType, ArrowSchemaType };
-export type { ArrowColumnBaseType } from "./arrow/columns.ts";
-export type { FlatBufferLimitsType } from "./arrow/flatbuffers.ts";
-export type { ArrowKeyValueType, ArrowPhysicalType } from "./arrow/schema.ts";
+export type { ArrowColumnBaseType } from "./columns.ts";
+export type { FlatBufferLimitsType } from "./flatbuffers.ts";
+export type { ArrowKeyValueType, ArrowPhysicalType } from "./schema.ts";
 
 /**
  * Safety limits apply across opening and all reads from the returned dataset.

@@ -21,16 +21,16 @@ import {
   type SchemaType,
 } from "./metadata.ts";
 import { Compact, limit, Meter, NeedMore } from "./compact.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../../archive/budget.ts";
+import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../../format/budget.ts";
 import type { ByteSourceType } from "../../source.ts";
-import { ArchiveError, invalid, unsupported } from "../../archive/error.ts";
-import { createView } from "../../archive/field.ts";
-import type { ArchiveLedgerType } from "../../archive/budget.ts";
+import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
+import { createView } from "../../format/field.ts";
+import type { ArchiveLedgerType } from "../../format/budget.ts";
 import { crc32 } from "../../hash.ts";
-export { ArchiveError } from "../../archive/error.ts";
-export { createArchiveLedger } from "../../archive/budget.ts";
-export type { ArchiveErrorCodeType } from "../../archive/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../archive/budget.ts";
+export { ArchiveError } from "../../format/error.ts";
+export { createArchiveLedger } from "../../format/budget.ts";
+export type { ArchiveErrorCodeType } from "../../format/error.ts";
+export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 
 /** Open bounded metadata, then preview selected physical numeric values.
  *

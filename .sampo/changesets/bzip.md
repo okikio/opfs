@@ -6,7 +6,7 @@ Decode BZip2 with bounded transformed block state and explicit verified-prefix c
 
 ```ts
 import { createBlobSource } from "@okikio/opfs/source";
-import { createBzipDecoder } from "@okikio/opfs/archive/bzip";
+import { createBzipDecoder } from "@okikio/opfs/codec/bzip";
 
 export async function decode(file: Blob): Promise<ArrayBuffer> {
   const decoder = createBzipDecoder(createBlobSource(file), { maxOutputBytes: 16 * 1024 * 1024 });

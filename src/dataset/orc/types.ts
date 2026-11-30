@@ -3,7 +3,7 @@
  *
  * @module
  */
-import type { ArchiveLimitsType, ArchiveWorkType } from "../../archive/budget.ts";
+import type { ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 
 /** Opening limits remain aggregate authority for all later reads; no source ownership transfers. */
 export interface OrcOpenOptionsType extends ArchiveLimitsType {

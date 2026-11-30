@@ -1,6 +1,6 @@
 /** Checked synchronous access to one borrowed FlatBuffer metadata region. @module */
-import { assertInteger } from "../../check.ts";
-import { ArchiveError } from "../../archive/error.ts";
+import { assertInteger } from "../../integer.ts";
+import { ArchiveError } from "../../format/error.ts";
 
 /** Safety policy, independent of Arrow's format limits and source-read accounting. */
 export interface FlatBufferLimitsType {

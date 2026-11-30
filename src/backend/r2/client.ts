@@ -1,10 +1,10 @@
 /** Injected Cloudflare R2 bindings; this module never discovers Worker globals or opens a service. @module */
-import { toInteger } from "../../check.ts";
+import { toInteger } from "../../integer.ts";
 import type { ObjectBackendType, ObjectStatType } from "../../driver/object.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
-import { resolveETag, resolveETagPut } from "../../publication.ts";
-import { resolveRange } from "../../range.ts";
+import { resolveETag, resolveETagPut } from "../../client/etag.ts";
+import { resolveRange } from "../../client/range.ts";
 
 /** Materialized upload safety ceiling, independent of R2's larger provider upload limits. */
 export const R2_UPLOAD_BYTES = 64 * 1024 * 1024;

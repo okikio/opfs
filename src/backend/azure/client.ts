@@ -34,7 +34,7 @@ import type {
   AzureRequestOptionsType,
   AzureStorageVersionType,
 } from "./types.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
 import type { DriverPlanInputType, DriverPlanType } from "../../driver/definition.ts";
 import { map } from "../../pool.ts";
 
@@ -50,18 +50,18 @@ import type {
   ObjectStatType,
 } from "../../driver/object.ts";
 import { isBuffer, isBytes, toRequestBuffer, toRequestBytes } from "../../bytes.ts";
-import { assertRequestStream, isStream } from "../../body.ts";
+import { assertRequestStream, isStream } from "../../client/body.ts";
 import { close } from "../../close.ts";
-import { applyProperties, resolveETag, resolveETagCopy, resolveETagPut } from "../../publication.ts";
-import type { ResponseTextType } from "../../response.ts";
-import { readResponse } from "../../response.ts";
+import { applyProperties, resolveETag, resolveETagCopy, resolveETagPut } from "../../client/etag.ts";
+import type { ResponseTextType } from "../../client/response.ts";
+import { readResponse } from "../../client/response.ts";
 import {
   type FetchType,
   RequestMetrics,
   type RequestMetricsType,
   type RequestPolicyType,
   sendRequest,
-} from "../../request.ts";
+} from "../../client/request.ts";
 import { type AdapterLimitsType, MetricsModeSchema, type MetricsModeType } from "../../schema/mod.ts";
 import { getXmlElements, getXmlText, getXmlValue, parseXmlRoot } from "../../xml.ts";
 

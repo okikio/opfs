@@ -1,9 +1,9 @@
 /** Verified bounded Git loose objects and raw tree-entry codecs, without repository discovery. @module */
-import { toInteger } from "../check.ts";
+import { toInteger } from "../integer.ts";
 import { isBytes, toView } from "../bytes.ts";
 import { close } from "../close.ts";
-import { decompressStream } from "../archive/compress.ts";
-import type { ArchiveLedgerType } from "../archive/budget.ts";
+import { decompressStream } from "../codec/native.ts";
+import type { ArchiveLedgerType } from "../format/budget.ts";
 import { assertExtent, createSourceBudget, limitSource } from "../source.ts";
 import type { ByteSourceType, SourceBudgetType, SourceReadOptionsType } from "../source.ts";
 import { openBytes } from "../stream/mod.ts";

@@ -46,9 +46,9 @@
 export { createFileSystem } from "./src/filesystem/mod.ts";
 export { openFileSystem } from "./src/backend/opfs/adapter.ts";
 export { FileSystemError, getErrorMessage, getErrorName, toFileSystemError } from "./src/error.ts";
-export { getOpfsContext } from "./src/context.ts";
-export { probeOpfs } from "./src/probe.ts";
-export { WritableFileStream } from "./src/handle.ts";
+export { getOpfsContext } from "./src/browser/context.ts";
+export { probeOpfs } from "./src/browser/probe.ts";
+export { WritableFileStream } from "./src/filesystem/handle.ts";
 export type {
   CopyOptionsType,
   DirectoryEntryType,
@@ -85,11 +85,11 @@ export type {
   WritableChunkType,
   WritableFileStreamType,
   WriteCommandType,
-} from "./src/handle.ts";
-export type { SyncFileType } from "./src/sync.ts";
-export type { WritableFileType } from "./src/writable.ts";
+} from "./src/filesystem/handle.ts";
+export type { SyncFileType } from "./src/filesystem/sync.ts";
+export type { WritableFileType } from "./src/filesystem/writable.ts";
 export type { WriteDataType } from "./src/stream/mod.ts";
-export type { BrowserGlobalType } from "./src/context.ts";
+export type { BrowserGlobalType } from "./src/browser/context.ts";
 export type {
   OpfsDirectoryChildHandleType,
   OpfsDirectoryHandleType,
@@ -164,4 +164,4 @@ export type {
   WritePlanInputType,
   WriteSourceType,
 } from "./src/plan.ts";
-export type { OpfsCapabilitiesType, OpfsProbeErrorType, OpfsStorageEstimateType } from "./src/probe.ts";
+export type { OpfsCapabilitiesType, OpfsProbeErrorType, OpfsStorageEstimateType } from "./src/browser/probe.ts";

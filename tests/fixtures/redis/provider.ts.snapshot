@@ -6,7 +6,7 @@ import type { Socket } from "node:net";
 import { inflateRawSync } from "node:zlib";
 import { openZip } from "../../src/archive/zip.ts";
 import { close } from "../../src/close.ts";
-import { readResponse } from "../../src/response.ts";
+import { readResponse } from "../../src/client/response.ts";
 import { sourceRange } from "../../src/source.ts";
 import { collectBytes } from "../../src/stream.ts";
 import type { RedisChannelType } from "../../src/redis.ts";

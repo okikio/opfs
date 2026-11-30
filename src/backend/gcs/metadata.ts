@@ -8,7 +8,7 @@
  * @module
  */
 import type { GcsReceiptType } from "./types.ts";
-import { toInteger } from "../../check.ts";
+import { toInteger } from "../../integer.ts";
 import { z } from "zod";
 import type { ObjectPutOptionsType, RevisionType } from "../../driver/object.ts";
 

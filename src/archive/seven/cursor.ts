@@ -8,9 +8,9 @@
  * @module
  */
 import type { SevenOpenOptionsType } from "./types.ts";
-import { assertInteger, toSafeInteger } from "../budget.ts";
-import { ArchiveError, invalid, unsupported } from "../error.ts";
-import { createView } from "../field.ts";
+import { assertInteger, toSafeInteger } from "../../format/budget.ts";
+import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
+import { createView } from "../../format/field.ts";
 import { crc32 } from "../../hash.ts";
 
 export function add(left: number, right: number): number {

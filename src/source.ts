@@ -1,5 +1,5 @@
 /** Explicit byte sources for archive access and checkpoint replay. @module */
-import { assertInteger } from "./check.ts";
+import { assertInteger } from "./integer.ts";
 import type { ObjectBackendType, RevisionType } from "./driver/object.ts";
 import { close } from "./close.ts";
 import { isBytes, toView } from "./bytes.ts";

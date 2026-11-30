@@ -8,7 +8,7 @@ sequential decompression of preceding bytes; these APIs do not provide compresse
 This example writes a gzip TAR, then consumes a selected member. Both layers have explicit byte limits:
 
 ```ts
-import { createCompressedTar, scanCompressedTar } from "@okikio/opfs/archive/compress";
+import { createCompressedTar, scanCompressedTar } from "@okikio/opfs/archive/tar/compress";
 
 const output = createCompressedTar(
   [
@@ -50,7 +50,7 @@ format when adversarial content matters.
 ## Use an individual codec
 
 ```ts
-import { compressStream, decompressStream } from "@okikio/opfs/archive/compress";
+import { compressStream, decompressStream } from "@okikio/opfs/codec/native";
 import { createArchiveLedger } from "@okikio/opfs/archive/tar";
 
 const ledger = createArchiveLedger({
@@ -156,7 +156,7 @@ newer native codec names do not automatically expand its public profile set.
 ## Optional Brotli and Zstandard
 
 ```ts
-import { decompressStream } from "@okikio/opfs/archive/compress";
+import { decompressStream } from "@okikio/opfs/codec/native";
 
 export function decodePreview(input: ReadableStream<Uint8Array>, signal: AbortSignal) {
   return decompressStream(input, "brotli", {

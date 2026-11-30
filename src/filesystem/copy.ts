@@ -25,7 +25,7 @@ import type { DriverPlanInputType } from "../driver/definition.ts";
 import type { AdapterType } from "../adapter/definition.ts";
 import { FileSystemError, toFileSystemError } from "../error.ts";
 import { close } from "../close.ts";
-import type { MutationLocks } from "../lock.ts";
+import type { MutationLocks } from "./lock.ts";
 import { dirname, isAncestorPath, joinPath, normalizePath } from "../path.ts";
 import type { OptimizationType } from "../schema/types.ts";
 import { getSupport } from "../capability.ts";

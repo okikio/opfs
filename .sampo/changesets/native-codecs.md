@@ -6,7 +6,7 @@ Read native Brotli and optional Zstandard streams through the existing bounded c
 explicitly; unavailable native codecs refuse before acquiring the input, without a fallback dependency.
 
 ```ts
-import { decompressStream } from "@okikio/opfs/archive/compress";
+import { decompressStream } from "@okikio/opfs/codec/native";
 
 export function preview(input: ReadableStream<Uint8Array>, signal: AbortSignal) {
   return decompressStream(input, "brotli", {

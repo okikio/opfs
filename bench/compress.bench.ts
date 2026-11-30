@@ -1,7 +1,8 @@
 import { bench, do_not_optimize } from "mitata";
 import { toRequestBytes } from "../src/bytes.ts";
-import { createArchiveLedger } from "../src/archive/budget.ts";
-import { compressStream, createCompressedTar, decompressStream, scanCompressedTar } from "../src/archive/compress.ts";
+import { createArchiveLedger } from "../src/format/budget.ts";
+import { compressStream, decompressStream } from "../src/codec/native.ts";
+import { createCompressedTar, scanCompressedTar } from "../src/archive/tar/compress.ts";
 import { expectBytes, payload, report } from "./result.ts";
 
 /** Producer chunks are bounded independently of Blob.stream() runtime choices. No per-pull payload allocation. */

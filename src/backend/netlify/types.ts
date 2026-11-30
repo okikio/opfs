@@ -4,7 +4,7 @@
  * @module
  */
 import type { NETLIFY_PROFILE } from "./client.ts";
-import type { FetchType } from "../../request.ts";
+import type { FetchType } from "../../client/request.ts";
 
 /** One explicit grant for a negotiated capability. The account bearer is never sent to this URL. */
 export interface NetlifyDataType {
