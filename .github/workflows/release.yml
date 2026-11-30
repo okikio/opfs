@@ -32,6 +32,11 @@ defaults:
   run:
     shell: bash
 
+
+# rust-toolchain.toml makes Mise install Rust. No job here needs it.
+env:
+  MISE_DISABLE_TOOLS: rust
+
 jobs:
   # Sampo consumes pending changesets into versions and CHANGELOG.md, and the result is proposed as a PR.
   # A PR opened with the job token does not start CI by itself; dispatch CI on release/versions to check it.

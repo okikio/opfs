@@ -15,6 +15,10 @@ on:
 permissions:
   contents: read
 
+# rust-toolchain.toml makes Mise install Rust. Only the rust and native lanes need it; they clear this variable.
+env:
+  MISE_DISABLE_TOOLS: rust
+
 defaults:
   run:
     shell: bash
@@ -41,6 +45,8 @@ jobs:
       package: ${{ steps.plan.outputs.package }}
       bench: ${{ steps.plan.outputs.bench }}
       stress: ${{ steps.plan.outputs.stress }}
+      rust: ${{ steps.plan.outputs.rust }}
+      native: ${{ steps.plan.outputs.native }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -774,6 +780,108 @@ jobs:
           selection: ''
           bypass: ${{ inputs.fresh }}
 
+  rust:
+    needs: plan
+    if: needs.plan.outputs.selected == 'true' && needs.plan.outputs.rust == 'true'
+    name: Rust kernels, lints and Wasm module
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MISE_DISABLE_TOOLS: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      # Skip the rest of this job when a trusted run already passed the same inputs.
+      - name: Skip when these inputs already passed
+        id: passed
+        uses: $/.github/actions/cache/result
+        with:
+          mode: check
+          lane: rust
+          selection: ''
+          bypass: ${{ inputs.fresh }}
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        if: steps.passed.outputs.hit != 'true'
+        with:
+          version: 2026.11.12
+          cache: true
+      - uses: $/.github/actions/cache/dependency
+        if: steps.passed.outputs.hit != 'true'
+      - run: mise run prepare:deps
+        if: steps.passed.outputs.hit != 'true'
+      # Cargo's registry and build output, keyed by the toolchain and the lock. A miss only costs a cold build.
+      - name: Restore Cargo downloads and build output
+        if: steps.passed.outputs.hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            .tmp/cargo
+          key: opfs-cargo-rust-v1-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+      - run: mise run ci:lane -- rust
+        if: steps.passed.outputs.hit != 'true'
+      - name: Record this pass for identical inputs
+        if: steps.passed.outputs.hit != 'true'
+        uses: $/.github/actions/cache/result
+        with:
+          mode: record
+          lane: rust
+          selection: ''
+          bypass: ${{ inputs.fresh }}
+
+  native:
+    needs: plan
+    if: needs.plan.outputs.selected == 'true' && needs.plan.outputs.native == 'true'
+    name: Node-API addon and C ABI on Deno, Node.js and Bun
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MISE_DISABLE_TOOLS: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      # Skip the rest of this job when a trusted run already passed the same inputs.
+      - name: Skip when these inputs already passed
+        id: passed
+        uses: $/.github/actions/cache/result
+        with:
+          mode: check
+          lane: native
+          selection: ''
+          bypass: ${{ inputs.fresh }}
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        if: steps.passed.outputs.hit != 'true'
+        with:
+          version: 2026.11.12
+          cache: true
+      - uses: $/.github/actions/cache/dependency
+        if: steps.passed.outputs.hit != 'true'
+      - run: mise run prepare:deps
+        if: steps.passed.outputs.hit != 'true'
+      # Cargo's registry and build output, keyed by the toolchain and the lock. A miss only costs a cold build.
+      - name: Restore Cargo downloads and build output
+        if: steps.passed.outputs.hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            .tmp/cargo
+          key: opfs-cargo-native-v1-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+      - run: mise run ci:lane -- native
+        if: steps.passed.outputs.hit != 'true'
+      - name: Record this pass for identical inputs
+        if: steps.passed.outputs.hit != 'true'
+        uses: $/.github/actions/cache/result
+        with:
+          mode: record
+          lane: native
+          selection: ''
+          bypass: ${{ inputs.fresh }}
+
   advisory:
     name: Dependency advisories
     needs: plan
@@ -797,7 +905,7 @@ jobs:
     name: Required checks
     # Lower stack layers skip this aggregate; the selected top must prove its own combined checks.
     if: always() && (needs.plan.result != 'success' || needs.plan.outputs.selected != 'false')
-    needs: [plan, source, runtimes, platforms, browser, providers, interop, netlify, package, bench, stress]
+    needs: [plan, source, runtimes, platforms, browser, providers, interop, netlify, package, bench, stress, rust, native]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
