@@ -29,7 +29,17 @@ const { bytes, checks } = await xz.read(); // CRC-32, CRC-64 and SHA-256 checks 
 `node:ffi` is experimental in Node.js 26 (Stability 1) and needs `--allow-ffi` under the permission model. Bun calls
 `bun:ffi` experimental too. Treat the FFI backend as best effort; the Node-API addon is the stable native path.
 
-`opfs.wasm` ships beside `src/native/wasm.ts` and has no imports. The browser build is `wasm32-unknown-unknown` without
+`opfs.wasm` ships beside `src/native/wasm.ts` and has no imports. Both JSR and npm export it as
+`@okikio/opfs/native/opfs.wasm`, so a bundler or host can resolve it by name:
+
+```ts
+import { createWasmNative } from "@okikio/opfs/native/wasm";
+
+using native = await createWasmNative(await fetch(import.meta.resolve("@okikio/opfs/native/opfs.wasm")));
+```
+
+Deno also loads it as a module (`import source module from "@okikio/opfs/native/opfs.wasm"`), and
+`createWasmNative(module)` accepts that `WebAssembly.Module`. The browser build is `wasm32-unknown-unknown` without
 threads, so it needs no `SharedArrayBuffer` or cross-origin isolation.
 
 ## Fallback and inspection
@@ -85,5 +95,6 @@ The Rust workspace is at the repository root: `crates/core` holds the kernels, a
 | `build:wasm`, `check:wasm` | Build `crates/wasm` into `src/native/opfs.wasm`, or check that it matches |
 | `build:native`             | Build the addon and the C library into `.tmp/native`                      |
 | `check:rust`, `test:rust`  | rustfmt, Clippy with warnings denied (host and Wasm), and the Rust tests  |
+| `test:miri`                | The core, Wasm and C ABI tests under Miri, on one dated nightly           |
 | `test:native <runtime>`    | The equivalence tests against the built addon and library                 |
 | `bench:native`             | The table above                                                           |

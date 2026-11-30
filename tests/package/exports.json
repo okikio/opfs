@@ -2350,6 +2350,19 @@
     "interface NodeAddon",
     "interface NodeNative"
   ],
+  "./native/opfs.wasm": [
+    "variable memory",
+    "function opfs_abi_version",
+    "function opfs_alloc",
+    "function opfs_close",
+    "function opfs_crc32",
+    "function opfs_crc64_open",
+    "function opfs_finish",
+    "function opfs_free",
+    "function opfs_reset",
+    "function opfs_sha256_open",
+    "function opfs_update"
+  ],
   "./native/types": [
     "interface Checksum",
     "interface Crc64Check",
