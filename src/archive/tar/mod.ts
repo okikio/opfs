@@ -53,7 +53,10 @@ export interface TarOpenOptionsType extends FormatLimitsType {
   readonly allowUnverifiedSource?: boolean;
 }
 
-/** Limits and cancellation for reading one tar member. */
+/**
+ * Options for reading one TAR member: an optional byte range of its data, limits and a signal. TAR has no content
+ * checksum, so a read cannot detect changed file bytes.
+ */
 export interface TarReadOptionsType extends FormatLimitsType {
   /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
