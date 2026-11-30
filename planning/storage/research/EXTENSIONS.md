@@ -8,11 +8,11 @@ Current source already exports driver definitions, three operational driver fami
 
 | What the author owns | Use or implement | What must stay visible |
 | --- | --- | --- |
-| Real files/directories | `FileBackend` → `defineFileDriver()` → `createFileAdapter()` | File kinds, writable modes, native rename/copy, sync support, path trust, publication and descriptor ownership. |
-| Key/value or database records | `RecordBackend` → `defineRecordDriver()` → `createRecordAdapter()` | Stored record schema/layout, paging, transaction boundaries, value ceilings, chunk publication and cleanup. |
-| Objects with keys/metadata | `ObjectBackend` → `defineObjectDriver()` → `createObjectAdapter()` | Conditional revisions, object receipts, range reads, paging, multipart/session behavior and copy conditions. |
+| Real files/directories | `FileBackendType` → `defineFileDriver()` → `createFileAdapter()` | File kinds, writable modes, native rename/copy, sync support, path trust, publication and descriptor ownership. |
+| Key/value or database records | `RecordBackendType` → `defineRecordDriver()` → `createRecordAdapter()` | Stored record schema/layout, paging, transaction boundaries, value ceilings, chunk publication and cleanup. |
+| Objects with keys/metadata | `ObjectBackendType` → `defineObjectDriver()` → `createObjectAdapter()` | Conditional revisions, object receipts, range reads, paging, multipart/session behavior and copy conditions. |
 | A backend that genuinely cannot fit those families | `defineDriver()` plus `defineAdapter()` for a real filesystem projection, or a narrower native API | Required operations must be real. `defineDriver()` describes facts; it does not supply missing persistence methods. |
-| A consumer of an existing `FileSystem` | A reverse bridge returning the consumer's exact contract | Key/path conversion, transactions/watch/sync guarantees, failure timing, metadata and disposal requirements. |
+| A consumer of an existing `FileSystemType` | A reverse bridge returning the consumer's exact contract | Key/path conversion, transactions/watch/sync guarantees, failure timing, metadata and disposal requirements. |
 | An archive/codec/envelope implementation | Proposed archive/source/codec/envelope contracts | Format/profile version, supported operations, byte access, authentication scope and resource budgets. No storage driver is required merely to decompress bytes. |
 | A single remote object or upload-only endpoint | Proposed byte-source/upload-session seam | Do not invent directories, writes or download endpoints to fit a bigger interface. |
 
@@ -27,10 +27,10 @@ import { createFileSystem } from "@okikio/opfs";
 import { createObjectAdapter } from "@okikio/opfs/adapter/object";
 import {
   defineObjectDriver,
-  type ObjectBackend,
+  type ObjectBackendType,
 } from "@okikio/opfs/driver/object";
 
-export function createServiceFileSystem(backend: ObjectBackend) {
+export function createServiceFileSystem(backend: ObjectBackendType) {
   const driver = defineObjectDriver(backend, {
     name: backend.name,
     ownership: "borrowed",
@@ -39,13 +39,13 @@ export function createServiceFileSystem(backend: ObjectBackend) {
 }
 ```
 
-This example is a composition seam, not a complete service implementation. `ObjectBackend` requires head/get/put/delete/list and declared capabilities. Responses must be validated, streamed bytes and cancellation must follow the contract, and declared conditional writes must actually protect the adapter's replacement admission. A separately configured provider SDK can remain application-owned. Passing a client into a function does not make that client's code trusted or dependency-free.
+This example is a composition seam, not a complete service implementation. `ObjectBackendType` requires head/get/put/delete/list and declared capabilities. Responses must be validated, streamed bytes and cancellation must follow the contract, and declared conditional writes must actually protect the adapter's replacement admission. A separately configured provider SDK can remain application-owned. Passing a client into a function does not make that client's code trusted or dependency-free.
 
 The extension must publish actual limit provenance, requirements, ownership and native/emulated/unsupported behavior. Do not advertise streaming because `get()` returns a stream after first buffering an entire object. Do not set capabilities from method names alone. Keep native operations independently useful below the filesystem projection.
 
 ## A bridge is a separately verified direction
 
-Start with an already configured `FileSystem` and implement the consumer's actual public interface. The existing `bridge/kv` and `bridge/unstorage` show concrete naming/metadata/lifetime translation. `defineIntegration()` can associate executable constructors with `toOpfs`/`fromOpfs` metadata, but that metadata does not implement the target interface.
+Start with an already configured `FileSystemType` and implement the consumer's actual public interface. The existing `bridge/kv` and `bridge/unstorage` show concrete naming/metadata/lifetime translation. `defineIntegration()` can associate executable constructors with `toOpfs`/`fromOpfs` metadata, but that metadata does not implement the target interface.
 
 Before writing a bridge, inventory the consumer's required asynchronous/synchronous calls, return values, ordering, missing-value rules, watches, transactional semantics, cancellation and disposal. A synchronous consumer cannot be satisfied by returning Promises under casts. A filesystem cannot claim SQL/RxStorage transactions merely by renaming file calls. Mark an impossible direction unsupported with a concrete reason; keep a useful one-way integration.
 
