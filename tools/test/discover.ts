@@ -30,7 +30,8 @@ export type FamilyType =
   | "bun"
   | "provider"
   | "netlify"
-  | "interop";
+  | "interop"
+  | "native";
 
 /** Operating systems, spelled as `process.platform` reports them. */
 const systems = ["linux", "darwin", "win32"] as const;
@@ -62,6 +63,7 @@ export const runtimes: Readonly<Record<FamilyType, readonly RuntimeType[]>> = {
   provider: ["node"],
   netlify: ["deno"],
   interop: ["deno"],
+  native: ["deno", "node", "bun"],
 };
 
 /** Folders that never hold authored test programs, or hold inert upstream snapshots. */
@@ -80,6 +82,10 @@ const variants: Readonly<Record<string, { family: FamilyType; reason: string }>>
   consumer: {
     family: "interop",
     reason: "Compares archives with installed native consumers (7-Zip, bsdtar, unzip).",
+  },
+  native: {
+    family: "native",
+    reason: "Loads the built Node-API addon and C ABI library (`mise run build:native`).",
   },
   process: { family: "process", reason: "Signals child process groups, which Bun does not model the same way." },
   kv: { family: "kv", reason: "Needs Deno KV (`--unstable-kv`)." },

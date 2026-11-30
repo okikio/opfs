@@ -1,5 +1,6 @@
 /** The data and contract types of `mod.ts`, which re-exports the public ones. @module */
 import type { LzmaLimitsType } from "../../codec/lzma/mod.ts";
+import type { NativeOptionsType } from "../../native/types.ts";
 import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 
 /** Codec CPU counters are cumulative across all blocks selected by one read. Memory is bounded per active decoder. */
@@ -9,7 +10,7 @@ export type XzLzmaOptionsType = Pick<
 >;
 
 /** Metadata admission is separate from declared decoded size and selected output. */
-export interface XzOpenOptionsType extends FormatLimitsType {
+export interface XzOpenOptionsType extends FormatLimitsType, NativeOptionsType {
   /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** Default 8 MiB, admitted before the index allocation. */ readonly maxIndexBytes?: number;

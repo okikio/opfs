@@ -11,7 +11,7 @@ import { isBytes, toView } from "../../bytes.ts";
 import { assertInteger, FormatBudget } from "../../format/budget.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import { createView } from "../../format/field.ts";
-import { crc32 } from "../../hash.ts";
+import { resolveKernels } from "../../native/mod.ts";
 import { openZipAes } from "./cipher.ts";
 import type { ZipAesState } from "./cipher.ts";
 import { readAesExtra, zip64 } from "./directory.ts";
@@ -117,7 +117,7 @@ export async function readAesMember(
       budget.decoded(blockEnd - position);
       const plain = await cipher.decryptBlock(position, ciphertext.subarray(position, blockEnd));
       try {
-        if (complete) state = crc32(plain, state);
+        if (complete) state = resolveKernels(options.native).crc32(plain, state);
         const start = Math.max(offset, position);
         const finish = Math.min(offset + length, blockEnd);
         if (finish > start) selected.set(plain.subarray(start - position, finish - position), start - offset);
@@ -154,6 +154,7 @@ async function readAesDeflate(
   cipher: ZipAesState,
   ciphertext: Uint8Array<ArrayBuffer>,
 ): Promise<ZipReadType> {
+  const checksum = resolveKernels(options.native).crc32;
   const offset = options.offset ?? 0;
   const length = plan.outputBytes;
   const full = plan.verification !== "none";
@@ -247,7 +248,7 @@ async function readAesDeflate(
         const bytes = toView(next.value);
         budget.decoded(bytes.length);
         if (bytes.length > entry.size - decoded) throw invalid("ZIP AES decoded bytes exceed declared member size.");
-        if (crc) state = crc32(bytes, state);
+        if (crc) state = checksum(bytes, state);
         const start = Math.max(offset, decoded);
         const end = Math.min(offset + length, decoded + bytes.length);
         if (end > start) selected.set(bytes.subarray(start - decoded, end - decoded), start - offset);

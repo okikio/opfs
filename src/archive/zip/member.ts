@@ -13,7 +13,7 @@ import { createFormatLedger, FormatBudget } from "../../format/budget.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import { createView } from "../../format/field.ts";
 import type { FormatWorkType } from "../../format/budget.ts";
-import { crc32 } from "../../hash.ts";
+import { resolveKernels } from "../../native/mod.ts";
 import { createZipCrypto } from "./zipcrypto.ts";
 import { readZipBzip } from "./bzip.ts";
 import { readZipLzma } from "./lzma.ts";
@@ -35,6 +35,7 @@ export async function readMember(
     ...(options.bzip ? { bzip: { ...options.bzip } } : {}),
     ...(options.lzma ? { lzma: { ...options.lzma } } : {}),
   };
+  const checksum = resolveKernels(options.native).crc32;
   const plan = planRead(record, options);
   const aggregate = record.entry.encrypted ? createFormatLedger(options) : undefined;
   const callerLedger = options.ledger;
@@ -139,7 +140,7 @@ export async function readMember(
       const bytes = toView(value);
       if (!admitted) budget.decoded(bytes.byteLength);
       if (bytes.byteLength > entry.size - decoded) throw invalid("ZIP decoded bytes exceed declared member size.");
-      if (complete) state = crc32(bytes, state);
+      if (complete) state = checksum(bytes, state);
       const start = Math.max(0, offset - decoded);
       const end = Math.min(bytes.byteLength, offset + length - decoded);
       if (end > start) {
