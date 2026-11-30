@@ -4,7 +4,8 @@ import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
 import { assertExtent } from "../../source.ts";
 import type { ByteSource } from "../../source.ts";
-import { invalid, unsupported } from "../../format/error.ts";
+import { invalid, jsonError, unsupported } from "../../format/error.ts";
+import { parseJson, readSafeInteger } from "../../json.ts";
 import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 import type {
   ArfsCallOptionsType,
@@ -131,7 +132,15 @@ async function collect(
   signal?.throwIfAborted();
   return { bytes, integrity: "caller-supplied-data", scope: "selected-file-range", work };
 }
-/** Bound recursive grammar and duplicate decoded keys before JSON.parse can discard overwritten authority. */
+/**
+ * Parses ArFS metadata JSON within the policy limits.
+ *
+ * A repeated key is refused before any value is kept, because `JSON.parse`
+ * would keep only the last `size` and drop the first without a trace. In file
+ * metadata, the root `size` and `lastModifiedDate` must be exact decimal
+ * integers: `Number()` would round `9007199254740993` or `1.0` to a value that
+ * looks like valid authority.
+ */
 function parseMetadata(
   text: string,
   depth: number,
@@ -139,104 +148,28 @@ function parseMetadata(
   stringBytes: number,
   fileAuthority: boolean,
 ): unknown {
-  let at = 0, count = 0;
-  const whitespace = (): void => {
-    while (/[ \t\r\n]/.test(text[at] ?? "x")) at++;
-  };
-  function string(): string {
-    if (text[at++] !== '"') throw invalid("Expected JSON string.");
-    const start = at - 1;
-    while (at < text.length) {
-      const c = text[at++];
-      if (c === "\\") {
-        at++;
-        continue;
-      }
-      if (c === '"') {
-        assertAtMost(at - start - 2, stringBytes * 6, "ArFS encoded JSON string");
-        let value: unknown;
-        try {
-          value = JSON.parse(text.slice(start, at));
-        } catch {
-          throw invalid("Malformed JSON string.");
+  return parseJson(text, {
+    label: "ArFS",
+    maxDepth: depth,
+    maxTokens: tokens,
+    maxString: stringBytes * 6 + 2,
+    maxBytes: stringBytes,
+    maxScalar: Number.MAX_SAFE_INTEGER,
+    wellFormed: true,
+    reserved: (key) => key === "__proto__",
+    number(raw, path) {
+      const key = path.length === 1 ? path[0] : undefined;
+      if (fileAuthority && (key === "size" || key === "lastModifiedDate")) {
+        const value = readSafeInteger(raw);
+        if (value === undefined || value < 0) {
+          throw invalid(`ArFS ${key} requires an exact safe decimal integer token.`);
         }
-        if (typeof value !== "string") throw invalid("Malformed JSON string.");
-        utf8(value, stringBytes, "ArFS JSON string");
         return value;
       }
-    }
-    throw invalid("Unterminated JSON string.");
-  }
-  function value(level: number, authorityKey?: string): void {
-    assertAtMost(level, depth, "ArFS JSON depth");
-    assertAtMost(++count, tokens, "ArFS JSON tokens");
-    whitespace();
-    if (text[at] === "{") {
-      at++;
-      whitespace();
-      const keys = new Set<string>();
-      if (text[at] === "}") {
-        at++;
-        return;
-      }
-      while (true) {
-        assertAtMost(++count, tokens, "ArFS JSON keys");
-        whitespace();
-        const key = string();
-        if (keys.has(key)) throw invalid("Duplicate decoded JSON object key.");
-        if (key === "__proto__") throw invalid("Reserved JSON dictionary key.");
-        keys.add(key);
-        whitespace();
-        if (text[at++] !== ":") throw invalid("Expected JSON colon.");
-        value(level + 1, level === 0 ? key : undefined);
-        whitespace();
-        const end = text[at++];
-        if (end === "}") return;
-        if (end !== ",") throw invalid("Expected JSON object delimiter.");
-      }
-    }
-    if (text[at] === "[") {
-      at++;
-      whitespace();
-      if (text[at] === "]") {
-        at++;
-        return;
-      }
-      while (true) {
-        value(level + 1);
-        whitespace();
-        const end = text[at++];
-        if (end === "]") return;
-        if (end !== ",") throw invalid("Expected JSON array delimiter.");
-      }
-    }
-    if (text[at] === '"') {
-      string();
-      return;
-    }
-    const start = at;
-    while (at < text.length && !/[ \t\r\n,}\]]/.test(text[at]!)) at++;
-    if (start === at) throw invalid("Missing JSON value.");
-    // Number() would round fractions/underflow to valid-looking integer authority.
-    // Only these direct root fields use the narrower decimal-integer writer profile.
-    if (fileAuthority && (authorityKey === "size" || authorityKey === "lastModifiedDate")) {
-      const token = text.slice(start, at), maximum = "9007199254740991";
-      if (
-        !/^(?:0|[1-9][0-9]*)$/.test(token) || token.length > maximum.length ||
-        (token.length === maximum.length && token > maximum)
-      ) {
-        throw invalid(`ArFS ${authorityKey} requires an exact safe decimal integer token.`);
-      }
-    }
-  }
-  value(0);
-  whitespace();
-  if (at !== text.length) throw invalid("Trailing JSON bytes.");
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw invalid("Malformed ArFS JSON.");
-  }
+      return Number(raw);
+    },
+    error: jsonError,
+  });
 }
 
 /** Inspect explicitly selected public ArFS 0.15 revisions without acquiring a gateway or file payload. */

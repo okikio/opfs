@@ -6,6 +6,7 @@ import { assertExtent } from "../../source.ts";
 import type { ByteSource } from "../../source.ts";
 import type { ArfsMetadataInputType } from "../arfs/mod.ts";
 import { assertInteger, createFormatLedger } from "../../format/budget.ts";
+import { parseJson } from "../../json.ts";
 import type { FormatLedger } from "../../format/budget.ts";
 import type {
   ArweaveData,
@@ -246,98 +247,33 @@ function meter(
     },
   };
 }
-/** The envelope is shallow; bounded grammar catches escaped duplicate keys and numeric rounding before Zod. */
+/**
+ * Parses a transaction envelope before Zod reads it.
+ *
+ * The envelope is shallow (depth 8). A repeated key is refused, because
+ * `JSON.parse` would keep only the last `owner` or `data_root` and the
+ * signature check would then cover a different value than the reader shows.
+ * The root `format` and `denomination` are checked on their raw spelling, so
+ * `2.0` or `2e0` is refused instead of being read as format 2.
+ */
 function parseTransactionJson(text: string): unknown {
-  let at = 0, tokens = 0;
-  const space = (): void => {
-    while (/[ \t\n\r]/.test(text[at] ?? "x")) at++;
-  };
-  function string(): string {
-    const start = at;
-    if (text[at++] !== '"') throw invalid("Expected JSON string.");
-    while (at < text.length) {
-      const c = text[at++];
-      if (c === "\\") {
-        at++;
-        continue;
-      }
-      if (c === '"') {
-        let value: unknown;
-        try {
-          value = JSON.parse(text.slice(start, at));
-        } catch {
-          throw invalid("Malformed JSON string.");
-        }
-        if (typeof value !== "string" || !value.isWellFormed()) {
-          throw invalid("JSON strings require well-formed Unicode.");
-        }
-        return value;
-      }
-    }
-    throw invalid("Unterminated JSON string.");
-  }
-  function value(depth: number, key?: string): void {
-    cap(depth, 8, "Arweave JSON depth");
-    cap(++tokens, 200000, "Arweave JSON tokens");
-    space();
-    if (text[at] === "{") {
-      at++;
-      space();
-      const seen = new Set<string>();
-      if (text[at] === "}") {
-        at++;
-        return;
-      }
-      while (true) {
-        space();
-        const name = string();
-        cap(++tokens, 200000, "Arweave JSON keys");
-        if (seen.has(name)) throw invalid("Duplicate decoded transaction JSON key.");
-        seen.add(name);
-        space();
-        if (text[at++] !== ":") throw invalid("Expected JSON colon.");
-        value(depth + 1, depth === 0 ? name : undefined);
-        space();
-        const end = text[at++];
-        if (end === "}") return;
-        if (end !== ",") throw invalid("Expected JSON object delimiter.");
-      }
-    }
-    if (text[at] === "[") {
-      at++;
-      space();
-      if (text[at] === "]") {
-        at++;
-        return;
-      }
-      while (true) {
-        value(depth + 1);
-        space();
-        const end = text[at++];
-        if (end === "]") return;
-        if (end !== ",") throw invalid("Expected JSON array delimiter.");
-      }
-    }
-    if (text[at] === '"') {
-      string();
-      return;
-    }
-    const start = at;
-    while (at < text.length && !/[ \t\r\n,}\]]/.test(text[at]!)) at++;
-    if (at === start) throw invalid("Missing JSON value.");
-    if (key === "format" && text.slice(start, at) !== "2") throw unsupported("Only exact format 2 is supported.");
-    if (key === "denomination" && text.slice(start, at) !== "0") {
-      throw unsupported("Only zero denomination is supported.");
-    }
-  }
-  value(0);
-  space();
-  if (at !== text.length) throw invalid("Trailing JSON bytes.");
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw invalid("Malformed transaction JSON.");
-  }
+  return parseJson(text, {
+    label: "Arweave transaction",
+    maxDepth: 8,
+    maxTokens: 200_000,
+    maxString: Number.MAX_SAFE_INTEGER,
+    maxScalar: Number.MAX_SAFE_INTEGER,
+    wellFormed: true,
+    reserved: () => false,
+    number(raw, path) {
+      const key = path.length === 1 ? path[0] : undefined;
+      if (key === "format" && raw !== "2") throw unsupported("Only exact format 2 is supported.");
+      if (key === "denomination" && raw !== "0") throw unsupported("Only zero denomination is supported.");
+      return Number(raw);
+    },
+    error: (kind, message) =>
+      new ArweaveError(kind === "limit" || kind === "length" ? "budget-exceeded" : "invalid-transaction", message),
+  });
 }
 /** SHA384 deep-hash has fixed shallow shape here; tags remain raw binary and ordered. */
 type DeepType = Uint8Array | readonly DeepType[];

@@ -141,10 +141,12 @@ describe("OCFL1.1 selected-version inventory and content evidence", () => {
   });
   it("rejects duplicate decoded JSON keys before native JSON.parse can overwrite them", async () => {
     for (const raw of ['{"id":"a","id":"b"}', '{"manifest":{},"man\\u0069fest":{}}', '{"x":{"a":1,"a":2}}']) {
-      await expect(openOcfl(rawInput(raw))).rejects.toThrow("Duplicate decoded JSON");
+      await expect(openOcfl(rawInput(raw))).rejects.toThrow("JSON has a duplicate decoded key");
     }
-    await expect(openOcfl(rawInput(JSON.stringify(authored()) + " null"))).rejects.toThrow("Trailing JSON");
-    await expect(openOcfl(rawInput('{"id":01}'))).rejects.toThrow("Malformed inventory JSON");
+    await expect(openOcfl(rawInput(JSON.stringify(authored()) + " null"))).rejects.toThrow(
+      "JSON has data after the value",
+    );
+    await expect(openOcfl(rawInput('{"id":01}'))).rejects.toThrow("OCFL inventory JSON has an invalid value");
   });
   it("bounds JSON tokens, depth, encoded strings and UTF8 before metadata parsing", async () => {
     await expect(openOcfl(input(authored()), { maxJsonTokens: 2 })).rejects.toThrow("JSON tokens");
@@ -204,7 +206,7 @@ describe("OCFL1.1 selected-version inventory and content evidence", () => {
     await expect(openOcfl(input({ ...authored(), fixity: malformed }))).rejects.toThrow("fixity algorithm block");
     const reservedDigest = Object.fromEntries([["__proto__", ["v1/content/a"]]]);
     await expect(openOcfl(input({ ...authored(), fixity: { example: reservedDigest } }))).rejects.toThrow(
-      "Reserved JSON dictionary key",
+      "JSON has a reserved key",
     );
   });
   it("rejects digest aliases, orphan manifests, unknown state digests and physical/logical path conflicts", async () => {
