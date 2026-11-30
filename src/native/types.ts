@@ -36,6 +36,36 @@ export interface Sha256Digest extends Checksum {
   hex(): string;
 }
 
+/** An incremental XXH32 hash with seed zero, the same contract as `XxHash32` in `src/codec/lz4/block.ts`. */
+export interface Xxh32Hash extends Checksum {
+  /** The hash of the bytes so far, as an unsigned 32-bit number. The state is not reset. */
+  digest(): number;
+}
+
+/**
+ * The LZ4 block kernels that `createLz4Decoder` calls for each block. The frame, the source reads and the work
+ * ledger stay in TypeScript, so every backend charges the same work.
+ *
+ * A bad block throws the `FormatError` that `blockError()` in `src/codec/lz4/block.ts` builds, with the same message
+ * as the TypeScript kernel.
+ */
+export interface Lz4Kernel {
+  /** Validates one block that follows `history` bytes of earlier output and returns its decoded size (≤ `maximum`). */
+  measure(block: Uint8Array, history: number, maximum: number): number;
+  /** Decodes one block into a new array of `length` bytes, the size that `measure` returned. Matches read `history`. */
+  decode(block: Uint8Array, history: Uint8Array, length: number): Uint8Array;
+  /** The XXH32 of `bytes` with seed zero, for block checksums. */
+  hash(bytes: Uint8Array): number;
+  /** Opens an incremental XXH32, for the content checksum. */
+  createXxh32(): Xxh32Hash;
+}
+
+/**
+ * The status base of the Wasm and C ABI LZ4 exports and of the Node-API addon's errors: block error code `e` (an index
+ * into `LZ4_ERRORS`) is reported as `LZ4_STATUS_BASE - e`. It matches `ERROR_BASE` in `crates/core/src/lz4.rs`.
+ */
+export const LZ4_STATUS_BASE: number = -16;
+
 /** Where a set of kernels runs. */
 export type NativeBackendType = "pure" | "wasm" | "node" | "ffi";
 
@@ -52,6 +82,8 @@ export interface Native {
   readonly createCrc64?: () => Crc64Check;
   /** Opens a SHA-256 digest. */
   readonly createSha256?: () => Sha256Digest;
+  /** The LZ4 block decoder and XXH32. */
+  readonly lz4?: Lz4Kernel;
 }
 
 /** A complete set of kernels: a {@link Native} value with the TypeScript kernels in place of any missing one. */
@@ -61,6 +93,7 @@ export interface KernelsType {
     readonly crc32: NativeBackendType;
     readonly crc64: NativeBackendType;
     readonly sha256: NativeBackendType;
+    readonly lz4: NativeBackendType;
   };
   /** The CRC-32 kernel to use. */
   readonly crc32: (bytes: Uint8Array, state?: number) => number;
@@ -68,10 +101,12 @@ export interface KernelsType {
   readonly createCrc64: () => Crc64Check;
   /** Opens a SHA-256 digest with the kernel to use. */
   readonly createSha256: () => Sha256Digest;
+  /** The LZ4 kernels to use. */
+  readonly lz4: Lz4Kernel;
 }
 
 /** Options for a reader that can use native kernels. */
 export interface NativeOptionsType {
-  /** Checksum and digest kernels to use. Default: the TypeScript kernels. */
+  /** Checksum, digest and decoder kernels to use. Default: the TypeScript kernels. */
   readonly native?: Native;
 }

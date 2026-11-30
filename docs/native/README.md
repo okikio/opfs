@@ -82,7 +82,7 @@ import { createWasmNative } from "@okikio/opfs/native/wasm";
 
 using wasm = await createWasmNative(await fetch(new URL("./opfs.wasm", import.meta.url)));
 const crcOnly = { backend: wasm.backend, crc32: wasm.crc32 };
-console.log(inspectNative(crcOnly)); // { crc32: "wasm", crc64: "pure", sha256: "pure" }
+console.log(inspectNative(crcOnly)); // { crc32: "wasm", crc64: "pure", sha256: "pure", lz4: "pure" }
 ```
 
 Every kernel gives the same registers, checks and digests as the TypeScript kernel. A reader that uses one gives the
@@ -111,8 +111,37 @@ The TypeScript CRC-32 now uses a slice-by-8 table that it builds on its first ca
 than the bitwise kernel it replaced, with no native code. SHA-256 gains most from native code, because the native builds
 use the CPU's SHA instructions.
 
-The BZip2, LZMA, XZ and LZ4 decoders stay TypeScript. A native decoder must give the same errors and work counters as
-the TypeScript decoder, which needs its own port.
+## LZ4 decoding
+
+`createLz4Decoder` takes the same `native` option. The frame, the source reads and the work ledger stay in TypeScript;
+the block decoder and XXH32 run in the kernel. A decoder with any backend gives the same bytes, result, work counters
+and errors, because both kernels report a bad block by the same code into one message table (`LZ4_ERRORS` in
+`src/codec/lz4/block.ts`). `tests/native/lz4.ts` checks this for every backend on every fixture, on corrupt and cut
+copies of them, and on frames with their checksums removed, so corrupt blocks reach the kernel.
+
+```ts
+import { createLz4Decoder } from "@okikio/opfs/codec/lz4";
+import { loadNative } from "@okikio/opfs/native/load";
+
+using loaded = await loadNative();
+const { stream, finished } = createLz4Decoder(file.stream(), { native: loaded.native });
+```
+
+`bench/native/lz4.bench.ts` decodes three liblz4 frames through the whole decoder (Node.js 26.13.1, Linux x64, 2 cores;
+decoded MiB/s, higher is better). The runner is noisy, so treat the numbers as ranges:
+
+| Frame                               | TypeScript | Wasm | Node-API | C ABI |
+| ----------------------------------- | ---------- | ---- | -------- | ----- |
+| `independent` (130 KiB, literals)   | 323        | 557  | 521      | 552   |
+| `dependent` (130 KiB, half matches) | 245        | 442  | 546      | 521   |
+| `block7` (1.05 MiB, long matches)   | 270        | 350  | 288      | 376   |
+
+The gain is about 1.1 to 2.2 times. The rest of the time is in the frame: stream reads, history copies and output
+chunks, which every backend shares.
+
+The BZip2 and LZMA decoders stay TypeScript. Their hot loops read bits through an async refill and charge steps, decoded
+bytes and yields at fixed points inside each block, so a kernel with equal errors and counters must be a resumable port
+of the whole block decoder, not a function that the frame calls once per block.
 
 ## Build the kernels
 

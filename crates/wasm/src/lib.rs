@@ -16,6 +16,7 @@
 use std::alloc::{Layout, alloc, dealloc};
 use std::cell::RefCell;
 
+use opfs_core::lz4::{XxHash32, decode_status, measure_status};
 use opfs_core::table::{State, Table};
 use opfs_core::{Crc64, Sha256, crc32};
 
@@ -107,6 +108,51 @@ pub extern "C" fn opfs_sha256_open() -> u32 {
     STATES.with_borrow_mut(|table| table.open(State::Sha256(Sha256::new())))
 }
 
+/// Opens an XXH32 hash with seed zero. Returns its handle, or `0` when too many states are open.
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_xxh32_open() -> u32 {
+    STATES.with_borrow_mut(|table| table.open(State::Xxh32(XxHash32::new())))
+}
+
+/// Measures one LZ4 block at `ptr` that follows `history` bytes of earlier output, without writing it.
+///
+/// Returns the decoded size, which is at most `maximum`, `opfs_core::lz4::ERROR_BASE - e` for block error `e`, or
+/// [`RANGE`].
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_lz4_measure(ptr: *const u8, len: usize, history: usize, maximum: usize) -> i32 {
+    let Some(block) = input(ptr, len) else {
+        return RANGE;
+    };
+    measure_status(block, history, maximum)
+}
+
+/// Decodes one LZ4 block at `ptr` into `out`, which holds exactly `out_len` bytes (the measured size). Matches may
+/// read the `history_len` bytes at `history`. Returns [`OK`], [`RANGE`], or `opfs_core::lz4::ERROR_BASE - e`.
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_lz4_decode(
+    ptr: *const u8,
+    len: usize,
+    history: *const u8,
+    history_len: usize,
+    out: *mut u8,
+    out_len: usize,
+) -> i32 {
+    let (Some(block), Some(previous)) = (input(ptr, len), input(history, history_len)) else {
+        return RANGE;
+    };
+    if out.is_null() && out_len > 0 {
+        return RANGE;
+    }
+    let target: &mut [u8] = if out_len == 0 {
+        &mut []
+    } else {
+        // SAFETY: the protocol requires `out..out+out_len` to be one live `opfs_alloc` range that nothing else reads or
+        // writes during this call, and distinct from the input ranges.
+        unsafe { std::slice::from_raw_parts_mut(out, out_len) }
+    };
+    decode_status(block, previous, target)
+}
+
 /// Adds the bytes at `ptr` to the state that `handle` names.
 #[unsafe(no_mangle)]
 pub extern "C" fn opfs_update(handle: u32, ptr: *const u8, len: usize) -> i32 {
@@ -115,6 +161,7 @@ pub extern "C" fn opfs_update(handle: u32, ptr: *const u8, len: usize) -> i32 {
         match state {
             State::Crc64(check) => check.update(bytes),
             State::Sha256(digest) => digest.update(bytes),
+            State::Xxh32(hash) => hash.update(bytes),
         }
         OK
     })
@@ -127,17 +174,19 @@ pub extern "C" fn opfs_reset(handle: u32) -> i32 {
         match state {
             State::Crc64(check) => check.reset(),
             State::Sha256(digest) => digest.reset(),
+            State::Xxh32(hash) => hash.reset(),
         }
         OK
     })
 }
 
-/// Writes the state's result to `out`: 8 little-endian bytes for CRC-64, 32 bytes for SHA-256.
+/// Writes the state's result to `out`: 8 little-endian bytes for CRC-64, 32 bytes for SHA-256, 4 for XXH32.
 #[unsafe(no_mangle)]
 pub extern "C" fn opfs_finish(handle: u32, out: *mut u8) -> i32 {
     with_state(handle, |state| match state {
         State::Crc64(check) => output(out, &check.value().to_le_bytes()),
         State::Sha256(digest) => output(out, &digest.digest()),
+        State::Xxh32(hash) => output(out, &hash.digest().to_le_bytes()),
     })
 }
 
@@ -172,5 +221,32 @@ mod tests {
         assert!(!ptr.is_null());
         opfs_free(ptr, 16);
         assert!(opfs_alloc(0).is_null());
+    }
+
+    #[test]
+    fn the_lz4_exports_decode_a_block_after_history_and_report_block_errors() {
+        // One literal, then a match of 19 that starts 1 byte back, then five literals.
+        let block = [0x1f, b'a', 1, 0, 0, 0x50, b'b', b'c', b'd', b'e', b'f'];
+        let history = [b'x'; 3];
+        assert_eq!(opfs_lz4_measure(block.as_ptr(), block.len(), history.len(), 64), 25);
+        let mut out = [0u8; 25];
+        let status = opfs_lz4_decode(block.as_ptr(), block.len(), history.as_ptr(), 3, out.as_mut_ptr(), 25);
+        assert_eq!(status, OK);
+        assert_eq!(&out[..20], &[b'a'; 20]);
+        assert_eq!(&out[20..], b"bcdef");
+        // Code 5: the offset reaches past the history.
+        let far = [0x10, b'a', 9, 0, 0x10, b'b'];
+        assert_eq!(
+            opfs_lz4_measure(far.as_ptr(), far.len(), 0, 64),
+            opfs_core::lz4::ERROR_BASE - 5
+        );
+        assert_eq!(
+            opfs_lz4_decode(far.as_ptr(), far.len(), std::ptr::null(), 0, out.as_mut_ptr(), 25),
+            opfs_core::lz4::ERROR_BASE - 5
+        );
+        assert_eq!(opfs_lz4_measure(std::ptr::null(), 4, 0, 64), RANGE);
+        let handle = opfs_xxh32_open();
+        assert_eq!(opfs_update(handle, b"abc".as_ptr(), 3), OK);
+        assert_eq!(opfs_close(handle), OK);
     }
 }

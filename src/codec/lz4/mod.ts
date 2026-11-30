@@ -4,6 +4,8 @@ import { close } from "../../close.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import { assertInteger, createFormatLedger } from "../../format/budget.ts";
 import type { FormatWorkType } from "../../format/budget.ts";
+import { resolveKernels } from "../../native/mod.ts";
+import { hash32 } from "./block.ts";
 import type { Lz4DecoderType, Lz4HeaderType, Lz4OptionsType, Lz4ResultType } from "./types.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
@@ -58,7 +60,10 @@ export function createLz4Decoder(source: ReadableStream<Uint8Array>, options: Lz
   let pending: Uint8Array = new Uint8Array();
   let pendingOffset = 0;
   let history: Uint8Array = new Uint8Array();
-  const content = new XxHash32();
+  // The block decoder and XXH32 can run in a native kernel; the frame and the ledger stay here, so the work charged is
+  // the same with every backend.
+  const kernel = resolveKernels(options.native).lz4;
+  const content = kernel.createXxh32();
   const cancelled = new Error("LZ4 decoder has stopped.");
   let control: ReadableStreamDefaultController<Uint8Array>;
   const assertActive = (): void => {
@@ -75,6 +80,7 @@ export function createLz4Decoder(source: ReadableStream<Uint8Array>, options: Lz
         ]);
       } finally {
         input = pending = history = new Uint8Array();
+        content[Symbol.dispose]?.();
       }
     });
   const result = (status: "complete" | "cancelled"): Lz4ResultType => ({
@@ -206,19 +212,19 @@ export function createLz4Decoder(source: ReadableStream<Uint8Array>, options: Lz
     if (size > header!.blockBytes) throw invalid("LZ4 encoded block exceeds declared block maximum.");
     const bytes = await read(size);
     if (header!.blockChecksum) {
-      if (await word() !== hash32(bytes)) {
+      if (await word() !== kernel.hash(bytes)) {
         throw new FormatError("checksum-mismatch", "LZ4 encoded block checksum failed.");
       }
       verifiedBlocks++;
     }
     const previous = header!.independent ? new Uint8Array() : history;
-    const sizeDecoded = raw ? size : measureBlock(bytes, previous.length, header!.blockBytes);
+    const sizeDecoded = raw ? size : kernel.measure(bytes, previous.length, header!.blockBytes);
     if (header!.contentSize !== undefined && sizeDecoded > header!.contentSize - decodedBytes) {
       throw invalid("LZ4 block exceeds declared remaining content size.");
     }
     reserve("decodedBytes", sizeDecoded);
     // Validate and measure without expanding matches first, so output allocation follows decoded admission.
-    pending = raw ? bytes : decodeBlock(bytes, previous, sizeDecoded);
+    pending = raw ? bytes : kernel.decode(bytes, previous, sizeDecoded);
     pendingOffset = 0;
     decodedBytes += sizeDecoded;
     blocks++;
@@ -295,146 +301,6 @@ export function createLz4Decoder(source: ReadableStream<Uint8Array>, options: Lz
     },
   }, { highWaterMark: 0 });
   return Object.freeze({ stream, finished });
-}
-
-/** Walk bounded token bytes twice: the measuring pass validates references and terminal constraints without expanding matches. */
-function sequences(
-  input: Uint8Array,
-  history: number,
-  maximum: number,
-  output?: Uint8Array,
-  previous?: Uint8Array,
-): number {
-  let at = 0;
-  let position = 0;
-  let lastMatch = -1;
-  let lastLiterals = 0;
-  const length = (base: number): number => {
-    let value = base;
-    if (base === 15) {
-      let extra = 255;
-      while (extra === 255) {
-        if (at === input.length) throw invalid("LZ4 extended length is truncated.");
-        extra = input[at++]!;
-        if (extra > maximum - value) throw invalid("LZ4 length exceeds block maximum.");
-        value += extra;
-      }
-    }
-    return value;
-  };
-  while (at < input.length) {
-    const token = input[at++]!;
-    const literals = length(token >>> 4);
-    if (literals > input.length - at || literals > maximum - position) {
-      throw invalid("LZ4 literal extent exceeds block.");
-    }
-    if (output) output.set(input.subarray(at, at + literals), position);
-    at += literals;
-    position += literals;
-    lastLiterals = literals;
-    if (at === input.length) break;
-    if (input.length - at < 2) throw invalid("LZ4 match offset is truncated.");
-    const offset = input[at]! | input[at + 1]! << 8;
-    at += 2;
-    if (!offset || offset > history + position) throw invalid("LZ4 match offset exceeds available history.");
-    const match = length(token & 15) + 4;
-    if (match > maximum - position) throw invalid("LZ4 match exceeds block maximum.");
-    lastMatch = position;
-    if (output) {
-      for (let index = 0; index < match; index++) {
-        const from = position + index - offset;
-        output[position + index] = from < 0 ? previous![history + from]! : output[from]!;
-      }
-    }
-    position += match;
-    if (at === input.length) throw invalid("LZ4 block ends with a match rather than a literal sequence.");
-  }
-  if (!input.length || (lastMatch >= 0 && (lastLiterals < 5 || position - lastMatch < 12))) {
-    throw invalid("LZ4 block violates terminal literal/match constraints.");
-  }
-  return position;
-}
-/** Returns the decoded size of one block without writing it, and fails above `maximum`. */
-function measureBlock(input: Uint8Array, history: number, maximum: number): number {
-  return sequences(input, history, maximum);
-}
-/** Decodes one block after the `history` bytes that its matches can refer to. */
-function decodeBlock(input: Uint8Array, history: Uint8Array, length: number): Uint8Array {
-  const output = new Uint8Array(length);
-  sequences(input, history.length, length, output, history);
-  return output;
-}
-
-/** The five xxHash32 primes. */
-const P1 = 0x9e3779b1, P2 = 0x85ebca77, P3 = 0xc2b2ae3d, P4 = 0x27d4eb2f, P5 = 0x165667b1;
-/** Rotates a 32-bit value left by `bits`. */
-const rotate = (value: number, bits: number): number => value << bits | value >>> (32 - bits);
-/** One xxHash32 accumulator round. */
-const round = (value: number, lane: number): number => Math.imul(rotate((value + Math.imul(lane, P2)) | 0, 13), P1);
-/** Reads a little-endian 32-bit lane. */
-const lane = (bytes: Uint8Array, at: number): number =>
-  bytes[at]! | bytes[at + 1]! << 8 | bytes[at + 2]! << 16 | bytes[at + 3]! << 24;
-
-/** Pure incremental XXH32, seed zero; sixteen-byte stripes plus a bounded tail. Integer products wrap modulo 2^32. */
-class XxHash32 {
-  #first = (P1 + P2) | 0;
-  #second = P2;
-  #third = 0;
-  #fourth = -P1;
-  #total = 0;
-  #tail = new Uint8Array(16);
-  #length = 0;
-  #stripe(bytes: Uint8Array, at: number): void {
-    this.#first = round(this.#first, lane(bytes, at));
-    this.#second = round(this.#second, lane(bytes, at + 4));
-    this.#third = round(this.#third, lane(bytes, at + 8));
-    this.#fourth = round(this.#fourth, lane(bytes, at + 12));
-  }
-  update(bytes: Uint8Array): void {
-    this.#total += bytes.length;
-    let at = 0;
-    if (this.#length) {
-      const take = Math.min(16 - this.#length, bytes.length);
-      this.#tail.set(bytes.subarray(0, take), this.#length);
-      this.#length += take;
-      at += take;
-      if (this.#length === 16) {
-        this.#stripe(this.#tail, 0);
-        this.#length = 0;
-      }
-    }
-    while (at <= bytes.length - 16) {
-      this.#stripe(bytes, at);
-      at += 16;
-    }
-    if (at < bytes.length) {
-      this.#tail.set(bytes.subarray(at));
-      this.#length = bytes.length - at;
-    }
-  }
-  digest(): number {
-    let hash = this.#total >= 16
-      ? rotate(this.#first, 1) + rotate(this.#second, 7) + rotate(this.#third, 12) + rotate(this.#fourth, 18)
-      : P5;
-    hash = (hash + this.#total) | 0;
-    let at = 0;
-    for (; at <= this.#length - 4; at += 4) {
-      hash = Math.imul(rotate((hash + Math.imul(lane(this.#tail, at), P3)) | 0, 17), P4);
-    }
-    for (; at < this.#length; at++) hash = Math.imul(rotate((hash + Math.imul(this.#tail[at]!, P5)) | 0, 11), P1);
-    hash ^= hash >>> 15;
-    hash = Math.imul(hash, P2);
-    hash ^= hash >>> 13;
-    hash = Math.imul(hash, P3);
-    hash ^= hash >>> 16;
-    return hash >>> 0;
-  }
-}
-/** Returns the xxHash32 of the bytes with seed 0, as LZ4 frame checksums use it. */
-function hash32(bytes: Uint8Array): number {
-  const hash = new XxHash32();
-  hash.update(bytes);
-  return hash.digest();
 }
 
 export type { Lz4DecoderType, Lz4HeaderType, Lz4OptionsType, Lz4ResultType } from "./types.ts";

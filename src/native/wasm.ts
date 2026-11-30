@@ -18,8 +18,16 @@
  *
  * @module
  */
+import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
-import type { Crc64Check, Native, Sha256Digest } from "./types.ts";
+import {
+  type Crc64Check,
+  LZ4_STATUS_BASE,
+  type Lz4Kernel,
+  type Native,
+  type Sha256Digest,
+  type Xxh32Hash,
+} from "./types.ts";
 
 /** The protocol version of `crates/wasm` that this adapter speaks. */
 export const WASM_ABI_VERSION = 1;
@@ -40,6 +48,16 @@ interface ExportsType {
   opfs_reset(handle: number): number;
   opfs_finish(handle: number, out: number): number;
   opfs_close(handle: number): number;
+  opfs_xxh32_open(): number;
+  opfs_lz4_measure(pointer: number, length: number, history: number, maximum: number): number;
+  opfs_lz4_decode(
+    pointer: number,
+    length: number,
+    history: number,
+    historyLength: number,
+    out: number,
+    outLength: number,
+  ): number;
 }
 
 /** Kernels in one Wasm instance. Dispose it to close its states. */
@@ -52,6 +70,8 @@ export interface WasmNative extends Native, Disposable {
   readonly createCrc64: () => Crc64Check;
   /** Opens a SHA-256 digest. */
   readonly createSha256: () => Sha256Digest;
+  /** The LZ4 block decoder and XXH32. */
+  readonly lz4: Lz4Kernel;
 }
 
 /** What `createWasmNative()` accepts: module bytes, a response that holds them, or a compiled module. */
@@ -95,7 +115,36 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     }
   };
   const status = (code: number) => {
+    if (code <= LZ4_STATUS_BASE - 1) throw blockError(LZ4_STATUS_BASE - code);
     if (code < 0) throw new TypeError(code === -1 ? "The kernel state is closed." : "opfs.wasm refused a range.");
+    return code;
+  };
+  /**
+   * Copies each input into module memory, makes room for `out` bytes, runs `call` with the pointers, and frees
+   * every range. Views are made after every allocation, because an allocation can grow memory and detach them.
+   */
+  const call = <Type>(
+    inputs: readonly Uint8Array[],
+    out: number,
+    run: (pointers: readonly number[], target: number) => Type,
+  ): Type => {
+    const sizes = [...inputs.map((bytes) => bytes.length), out];
+    const pointers: number[] = [];
+    try {
+      for (const size of sizes) {
+        const pointer = size === 0 ? 0 : exports.opfs_alloc(size);
+        if (size > 0 && pointer === 0) throw new RangeError("opfs.wasm could not allocate memory.");
+        pointers.push(pointer);
+      }
+      inputs.forEach((bytes, index) => {
+        if (bytes.length) new Uint8Array(exports.memory.buffer, pointers[index]!, bytes.length).set(bytes);
+      });
+      return run(pointers.slice(0, inputs.length), pointers[inputs.length]!);
+    } finally {
+      pointers.forEach((pointer, index) => {
+        if (pointer) exports.opfs_free(pointer, sizes[index]!);
+      });
+    }
   };
   /** Opens one state and wraps it as a checksum. `size` is the length of its result. */
   const state = (handle: number, size: number) => {
@@ -174,6 +223,45 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
       };
       collected.register(digest, handle);
       return digest;
+    },
+    lz4: {
+      measure(block, history, maximum) {
+        live();
+        return call(
+          [block],
+          0,
+          ([pointer]) => status(exports.opfs_lz4_measure(pointer!, block.length, history, maximum)),
+        );
+      },
+      decode(block, history, length) {
+        live();
+        return call([block, history], length, ([pointer, previous], out) => {
+          status(exports.opfs_lz4_decode(pointer!, block.length, previous!, history.length, out, length));
+          return length ? new Uint8Array(exports.memory.buffer, out, length).slice() : new Uint8Array(0);
+        });
+      },
+      hash(bytes) {
+        const hash = this.createXxh32();
+        try {
+          hash.update(bytes);
+          return hash.digest();
+        } finally {
+          hash[Symbol.dispose]?.();
+        }
+      },
+      createXxh32() {
+        live();
+        const handle = exports.opfs_xxh32_open();
+        const { reset, update, finish, shut } = state(handle, 4);
+        const hash: Xxh32Hash = {
+          reset,
+          update,
+          digest: () => new DataView(finish().buffer).getUint32(0, true),
+          [Symbol.dispose]: shut,
+        };
+        collected.register(hash, handle);
+        return hash;
+      },
     },
     [Symbol.dispose]() {
       if (disposed) return;
