@@ -9,6 +9,7 @@ import { parseCid } from "../../../src/content/cid.ts";
 import boundary from "../../fixtures/unixfs/hamt/authored.json" with { type: "json" };
 import native from "../../fixtures/unixfs/hamt/independent.json" with { type: "json" };
 import hashes from "../../fixtures/unixfs/hamt/hash-reference.json" with { type: "json" };
+import { expectDetached, expectShared } from "../../harness/prototype.ts";
 
 const options = { subtle: crypto.subtle, hamtProfile: "kubo-fanout-256" } as const;
 function graph() {
@@ -48,6 +49,12 @@ describe("explicit native UnixFS HAMT profile", () => {
       hamtProfile: "draft" as "kubo-fanout-256",
     })).rejects.toThrow("named supported");
     expect(calls).toBe(0);
+  });
+  it("keeps HAMT methods on a shared prototype and fails a detached call", async () => {
+    const data = graph(), first = await root(data.read), second = await root(data.read);
+    expectShared(first, second, ["open", "list"]);
+    await expectDetached(first.list);
+    expect((await first.list.bind(first)()).scope).toBe("complete-directory-links");
   });
   it("matches all genuine native full files, selected ranges and directory inventories", async () => {
     const data = graph(), view = await root(data.read);
