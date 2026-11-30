@@ -37,7 +37,7 @@ export async function preview(
 `inventory.drive` is one drive metadata descriptor. `inventory.entities` is a finite array of selected folder and file
 metadata descriptors. Each descriptor supplies `transactionId`, `owner`, `tags: [{ name, value }]` and `source`. Sources
 implement `ByteSource`: known size, exact addressable reads, a nonempty identity and explicit `immutable`, `provider` or
-`caller` stability evidence. [Sources](source.md) explains that evidence. The caller owns and acquires each source; the
+`caller` stability evidence. [Sources](../source.md) explains that evidence. The caller owns and acquires each source; the
 reader neither disposes it nor assumes that an ID authenticates it.
 
 `downloaded` supplies `{ transactionId, source }` for the selected file's data. A mismatched transaction ID or size

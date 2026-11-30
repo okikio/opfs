@@ -38,7 +38,7 @@ export async function previewLzmaZip(archiveBytes: ArrayBuffer, memberName: stri
 ```
 
 The decoded interval is `result.bytes`. Member names stay inert; this API does not write paths or mount an archive. The
-source remains borrowed. The decoder uses the existing pure [`codec/lzma`](lzma.md) kernel, with no native executable,
+source remains borrowed. The decoder uses the existing pure [`codec/lzma`](../../codec/lzma.md) kernel, with no native executable,
 SDK, registry or provider acquired by production code.
 
 ## Exact wire profile and integrity scopes
@@ -72,7 +72,7 @@ identity or malicious tampering. Neither headers nor names are authenticated.
 LZMA decodes from the beginning; a late interval can require replaying a large prefix. Opening limits and the opening
 ledger cover cumulative directory/read work, while each read has fresh limits that can only narrow the remaining
 allowance. Per-read ledgers and abort signals add authority; they do not replace the opening owners. See the
-[ZIP ownership contract](archive.md) for snapshot stability and lifetime policy.
+[ZIP ownership contract](../README.md) for snapshot stability and lifetime policy.
 
 Source bytes and requests count the fixed local header, name/extra fields, nine-byte property prefix and raw packed
 reads once. Internal decoder output is not caller output: `work.outputBytes` counts only the selected returned bytes.
@@ -80,7 +80,7 @@ reads once. Internal decoder output is not caller output: `work.outputBytes` cou
 `plan().decodedBytes` remains a metadata lower bound, not a promise of exact decode cost or a heap bound.
 
 The optional `lzma` policy forwards only dictionary bytes, typed memory, range decisions, CPU steps, source request
-quantum and scheduling callback. The [kernel defaults and hard ceilings](lzma.md) apply; ZIP retains ownership of format
+quantum and scheduling callback. The [kernel defaults and hard ceilings](../../codec/lzma.md) apply; ZIP retains ownership of format
 properties, expected size, EOS policy, signals and byte ledgers. The returned LZMA evidence reports admitted dictionary
 capacity, actual decisions and CPU steps. These counters do not promise hard elapsed time, total process memory or
 consumer-retained memory.

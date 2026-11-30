@@ -20,4 +20,4 @@ export async function preview(sources: ShapefileSourcesType) {
 The main file establishes physical feature order. A supplied SHX is cross-checked; a supplied DBF preserves raw fixed
 fields and deleted-row alignment. No sibling discovery, CRS conversion, text or numeric decoding, topology repair or
 checksum guarantee is inferred. Selected geometry uses owned typed columns and retains opening budgets and signals. The
-[guide](../docs/shapefile.md) defines supported shape types, component consistency and independent fixture limits.
+[guide](../docs/dataset/shapefile.md) defines supported shape types, component consistency and independent fixture limits.

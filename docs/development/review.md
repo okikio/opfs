@@ -1,7 +1,7 @@
 # Test and benchmark review inventory
 
 This inventory explains why the permanent validation files exist and records their review disposition. It complements
-[validation.md](./validation.md), which owns commands and proof limits. Tests protect observable storage behavior;
+[validation.md](validation.md), which owns commands and proof limits. Tests protect observable storage behavior;
 benchmark byte oracles run before timing and do not turn timings into correctness evidence.
 
 The renewed manual body review covers 48 logical suites: every maintained test and benchmark program/support file, plus
@@ -111,7 +111,7 @@ storage behavior.
 
 `bench/provider/contract.ts` observes bounded physical HTTP work during untimed preflight and closes before timing. It
 checks acknowledgements, independent bytes and request roles. Primitive publication and projected filesystem replacement
-have different namespace costs, as explained in [Provider benchmarks](provider-benchmarks.md).
+have different namespace costs, as explained in [Provider benchmarks](benchmarks.md).
 `tests/provider/fuse/mounts.ts` supplies the same explicit mounted-host profiles to correctness and benchmark fixtures.
 The mounted fixture checks preserving-operation rejection and explicit best-effort copying separately.
 

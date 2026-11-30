@@ -287,5 +287,5 @@ dependencies; the runner retained its 2 GiB memory/swap and one-CPU limit, with 
 package-consumer proof, separate from native broker behavior and CI for the pushed commit.
 
 Kafka records remain a log capability. There is no Kafka filesystem driver, adapter, file truncation or filesystem
-projection in this slice. Use the [storage model](model.md) when the application needs file/directory semantics instead
+projection in this slice. Use the [storage model](../model.md) when the application needs file/directory semantics instead
 of native log offsets and retention.

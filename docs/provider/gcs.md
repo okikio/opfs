@@ -216,7 +216,7 @@ Session URLs can remain in rich response/cause data, so do not dump error object
 Applications needing explicit cleanup or pause/resume must retain the session through the low-level API. Disposing a
 filesystem releases its own resources and does not erase an uploaded object or revoke the borrowed token supplier.
 
-For the [checkpoint transfer coordinator](transfer.md), `createGcsUploadDestination(client, session)` wraps a known-size
+For the [checkpoint transfer coordinator](../transfer/README.md), `createGcsUploadDestination(client, session)` wraps a known-size
 session without I/O. The application still supplies a stable replay source, protected atomic checkpoint storage and
 exclusive session ownership. `complete` requires a GCS publication receipt; a full retained byte offset alone is not
 completion. Configure transfer chunks as 256 KiB multiples except for the final chunk. Unknown-size streams remain on

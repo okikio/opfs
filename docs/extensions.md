@@ -60,7 +60,7 @@ For file, record or object storage, implement the matching backend from `driver/
 the native driver without creating a filesystem. Start with the
 [complete record backend](adapters.md#implement-a-complete-record-backend) for a runnable backend → driver → adapter
 composition, capability limits and disposal ownership. See [adapters](adapters.md) for the other required operations and
-[GCS](gcs.md) for a native protocol implementation followed by its driver and adapter.
+[GCS](provider/gcs.md) for a native protocol implementation followed by its driver and adapter.
 
 Object metadata can carry a discriminated `revision`. An ETag and a GCS generation are different preconditions. If your
 backend accepts a revision option, it must enforce that exact kind or refuse it before I/O; ignoring it can corrupt a
@@ -75,7 +75,7 @@ forces writable capabilities off; the facade refuses writes, directory creation,
 metadata acquisition. A handle's `createWritable({ keepExistingData: true })` also refuses before reading existing
 bytes.
 
-The [ZIP view](archive.md) is a working example: it validates a namespace projection, creates synthetic parents and
+The [ZIP view](archive/README.md) is a working example: it validates a namespace projection, creates synthetic parents and
 rejects duplicate/path-kind/link conflicts. It borrows its archive. The archive in turn borrows its byte source. Opening
 or closing the view cannot silently dispose a provider supplied by the application.
 

@@ -220,4 +220,4 @@ still report skips. [Storage ownership](storage.md) describes the runtime guaran
 
 Host driver root profiles distinguish configured primitive admission from live mount/permission observations. Known
 limited modes reject strong copy/move before effects; runtime restrictions, positive native-host behavior, and actual
-mounted-client negative/byte oracles remain separate. See [host roots](host.md).
+mounted-client negative/byte oracles remain separate. See [host roots](provider/host.md).

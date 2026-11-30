@@ -61,5 +61,5 @@ idempotent producer state, compressed records and LogAppendTime reads are explic
 full-byte append/read comparisons passed in both directions on one plaintext broker; a second run included public
 metadata and earliest/latest offsets. Deno record/session controls passed separately. TLS/SASL, multiple brokers,
 allocation measurements and current release package/CI gates remain distinct evidence. This adds no consumer groups,
-filesystem driver or adapter. See the [guide](../docs/kafka.md) for complete reads, recovery diagrams, limits and proof
+filesystem driver or adapter. See the [guide](../docs/provider/kafka.md) for complete reads, recovery diagrams, limits and proof
 boundaries.

@@ -45,7 +45,7 @@ return `false` from the callback. The result then has `complete: false`; later m
 ## Read a selected range from a stable source
 
 An indexed scan retains a bounded metadata array, skips payload extents, and borrows the source. It requires declared
-stability, as described in [byte sources](source.md). For example, a Blob source provides immutable bytes:
+stability, as described in [byte sources](../source.md). For example, a Blob source provides immutable bytes:
 
 ```ts
 import { createBlobSource } from "@okikio/opfs/source";

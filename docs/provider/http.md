@@ -34,7 +34,7 @@ default); compose `limitSource()` to bound aggregate bytes and requests across a
 Replay identity is omitted by default. Query strings can contain both object identity and bearer secrets, so stripping
 them would create collisions and saving them could expose credentials. The optional caller identity must bind the full
 resource, authentication context and immutable representation. The library does not compute a content digest. See
-[sources](source.md) and [transfer](transfer.md) before promising recovery across application restarts.
+[sources](../source.md) and [transfer](../transfer/README.md) before promising recovery across application restarts.
 
 The source borrows Fetch and authentication callbacks, owns acquired response readers, propagates AbortSignal and starts
 no background work. Shared request policy applies only to these read-only requests. There is no upload, filesystem

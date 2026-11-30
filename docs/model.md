@@ -214,7 +214,7 @@ B2, Swift and Cloudflare KV cannot condition a write, so they report revisions b
 ## Follow one S3 write through every layer
 
 This example builds each layer by hand so you can see where each one starts and ends. The endpoint and credentials are
-placeholders; the [S3 guide](s3.md) explains real configuration.
+placeholders; the [S3 guide](provider/s3.md) explains real configuration.
 
 ```ts
 import { createFileSystem } from "@okikio/opfs";
@@ -603,8 +603,8 @@ A preview of one remote archive does not always need paths, directories or a wri
 a known size, identity and exact range reads. An archive reader interprets its headers and members. A read-only view can
 then project the admitted archive namespace into `FileSystem` if a consumer actually needs file handles.
 
-Use [sources](source.md) to learn the byte contract, [archives](archive.md) for bounded member previews, and
-[transfer recovery](transfer.md) for acknowledged upload checkpoints. A `ReadableStream` supplies incremental bytes and
+Use [sources](source.md) to learn the byte contract, [archives](archive/README.md) for bounded member previews, and
+[transfer recovery](transfer/README.md) for acknowledged upload checkpoints. A `ReadableStream` supplies incremental bytes and
 backpressure; it does not by itself supply random access, replay after a crash or durable upload progress. Those
 properties require explicit source and protocol support.
 

@@ -475,7 +475,7 @@ interoperability, not complete conformance with every Azure version or feature.
 The deterministic suites in `tests/backend/azure/` remain responsible for exact Shared Key string construction,
 version-dependent limits, condition placement and source bearer version gates. Signing, block upload, copy, retry,
 response retirement and publication each have a native test owner. The
-[validation inventory](validation.md#repository-command-authority) maps those contracts to files.
+[validation inventory](../development/validation.md#repository-command-authority) maps those contracts to files.
 
 Before release, an opt-in real Azure Blob test should run against a disposable container with short-lived CI credentials
 when organizational secret policy permits it.

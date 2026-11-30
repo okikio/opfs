@@ -110,7 +110,7 @@ Physical lines are admitted before an array of line strings is created. Each par
 `max(2, maxRows)` physical lines. All limits are explicit implementation or caller policy; BagIt itself imposes no
 payload-file size limit. Large raw files can still be previewed by ranges even if whole-file verification is refused.
 
-The [archive work limits](archive.md) count source bytes, requests, decoded/verifier bytes and returned output
+The [archive work limits](README.md) count source bytes, requests, decoded/verifier bytes and returned output
 separately. Parsed tag buffers and verifier buffers count as decoded work; verification returns no payload output. An
 optional ledger combines files and operations. Whole planned read extents and request counts are reserved before
 allocating a buffer; failed or cancelled work can leave reservations consumed. `bag.work` records opening work.

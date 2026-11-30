@@ -50,20 +50,20 @@ metrics, provider-specific operations, or a custom translation.
 | D1 binding               | `driver/d1`            | `adapter/d1`            | record        |
 
 These rows identify implemented entrypoints, not identical capabilities or hosted-service certification. See the
-[GCS](gcs.md), [B2](b2.md), [Swift](swift.md) and [WebDAV](webdav.md) guides for exact profile and concurrency limits.
+[GCS](provider/gcs.md), [B2](provider/b2.md), [Swift](provider/swift.md) and [WebDAV](provider/webdav.md) guides for exact profile and concurrency limits.
 WebDAV refuses canonical removal because its native DELETE can recursively remove a collection; the native client
-exposes that operation explicitly. [HTTP](http.md) is a single-resource byte source without a filesystem listing.
+exposes that operation explicitly. [HTTP](provider/http.md) is a single-resource byte source without a filesystem listing.
 
-[Bindings](bindings.md) documents R2's native conditions and Workers KV's eventual consistency. [D1](d1.md) stores
-bounded small records with metadata-only keyset pages. [WebHDFS](webhdfs.md) guards NameNode/DataNode handoff and
+[Bindings](provider/bindings.md) documents R2's native conditions and Workers KV's eventual consistency. [D1](provider/d1.md) stores
+bounded small records with metadata-only keyset pages. [WebHDFS](provider/webhdfs.md) guards NameNode/DataNode handoff and
 refuses canonical primitives whose native semantics do not fit. None of these rows implies identical atomicity, range or
 stream capabilities.
 
-Opened [ZIP](archive.md), [TAR](tar.md) and [CPIO](cpio.md) archives have optional `view/zip`, `view/tar` and
+Opened [ZIP](archive/README.md), [TAR](archive/tar.md) and [CPIO](archive/cpio.md) archives have optional `view/zip`, `view/tar` and
 `view/cpio` read-only adapters. These borrow their archive/source and validate the complete projected namespace before
 member reads. The format reader owns payload verification; a filesystem byte result does not add integrity evidence.
 
-[Drive](drive.md), [OneDrive](onedrive.md) and [OCI](oci.md) expose native clients without filesystem projections. IDs,
+[Drive](provider/drive.md), [OneDrive](provider/onedrive.md) and [OCI](provider/oci.md) expose native clients without filesystem projections. IDs,
 mutable tag names, sparse upload receipts and provider-specific deletion cannot be translated into canonical file
 primitives merely by adding a driver flag. Use their direct contracts until an explicit projection defines those rules.
 
@@ -558,7 +558,7 @@ containers and network. It requires a Docker engine that permits FUSE in a privi
 Mountpoint 1.24.0, BlobFuse 2.5.5, and Node 24.21.0; the vendor download URLs are pinned in
 `tests/provider/fuse/Dockerfile`.
 
-The fixture and mounted-client benchmark select the same explicit [host profile](host.md) for the configured mount mode.
+The fixture and mounted-client benchmark select the same explicit [host profile](provider/host.md) for the configured mount mode.
 Strong copy/move is a documented negative contract on these modes, checked before parents or staging effects. Explicit
 best-effort copying retains an independent exact-byte positive oracle. Historical unprofiled native failures remain
 diagnostic evidence; they are not accepted as successful publication.

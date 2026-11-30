@@ -69,7 +69,7 @@ this is an explicit implementation limit rather than hidden whole-message buffer
 
 Metadata accounting bounds retained records and string bytes; it is not an exact JavaScript heap measurement.
 `maxSourceBytes`, `maxRequests`, `maxDecodedBytes`, `maxOutputBytes` and an optional shared `ledger` use the archive
-[work contract](archive.md). `box.work` describes the mailbox scan. `message.inspect()` describes its selected scan and
+[work contract](README.md). `box.work` describes the mailbox scan. `message.inspect()` describes its selected scan and
 cumulative range reads: limits supplied to `openMessage` do not reset for each read. Only bytes returned by logical
 range reads count as decoded/output; map scanning counts physical source work. Shared ledgers can combine these with
 MIME reads, but wrappers can count the same logical bytes at multiple layers; they do not reveal hidden provider

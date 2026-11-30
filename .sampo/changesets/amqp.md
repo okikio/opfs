@@ -46,4 +46,4 @@ queue take requires autoAck: true because delivery can remove the message before
 Applications own topology, TLS authentication, deduplication and recovery after uncertain effects; the client does not
 invent filesystem semantics, reconnect or retry mutations.
 
-See the [guide](../docs/amqp.md) for supported profiles, costs, ownership and verification limits.
+See the [guide](../docs/provider/amqp.md) for supported profiles, costs, ownership and verification limits.

@@ -33,4 +33,4 @@ receipts retain reconciliation context; native conflicts retain their identity e
 
 Official CouchDB and Nano SDK fixtures compare complete bytes, literal Unicode IDs, ranges, authentication, conflicts
 and attachment removal. This does not qualify replication, historical retention or physical erasure. No SDK enters
-production. The [guide](../docs/couchdb.md) explains document ownership, bounds and recovery.
+production. The [guide](../docs/provider/couchdb.md) explains document ownership, bounds and recovery.

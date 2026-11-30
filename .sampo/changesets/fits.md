@@ -19,7 +19,7 @@ export async function firstPixels(image: Blob) {
 Raw values retain the stored numeric type, including exact BigInt64 values. The source undefined mask is separate from
 optional physical scaling. A selected read does not check the rest of its image: explicit `verify(id)` streams that
 HDU's complete padded bytes for separate DATASUM/CHECKSUM evidence. Checksums do not authenticate a publisher. The
-[guide](../docs/fits.md) explains element order, bounds and retained parent cancellation. FITS TABLE extensions and
+[guide](../docs/dataset/fits.md) explains element order, bounds and retained parent cancellation. FITS TABLE extensions and
 compressed images refuse opening rather than inventing image offsets. Independent Astropy/CFITSIO producers and
 reciprocal consumers compare complete original arrays and selected ranges; benchmark lanes expose the cost of full-HDU
 verification separately from selected values.

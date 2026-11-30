@@ -2,7 +2,7 @@ name: Fixtures
 
 # Upload large test fixtures to the `fixtures` release, named by their SHA-256.
 #
-# A fixture over 256 KiB is a download, listed in tests/fixtures/store.json (see docs/fixtures.md). To add
+# A fixture over 256 KiB is a download, listed in tests/fixtures/store.json (see docs/development/fixtures.md). To add
 # one: commit it normally on a branch and push; run `mise run build:fixtures`, which untracks it and writes
 # its manifest entry; commit and push that. Then dispatch this workflow with `ref` set to the branch and
 # `source` set to the earlier commit that still tracks the file. Each manifest entry missing from the

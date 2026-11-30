@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The [review inventory](./review.md) records the purpose and disposition of every test, fixture, benchmark, and
+The [review inventory](review.md) records the purpose and disposition of every test, fixture, benchmark, and
 supporting validation area. Keep that inventory aligned when adding or retiring a suite.
 
 Validation follows the storage layers. A memory test is not evidence for browser OPFS interoperability. A fake HTTP test
@@ -97,8 +97,8 @@ GitHub Actions owns only GitHub-specific orchestration: triggers, permissions, m
 release refs, and calls those same Mise tasks.
 
 `node tools/check/examples.ts` executes five complete examples directly from their Markdown fences: both examples in
-[the storage model](model.md), the four-byte range example in [sources](source.md), the authenticated-range example in
-[encryption](encryption.md), and the truncate/seek example in [the API reference](api.md). The task selects exact
+[the storage model](../model.md), the four-byte range example in [sources](../source.md), the authenticated-range example in
+[encryption](../crypto/README.md), and the truncate/seek example in [the API reference](../api.md). The task selects exact
 headings and fails if a selected example is missing or duplicated. It resolves public OPFS imports through `deno.json`
 exports to the current local TypeScript files, then runs each literal body in a separate Node process. A local console
 captures the printed arguments; the parent compares their exact JSON values with independent expectations. This catches
@@ -112,7 +112,7 @@ does not prove all documentation, Mermaid rendering, browser behavior or install
 package-consumer gates separately check built artifacts.
 
 Provider timing contracts, independent byte/acknowledgement preflights and the primitive-versus-projection comparison
-boundary are explained in [Provider benchmarks](provider-benchmarks.md).
+boundary are explained in [Provider benchmarks](benchmarks.md).
 
 The expansion has focused commands: `mise run test:deno`, `test:transfer:recovery`, `test:expansion:providers` and
 `bench:archive`. The first covers portable protocol/source/archive/encryption behavior; recovery starts separate Node
@@ -122,7 +122,7 @@ explicit acquisition, unique test namespaces, bounded container resources and aw
 or failure. They do not import Core or its private test packages.
 
 Silo exercises S3 semantics; it is not a GCS substitute. GCS emulator status-query behavior has an explicitly documented
-exclusion in [the GCS guide](gcs.md). No test discovers cloud credentials or claims live IAM/CORS verification. The
+exclusion in [the GCS guide](../provider/gcs.md). No test discovers cloud credentials or claims live IAM/CORS verification. The
 provider CI lane runs these commands after the existing SeaweedFS/Azurite suite. Tink fixtures come from an
 independently pinned official producer; see their
 [provenance](https://github.com/okikio/opfs/blob/5e6df7db78e14d6eef2dcd0e2e7c6be2ae822ae2/tests/fixtures/tink/README.md).
@@ -621,7 +621,7 @@ targets belong to that workload and deployment; this package does not invent a u
 
 ## Provider benchmarks
 
-See [provider publication workloads](./provider-benchmarks.md) for the acknowledgement contract, untimed HTTP-call
+See [provider publication workloads](benchmarks.md) for the acknowledgement contract, untimed HTTP-call
 oracles, and the extra namespace admission provided by adapters and the facade. Primitive and projected publication
 lanes have different guarantees; their latency difference is not pure wrapper overhead.
 
@@ -841,12 +841,12 @@ The KV benchmark includes reclamation and zero reclaimed-state retention in its 
 pin/writer fencing still apply; short ages and absent readers do not independently authorize deletion. Compare recorded
 native/driver/adapter/facade workloads before making numeric throughput or memory claims; no new speed/RSS budget is
 invented here. Host staged-copy work adds a sibling body and publication operation; object projection checks add
-metadata reads; aggregate KV accounting adds namespace CAS contention. [Storage ownership](storage.md) explains those
+metadata reads; aggregate KV accounting adds namespace CAS contention. [Storage ownership](../storage.md) explains those
 costs.
 
 Host driver root profiles distinguish configured primitive admission from live mount/permission observations. Known
 limited modes reject strong copy/move before effects; runtime restrictions, positive native-host behavior, and actual
-mounted-client negative/byte oracles remain separate. See [host roots](host.md).
+mounted-client negative/byte oracles remain separate. See [host roots](../provider/host.md).
 
 Browser gates use Playwright's `failOnFlakyTests` control, so a retry that passes still fails the gate and retains
 diagnostic attempts. Each run owns its fixture servers; it does not reuse a listener that could serve a different
@@ -887,7 +887,7 @@ readonly source used by release preparation.
 
 Linux and FUSE runners admit owned source archives instead of binding a Git checkout into Docker. Complete copied
 membership and outer source/dependency/cache identities are checked before and after work. Copy and hashing costs are
-setup overhead outside timed library callbacks. See [container source admission](container-inputs.md) for permissions,
+setup overhead outside timed library callbacks. See [container source admission](containers.md) for permissions,
 alias limits, exact receipts, ordinary Linux runtime users and cleanup boundaries.
 
 Permission fixtures distinguish an observed preservation contract from a deliberately established mode. A directory
