@@ -209,7 +209,7 @@
     "./dataset/shapefile": "./src/dataset/shapefile/mod.ts",
     "./pubsub": "./src/backend/pubsub/client.ts",
     "./dataset/geotiff": "./src/dataset/geotiff/mod.ts",
-    "./image/qcow2": "./src/image/qcow2.ts",
+    "./image/qcow2": "./src/image/qcow2/mod.ts",
     "./redis": "./src/backend/redis/client.ts",
     "./crypto/jwe": "./src/crypto/jwe/mod.ts",
     "./nats": "./src/backend/nats/client.ts",
