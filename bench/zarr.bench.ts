@@ -2,12 +2,12 @@ import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
 import { openZarr } from "../src/dataset/zarr.ts";
-import type { ZarrStoreType } from "../src/dataset/zarr.ts";
+import type { ZarrStore } from "../src/dataset/zarr.ts";
 import { expectBytes, report } from "./result.ts";
 import receipt from "../tests/fixtures/zarr/independent.json" with { type: "json" };
 
 const bytesOf = (values: ArrayBufferView) => new Uint8Array(values.buffer, values.byteOffset, values.byteLength);
-function snapshot(item: typeof receipt.fixtures[number]): { store: ZarrStoreType; blobs: Map<string, Blob> } {
+function snapshot(item: typeof receipt.fixtures[number]): { store: ZarrStore; blobs: Map<string, Blob> } {
   const blobs = new Map(
     Object.entries(item.objects).map((
       [key, value],

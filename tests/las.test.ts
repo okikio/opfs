@@ -4,7 +4,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
 import { createArchiveLedger, openLas } from "../src/dataset/las.ts";
 import type { LasReadType } from "../src/dataset/las.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import fixture from "./fixtures/las/independent.json" with { type: "json" };
 
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
@@ -173,7 +173,7 @@ describe("LAS1.2 bounded point preview", () => {
     const bytes = control();
     new DataView(bytes.buffer).setUint32(96, 0xffffffff, true);
     await expect(openLas(source(bytes))).rejects.toThrow();
-    const malformed: ByteSourceType = {
+    const malformed: ByteSource = {
       size: 227,
       stability: "immutable",
       async read() {
@@ -185,7 +185,7 @@ describe("LAS1.2 bounded point preview", () => {
   it("preadmits selected source/request/decoded/output costs and retains opening/additional ledger authority", async () => {
     const bytes = control();
     let reads = 0;
-    const input: ByteSourceType = {
+    const input: ByteSource = {
       size: bytes.length,
       stability: "immutable",
       async read(at, n) {
@@ -222,7 +222,7 @@ describe("LAS1.2 bounded point preview", () => {
     const bytes = control(),
       reason = new Error("abort"),
       parent = new AbortController(),
-      input: ByteSourceType = {
+      input: ByteSource = {
         size: bytes.length,
         stability: "caller",
         async read(at, n) {

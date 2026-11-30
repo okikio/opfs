@@ -5,7 +5,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { runInNewContext } from "node:vm";
 import { createArchiveLedger, JweError, JweProfileSchema, JweProtectedSchema, openJwe } from "../src/crypto/jwe.ts";
 import type { JweOpenOptionsType } from "../src/crypto/jwe.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import { openZip } from "../src/archive/zip/mod.ts";
 import official from "./fixtures/jwe/rfc7520.json" with { type: "json" };
 import zipFixture from "./fixtures/arfs/zip.json" with { type: "json" };
@@ -59,7 +59,7 @@ async function refuses(run: () => unknown | Promise<unknown>, code: JweError["co
   }
   throw new Error(`Missing ${code} refusal.`);
 }
-function source(bytes: Uint8Array, action?: () => void): ByteSourceType {
+function source(bytes: Uint8Array, action?: () => void): ByteSource {
   return {
     size: bytes.length,
     stability: "immutable",

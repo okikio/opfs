@@ -12,16 +12,16 @@ import {
 import type { DriverPlanInputType, DriverPlanType } from "../../driver/definition.ts";
 import { validateWritableOptions, type WritableOptionsType } from "../../driver/writable.ts";
 import type {
-  FileBackendType,
+  DriverSyncFile,
+  DriverWritableFile,
+  FileBackend,
+  FileDriver,
   FileDriverCopyOptionsType,
   FileDriverDirectoryEntryType,
   FileDriverMoveOptionsType,
   FileDriverReadOptionsType,
   FileDriverSignalOptionsType,
   FileDriverStatType,
-  FileDriverSyncFileType,
-  FileDriverType,
-  FileDriverWritableFileType,
   FileDriverWriteOptionsType,
   FileEntryKindType,
   FileEntryType,
@@ -68,7 +68,7 @@ export interface DenoDriverOptionsType {
  * by the shared host-path mapper so Deno, Node, and Bun apply the same host-root
  * containment rule.
  */
-export class DenoBackend implements FileBackendType {
+export class DenoBackend implements FileBackend {
   /** Validated immutable root facts, separate from live mount/permission observations. */
   readonly hostProfile: HostProfileType;
   /** Native operation-specific guarantees derived from the selected profile. */
@@ -454,7 +454,7 @@ export class DenoBackend implements FileBackendType {
   }
 
   /** Opens one long-lived asynchronous positional Deno file. */
-  async openWritableFile(path: PathType, options?: WritableOptionsType): Promise<FileDriverWritableFileType> {
+  async openWritableFile(path: PathType, options?: WritableOptionsType): Promise<DriverWritableFile> {
     assertHostPrimitive(this.hostProfile, "positionalWrite", path);
     validateWritableOptions(options);
     const file = await Deno.open(this.#hostPath(path), { read: true, write: true });
@@ -467,7 +467,7 @@ export class DenoBackend implements FileBackendType {
   }
 
   /** Opens one synchronous Deno file and transfers ownership to the wrapper. */
-  async openSyncFile(path: PathType): Promise<FileDriverSyncFileType> {
+  async openSyncFile(path: PathType): Promise<DriverSyncFile> {
     assertHostPrimitive(this.hostProfile, "syncAccess", path);
     return new DenoSyncFile(path, Deno.openSync(this.#hostPath(path), { read: true, write: true }));
   }
@@ -487,7 +487,7 @@ export class DenoBackend implements FileBackendType {
  * await fs.writeFile("/cache/result.json", "{}", { parents: true });
  * ```
  */
-export function createDenoDriver(options: DenoDriverOptionsType): FileDriverType {
+export function createDenoDriver(options: DenoDriverOptionsType): FileDriver {
   const backend = new DenoBackend(options);
   return defineFileDriver(backend, {
     name: "deno",

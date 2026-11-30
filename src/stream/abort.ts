@@ -9,7 +9,7 @@
  * @module
  */
 import {
-  type ByteReaderType,
+  type ByteReader,
   isNativeMethod,
   nativePromise,
   nativeThen,
@@ -33,7 +33,7 @@ import { isBytes, toView } from "../bytes.ts";
  */
 export class AbortByteSource implements UnderlyingDefaultSource<Uint8Array> {
   /** Reader acquired once; an already borrowed source lock is never stolen. */
-  readonly #reader: ByteReaderType;
+  readonly #reader: ByteReader;
   /** Exact upstream capability; only first-party owned stream identities can join this chain. */
   readonly #upstream: AbortByteSource | undefined;
   /** Optional signal adds no listener when the caller supplies none. */

@@ -8,8 +8,8 @@
  * @module
  */
 import { getAdapterSignalOptions } from "./options.ts";
-import type { DirectoryEntryType, FileSystemType, WalkEntryType, WalkOptionsType } from "./types.ts";
-import type { AdapterType } from "../adapter/definition.ts";
+import type { DirectoryEntryType, FileSystem, WalkEntryType, WalkOptionsType } from "./types.ts";
+import type { Adapter } from "../adapter/definition.ts";
 import type { EntryKindType } from "../schema/types.ts";
 import type { FileDriverDirectoryEntryType } from "../driver/file.ts";
 import { FileSystemError, throwIfAborted } from "../error.ts";
@@ -63,7 +63,7 @@ export function trackConcurrent(
  * The walk checks each component before creation so a file in the middle of the
  * path produces a precise type mismatch instead of a backend-specific failure.
  */
-export async function ensureParents(adapter: AdapterType, path: string, signal?: AbortSignal): Promise<void> {
+export async function ensureParents(adapter: Adapter, path: string, signal?: AbortSignal): Promise<void> {
   let current = ROOT_PATH;
   for (const part of splitPath(path)) {
     current = joinPath(current, part);
@@ -97,7 +97,7 @@ export function childPath(parent: string, name: string): string {
 
 /** Projects one adapter child into path metadata plus an OPFS-shaped facade handle. */
 export function makeDirectoryEntry(
-  fileSystem: FileSystemType,
+  fileSystem: FileSystem,
   parent: string,
   entry: FileDriverDirectoryEntryType,
 ): DirectoryEntryType {
@@ -131,7 +131,7 @@ export interface WalkStateType {
  * direct `readDir()` call while the traversal itself remains lazy.
  */
 export async function* walkChildren(
-  fileSystem: FileSystemType,
+  fileSystem: FileSystem,
   directory: string,
   depth: number,
   state: WalkStateType,
@@ -149,7 +149,7 @@ export async function* walkChildren(
 
 /** Traverses raw adapter entries without creating public facade handles. */
 export async function* walkAdapter(
-  adapter: AdapterType,
+  adapter: Adapter,
   path: string,
   signal?: AbortSignal,
 ): AsyncIterableIterator<{ path: string; kind: EntryKindType }> {
@@ -164,7 +164,7 @@ export async function* walkAdapter(
 
 /** Removes one entry after the caller has acquired the structural tree lock. */
 export async function removeEntry(
-  adapter: AdapterType,
+  adapter: Adapter,
   path: string,
   recursive: boolean,
   signal?: AbortSignal,

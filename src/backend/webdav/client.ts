@@ -9,8 +9,8 @@ import { dirname, normalizePath } from "../../path.ts";
 import { parseXmlRoot } from "../../xml.ts";
 import type { XmlElement } from "@std/xml/types";
 import { openObjectSource } from "../../source.ts";
-import type { ByteSourceType, ObjectSourceOptionsType } from "../../source.ts";
-import type { ObjectBackendType, ObjectGetOptionsType, ObjectStatType } from "../../driver/object.ts";
+import type { ByteSource, ObjectSourceOptionsType } from "../../source.ts";
+import type { ObjectBackend, ObjectGetOptionsType, ObjectStatType } from "../../driver/object.ts";
 
 /** Authentication stays application-owned. Endpoint names one collection, not an arbitrary URL template. */
 export interface WebdavClientOptionsType {
@@ -83,7 +83,7 @@ export class WebdavPublicationError extends Error {
 }
 
 /** Independently useful protocol client; no filesystem or registry is acquired. */
-export interface WebdavClientType {
+export interface WebdavClient {
   readonly name: string;
   readonly identity: string | undefined;
   /**
@@ -142,7 +142,7 @@ export interface WebdavClientType {
    * @param path Resource path under the client's base URL.
    * @param options Limits and cancellation for reads through the source.
    */
-  openSource(path: string, options?: ObjectSourceOptionsType): Promise<ByteSourceType>;
+  openSource(path: string, options?: ObjectSourceOptionsType): Promise<ByteSource>;
   /** Returns counts of requests, retries, failures and responses so far. */
   getMetrics(): RequestMetricsType;
 }
@@ -198,7 +198,7 @@ function segments(path: string): string[] {
   });
 }
 
-class WebdavClient implements WebdavClientType {
+class Client implements WebdavClient {
   readonly name = "webdav";
   readonly identity: string | undefined;
   readonly #endpoint: URL;
@@ -563,11 +563,11 @@ class WebdavClient implements WebdavClientType {
     return { size: value.size, etag: value.etag };
   }
 
-  openSource(path: string, options: ObjectSourceOptionsType = {}): Promise<ByteSourceType> {
+  openSource(path: string, options: ObjectSourceOptionsType = {}): Promise<ByteSource> {
     const unsupported = (): never => {
       throw new TypeError("A WebDAV byte source exposes no mutations or listing.");
     };
-    const backend: ObjectBackendType = {
+    const backend: ObjectBackend = {
       name: this.name,
       ...(this.identity === undefined ? {} : { identity: this.identity }),
       capabilities: { rangeRead: true, streamRead: true, streamWrite: false, copy: false, conditionalWrite: false },
@@ -585,6 +585,6 @@ class WebdavClient implements WebdavClientType {
 }
 
 /** Explicit construction acquires only borrowed Fetch/authentication capabilities, with no network request. */
-export function createWebdavClient(options: WebdavClientOptionsType): WebdavClientType {
-  return new WebdavClient(options);
+export function createWebdavClient(options: WebdavClientOptionsType): WebdavClient {
+  return new Client(options);
 }

@@ -1,14 +1,14 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import { createBzipDecoder } from "../src/codec/bzip.ts";
 import type { BzipResultType } from "../src/codec/bzip.ts";
 import { expectBytes, report } from "./result.ts";
 import corpus from "../tests/fixtures/bzip/independent.json" with { type: "json" };
 
 /** A fresh decoder owns finite per-stream accounting for every sample; the immutable Blob source stays borrowed. */
-async function decode(source: ByteSourceType, prefix: boolean, expected?: Uint8Array): Promise<BzipResultType> {
+async function decode(source: ByteSource, prefix: boolean, expected?: Uint8Array): Promise<BzipResultType> {
   const decoder = createBzipDecoder(source, { outputChunkBytes: prefix ? 4096 : 65536 });
   const reader = decoder.stream.getReader();
   let at = 0, ended = false;

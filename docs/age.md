@@ -9,11 +9,11 @@ responsibility.
 import { createDecipheriv } from "node:crypto";
 import { openAge } from "@okikio/opfs/crypto/age";
 import { createNodeAgeAead } from "@okikio/opfs/crypto/age/node";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 import { openZip } from "@okikio/opfs/archive/zip";
 
 export async function preview(
-  ciphertext: ByteSourceType,
+  ciphertext: ByteSource,
   fileKey: Uint8Array,
   subtle: SubtleCrypto,
   memberName: string,
@@ -37,7 +37,7 @@ export async function preview(
 
 The source and crypto implementations are borrowed. The reader never closes those resources, discovers credentials or
 imports Node crypto. The optional Node factory receives `createDecipheriv` explicitly. A browser or Worker can inject
-`AgeAeadType` without importing that subpath. The provider must implement IETF ChaCha20-Poly1305 with an empty
+`AgeAead` without importing that subpath. The provider must implement IETF ChaCha20-Poly1305 with an empty
 associated-data string and must authenticate before resolving. A failed authentication barrier must reject with an
 explicit, sanitized `AgeError("authentication", message)`. Other provider or capability faults retain their original
 reasons, including `undefined`; the reader does not infer authentication from arbitrary error names or messages. The

@@ -13,10 +13,10 @@ the selected broker, verify TLS and complete any SASL authentication before retu
 
 ```ts
 import { KafkaClient } from "@okikio/opfs/kafka";
-import type { KafkaChannelType, KafkaReceiptType } from "@okikio/opfs/kafka";
+import type { KafkaChannel, KafkaReceiptType } from "@okikio/opfs/kafka";
 
 export async function appendEvent(
-  openChannel: (options: { readonly signal: AbortSignal }) => Promise<KafkaChannelType>,
+  openChannel: (options: { readonly signal: AbortSignal }) => Promise<KafkaChannel>,
 ): Promise<KafkaReceiptType> {
   const client = new KafkaClient({
     openChannel,

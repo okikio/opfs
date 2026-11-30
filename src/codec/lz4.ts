@@ -6,7 +6,7 @@ import { assertInteger, createArchiveLedger } from "../format/budget.ts";
 import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Finite input, block, output and work admission. A whole archive is never buffered. */
 export interface Lz4OptionsType extends ArchiveLimitsType {

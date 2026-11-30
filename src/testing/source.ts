@@ -1,11 +1,11 @@
 /** Optional extension checks. No test runner or service is loaded on import. @module */
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { close } from "../close.ts";
 import { isBytes, toView } from "../bytes.ts";
 
 /** Each test acquisition supplies a small independent byte oracle and its cleanup owner. */
 export interface SourceFixtureType {
-  readonly source: ByteSourceType;
+  readonly source: ByteSource;
   readonly expected: Uint8Array;
   /** Stops the fixture and releases what it holds. */
   close(): void | Promise<void>;

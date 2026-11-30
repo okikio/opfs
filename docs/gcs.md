@@ -78,7 +78,7 @@ does not select a class on individual writes; use the native client for this upl
 ## Native metadata observations and metadata conditions
 
 `head()`, `list()`, final upload/status-query receipts and copy receipts retain optional `metageneration` and `crc32c`
-fields. The native driver constructors return `GcsDriverType`, so these facts and native conditions remain visible to
+fields. The native driver constructors return `GcsDriver`, so these facts and native conditions remain visible to
 TypeScript callers as well as at runtime. The filesystem adapter still returns portable file metadata.
 
 This complete function reads a small preview while requiring the same observed generation and metadata version. The

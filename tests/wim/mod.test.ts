@@ -2,11 +2,11 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
-import type { ByteSourceType } from "../../src/source.ts";
+import type { ByteSource } from "../../src/source.ts";
 import { createArchiveLedger, openWim } from "../../src/archive/wim.ts";
 import type { WimOpenOptionsType } from "../../src/archive/wim.ts";
 import fixture from "../fixtures/wim/independent.json" with { type: "json" };
-const source = (bytes: Uint8Array): ByteSourceType => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
+const source = (bytes: Uint8Array): ByteSource => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
 const bytesOf = (): Uint8Array => decodeBase64(fixture.base64);
 const open = (bytes: Uint8Array, options: WimOpenOptionsType = {}) =>
   openWim(source(bytes), { subtle: crypto.subtle, ...options });

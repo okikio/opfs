@@ -1,4 +1,4 @@
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 import { createFileAdapter } from "../../adapter/file.ts";
 import { createDenoDriver, type DenoDriverOptionsType } from "./driver.ts";
 
@@ -16,6 +16,6 @@ export type DenoAdapterOptionsType = DenoDriverOptionsType;
  * Deno-specific host filesystem behavior remains below the adapter in the
  * driver layer.
  */
-export function createDenoAdapter(options: DenoAdapterOptionsType): AdapterType {
+export function createDenoAdapter(options: DenoAdapterOptionsType): Adapter {
   return createFileAdapter(createDenoDriver(options), { disposeDriver: true });
 }

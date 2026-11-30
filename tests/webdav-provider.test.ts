@@ -1,7 +1,7 @@
 import { after, before, describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createWebdavClient } from "../src/backend/webdav/client.ts";
-import type { WebdavClientType } from "../src/backend/webdav/client.ts";
+import type { WebdavClient } from "../src/backend/webdav/client.ts";
 import { createWebdavAdapter } from "../src/backend/webdav/adapter.ts";
 import { createFileSystem } from "../mod.ts";
 import { openHttpSource } from "../src/backend/http/client.ts";
@@ -10,7 +10,7 @@ import type { WebdavFixture } from "./provider/webdav.ts";
 
 describe("WsgiDAV Testcontainers native and filesystem profile", () => {
   let fixture: WebdavFixture;
-  let client: WebdavClientType;
+  let client: WebdavClient;
   before(async () => {
     fixture = await openWebdav();
     client = createWebdavClient({ endpoint: fixture.endpoint, policy: { retries: 0 } });

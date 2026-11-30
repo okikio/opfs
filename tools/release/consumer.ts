@@ -214,9 +214,9 @@ export function typed(registry: RegistryType, packages: readonly PackageType[]):
   };
   if (packages.some((pkg) => pkg.name === "@okikio/opfs")) {
     return `${header}
-import { createFileSystem, type FileSystemType } from ${owned("@okikio/opfs")}
+import { createFileSystem, type FileSystem } from ${owned("@okikio/opfs")}
 import { createMemoryAdapter } from ${owned("@okikio/opfs/adapter/memory")}
-const fs: FileSystemType = createFileSystem(createMemoryAdapter(), {coordination:'local'})
+const fs: FileSystem = createFileSystem(createMemoryAdapter(), {coordination:'local'})
 const bytes: Promise<Uint8Array> = fs.readFile('/type-fixture')
 const text: Promise<string> = fs.readText('/type-fixture')
 const closed: Promise<void> = fs.close()
@@ -229,12 +229,12 @@ void bytes; void text; void closed; void invalidRange
 import { namedNode, literal, quad, type Quad } from ${owned("@okikio/rdf")}
 import { select, triple, type BindingType, type Queryable } from ${owned("@okikio/sparql")}
 import { create } from ${owned("@okikio/sparql/http")}
-import { Store, type FileSystemType } from ${owned("@okikio/triplestore")}
+import { Store, type FileSystem } from ${owned("@okikio/triplestore")}
 import { ProductSchema, type ProductType } from ${owned("@okikio/vocab/schema")}
 const value: Quad = quad(namedNode('urn:s'),namedNode('urn:p'),literal('value'))
 const client: Queryable = create({endpoint:'https://endpoint.invalid/'})
 const rows: Promise<AsyncIterable<BindingType>> = client.queryBindings(select(['?value']).where(triple(value.subject,value.predicate,'?value')))
-declare const fs: FileSystemType
+declare const fs: FileSystem
 const opened: Promise<Store> = Store.open(fs)
 const product: ProductType = {'@type':'Product',name:'Widget'}
 const validated = ProductSchema['~standard'].validate(product)

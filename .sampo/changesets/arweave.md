@@ -6,12 +6,12 @@ Verify selected Arweave signatures and complete payload roots before previewing 
 
 ```ts
 import { verifyArweaveTransaction } from "@okikio/opfs/content/arweave";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
 export async function preview(
   expectedId: string,
   header: Uint8Array,
-  payload: ByteSourceType,
+  payload: ByteSource,
   subtle: Pick<SubtleCrypto, "digest" | "importKey" | "verify">,
 ) {
   const transaction = await verifyArweaveTransaction(header, {

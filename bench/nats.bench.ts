@@ -1,7 +1,7 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { NatsClient } from "../src/backend/nats/client.ts";
-import type { NatsChannelType } from "../src/backend/nats/client.ts";
+import type { NatsChannel } from "../src/backend/nats/client.ts";
 import { expectBytes, finish, report } from "./result.ts";
 import fixture from "../tests/fixtures/nats/independent.json" with { type: "json" };
 
@@ -72,7 +72,7 @@ const bodyOffset = reply.length - body.length - 2;
 expectBytes(reply.subarray(bodyOffset, bodyOffset + body.length), body, "nats/native-body-extent");
 
 /** Replays untouched native control frames, without a server or a candidate parser. */
-function channel(): NatsChannelType {
+function channel(): NatsChannel {
   let controller: ReadableStreamDefaultController<Uint8Array>, closed = false, stage = 0, authAt = 0, controlAt = 0;
   return {
     security: "plaintext",

@@ -7,12 +7,12 @@ client, descriptor and immutable source, then call `resumeTransfer()` again:
 import { createAzureClient } from "@okikio/opfs/azure";
 import { createAzureSession, createAzureUploadDestination } from "@okikio/opfs/transfer/azure";
 import { createTransferCheckpoint, resumeTransfer } from "@okikio/opfs/transfer";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 import type { AzureSessionType } from "@okikio/opfs/transfer/azure";
 import type { TransferCheckpointType } from "@okikio/opfs/transfer";
 
 export async function upload(
-  source: ByteSourceType,
+  source: ByteSource,
   token: string,
   credentials: { endpoint: string; container: string; sas: string },
   saveSession: (value: AzureSessionType) => Promise<void>,

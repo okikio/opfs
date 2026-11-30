@@ -3,7 +3,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { decodeBase64Url } from "@std/encoding/base64url";
 import { JweProfileSchema, openJwe } from "../src/crypto/jwe.ts";
 import { openZip } from "../src/archive/zip/mod.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import fixture from "../tests/fixtures/jwe/independent.json" with { type: "json" };
 import zipFixture from "../tests/fixtures/arfs/zip.json" with { type: "json" };
 import { expectBytes, report } from "./result.ts";
@@ -20,7 +20,7 @@ const vectors = fixture.cases.map((value) => ({
   key: decodeBase64(value.keyBase64),
   original: decodeBase64(value.originalBase64),
 }));
-function source(bytes: Uint8Array): ByteSourceType {
+function source(bytes: Uint8Array): ByteSource {
   return {
     size: bytes.length,
     stability: "immutable",

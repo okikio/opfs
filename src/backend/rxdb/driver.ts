@@ -1,4 +1,4 @@
-import { defineRecordDriver, type RecordBackendType, type RecordDriverType } from "../../driver/record.ts";
+import { defineRecordDriver, type RecordBackend, type RecordDriver } from "../../driver/record.ts";
 import { FileSystemError } from "../../error.ts";
 import { RecordSchema, type RecordType } from "../../schema/mod.ts";
 
@@ -11,7 +11,7 @@ import { RecordSchema, type RecordType } from "../../schema/mod.ts";
 const RXDB_PATH_MAX_LENGTH = 4096;
 
 /** RxDB document methods used by the driver. */
-export interface RxDbDocumentType {
+export interface RxDbDocument {
   /** Returns document data without RxDB revision metadata. */
   toJSON(withRevisionAndAttachments?: false): unknown;
   /** Removes the latest revision safely when concurrent writes are possible. */
@@ -19,7 +19,7 @@ export interface RxDbDocumentType {
 }
 
 /** RxDB query result shape used by the driver. */
-export interface RxDbQueryType<T> {
+export interface RxDbQuery<T> {
   /** Executes the query against the collection's configured RxStorage. */
   exec(): Promise<T>;
 }
@@ -31,11 +31,11 @@ export interface RxDbQueryType<T> {
  * database was created with memory, IndexedDB, OPFS, filesystem, SQLite,
  * DenoKV, MongoDB, or another compatible RxStorage implementation.
  */
-export interface RxDbCollectionType {
+export interface RxDbCollection {
   /** Finds one document by its primary `path`. */
-  findOne(primary: string): RxDbQueryType<RxDbDocumentType | null>;
+  findOne(primary: string): RxDbQuery<RxDbDocument | null>;
   /** Finds records by the indexed `parent` field. */
-  find(query: { readonly selector: { readonly parent: string } }): RxDbQueryType<RxDbDocumentType[]>;
+  find(query: { readonly selector: { readonly parent: string } }): RxDbQuery<RxDbDocument[]>;
   /** Inserts or incrementally replaces one path record. */
   incrementalUpsert(record: RecordType): Promise<unknown>;
 }
@@ -149,17 +149,17 @@ function assertRxDbPath(path: string): void {
  * collection queries and uses incremental document operations so it does not
  * bypass RxDB concurrency semantics.
  */
-class RxDbBackend implements RecordBackendType {
+class RxDbBackend implements RecordBackend {
   /** Collection borrowed from the caller. */
-  readonly #collection: RxDbCollectionType;
+  readonly #collection: RxDbCollection;
 
   /** Binds one prepared collection that uses {@link RxDbRecordJsonSchema}. */
-  constructor(collection: RxDbCollectionType) {
+  constructor(collection: RxDbCollection) {
     this.#collection = collection;
   }
 
   /** Reads one primary-key document and validates its filesystem shape. */
-  async get(path: Parameters<RecordBackendType["get"]>[0]) {
+  async get(path: Parameters<RecordBackend["get"]>[0]) {
     assertRxDbPath(path);
     const document = await this.#collection.findOne(path).exec();
     return document === null ? null : RecordSchema.parse(document.toJSON());
@@ -173,14 +173,14 @@ class RxDbBackend implements RecordBackendType {
   }
 
   /** Removes the latest revision of one path when it exists. */
-  async delete(path: Parameters<RecordBackendType["delete"]>[0]): Promise<void> {
+  async delete(path: Parameters<RecordBackend["delete"]>[0]): Promise<void> {
     assertRxDbPath(path);
     const document = await this.#collection.findOne(path).exec();
     if (document !== null) await document.incrementalRemove();
   }
 
   /** Queries the indexed parent field and yields validated direct children. */
-  async *list(parent: Parameters<RecordBackendType["list"]>[0]) {
+  async *list(parent: Parameters<RecordBackend["list"]>[0]) {
     assertRxDbPath(parent);
     const documents = await this.#collection.find({ selector: { parent } }).exec();
     for (const document of documents) yield RecordSchema.parse(document.toJSON());
@@ -188,7 +188,7 @@ class RxDbBackend implements RecordBackendType {
 }
 
 /** Creates an independently useful record driver over one RxDB collection. */
-export function createRxDbDriver(collection: RxDbCollectionType): RecordDriverType {
+export function createRxDbDriver(collection: RxDbCollection): RecordDriver {
   return defineRecordDriver(new RxDbBackend(collection), {
     name: "rxdb",
     ownership: "borrowed",

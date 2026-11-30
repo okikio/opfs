@@ -75,10 +75,10 @@ do not promise a matching peak heap ceiling or constant-memory verification. Lar
 streaming unless the application can afford complete buffering or supplies a separate reviewed streaming verifier.
 
 `openBlobSource(digest, options)` performs the same complete size/digest verification and retains only its private
-verified array. It returns an immutable `ByteSourceType` with identity `oci:<digest>`. Every range read checks exact
-bounds, returns a new owned copy and performs no registry I/O. Mutating a returned extent cannot change later reads.
-This is the safe composition point for archive readers when the blob's actual format is supported; compressed OCI layers
-do not automatically become a merged filesystem view.
+verified array. It returns an immutable `ByteSource` with identity `oci:<digest>`. Every range read checks exact bounds,
+returns a new owned copy and performs no registry I/O. Mutating a returned extent cannot change later reads. This is the
+safe composition point for archive readers when the blob's actual format is supported; compressed OCI layers do not
+automatically become a merged filesystem view.
 
 ## Redirect and credential ownership
 

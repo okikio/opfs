@@ -6,9 +6,9 @@ declarations visible without choosing a projection database, renderer, color con
 
 ```ts
 import { openGeotiff } from "@okikio/opfs/dataset/geotiff";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
-export async function preview(source: ByteSourceType, signal: AbortSignal) {
+export async function preview(source: ByteSource, signal: AbortSignal) {
   const raster = await openGeotiff(source, { profile: "classic-geotiff-raw", signal });
   const image = raster.images[0];
   if (!image) throw new Error("No raster image was admitted.");

@@ -5,7 +5,7 @@ import { decodeRecords, encodeBatch, recordLimits, snapshotRecords } from "./rec
 import type { KafkaRecordLimitsType, KafkaRecordType } from "./records.ts";
 import { withKafkaSession } from "./session.ts";
 import type { KafkaSession, KafkaSessionOptionsType } from "./session.ts";
-export type { KafkaChannelType } from "./session.ts";
+export type { KafkaChannel } from "./session.ts";
 export type { KafkaFetchedRecordType, KafkaHeaderType, KafkaRecordType } from "./records.ts";
 
 /** The caller authorizes one topic, partition and broker on an already authenticated exclusive channel. */

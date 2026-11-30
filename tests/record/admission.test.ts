@@ -6,12 +6,12 @@ import { createRecordAdapter } from "../../src/adapter/record.ts";
 import { createCacheDriver } from "../../src/backend/cache/driver.ts";
 import {
   Db0Backend,
-  type Db0DatabaseType,
+  type Db0Database,
   type Db0PrimitiveType,
-  type Db0StatementType,
+  type Db0Statement,
 } from "../../src/backend/db0/driver.ts";
-import { createLocalStorageDriver, type LocalStorageType } from "../../src/backend/localstorage/driver.ts";
-import type { RecordDriverType } from "../../src/driver/record.ts";
+import { createLocalStorageDriver, type LocalStorage } from "../../src/backend/localstorage/driver.ts";
+import type { RecordDriver } from "../../src/driver/record.ts";
 import type { FileRecordType } from "../../src/schema/mod.ts";
 
 /** Authored three-byte record; expected decoded bytes do not come from a candidate read. */
@@ -41,17 +41,17 @@ function backend(size: unknown, modified: unknown): Db0Backend {
     last_modified: modified,
     media_type: "text/plain",
   };
-  const statement: Db0StatementType = {
+  const statement: Db0Statement = {
     all: () => Promise.resolve([row]),
     get: () => Promise.resolve(row),
     run: () => Promise.resolve({ success: true }),
   };
-  const database: Db0DatabaseType = { dialect: "sqlite", prepare: () => statement };
+  const database: Db0Database = { dialect: "sqlite", prepare: () => statement };
   return new Db0Backend(database, statement, statement, statement, statement, false);
 }
 
 /** JSON persistence stand-in for portable tests; actual Web Storage is tested in a browser. */
-class Storage implements LocalStorageType {
+class Storage implements LocalStorage {
   readonly values = new Map<string, string>();
   get length(): number {
     return this.values.size;
@@ -71,7 +71,7 @@ class Storage implements LocalStorageType {
 }
 
 /** Proves list/read refuse a ghost child while durable source identity remains untouched. */
-async function refusal(driver: RecordDriverType, saved: () => string | undefined): Promise<void> {
+async function refusal(driver: RecordDriver, saved: () => string | undefined): Promise<void> {
   const original = saved();
   await expect(driver.get("/a")).rejects.toBeInstanceOf(TypeError);
   await expect(Array.fromAsync(driver.list("/"))).rejects.toBeInstanceOf(TypeError);
@@ -88,7 +88,7 @@ async function refusal(driver: RecordDriverType, saved: () => string | undefined
 describe("durable record admission", () => {
   it("owns the complete db0 write image before native asynchronous path hashing", async () => {
     const writes: Db0PrimitiveType[][] = [];
-    const statement: Db0StatementType = {
+    const statement: Db0Statement = {
       all: () => Promise.resolve([]),
       get: () => Promise.resolve(undefined),
       run: (...values) => {
@@ -96,7 +96,7 @@ describe("durable record admission", () => {
         return Promise.resolve({ success: true });
       },
     };
-    const database: Db0DatabaseType = { dialect: "sqlite", prepare: () => statement };
+    const database: Db0Database = { dialect: "sqlite", prepare: () => statement };
     const store = new Db0Backend(database, statement, statement, statement, statement, false);
     const input = record("/value");
     const pending = store.set(input);

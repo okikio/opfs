@@ -3,10 +3,10 @@ import { z } from "zod";
 import { decodeBase64Url, encodeBase64Url } from "@std/encoding/base64url";
 import { isBytes, toView } from "../bytes.ts";
 import { assertExtent } from "../source.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import type { ArfsMetadataInputType } from "./arfs.ts";
 import { assertInteger, createArchiveLedger } from "../format/budget.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 
 /** Cryptographic checks do not establish network inclusion or trusted human identity. */
@@ -37,7 +37,7 @@ export interface ArweaveLimitsType extends ArchiveLimitsType {
   /** Retained verified payload: default 8 MiB, hard 16 MiB; metadata has its separate header cap. */ readonly maxMaterializedBytes?:
     number;
   /** Advanced composition: at most 16 distinct explicit owners across the inherited operation chain. */ readonly ledgers?:
-    readonly ArchiveLedgerType[];
+    readonly ArchiveLedger[];
   readonly signal?: AbortSignal;
 }
 /** Explicit native crypto capability and selected historical writer profile; no global crypto acquisition. */
@@ -71,19 +71,19 @@ export interface ArweaveWorkType extends ArchiveWorkType {
   readonly chunks: number;
 }
 /** Owned immutable bytes matched an authenticated root in the selected writer profile. Chain state is unexamined. */
-export interface ArweaveDataType {
+export interface ArweaveData {
   readonly id: string;
   readonly owner: string;
   readonly integrity: "rsa-signature-and-data-root";
   readonly chunkProfile: "arweave-js-1.15.7";
   readonly chain: "not-checked";
-  readonly source: ByteSourceType;
+  readonly source: ByteSource;
   readonly work: ArweaveWorkType;
   /** Decode signed tags as strict UTF8 and bind this verified snapshot for ArFS inspection. No pin is followed. */
   metadata(): ArfsMetadataInputType;
 }
 /** Signature-valid header only. The embedded data field has not been authenticated. */
-export interface ArweaveTransactionType {
+export interface ArweaveTransaction {
   readonly id: string;
   readonly owner: string;
   readonly dataSize: number;
@@ -99,7 +99,7 @@ export interface ArweaveTransactionType {
    * @param source Byte source over the data.
    * @param options Limits, cancellation and the hash function to use.
    */
-  verifyData(source: ByteSourceType, options: ArweaveDataOptionsType): Promise<ArweaveDataType>;
+  verifyData(source: ByteSource, options: ArweaveDataOptionsType): Promise<ArweaveData>;
 }
 
 const tagSchema: z.ZodObject<{ name: z.ZodString; value: z.ZodString }> = z.strictObject({
@@ -215,8 +215,8 @@ interface GaugeType {
   readonly materializedMax: number;
 }
 interface AuthorityType {
-  readonly external: readonly ArchiveLedgerType[];
-  readonly ledgers: readonly ArchiveLedgerType[];
+  readonly external: readonly ArchiveLedger[];
+  readonly ledgers: readonly ArchiveLedger[];
   readonly gauges: readonly GaugeType[];
   readonly signal: AbortSignal | undefined;
 }
@@ -229,7 +229,7 @@ function authority(options: ArweaveLimitsType, parent?: AuthorityType): Authorit
     digestMax: policy(options.maxDigestCalls, 4096, 16384, "Arweave digest calls"),
     materializedMax: policy(options.maxMaterializedBytes, 8 * 1024 ** 2, 16 * 1024 ** 2, "Arweave retained payload"),
   };
-  const supplied: ArchiveLedgerType[] = [];
+  const supplied: ArchiveLedger[] = [];
   const list = options.ledgers;
   if (list !== undefined) {
     if (!Array.isArray(list)) throw new TypeError("Arweave ledgers must be a finite array.");
@@ -421,7 +421,7 @@ function note(value: number): Uint8Array<ArrayBuffer> {
 export async function verifyArweaveTransaction(
   raw: Uint8Array,
   options: ArweaveVerifyOptionsType,
-): Promise<ArweaveTransactionType> {
+): Promise<ArweaveTransaction> {
   options = { ...options };
   if (options.profile !== "rsa4096-pss32-v2") {
     throw unsupported("Only the explicit RSA4096-PSS32 format 2 profile is supported.");
@@ -591,7 +591,7 @@ export async function verifyArweaveTransaction(
     data: "not-checked",
     chain: "not-checked",
     work: Object.freeze({ ...metered.work }),
-    async verifyData(input: ByteSourceType, call: ArweaveDataOptionsType): Promise<ArweaveDataType> {
+    async verifyData(input: ByteSource, call: ArweaveDataOptionsType): Promise<ArweaveData> {
       call = { ...call };
       if (call.chunkProfile !== "arweave-js-1.15.7") {
         throw unsupported("An explicit ArweaveJS 1.15.7 chunk profile is required.");
@@ -685,7 +685,7 @@ export async function verifyArweaveTransaction(
         );
       }
       auth.signal?.throwIfAborted();
-      const source: ByteSourceType = Object.freeze({
+      const source: ByteSource = Object.freeze({
         size,
         identity: JSON.stringify(["arweave", tx.id, tx.data_root, size, "arweave-js-1.15.7"]),
         stability: "immutable",

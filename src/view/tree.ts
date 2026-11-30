@@ -19,7 +19,7 @@
  *
  * @module
  */
-import type { AdapterType } from "../adapter/definition.ts";
+import type { Adapter } from "../adapter/definition.ts";
 import { defineReadAdapter } from "../adapter/read.ts";
 import { defineDriver } from "../driver/definition.ts";
 import { FileSystemError } from "../error.ts";
@@ -65,7 +65,7 @@ export function createArchiveAdapter<T extends EntryType>(
   entries: readonly T[],
   read: (entry: T, options: ReadType) => Promise<Uint8Array>,
   maxOutputBytes = 16 * 1024 * 1024,
-): AdapterType {
+): Adapter {
   if (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 0) {
     throw new RangeError("Invalid preview output limit.");
   }

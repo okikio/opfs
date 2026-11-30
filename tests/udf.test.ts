@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
 import { createArchiveLedger, openUdf } from "../src/archive/udf.ts";
-import type { UdfArchiveType } from "../src/archive/udf.ts";
+import type { UdfArchive } from "../src/archive/udf.ts";
 import fixture from "./fixtures/udf/independent.json" with { type: "json" };
 
 const sector = 2048;
@@ -127,7 +127,7 @@ function retag(image: Uint8Array, block: number): void {
   const bytes = image.subarray(block * sector, (block + 1) * sector);
   tagged(bytes, data(bytes).getUint16(0, true), data(bytes).getUint32(12, true), data(bytes).getUint16(10, true) + 16);
 }
-function path(archive: UdfArchiveType, id: number): string {
+function path(archive: UdfArchive, id: number): string {
   const entry = archive.entries[id]!;
   return entry.parentId < 0 ? entry.name : `${path(archive, entry.parentId)}/${entry.name}`;
 }

@@ -28,21 +28,21 @@ import {
   validateSizePolicy,
 } from "./limits.ts";
 import type {
+  DenoKv,
   DenoKvCollectOptionsType,
   DenoKvCollectResultType,
+  DenoKvDriver,
   DenoKvDriverOptionsType,
-  DenoKvDriverType,
-  DenoKvType,
   DenoKvUsageType,
 } from "./types.ts";
-import { KvGeneration, type KvPinType } from "./generation.ts";
+import { KvGeneration, type KvPin } from "./generation.ts";
 import { map as pooledMap } from "../../pool.ts";
 import { concat } from "@std/bytes";
 import { decodeBase64, encodeBase64 } from "@std/encoding/base64";
 import { z } from "zod";
 
 import { FileSystemError, throwIfAborted } from "../../error.ts";
-import { defineRecordDriver, type RecordBackendType, type RecordListType } from "../../driver/record.ts";
+import { defineRecordDriver, type RecordBackend, type RecordListType } from "../../driver/record.ts";
 import type { FileDriverReadOptionsType, FileDriverWriteOptionsType } from "../../driver/file.ts";
 import { basename, dirname } from "../../path.ts";
 import { open } from "../../chunk.ts";
@@ -92,11 +92,11 @@ import {
  * unpublished generation; collection uses its creation time when no retirement
  * marker exists.
  */
-class DenoKvBackend implements RecordBackendType {
+class DenoKvBackend implements RecordBackend {
   /** Optional byte lanes that keep large logical files out of generic base64 record materialization. */
   readonly capabilities;
   /** Deno KV-compatible database borrowed from the caller. */
-  readonly #database: DenoKvType;
+  readonly #database: DenoKv;
   /** First key tuple component reserved for this filesystem. */
   readonly #prefix: string;
   readonly #legacyPrefix: string;
@@ -118,7 +118,7 @@ class DenoKvBackend implements RecordBackendType {
   readonly #concurrency: number;
 
   /** Resolves namespace, ownership, and physical layout once. */
-  constructor(database: DenoKvType, options: DenoKvDriverOptionsType) {
+  constructor(database: DenoKv, options: DenoKvDriverOptionsType) {
     this.#database = database;
     this.#legacyPrefix = options.prefix ?? "okikio-opfs";
     this.#prefix = `${this.#legacyPrefix}:v3`;
@@ -163,7 +163,7 @@ class DenoKvBackend implements RecordBackendType {
   }
 
   /** Pins the observed logical generation; replacement during acquisition causes an explicit retryable conflict. */
-  async #pin(path: string, generation: string): Promise<KvPinType> {
+  async #pin(path: string, generation: string): Promise<KvPin> {
     const entry = await this.#entry(path);
     if (entry.value === null || !isManifest(entry.value) || entry.value.generation !== generation) {
       throw new FileSystemError(
@@ -244,14 +244,14 @@ class DenoKvBackend implements RecordBackendType {
   }
 
   /** Returns logical metadata without joining any partition body. */
-  async stat(path: Parameters<NonNullable<RecordBackendType["stat"]>>[0]): Promise<RecordListType | null> {
+  async stat(path: Parameters<NonNullable<RecordBackend["stat"]>>[0]): Promise<RecordListType | null> {
     const stored = await this.#stored(path);
     if (stored === null) return null;
     return isManifest(stored) ? manifestList(stored) : stored;
   }
 
   /** Reads and validates one exact logical record, joining parts only for an exact file read. */
-  async get(path: Parameters<RecordBackendType["get"]>[0]): Promise<RecordType | null> {
+  async get(path: Parameters<RecordBackend["get"]>[0]): Promise<RecordType | null> {
     const stored = await this.#stored(path);
     if (stored === null) return null;
     if (!isManifest(stored)) return stored;
@@ -297,7 +297,7 @@ class DenoKvBackend implements RecordBackendType {
    * allocating a 500 MiB base64 record first.
    */
   async readFile(
-    path: Parameters<NonNullable<RecordBackendType["readFile"]>>[0],
+    path: Parameters<NonNullable<RecordBackend["readFile"]>>[0],
     options: FileDriverReadOptionsType = {},
   ): Promise<Uint8Array> {
     throwIfAborted(options.signal, "read", path);
@@ -363,7 +363,7 @@ class DenoKvBackend implements RecordBackendType {
    * but cannot revoke an exact get that the runtime has already started.
    */
   async openReadStream(
-    path: Parameters<NonNullable<RecordBackendType["openReadStream"]>>[0],
+    path: Parameters<NonNullable<RecordBackend["openReadStream"]>>[0],
     options: FileDriverReadOptionsType = {},
   ): Promise<ReadableStream<Uint8Array>> {
     throwIfAborted(options.signal, "read", path);
@@ -566,7 +566,7 @@ class DenoKvBackend implements RecordBackendType {
    * large partitioned file does not allocate the old logical file in memory.
    */
   async writeFile(
-    path: Parameters<NonNullable<RecordBackendType["writeFile"]>>[0],
+    path: Parameters<NonNullable<RecordBackend["writeFile"]>>[0],
     data: Uint8Array,
     options: FileDriverWriteOptionsType,
   ): Promise<void> {
@@ -681,7 +681,7 @@ class DenoKvBackend implements RecordBackendType {
    * with `partition: "never"`, which also removes native stream-write support.
    */
   async writeStream(
-    path: Parameters<NonNullable<RecordBackendType["writeStream"]>>[0],
+    path: Parameters<NonNullable<RecordBackend["writeStream"]>>[0],
     source: ReadableStream<Uint8Array>,
     options: FileDriverWriteOptionsType,
   ): Promise<void> {
@@ -877,13 +877,13 @@ class DenoKvBackend implements RecordBackendType {
   }
 
   /** Removes logical visibility while deferring partition reclamation to explicit collection. */
-  async delete(path: Parameters<RecordBackendType["delete"]>[0]): Promise<void> {
+  async delete(path: Parameters<RecordBackend["delete"]>[0]): Promise<void> {
     const previousEntry = await this.#entry(path);
     await this.#commit(path, previousEntry, undefined, "remove");
   }
 
   /** Lists direct children from the parent-indexed entry key and never scans descendant subtrees or partition bodies. */
-  async *list(parent: Parameters<RecordBackendType["list"]>[0]): AsyncIterableIterator<RecordListType> {
+  async *list(parent: Parameters<RecordBackend["list"]>[0]): AsyncIterableIterator<RecordListType> {
     await this.#open();
     for await (const entry of this.#database.list<unknown>({ prefix: listKey(this.#prefix, parent) })) {
       if (entry.value === null) continue;
@@ -1002,7 +1002,7 @@ class DenoKvBackend implements RecordBackendType {
 }
 
 /** Creates an independently useful Deno KV record driver. */
-export function createDenoKvDriver(database: DenoKvType, options: DenoKvDriverOptionsType = {}): DenoKvDriverType {
+export function createDenoKvDriver(database: DenoKv, options: DenoKvDriverOptionsType = {}): DenoKvDriver {
   const partition = PartitionModeSchema.parse(options.partition ?? "auto");
   const partBytes = positive(options.partBytes, DENO_KV_DEFAULT_PART_BYTES, "partBytes");
   const inlineBytes = positive(options.inlineBytes, DENO_KV_DEFAULT_INLINE_BYTES, "inlineBytes");
@@ -1061,18 +1061,18 @@ export function createDenoKvDriver(database: DenoKvType, options: DenoKvDriverOp
 }
 
 export type {
-  DenoKvAtomicType,
+  DenoKv,
+  DenoKvAtomic,
   DenoKvCheckType,
   DenoKvCollectOptionsType,
   DenoKvCollectResultType,
   DenoKvCommitType,
+  DenoKvDriver,
   DenoKvDriverOptionsType,
-  DenoKvDriverType,
   DenoKvEntryType,
   DenoKvKeyType,
   DenoKvListOptionsType,
   DenoKvListSelectorType,
-  DenoKvType,
   DenoKvUsageType,
 } from "./types.ts";
 

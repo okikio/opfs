@@ -119,7 +119,7 @@ copy. The client does not stream an unbounded upload into memory.
 An application can build a backpressured preview or transfer by requesting one finite extent after consuming the last.
 The current API leaves that loop and its input/output stream ownership with the application. A single read operation
 holds the session until its entire requested extent or explicit EOF has been received. There is no built-in stream
-wrapper, checkpoint destination, `ByteSourceType`, immutable identity or stable snapshot claim. An open handle does not
+wrapper, checkpoint destination, `ByteSource`, immutable identity or stable snapshot claim. An open handle does not
 prevent another client from changing the resource during successive reads.
 
 `WRITE` success means that the server acknowledged all packets in that operation. It does not prove fsync, atomic

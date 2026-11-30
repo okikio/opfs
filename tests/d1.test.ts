@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { DatabaseSync } from "node:sqlite";
 import { encodeBase64 } from "@std/encoding/base64";
 import { createD1Driver, D1_FILE_BYTES, D1Error, D1MutationError } from "../src/backend/d1/driver.ts";
-import type { D1BindingType, D1ParameterType, D1StatementType } from "../src/backend/d1/driver.ts";
+import type { D1Binding, D1ParameterType, D1Statement } from "../src/backend/d1/driver.ts";
 import { createD1Adapter } from "../src/backend/d1/adapter.ts";
 import { createFileSystem } from "../mod.ts";
 import { withReleases } from "./close.ts";
@@ -15,10 +15,10 @@ function fixture() {
   const db = new DatabaseSync(":memory:");
   const calls: { sql: string; values: readonly D1ParameterType[] }[] = [];
   const hooks = { failure: "", afterMutation: false, rows: undefined as readonly unknown[] | undefined };
-  const binding: D1BindingType = {
+  const binding: D1Binding = {
     prepare(sql) {
       const statement = db.prepare(sql);
-      function bound(values: D1ParameterType[]): D1StatementType {
+      function bound(values: D1ParameterType[]): D1Statement {
         return {
           bind: (...parameters) => bound([...parameters]),
           async all() {

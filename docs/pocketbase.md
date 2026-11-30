@@ -127,8 +127,8 @@ detected extent failures cancel the underlying stream and preserve distinct clea
 
 This initial profile requests originals only. PocketBase thumbnail options can return the original when a size or format
 is unsupported, so a requested rendition is not proof that a transformed image was returned. No thumbnail or derivative
-identity is implied here. No immutable `ByteSourceType` is exposed from timestamps, randomized filenames or mutable
-record fields. Stage and independently verify bytes under application policy before stable multi-range archive preview.
+identity is implied here. No immutable `ByteSource` is exposed from timestamps, randomized filenames or mutable record
+fields. Stage and independently verify bytes under application policy before stable multi-range archive preview.
 
 ## Primary authority and verification
 

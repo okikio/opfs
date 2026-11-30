@@ -5,7 +5,7 @@ import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
 
 /** An acquired connection. close must retire pending reads/writes and be idempotent. */
-export interface FtpSocketType {
+export interface FtpSocket {
   readonly readable: ReadableStream<Uint8Array>;
   readonly writable: WritableStream<Uint8Array>;
   /** Concrete connected network address, not a hostname to resolve again. */
@@ -16,7 +16,7 @@ export interface FtpSocketType {
 
 /** A verified TLS connection and adapter-private resumption/binding context. */
 export interface FtpSecureSocketType {
-  readonly socket: FtpSocketType;
+  readonly socket: FtpSocket;
   readonly context: unknown;
 }
 
@@ -27,14 +27,14 @@ export interface FtpSecureSocketType {
  * validation and data-channel binding to controlSecurity.
  * Successful secure transfers socket ownership; failure leaves it with caller.
  */
-export interface FtpTransportType {
+export interface FtpTransport {
   /** Opens a TCP connection to the server. */
   connect(
     options: { readonly host: string; readonly port: number; readonly signal: AbortSignal },
-  ): Promise<FtpSocketType>;
+  ): Promise<FtpSocket>;
   /** Upgrades a connection to TLS. Leave it out when the transport has no TLS. */
   secure?(
-    socket: FtpSocketType,
+    socket: FtpSocket,
     options: {
       readonly serverName: string;
       readonly role: "control" | "data";
@@ -51,7 +51,7 @@ export interface FtpOptionsType {
   readonly mode: "plain" | "explicit-tls";
   readonly username: string;
   readonly password: string;
-  readonly transport: FtpTransportType;
+  readonly transport: FtpTransport;
   /** Entire operation, including idle download consumers. Default 30 seconds. */
   readonly timeoutMs?: number;
   /** Maximum wait for each owned socket close. Default 5 seconds. */
@@ -82,7 +82,7 @@ export interface FtpReceiptType {
 }
 
 /** A suffix download; early cancellation retires its entire control session. */
-export interface FtpReadType {
+export interface FtpRead {
   readonly stream: ReadableStream<Uint8Array>;
   readonly done: Promise<FtpReceiptType>;
   /**
@@ -146,7 +146,7 @@ class Control {
   readonly #lineLimit: number;
   readonly #replyLimit: number;
   readonly #chunkLimit: number;
-  constructor(socket: FtpSocketType, line: number, reply: number, chunk: number) {
+  constructor(socket: FtpSocket, line: number, reply: number, chunk: number) {
     this.#reader = socket.readable.getReader();
     this.#lineLimit = line;
     this.#replyLimit = reply;
@@ -257,8 +257,8 @@ export class FtpClient implements AsyncDisposable {
   readonly #upload: number;
   readonly #list: number;
   readonly #entries: number;
-  #socket: FtpSocketType | undefined;
-  #data: FtpSocketType | undefined;
+  #socket: FtpSocket | undefined;
+  #data: FtpSocket | undefined;
   #control: Control | undefined;
   #security: unknown;
   #utf8 = false;
@@ -387,7 +387,7 @@ export class FtpClient implements AsyncDisposable {
   close(): Promise<void> {
     if (this.#closing) return this.#closing;
     this.#closed = true;
-    const sockets = [this.#data, this.#socket].filter((value): value is FtpSocketType => value !== undefined);
+    const sockets = [this.#data, this.#socket].filter((value): value is FtpSocket => value !== undefined);
     const control = this.#control;
     this.#data = undefined;
     this.#socket = undefined;
@@ -478,11 +478,11 @@ export class FtpClient implements AsyncDisposable {
   async openRead(
     path: string,
     options: { readonly offset?: number; readonly signal?: AbortSignal } = {},
-  ): Promise<FtpReadType> {
+  ): Promise<FtpRead> {
     const name = argument(path, this.#utf8);
     return await this.#read(`RETR ${name}`, options.offset ?? 0, options.signal);
   }
-  async #read(command: string, offset: number, signal?: AbortSignal): Promise<FtpReadType> {
+  async #read(command: string, offset: number, signal?: AbortSignal): Promise<FtpRead> {
     if (!Number.isSafeInteger(offset) || offset < 0) {
       throw new RangeError("FTP offset must be a safe nonnegative integer.");
     }

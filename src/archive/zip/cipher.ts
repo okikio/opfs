@@ -12,7 +12,7 @@ export interface ZipAesOptionsType {
 }
 
 /** Authenticated ciphertext with one owned native key; retirement stops further operations but cannot erase native memory. */
-export interface ZipAesStateType {
+export interface ZipAesState {
   /** Decrypts one AES-CTR block of at most 16 bytes that starts at ciphertext byte `offset`, a multiple of 16. */
   decryptBlock(offset: number, bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>>;
   /** Drops the key reference. Later calls throw. Native key memory cannot be erased from JavaScript. */
@@ -33,7 +33,7 @@ export async function openZipAes(
   tag: Uint8Array<ArrayBuffer>,
   options: ZipAesOptionsType,
   signal?: AbortSignal,
-): Promise<ZipAesStateType> {
+): Promise<ZipAesState> {
   const subtle = options.subtle;
   const keySize = salt.length * 2;
   let material: Uint8Array<ArrayBuffer> | undefined;

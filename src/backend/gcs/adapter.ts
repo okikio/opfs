@@ -1,5 +1,5 @@
 import { GcsError } from "./client.ts";
-import type { GcsClientType } from "./client.ts";
+import type { GcsClient } from "./client.ts";
 import { createGcsDriver } from "./driver.ts";
 import type { DriverPlanInputType } from "../../driver/definition.ts";
 import type {
@@ -10,7 +10,7 @@ import type {
 import { getPrimary } from "../../close.ts";
 import { FileSystemError } from "../../error.ts";
 import type { PathType } from "../../path.ts";
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 import { createObjectAdapter } from "../../adapter/object.ts";
 import type { ObjectAdapterOptionsType } from "../../adapter/object.ts";
 
@@ -49,9 +49,9 @@ async function translated<Value>(operation: string, path: PathType, action: () =
 
 /** Projects a borrowed GCS client through its driver and the generic object adapter. */
 export function createGcsAdapter(
-  client: GcsClientType,
+  client: GcsClient,
   options: GcsAdapterOptionsType = {},
-): AdapterType<GcsClientType> {
+): Adapter<GcsClient> {
   const adapter = createObjectAdapter(createGcsDriver(client), options);
   return {
     name: adapter.name,

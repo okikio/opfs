@@ -1,6 +1,6 @@
 import { FileSystemError } from "../error.ts";
 import type { InspectionType } from "../capability.ts";
-import type { FileSystemType } from "../filesystem/types.ts";
+import type { FileSystem } from "../filesystem/types.ts";
 import type { MetricsType } from "../metrics.ts";
 import { joinPath, normalizePath, ROOT_PATH } from "../path.ts";
 import type { PlanInputType, PlanType } from "../plan.ts";
@@ -25,13 +25,13 @@ export interface KeyValueBridgeOptionsType {
 }
 
 /**
- * Minimal asynchronous key-value behavior backed by a `FileSystemType`.
+ * Minimal asynchronous key-value behavior backed by a `FileSystem`.
  *
  * This contract is deliberately smaller than unstorage. It is useful for
  * ecosystem drivers that need strings/raw bytes plus hierarchical key listing
  * without copying the collision-safe key mapping again.
  */
-export interface KeyValueBridgeType {
+export interface KeyValueBridge {
   /** Returns the exact effective filesystem capabilities, limits, partition policy, and metrics backing this bridge. */
   inspect(): KeyValueInspectionType;
   /** Preflights one underlying filesystem operation without touching storage. */
@@ -161,9 +161,9 @@ function missing(error: unknown): boolean {
  * The class borrows the filesystem unless `disposeFileSystem` explicitly
  * transfers ownership. It never configures storage, logging, or global state.
  */
-export class KeyValueBridgeImpl implements KeyValueBridgeType {
+export class KeyValueBridgeImpl implements KeyValueBridge {
   /** Filesystem that stores the encoded hierarchy and value leaves. */
-  readonly #fileSystem: FileSystemType;
+  readonly #fileSystem: FileSystem;
   /** Canonical directory below which all key data is stored. */
   readonly #root: string;
   /** Whether bridge disposal also closes the injected filesystem. */
@@ -171,7 +171,7 @@ export class KeyValueBridgeImpl implements KeyValueBridgeType {
   #ready: Promise<void> | undefined;
 
   /** Resolves stable driver policy once instead of closing over factory locals. */
-  constructor(fileSystem: FileSystemType, options: KeyValueBridgeOptionsType) {
+  constructor(fileSystem: FileSystem, options: KeyValueBridgeOptionsType) {
     this.#fileSystem = fileSystem;
     this.#root = normalizePath(options.root ?? "/.opfs-kv");
     if (this.#root === ROOT_PATH) {
@@ -395,8 +395,8 @@ export class KeyValueBridgeImpl implements KeyValueBridgeType {
  * See the [storage model](../../docs/model.md) for a complete composition example.
  */
 export function createKeyValueBridge(
-  fileSystem: FileSystemType,
+  fileSystem: FileSystem,
   options: KeyValueBridgeOptionsType = {},
-): KeyValueBridgeType {
+): KeyValueBridge {
   return new KeyValueBridgeImpl(fileSystem, options);
 }

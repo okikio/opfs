@@ -6,7 +6,7 @@ import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createConnection } from "node:net";
 import type { Socket } from "node:net";
-import type { KafkaChannelType } from "../../src/backend/kafka/session.ts";
+import type { KafkaChannel } from "../../src/backend/kafka/session.ts";
 import { close } from "../../src/close.ts";
 import type { StartedTestContainer, WaitStrategy } from "testcontainers";
 
@@ -30,7 +30,7 @@ function retireSocket(socket: Socket): Promise<void> {
  * Borrow a paused loopback socket under Web Stream backpressure. No TLS or authentication claim is made.
  * Every enqueue is a private at-most-64-KiB copy. A larger native buffer is retained and split before another read.
  */
-function channel(socket: Socket, retire: () => Promise<void>): KafkaChannelType {
+function channel(socket: Socket, retire: () => Promise<void>): KafkaChannel {
   let pending: Uint8Array | undefined, at = 0, socketFault: Error | undefined;
   socket.on("error", (reason: Error) => {
     socketFault = reason;
@@ -299,7 +299,7 @@ export class KafkaFixture implements AsyncDisposable {
    * Open only the owned disposable loopback listener. The signal controls acquisition, not a transferred session.
    * Callers must explicitly permit plaintext; this fixture proves no TLS, peer authentication or broker discovery.
    */
-  async openChannel({ signal }: { readonly signal: AbortSignal }): Promise<KafkaChannelType> {
+  async openChannel({ signal }: { readonly signal: AbortSignal }): Promise<KafkaChannel> {
     signal.throwIfAborted();
     if (this.#closing || this.#sockets.size >= 16 || !["127.0.0.1", "localhost", "::1"].includes(this.host)) {
       throw new Error("Kafka fixture socket ownership or loopback admission differs.");

@@ -14,7 +14,7 @@ import { close } from "../../close.ts";
  * A negotiated TLS adapter must preserve the initial INFO for this client.
  * close is idempotent and retires pending IO. No runtime socket is discovered.
  */
-export interface NatsChannelType {
+export interface NatsChannel {
   readonly readable: ReadableStream<Uint8Array>;
   readonly writable: WritableStream<Uint8Array>;
   readonly security: "plaintext" | "tls";
@@ -27,7 +27,7 @@ export type NatsAuthType =
   | { readonly user: string; readonly password: string };
 /** One operation owns one channel; there is no pooled subscription, reconnect or hidden retry. */
 export interface NatsOptionsType {
-  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<NatsChannelType>;
+  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<NatsChannel>;
   readonly auth?: NatsAuthType;
   readonly signal?: AbortSignal;
   /** Whole acquisition, authentication and request deadline; default 30 seconds, maximum one day. */
@@ -270,7 +270,7 @@ class Session {
     if (line.startsWith("-ERR '") && line.endsWith("'")) throw new NatsError("protocol-refusal");
     return false;
   }
-  async initialize(connect: Uint8Array, security: NatsChannelType["security"]): Promise<number> {
+  async initialize(connect: Uint8Array, security: NatsChannel["security"]): Promise<number> {
     const first = await this.line();
     if (!first.startsWith("INFO ")) return fail();
     const info = InfoSchema.parse(parseJson(first.slice(5), jsonLimits)), maximum = Number(info.max_payload);
@@ -327,7 +327,7 @@ class Session {
 /** Pure policy and credential capture. Each method acquires and closes its own exclusive channel. */
 export class NatsClient {
   readonly #acquire: NatsOptionsType["openChannel"];
-  readonly #connect: (security: NatsChannelType["security"]) => Uint8Array<ArrayBuffer>;
+  readonly #connect: (security: NatsChannel["security"]) => Uint8Array<ArrayBuffer>;
   readonly #signal: AbortSignal | undefined;
   readonly #timeout: number;
   readonly #cleanup: number;

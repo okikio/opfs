@@ -1,8 +1,8 @@
 /** File projection of one native WebDAV collection; unprotected read-modify-write is refused. @module */
 import { WebdavError } from "./client.ts";
-import type { WebdavClientType } from "./client.ts";
+import type { WebdavClient } from "./client.ts";
 import { defineFileDriver } from "../../driver/file.ts";
-import type { FileBackendType, FileDriverType } from "../../driver/file.ts";
+import type { FileBackend, FileDriver } from "../../driver/file.ts";
 import type { DriverPlanInputType, DriverPlanType } from "../../driver/definition.ts";
 import { basename } from "../../path.ts";
 import type { PathType } from "../../path.ts";
@@ -77,14 +77,14 @@ function admission(input: DriverPlanInputType): DriverPlanType {
  * ```
  */
 export function createWebdavDriver(
-  client: WebdavClientType,
+  client: WebdavClient,
   options: WebdavProjectionOptionsType = {},
-): FileDriverType {
+): FileDriver {
   const maximum = options.maxReadBytes ?? 8 * 1024 * 1024;
   if (!Number.isSafeInteger(maximum) || maximum < 1) {
     throw new RangeError("maxReadBytes must be a positive safe integer.");
   }
-  const backend: FileBackendType = {
+  const backend: FileBackend = {
     name: client.name,
     capabilities: {
       read: true,

@@ -1,7 +1,7 @@
 import { R2_UPLOAD_BYTES } from "./client.ts";
-import type { R2ClientType } from "./client.ts";
+import type { R2Client } from "./client.ts";
 import { defineObjectDriver } from "../../driver/object.ts";
-import type { ObjectDriverType } from "../../driver/object.ts";
+import type { ObjectDriver } from "../../driver/object.ts";
 import { DriverPlanInputSchema, DriverPlanSchema } from "../../driver/definition.ts";
 
 /**
@@ -17,7 +17,7 @@ import { DriverPlanInputSchema, DriverPlanSchema } from "../../driver/definition
  * const driver = createR2Driver(client);
  * ```
  */
-export function createR2Driver(client: R2ClientType): ObjectDriverType<R2ClientType> {
+export function createR2Driver(client: R2Client): ObjectDriver<R2Client> {
   return defineObjectDriver(client, {
     name: "r2",
     ownership: "borrowed",

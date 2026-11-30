@@ -1,6 +1,6 @@
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 import { createObjectAdapter, type ObjectAdapterOptionsType } from "../../adapter/object.ts";
-import type { S3ClientType } from "./client.ts";
+import type { S3Client } from "./client.ts";
 import { createS3Driver } from "./driver.ts";
 
 /** S3 filesystem mapping options. */
@@ -13,6 +13,6 @@ export type S3AdapterOptionsType = ObjectAdapterOptionsType;
  * between the protocol client and filesystem adapter so limits, requirements,
  * and provider optimization policy remain separately inspectable.
  */
-export function createS3Adapter(client: S3ClientType, options: S3AdapterOptionsType = {}): AdapterType<S3ClientType> {
+export function createS3Adapter(client: S3Client, options: S3AdapterOptionsType = {}): Adapter<S3Client> {
   return createObjectAdapter(createS3Driver(client), options);
 }

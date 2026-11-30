@@ -1,14 +1,14 @@
 import { createOpfsAdapter } from "../backend/opfs/adapter.ts";
 import type { FileSystemOptionsType } from "../adapter/definition.ts";
 import { FileSystemError, toFileSystemError } from "../error.ts";
-import type { OpfsDirectoryHandleType } from "../backend/opfs/driver.ts";
+import type { OpfsDirectoryHandle } from "../backend/opfs/driver.ts";
 import { createFileSystem } from "../filesystem/mod.ts";
-import type { FileSystemType } from "../filesystem/types.ts";
+import type { FileSystem } from "../filesystem/types.ts";
 
 /** Storage Access API result shape used without depending on experimental DOM declarations. */
 interface StorageAccessHandleType {
   /** Returns the unpartitioned OPFS root when the browser granted that capability. */
-  getDirectory?: () => Promise<OpfsDirectoryHandleType>;
+  getDirectory?: () => Promise<OpfsDirectoryHandle>;
 }
 
 /** Document shape for browsers that implement unpartitioned OPFS Storage Access. */
@@ -50,7 +50,7 @@ export function supportsUnpartitionedOpfsRequest(): boolean {
  * });
  * ```
  */
-export async function requestUnpartitionedFileSystem(options: FileSystemOptionsType = {}): Promise<FileSystemType> {
+export async function requestUnpartitionedFileSystem(options: FileSystemOptionsType = {}): Promise<FileSystem> {
   const documentValue = Reflect.get(globalThis, "document") as unknown as StorageAccessDocumentType | undefined;
   if (typeof documentValue?.requestStorageAccess !== "function") {
     throw new FileSystemError(

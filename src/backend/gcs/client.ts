@@ -10,8 +10,8 @@ import {
 } from "./metadata.ts";
 import { GcsError, GcsPublicationError } from "./error.ts";
 import type {
+  GcsClient,
   GcsClientOptionsType,
-  GcsClientType,
   GcsCopyOptionsType,
   GcsDeleteOptionsType,
   GcsGetOptionsType,
@@ -36,10 +36,10 @@ import { resolveRange } from "../../client/range.ts";
 import { RequestMetrics, sendRequest } from "../../client/request.ts";
 import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../client/request.ts";
 import { readResponse } from "../../client/response.ts";
-import type { UploadDestinationType, UploadStatusType } from "../../transfer/mod.ts";
+import type { UploadDestination, UploadStatusType } from "../../transfer/mod.ts";
 
 /** Owns a configured service origin and request metrics; no background work starts. */
-class GcsClient implements GcsClientType {
+class Client implements GcsClient {
   readonly name = "gcs";
   /** Credential-free namespace used to bind persistent source identities. */
   readonly identity: string;
@@ -575,8 +575,8 @@ class GcsClient implements GcsClientType {
 }
 
 /** Creates an import-safe native JSON API client; credentials remain application-owned. */
-export function createGcsClient(options: GcsClientOptionsType): GcsClientType {
-  return new GcsClient(options);
+export function createGcsClient(options: GcsClientOptionsType): GcsClient {
+  return new Client(options);
 }
 
 /**
@@ -586,7 +586,7 @@ export function createGcsClient(options: GcsClientOptionsType): GcsClientType {
  * actual GCS receipt. The caller owns exclusive writing, source identity and
  * protected checkpoint persistence. No network request occurs during wrapping.
  */
-export function createGcsUploadDestination(client: GcsClientType, upload: GcsUploadType): UploadDestinationType {
+export function createGcsUploadDestination(client: GcsClient, upload: GcsUploadType): UploadDestination {
   upload = Object.freeze({ ...upload });
   if (upload.size === undefined) throw new TypeError("Checkpoint transfer requires a known GCS session size.");
   const size = toInteger(upload.size, "Upload total", GCS_MAX_BYTES);
@@ -635,8 +635,8 @@ export function createGcsUploadDestination(client: GcsClientType, upload: GcsUpl
 }
 
 export type {
+  GcsClient,
   GcsClientOptionsType,
-  GcsClientType,
   GcsCopyOptionsType,
   GcsDeleteOptionsType,
   GcsGetOptionsType,

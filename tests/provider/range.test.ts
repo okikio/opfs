@@ -7,7 +7,7 @@ import { createS3Client } from "../../src/backend/s3/client.ts";
 import { createAzureClient } from "../../src/backend/azure/client.ts";
 import { createS3Driver } from "../../src/backend/s3/driver.ts";
 import { createAzureDriver } from "../../src/backend/azure/driver.ts";
-import type { ObjectBackendType, ObjectGetOptionsType } from "../../src/driver/object.ts";
+import type { ObjectBackend, ObjectGetOptionsType } from "../../src/driver/object.ts";
 import { withReleases } from "../close.ts";
 import { within } from "../gate.ts";
 
@@ -75,7 +75,7 @@ for (const provider of ["s3", "azure"] as const) {
           if (address === null || typeof address === "string") throw new Error("Loopback server has no address.");
           let credentials = 0;
           const endpoint = `http://127.0.0.1:${address.port}`;
-          const owners: Pick<ObjectBackendType, "get">[] = [];
+          const owners: Pick<ObjectBackend, "get">[] = [];
           if (provider === "s3") {
             const client = createS3Client({
               endpoint,

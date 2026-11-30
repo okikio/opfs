@@ -41,9 +41,9 @@ Type changes for code that builds its own drivers or adapters:
 | Before                                                            | After                                                                                |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `ObjectRevisionType` from `@okikio/opfs/driver/object`            | `RevisionType`, also exported from `@okikio/opfs` and `@okikio/opfs/driver/file`     |
-| `DriverType`, `AdapterType`, `ObjectDriverType`, `FileSystemType` | The same names, with an optional `Backend` type parameter that defaults to `unknown` |
+| `Driver`, `Adapter`, `ObjectDriver`, `FileSystem` | The same names, with an optional `Backend` type parameter that defaults to `unknown` |
 | `FileDriverStatType` (file)                                       | Adds optional `revision`                                                             |
 | `FileDriverWriteOptionsType`                                      | Adds optional `ifRevision`                                                           |
 | Adapter capabilities                                              | Add optional `revisions`                                                             |
 
-Existing code compiles unchanged, except code that implements `FileSystemType` itself, which must add `backend`.
+Existing code compiles unchanged, except code that implements `FileSystem` itself, which must add `backend`.

@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { openZip } from "../../src/archive/zip/mod.ts";
-import type { ByteSourceType } from "../../src/source.ts";
+import type { ByteSource } from "../../src/source.ts";
 import legacy from "../fixtures/password/independent.json" with { type: "json" };
 import aes from "../fixtures/aes/independent.json" with { type: "json" };
 
@@ -12,7 +12,7 @@ const fixture =
   "UEsDBBQAAAAAAAAAIVCFEUoNCwAAAAsAAAAJAAAAZmlyc3QudHh0aGVsbG8gd29ybGRQSwMEFAAAAAgAAAAhUHnPp1NfAAAAgDgBAAkAAABsYXJnZS50eHTtwYEAAAAAwyC2+Usd4ApVAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAG1BLAwQUAAAAAAAAACFQG4FHEgkAAAAJAAAACQAAAGZpcnN0LnR4dGR1cGxpY2F0ZVBLAwQUAAAICAAAACFQsymFUwgAAAAGAAAACQAAAGNhZsOpLnR4dEvOT0tLTQUAUEsBAhQDFAAAAAAAAAAhUIURSg0LAAAACwAAAAkAAAAAAAAAAAAAAIABAAAAAGZpcnN0LnR4dFBLAQIUAxQAAAAIAAAAIVB5z6dTXwAAAIA4AQAJAAAAAAAAAAAAAACAATIAAABsYXJnZS50eHRQSwECFAMUAAAAAAAAACFQG4FHEgkAAAAJAAAACQAAAAAAAAAAAAAAgAG4AAAAZmlyc3QudHh0UEsBAhQDFAAACAgAAAAhULMphVMIAAAABgAAAAkAAAAAAAAAAAAAAIAB6AAAAGNhZsOpLnR4dFBLBQYAAAAABAAEANwAAAAXAQAAAAA=";
 
 /** Logical bytes are immutable; only the returned view is borrowed until another source read. */
-function scratchSource(bytes: Uint8Array): ByteSourceType {
+function scratchSource(bytes: Uint8Array): ByteSource {
   const scratch = new Uint8Array(bytes.length);
   return {
     size: bytes.length,
@@ -53,7 +53,7 @@ describe("ZIP borrowed source buffers", () => {
   });
   it("returns an owned STORED prefix even when only payload views are reused", async () => {
     const borrowed = scratchSource(decodeBase64(fixture));
-    const input: ByteSourceType = {
+    const input: ByteSource = {
       size: borrowed.size,
       stability: "immutable",
       async read(at, count, options) {

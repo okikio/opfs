@@ -1,7 +1,7 @@
 import { after, before, describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createSwiftClient } from "../src/backend/swift/client.ts";
-import type { SwiftClientType } from "../src/backend/swift/client.ts";
+import type { SwiftClient } from "../src/backend/swift/client.ts";
 import { createSwiftAdapter } from "../src/backend/swift/adapter.ts";
 import { createFileSystem } from "../mod.ts";
 import { openObjectSource } from "../src/source.ts";
@@ -11,7 +11,7 @@ import type { SwiftFixture } from "./provider/swift.ts";
 /** Real Swift services, not a hand-authored HTTP double; excludes production auth, replication and middleware diversity. */
 describe("Swift Testcontainers regular-object profile", () => {
   let fixture: SwiftFixture;
-  let client: SwiftClientType;
+  let client: SwiftClient;
   before(async () => {
     fixture = await openSwift();
     client = createSwiftClient({

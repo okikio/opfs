@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import native from "./fixtures/arj/independent.json" with { type: "json" };
 import { ArchiveError, createArchiveLedger, openArj } from "../src/archive/arj.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 
 // Authored grammar controls use a table-driven CRC independent of the production
 // bit recurrence. Genuine native interoperability is a separate fixture proof.
@@ -45,7 +45,7 @@ function fixture(payload = Uint8Array.of(49, 50, 51, 52, 53, 54, 55, 56, 57), na
   const bytes = join(main, file, Uint8Array.of(0x60, 0xea, 0, 0));
   return { bytes, payload, headerOffset: main.length, offset: main.length + file.length - payload.length };
 }
-function source(bytes: Uint8Array, action?: (offset: number, length: number) => void): ByteSourceType {
+function source(bytes: Uint8Array, action?: (offset: number, length: number) => void): ByteSource {
   return {
     size: bytes.length,
     stability: "caller",
@@ -232,7 +232,7 @@ describe("bounded ARJ STORED preview", () => {
   });
   it("copies borrowed header scratch before subsequent reads and reentrant decoders", async () => {
     const value = fixture(), scratch = new Uint8Array(65536);
-    const borrowed: ByteSourceType = {
+    const borrowed: ByteSource = {
       size: value.bytes.length,
       stability: "caller",
       async read(offset, length) {

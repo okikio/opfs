@@ -2,10 +2,10 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createArchiveLedger, openZip } from "../../src/archive/zip/mod.ts";
-import type { ByteSourceType } from "../../src/source.ts";
+import type { ByteSource } from "../../src/source.ts";
 import fixtures from "../fixtures/zip-lzma/independent.json" with { type: "json" };
 
-function source(bytes: Uint8Array): ByteSourceType & { requests: number; bytes: number } {
+function source(bytes: Uint8Array): ByteSource & { requests: number; bytes: number } {
   const scratch = new Uint8Array(bytes.length);
   return {
     size: bytes.length,
@@ -195,7 +195,7 @@ describe("ZIP method 14 EOS-required LZMA", () => {
     await expect(archive.read(id, { length: 1, lzma: { yield: async () => stop.abort(reason) } })).rejects.toBe(reason);
     const failure = new Error("LZMA provider failure");
     let fail = false;
-    const provider: ByteSourceType = {
+    const provider: ByteSource = {
       size: bytes.length,
       stability: "immutable",
       async read(at, n) {
@@ -246,7 +246,7 @@ describe("ZIP method 14 EOS-required LZMA", () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const provider: ByteSourceType = {
+    const provider: ByteSource = {
       size: bytes.length,
       stability: "immutable",
       async read(at, count, options) {

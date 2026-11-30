@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 
 import { createFileSystem, FileSystemError, probeOpfs, toFileSystemError } from "../mod.ts";
-import type { AdapterType, FileSystemOptionsType } from "../src/adapter/definition.ts";
+import type { Adapter, FileSystemOptionsType } from "../src/adapter/definition.ts";
 import { defineAdapter } from "../src/adapter/definition.ts";
 import { createMemoryAdapter } from "../src/backend/memory/adapter.ts";
 import { collectBytes, observeBytes, openBytes, retire, toByteStream, withAbortSignal } from "../src/stream/mod.ts";
@@ -1124,18 +1124,18 @@ describe("file admission after lock acquisition", () => {
       let refused = true;
       let stats = 0;
       let listings = 0;
-      const adapter: AdapterType = defineAdapter(
+      const adapter: Adapter = defineAdapter(
         new Proxy(native, {
           get(target, name) {
             if (name === "entry") return () => Promise.resolve(refused ? physical : "directory");
             if (name === "stat") {
-              return (...args: Parameters<AdapterType["stat"]>) => {
+              return (...args: Parameters<Adapter["stat"]>) => {
                 stats++;
                 return target.stat(...args);
               };
             }
             if (name === "readDir") {
-              return (...args: Parameters<AdapterType["readDir"]>) => {
+              return (...args: Parameters<Adapter["readDir"]>) => {
                 listings++;
                 return target.readDir(...args);
               };

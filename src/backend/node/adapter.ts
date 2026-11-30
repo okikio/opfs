@@ -1,4 +1,4 @@
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 import { createFileAdapter } from "../../adapter/file.ts";
 import { createNodeDriver, type NodeDriverOptionsType } from "./driver.ts";
 
@@ -14,8 +14,8 @@ export type NodeAdapterOptionsType = NodeDriverOptionsType;
  * Creates the OPFS primitive translation over a Node filesystem driver.
  *
  * The driver owns host filesystem mechanics. This adapter only exposes those
- * primitives to `FileSystemType`.
+ * primitives to `FileSystem`.
  */
-export function createNodeAdapter(options: NodeAdapterOptionsType): AdapterType {
+export function createNodeAdapter(options: NodeAdapterOptionsType): Adapter {
   return createFileAdapter(createNodeDriver(options), { disposeDriver: true });
 }

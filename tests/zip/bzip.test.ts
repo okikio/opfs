@@ -2,10 +2,10 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createArchiveLedger, openZip } from "../../src/archive/zip/mod.ts";
-import type { ByteSourceType } from "../../src/source.ts";
+import type { ByteSource } from "../../src/source.ts";
 import fixtures from "../fixtures/zip-bzip/independent.json" with { type: "json" };
 
-function source(bytes: Uint8Array): ByteSourceType & { reads: number; bytes: number } {
+function source(bytes: Uint8Array): ByteSource & { reads: number; bytes: number } {
   return {
     size: bytes.length,
     stability: "immutable",
@@ -180,7 +180,7 @@ describe("ZIP method 12 BZip2 preview", () => {
     );
     const failure = new Error("borrowed provider failure");
     let fail = false;
-    const broken: ByteSourceType = {
+    const broken: ByteSource = {
       size: bytes.length,
       stability: "immutable",
       async read(at, n) {
@@ -207,7 +207,7 @@ describe("ZIP method 12 BZip2 preview", () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const input: ByteSourceType = {
+    const input: ByteSource = {
       size: bytes.length,
       stability: "immutable",
       async read(at, n) {

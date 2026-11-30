@@ -1,5 +1,5 @@
 /** Bounded sequential BAM previews over a caller-owned stable byte source. @module */
-import type { ByteSourceType } from "../../source.ts";
+import type { ByteSource } from "../../source.ts";
 import type { BamLimitsType, BamWorkType } from "./bgzf.ts";
 import type { BamRecordType, BamReferenceType } from "./record.ts";
 import { assertInteger } from "../../format/budget.ts";
@@ -10,8 +10,8 @@ import { parseRecord } from "./record.ts";
 import { openHeader } from "./header.ts";
 export { ArchiveError } from "../../format/error.ts";
 export type { ArchiveErrorCodeType } from "../../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
-export type { ByteSourceType, SourceReadOptionsType } from "../../source.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+export type { ByteSource, SourceReadOptionsType } from "../../source.ts";
 export type { BamLimitsType, BamWorkType } from "./bgzf.ts";
 export type { BamAuxiliaryType, BamRecordType, BamReferenceType } from "./record.ts";
 
@@ -48,7 +48,7 @@ export interface BamPageType {
   readonly work: BamWorkType;
 }
 /** Reusable sequential starting point. Iterators restart after the header and share safety limits. */
-export interface BamDatasetType {
+export interface BamDataset {
   /** Frozen text/dictionary metadata. */
   readonly header: BamHeaderType;
   /** Literal evidence about the required physical tail; it does not verify middle blocks. */
@@ -87,7 +87,7 @@ export interface BamDatasetType {
  * }
  * ```
  */
-export async function openBam(source: ByteSourceType, options: BamOptionsType = {}): Promise<BamDatasetType> {
+export async function openBam(source: ByteSource, options: BamOptionsType = {}): Promise<BamDataset> {
   const { header, budget, cursor } = await openHeader(source, options);
   const { references } = header;
   let busy = false;

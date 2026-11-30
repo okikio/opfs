@@ -1,12 +1,12 @@
 /** Bounded LAS 1.2 uncompressed point-column preview over a borrowed snapshot. @module */
 import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../format/budget.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Finite policies retained across the opened snapshot's lifetime. */
 export interface LasOpenOptionsType extends ArchiveLimitsType {
@@ -76,7 +76,7 @@ export interface LasReadType {
   readonly work: ArchiveWorkType;
 }
 /** One stable point cloud; this is neither a live LAS writer nor a full conformance validator. */
-export interface LasDatasetType {
+export interface LasDataset {
   readonly version: "1.2";
   readonly format: 0 | 1 | 2 | 3;
   readonly points: number;
@@ -129,7 +129,7 @@ function ascii(bytes: Uint8Array): string {
 /** Captures source authority before I/O and indexes bounded LAS 1.2 metadata.
  * Only uncompressed point formats 0–3 are decoded. Unknown VLR bodies and record
  * suffixes remain inert bytes; their presence grants no codec/CRS capability. */
-export async function openLas(input: ByteSourceType, options: LasOpenOptionsType = {}): Promise<LasDatasetType> {
+export async function openLas(input: ByteSource, options: LasOpenOptionsType = {}): Promise<LasDataset> {
   options = { ...options };
   const size = input.size, stability = input.stability, identity = input.identity, read = input.read.bind(input);
   assertInteger(size, "LAS source size");
@@ -139,7 +139,7 @@ export async function openLas(input: ByteSourceType, options: LasOpenOptionsType
   if (identity !== undefined && (typeof identity !== "string" || identity.length > 8192)) {
     throw new TypeError("Invalid LAS source identity.");
   }
-  const source: ByteSourceType = { size, stability, ...(identity === undefined ? {} : { identity }), read };
+  const source: ByteSource = { size, stability, ...(identity === undefined ? {} : { identity }), read };
   const maxPoints = options.maxPoints ?? 1048576,
     maxVlrs = options.maxVlrs ?? 4096,
     maxMetadata = options.maxMetadataBytes ?? 8 * 1024 * 1024;
@@ -170,7 +170,7 @@ export async function openLas(input: ByteSourceType, options: LasOpenOptionsType
       reserve("sourceBytes", bytes);
       reserve("requests", requests ?? 0);
     }
-    const ledger: ArchiveLedgerType = {
+    const ledger: ArchiveLedger = {
       reserve(kind, count) {
         if (bytes !== undefined && kind === "sourceBytes") {
           if (count > byteCredit) throw new Error("LAS source credit invariant.");

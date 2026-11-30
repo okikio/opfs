@@ -2,14 +2,14 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
-import type { ByteSourceType } from "../../src/source.ts";
+import type { ByteSource } from "../../src/source.ts";
 import { createArchiveLedger } from "../../src/format/budget.ts";
 import { openWarc } from "../../src/archive/warc/mod.ts";
 import fixtures from "../fixtures/warc/independent.json" with { type: "json" };
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
-const source = (bytes: Uint8Array): ByteSourceType => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
+const source = (bytes: Uint8Array): ByteSource => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
 
 /** Authored framing mutations are independent from the genuine producer oracles. */
 function record(body = "body", fields = "", type = "resource", length = encode(body).length): Uint8Array {
@@ -294,7 +294,7 @@ describe("bounded WARC stored-block preview", () => {
 
   it("requires stability evidence and checks actual native byte extents", async () => {
     const bytes = record();
-    const unstable: ByteSourceType = {
+    const unstable: ByteSource = {
       size: bytes.length,
       read: (offset, length) => Promise.resolve(bytes.slice(offset, offset + length)),
     };

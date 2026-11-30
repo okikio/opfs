@@ -80,7 +80,7 @@ overflow. Keep original offsets available in errors. The
 descriptors; the implementation must test their exact interpretation against native-produced files rather than infer it
 from one example.
 
-Reuse [ByteSourceType and its budget ledger](../../src/source.ts). The caller owns the source and identity guarantee. A
+Reuse [ByteSource and its budget ledger](../../src/source.ts). The caller owns the source and identity guarantee. A
 selected-column operation may read only selected buffers after admitting metadata; report that excluded column payloads
 were not validated. Row slicing of fixed-width and variable-width columns needs separate extent tests. Initially allow
 reading one entire admitted selected buffer, with a row-range optimization enabled only after its validation limits are

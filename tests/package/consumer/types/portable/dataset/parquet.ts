@@ -2,7 +2,7 @@
 import { openParquet } from "@okikio/opfs/dataset/parquet";
 import { createByteSource } from "@okikio/opfs/source";
 
-const parquetTyped: import("@okikio/opfs/dataset/parquet").ParquetDatasetType = await openParquet(
+const parquetTyped: import("@okikio/opfs/dataset/parquet").ParquetDataset = await openParquet(
   createByteSource(new Uint8Array()),
   { maxRows: 16 },
 );

@@ -1,7 +1,7 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { openMemcachedClient } from "../src/backend/memcached/client.ts";
-import type { MemcachedChannelType } from "../src/backend/memcached/client.ts";
+import type { MemcachedChannel } from "../src/backend/memcached/client.ts";
 import { expectBytes, finish, report } from "./result.ts";
 import fixture from "../tests/fixtures/memcached/independent.json" with { type: "json" };
 
@@ -23,7 +23,7 @@ for (const [capture, bytes] of [[fixture.get, envelope], [fixture.oracle, oracle
 // A clean exclusive synthetic channel enqueues the captured response once per
 // write. Returning the trusted raw array models a borrowed transport chunk;
 // the production client must take ownership before returning public bytes.
-function channel(): MemcachedChannelType {
+function channel(): MemcachedChannel {
   let controller: ReadableStreamDefaultController<Uint8Array>;
   let closed = false;
   const readable = new ReadableStream<Uint8Array>({

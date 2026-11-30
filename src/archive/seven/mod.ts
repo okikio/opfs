@@ -3,7 +3,7 @@ import { codec, codecPolicy, decode } from "./decode.ts";
 import { files, streams, type StreamType } from "./header.ts";
 import { add, Admission, checksum, Cursor } from "./cursor.ts";
 import type {
-  SevenArchiveType,
+  SevenArchive,
   SevenCheckType,
   SevenEntryType,
   SevenFolderType,
@@ -13,21 +13,21 @@ import type {
   SevenReadType,
 } from "./types.ts";
 import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../../format/budget.ts";
-import type { ByteSourceType } from "../../source.ts";
+import type { ByteSource } from "../../source.ts";
 import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
 import { createView } from "../../format/field.ts";
-import type { ArchiveLedgerType } from "../../format/budget.ts";
+import type { ArchiveLedger } from "../../format/budget.ts";
 import { crc32 } from "../../hash.ts";
 export { ArchiveError } from "../../format/error.ts";
 export { createArchiveLedger } from "../../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 
 /** Index plain or bounded single-coder encoded headers; mandatory metadata CRCs remain separate from member checks. */
 export async function openSeven(
-  source: ByteSourceType,
+  source: ByteSource,
   supplied: SevenOpenOptionsType = {},
-): Promise<SevenArchiveType> {
+): Promise<SevenArchive> {
   const options = { ...supplied, lzma: codecPolicy(supplied.lzma) };
   const { size, identity, stability } = source;
   if (stability !== undefined && !["immutable", "provider", "caller"].includes(stability)) {
@@ -41,7 +41,7 @@ export async function openSeven(
   }
   const admission = new Admission(options);
   admission.copies(32);
-  const snapshot: ByteSourceType = {
+  const snapshot: ByteSource = {
     size,
     ...(identity === undefined ? {} : { identity: identity }),
     ...(stability === undefined ? {} : { stability: stability }),
@@ -49,7 +49,7 @@ export async function openSeven(
   };
   const local = createArchiveLedger(options);
   const openingLedger = options.ledger;
-  const lifetime: ArchiveLedgerType = {
+  const lifetime: ArchiveLedger = {
     reserve(kind, count) {
       local.reserve(kind, count);
       openingLedger?.reserve(kind, count);
@@ -79,7 +79,7 @@ export async function openSeven(
     throw new ArchiveError("checksum-mismatch", "7z next-header CRC mismatch.");
   }
   let payloadEnd = headerAt;
-  let decodedHeader: SevenArchiveType["headers"]["decoded"];
+  let decodedHeader: SevenArchive["headers"]["decoded"];
   if (headerSize > 0 && bytes[0] === 23) {
     const encoded = new Cursor(bytes);
     encoded.expect(23);
@@ -261,7 +261,7 @@ export async function openSeven(
         ? AbortSignal.any([options.signal, readOptions.signal])
         : options.signal ?? readOptions.signal;
       const extra = readOptions.ledger;
-      const ledger: ArchiveLedgerType = {
+      const ledger: ArchiveLedger = {
         reserve(kind, count) {
           lifetime.reserve(kind, count);
           if (extra && extra !== openingLedger) extra.reserve(kind, count);
@@ -361,7 +361,7 @@ export async function openSeven(
 }
 
 export type {
-  SevenArchiveType,
+  SevenArchive,
   SevenCheckType,
   SevenCoderType,
   SevenEntryType,

@@ -13,7 +13,7 @@ import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
 import { createView } from "../../format/field.ts";
 import { crc32 } from "../../hash.ts";
 import { openZipAes } from "./cipher.ts";
-import type { ZipAesStateType } from "./cipher.ts";
+import type { ZipAesState } from "./cipher.ts";
 import { readAesExtra, zip64 } from "./directory.ts";
 import type { DirectoryRecordType, ZipEntryType, ZipPlanType, ZipReadOptionsType, ZipReadType } from "./types.ts";
 
@@ -42,7 +42,7 @@ export async function readAesMember(
   const length = plan.outputBytes;
   const complete = plan.verification === "full-member-crc";
   const signal = options.signal;
-  let cipher: ZipAesStateType | undefined;
+  let cipher: ZipAesState | undefined;
   let owned: Uint8Array<ArrayBuffer> | undefined;
   try {
     // The local fixed fields remain evidence after subsequent borrowed reads.
@@ -151,7 +151,7 @@ async function readAesDeflate(
   options: ZipReadOptionsType,
   plan: ZipPlanType,
   budget: ArchiveBudget,
-  cipher: ZipAesStateType,
+  cipher: ZipAesState,
   ciphertext: Uint8Array<ArrayBuffer>,
 ): Promise<ZipReadType> {
   const offset = options.offset ?? 0;

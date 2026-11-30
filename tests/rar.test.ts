@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import { createArchiveLedger, openRar } from "../src/archive/rar.ts";
 import originalFixture from "./fixtures/rar/independent.json" with { type: "json" };
 
@@ -301,7 +301,7 @@ describe("bounded original-header RAR5 preview", () => {
     options.maxHeaders = 0;
     const archive = await pending;
     for (const stability of ["unknown", false]) {
-      await expect(openRar({ ...original, stability } as unknown as ByteSourceType)).rejects.toBeInstanceOf(TypeError);
+      await expect(openRar({ ...original, stability } as unknown as ByteSource)).rejects.toBeInstanceOf(TypeError);
     }
     await expect(openRar({ ...original, identity: "x".repeat(8193) })).rejects.toBeInstanceOf(TypeError);
     const opening = new AbortController();

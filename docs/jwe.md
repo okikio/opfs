@@ -7,10 +7,10 @@ authenticated snapshot; requesting a small preview still requires reading and de
 ```ts
 import { openJwe } from "@okikio/opfs/crypto/jwe";
 import { openZip } from "@okikio/opfs/archive/zip";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
 export async function previewZip(
-  encrypted: ByteSourceType,
+  encrypted: ByteSource,
   key: CryptoKey,
   subtle: SubtleCrypto,
 ): Promise<Uint8Array> {

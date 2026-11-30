@@ -5,7 +5,7 @@ import { readResponse } from "../../client/response.ts";
 import { assertRangeResponse, resolveRange } from "../../client/range.ts";
 import { resolveETag } from "../../client/etag.ts";
 import { openObjectSource } from "../../source.ts";
-import type { ByteSourceType, ObjectSourceBackendType, ObjectSourceOptionsType } from "../../source.ts";
+import type { ByteSource, ObjectSourceBackendType, ObjectSourceOptionsType } from "../../source.ts";
 
 /** HTTP failure retains status and operation without retaining a credential-bearing URL. */
 export class HttpError extends Error {
@@ -39,7 +39,7 @@ export interface HttpSourceOptionsType extends Omit<ObjectSourceOptionsType, "na
 export async function openHttpSource(
   input: string | URL,
   options: HttpSourceOptionsType = {},
-): Promise<ByteSourceType> {
+): Promise<ByteSource> {
   const url = new URL(input);
   if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.hash) {
     throw new TypeError("An HTTP source requires an HTTP(S) URL without embedded credentials or a fragment.");

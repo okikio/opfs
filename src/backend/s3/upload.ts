@@ -7,7 +7,7 @@
  * @module
  */
 import { S3_LIMITS } from "./schema.ts";
-import type { S3ChunkSourceType, S3CopyRangeType, S3PartType } from "./types.ts";
+import type { S3ChunkSource, S3CopyRangeType, S3PartType } from "./types.ts";
 import { open } from "../../chunk.ts";
 import { createXmlElement, createXmlText, stringifyXml } from "../../xml.ts";
 
@@ -18,7 +18,7 @@ export const DEFAULT_PART_SIZE = 8 * 1024 * 1024;
 export const DEFAULT_COPY_PART_SIZE = 1024 * 1024 * 1024;
 
 /** Owns a numbered byte source before multipart initiation can fail. */
-export function getChunks(source: ReadableStream<Uint8Array>, size: number, signal?: AbortSignal): S3ChunkSourceType {
+export function getChunks(source: ReadableStream<Uint8Array>, size: number, signal?: AbortSignal): S3ChunkSource {
   const chunks = open(source, size, signal);
   let number = 0;
   return {

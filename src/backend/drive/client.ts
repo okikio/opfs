@@ -6,7 +6,7 @@ import { assertRangeResponse, resolveRange } from "../../client/range.ts";
 import { RequestMetrics, sendRequest } from "../../client/request.ts";
 import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import { readResponse } from "../../client/response.ts";
-import type { UploadDestinationType } from "../../transfer/mod.ts";
+import type { UploadDestination } from "../../transfer/mod.ts";
 
 /** Nonfinal resumable extents must be multiples of this protocol alignment. */
 export const DRIVE_CHUNK_BYTES = 256 * 1024;
@@ -466,7 +466,7 @@ export class DriveClient {
     }
   }
   /** Fixed-size transfer seam. Caller owns an immutable source and exclusive session use. */
-  destination(upload: DriveUploadType): UploadDestinationType {
+  destination(upload: DriveUploadType): UploadDestination {
     const selected = this.#session(upload);
     const saved: DriveUploadType = {
       url: selected.url.href,

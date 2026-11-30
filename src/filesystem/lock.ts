@@ -15,7 +15,7 @@ import type { CoordinationModeType } from "../schema/mod.ts";
 type LockModeType = "shared" | "exclusive";
 
 /** Explicit release contract used by file and tree operations. */
-export interface HeldLockType {
+export interface HeldLock {
   /** Releases the lock once. Repeated calls have no effect. */
   release(): void;
 }
@@ -23,7 +23,7 @@ export interface HeldLockType {
 /** Internal lock provider implemented by Web Locks, local FIFO locks, or no-op mode. */
 interface LockCoordinatorType {
   /** Acquires a named shared or exclusive lock and returns explicit release ownership. */
-  acquire(name: string, mode: LockModeType, signal?: AbortSignal): Promise<HeldLockType>;
+  acquire(name: string, mode: LockModeType, signal?: AbortSignal): Promise<HeldLock>;
 }
 
 /** One local lock request waiting for grant or cancellation. */
@@ -31,7 +31,7 @@ interface PendingLockType {
   /** Requested reader or writer mode. */
   mode: LockModeType;
   /** Completes the waiting acquire call after the request is granted. */
-  resolve: (lock: HeldLockType) => void;
+  resolve: (lock: HeldLock) => void;
   /** Rejects the waiting acquire call when cancellation removes it from the queue. */
   reject: (reason: FileSystemError) => void;
   /** Cancellation signal retained only while this request is queued. */
@@ -85,7 +85,7 @@ function removeEmptyState(name: string, state: LocalLockStateType): void {
 }
 
 /** Idempotent ownership token for one granted in-realm reader or writer. */
-class LocalHeldLock implements HeldLockType {
+class LocalHeldLock implements HeldLock {
   /** Lock registry name whose state must be updated at release. */
   readonly #name: string;
   /** Shared mutable state that records readers, writer, and waiters. */
@@ -144,7 +144,7 @@ function enqueuePending(
   state: LocalLockStateType,
   mode: LockModeType,
   signal: AbortSignal | undefined,
-  resolve: (lock: HeldLockType) => void,
+  resolve: (lock: HeldLock) => void,
   reject: (reason: FileSystemError) => void,
 ): void {
   const pending: PendingLockType = { mode, resolve, reject };
@@ -195,7 +195,7 @@ class LocalLockCoordinator implements LockCoordinatorType {
    * are removed before the queue drains, while an already granted owner retains
    * the lock until its explicit release.
    */
-  async acquire(name: string, mode: LockModeType, signal?: AbortSignal): Promise<HeldLockType> {
+  async acquire(name: string, mode: LockModeType, signal?: AbortSignal): Promise<HeldLock> {
     if (signal?.aborted) throw getAbortError(signal);
     const state = getState(name);
     return await new Promise((resolve, reject) => enqueuePending(name, state, mode, signal, resolve, reject));
@@ -219,7 +219,7 @@ function getWebLocks(): WebLocksType | undefined {
 }
 
 /** Ownership token that releases a held Web Lock by settling its hold promise. */
-class WebHeldLock implements HeldLockType {
+class WebHeldLock implements HeldLock {
   /** Resolves the promise awaited by the Web Locks callback. */
   readonly #releaseRequest: () => void;
   /** Browser request promise observed after release for late failures. */
@@ -258,7 +258,7 @@ class WebLockCoordinator implements LockCoordinatorType {
    * The request callback waits on an explicit hold promise. The returned token
    * resolves that promise, which makes the Web Locks API release ownership.
    */
-  async acquire(name: string, mode: LockModeType, signal?: AbortSignal): Promise<HeldLockType> {
+  async acquire(name: string, mode: LockModeType, signal?: AbortSignal): Promise<HeldLock> {
     throwIfAborted(signal, "lock");
 
     const acquired = Promise.withResolvers<void>();
@@ -283,7 +283,7 @@ class WebLockCoordinator implements LockCoordinatorType {
 }
 
 /** No-op ownership token used only when coordination is explicitly disabled. */
-class NoopHeldLock implements HeldLockType {
+class NoopHeldLock implements HeldLock {
   /** No resource exists to release in `none` coordination mode. */
   release(): void {}
 }
@@ -291,23 +291,23 @@ class NoopHeldLock implements HeldLockType {
 /** Coordination mode that preserves cancellation checks but acquires no lock. */
 class NoopLockCoordinator implements LockCoordinatorType {
   /** Returns a no-op token after preserving the ordinary acquisition abort check. */
-  async acquire(_name: string, _mode: LockModeType, signal?: AbortSignal): Promise<HeldLockType> {
+  async acquire(_name: string, _mode: LockModeType, signal?: AbortSignal): Promise<HeldLock> {
     throwIfAborted(signal, "lock");
     return new NoopHeldLock();
   }
 }
 
 /** Lock token that owns a file path lock and its shared tree lock together. */
-class FileHeldLock implements HeldLockType {
+class FileHeldLock implements HeldLock {
   /** Exclusive file lock released before tree ownership. */
-  readonly #file: HeldLockType;
+  readonly #file: HeldLock;
   /** Shared tree lock released after the file lock. */
-  readonly #tree: HeldLockType;
+  readonly #tree: HeldLock;
   /** Prevents repeated release from forwarding twice. */
   #released = false;
 
   /** Takes ownership of both locks acquired for one file mutation. */
-  constructor(file: HeldLockType, tree: HeldLockType) {
+  constructor(file: HeldLock, tree: HeldLock) {
     this.#file = file;
     this.#tree = tree;
   }
@@ -360,7 +360,7 @@ export class MutationLocks {
   }
 
   /** Acquires the shared tree gate plus exclusive lock for one canonical file path. */
-  async acquireFile(path: string, signal?: AbortSignal): Promise<HeldLockType> {
+  async acquireFile(path: string, signal?: AbortSignal): Promise<HeldLock> {
     const tree = await this.#coordinator.acquire(this.#treeName, "shared", signal);
     try {
       const file = await this.#coordinator.acquire(`${this.#prefix}:file:${path}`, "exclusive", signal);
@@ -372,7 +372,7 @@ export class MutationLocks {
   }
 
   /** Acquires exclusive access to recursive tree structure. */
-  async acquireTree(signal?: AbortSignal): Promise<HeldLockType> {
+  async acquireTree(signal?: AbortSignal): Promise<HeldLock> {
     return await this.#coordinator.acquire(this.#treeName, "exclusive", signal);
   }
 }

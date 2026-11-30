@@ -1,12 +1,12 @@
 /** Bounded normal GNU/SVR4 and BSD ar indexing with exact member ranges. @module */
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { ArchiveBudget, assertInteger, createArchiveLedger } from "../format/budget.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Physical archive-order identity. Metadata records are not interpreted as linker structures. */
 export interface ArEntryType {
@@ -57,7 +57,7 @@ export interface ArMemberOptionsType extends ArchiveLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Immutable index borrowing a captured source snapshot; no host paths are accessed. */
-export interface ArArchiveType {
+export interface ArArchive {
   readonly entries: readonly ArEntryType[];
   readonly work: ArchiveWorkType;
   readonly source: {
@@ -71,7 +71,7 @@ export interface ArArchiveType {
    */
   read(id: number, options?: ArReadOptionsType): Promise<ArReadType>;
   /** Borrow an exact member extent for nested readers. Names never become source identities or host paths. */
-  member(id: number, options?: ArMemberOptionsType): ByteSourceType;
+  member(id: number, options?: ArMemberOptionsType): ByteSource;
 }
 
 /** Reject valid-prefix parsing, negative values and precision loss before using an extent. */
@@ -139,12 +139,12 @@ function kindOf(name: string): ArEntryType["kind"] {
 }
 
 /** Open one normal physical ar file. Thin/external references are refused before reading any referenced paths. */
-export async function openAr(source: ByteSourceType, options: ArOpenOptionsType = {}): Promise<ArArchiveType> {
+export async function openAr(source: ByteSource, options: ArOpenOptionsType = {}): Promise<ArArchive> {
   const { size, identity, stability } = source;
   if (!stability && !options.allowUnverifiedSource) {
     throw unsupported("ar requires source stability or explicit unverified-source acceptance.");
   }
-  const snapshot: ByteSourceType = {
+  const snapshot: ByteSource = {
     size,
     ...(identity === undefined ? {} : { identity }),
     ...(stability === undefined ? {} : { stability }),
@@ -308,7 +308,7 @@ export async function openAr(source: ByteSourceType, options: ArOpenOptionsType 
     work: budget.inspect(),
     source: Object.freeze({ ...(identity === undefined ? {} : { identity }), stability: stability ?? "unverified" }),
     read,
-    member(id: number, memberOptions: ArMemberOptionsType = {}): ByteSourceType {
+    member(id: number, memberOptions: ArMemberOptionsType = {}): ByteSource {
       const entry = entryOf(id);
       const { signal, ...limits } = memberOptions;
       const ledger = limits.ledger ?? createArchiveLedger(limits);

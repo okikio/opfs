@@ -1,6 +1,6 @@
 /** Injected Cloudflare R2 bindings; this module never discovers Worker globals or opens a service. @module */
 import { toInteger } from "../../integer.ts";
-import type { ObjectBackendType, ObjectStatType } from "../../driver/object.ts";
+import type { ObjectBackend, ObjectStatType } from "../../driver/object.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
 import { resolveETag, resolveETagPut } from "../../client/etag.ts";
@@ -25,7 +25,7 @@ export interface R2BodyType extends R2ObjectType {
   readonly body: ReadableStream<Uint8Array>;
 }
 /** The application supplies the actual bucket binding; no Cloudflare type package is required. */
-export interface R2BindingType {
+export interface R2Binding {
   /** Reads an object's metadata, as the R2 binding does. */
   head(key: string): Promise<R2ObjectType | null>;
   /** Reads an object, or a range of it, as the R2 binding does. */
@@ -61,7 +61,7 @@ export interface R2ClientOptionsType {
   readonly identity?: string;
 }
 /** Object mechanics plus inspectable upload/read policies. */
-export interface R2ClientType extends ObjectBackendType {
+export interface R2Client extends ObjectBackend {
   readonly maxUploadBytes: number;
   readonly maxReadBytes: number;
 }
@@ -138,7 +138,7 @@ function condition(value: string | undefined): void {
   }
 }
 /** Compose the portable object API over a borrowed native binding. Construction performs no binding calls. */
-export function createR2Client(binding: R2BindingType, options: R2ClientOptionsType = {}): R2ClientType {
+export function createR2Client(binding: R2Binding, options: R2ClientOptionsType = {}): R2Client {
   const maxUploadBytes = toInteger(options.maxUploadBytes ?? R2_UPLOAD_BYTES, "R2 upload policy", R2_UPLOAD_BYTES);
   const maxReadBytes = toInteger(options.maxReadBytes ?? 64 * 1024 * 1024, "R2 read policy");
   const maxChunkBytes = toInteger(options.maxChunkBytes ?? 1024 * 1024, "R2 chunk policy");

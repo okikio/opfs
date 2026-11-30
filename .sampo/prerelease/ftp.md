@@ -10,10 +10,10 @@ and uncertain publication is never retried automatically.
 
 ```ts
 import { openFtpClient } from "@okikio/opfs/ftp";
-import type { FtpReceiptType, FtpTransportType } from "@okikio/opfs/ftp";
+import type { FtpReceiptType, FtpTransport } from "@okikio/opfs/ftp";
 
 export async function download(
-  transport: FtpTransportType,
+  transport: FtpTransport,
   credentials: { host: string; username: string; password: string },
   path: string,
   destination: WritableStream<Uint8Array>,

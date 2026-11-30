@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
 import { createByteSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import nativeFixture from "./fixtures/mcap/independent.json" with { type: "json" };
 import { createArchiveLedger, openMcap } from "../src/dataset/mcap.ts";
 import type { McapOpenOptionsType } from "../src/dataset/mcap.ts";
@@ -207,7 +207,7 @@ describe("MCAP major0 bounded uncompressed view", () => {
   it("keeps opening lifetime and external operation ledgers authoritative before payload callbacks", async () => {
     let calls = 0;
     const b = plain();
-    const source: ByteSourceType = {
+    const source: ByteSource = {
       size: b.length,
       stability: "caller",
       async read(o, n) {
@@ -238,7 +238,7 @@ describe("MCAP major0 bounded uncompressed view", () => {
         return { sourceBytes: 0, requests: 0, decodedBytes: 0, outputBytes: 0 };
       },
     };
-    const source: ByteSourceType = {
+    const source: ByteSource = {
       size: bytes.length,
       stability: "caller",
       async read(o, n) {
@@ -268,7 +268,7 @@ describe("MCAP major0 bounded uncompressed view", () => {
   it("admits all materialized stored bytes through decoded budgets before callbacks", async () => {
     let calls = 0;
     const bytes = plain(),
-      source: ByteSourceType = {
+      source: ByteSource = {
         size: bytes.length,
         stability: "caller",
         async read(o, n) {
@@ -335,7 +335,7 @@ describe("MCAP major0 bounded uncompressed view", () => {
   });
   it("uses native byte extents across realms and refuses shadowed short extents", async () => {
     const b = plain();
-    const source: ByteSourceType = {
+    const source: ByteSource = {
       size: b.length,
       stability: "caller",
       async read(o, n) {
@@ -343,7 +343,7 @@ describe("MCAP major0 bounded uncompressed view", () => {
       },
     };
     expect((await openMcap(source, options)).messageCount).toBe(1);
-    const bad: ByteSourceType = {
+    const bad: ByteSource = {
       size: b.length,
       stability: "caller",
       async read(_o, n) {

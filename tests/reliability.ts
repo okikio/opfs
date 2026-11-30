@@ -1,12 +1,12 @@
 import { expect } from "@std/expect";
-import type { FileSystemType } from "../src/filesystem/types.ts";
+import type { FileSystem } from "../src/filesystem/types.ts";
 import { streamBytes } from "./stream.ts";
 import { within } from "./gate.ts";
 export { within } from "./gate.ts";
 
 /** Owns one fixture facade through its callback and awaits close without losing either failure. */
 export async function withFileSystem(
-  fileSystem: Pick<FileSystemType, "close">,
+  fileSystem: Pick<FileSystem, "close">,
   action: () => Promise<void>,
 ): Promise<void> {
   const failures: unknown[] = [];
@@ -45,7 +45,7 @@ export function expectBytes(actual: Uint8Array, expected: Uint8Array): void {
  * that choice changes no byte, range, streaming, append, or copy/move oracle.
  */
 export async function verifyBytes(
-  fileSystem: FileSystemType,
+  fileSystem: FileSystem,
   prefix = "/bytes",
   filename = "世界 %?#.bin",
 ): Promise<void> {
@@ -96,7 +96,7 @@ export async function verifyBytes(
  * the same-path write waits. Closing in finally also releases the lock when an
  * assertion fails, so teardown cannot hang behind the synchronous owner.
  */
-export async function verifySync(fileSystem: FileSystemType, path: string, value: string): Promise<void> {
+export async function verifySync(fileSystem: FileSystem, path: string, value: string): Promise<void> {
   const sync = await fileSystem.openSyncFile(path);
   let pending: Promise<void> | undefined;
   try {
@@ -129,7 +129,7 @@ export async function verifySync(fileSystem: FileSystemType, path: string, value
 }
 
 /** Cancels a native write while its producer is stalled, then proves lock reuse. */
-export async function verifyPendingAbort(fileSystem: FileSystemType): Promise<void> {
+export async function verifyPendingAbort(fileSystem: FileSystem): Promise<void> {
   const started = Promise.withResolvers<void>();
   const signal = new AbortController();
   let cancellations = 0;

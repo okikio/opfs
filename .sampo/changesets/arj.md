@@ -6,9 +6,9 @@ Preview STORED files inside selected single-volume ARJ archives without extracti
 
 ```ts
 import { openArj } from "@okikio/opfs/archive/arj";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
-export async function preview(source: ByteSourceType) {
+export async function preview(source: ByteSource) {
   const archive = await openArj(source);
   const entry = archive.entries.find((value) => value.kind === "file" && value.readable);
   if (!entry) return undefined;

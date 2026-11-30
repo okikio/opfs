@@ -75,7 +75,7 @@ application owns that implementation's deadlines and eventual settlement.
 ```ts
 import { createTusClient } from "@okikio/opfs/tus";
 import type { TusClientOptionsType } from "@okikio/opfs/tus";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 import { createTransferCheckpoint, resumeTransfer, TransferCheckpointSchema } from "@okikio/opfs/transfer";
 import type { TransferCheckpointType } from "@okikio/opfs/transfer";
 
@@ -94,7 +94,7 @@ export class InitialCheckpointError extends Error {
 }
 
 export async function startUpload(
-  source: ByteSourceType,
+  source: ByteSource,
   connection: TusClientOptionsType,
   storage: CheckpointStorageType,
   signal?: AbortSignal,
@@ -118,7 +118,7 @@ export async function startUpload(
 }
 
 export async function continueUpload(
-  source: ByteSourceType,
+  source: ByteSource,
   connection: TusClientOptionsType,
   storage: CheckpointStorageType,
   signal?: AbortSignal,
@@ -233,10 +233,10 @@ fail rather than forwarding credentials. Fetch credentials default to `omit`; ch
 browser deployment intentionally uses cookies or client certificates. CORS and the server's permissions remain
 deployment responsibilities.
 
-A third-party destination implements `UploadDestinationType`: fixed protocol/URL identity, explicit status
-reconciliation, exact acknowledged writes, optional final publication and optional termination. Its status must
-represent server-retained bytes plus explicit publication completion, and its write must not resolve on merely queued
-local progress. Use `TransferCheckpointSchema` for persisted data. This generic contract does not turn block-staging,
+A third-party destination implements `UploadDestination`: fixed protocol/URL identity, explicit status reconciliation,
+exact acknowledged writes, optional final publication and optional termination. Its status must represent
+server-retained bytes plus explicit publication completion, and its write must not resolve on merely queued local
+progress. Use `TransferCheckpointSchema` for persisted data. This generic contract does not turn block-staging,
 multipart completion or an unknown-length session into a tus upload; the provider adapter must implement its actual
 acknowledgment and final-publication rules.
 
@@ -251,15 +251,15 @@ fixtures; they do not establish interoperability with a hosted tus service or a 
 table records the implementation boundaries in this checkout; primary sources describe the upstream protocols, not proof
 that every extension or deployment has been tested. The HTTP draft status was checked on 6 November 2026.
 
-| Protocol or mechanism                                                                                          | Remote progress and publication                                                             | Current OPFS route                                                                                                                                |
-| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [tus 1.0](https://tus.io/protocols/resumable-upload)                                                           | One retained offset; extensions add creation, termination, checksums or concatenation       | `tus` plus `transfer`; core, known-length creation and negotiated termination only                                                                |
-| [HTTP resumable upload draft-15](https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-resumable-upload-15) | Upload resource and offset; terminal target response has application-specific meaning       | [`upload`](upload.md), explicit draft profile; not a generic `UploadDestinationType` because terminal response does not prove storage publication |
-| [GCS resumable upload](https://docs.cloud.google.com/storage/docs/performing-resumable-uploads)                | Session URI, persisted offset and separate final object receipt                             | [`gcs`](gcs.md) low-level sessions; `createGcsUploadDestination()` also composes with `transfer` for known sizes                                  |
-| [S3 multipart](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html)                         | Upload ID and independently staged numbered parts; explicit completion assembles the object | [`s3`](s3.md) native multipart operations; retain native part receipts rather than reducing them to an invented contiguous offset                 |
-| [Azure block blobs](https://learn.microsoft.com/en-us/rest/api/storageservices/put-block-list)                 | Staged block IDs and explicit ordered block-list commit                                     | [`azure`](azure.md) native block operations; staged blocks and published blob are distinct states                                                 |
-| [FTP REST STREAM](https://www.rfc-editor.org/rfc/rfc3659.html#section-5)                                       | Restart marker positions a later transfer                                                   | [`ftp`](ftp.md) does not currently expose restart/checkpoint recovery; a marker alone supplies neither snapshot identity nor safe publication     |
-| [HTTP range requests](https://www.rfc-editor.org/rfc/rfc9110.html#name-range-requests)                         | Retrieve an interval of an existing representation                                          | Read-side mechanism used by stable object sources; no upload session or durable writer checkpoint is created                                      |
+| Protocol or mechanism                                                                                          | Remote progress and publication                                                             | Current OPFS route                                                                                                                            |
+| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| [tus 1.0](https://tus.io/protocols/resumable-upload)                                                           | One retained offset; extensions add creation, termination, checksums or concatenation       | `tus` plus `transfer`; core, known-length creation and negotiated termination only                                                            |
+| [HTTP resumable upload draft-15](https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-resumable-upload-15) | Upload resource and offset; terminal target response has application-specific meaning       | [`upload`](upload.md), explicit draft profile; not a generic `UploadDestination` because terminal response does not prove storage publication |
+| [GCS resumable upload](https://docs.cloud.google.com/storage/docs/performing-resumable-uploads)                | Session URI, persisted offset and separate final object receipt                             | [`gcs`](gcs.md) low-level sessions; `createGcsUploadDestination()` also composes with `transfer` for known sizes                              |
+| [S3 multipart](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html)                         | Upload ID and independently staged numbered parts; explicit completion assembles the object | [`s3`](s3.md) native multipart operations; retain native part receipts rather than reducing them to an invented contiguous offset             |
+| [Azure block blobs](https://learn.microsoft.com/en-us/rest/api/storageservices/put-block-list)                 | Staged block IDs and explicit ordered block-list commit                                     | [`azure`](azure.md) native block operations; staged blocks and published blob are distinct states                                             |
+| [FTP REST STREAM](https://www.rfc-editor.org/rfc/rfc3659.html#section-5)                                       | Restart marker positions a later transfer                                                   | [`ftp`](ftp.md) does not currently expose restart/checkpoint recovery; a marker alone supplies neither snapshot identity nor safe publication |
+| [HTTP range requests](https://www.rfc-editor.org/rfc/rfc9110.html#name-range-requests)                         | Retrieve an interval of an existing representation                                          | Read-side mechanism used by stable object sources; no upload session or durable writer checkpoint is created                                  |
 
 The tus checksum and concatenation extensions remain future work here. Further native destination bindings need their
 own checkpoint schema, independent protocol fixtures, unknown-outcome recovery and final-publication evidence before

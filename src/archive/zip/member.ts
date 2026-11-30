@@ -6,7 +6,7 @@
  *
  * @module
  */
-import type { ByteSourceType } from "../../source.ts";
+import type { ByteSource } from "../../source.ts";
 import { close } from "../../close.ts";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
 import { ArchiveBudget, createArchiveLedger } from "../../format/budget.ts";
@@ -24,7 +24,7 @@ import type { DirectoryRecordType, ZipReadOptionsType, ZipReadType } from "./typ
 
 /** A member read owns its decoder/reader; the underlying random-access source stays borrowed. */
 export async function readMember(
-  source: ByteSourceType,
+  source: ByteSource,
   record: DirectoryRecordType,
   boundary: number,
   options: ZipReadOptionsType,

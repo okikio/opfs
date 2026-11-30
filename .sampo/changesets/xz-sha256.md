@@ -25,7 +25,7 @@ export async function head(compressed: Blob): Promise<Uint8Array> {
 | complete block, `verify` on | `sha256-verified` | `checksum-mismatch`        |
 | `verify: false` or a prefix | `pending`         | none                       |
 
-`XzArchiveType.check` gains `"sha256"`, `XzCheckType.integrity` gains `"sha256-verified"`, and `XzCheckType` gains
+`XzArchive.check` gains `"sha256"`, `XzCheckType.integrity` gains `"sha256-verified"`, and `XzCheckType` gains
 `sha256`. Code that switches on these unions should add the new members. The hash runs over the decoder's chunks, so it
 keeps no copy of the block; it costs one more pass over decoded bytes. The digest detects corruption only and does not
 authenticate the producer. Reserved check IDs, Delta/BCJ filters and concatenated streams are still refused.

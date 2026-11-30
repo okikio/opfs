@@ -1,13 +1,13 @@
 /** Bounded standalone QCOW2 guest-byte views. No guest filesystem is mounted. @module */
 import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../format/budget.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Opening limits remain aggregate authority for every later read and nested source. */
 export interface Qcow2OpenOptionsType extends ArchiveLimitsType {
@@ -54,7 +54,7 @@ export interface Qcow2ReadType {
   readonly work: ArchiveWorkType;
 }
 /** An active mapping index. Refcount values and guest filesystems remain outside this profile. */
-export interface Qcow2ImageType {
+export interface Qcow2Image {
   readonly version: 2 | 3;
   readonly size: number;
   readonly clusterSize: number;
@@ -73,7 +73,7 @@ export interface Qcow2ImageType {
    */
   read(options?: Qcow2ReadOptionsType): Promise<Qcow2ReadType>;
   /** No resource ownership transfers. Partial guest reads retain all opening authority. */
-  source(options?: Qcow2SourceOptionsType): ByteSourceType;
+  source(options?: Qcow2SourceOptionsType): ByteSource;
 }
 
 function combined(left: AbortSignal | undefined, right: AbortSignal | undefined): AbortSignal | undefined {
@@ -87,7 +87,7 @@ interface ExtentType {
 }
 
 /** Read a stable physical image. No backing paths, codecs, repair, mounts, or source disposal occur. */
-export async function openQcow2(input: ByteSourceType, supplied: Qcow2OpenOptionsType = {}): Promise<Qcow2ImageType> {
+export async function openQcow2(input: ByteSource, supplied: Qcow2OpenOptionsType = {}): Promise<Qcow2Image> {
   const options = { ...supplied };
   const { size: physicalSize, stability, identity } = input;
   assertInteger(physicalSize, "QCOW2 physical size");
@@ -101,7 +101,7 @@ export async function openQcow2(input: ByteSourceType, supplied: Qcow2OpenOption
     throw unsupported("QCOW2 requires stable replay evidence.");
   }
   const sourceRead = input.read.bind(input);
-  const source: ByteSourceType = Object.freeze({
+  const source: ByteSource = Object.freeze({
     size: physicalSize,
     ...(identity === undefined ? {} : { identity }),
     ...(stability === undefined ? {} : { stability }),
@@ -119,8 +119,8 @@ export async function openQcow2(input: ByteSourceType, supplied: Qcow2OpenOption
     segments: options.maxSegments ?? 4096,
   };
   for (const [key, count] of Object.entries(maximum)) assertInteger(count, `QCOW2 maximum ${key}`);
-  const owners = new WeakMap<ArchiveLedgerType, ArchiveLedgerType>();
-  const capture = (owner: ArchiveLedgerType | undefined): ArchiveLedgerType | undefined => {
+  const owners = new WeakMap<ArchiveLedger, ArchiveLedger>();
+  const capture = (owner: ArchiveLedger | undefined): ArchiveLedger | undefined => {
     if (!owner) return undefined;
     let saved = owners.get(owner);
     if (!saved) {
@@ -130,8 +130,8 @@ export async function openQcow2(input: ByteSourceType, supplied: Qcow2OpenOption
     return saved;
   };
   const local = createArchiveLedger(options), opening = capture(options.ledger);
-  const together = (values: readonly (ArchiveLedgerType | undefined)[], signal?: AbortSignal): ArchiveLedgerType => {
-    const unique = [...new Set(values.filter((value): value is ArchiveLedgerType => value !== undefined))];
+  const together = (values: readonly (ArchiveLedger | undefined)[], signal?: AbortSignal): ArchiveLedger => {
+    const unique = [...new Set(values.filter((value): value is ArchiveLedger => value !== undefined))];
     return {
       reserve(kind, count) {
         for (const owner of unique) {
@@ -374,7 +374,7 @@ export async function openQcow2(input: ByteSourceType, supplied: Qcow2OpenOption
     }
     const target = together([local, opening, extraOwner], signal);
     let sourceCredit = sourceBytes, requestCredit = requests;
-    const ledger: ArchiveLedgerType = {
+    const ledger: ArchiveLedger = {
       reserve(kind, count) {
         if (kind === "sourceBytes" && count <= sourceCredit) sourceCredit -= count;
         else if (kind === "requests" && count <= requestCredit) requestCredit -= count;
@@ -419,7 +419,7 @@ export async function openQcow2(input: ByteSourceType, supplied: Qcow2OpenOption
     work: budget.inspect(),
     map,
     read,
-    source(suppliedSource: Qcow2SourceOptionsType = {}): ByteSourceType {
+    source(suppliedSource: Qcow2SourceOptionsType = {}): ByteSource {
       const opts = { ...suppliedSource }, extraOwner = capture(opts.ledger);
       const signal = combined(options.signal, opts.signal);
       signal?.throwIfAborted();

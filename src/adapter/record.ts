@@ -1,6 +1,6 @@
 import { decodeBase64, encodeBase64 } from "@std/encoding/base64";
 
-import type { AdapterType } from "./definition.ts";
+import type { Adapter } from "./definition.ts";
 import { defineAdapter } from "./definition.ts";
 import type {
   FileDriverDirectoryEntryType,
@@ -21,7 +21,7 @@ import {
   RecordSchema,
 } from "../schema/mod.ts";
 
-import { mutates, readOnlyPlan, type RecordDriverType } from "../driver/record.ts";
+import { mutates, readOnlyPlan, type RecordDriver } from "../driver/record.ts";
 import type { DriverPlanInputType, DriverPlanType } from "../driver/definition.ts";
 import { applyWrite } from "../driver/image.ts";
 
@@ -104,7 +104,7 @@ function assertWritable(readOnly: boolean, operation: string, path: string): voi
  *
  * The class deliberately owns no recursive filesystem behavior. It translates
  * the primitive adapter operations to complete record reads and replacements,
- * while {@link FileSystemType} above it owns parent creation, recursive copy,
+ * while {@link FileSystem} above it owns parent creation, recursive copy,
  * recursive remove, handles, locks, and stream fallback.
  *
  * The complete-record path remains the portable fallback. A store can expose
@@ -113,10 +113,10 @@ function assertWritable(readOnly: boolean, operation: string, path: string): voi
  * access remain facade-owned or unsupported because they are not record-store
  * primitives.
  */
-class RecordAdapter<Backend = unknown> implements AdapterType<Backend> {
+class RecordAdapter<Backend = unknown> implements Adapter<Backend> {
   /** Diagnostic adapter identity exposed through the public facade. */
   readonly name: string;
-  readonly publication: NonNullable<AdapterType["publication"]>;
+  readonly publication: NonNullable<Adapter["publication"]>;
   /** Native capabilities of a value-oriented record driver. */
   readonly capabilities;
   /** Portable hard limits inherited from the underlying value store. */
@@ -124,16 +124,16 @@ class RecordAdapter<Backend = unknown> implements AdapterType<Backend> {
   /** Physical partition layout inherited from the underlying value store. */
   readonly partition?: AdapterPartitionType;
   /** Store that owns durable record persistence. */
-  readonly driver: RecordDriverType<Backend>;
+  readonly driver: RecordDriver<Backend>;
   /** Native operations use the captured store, independent of public inspector shadows. */
-  readonly #driver: RecordDriverType<Backend>;
+  readonly #driver: RecordDriver<Backend>;
   /** Prevents all mutation when the upstream storage is read-only. */
   readonly #readOnly: boolean;
   /** Whether adapter disposal also disposes the injected driver. */
   readonly #disposeDriver: boolean;
 
   /** Resolves immutable adapter policy once instead of closing over factory locals. */
-  constructor(driver: RecordDriverType<Backend>, options: RecordAdapterOptionsType) {
+  constructor(driver: RecordDriver<Backend>, options: RecordAdapterOptionsType) {
     this.driver = driver;
     this.#driver = driver;
     this.publication = {
@@ -299,7 +299,7 @@ class RecordAdapter<Backend = unknown> implements AdapterType<Backend> {
     options: FileDriverWriteOptionsType,
   ): Promise<void> {
     let settings: Readonly<FileDriverWriteOptionsType>;
-    let write: NonNullable<RecordDriverType["writeStream"]>;
+    let write: NonNullable<RecordDriver["writeStream"]>;
     try {
       settings = writeSettings(options, path);
       assertWritable(this.#readOnly, "write", path);
@@ -400,8 +400,8 @@ class RecordAdapter<Backend = unknown> implements AdapterType<Backend> {
  * ```
  */
 export function createRecordAdapter<Backend = unknown>(
-  driver: RecordDriverType<Backend>,
+  driver: RecordDriver<Backend>,
   options: RecordAdapterOptionsType = {},
-): AdapterType<Backend> {
+): Adapter<Backend> {
   return defineAdapter(new RecordAdapter(driver, options));
 }

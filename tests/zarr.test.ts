@@ -3,8 +3,8 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
 import { createArchiveLedger, createZarrLedger, openZarr } from "../src/dataset/zarr.ts";
-import type { ZarrStoreType } from "../src/dataset/zarr.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ZarrStore } from "../src/dataset/zarr.ts";
+import type { ByteSource } from "../src/source.ts";
 import fixture from "./fixtures/zarr/independent.json" with { type: "json" };
 
 function same(actual: Uint8Array, expected: Uint8Array): void {
@@ -15,7 +15,7 @@ function same(actual: Uint8Array, expected: Uint8Array): void {
 }
 const bytesOf = (values: ArrayBufferView) => new Uint8Array(values.buffer, values.byteOffset, values.byteLength);
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
-function store(objects: Record<string, Uint8Array>, calls: string[] = []): ZarrStoreType {
+function store(objects: Record<string, Uint8Array>, calls: string[] = []): ZarrStore {
   return {
     stability: "immutable",
     async open(key) {
@@ -151,7 +151,7 @@ describe("bounded Zarr v2 uncompressed arrays", () => {
   it("admits known physical cost before chunk reads and bounds metadata, planning, chunks, segments and output", async () => {
     let physical = 0;
     const original = store(control());
-    const input: ZarrStoreType = {
+    const input: ZarrStore = {
       stability: "immutable",
       async open(key) {
         const found = await original.open(key);
@@ -231,7 +231,7 @@ describe("bounded Zarr v2 uncompressed arrays", () => {
       },
     }, { signal: controller.signal });
     await expect(abortedSource.read({ count: 1 })).rejects.toBe(reason);
-    const malformed: ByteSourceType = {
+    const malformed: ByteSource = {
       size: 2,
       stability: "immutable",
       async read() {

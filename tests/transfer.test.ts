@@ -7,7 +7,7 @@ import {
   resumeTransfer,
   TransferCheckpointSchema,
 } from "../src/transfer/mod.ts";
-import type { TransferCheckpointType, UploadDestinationType } from "../src/transfer/mod.ts";
+import type { TransferCheckpointType, UploadDestination } from "../src/transfer/mod.ts";
 
 /** In-memory replay source and exclusively owned destination with observable effects. */
 function fixture() {
@@ -22,7 +22,7 @@ function fixture() {
       return input.slice(offset, offset + length);
     },
   };
-  const destination: UploadDestinationType = {
+  const destination: UploadDestination = {
     protocol: "test-upload-v1",
     url: "https://upload.example/owned-session",
     async status() {
@@ -89,7 +89,7 @@ describe("checkpoint-resumable transfer", () => {
         return bytes;
       },
     };
-    const destination: UploadDestinationType = {
+    const destination: UploadDestination = {
       protocol: "test-v1",
       url: "https://upload.example/cross-realm",
       async status() {
@@ -354,7 +354,7 @@ describe("checkpoint-resumable transfer", () => {
         throw new Error("Empty input must not be acquired.");
       },
     };
-    const destination: UploadDestinationType = {
+    const destination: UploadDestination = {
       protocol: "staged-v1",
       url: "https://upload.example/empty",
       async status() {

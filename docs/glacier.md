@@ -155,7 +155,7 @@ back to original archive coordinates, must be nodes of the archive tree, includi
 unexpected checksum header for an ineligible extent is refused rather than counted as evidence. Empty local reads cannot
 satisfy checksum-required policy.
 
-A completed output source implements `ByteSourceType`; existing ZIP and other archive readers can borrow it to select
+A completed output source implements `ByteSource`; existing ZIP and other archive readers can borrow it to select
 members. To inspect an archive directory without downloading all members, the retrieval must include the index bytes
 that format needs. A subset job may omit them. Request an additional job explicitly rather than treating unavailable
 extents as zero bytes or automatically triggering paid retrieval. Glacier encryption at rest does not provide client

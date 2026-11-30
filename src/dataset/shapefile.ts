@@ -2,19 +2,19 @@
 import { resolveLimit } from "../integer.ts";
 import { assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
 import { isBytes, toView } from "../bytes.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Each supplied component is borrowed; names do not trigger sibling discovery. */
 export interface ShapefileSourcesType {
-  readonly shp: ByteSourceType;
-  readonly shx?: ByteSourceType;
-  readonly dbf?: ByteSourceType;
+  readonly shp: ByteSource;
+  readonly shx?: ByteSource;
+  readonly dbf?: ByteSource;
 }
 /** Literal stored geometry kinds; no coordinate projection or topology repair is implied. */
 export type ShapefileKindType = "null" | "point" | "polyline" | "polygon" | "multipoint";
@@ -92,7 +92,7 @@ export interface ShapefileReadType {
   readonly work: ShapefileWorkType;
 }
 /** Physical enumeration is complete within this profile; attributes and indexes have separate scopes. */
-export interface ShapefileType {
+export interface Shapefile {
   readonly profile: "shp2d-dbf3";
   readonly scope: "geometry" | "geometry-and-raw-attributes";
   readonly featureCount: number;
@@ -121,17 +121,17 @@ export interface ShapefileType {
   /** Stored geometry body, including its shape-type word. No implicit coordinate validation or checksum. */ source(
     id: number,
     options?: ShapefileCallOptionsType,
-  ): ByteSourceType;
+  ): ByteSource;
 }
 interface SourceType {
   size: number;
-  read: ByteSourceType["read"];
+  read: ByteSource["read"];
   identity: string | undefined;
-  stability: ByteSourceType["stability"];
+  stability: ByteSource["stability"];
 }
 interface OwnerType {
-  identity: ArchiveLedgerType;
-  reserve: ArchiveLedgerType["reserve"];
+  identity: ArchiveLedger;
+  reserve: ArchiveLedger["reserve"];
 }
 interface AuthorityType {
   owners: readonly OwnerType[];
@@ -211,7 +211,7 @@ function charge(auth: AuthorityType, work: WorkType, key: keyof ArchiveWorkType,
   }
   work[key] += n;
 }
-function capture(source: ByteSourceType, allow: boolean): SourceType {
+function capture(source: ByteSource, allow: boolean): SourceType {
   const { size, identity, stability } = source, read = source.read.bind(source);
   assertInteger(size, "Shapefile component size");
   if (identity !== undefined && (typeof identity !== "string" || !identity.length || identity.length > 8192)) {
@@ -253,7 +253,7 @@ function zeros(bytes: Uint8Array, label: string): void {
 export async function openShapefile(
   input: ShapefileSourcesType,
   inputOptions: ShapefileOpenOptionsType,
-): Promise<ShapefileType> {
+): Promise<Shapefile> {
   const options = { ...inputOptions };
   if (options.profile !== "shp2d-dbf3") throw new TypeError("Select shp2d-dbf3 explicitly.");
   // Capture every component before the first asynchronous source callback.
@@ -559,7 +559,7 @@ export async function openShapefile(
     return { id, kind: kind(p.type), xy, parts, integrity: "not-provided", work: { ...work } };
   }
   opening.signal?.throwIfAborted();
-  const result: ShapefileType = {
+  const result: Shapefile = {
     profile: "shp2d-dbf3",
     scope: dbf ? "geometry-and-raw-attributes" : "geometry",
     featureCount: count,

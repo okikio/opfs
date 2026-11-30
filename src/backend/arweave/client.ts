@@ -3,13 +3,13 @@ import { resolveLimit } from "../../integer.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
 import { createArchiveLedger } from "../../format/budget.ts";
-import type { ArchiveLedgerType, ArchiveWorkType } from "../../format/budget.ts";
+import type { ArchiveLedger, ArchiveWorkType } from "../../format/budget.ts";
 import { ArweaveError, parseArweaveId, verifyArweaveTransaction } from "../../content/arweave.ts";
 import type {
+  ArweaveData,
   ArweaveDataOptionsType,
-  ArweaveDataType,
   ArweaveLimitsType,
-  ArweaveTransactionType,
+  ArweaveTransaction,
   ArweaveVerifyOptionsType,
 } from "../../content/arweave.ts";
 
@@ -24,19 +24,19 @@ export interface ArweaveOpenOptionsType extends ArweaveLimitsType {
   readonly maxHeaderBytes?: number;
 }
 /** Header authenticity is separate from downloaded payload verification and chain inclusion. */
-export interface ArweaveRemoteTransactionType {
-  readonly transaction: Omit<ArweaveTransactionType, "verifyData">;
+export interface ArweaveRemoteTransaction {
+  readonly transaction: Omit<ArweaveTransaction, "verifyData">;
   /** Downloads all signed bytes once per call and returns only a completely verified owned snapshot. Empty signed data needs no download. */
-  read(options: ArweaveDataOptionsType): Promise<ArweaveDataType>;
+  read(options: ArweaveDataOptionsType): Promise<ArweaveData>;
 }
 /** Read-only native gateway surface. No status, proof-range, upload, funding, wallet or ambient authentication route. */
-export interface ArweaveClientType {
+export interface ArweaveClient {
   /**
    * Fetches the transaction `id` and checks its header, without downloading its data.
    * @param id Base64url transaction ID.
    * @param options Limits and cancellation for the request.
    */
-  open(id: string, options?: ArweaveOpenOptionsType): Promise<ArweaveRemoteTransactionType>;
+  open(id: string, options?: ArweaveOpenOptionsType): Promise<ArweaveRemoteTransaction>;
 }
 function cap(value: number, maximum: number, label: string): void {
   if (value > maximum) throw new ArweaveError("budget-exceeded", `${label} exceeded.`);
@@ -46,8 +46,8 @@ function signals(...values: readonly (AbortSignal | undefined)[]): AbortSignal |
   return list.length === 0 ? undefined : list.length === 1 ? list[0] : AbortSignal.any(list);
 }
 interface OwnersType {
-  readonly external: readonly ArchiveLedgerType[];
-  readonly all: readonly ArchiveLedgerType[];
+  readonly external: readonly ArchiveLedger[];
+  readonly all: readonly ArchiveLedger[];
   readonly signal: AbortSignal | undefined;
 }
 /** Flatten actual owners, never aggregate wrappers, so repeated caller ledgers are charged once. */
@@ -55,7 +55,7 @@ function owners(options: ArweaveLimitsType, parent?: OwnersType): OwnersType {
   resolveLimit(options.maxHashBytes, 67108864, 268435456, "Arweave hash bytes");
   resolveLimit(options.maxDigestCalls, 4096, 16384, "Arweave digest calls");
   resolveLimit(options.maxMaterializedBytes, 8388608, 16777216, "Arweave retained bytes");
-  const supplied: ArchiveLedgerType[] = [];
+  const supplied: ArchiveLedger[] = [];
   const list = options.ledgers;
   if (list !== undefined) {
     if (!Array.isArray(list)) throw new TypeError("Arweave ledgers must be a finite array.");
@@ -166,7 +166,7 @@ function bodyOf(response: Response, signal: AbortSignal | undefined, maximum: nu
   };
 }
 /** Request ownership begins only after all caller policies and locators are admitted. Responses never redirect. */
-export function createArweaveClient(input: ArweaveClientOptionsType): ArweaveClientType {
+export function createArweaveClient(input: ArweaveClientOptionsType): ArweaveClient {
   const options = { ...input }, origin = new URL(String(options.url));
   if (
     !["https:", "http:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" ||
@@ -227,7 +227,7 @@ export function createArweaveClient(input: ArweaveClientOptionsType): ArweaveCli
     }
   };
   return Object.freeze({
-    async open(value: string, call: ArweaveOpenOptionsType = {}): Promise<ArweaveRemoteTransactionType> {
+    async open(value: string, call: ArweaveOpenOptionsType = {}): Promise<ArweaveRemoteTransaction> {
       call = { ...call };
       const id = parseArweaveId(value), owner = owners(call, lifetime);
       owner.signal?.throwIfAborted();
@@ -331,7 +331,7 @@ export function createArweaveClient(input: ArweaveClientOptionsType): ArweaveCli
       const { verifyData: _verifyData, ...publicHeader } = transaction;
       return Object.freeze({
         transaction: Object.freeze(publicHeader),
-        async read(next: ArweaveDataOptionsType): Promise<ArweaveDataType> {
+        async read(next: ArweaveDataOptionsType): Promise<ArweaveData> {
           next = { ...next };
           const reading = owners(next, owner);
           reading.signal?.throwIfAborted();
@@ -375,7 +375,7 @@ export function createArweaveClient(input: ArweaveClientOptionsType): ArweaveCli
           prepaidBytes += plannedBytes;
           prepaidCalls += plannedCalls;
           materialized += transaction.dataSize;
-          let result: ArweaveDataType;
+          let result: ArweaveData;
           try {
             result = await transaction.verifyData(source, {
               ...next,

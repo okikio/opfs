@@ -1,7 +1,7 @@
 /** Ordinary stored/XPRESS/LZX WIM resource and selected-image inspection; no Windows restoration. @module */
 import { ArchiveBudget, assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
 import type { XmlElement } from "@std/xml/types";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { assertExtent } from "../source.ts";
 import { parseXmlRoot } from "../xml.ts";
 import { decodeXpress } from "../codec/xpress.ts";
@@ -11,7 +11,7 @@ import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Physical resource identity is independent of filenames and image indices. */
 export interface WimResourceType {
@@ -97,7 +97,7 @@ export interface WimImageOptionsType extends ArchiveLimitsType {
     number;
 }
 /** Read-only namespace; file IDs are physical dentry ordinals and paths are never host destinations. */
-export interface WimImageViewType {
+export interface WimImageView {
   readonly image: WimImageType;
   readonly entries: readonly WimEntryType[];
   readonly metadataIntegrity: "resource-sha1-verified" | "pending";
@@ -116,10 +116,10 @@ export interface WimImageViewType {
    * Returns a byte source over entry `id`. Nothing is read until you read the source.
    * @param id Entry ID from the archive index.
    */
-  source(id: number, options?: Omit<WimReadOptionsType, "verify">): ByteSourceType;
+  source(id: number, options?: Omit<WimReadOptionsType, "verify">): ByteSource;
 }
 /** The original source remains borrowed. Integrity-table presence is not verification. */
-export interface WimArchiveType {
+export interface WimArchive {
   readonly format: "wim";
   readonly profile: "uncompressed-1.13" | "xpress-huffman-32k-1.13" | "lzx-32k-1.13";
   readonly images: readonly WimImageType[];
@@ -135,7 +135,7 @@ export interface WimArchiveType {
    * @param index Image number, starting at 1 as WIM numbers them.
    * @param options Limits and cancellation for reading the image metadata.
    */
-  image(index: number, options?: WimImageOptionsType): Promise<WimImageViewType>;
+  image(index: number, options?: WimImageOptionsType): Promise<WimImageView>;
   /**
    * Reads entry `id` into memory, within the archive limits and `options`.
    * @param id Entry ID from the archive index.
@@ -143,7 +143,7 @@ export interface WimArchiveType {
    */
   read(id: number, options?: WimReadOptionsType): Promise<WimReadType>;
   /** Exact logical resource bytes; compressed reads decode intersecting chunks without SHA1 verification. */
-  source(id: number, options?: Omit<WimReadOptionsType, "verify">): ByteSourceType;
+  source(id: number, options?: Omit<WimReadOptionsType, "verify">): ByteSource;
 }
 interface ExtentType {
   readonly offset: number;
@@ -198,7 +198,7 @@ class WimBudget {
   #bytes = 0;
   #requests = 0;
   constructor(
-    source: ByteSourceType,
+    source: ByteSource,
     options: ArchiveLimitsType,
     signal: AbortSignal | undefined,
     reserve: (kind: keyof ArchiveWorkType, count: number) => void,
@@ -242,7 +242,7 @@ class WimBudget {
   }
 }
 /** Parse an ordinary stored/XPRESS/LZX WIM, then open only the image metadata selected by the caller. */
-export async function openWim(input: ByteSourceType, options: WimOpenOptionsType = {}): Promise<WimArchiveType> {
+export async function openWim(input: ByteSource, options: WimOpenOptionsType = {}): Promise<WimArchive> {
   options = { ...options };
   const { size, identity, stability } = input;
   assertInteger(size, "WIM source size");
@@ -255,7 +255,7 @@ export async function openWim(input: ByteSourceType, options: WimOpenOptionsType
   if (identity !== undefined && (typeof identity !== "string" || identity.length > 8192)) {
     throw new TypeError("WIM identity exceeds 8192 UTF16 code units.");
   }
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size,
     read: input.read.bind(input),
     ...(identity === undefined ? {} : { identity }),
@@ -524,7 +524,7 @@ export async function openWim(input: ByteSourceType, options: WimOpenOptionsType
       lzxBlocks,
     };
   }
-  function rawSource(id: number, call: Omit<WimReadOptionsType, "verify"> = {}): ByteSourceType {
+  function rawSource(id: number, call: Omit<WimReadOptionsType, "verify"> = {}): ByteSource {
     call = { ...call };
     const item = resourceOf(id), offset = call.offset ?? 0, length = call.length ?? item.size - offset;
     assertExtent(item.size, offset, length);
@@ -569,7 +569,7 @@ export async function openWim(input: ByteSourceType, options: WimOpenOptionsType
     work: opening.work.inspect(),
     read: (id: number, call: WimReadOptionsType = {}) => read(id, call),
     source: rawSource,
-    async image(index: number, call: WimImageOptionsType = {}): Promise<WimImageViewType> {
+    async image(index: number, call: WimImageOptionsType = {}): Promise<WimImageView> {
       call = { ...call };
       assertInteger(index, "WIM image index");
       const image = images[index - 1];
@@ -789,7 +789,7 @@ export async function openWim(input: ByteSourceType, options: WimOpenOptionsType
           const entry = selected(id);
           return entry.resource === undefined ? empty(viewCall(call)) : await read(entry.resource, viewCall(call));
         },
-        source(id: number, call: Omit<WimReadOptionsType, "verify"> = {}): ByteSourceType {
+        source(id: number, call: Omit<WimReadOptionsType, "verify"> = {}): ByteSource {
           const entry = selected(id);
           if (entry.resource !== undefined) return rawSource(entry.resource, viewCall(call));
           call = { ...call };

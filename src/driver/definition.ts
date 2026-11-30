@@ -332,7 +332,7 @@ type _DriverInspectionTypeMatchesSchema = AssertTrue<
  * policy, and optional lifecycle. Adapters translate a driver into the small
  * filesystem primitive contract.
  */
-export interface DriverType<Backend = unknown> {
+export interface Driver<Backend = unknown> {
   /**
    * The object this driver borrows from the caller, such as an S3 or B2 client, when it has one.
    *
@@ -480,10 +480,10 @@ function freezeFacts(value: unknown): void {
  */
 export function defineDriver<Backend = unknown>(
   options: DefineDriverOptionsType & {
-    /** The borrowed client, database or store to expose as {@link DriverType.backend}. */
+    /** The borrowed client, database or store to expose as {@link Driver.backend}. */
     readonly backend?: Backend;
   },
-): DriverType<Backend> {
+): Driver<Backend> {
   const inspection = parseDriverSchema("definition", DriverInspectionSchema, {
     name: options.name,
     kind: options.kind,

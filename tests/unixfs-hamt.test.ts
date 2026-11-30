@@ -4,7 +4,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { encodeHex } from "@std/encoding/hex";
 import { murmur } from "../src/content/unixfs/murmur.ts";
 import { createArchiveLedger, openUnixfs } from "../src/content/unixfs/mod.ts";
-import type { UnixfsBlockReaderType, UnixfsHamtType, UnixfsOptionsType } from "../src/content/unixfs/mod.ts";
+import type { UnixfsBlockReaderType, UnixfsHamt, UnixfsOptionsType } from "../src/content/unixfs/mod.ts";
 import { parseCid } from "../src/content/cid.ts";
 import boundary from "./fixtures/unixfs/hamt/authored.json" with { type: "json" };
 import native from "./fixtures/unixfs/hamt/independent.json" with { type: "json" };
@@ -23,7 +23,7 @@ function graph() {
   };
   return { blocks, calls, read };
 }
-async function root(read: UnixfsBlockReaderType, extra: Partial<UnixfsOptionsType> = {}): Promise<UnixfsHamtType> {
+async function root(read: UnixfsBlockReaderType, extra: Partial<UnixfsOptionsType> = {}): Promise<UnixfsHamt> {
   const view = await openUnixfs(native.rootCid, read, { ...options, ...extra });
   if (view.kind !== "hamt-directory") throw new Error("Expected HAMT fixture");
   return view;

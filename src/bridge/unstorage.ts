@@ -1,5 +1,5 @@
 import type { InspectionType } from "../capability.ts";
-import type { FileSystemType } from "../filesystem/types.ts";
+import type { FileSystem } from "../filesystem/types.ts";
 import type { MetricsType } from "../metrics.ts";
 import type { PlanInputType, PlanType } from "../plan.ts";
 import { createKeyValueBridge } from "./kv.ts";
@@ -23,7 +23,7 @@ export interface UnstorageBridgeTransactionOptionsType {
 }
 
 /** Driver contract compatible with unstorage's stable Driver surface used here. */
-export interface UnstorageBridgeType {
+export interface UnstorageBridge {
   /** Returns the exact filesystem capabilities, limits, and partition policy behind this driver. */
   inspect(): InspectionType;
   /** Preflights one underlying filesystem operation without touching storage. */
@@ -78,9 +78,9 @@ function normalizeKey(key: string): string {
  *
  * The class owns only unstorage naming and `maxDepth` translation. Key
  * encoding, prefix collisions, filesystem ownership, and value persistence
- * remain in {@link KeyValueBridgeType}.
+ * remain in {@link KeyValueBridge}.
  */
-class UnstorageBridgeImpl implements UnstorageBridgeType {
+class UnstorageBridgeImpl implements UnstorageBridge {
   /** Stable driver name reported to unstorage. */
   readonly name = "@okikio/opfs";
   /** Declares that this driver interprets unstorage's `maxDepth` option. */
@@ -89,7 +89,7 @@ class UnstorageBridgeImpl implements UnstorageBridgeType {
   readonly #driver: ReturnType<typeof createKeyValueBridge>;
 
   /** Creates one unstorage projection over the already-configured filesystem. */
-  constructor(fileSystem: FileSystemType, options: UnstorageBridgeOptionsType) {
+  constructor(fileSystem: FileSystem, options: UnstorageBridgeOptionsType) {
     this.#driver = createKeyValueBridge(fileSystem, options);
   }
 
@@ -186,9 +186,9 @@ class UnstorageBridgeImpl implements UnstorageBridgeType {
  * unstorage class translates method names and `maxDepth` behavior.
  */
 export function createUnstorageBridge(
-  fileSystem: FileSystemType,
+  fileSystem: FileSystem,
   options: UnstorageBridgeOptionsType = {},
-): UnstorageBridgeType {
+): UnstorageBridge {
   const bridge = new UnstorageBridgeImpl(fileSystem, options);
   // Upstream unstorage invokes driver callbacks as standalone functions.
   // Binding keeps private state available through that public calling contract.

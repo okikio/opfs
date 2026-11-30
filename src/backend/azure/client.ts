@@ -1,7 +1,7 @@
 /**
  * Azure Blob Storage over Web Fetch, without the Azure SDK.
  *
- * {@link createAzureClient} returns an {@link AzureClientType}: range reads,
+ * {@link createAzureClient} returns an {@link AzureClient}: range reads,
  * block uploads, conditional replace, list pages and server-side copy, with SAS,
  * bearer or Shared Key authorization. Authorization is in `./sign.ts`, version
  * limits are in `./limits.ts`, block helpers are in `./block.ts`, response
@@ -27,8 +27,8 @@ import {
 import { AzureCommitError, AzureError } from "./error.ts";
 import type {
   AzureBlockType,
+  AzureClient,
   AzureClientOptionsType,
-  AzureClientType,
   AzureCopyBlockType,
   AzureCredentialType,
   AzureRequestOptionsType,
@@ -106,7 +106,7 @@ function setMetadata(headers: Headers, metadata: Readonly<Record<string, string>
  * conditional headers. It does not read credentials from the environment and
  * performs no network work until a method is called.
  */
-class AzureClient implements AzureClientType {
+class Client implements AzureClient {
   /** Configured Blob service endpoint, including Azurite account path when present. */
   readonly #endpoint: URL;
   /** Container exposed by this client. */
@@ -139,7 +139,7 @@ class AzureClient implements AzureClientType {
   /** Credential-free namespace used to bind persistent source identities. */
   readonly identity: string;
   /** Native operations guaranteed for this configured credential/version pair. */
-  readonly capabilities: AzureClientType["capabilities"];
+  readonly capabilities: AzureClient["capabilities"];
   /** Resolved behavior-changing client optimization switches. */
   readonly optimizations: Readonly<{ blockUpload: boolean; serverCopy: boolean }>;
   /** Portable Azure limits exposed to the filesystem planner. */
@@ -871,13 +871,13 @@ class AzureClient implements AzureClientType {
  * });
  * ```
  */
-export function createAzureClient(options: AzureClientOptionsType): AzureClientType {
-  return new AzureClient(options);
+export function createAzureClient(options: AzureClientOptionsType): AzureClient {
+  return new Client(options);
 }
 
 export type {
+  AzureClient,
   AzureClientOptionsType,
-  AzureClientType,
   AzureCredentialType,
   AzureLimitsType,
   AzureRequestOptionsType,

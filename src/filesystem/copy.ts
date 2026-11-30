@@ -22,7 +22,7 @@ import {
 import { getAdapterSignalOptions, getConcurrency } from "./options.ts";
 import type { CopyOptionsType, MoveOptionsType, SignalOptionsType, StatType } from "./types.ts";
 import type { DriverPlanInputType } from "../driver/definition.ts";
-import type { AdapterType } from "../adapter/definition.ts";
+import type { Adapter } from "../adapter/definition.ts";
 import { FileSystemError, toFileSystemError } from "../error.ts";
 import { close } from "../close.ts";
 import type { MutationLocks } from "./lock.ts";
@@ -36,7 +36,7 @@ import { collectBytes, retire, withAbortSignal } from "../stream/mod.ts";
 /** What copy and move need from the facade that calls them. */
 export interface CopyContextType {
   /** Adapter that stores the entries. */
-  readonly adapter: AdapterType;
+  readonly adapter: Adapter;
   /** Native routes the caller allows. */
   readonly optimizations: OptimizationType;
   /** Largest body a buffered copy may hold in memory. */

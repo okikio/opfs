@@ -27,7 +27,7 @@ const uploadTyped: import("@okikio/opfs/upload").UploadClient = createUploadClie
   target: "https://upload.example/report",
 });
 const uploadSession: import("@okikio/opfs/upload").UploadSessionType = UploadSessionSchema.parse({});
-const uploadResource: import("@okikio/opfs/upload").UploadResourceType = uploadTyped.open(uploadSession, {
+const uploadResource: import("@okikio/opfs/upload").UploadResource = uploadTyped.open(uploadSession, {
   acknowledgedOffset: 0,
 });
 const uploadStatus: import("@okikio/opfs/upload").UploadStatusType = await uploadResource.status();

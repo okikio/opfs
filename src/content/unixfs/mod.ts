@@ -4,8 +4,8 @@ import { isBytes, toView } from "../../bytes.ts";
 import { parseCid } from "../cid.ts";
 import { murmur } from "./murmur.ts";
 import { assertExtent } from "../../source.ts";
-import type { ByteSourceType } from "../../source.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+import type { ByteSource } from "../../source.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 export { createArchiveLedger } from "../../format/budget.ts";
 
 /** Borrowed block acquisition. Honor maxBytes before collecting a response when the backing API permits it.
@@ -96,7 +96,7 @@ interface UnixfsBaseType {
   /** Work for opening this node, not cumulative work for all later operations. */ readonly work: UnixfsWorkType;
 }
 /** Logical size is committed by this verified node's inline bytes and child-size declarations. */
-export interface UnixfsFileType extends UnixfsBaseType {
+export interface UnixfsFile extends UnixfsBaseType {
   readonly kind: "file";
   readonly size: number;
   /**
@@ -110,10 +110,10 @@ export interface UnixfsFileType extends UnixfsBaseType {
    */
   verify(options?: UnixfsCallOptionsType): Promise<UnixfsVerificationType>;
   /** Immutable logical provenance; each read verifies selected blocks but does not prove complete-file availability. */
-  source(options?: UnixfsCallOptionsType): ByteSourceType;
+  source(options?: UnixfsCallOptionsType): ByteSource;
 }
 /** A complete local link list is not proof that any child block exists. Original link ordering is retained. */
-export interface UnixfsDirectoryType extends UnixfsBaseType {
+export interface UnixfsDirectory extends UnixfsBaseType {
   readonly kind: "directory";
   readonly entries: readonly UnixfsLinkType[];
   /** Exact literal Name lookup, including punctuation. This is not an IPFS path or URI resolver. */
@@ -131,7 +131,7 @@ export interface UnixfsListingType {
  * open() checks the selected route and its local leaf routing. list() visits all directory shards,
  * validates every name's route, and materializes a finite link inventory; it never opens target files.
  */
-export interface UnixfsHamtType extends UnixfsBaseType {
+export interface UnixfsHamt extends UnixfsBaseType {
   readonly kind: "hamt-directory";
   readonly profile: "kubo-fanout-256";
   /**
@@ -152,7 +152,7 @@ export interface UnixfsSymlinkType extends UnixfsBaseType {
   readonly target: Uint8Array;
 }
 /** Any UnixFS node: a file, a directory, a sharded directory or a symlink. */
-export type UnixfsNodeType = UnixfsFileType | UnixfsDirectoryType | UnixfsHamtType | UnixfsSymlinkType;
+export type UnixfsNodeType = UnixfsFile | UnixfsDirectory | UnixfsHamt | UnixfsSymlinkType;
 interface LinkType extends UnixfsLinkType {
   readonly size?: number;
   readonly offset?: number;
@@ -193,7 +193,7 @@ function signals(...values: readonly (AbortSignal | undefined)[]): AbortSignal |
 
 /** A work owner charges all distinct ancestor ledgers once. Failed reservations are never refunded. */
 class Work {
-  readonly ledgers: readonly ArchiveLedgerType[];
+  readonly ledgers: readonly ArchiveLedger[];
   readonly policy: PolicyType;
   readonly signal: AbortSignal | undefined;
   readonly cache = new Map<string, NodeType>();
@@ -214,7 +214,7 @@ class Work {
     hashBytes: 0,
     directoryEntries: 0,
   };
-  constructor(ledgers: readonly ArchiveLedgerType[], policy: PolicyType, signal: AbortSignal | undefined) {
+  constructor(ledgers: readonly ArchiveLedger[], policy: PolicyType, signal: AbortSignal | undefined) {
     this.ledgers = [...new Set(ledgers)];
     this.policy = policy;
     this.signal = signal;
@@ -535,7 +535,7 @@ export async function openUnixfs(
   const lifetime = createArchiveLedger(options);
   const parents = [lifetime, ...(options.ledger ? [options.ledger] : [])];
   const context = (
-    ancestors: readonly ArchiveLedgerType[],
+    ancestors: readonly ArchiveLedger[],
     call: UnixfsCallOptionsType,
     parentSignal: AbortSignal | undefined,
   ): Work =>
@@ -638,7 +638,7 @@ export async function openUnixfs(
   async function read(
     current: NodeType,
     depth: number,
-    ancestors: readonly ArchiveLedgerType[],
+    ancestors: readonly ArchiveLedger[],
     parentSignal: AbortSignal | undefined,
     call: UnixfsReadOptionsType,
   ): Promise<UnixfsReadType> {
@@ -725,7 +725,7 @@ export async function openUnixfs(
   function view(
     current: NodeType,
     depth: number,
-    ancestors: readonly ArchiveLedgerType[],
+    ancestors: readonly ArchiveLedger[],
     signal: AbortSignal | undefined,
     opened: UnixfsWorkType,
   ): UnixfsNodeType {
@@ -816,7 +816,7 @@ export async function openUnixfs(
         await walk(current, 0, 0, true, work, depth, undefined);
         return { integrity: "sha2-256-blocks", scope: "complete-file", work: work.inspect() };
       },
-      source(call: UnixfsCallOptionsType = {}): ByteSourceType {
+      source(call: UnixfsCallOptionsType = {}): ByteSource {
         call = { ...call };
         const sourceSignal = signals(signal, call.signal);
         const sourceParents = [...ancestors, createArchiveLedger(call), ...(call.ledger ? [call.ledger] : [])];

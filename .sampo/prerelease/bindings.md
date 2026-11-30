@@ -15,9 +15,9 @@ contract, not a deployed Cloudflare account. Unknown native mutation outcomes re
 
 ```ts
 import { createR2Client } from "@okikio/opfs/r2";
-import type { R2BindingType } from "@okikio/opfs/r2";
+import type { R2Binding } from "@okikio/opfs/r2";
 
-export async function save(bucket: R2BindingType): Promise<number> {
+export async function save(bucket: R2Binding): Promise<number> {
   const client = createR2Client(bucket, { maxUploadBytes: 1024 });
   const receipt = await client.put("hello.txt", new TextEncoder().encode("hello"));
   return receipt.size;

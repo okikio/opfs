@@ -16,12 +16,12 @@ Empty objects continue to use ordinary `put()`. A checkpoint identity is not a U
 remains independently useful for explicit provider inspection.
 
 ```ts
-import type { S3ClientType } from "@okikio/opfs/s3";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { S3Client } from "@okikio/opfs/s3";
+import type { ByteSource } from "@okikio/opfs/source";
 import { createS3Session, createS3UploadDestination } from "@okikio/opfs/transfer/s3";
 import { createTransferCheckpoint, resumeTransfer } from "@okikio/opfs/transfer";
 
-export async function copy(client: S3ClientType, source: ByteSourceType, token: string) {
+export async function copy(client: S3Client, source: ByteSource, token: string) {
   const session = await createS3Session(client, { key: "report.bin", size: source.size, token });
   const destination = createS3UploadDestination(client, session);
   let checkpoint = createTransferCheckpoint(source, destination);

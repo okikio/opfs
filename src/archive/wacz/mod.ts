@@ -25,17 +25,17 @@
  * @module
  */
 import { z } from "zod";
-import { type ByteSourceType, createByteSource } from "../../source.ts";
+import { type ByteSource, createByteSource } from "../../source.ts";
 import { ArchiveBudget } from "../../format/budget.ts";
 import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
 import { openZip } from "../zip/mod.ts";
-import type { ZipArchiveType, ZipEntryType } from "../zip/types.ts";
-import { openWarc as openWarcFile, type WarcArchiveType, type WarcOpenOptionsType } from "../warc/mod.ts";
+import type { ZipArchive, ZipEntryType } from "../zip/types.ts";
+import { openWarc as openWarcFile, type WarcArchive, type WarcOpenOptionsType } from "../warc/mod.ts";
 import { scanMember } from "../warc/gzip.ts";
 import { type CdxjRecordType, getSurt, parseCdxj } from "./cdxj.ts";
 import { checkManifest, WaczPackageSchema } from "./manifest.ts";
 import type {
-  WaczArchiveType,
+  WaczArchive,
   WaczOpenOptionsType,
   WaczPageType,
   WaczVerificationType,
@@ -65,7 +65,7 @@ export type { CdxjInputType, CdxjLimitsType, CdxjRecordType } from "./cdxj.ts";
 export { WaczDigestSchema, WaczPackageSchema, WaczResourceSchema } from "./manifest.ts";
 export type {
   DigestOptionsType,
-  WaczArchiveType,
+  WaczArchive,
   WaczOpenOptionsType,
   WaczPackageType,
   WaczPageType,
@@ -86,7 +86,7 @@ export const WaczPageSchema: z.ZodType<WaczPageType> = z.object({
  * Every read goes through `zip.read`, so the WACZ's opening limits and signal
  * cover it. Only STORED members are addressable by offset without decoding.
  */
-function toSource(zip: ZipArchiveType, entry: ZipEntryType): ByteSourceType {
+function toSource(zip: ZipArchive, entry: ZipEntryType): ByteSource {
   return {
     size: entry.size,
     ...(zip.source.stability === "unverified" ? {} : { stability: zip.source.stability }),
@@ -96,7 +96,7 @@ function toSource(zip: ZipArchiveType, entry: ZipEntryType): ByteSourceType {
 }
 
 /** Decodes a gzip file that may hold several members, as ZipNum `.cdx.gz` files do. */
-async function gunzip(source: ByteSourceType, maximum: number): Promise<Uint8Array> {
+async function gunzip(source: ByteSource, maximum: number): Promise<Uint8Array> {
   const budget = new ArchiveBudget(source, { maxDecodedBytes: maximum * 2, maxSourceBytes: source.size * 4 + 1024 });
   const parts: Uint8Array[] = [];
   let total = 0;
@@ -143,20 +143,20 @@ async function gunzip(source: ByteSourceType, maximum: number): Promise<Uint8Arr
  * }
  * ```
  */
-export function openWacz(source: ByteSourceType, options?: WaczOpenOptionsType): Promise<WaczArchiveType>;
+export function openWacz(source: ByteSource, options?: WaczOpenOptionsType): Promise<WaczArchive>;
 /** Opens a single plain CDXJ index for range reads of individual captures. */
-export function openWacz(source: ByteSourceType, indexPath: string, options?: WaczOptionsType): Promise<WaczIndexType>;
+export function openWacz(source: ByteSource, indexPath: string, options?: WaczOptionsType): Promise<WaczIndexType>;
 export function openWacz(
-  source: ByteSourceType,
+  source: ByteSource,
   selection: WaczOpenOptionsType | string = {},
   options: WaczOptionsType = {},
-): Promise<WaczArchiveType | WaczIndexType> {
+): Promise<WaczArchive | WaczIndexType> {
   if (typeof selection === "string") return openWaczIndex(source, selection, options);
   return openPackage(source, selection);
 }
 
 /** Opens the archive-wide view, sharing its ZIP reader across page, index and verification operations. */
-async function openPackage(source: ByteSourceType, options: WaczOpenOptionsType): Promise<WaczArchiveType> {
+async function openPackage(source: ByteSource, options: WaczOpenOptionsType): Promise<WaczArchive> {
   const maxText = options.maxTextBytes ?? 16 * 1024 * 1024;
   const zip = await openZip(source, options);
   const files = zip.entries.filter((entry) => !entry.directory);
@@ -217,7 +217,7 @@ async function openPackage(source: ByteSourceType, options: WaczOpenOptionsType)
   let compressed: Promise<{ indexes: ZipnumIndexType[]; data: Set<string> }> | undefined;
   let plain: Promise<CdxjRecordType[]> | undefined;
 
-  const archive: WaczArchiveType = Object.freeze({
+  const archive: WaczArchive = Object.freeze({
     zip,
     package: pkg,
     warcs,
@@ -282,7 +282,7 @@ async function openPackage(source: ByteSourceType, options: WaczOpenOptionsType)
       for (const record of await plain) if (record.key === key) found.push(record);
       return found.sort((a, b) => a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0);
     },
-    async openWarc(filename: string, warcOptions: WarcOpenOptionsType = {}): Promise<WarcArchiveType> {
+    async openWarc(filename: string, warcOptions: WarcOpenOptionsType = {}): Promise<WarcArchive> {
       const entry = find(`archive/${filename}`);
       if (entry === undefined) throw invalid(`WACZ has no archive/${filename}.`);
       if (entry.method !== 0 || entry.encrypted) {

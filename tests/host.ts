@@ -2,9 +2,9 @@ import { expect } from "@std/expect";
 import { platform } from "node:os";
 
 import { createFileSystem } from "../mod.ts";
-import type { AdapterType } from "../src/adapter/definition.ts";
+import type { Adapter } from "../src/adapter/definition.ts";
 import { defineAdapter } from "../src/adapter/definition.ts";
-import type { FileSystemType } from "../src/filesystem/types.ts";
+import type { FileSystem } from "../src/filesystem/types.ts";
 import { withReleases } from "./close.ts";
 import { verifyBytes, verifyPendingAbort, within } from "./reliability.ts";
 
@@ -42,7 +42,7 @@ async function bytes(source: ReadableStream<Uint8Array>): Promise<Uint8Array> {
  * empty-directory primitive, recursive facade removal, and overwrite cleanup all
  * exercise the runtime's actual filesystem implementation.
  */
-export async function verifyHost(fileSystem: FileSystemType): Promise<void> {
+export async function verifyHost(fileSystem: FileSystem): Promise<void> {
   // Windows rejects '?' in native names; other backends retain the default
   // URL-sensitive fixture rather than inheriting this host-only constraint.
   await verifyBytes(fileSystem, "/bytes", platform() === "win32" ? "世界 %#.bin" : "世界 %?#.bin");
@@ -138,7 +138,7 @@ export async function verifyHost(fileSystem: FileSystemType): Promise<void> {
 }
 
 /** Checks host-path admission before native I/O, then proves a valid write still succeeds. */
-export async function verifyWindowsNames(fileSystem: FileSystemType): Promise<void> {
+export async function verifyWindowsNames(fileSystem: FileSystem): Promise<void> {
   const paths = ["/native-invalid?.bin", "/victim:stream", "/victim.", "/victim ", "/CON", "/nul.txt"];
   for (const path of paths) {
     let failure: unknown;
@@ -169,7 +169,7 @@ export async function verifyWindowsNames(fileSystem: FileSystemType): Promise<vo
  * bytes, then release its creation lock. This helper owns and closes the adapter.
  */
 export async function verifyFileAdmission(
-  native: AdapterType,
+  native: Adapter,
   lockPrefix: string,
   appeared: "directory" | "file",
 ): Promise<void> {
@@ -178,11 +178,11 @@ export async function verifyFileAdmission(
     const finish = Promise.withResolvers<void>();
     let targetStats = 0;
     let writes = 0;
-    const adapter: AdapterType = defineAdapter(
+    const adapter: Adapter = defineAdapter(
       new Proxy(native, {
         get(target, name) {
           if (name === "stat") {
-            return async (...args: Parameters<AdapterType["stat"]>) => {
+            return async (...args: Parameters<Adapter["stat"]>) => {
               const result = await target.stat(...args);
               if (args[0] === "/target" && ++targetStats === 1) {
                 expect(result).toBeNull();
@@ -193,7 +193,7 @@ export async function verifyFileAdmission(
             };
           }
           if (name === "writeFile") {
-            return async (...args: Parameters<AdapterType["writeFile"]>) => {
+            return async (...args: Parameters<Adapter["writeFile"]>) => {
               writes++;
               await target.writeFile(...args);
             };

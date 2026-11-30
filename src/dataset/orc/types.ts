@@ -93,7 +93,7 @@ export interface OrcReadType {
 }
 
 /** Borrowed range reader. No query engine, mount, worker or disposal operation is created. */
-export interface OrcDatasetType {
+export interface OrcDataset {
   readonly rows: number;
   readonly columns: readonly OrcColumnType[];
   readonly stripes: readonly OrcStripeType[];

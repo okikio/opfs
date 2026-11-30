@@ -2,12 +2,12 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import { createArchiveLedger, openCpio } from "../src/archive/cpio.ts";
 import fixtures from "./fixtures/cpio/independent.json" with { type: "json" };
 import gnu from "./fixtures/cpio/gnu.json" with { type: "json" };
 
-function source(bytes: Uint8Array): ByteSourceType {
+function source(bytes: Uint8Array): ByteSource {
   return createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
 }
 

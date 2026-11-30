@@ -6,9 +6,9 @@ Keep ZIP previews and header evidence independent of borrowed scratch buffers.
 
 ```ts
 import { openZip } from "@okikio/opfs/archive/zip";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
-export async function preview(source: ByteSourceType) {
+export async function preview(source: ByteSource) {
   const archive = await openZip(source);
   const member = archive.entries.find((entry) => entry.kind === "file");
   if (!member) throw new RangeError("ZIP has no file member.");

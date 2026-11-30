@@ -4,7 +4,7 @@ import { expect } from "@std/expect";
 import { createFileSystem, FileSystemError } from "../mod.ts";
 import { createExtensionAdapter, getStorageArea, watchStorageArea } from "../src/backend/extension/adapter.ts";
 import type { StorageAreaEventType } from "../src/backend/extension/watch.ts";
-import type { StorageAreaType, StorageChangeListenerType, StorageChangeType } from "../src/backend/extension/area.ts";
+import type { StorageArea, StorageChangeListenerType, StorageChangeType } from "../src/backend/extension/area.ts";
 
 /** Quota constants that a fake area reports, matching one real browser area. */
 interface QuotaType {
@@ -23,7 +23,7 @@ interface QuotaType {
  * with Chrome's error message. `keys: false` removes `getKeys()` to model
  * browsers older than Chrome 130, Firefox 143 and Safari 18.4.
  */
-class FakeArea implements StorageAreaType {
+class FakeArea implements StorageArea {
   readonly values = new Map<string, string>();
   readonly listeners = new Set<StorageChangeListenerType>();
   writes = 0;
@@ -226,7 +226,7 @@ describe("extension storage", () => {
     const area = new FakeArea();
     const fs = createFileSystem(createExtensionAdapter(area, { area: "local" }));
     try {
-      const backend: StorageAreaType = fs.backend;
+      const backend: StorageArea = fs.backend;
       expect(backend).toBe(area);
       await fs.writeFile("/file", "x");
       expect(await fs.backend.getBytesInUse!(null)).toBeGreaterThan(0);

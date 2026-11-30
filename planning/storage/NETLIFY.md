@@ -152,7 +152,7 @@ completed `modified: true` is a known acknowledgement, not proof of one transpor
 Preserve that acknowledgement if later driver-owned resource retirement fails. The caller owns SDK retries, credentials,
 transport retirement and reconciliation of any late result.
 
-This SDK store is **not a drop-in `ObjectDriverType`**. Its required `head` result needs a byte size, every list entry
+This SDK store is **not a drop-in `ObjectDriver`**. Its required `head` result needs a byte size, every list entry
 needs a size, and its list contract accepts a caller cursor and limit. The SDK does not expose these together.
 Downloading a bounded full object could calculate an observed size, but that adds full-read cost and cannot be presented
 as cheap metadata. Retaining iterators or materialized local snapshots to invent caller cursors would require an
@@ -170,7 +170,7 @@ inventing an API strong-read guarantee. A local server cannot establish producti
 
 Neither inspected SDK reads nor its local server establish conditional ranged reads: the local GET materializes the
 whole file and does not implement Range/If-Match handling. Its generated ETag uses path/mtime, which is not a content
-digest. Do not expose a provider-stable `ByteSourceType`, advertise native range reads or use an ETag as authenticity
+digest. Do not expose a provider-stable `ByteSource`, advertise native range reads or use an ETag as authenticity
 evidence from these observations. A separately owned, fully downloaded bounded byte snapshot can supply immutable local
 ranges, with its whole-download cost disclosed. Remote preview needs independent evidence of exact 206 extents,
 identity-guard enforcement and rejection after replacement.

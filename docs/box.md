@@ -46,7 +46,7 @@ deduplicate, resolve names or claim an atomic directory snapshot.
 
 Without an explicit version, a download first reads current file metadata and then requests that selected `versionId`.
 This prevents a subsequent edit from silently switching the requested version. Box still controls version retention and
-access; an old version can become unavailable. The client exposes no persistent `ByteSourceType` identity or filesystem
+access; an old version can become unavailable. The client exposes no persistent `ByteSource` identity or filesystem
 projection.
 
 ## Download bytes and release the stream
@@ -152,7 +152,7 @@ produced only with another hash.
 native offset/limit/total positions; `listParts()` follows them within budgets, advances by returned limit and rejects
 overlaps, duplicate IDs, malformed extents and a changing collection bound. Native positions can be sparse, so returned
 entry count is not the next offset or proof that every source part is present. Recovery assumes exclusive session use;
-there is no portable contiguous `UploadDestinationType` mapping.
+there is no portable contiguous `UploadDestination` mapping.
 
 `commitUpload()` snapshots and validates all part receipts before credentials, sorts by source offset and requires a
 complete gap-free cover. Its `sha1` option is the checksum of the **entire fixed source**, supplied by the caller. It is
