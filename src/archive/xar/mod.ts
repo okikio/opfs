@@ -1,217 +1,31 @@
 /** Bounded Apple-profile XAR1 inspection. The heap is borrowed, never extracted to host paths. @module */
-import { assertAtMost, assertInteger, createFormatLedger, FormatBudget } from "../../format/budget.ts";
+import { assertAtMost, assertInteger, createFormatLedger } from "../../format/budget.ts";
 import type { XmlElement } from "@std/xml/types";
 import type { ByteSource } from "../../source.ts";
 import { assertExtent } from "../../source.ts";
 import { parseXmlRoot } from "../../xml.ts";
-import { close } from "../../close.ts";
-import { decompressStream } from "../../codec/native.ts";
-import { FormatError, invalid, unsupported } from "../../format/error.ts";
-import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
-import type {
-  XarArchive,
-  XarChecksumStatusType,
-  XarChecksumType,
-  XarEntryType,
-  XarExtentType,
-  XarOpenOptionsType,
-  XarReadOptionsType,
-  XarReadType,
-} from "./types.ts";
+import { invalid, unsupported } from "../../format/error.ts";
+import type { FormatWorkType } from "../../format/budget.ts";
+import type { XarArchive, XarChecksumStatusType, XarEntryType, XarExtentType, XarOpenOptionsType } from "./types.ts";
+import { Archive } from "./archive.ts";
+import {
+  algorithm,
+  check,
+  child,
+  collect,
+  decimal,
+  digestOf,
+  elements,
+  inflate,
+  scalar,
+  wide,
+  XarBudget,
+} from "./work.ts";
+import type { DataType } from "./work.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatErrorCodeType } from "../../format/error.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
-/** Parsed authority data is separate from public physical extents and opaque EA metadata. */
-interface DataType {
-  readonly extent: XarExtentType;
-  readonly archived?: XarChecksumType;
-  readonly extracted?: XarChecksumType;
-}
-/** Returns the child elements of a node. */
-function elements(node: XmlElement): XmlElement[] {
-  return node.children.filter((child): child is XmlElement => child.type === "element");
-}
-/** Authority fields are direct children. Descendant lookups could read an EA's offset as file data. */
-function child(node: XmlElement, name: string): XmlElement | undefined {
-  const matches = elements(node).filter((item) => item.name.raw === name);
-  if (matches.length > 1) throw invalid(`Duplicate XAR ${name} field.`);
-  return matches[0];
-}
-/** Returns the text content of a node. */
-function readText(node: XmlElement): string {
-  if (elements(node).length) throw invalid("XAR scalar contains nested elements.");
-  return node.children.map((part) => part.type === "text" || part.type === "cdata" ? part.text : "").join("");
-}
-/** Returns the text of the one child element with the given name, and fails when there is not exactly one. */
-function scalar(node: XmlElement, name: string): string {
-  const value = child(node, name);
-  if (!value) throw invalid(`Missing XAR ${name} field.`);
-  return readText(value);
-}
-/** Parses a decimal integer and fails when it is not a safe integer. */
-function decimal(value: string): number {
-  if (!/^(0|[1-9][0-9]*)$/.test(value)) throw invalid("XAR integer must be canonical unsigned decimal.");
-  const number = Number(value);
-  if (!Number.isSafeInteger(number)) throw unsupported("XAR integer exceeds exact JavaScript range.");
-  return number;
-}
-/** Reads a big-endian 64-bit integer and fails when it is not a safe integer. */
-function wide(view: DataView, offset: number): number {
-  const number = view.getBigUint64(offset);
-  if (number > BigInt(Number.MAX_SAFE_INTEGER)) throw unsupported("XAR extent exceeds exact JavaScript range.");
-  return Number(number);
-}
-/** Maps a XAR checksum name to its Web Crypto name and digest size. */
-function algorithm(name: string): { name: string; size: number } {
-  switch (name) {
-    case "sha1":
-      return { name: "SHA-1", size: 20 };
-    case "sha256":
-      return { name: "SHA-256", size: 32 };
-    case "sha512":
-      return { name: "SHA-512", size: 64 };
-    default:
-      throw unsupported("XAR checksum algorithm is not supported.");
-  }
-}
-/** Reads an `archived-checksum` or `extracted-checksum` element, when there is one. */
-function digestOf(node: XmlElement, name: string): XarChecksumType | undefined {
-  const value = child(node, name);
-  if (!value) return undefined;
-  const nameOf = value.attributes.style;
-  if (!nameOf) throw invalid("XAR checksum requires a style.");
-  const hex = readText(value);
-  if (!/^[0-9a-fA-F]+$/.test(hex) || hex.length % 2) throw invalid("XAR checksum must be hexadecimal.");
-  if (["sha1", "sha256", "sha512"].includes(nameOf) && hex.length !== algorithm(nameOf).size * 2) {
-    throw invalid("XAR checksum length disagrees with algorithm.");
-  }
-  return Object.freeze({ algorithm: nameOf, hex: hex.toLowerCase() });
-}
-/** Whole-buffer WebCrypto is explicit and bounded; it is not a streaming digest implementation. */
-async function check(
-  bytes: Uint8Array,
-  digest: XarChecksumType,
-  subtle: Pick<SubtleCrypto, "digest">,
-  signal?: AbortSignal,
-): Promise<void> {
-  signal?.throwIfAborted();
-  const value = new Uint8Array(await subtle.digest(algorithm(digest.algorithm).name, new Uint8Array(bytes).buffer));
-  signal?.throwIfAborted();
-  const hex = Array.from(value, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  if (hex !== digest.hex) throw new FormatError("checksum-mismatch", "XAR checksum mismatch.");
-}
-/** Reserve aggregate source work before a collection buffer is allocated, then consume that credit exactly once. */
-class XarBudget {
-  readonly work: FormatBudget;
-  readonly #reserve: (kind: keyof FormatWorkType, count: number) => void;
-  #sourceCredit = 0;
-  #requestCredit = 0;
-  constructor(
-    source: ByteSource,
-    options: FormatLimitsType,
-    signal: AbortSignal | undefined,
-    reserve: (kind: keyof FormatWorkType, count: number) => void,
-  ) {
-    this.#reserve = reserve;
-    this.work = new FormatBudget(source, {
-      ...options,
-      ledger: {
-        reserve: (kind, count) => {
-          if (kind === "sourceBytes" && this.#sourceCredit >= count) this.#sourceCredit -= count;
-          else if (kind === "requests" && this.#requestCredit >= count) this.#requestCredit -= count;
-          else reserve(kind, count);
-        },
-        inspect: () => this.work.inspect(),
-      },
-    }, signal);
-  }
-  get limits() {
-    return this.work.limits;
-  }
-  inspect(): FormatWorkType {
-    return this.work.inspect();
-  }
-  read(offset: number, length: number): Promise<Uint8Array> {
-    return this.work.read(offset, length);
-  }
-  decoded(count: number): void {
-    this.work.decoded(count);
-  }
-  output(count: number): void {
-    this.work.output(count);
-  }
-  admit(length: number, requests: number): void {
-    this.#reserve("sourceBytes", length);
-    this.#sourceCredit += length;
-    this.#reserve("requests", requests);
-    this.#requestCredit += requests;
-  }
-}
-/** Read source chunks into one admitted destination; native source buffers remain borrowed. */
-async function collect(work: XarBudget, offset: number, length: number): Promise<Uint8Array> {
-  assertAtMost(length, work.limits.maxSourceBytes - work.inspect().sourceBytes, "XAR source bytes");
-  assertAtMost(Math.ceil(length / 65536), work.limits.maxRequests - work.inspect().requests, "XAR requests");
-  work.admit(length, Math.ceil(length / 65536));
-  const output = new Uint8Array(length);
-  for (let done = 0; done < length;) {
-    const chunk = await work.read(offset + done, Math.min(65536, length - done));
-    output.set(chunk, done);
-    done += chunk.length;
-  }
-  return output;
-}
-/** The compression owner retires native readers/pipelines at EOF or cancellation before this returns. */
-async function inflate(bytes: Uint8Array, size: number, signal?: AbortSignal): Promise<Uint8Array> {
-  let offset = 0;
-  const input = new ReadableStream<Uint8Array>({
-    pull(controller) {
-      if (offset === bytes.length) {
-        controller.close();
-        return;
-      }
-      const chunk = bytes.subarray(offset, offset + 65536);
-      offset += chunk.length;
-      controller.enqueue(chunk);
-    },
-  }, { highWaterMark: 0 });
-  const output = new Uint8Array(size);
-  const reader = decompressStream(input, "deflate", {
-    ...(signal ? { signal } : {}),
-    maxSourceBytes: bytes.length,
-    maxDecodedBytes: size,
-    maxOutputBytes: size,
-    maxRequests: Math.ceil(bytes.length / 65536) + 1,
-  }).getReader();
-  let done = false, readFailed = false;
-  let used = 0;
-  try {
-    while (true) {
-      let next: Awaited<ReturnType<typeof reader.read>>;
-      try {
-        next = await reader.read();
-      } catch (reason) {
-        readFailed = true;
-        throw reason;
-      }
-      if (next.done) {
-        done = true;
-        break;
-      }
-      assertAtMost(next.value.length, size - used, "XAR decoded size");
-      output.set(next.value, used);
-      used += next.value.length;
-    }
-    if (used !== size) throw invalid("XAR decoded length disagrees with TOC.");
-  } catch (error) {
-    await close([async () => {
-      if (!done && !readFailed) await reader.cancel(error);
-    }, () => reader.releaseLock()], [error]);
-    throw error;
-  }
-  reader.releaseLock();
-  return output;
-}
 /**
  * Index Apple-style XAR1 with a 28-byte header. Header codes 3/4 are SHA256/SHA512;
  * the different named-hash extension in historical XAR documentation is rejected.
@@ -435,126 +249,20 @@ export async function openXar(input: ByteSource, options: XarOpenOptionsType = {
       stack.push({ node: nested[index]!, parent: path, depth: depth + 1 });
     }
   }
-  function selected(id: number): { entry: XarEntryType; data?: DataType } {
-    assertInteger(id, "XAR entry ID");
-    const entry = entries[id];
-    if (!entry) throw new RangeError("Unknown XAR entry ID.");
-    if (entry.type !== "file") throw unsupported("XAR reads support regular files only; links are never followed.");
-    const content = data[id];
-    return { entry, ...(content ? { data: content } : {}) };
-  }
-  function operation(call: XarReadOptionsType): XarBudget {
-    const local = createFormatLedger(call);
-    return new XarBudget(source, call, call.signal ?? options.signal, (kind, count) => {
-      local.reserve(kind, count);
-      reserve(kind, count);
-      if (call.ledger && call.ledger !== options.ledger) call.ledger.reserve(kind, count);
-    });
-  }
-  const archive: XarArchive = {
-    format: "xar",
-    profile: "apple-v1",
-    entries: Object.freeze(entries),
-    toc: Object.freeze({ checksum: name, status: tocStatus }),
-    provenance: Object.freeze({
-      ...(identity === undefined ? {} : { identity }),
-      stability: stability ?? "unverified",
+  return Object.freeze(
+    new Archive({
+      source,
+      options,
+      reserve,
+      subtle,
+      policy: { verify: policy.verify, member: policy.member },
+      heap,
+      entries: Object.freeze(entries),
+      data,
+      toc: Object.freeze({ checksum: name, status: tocStatus }),
+      work: opening.inspect(),
     }),
-    work: opening.inspect(),
-    async read(id, call = {}): Promise<XarReadType> {
-      call = { ...call };
-      const item = selected(id), extent = item.data?.extent;
-      const size = extent?.size ?? 0, offset = call.offset ?? 0, length = call.length ?? size - offset;
-      assertExtent(size, offset, length);
-      const work = operation(call), signal = call.signal ?? options.signal;
-      signal?.throwIfAborted();
-      const archived = item.data?.archived, extracted = item.data?.extracted;
-      let a: XarChecksumStatusType = archived ? "pending" : "not-provided",
-        e: XarChecksumStatusType = extracted ? "pending" : "not-provided";
-      if (!extent) {
-        work.output(length);
-        return { bytes: new Uint8Array(), archived: a, extracted: e, work: work.inspect() };
-      }
-      const stored = extent.encoding === "application/octet-stream";
-      if (!stored && extent.encoding !== "application/x-gzip") {
-        throw unsupported(`XAR member encoding ${extent.encoding} is unsupported.`);
-      }
-      const verify = call.verify !== false && (!!archived || !!extracted);
-      if (verify) {
-        if (!subtle) throw unsupported("XAR member verification requires caller-supplied SubtleCrypto.");
-        for (const digest of [archived, extracted]) if (digest) algorithm(digest.algorithm);
-        if (archived) assertAtMost(extent.length, policy.verify, "XAR verification bytes");
-        if (extracted) assertAtMost(size, policy.verify, "XAR verification bytes");
-      }
-      const complete = verify || !stored;
-      if (complete) assertAtMost(extent.length, 67108864, "XAR stored member implementation bytes");
-      const decodeBytes = complete ? size : length;
-      if (complete) assertAtMost(size, policy.member, "XAR decoded member");
-      // Admit output and decoded/hash work before acquiring member buffers or source ranges.
-      work.output(length);
-      work.decoded(decodeBytes + (verify && archived ? extent.length : 0) + (verify && extracted ? size : 0));
-      const packed = await collect(
-        work,
-        heap + extent.offset + (complete ? 0 : offset),
-        complete ? extent.length : length,
-      );
-      const bytes = stored ? packed : await inflate(packed, size, signal);
-      if (verify && archived) {
-        await check(packed, archived, subtle!, signal);
-        a = "verified";
-      }
-      if (verify && extracted) {
-        await check(bytes, extracted, subtle!, signal);
-        e = "verified";
-      }
-      signal?.throwIfAborted();
-      return {
-        bytes: complete ? bytes.slice(offset, offset + length) : bytes,
-        archived: a,
-        extracted: e,
-        work: work.inspect(),
-      };
-    },
-    source(id, call = {}): ByteSource {
-      call = { ...call };
-      const item = selected(id), extent = item.data?.extent;
-      if (extent && extent.encoding !== "application/octet-stream") {
-        throw unsupported("Only stored XAR members expose random-access sources.");
-      }
-      const size = extent?.size ?? 0, offset = call.offset ?? 0, length = call.length ?? size - offset;
-      assertExtent(size, offset, length);
-      const total = createFormatLedger(call), captured = call;
-      const capturedSignal = captured.signal ?? options.signal;
-      return Object.freeze({
-        size: length,
-        ...(identity === undefined
-          ? {}
-          : { identity: JSON.stringify([identity, "xar-apple-v1", id, extent?.offset ?? null, offset, length]) }),
-        ...(stability === undefined ? {} : { stability }),
-        async read(at: number, count: number, readOptions: { signal?: AbortSignal } = {}) {
-          assertExtent(length, at, count);
-          const signal = capturedSignal && readOptions.signal
-            ? AbortSignal.any([capturedSignal, readOptions.signal])
-            : readOptions.signal ?? capturedSignal;
-          return (await archive.read(id, {
-            ...captured,
-            offset: offset + at,
-            length: count,
-            verify: false,
-            ledger: {
-              reserve(kind, value) {
-                total.reserve(kind, value);
-                if (captured.ledger && captured.ledger !== options.ledger) captured.ledger.reserve(kind, value);
-              },
-              inspect: () => total.inspect(),
-            },
-            ...(signal ? { signal } : {}),
-          })).bytes;
-        },
-      });
-    },
-  };
-  return Object.freeze(archive);
+  );
 }
 
 export type {
