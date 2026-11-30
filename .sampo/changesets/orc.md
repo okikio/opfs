@@ -39,4 +39,4 @@ encryption and logical conversions remain unsupported. A small row selection sti
 streams. The reader borrows a stable source and reports integrity as none because this profile supplies no checksum or
 authentication guarantee.
 
-See the [guide](../docs/dataset/orc.md) for supported profiles, costs, ownership and verification limits.
+See the [guide](docs/dataset/orc.md) for supported profiles, costs, ownership and verification limits.

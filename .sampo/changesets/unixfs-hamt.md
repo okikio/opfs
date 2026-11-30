@@ -20,4 +20,4 @@ complete directory links without acquiring file targets. Parent cancellation and
 Murmur routing hash is separate from SHA-256 block integrity. Genuine Kubo imports, reciprocal authored boundary graphs
 and independent original hash vectors exercise routing and refusal. The profile names native conventions that differ
 from the pinned draft; default admission still refuses HAMT. Listing does not prove descendant contents, availability or
-publisher identity. See the [guide](../docs/content/unixfs.md) for selected-file reading and resource limits.
+publisher identity. See the [guide](docs/content/unixfs.md) for selected-file reading and resource limits.

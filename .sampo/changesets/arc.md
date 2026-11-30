@@ -20,4 +20,4 @@ export async function previewArc(bytes: ArrayBuffer) {
 ```
 
 Stored HTTP blocks retain response headers; framing supplies no checksum or authentication. See the
-[ARC guide](../docs/archive/arc.md) for borrowed-source ownership, finite limits and interoperability evidence.
+[ARC guide](docs/archive/arc.md) for borrowed-source ownership, finite limits and interoperability evidence.

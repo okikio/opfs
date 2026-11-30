@@ -23,4 +23,4 @@ Uncompressed strips and padded tiles support both byte orders and selected integ
 preserve physical bits; logical windows exclude tile padding and do not promise NaN payload bits. Geospatial tags remain
 unresolved declarations, with no reprojection, color conversion, COG certification or checksum claim. Native GDAL and
 tifffile fixtures check complete original samples and physical blocks; GDAL and libtiff share a backend. The
-[guide](../docs/dataset/geotiff.md) explains admission, retained budgets, cancellation and unsupported layouts.
+[guide](docs/dataset/geotiff.md) explains admission, retained budgets, cancellation and unsupported layouts.

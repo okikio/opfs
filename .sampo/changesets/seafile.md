@@ -19,4 +19,4 @@ The caller owns the library, user token and separate origin/path grants for uplo
 collision handling can choose another file name; the receipt preserves it. Explicit replacement is unconditional and an
 uncertain upload is not safe to replay. Exact-range streams and bounded materialization retain cancellation and framing
 checks. Encrypted libraries are inspectable but refuse data operations; file IDs do not prove content hashes. The
-[guide](../docs/provider/seafile.md) distinguishes protocol tests from native provider evidence and explains recovery.
+[guide](docs/provider/seafile.md) distinguishes protocol tests from native provider evidence and explains recovery.
