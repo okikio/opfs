@@ -27,7 +27,7 @@ import { createMemoryAdapter } from "../../../src/backend/memory/adapter.ts";
 import { createLocalStorageAdapter } from "../../../src/backend/localstorage/adapter.ts";
 import { createKeyValueBridge } from "../../../src/bridge/kv.ts";
 import { QueuedWritableFile } from "../../../src/driver/writable.ts";
-import type { DriverSyncFile, DriverWritableFile, FileDriverWriteOptionsType } from "../../../src/driver/file.ts";
+import type { DriverSyncFile, DriverWritableFile, FileDriverWriteOptionsType } from "../../../src/driver/file/mod.ts";
 
 /** Enumerates authored fault events across ownership scopes without deduplicating equal reasons. */
 function faultsOf(reason: unknown): readonly unknown[] {

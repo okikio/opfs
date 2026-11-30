@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createS3Client } from "../../../src/backend/s3/client.ts";
 import { createAzureClient } from "../../../src/backend/azure/client.ts";
-import { createObjectAdapter } from "../../../src/adapter/object.ts";
+import { createObjectAdapter } from "../../../src/adapter/object/mod.ts";
 import { defineObjectDriver, type ObjectBackend, type ObjectPutOptionsType } from "../../../src/driver/object.ts";
 
 describe("native revision preconditions", () => {

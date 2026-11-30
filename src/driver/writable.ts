@@ -8,7 +8,7 @@
  */
 import { toView } from "../bytes.ts";
 import { FileSystemError } from "../error.ts";
-import type { DriverWritableFile } from "./file.ts";
+import type { DriverWritableFile } from "./file/mod.ts";
 
 /** Admission limits for one positional resource, independent of other files. */
 export interface WritableOptionsType {

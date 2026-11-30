@@ -40,4 +40,5 @@ disappear before its final response is recovered. Neither case becomes an invent
 
 Pinned independent server fixtures and actual client process kills verify complete published bytes after append/final
 reply loss. The server implements the exercised canonical interop10 dialect, not every draft15 extension. The
-[guide](../docs/transfer/upload.md) explains structured fields, limits, credentials, cancellation and publication uncertainty.
+[guide](../docs/transfer/upload.md) explains structured fields, limits, credentials, cancellation and publication
+uncertainty.

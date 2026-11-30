@@ -4,12 +4,13 @@ import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
 import type { FetchType } from "../../client/request.ts";
 import { readResponse, readText } from "../../client/response.ts";
 import type {
-  ObjectBackend,
   ObjectGetOptionsType,
   ObjectListOptionsType,
   ObjectPutOptionsType,
   ObjectStatType,
 } from "../../driver/object.ts";
+import type { B2AuthorizationType, B2Client, B2ClientOptionsType, B2FileType } from "./types.ts";
+import { B2Error, B2PublicationError } from "./error.ts";
 
 /** Implementation buffering ceiling, independent of B2's larger provider upload limit. */
 export const B2_UPLOAD_BYTES: number = 64 * 1024 * 1024;
@@ -35,8 +36,6 @@ export const B2FileSchema: z.ZodObject<{
   uploadTimestamp: z.number().int().nonnegative(),
   fileInfo: z.record(z.string(), z.string()),
 });
-/** Metadata received from the B2 native protocol. */
-export type B2FileType = z.infer<typeof B2FileSchema>;
 /** Explicit account token and the endpoints to which that token may be sent. */
 export const B2AuthorizationSchema: z.ZodObject<{
   accountId: z.ZodString;
@@ -49,65 +48,6 @@ export const B2AuthorizationSchema: z.ZodObject<{
   apiUrl: z.string().url(),
   downloadUrl: z.string().url(),
 }).strict();
-/** Secrets must be stored and rotated by the caller. */
-export type B2AuthorizationType = z.infer<typeof B2AuthorizationSchema>;
-/** B2 service rejection. No request is automatically retried, including uploads. */
-export class B2Error extends Error {
-  readonly status: number;
-  readonly code: string;
-  /**
-   * Creates the error.
-   * @param status HTTP status the service returned.
-   */
-  constructor(status: number, code: string) {
-    super(`B2 request failed: HTTP ${status} (${code}).`);
-    this.name = "B2Error";
-    this.status = status;
-    this.code = code;
-  }
-}
-/** A write was sent but no attributable valid success receipt was received. Inspect versions before retrying. */
-export class B2PublicationError extends Error {
-  readonly outcome = "unknown";
-  /**
-   * Creates the error.
-   * @param cause Failure that caused this error.
-   */
-  constructor(cause: unknown) {
-    super("B2 publication outcome is unknown; do not blindly repeat the write.", { cause });
-    this.name = "B2PublicationError";
-  }
-}
-/** Explicit client inputs. Fetch and SHA1 capability are borrowed; construction does not connect. */
-export interface B2ClientOptionsType {
-  readonly authorization: B2AuthorizationType;
-  readonly bucketId: string;
-  readonly fetch: FetchType;
-  readonly subtle: SubtleCrypto;
-  readonly maxUploadBytes?: number;
-}
-/** Native operations remain available independently of the object/filesystem projection. */
-export interface B2Client extends ObjectBackend {
-  readonly maxUploadBytes: number;
-  /**
-   * Reads the metadata of one file version.
-   * @param fileId B2 file ID of that version.
-   * @param options Cancellation for the request.
-   */
-  getFileInfo(fileId: string, options?: { readonly signal?: AbortSignal }): Promise<B2FileType>;
-  /**
-   * Downloads one file version as a stream.
-   * @param file The file version to download.
-   * @param options Range and cancellation for the download.
-   */
-  download(file: B2FileType, options?: ObjectGetOptionsType): Promise<ReadableStream<Uint8Array>>;
-  /**
-   * Deletes one file version. Other versions of the same name stay.
-   * @param file The file version to delete.
-   * @param options Cancellation for the request.
-   */
-  deleteVersion(file: B2FileType, options?: { readonly signal?: AbortSignal }): Promise<void>;
-}
 /** Only HTTPS service URLs without embedded credentials, queries or fragments are admitted. */
 function endpoint(value: string, upload = false): URL {
   const url = new URL(value);
@@ -492,3 +432,7 @@ export function createB2Client(options: B2ClientOptionsType): B2Client {
     },
   };
 }
+
+export type { B2AuthorizationType, B2Client, B2ClientOptionsType, B2FileType } from "./types.ts";
+
+export { B2Error, B2PublicationError } from "./error.ts";

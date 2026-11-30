@@ -1,7 +1,7 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createByteSource } from "../../src/source.ts";
-import { openGeotiff } from "../../src/dataset/geotiff.ts";
+import { openGeotiff } from "../../src/dataset/geotiff/mod.ts";
 import fixture from "../../tests/fixtures/geotiff/independent.json" with { type: "json" };
 import { expectBytes, report } from "../harness/result.ts";
 

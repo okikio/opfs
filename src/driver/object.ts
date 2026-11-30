@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { AdapterLimitsType } from "../schema/mod.ts";
-import type { RevisionType } from "./file.ts";
+import type { RevisionType } from "./file/mod.ts";
 import {
   defineDriver,
   type DefineDriverOptionsType,
@@ -34,7 +34,7 @@ export const ObjectDriverCapabilitiesSchema: z.ZodType<ObjectDriverCapabilitiesT
 /** A validated native object-driver capability description. */
 export type ObjectDriverCapabilitiesType = import("../schema/types.ts").ObjectDriverCapabilitiesType;
 
-export type { RevisionType } from "./file.ts";
+export type { RevisionType } from "./file/mod.ts";
 
 /** Portable object metadata returned by {@link ObjectBackend.head}. */
 export interface ObjectStatType {

@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createFormatLedger, openArfs } from "../../src/content/arfs.ts";
-import type { ArfsInputType, ArfsMetadataInputType, ArfsTagType } from "../../src/content/arfs.ts";
+import { createFormatLedger, openArfs } from "../../src/content/arfs/mod.ts";
+import type { ArfsInputType, ArfsMetadataInputType, ArfsTagType } from "../../src/content/arfs/mod.ts";
 import { createByteSource } from "../../src/source.ts";
 import { openZip } from "../../src/archive/zip/mod.ts";
 import zipFixture from "../fixtures/arfs/zip.json" with { type: "json" };

@@ -2,8 +2,8 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
-import { createFormatLedger, openUdf } from "../../src/archive/udf.ts";
-import type { UdfArchive } from "../../src/archive/udf.ts";
+import { createFormatLedger, openUdf } from "../../src/archive/udf/mod.ts";
+import type { UdfArchive } from "../../src/archive/udf/mod.ts";
 import fixture from "../fixtures/udf/independent.json" with { type: "json" };
 
 const sector = 2048;

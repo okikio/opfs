@@ -9,6 +9,15 @@ import { RequestMetrics, sendRequest } from "../../client/request.ts";
 import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import { readResponse } from "../../client/response.ts";
 import { collectBytes } from "../../stream/mod.ts";
+import type {
+  ResticClientOptionsType,
+  ResticDownloadType,
+  ResticEntryType,
+  ResticKindType,
+  ResticObjectType,
+  ResticStatType,
+} from "./types.ts";
+import { ResticError, ResticPublicationError } from "./error.ts";
 
 /** Local per-operation ceiling, independent of the server's repository quota or pack-size policy. */
 export const RESTIC_BUFFER_BYTES = 64 * 1024 * 1024;
@@ -16,8 +25,6 @@ export const RESTIC_BUFFER_BYTES = 64 * 1024 * 1024;
 export const ResticKindSchema: z.ZodEnum<
   { data: "data"; keys: "keys"; locks: "locks"; snapshots: "snapshots"; index: "index" }
 > = z.enum(["data", "keys", "locks", "snapshots", "index"]);
-/** Named repository object class selected by the native kind schema. */
-export type ResticKindType = z.infer<typeof ResticKindSchema>;
 /** Runtime grammar for one opaque repository object; abbreviated IDs are outside this wire profile. */
 export const ResticObjectSchema: z.ZodUnion<
   readonly [
@@ -28,66 +35,6 @@ export const ResticObjectSchema: z.ZodUnion<
   z.object({ kind: z.literal("config") }).strict(),
   z.object({ kind: ResticKindSchema, id: z.string().regex(/^[0-9a-f]{64}$/u) }).strict(),
 ]);
-/** Validated config or complete hash-addressed native locator; no snapshot path is inferred. */
-export type ResticObjectType = Readonly<z.infer<typeof ResticObjectSchema>>;
-/** Safe native metadata is evidence from this server, not an immutable revision. */
-export interface ResticStatType {
-  readonly size: number;
-}
-/** V2 listing entries are complete native object names, not paths inside a snapshot. */
-export interface ResticEntryType {
-  readonly id: string;
-  readonly size: number;
-}
-/** The caller consumes or cancels the returned stream. A partial extent carries no complete-object hash proof. */
-export interface ResticDownloadType {
-  readonly bytes: ReadableStream<Uint8Array>;
-  readonly size: number;
-  readonly evidence: "server-trusted";
-}
-/** Exact repository scope and borrowed network/hash capabilities, acquired only when the client is constructed. */
-export interface ResticClientOptionsType {
-  readonly endpoint: string | URL;
-  readonly credentials?: (url: URL, signal?: AbortSignal) => string | undefined | Promise<string | undefined>;
-  readonly fetch?: FetchType;
-  readonly subtle?: Pick<SubtleCrypto, "digest">;
-  readonly policy?: RequestPolicyType;
-  readonly allowHttp?: boolean;
-  /** Defaults to 8 MiB; applies to copied saves and materialized reads, not streaming downloads. */
-  readonly maxBytes?: number;
-  /** Defaults to 10000; native listing has no continuation protocol. */
-  readonly maxEntries?: number;
-}
-/** Native response status, without credential-bearing request or response text in its message. */
-export class ResticError extends Error {
-  readonly status: number;
-  /**
-   * Creates the error.
-   * @param status HTTP status the service returned.
-   */
-  constructor(status: number) {
-    super(`Restic REST request failed with HTTP ${status}.`);
-    this.name = "ResticError";
-    this.status = status;
-  }
-}
-/** A lost or refused dispatched acknowledgement cannot prove absence of effects; do not blindly retry. */
-export class ResticPublicationError extends Error {
-  readonly outcome = "unknown";
-  readonly operation: string;
-  readonly object: ResticObjectType | undefined;
-  /**
-   * Creates the error.
-   * @param operation Operation that failed.
-   * @param cause Failure that caused this error.
-   */
-  constructor(operation: string, object: ResticObjectType | undefined, cause: unknown) {
-    super(`Restic REST ${operation} has no complete success acknowledgement.`, { cause });
-    this.name = "ResticPublicationError";
-    this.operation = operation;
-    this.object = object === undefined ? undefined : Object.freeze({ ...object });
-  }
-}
 
 /** Sanitize schema diagnostics so foreign locator input is never echoed by a library-owned error. */
 function locator(value: unknown): ResticObjectType {
@@ -449,3 +396,14 @@ export class ResticClient {
     await this.#mutate(this.#url(object), "DELETE", "remove object", object, signal);
   }
 }
+
+export type {
+  ResticClientOptionsType,
+  ResticDownloadType,
+  ResticEntryType,
+  ResticKindType,
+  ResticObjectType,
+  ResticStatType,
+} from "./types.ts";
+
+export { ResticError, ResticPublicationError } from "./error.ts";

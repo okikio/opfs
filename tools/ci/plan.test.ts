@@ -10,11 +10,11 @@ describe("CI lane plan", () => {
     expect(Object.entries(result).filter(([, run]) => run).map(([lane]) => lane)).toEqual(["source"]);
   });
   it("runs every lane for a code change when every test family exists", () => {
-    const result = plan(["src/archive/xz.ts"], families);
+    const result = plan(["src/archive/xz/mod.ts"], families);
     expect(lanes.every((lane) => result[lane])).toBe(true);
   });
   it("never selects a lane whose test family does not exist at this revision", () => {
-    const result = plan(["src/archive/xz.ts"], new Set());
+    const result = plan(["src/archive/xz/mod.ts"], new Set());
     expect([result.providers, result.interop, result.netlify]).toEqual([false, false, false]);
     expect(result.runtimes).toBe(true);
   });

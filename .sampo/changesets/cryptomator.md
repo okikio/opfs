@@ -41,4 +41,5 @@ still require a complete 32 KiB plaintext chunk. ZIP checksum scope remains sepa
 Original EOF, freshness, directory completeness and the mapping from names to content objects are not authenticated.
 Removing complete trailing chunks can produce a valid shorter object. Password unlocking, long-name lookup, traversal
 and writes remain separate work. Native cryptography is injected; no SDK enters production. The
-[guide](../docs/crypto/cryptomator.md) explains cumulative budgets, disposal, cancellation and reciprocal independent fixtures.
+[guide](../docs/crypto/cryptomator.md) explains cumulative budgets, disposal, cancellation and reciprocal independent
+fixtures.

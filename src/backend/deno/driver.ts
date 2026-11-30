@@ -25,8 +25,8 @@ import type {
   FileDriverWriteOptionsType,
   FileEntryKindType,
   FileEntryType,
-} from "../../driver/file.ts";
-import { defineFileDriver } from "../../driver/file.ts";
+} from "../../driver/file/mod.ts";
+import { defineFileDriver } from "../../driver/file/mod.ts";
 import { createLocalPath } from "../../driver/local.ts";
 import { FileSystemError, throwIfAborted, toFileSystemError } from "../../error.ts";
 import { dirname, joinPath, type PathType } from "../../path.ts";

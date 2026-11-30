@@ -6,13 +6,13 @@ import type {
   FileDriverCopyOptionsType,
   FileDriverReadOptionsType,
   FileDriverWriteOptionsType,
-} from "../../driver/file.ts";
+} from "../../driver/file/mod.ts";
 import { getPrimary } from "../../close.ts";
 import { FileSystemError } from "../../error.ts";
 import type { PathType } from "../../path.ts";
 import type { Adapter } from "../../adapter/definition.ts";
-import { createObjectAdapter } from "../../adapter/object.ts";
-import type { ObjectAdapterOptionsType } from "../../adapter/object.ts";
+import { createObjectAdapter } from "../../adapter/object/mod.ts";
+import type { ObjectAdapterOptionsType } from "../../adapter/object/mod.ts";
 
 /** Object-key filesystem projection options; cloud mechanics remain in the client. */
 export type GcsAdapterOptionsType = ObjectAdapterOptionsType;

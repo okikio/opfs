@@ -4,40 +4,19 @@ import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
 import { createFormatLedger } from "../../format/budget.ts";
 import type { FormatLedger, FormatWorkType } from "../../format/budget.ts";
-import { ArweaveError, parseArweaveId, verifyArweaveTransaction } from "../../content/arweave.ts";
+import { ArweaveError, parseArweaveId, verifyArweaveTransaction } from "../../content/arweave/mod.ts";
 import type {
   ArweaveData,
   ArweaveDataOptionsType,
   ArweaveLimitsType,
-  ArweaveTransaction,
   ArweaveVerifyOptionsType,
-} from "../../content/arweave.ts";
-
-/** Constructor limits remain authoritative across all transactions created by this client. No globals are acquired. */
-export interface ArweaveClientOptionsType extends Omit<ArweaveVerifyOptionsType, "expectedId" | "expectedOwner"> {
-  /** An HTTP(S) origin with no user information, path prefix, query or fragment. */ readonly url: string | URL;
-  readonly fetch: typeof fetch;
-}
-/** Open limits are inherited by its later data read. An expected owner is a computed address, not a trust anchor. */
-export interface ArweaveOpenOptionsType extends ArweaveLimitsType {
-  readonly expectedOwner?: string;
-  readonly maxHeaderBytes?: number;
-}
-/** Header authenticity is separate from downloaded payload verification and chain inclusion. */
-export interface ArweaveRemoteTransaction {
-  readonly transaction: Omit<ArweaveTransaction, "verifyData">;
-  /** Downloads all signed bytes once per call and returns only a completely verified owned snapshot. Empty signed data needs no download. */
-  read(options: ArweaveDataOptionsType): Promise<ArweaveData>;
-}
-/** Read-only native gateway surface. No status, proof-range, upload, funding, wallet or ambient authentication route. */
-export interface ArweaveClient {
-  /**
-   * Fetches the transaction `id` and checks its header, without downloading its data.
-   * @param id Base64url transaction ID.
-   * @param options Limits and cancellation for the request.
-   */
-  open(id: string, options?: ArweaveOpenOptionsType): Promise<ArweaveRemoteTransaction>;
-}
+} from "../../content/arweave/mod.ts";
+import type {
+  ArweaveClient,
+  ArweaveClientOptionsType,
+  ArweaveOpenOptionsType,
+  ArweaveRemoteTransaction,
+} from "./types.ts";
 function cap(value: number, maximum: number, label: string): void {
   if (value > maximum) throw new ArweaveError("budget-exceeded", `${label} exceeded.`);
 }
@@ -393,3 +372,10 @@ export function createArweaveClient(input: ArweaveClientOptionsType): ArweaveCli
     },
   });
 }
+
+export type {
+  ArweaveClient,
+  ArweaveClientOptionsType,
+  ArweaveOpenOptionsType,
+  ArweaveRemoteTransaction,
+} from "./types.ts";

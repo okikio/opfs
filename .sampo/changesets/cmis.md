@@ -32,5 +32,5 @@ tokens. Content reads are bounded complete current streams, without immutable-ra
 replacements require complete receipts; changed replacement IDs need explicit matching version-series metadata.
 Uncertain publication is observable and must be reconciled before retry. Native archival Apache server/SDK tests compare
 all bytes and stale-token conflicts. That fixture does not install an authentication filter, so it does not qualify
-native authentication enforcement. No Java runtime or SDK enters production. The [guide](../docs/provider/cmis.md) explains
-credential targets, versioning scope, costs and recovery.
+native authentication enforcement. No Java runtime or SDK enters production. The [guide](../docs/provider/cmis.md)
+explains credential targets, versioning scope, costs and recovery.

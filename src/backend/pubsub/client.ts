@@ -9,6 +9,7 @@ import type { FetchType } from "../../client/request.ts";
 import { readResponse } from "../../client/response.ts";
 import { openBytes } from "../../stream/mod.ts";
 import { close } from "../../close.ts";
+import { PubsubError, PubsubOutcomeError } from "./error.ts";
 
 /** Local materialization ceiling per message, independent of the service's larger quota. */
 export const PUBSUB_MESSAGE_BYTES = 1024 * 1024;
@@ -191,39 +192,6 @@ export interface PubsubOperationType {
 /** Explicit positive upper bound; a smaller/empty response does not prove that the backlog is empty. */
 export interface PubsubPullType extends PubsubOperationType {
   readonly maxMessages: number;
-}
-/** Sanitized native HTTP error. Foreign response text is never embedded in library-owned errors. */
-export class PubsubError extends Error {
-  readonly status: number;
-  /**
-   * Creates the error.
-   * @param status HTTP status the service returned.
-   */
-  constructor(status: number) {
-    super(`Pub/Sub request failed with HTTP ${status}.`);
-    this.name = "PubsubError";
-    this.status = status;
-  }
-}
-/** Publish, pull, ack and deadline changes all mutate service state. A dispatched request without its complete receipt must not be blindly repeated. */
-export class PubsubOutcomeError extends Error {
-  readonly outcome = "unknown";
-  readonly operation: "publish" | "pull" | "acknowledge" | "modifyAckDeadline";
-  readonly resource: string;
-  /**
-   * Creates the error.
-   * @param operation Operation that failed.
-   * @param cause Failure that caused this error.
-   */
-  constructor(operation: PubsubOutcomeError["operation"], resource: string, cause: unknown) {
-    super(
-      "Pub/Sub operation outcome is unknown; reconcile delivery/application state before deciding whether to repeat.",
-      { cause },
-    );
-    this.name = "PubsubOutcomeError";
-    this.operation = operation;
-    this.resource = resource;
-  }
 }
 /** Strict resource IDs are literal names, not slashes, project overrides or arbitrary URL segments. */
 function resourceId(value: string): string {
@@ -516,3 +484,5 @@ export class PubsubClient {
 export function createPubsubClient(options: PubsubClientOptionsType): PubsubClient {
   return new PubsubClient(options);
 }
+
+export { PubsubError, PubsubOutcomeError } from "./error.ts";

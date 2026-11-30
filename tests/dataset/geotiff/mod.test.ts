@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
 import { decodeBase64 } from "@std/encoding/base64";
 import native from "../../fixtures/geotiff/independent.json" with { type: "json" };
-import { createFormatLedger, openGeotiff } from "../../../src/dataset/geotiff.ts";
+import { createFormatLedger, openGeotiff } from "../../../src/dataset/geotiff/mod.ts";
 import type { ByteSource } from "../../../src/source.ts";
 import type { FormatLedger } from "../../../src/format/budget.ts";
 

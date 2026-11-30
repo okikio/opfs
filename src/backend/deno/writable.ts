@@ -1,6 +1,6 @@
 /** Queued positional access owns one Deno file until the winning close or abort retires it. @module */
 import { toView } from "../../bytes.ts";
-import type { DriverWritableFile } from "../../driver/file.ts";
+import type { DriverWritableFile } from "../../driver/file/mod.ts";
 import { QueuedWritableFile, type WritableOptionsType } from "../../driver/writable.ts";
 import type { PathType } from "../../path.ts";
 

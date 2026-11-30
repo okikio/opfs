@@ -9,7 +9,7 @@ import { defineRecordDriver } from "../../../src/driver/record.ts";
 import type { RecordBackend } from "../../../src/driver/record.ts";
 import type { ByteSource } from "../../../src/source.ts";
 import { createByteSource } from "../../../src/source.ts";
-import { createNativeTink } from "../../../src/crypto/tink.ts";
+import { createNativeTink } from "../../../src/crypto/tink/mod.ts";
 import type { FetchType } from "../../../src/client/request.ts";
 import type { TusClientOptionsType } from "../../../src/transfer/tus.ts";
 import type { TransferCheckpointType } from "../../../src/transfer/mod.ts";

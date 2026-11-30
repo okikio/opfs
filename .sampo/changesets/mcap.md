@@ -22,5 +22,5 @@ separate result and scan limits. Sparse pages can be empty and still carry a con
 their checked chunk or attachment CRC scope; ordinary unchunked messages require an explicit whole-data check. Raw
 payload sources remain unchecked and borrow the original resource. Independent Python writer/reader paths verify
 complete native bytes and the zero-summary footer CRC, but do not establish cross-vendor conformance. Compressed chunks,
-index-driven lookup, payload decoders and authenticity are unsupported. The [guide](../docs/dataset/mcap.md) explains lifetime
-budgets, cancellation and verification costs.
+index-driven lookup, payload decoders and authenticity are unsupported. The [guide](../docs/dataset/mcap.md) explains
+lifetime budgets, cancellation and verification costs.

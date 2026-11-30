@@ -6,6 +6,16 @@ import { assertRangeResponse, resolveRange } from "../../client/range.ts";
 import { RequestMetrics, sendRequest } from "../../client/request.ts";
 import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import { readResponse } from "../../client/response.ts";
+import type {
+  OnedriveItemType,
+  OnedriveMissingType,
+  OnedriveOptionsType,
+  OnedrivePageType,
+  OnedriveTargetType,
+  OnedriveUploadStatusType,
+  OnedriveUploadType,
+} from "./types.ts";
+import { OnedriveError, OnedrivePublicationError } from "./error.ts";
 
 /** Nonfinal upload fragments follow the native 320 KiB protocol alignment. */
 export const ONEDRIVE_CHUNK_BYTES = 320 * 1024;
@@ -24,87 +34,6 @@ const ItemSchema = z.object({
   cTag: z.string().optional(),
   parentReference: z.object({ driveId: z.string().optional(), id: z.string().optional() }).optional(),
 });
-/** Names do not identify paths; IDs are scoped to the explicitly selected drive. */
-export interface OnedriveItemType {
-  readonly id: string;
-  readonly name: string;
-  readonly size: number;
-  readonly kind: "file" | "folder" | "package" | "remote" | "other";
-  readonly deleted: boolean;
-  /** Informational tags. They do not pin separate download capability requests. */
-  readonly etag?: string;
-  readonly ctag?: string;
-  readonly driveId?: string;
-  readonly parentId?: string;
-}
-/** Graph OAuth and preauthenticated file/session authorities are deliberately separate. */
-export interface OnedriveOptionsType {
-  readonly driveId: string;
-  /** Called only for admitted Graph URLs, never download/upload capabilities. */
-  readonly token: (url: URL, signal?: AbortSignal) => string | Promise<string>;
-  readonly endpoint?: string | URL;
-  readonly fetch?: FetchType;
-  readonly request?: RequestPolicyType;
-  /** Exact origins only; no wildcard suffix or automatic Graph-origin admission. */
-  readonly downloadOrigins?: readonly string[];
-  readonly uploadOrigins?: readonly string[];
-  /** Optional additional path boundary for admitted upload origins. Each prefix begins and ends with '/'. */
-  readonly uploadPrefixes?: readonly string[];
-  /** Explicit private fixture policy. HTTPS is required by default for every endpoint/capability. */
-  readonly allowHttp?: boolean;
-  readonly maxPages?: number;
-  readonly maxEntries?: number;
-}
-/** Creating by parent/name and updating an existing ID are distinct native operations. */
-export type OnedriveTargetType =
-  | Readonly<{ kind: "create"; parentId: string; name: string; conflict?: "fail" | "replace" | "rename" }>
-  | Readonly<{ kind: "update"; itemId: string }>;
-/** Sensitive capability and fixed-size source contract retained for explicit recovery. */
-export interface OnedriveUploadType {
-  readonly url: string;
-  readonly driveId: string;
-  readonly size: number;
-  readonly target: OnedriveTargetType;
-  readonly expires: string;
-}
-/** Inclusive missing extent. An absent end means through the end of the fixed source. */
-export interface OnedriveMissingType {
-  readonly start: number;
-  readonly end?: number;
-}
-/** Missing ranges can be partial evidence; they are not a committed contiguous offset. */
-export type OnedriveUploadStatusType =
-  | Readonly<{ complete: false; missing: readonly OnedriveMissingType[]; expires: string }>
-  | Readonly<{ complete: true; item: OnedriveItemType }>;
-/** One page preserves item identity and opaque continuation authority. */
-export interface OnedrivePageType {
-  readonly items: readonly OnedriveItemType[];
-  readonly next?: string;
-}
-/** Native failure excludes provider URLs, tokens and response bodies from the message. */
-export class OnedriveError extends Error {
-  readonly status: number;
-  /**
-   * Creates the error.
-   * @param status HTTP status the service returned.
-   */
-  constructor(status: number) {
-    super(`Microsoft Graph drive request failed with HTTP ${status}.`);
-    this.name = "OnedriveError";
-    this.status = status;
-  }
-}
-/** A dispatched mutation lacks a validated acknowledgement. Later metadata cannot attribute that write. */
-export class OnedrivePublicationError extends Error {
-  /**
-   * Creates the error.
-   * @param cause Failure that caused this error.
-   */
-  constructor(cause: unknown) {
-    super("OneDrive mutation has no validated acknowledgement; reconcile without blind replay.", { cause });
-    this.name = "OnedrivePublicationError";
-  }
-}
 /** Control code units have no ID/name route interpretation, including embedded NUL. */
 function controls(value: string): boolean {
   for (let at = 0; at < value.length; at++) {
@@ -581,3 +510,15 @@ export class OnedriveClient {
     }
   }
 }
+
+export type {
+  OnedriveItemType,
+  OnedriveMissingType,
+  OnedriveOptionsType,
+  OnedrivePageType,
+  OnedriveTargetType,
+  OnedriveUploadStatusType,
+  OnedriveUploadType,
+} from "./types.ts";
+
+export { OnedriveError, OnedrivePublicationError } from "./error.ts";

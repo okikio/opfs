@@ -19,5 +19,6 @@ export async function preview(blob: Blob, subtle: SubtleCrypto): Promise<Uint8Ar
 Ordinary 32 KiB XPRESS-Huffman resources now share the existing WIM index and whole-resource SHA-1 policy. Packed source
 bytes and decoded sizes remain distinct. A deferred range decodes complete selected chunks and leaves the resource hash
 pending; default verification decodes the full resource. Finite tables, chunks, CPU steps and materialized output remain
-explicit. The [guide](../docs/archive/wim.md) explains the strict native writer termination profile and genuine wimlib/7-Zip
-full-byte evidence. This does not certify the whole image or add plain XPRESS, LZX, LZMS, solid or split images.
+explicit. The [guide](../docs/archive/wim.md) explains the strict native writer termination profile and genuine
+wimlib/7-Zip full-byte evidence. This does not certify the whole image or add plain XPRESS, LZX, LZMS, solid or split
+images.

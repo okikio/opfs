@@ -9,7 +9,7 @@ import type {
   FileDriverSignalOptionsType,
   FileDriverWriteOptionsType,
   WritableOptionsType,
-} from "../driver/file.ts";
+} from "../driver/file/mod.ts";
 import type { PathType } from "../path.ts";
 
 /** Options for a thin filesystem adapter over one file-shaped driver. */

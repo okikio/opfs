@@ -10,51 +10,19 @@ import { RequestMetrics, sendRequest } from "../../client/request.ts";
 import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import { readResponse } from "../../client/response.ts";
 import { collectBytes } from "../../stream/mod.ts";
+import type {
+  YandexDownloadType,
+  YandexMutationType,
+  YandexOperationType,
+  YandexPageType,
+  YandexReadOptionsType,
+  YandexResourceType,
+  YandexUploadType,
+} from "./types.ts";
+import { YandexError, YandexPublicationError } from "./error.ts";
 
 /** Local buffer ceiling, independent of subscription-dependent provider file limits. */
 export const YANDEX_BUFFER_BYTES = 64 * 1024 * 1024;
-/** Paths are mutable native addresses. These fields establish no immutable version or ID. */
-export interface YandexResourceType {
-  readonly path: string;
-  readonly name: string;
-  readonly kind: "file" | "directory";
-  readonly size?: number;
-  readonly md5?: string;
-  readonly mediaType?: string;
-  readonly modified?: string;
-}
-/** One native offset page; concurrent directory changes can make pagination omit entries. */
-export interface YandexPageType {
-  readonly directory: YandexResourceType;
-  readonly entries: readonly YandexResourceType[];
-  readonly offset: number;
-  readonly limit: number;
-  readonly total: number;
-}
-/** Only the native operation route on the configured API authority may receive OAuth. */
-export interface YandexOperationType {
-  readonly id: string;
-  readonly href: string;
-}
-/** Completion acknowledges the service's operation, not atomic tree or revision semantics. */
-export type YandexMutationType =
-  | {
-    readonly state: "completed";
-    readonly path: string;
-    readonly from?: string;
-    readonly acknowledgment: "http-201" | "http-204";
-  }
-  | {
-    readonly state: "pending";
-    readonly path: string;
-    readonly from?: string;
-    readonly operation: YandexOperationType;
-    readonly acknowledgment: "http-202";
-  };
-/** Upload202 has no documented operation link, so it must not be promoted to completed. */
-export type YandexUploadType =
-  | { readonly state: "created"; readonly path: string; readonly size: number; readonly acknowledgment: "http-201" }
-  | { readonly state: "pending"; readonly path: string; readonly size: number; readonly acknowledgment: "http-202" };
 /** Token issuance/account identity belong to the caller; construction does no discovery. */
 export interface YandexOptionsType {
   readonly token: (url: URL, signal?: AbortSignal) => string | Promise<string>;
@@ -71,44 +39,6 @@ export interface YandexOptionsType {
   readonly maxBytes?: number;
   readonly maxPages?: number;
   readonly maxEntries?: number;
-}
-/** Extent validation is separate from provider-verified immutable source identity. */
-export interface YandexReadOptionsType {
-  readonly at?: number;
-  readonly length?: number;
-  readonly signal?: AbortSignal;
-}
-/** Caller owns this stream and must consume or cancel it. */
-export interface YandexDownloadType {
-  readonly resource: YandexResourceType;
-  readonly bytes: ReadableStream<Uint8Array>;
-  readonly length: number;
-  readonly evidence: "server-trusted";
-}
-/** Sanitized service failure; arbitrary injected capability errors retain caller-owned context. */
-export class YandexError extends Error {
-  readonly status: number;
-  /**
-   * Creates the error.
-   * @param status HTTP status the service returned.
-   */
-  constructor(status: number) {
-    super("Yandex Disk request failed.");
-    this.name = "YandexError";
-    this.status = status;
-  }
-}
-/** Dispatch occurred without a delivered trustworthy receipt. Reconcile before another mutation. */
-export class YandexPublicationError extends Error {
-  readonly outcome = "unknown";
-  /**
-   * Creates the error.
-   * @param cause Failure that caused this error.
-   */
-  constructor(cause: unknown) {
-    super("Yandex Disk mutation outcome is unknown; reconcile before retrying.", { cause });
-    this.name = "YandexPublicationError";
-  }
 }
 const ResourceSchema = z.object({
   path: z.string(),
@@ -695,3 +625,15 @@ export class YandexClient {
     );
   }
 }
+
+export type {
+  YandexDownloadType,
+  YandexMutationType,
+  YandexOperationType,
+  YandexPageType,
+  YandexReadOptionsType,
+  YandexResourceType,
+  YandexUploadType,
+} from "./types.ts";
+
+export { YandexError, YandexPublicationError } from "./error.ts";

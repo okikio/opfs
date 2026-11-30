@@ -4,7 +4,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import native from "../fixtures/binhex/independent.json" with { type: "json" };
 import negatives from "../fixtures/binhex/negative.json" with { type: "json" };
 import { openZip } from "../../src/archive/zip/mod.ts";
-import { createFormatLedger, FormatError, openBinHex } from "../../src/archive/binhex.ts";
+import { createFormatLedger, FormatError, openBinHex } from "../../src/archive/binhex/mod.ts";
 import type { ByteSource } from "../../src/source.ts";
 
 // Authored controls use a table recurrence independent of the production bit loop.

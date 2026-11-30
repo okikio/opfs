@@ -13,8 +13,8 @@ import type {
   FileDriverSignalOptionsType,
   FileDriverStatType,
   FileDriverWriteOptionsType,
-} from "../../driver/file.ts";
-import { defineFileDriver } from "../../driver/file.ts";
+} from "../../driver/file/mod.ts";
+import { defineFileDriver } from "../../driver/file/mod.ts";
 import { createLocalPath } from "../../driver/local.ts";
 import { createNodeDriver, type NodeDriverOptionsType } from "../node/driver.ts";
 import { FileSystemError, throwIfAborted } from "../../error.ts";

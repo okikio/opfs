@@ -1,6 +1,6 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
-import { openCryptomator } from "../../src/crypto/cryptomator.ts";
+import { openCryptomator } from "../../src/crypto/cryptomator/mod.ts";
 import { createBlobSource } from "../../src/source.ts";
 import { openZip } from "../../src/archive/zip/mod.ts";
 import { expectBytes, finish, report } from "../harness/result.ts";

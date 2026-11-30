@@ -2,7 +2,7 @@ import { IndexedDbBackend, openIndexedDbDriver } from "../../../src/backend/inde
 import { committed, waitForRequest } from "../../../src/backend/indexeddb/transaction.ts";
 import { FileSystemError } from "../../../src/error.ts";
 import type { FileRecordType } from "../../../src/schema/mod.ts";
-import type { FileDriverWriteOptionsType } from "../../../src/driver/file.ts";
+import type { FileDriverWriteOptionsType } from "../../../src/driver/file/mod.ts";
 import type { IndexedDbOpenOptionsType } from "../../../src/backend/indexeddb/driver.ts";
 import { withReleases } from "../../harness/close.ts";
 

@@ -7,92 +7,9 @@ import { close } from "../../close.ts";
 import { openBytes } from "../../stream/mod.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { resolveRange } from "../../client/range.ts";
-import type { FileDriverReadOptionsType, FileDriverSignalOptionsType } from "../../driver/file.ts";
-
-/** Per-target credentials are evaluated only after routing admission.
- * Redirected authentication query fields are stripped. A DataNode callback must
- * explicitly supply its own token/user context, even on the same origin.
- */
-export interface WebhdfsAuthType {
-  readonly headers?: HeadersInit;
-  readonly query?: Readonly<Partial<Record<"user.name" | "doas" | "delegation", string>>>;
-}
-
-/** A configured protocol endpoint. Construction does no I/O or credential discovery. */
-export interface WebhdfsClientOptionsType {
-  readonly name?: string;
-  /** NameNode HTTP(S) prefix, normally https://name.example/webhdfs/v1. */
-  readonly endpoint: string | URL;
-  /** HDFS path prefix, not a security sandbox against server-side aliases or changes. */
-  readonly root?: string;
-  /** Exact origins, including scheme and port. No NameNode or wildcard origin is implicitly allowed. */
-  readonly dataOrigins: readonly string[];
-  readonly auth?: (url: URL, target: "namenode" | "datanode") => WebhdfsAuthType | Promise<WebhdfsAuthType>;
-  readonly fetch?: FetchType;
-  readonly policy?: RequestPolicyType;
-  /** Bounded materialized CREATE/APPEND payload; default 8 MiB. */
-  readonly maxWriteBytes?: number;
-  /** Per OPEN stream limit; default 1 GiB, independent of the driver's readFile limit. */
-  readonly maxReadBytes?: number;
-  readonly maxEntries?: number;
-  readonly maxPages?: number;
-}
-
-/** Native status. SYMLINK entries remain visible to direct protocol callers. */
-export interface WebhdfsEntryType {
-  readonly name: string;
-  readonly kind: "file" | "directory" | "link";
-  readonly size: number;
-  readonly lastModified: number;
-}
-
-/** HTTP failure retains status without copying token-bearing URLs or remote exception text. */
-export class WebhdfsError extends Error {
-  readonly status: number;
-  readonly operation: string;
-  /**
-   * Creates the error.
-   * @param status HTTP status the service returned.
-   * @param operation Operation that failed.
-   */
-  constructor(status: number, operation: string) {
-    super(`WebHDFS ${operation} failed with HTTP ${status}.`);
-    this.name = "WebhdfsError";
-    this.status = status;
-    this.operation = operation;
-  }
-}
-
-/** A successful HTTP response explicitly rejected a namespace operation with boolean=false.
- * The response does not identify a more specific reason, so no status or cause is fabricated.
- */
-export class WebhdfsRejectionError extends Error {
-  readonly operation: string;
-  /**
-   * Creates the error.
-   * @param operation Operation that failed.
-   */
-  constructor(operation: string) {
-    super(`WebHDFS ${operation} returned boolean false.`);
-    this.name = "WebhdfsRejectionError";
-    this.operation = operation;
-  }
-}
-
-/** Mutation outcome is unknown. APPEND must never be blindly retried after this failure. */
-export class WebhdfsPublicationError extends Error {
-  readonly operation: string;
-  /**
-   * Creates the error.
-   * @param operation Operation that failed.
-   * @param cause Failure that caused this error.
-   */
-  constructor(operation: string, cause: unknown) {
-    super(`WebHDFS ${operation} has no complete acknowledgement; reconcile before retry.`, { cause });
-    this.name = "WebhdfsPublicationError";
-    this.operation = operation;
-  }
-}
+import type { FileDriverReadOptionsType, FileDriverSignalOptionsType } from "../../driver/file/mod.ts";
+import type { WebhdfsClientOptionsType, WebhdfsEntryType } from "./types.ts";
+import { WebhdfsError, WebhdfsPublicationError, WebhdfsRejectionError } from "./error.ts";
 
 /** The client owns wire semantics; rename/mkdir/recursive delete are not canonical file primitives. */
 export interface WebhdfsClient {
@@ -621,3 +538,7 @@ class Client implements WebhdfsClient {
 export function createWebhdfsClient(options: WebhdfsClientOptionsType): WebhdfsClient {
   return new Client(options);
 }
+
+export type { WebhdfsAuthType, WebhdfsClientOptionsType, WebhdfsEntryType } from "./types.ts";
+
+export { WebhdfsError, WebhdfsPublicationError, WebhdfsRejectionError } from "./error.ts";
