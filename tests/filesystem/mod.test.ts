@@ -1119,7 +1119,7 @@ describe("file admission after lock acquisition", () => {
   for (const physical of ["link", "foreign"] as const) {
     it(`reports read-dir when refusing traversal of a ${physical} entry`, async () => {
       const native = createMemoryAdapter();
-      await native.createDir("/target");
+      await native.mkdir("/target");
       await native.writeFile("/target/file", new Uint8Array([1]), { mode: "replace" });
       let refused = true;
       let stats = 0;

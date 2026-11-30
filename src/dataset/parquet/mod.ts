@@ -4,10 +4,10 @@ import type {
   ParquetDataset,
   ParquetOpenOptionsType,
   ParquetPageEvidenceType,
+  ParquetPolicyType,
   ParquetReadOptionsType,
   ParquetReadType,
   ParquetRowGroupType,
-  PolicyType,
 } from "./types.ts";
 import { levels, values, width } from "./values.ts";
 import {
@@ -63,7 +63,7 @@ export async function openParquet(
     ...(stability === undefined ? {} : { stability }),
     read: readSource,
   });
-  const policy: PolicyType = {
+  const policy: ParquetPolicyType = {
     footer: options.maxFooterBytes ?? 8 * 1024 * 1024,
     header: options.maxPageHeaderBytes ?? 65536,
     page: options.maxPageBytes ?? 8 * 1024 * 1024,

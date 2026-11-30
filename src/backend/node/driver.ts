@@ -590,7 +590,7 @@ export class NodeBackend implements FileBackend {
   }
 
   /** Creates exactly one host directory. Parent creation belongs to the facade. */
-  async createDir(path: PathType, options: FileDriverSignalOptionsType = {}): Promise<void> {
+  async mkdir(path: PathType, options: FileDriverSignalOptionsType = {}): Promise<void> {
     this.#admit({ operation: "write", path });
     await this.#parents(path, options);
     throwIfAborted(options.signal, "mkdir", path);

@@ -176,9 +176,9 @@ export function defineFileDriver(backend: FileBackend, options: DefineFileDriver
       await backend.writeFile(path, data, requestOptions);
     },
     readDir: (path, requestOptions) => backend.readDir(path, requestOptions),
-    createDir: async (path, requestOptions) => {
+    mkdir: async (path, requestOptions) => {
       admit({ operation: "write", path });
-      await backend.createDir(path, requestOptions);
+      await backend.mkdir(path, requestOptions);
     },
     remove: async (path, requestOptions) => {
       admit({ operation: "remove", path });
