@@ -9,6 +9,7 @@ import { parseCid } from "../../../src/content/cid.ts";
 import adapted from "../../fixtures/unixfs/authored.json" with { type: "json" };
 import inlineFailure from "../../fixtures/unixfs/inline-failure.json" with { type: "json" };
 import fixture from "../../fixtures/unixfs/independent.json" with { type: "json" };
+import { expectDetached, expectShared } from "../../harness/prototype.ts";
 
 function reader(profile: typeof fixture.profiles[number]): UnixfsBlockReaderType {
   const blocks = new Map(profile.blocks.map((block) => [parseCid(block.cid).id, decodeBase64(block.base64)]));
@@ -56,6 +57,20 @@ describe("verified UnixFS native composition", () => {
       expect(symlink.kind).toBe("symlink");
       if (symlink.kind === "symlink") expect(new TextDecoder().decode(symlink.target)).toBe("nested/data.bin");
     }
+  });
+  it("keeps directory and file methods on shared prototypes and fails a detached call", async () => {
+    const profile = fixture.profiles[0]!, file = profile.files[0]!;
+    const first = await openUnixfs(profile.cid, reader(profile), { subtle: crypto.subtle });
+    const second = await openUnixfs(profile.cid, reader(profile), { subtle: crypto.subtle });
+    if (first.kind !== "directory" || second.kind !== "directory") throw new Error("Expected directory fixture");
+    expectShared(first, second, ["open"]);
+    const name = file.path.split("/")[0]!;
+    await expectDetached(first.open, name);
+    const a = await select(first, file.path), b = await select(second, file.path);
+    if (a.kind !== "file" || b.kind !== "file") throw new Error("Expected file fixture");
+    expectShared(a, b, ["read", "verify", "source"]);
+    await expectDetached(a.read);
+    exact((await a.read.bind(a)()).bytes, decodeBase64(file.base64));
   });
   it("reads genuine standalone raw and DAG-PB root files", async () => {
     for (const fixtureRoot of fixture.singleRoots) {
