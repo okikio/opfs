@@ -56,9 +56,7 @@ async function pack(): Promise<string> {
   await Deno.mkdir(output, { recursive: true });
   await run([
     "run",
-    "--config",
-    "tools/npm/deno.json",
-    "--no-lock",
+    "--frozen",
     "-A",
     "tools/npm/build.ts",
     version,

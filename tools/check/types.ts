@@ -7,8 +7,9 @@
  * that never run on Bun. Bun dependencies are selected from parsed imports, re-exports, import types and literal
  * dynamic imports, or a leading triple-slash type reference. Strings and ordinary comments do not select a host.
  *
- * A folder with its own `deno.json` (the npm build tool, for example) is checked with that configuration, since
- * its import map is not the package's. Copied guidance owns its examples and configurations upstream, so the
+ * A folder with its own `deno.json` that is not a workspace member is checked with that configuration, since its
+ * import map is not the package's. Workspace members, such as `tools/`, share the root configuration and lock.
+ * Copied guidance owns its examples and configurations upstream, so the
  * four maintained guidance folders under `.agents/` are inert here. Local agent validation remains checked.
  * Installed-consumer fixtures under `tests/package/consumer/` belong to `check:package`, whose real compilers
  * resolve the packed artifact in explicit portable, Node and Deno declaration environments.
@@ -112,10 +113,24 @@ const list = (base: string, ...patterns: string[]) =>
   execFileSync("git", ["-C", base, "ls-files", "-z", "--", ...patterns], { encoding: "utf8" }).split("\0")
     .filter(Boolean);
 
+/** Folder prefixes (`tools/`) of the root `deno.json` workspace members. */
+function workspace(base: string): string[] {
+  let config: { workspace?: readonly string[] } = {};
+  try {
+    config = JSON.parse(readFileSync(`${base}/deno.json`, "utf8"));
+  } catch (reason) {
+    if ((reason as { code?: string }).code !== "ENOENT") throw reason;
+  }
+  return (config.workspace ?? []).map((member) => `${member.replace(/^\.\//u, "").replace(/\/$/u, "")}/`);
+}
+
 /** Tracked repository programs, grouped by their owned Deno configuration and whether they load Bun's types. */
 export function groupFiles(base = root): GroupType[] {
+  // Workspace members share the root configuration and lock, so only other nested configurations form a group.
+  const members = workspace(base);
   const configs = list(base, "*/deno.json", "*/deno.jsonc")
     .filter((file) => !inert.some((pattern) => pattern.test(file)))
+    .filter((file) => !members.some((member) => file.startsWith(member)))
     .map((file) => file.slice(0, file.lastIndexOf("/") + 1));
   const result = new Map<string, GroupType>();
   for (const file of list(base, "*.ts", "*.mts")) {

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { groupFiles, usesBunTypes } from "./types.ts";
+import { flags, groupFiles, selectsWorker, usesBunTypes } from "./types.ts";
 
 describe("Bun type dependencies", () => {
   const dependencies = {
@@ -60,7 +60,10 @@ describe("tracked TypeScript selection", () => {
     try {
       // The index includes both copied examples and local validation, just as a staged adoption does.
       const files: Readonly<Record<string, string>> = {
+        "deno.json": '{ "workspace": ["./tools"] }\n',
         "mod.ts": "export {};\n",
+        "tools/deno.json": "{}\n",
+        "tools/run.ts": "export {};\n",
         "tests/fixtures.test.ts": "const fixture = 'import \"bun-types\";';\nexport { fixture };\n",
         "tests/package/prepare.ts": "export {};\n",
         "tests/package/consumer/deno.json": "{}\n",
@@ -90,7 +93,13 @@ describe("tracked TypeScript selection", () => {
       expect(groupFiles(root)).toEqual([
         {
           bun: false,
-          files: [".agents/skills-local/check.ts", "mod.ts", "tests/fixtures.test.ts", "tests/package/prepare.ts"],
+          files: [
+            ".agents/skills-local/check.ts",
+            "mod.ts",
+            "tests/fixtures.test.ts",
+            "tests/package/prepare.ts",
+            "tools/run.ts",
+          ],
         },
         {
           config: ".agents/validation/deno.jsonc",
@@ -101,5 +110,26 @@ describe("tracked TypeScript selection", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("worker environment", () => {
+  it("selects a file whose leading references name the worker library", () => {
+    expect(selectsWorker('/// <reference lib="esnext" />\n/// <reference lib="webworker" />\nexport {};\n')).toBe(true);
+    expect(selectsWorker('/// <reference lib="dom" />\nexport {};\n')).toBe(false);
+    expect(selectsWorker('export {};\n/// <reference lib="webworker" />\n')).toBe(false);
+  });
+
+  it("reuses the tsconfig options with only the esnext base library", () => {
+    expect(flags({ strict: true, target: "esnext", lib: ["dom"], types: ["node"] })).toEqual([
+      "--strict",
+      "true",
+      "--target",
+      "esnext",
+      "--lib",
+      "esnext",
+      "--types",
+      "",
+    ]);
   });
 });
