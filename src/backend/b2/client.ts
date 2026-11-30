@@ -4,9 +4,12 @@ import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
 import type { FetchType } from "../../client/request.ts";
 import { readResponse, readText } from "../../client/response.ts";
 import type {
+  ObjectDeleteOptionsType,
   ObjectGetOptionsType,
   ObjectListOptionsType,
+  ObjectListType,
   ObjectPutOptionsType,
+  ObjectReceiptType,
   ObjectStatType,
 } from "../../driver/object.ts";
 import type { B2AuthorizationType, B2Client, B2ClientOptionsType, B2FileType } from "./types.ts";
@@ -123,24 +126,58 @@ export async function authorizeB2(options: {
   endpoint(result.downloadUrl);
   return result;
 }
-/** Create a single-bucket native B2 client. Uploads buffer admitted bytes for native SHA1; streams are rejected before I/O. */
-export function createB2Client(options: B2ClientOptionsType): B2Client {
-  const auth = B2AuthorizationSchema.parse(options.authorization);
-  const api = endpoint(auth.apiUrl);
-  const downloadUrl = endpoint(auth.downloadUrl);
-  if (!options.bucketId) throw new TypeError("B2 bucketId is required.");
-  const bucketId = options.bucketId;
-  const fetch = options.fetch;
-  const subtle = options.subtle;
-  const maxUploadBytes = options.maxUploadBytes ?? B2_UPLOAD_BYTES;
-  if (checkInteger(maxUploadBytes, "maxUploadBytes") < 1 || maxUploadBytes > B2_UPLOAD_BYTES) {
-    throw new RangeError("B2 upload policy exceeds the implementation ceiling.");
+/**
+ * The single-bucket B2 client that {@link createB2Client} returns.
+ *
+ * Every method is on the prototype, so one client costs its configuration
+ * fields and nothing per method. The borrowed `fetch` is called without a
+ * receiver, because a browser's `fetch` throws "Illegal invocation" when it is
+ * called as a method of another object.
+ */
+class Client implements B2Client {
+  readonly name = "b2";
+  /** Credential-free namespace used to bind persistent source identities. */
+  readonly identity: string;
+  readonly maxUploadBytes: number;
+  readonly capabilities = Object.freeze({
+    rangeRead: true,
+    streamRead: true,
+    streamWrite: false,
+    copy: false,
+    conditionalWrite: false,
+    multipart: false,
+    metadata: true,
+    versions: true,
+  });
+  readonly #auth: B2AuthorizationType;
+  readonly #api: URL;
+  readonly #downloadUrl: URL;
+  readonly #bucketId: string;
+  readonly #fetch: FetchType;
+  readonly #subtle: SubtleCrypto;
+
+  constructor(options: B2ClientOptionsType) {
+    this.#auth = B2AuthorizationSchema.parse(options.authorization);
+    this.#api = endpoint(this.#auth.apiUrl);
+    this.#downloadUrl = endpoint(this.#auth.downloadUrl);
+    if (!options.bucketId) throw new TypeError("B2 bucketId is required.");
+    this.#bucketId = options.bucketId;
+    this.#fetch = options.fetch;
+    this.#subtle = options.subtle;
+    const maxUploadBytes = options.maxUploadBytes ?? B2_UPLOAD_BYTES;
+    if (checkInteger(maxUploadBytes, "maxUploadBytes") < 1 || maxUploadBytes > B2_UPLOAD_BYTES) {
+      throw new RangeError("B2 upload policy exceeds the implementation ceiling.");
+    }
+    this.maxUploadBytes = maxUploadBytes;
+    this.identity = `b2:${this.#api.origin}:${this.#auth.accountId}:${this.#bucketId}`;
   }
+
   /** Every call is one attempt; redirect refusal prevents token forwarding to another endpoint. */
-  async function call(operation: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
-    const response = await fetch(new URL(`/b2api/v4/${operation}`, api), {
+  async #call(operation: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
+    const fetch = this.#fetch;
+    const response = await fetch(new URL(`/b2api/v4/${operation}`, this.#api), {
       method: "POST",
-      headers: { authorization: auth.authorizationToken, "content-type": "application/json" },
+      headers: { authorization: this.#auth.authorizationToken, "content-type": "application/json" },
       body: JSON.stringify(body),
       redirect: "error",
       credentials: "omit",
@@ -148,31 +185,37 @@ export function createB2Client(options: B2ClientOptionsType): B2Client {
     });
     return await json(response);
   }
+
   /** Receipt attribution checks the configured bucket and exact requested name/ID. */
-  function file(value: unknown, expected?: { readonly fileId?: string; readonly fileName?: string }): B2FileType {
+  #file(value: unknown, expected?: { readonly fileId?: string; readonly fileName?: string }): B2FileType {
     const parsed = B2FileSchema.parse(value);
     if (
-      parsed.bucketId !== bucketId || (expected?.fileId !== undefined && parsed.fileId !== expected.fileId) ||
+      parsed.bucketId !== this.#bucketId || (expected?.fileId !== undefined && parsed.fileId !== expected.fileId) ||
       (expected?.fileName !== undefined && parsed.fileName !== expected.fileName)
     ) throw new TypeError("B2 returned a different file identity.");
     return parsed;
   }
-  async function getFileInfo(fileId: string, request: { readonly signal?: AbortSignal } = {}): Promise<B2FileType> {
-    if (!fileId) throw new TypeError("B2 file ID is required.");
-    return file(await call("b2_get_file_info", { fileId }, request.signal), { fileId });
-  }
-  async function current(key: string, signal?: AbortSignal): Promise<B2FileType | null> {
+
+  /** Reads the newest version of `key`, or `null` when B2 lists another name first. */
+  async #current(key: string, signal?: AbortSignal): Promise<B2FileType | null> {
     name(key);
+    const bucketId = this.#bucketId;
     const result = z.object({ files: z.array(z.unknown()).max(1) }).parse(
-      await call("b2_list_file_names", { bucketId, prefix: key, startFileName: key, maxFileCount: 1 }, signal),
+      await this.#call("b2_list_file_names", { bucketId, prefix: key, startFileName: key, maxFileCount: 1 }, signal),
     );
     const first = result.files[0];
     if (first === undefined) return null;
-    const parsed = file(first);
+    const parsed = this.#file(first);
     return parsed.fileName === key ? parsed : null;
   }
-  async function download(input: B2FileType, request: ObjectGetOptionsType = {}): Promise<ReadableStream<Uint8Array>> {
-    const snapshot = file(input);
+
+  async getFileInfo(fileId: string, request: { readonly signal?: AbortSignal } = {}): Promise<B2FileType> {
+    if (!fileId) throw new TypeError("B2 file ID is required.");
+    return this.#file(await this.#call("b2_get_file_info", { fileId }, request.signal), { fileId });
+  }
+
+  async download(input: B2FileType, request: ObjectGetOptionsType = {}): Promise<ReadableStream<Uint8Array>> {
+    const snapshot = this.#file(input);
     name(snapshot.fileName);
     if (
       request.revision !== undefined &&
@@ -195,11 +238,12 @@ export function createB2Client(options: B2ClientOptionsType): B2Client {
       });
     }
     const ranged = at !== 0 || expected !== snapshot.contentLength;
-    const url = new URL("/b2api/v4/b2_download_file_by_id", downloadUrl);
+    const url = new URL("/b2api/v4/b2_download_file_by_id", this.#downloadUrl);
     url.searchParams.set("fileId", snapshot.fileId);
+    const fetch = this.#fetch;
     const response = await fetch(url, {
       headers: {
-        authorization: auth.authorizationToken,
+        authorization: this.#auth.authorizationToken,
         ...(ranged ? { range: `bytes=${at}-${at + expected - 1}` } : {}),
       },
       redirect: "error",
@@ -242,195 +286,211 @@ export function createB2Client(options: B2ClientOptionsType): B2Client {
       });
     }
   }
-  return {
-    name: "b2",
-    identity: `b2:${api.origin}:${auth.accountId}:${bucketId}`,
-    maxUploadBytes,
-    capabilities: {
-      rangeRead: true,
-      streamRead: true,
-      streamWrite: false,
-      copy: false,
-      conditionalWrite: false,
-      multipart: false,
-      metadata: true,
-      versions: true,
-    },
-    getFileInfo,
-    download,
-    async head(key, request) {
-      const value = await current(key, request?.signal);
-      return value === null ? null : stat(value);
-    },
-    async get(key, request = {}) {
-      name(key);
-      if (request.revision !== undefined && request.revision.kind !== "version") {
-        throw new TypeError("B2 only admits native file-ID revisions.");
-      }
-      const value = request.revision === undefined
-        ? await current(key, request.signal)
-        : await getFileInfo(request.revision.value, request);
-      if (value === null) throw new B2Error(404, "file_not_present");
-      if (value.fileName !== key) throw new TypeError("B2 revision belongs to another file name.");
-      return await download(value, request);
-    },
-    async put(key, body, request: ObjectPutOptionsType = {}) {
-      name(key);
-      if (request.revision !== undefined || request.ifMatch !== undefined || request.ifNoneMatch !== undefined) {
-        throw new TypeError("B2 native upload cannot enforce destination write conditions.");
-      }
-      if (!isBytes(body)) throw new TypeError("B2 single-file upload requires materialized bytes.");
-      const view = toView(body);
-      if (view.byteLength > maxUploadBytes || (request.size !== undefined && request.size !== view.byteLength)) {
-        throw new RangeError("B2 upload exceeds policy or differs from the declared size.");
-      }
-      const metadata = Object.entries(request.metadata ?? {});
-      if (metadata.length > 10) throw new RangeError("B2 file info admits at most ten entries.");
-      const infoHeaders: Record<string, string> = {};
-      let headerBytes = "X-Bz-File-Name: ".length + encodeURIComponent(key).length + 2;
-      for (const [field, value] of metadata) {
-        if (!/^[a-z0-9_-]{1,50}$/.test(field) || field.startsWith("b2-") || typeof value !== "string") {
-          throw new TypeError(
-            "B2 metadata keys require 1..50 lowercase ASCII letters, digits, underscores or hyphens, excluding reserved b2- names.",
-          );
-        }
-        if (value.length > 2048) throw new RangeError("B2 metadata exceeds the preliminary string budget.");
-        const encoded = encodeURIComponent(value);
-        headerBytes += "X-Bz-Info-".length + field.length + 2 + encoded.length + 2;
-        if (headerBytes > 2048) {
-          throw new RangeError("B2 name and metadata exceed the conservative 2048-byte header budget.");
-        }
-        infoHeaders[`x-bz-info-${field}`] = encoded;
-      }
-      if (headerBytes > 2048) throw new RangeError("B2 name exceeds the upload header safety budget.");
-      const bytes = new Uint8Array(view); // Freeze admitted bytes before asynchronous hashing and URL acquisition.
-      request.signal?.throwIfAborted();
-      const digest = new Uint8Array(await subtle.digest("SHA-1", bytes));
-      const sha1 = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-      const target = z.object({ bucketId: z.string(), uploadUrl: z.string(), authorizationToken: z.string().min(1) })
-        .parse(await call("b2_get_upload_url", { bucketId }, request.signal));
-      if (target.bucketId !== bucketId) throw new TypeError("B2 upload URL belongs to another bucket.");
-      const url = endpoint(target.uploadUrl, true);
-      const headers = new Headers({
-        authorization: target.authorizationToken,
-        "x-bz-file-name": encodeURIComponent(key),
-        "content-type": request.mediaType ?? "application/octet-stream",
-        "content-length": String(bytes.byteLength),
-        "x-bz-content-sha1": sha1,
-        ...infoHeaders,
-      });
-      request.signal?.throwIfAborted();
-      let response: Response;
-      try {
-        response = await fetch(url, {
-          method: "POST",
-          headers,
-          body: toRequestBytes(bytes),
-          redirect: "error",
-          credentials: "omit",
-          ...(request.signal === undefined ? {} : { signal: request.signal }),
-        });
-      } catch (cause) {
-        throw new B2PublicationError(cause);
-      }
-      if (response.status !== 200) {
-        // A server timeout/failure can follow publication. Only a concrete client
-        // rejection is a known negative acknowledgement; never replay ambiguity.
-        const ambiguous = response.status < 400 || response.status >= 500 || response.status === 408;
-        try {
-          await json(response);
-          throw new B2Error(response.status, "unexpected-upload-status");
-        } catch (cause) {
-          if (ambiguous) throw new B2PublicationError(cause);
-          throw cause;
-        }
-      }
-      try {
-        const receipt = file(await json(response), { fileName: key });
-        if (receipt.contentLength !== bytes.byteLength || receipt.contentSha1 !== sha1) {
-          throw new TypeError("B2 upload receipt differs from admitted bytes.");
-        }
-        for (const [field, value] of metadata) {
-          if (receipt.fileInfo[field] !== value) throw new TypeError("B2 receipt differs from admitted metadata.");
-        }
-        return stat(receipt);
-      } catch (cause) {
-        throw new B2PublicationError(cause);
-      }
-    },
-    async delete(key, request = {}) {
-      name(key);
-      if (request.revision !== undefined) {
+
+  async head(key: string, request?: { readonly signal?: AbortSignal }): Promise<ObjectStatType | null> {
+    const value = await this.#current(key, request?.signal);
+    return value === null ? null : stat(value);
+  }
+
+  async get(key: string, request: ObjectGetOptionsType = {}): Promise<ReadableStream<Uint8Array>> {
+    name(key);
+    if (request.revision !== undefined && request.revision.kind !== "version") {
+      throw new TypeError("B2 only admits native file-ID revisions.");
+    }
+    const value = request.revision === undefined
+      ? await this.#current(key, request.signal)
+      : await this.getFileInfo(request.revision.value, request);
+    if (value === null) throw new B2Error(404, "file_not_present");
+    if (value.fileName !== key) throw new TypeError("B2 revision belongs to another file name.");
+    return await this.download(value, request);
+  }
+
+  async put(
+    key: string,
+    body: Uint8Array | ReadableStream<Uint8Array>,
+    request: ObjectPutOptionsType = {},
+  ): Promise<ObjectReceiptType> {
+    const bucketId = this.#bucketId;
+    name(key);
+    if (request.revision !== undefined || request.ifMatch !== undefined || request.ifNoneMatch !== undefined) {
+      throw new TypeError("B2 native upload cannot enforce destination write conditions.");
+    }
+    if (!isBytes(body)) throw new TypeError("B2 single-file upload requires materialized bytes.");
+    const view = toView(body);
+    if (view.byteLength > this.maxUploadBytes || (request.size !== undefined && request.size !== view.byteLength)) {
+      throw new RangeError("B2 upload exceeds policy or differs from the declared size.");
+    }
+    const metadata = Object.entries(request.metadata ?? {});
+    if (metadata.length > 10) throw new RangeError("B2 file info admits at most ten entries.");
+    const infoHeaders: Record<string, string> = {};
+    let headerBytes = "X-Bz-File-Name: ".length + encodeURIComponent(key).length + 2;
+    for (const [field, value] of metadata) {
+      if (!/^[a-z0-9_-]{1,50}$/.test(field) || field.startsWith("b2-") || typeof value !== "string") {
         throw new TypeError(
-          "B2 hide cannot enforce a current-version condition; use deleteVersion for exact version removal.",
+          "B2 metadata keys require 1..50 lowercase ASCII letters, digits, underscores or hyphens, excluding reserved b2- names.",
         );
       }
+      if (value.length > 2048) throw new RangeError("B2 metadata exceeds the preliminary string budget.");
+      const encoded = encodeURIComponent(value);
+      headerBytes += "X-Bz-Info-".length + field.length + 2 + encoded.length + 2;
+      if (headerBytes > 2048) {
+        throw new RangeError("B2 name and metadata exceed the conservative 2048-byte header budget.");
+      }
+      infoHeaders[`x-bz-info-${field}`] = encoded;
+    }
+    if (headerBytes > 2048) throw new RangeError("B2 name exceeds the upload header safety budget.");
+    const bytes = new Uint8Array(view); // Freeze admitted bytes before asynchronous hashing and URL acquisition.
+    request.signal?.throwIfAborted();
+    const digest = new Uint8Array(await this.#subtle.digest("SHA-1", bytes));
+    const sha1 = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const target = z.object({ bucketId: z.string(), uploadUrl: z.string(), authorizationToken: z.string().min(1) })
+      .parse(await this.#call("b2_get_upload_url", { bucketId }, request.signal));
+    if (target.bucketId !== bucketId) throw new TypeError("B2 upload URL belongs to another bucket.");
+    const url = endpoint(target.uploadUrl, true);
+    const headers = new Headers({
+      authorization: target.authorizationToken,
+      "x-bz-file-name": encodeURIComponent(key),
+      "content-type": request.mediaType ?? "application/octet-stream",
+      "content-length": String(bytes.byteLength),
+      "x-bz-content-sha1": sha1,
+      ...infoHeaders,
+    });
+    request.signal?.throwIfAborted();
+    let response: Response;
+    try {
+      const fetch = this.#fetch;
+      response = await fetch(url, {
+        method: "POST",
+        headers,
+        body: toRequestBytes(bytes),
+        redirect: "error",
+        credentials: "omit",
+        ...(request.signal === undefined ? {} : { signal: request.signal }),
+      });
+    } catch (cause) {
+      throw new B2PublicationError(cause);
+    }
+    if (response.status !== 200) {
+      // A server timeout/failure can follow publication. Only a concrete client
+      // rejection is a known negative acknowledgement; never replay ambiguity.
+      const ambiguous = response.status < 400 || response.status >= 500 || response.status === 408;
       try {
-        const hidden = z.object({
-          action: z.literal("hide"),
-          bucketId: z.literal(bucketId),
-          fileName: z.literal(key),
-          fileId: z.string().min(1),
-        }).parse(await call("b2_hide_file", { bucketId, fileName: key }, request.signal));
-        void hidden;
+        await json(response);
+        throw new B2Error(response.status, "unexpected-upload-status");
       } catch (cause) {
-        if (cause instanceof B2Error) throw cause;
-        throw new B2PublicationError(cause);
+        if (ambiguous) throw new B2PublicationError(cause);
+        throw cause;
       }
-    },
-    async deleteVersion(input, request = {}) {
-      const snapshot = file(input);
-      name(snapshot.fileName);
-      try {
-        z.object({ fileId: z.literal(snapshot.fileId), fileName: z.literal(snapshot.fileName) }).parse(
-          await call(
-            "b2_delete_file_version",
-            { fileId: snapshot.fileId, fileName: snapshot.fileName },
-            request.signal,
-          ),
-        );
-      } catch (cause) {
-        if (cause instanceof B2Error) throw cause;
-        throw new B2PublicationError(cause);
+    }
+    try {
+      const receipt = this.#file(await json(response), { fileName: key });
+      if (receipt.contentLength !== bytes.byteLength || receipt.contentSha1 !== sha1) {
+        throw new TypeError("B2 upload receipt differs from admitted bytes.");
       }
-    },
-    async list(request: ObjectListOptionsType) {
-      if (request.prefix) name(request.prefix);
-      if (request.cursor !== undefined) name(request.cursor);
-      if (request.delimiter !== undefined && request.delimiter !== "/") {
-        throw new TypeError("This B2 profile admits only the slash delimiter.");
+      for (const [field, value] of metadata) {
+        if (receipt.fileInfo[field] !== value) throw new TypeError("B2 receipt differs from admitted metadata.");
       }
-      const limit = request.limit ?? 1000;
-      if (checkInteger(limit, "List limit") < 1 || limit > 10000) {
-        throw new RangeError("B2 list limit must be 1..10000.");
-      }
-      const result = z.object({ files: z.array(z.unknown()).max(limit), nextFileName: z.string().nullable() }).parse(
-        await call("b2_list_file_names", {
-          bucketId,
-          prefix: request.prefix,
-          maxFileCount: limit,
-          ...(request.delimiter === undefined ? {} : { delimiter: request.delimiter }),
-          ...(request.cursor === undefined ? {} : { startFileName: request.cursor }),
-        }, request.signal),
+      return stat(receipt);
+    } catch (cause) {
+      throw new B2PublicationError(cause);
+    }
+  }
+
+  async delete(key: string, request: ObjectDeleteOptionsType = {}): Promise<void> {
+    const bucketId = this.#bucketId;
+    name(key);
+    if (request.revision !== undefined) {
+      throw new TypeError(
+        "B2 hide cannot enforce a current-version condition; use deleteVersion for exact version removal.",
       );
-      const objects = [];
-      const prefixes: string[] = [];
-      for (const value of result.files) {
-        const entry = z.object({ action: z.string(), fileName: z.string() }).parse(value);
-        if (!entry.fileName.startsWith(request.prefix)) throw new TypeError("B2 listing escaped its requested prefix.");
-        if (entry.action === "folder") prefixes.push(entry.fileName);
-        else {
-          const item = file(value);
-          objects.push({ key: item.fileName, ...stat(item) });
-        }
+    }
+    try {
+      const hidden = z.object({
+        action: z.literal("hide"),
+        bucketId: z.literal(bucketId),
+        fileName: z.literal(key),
+        fileId: z.string().min(1),
+      }).parse(await this.#call("b2_hide_file", { bucketId, fileName: key }, request.signal));
+      void hidden;
+    } catch (cause) {
+      if (cause instanceof B2Error) throw cause;
+      throw new B2PublicationError(cause);
+    }
+  }
+
+  async deleteVersion(input: B2FileType, request: { readonly signal?: AbortSignal } = {}): Promise<void> {
+    const snapshot = this.#file(input);
+    name(snapshot.fileName);
+    try {
+      z.object({ fileId: z.literal(snapshot.fileId), fileName: z.literal(snapshot.fileName) }).parse(
+        await this.#call(
+          "b2_delete_file_version",
+          { fileId: snapshot.fileId, fileName: snapshot.fileName },
+          request.signal,
+        ),
+      );
+    } catch (cause) {
+      if (cause instanceof B2Error) throw cause;
+      throw new B2PublicationError(cause);
+    }
+  }
+
+  async list(request: ObjectListOptionsType): Promise<ObjectListType> {
+    const bucketId = this.#bucketId;
+    if (request.prefix) name(request.prefix);
+    if (request.cursor !== undefined) name(request.cursor);
+    if (request.delimiter !== undefined && request.delimiter !== "/") {
+      throw new TypeError("This B2 profile admits only the slash delimiter.");
+    }
+    const limit = request.limit ?? 1000;
+    if (checkInteger(limit, "List limit") < 1 || limit > 10000) {
+      throw new RangeError("B2 list limit must be 1..10000.");
+    }
+    const result = z.object({ files: z.array(z.unknown()).max(limit), nextFileName: z.string().nullable() }).parse(
+      await this.#call("b2_list_file_names", {
+        bucketId,
+        prefix: request.prefix,
+        maxFileCount: limit,
+        ...(request.delimiter === undefined ? {} : { delimiter: request.delimiter }),
+        ...(request.cursor === undefined ? {} : { startFileName: request.cursor }),
+      }, request.signal),
+    );
+    const objects = [];
+    const prefixes: string[] = [];
+    for (const value of result.files) {
+      const entry = z.object({ action: z.string(), fileName: z.string() }).parse(value);
+      if (!entry.fileName.startsWith(request.prefix)) throw new TypeError("B2 listing escaped its requested prefix.");
+      if (entry.action === "folder") prefixes.push(entry.fileName);
+      else {
+        const item = this.#file(value);
+        objects.push({ key: item.fileName, ...stat(item) });
       }
-      if (
-        result.nextFileName !== null &&
-        (!result.nextFileName.startsWith(request.prefix) || result.nextFileName === request.cursor)
-      ) throw new TypeError("B2 returned an invalid or repeated cursor.");
-      return { objects, prefixes, ...(result.nextFileName === null ? {} : { cursor: result.nextFileName }) };
-    },
-  };
+    }
+    if (
+      result.nextFileName !== null &&
+      (!result.nextFileName.startsWith(request.prefix) || result.nextFileName === request.cursor)
+    ) throw new TypeError("B2 returned an invalid or repeated cursor.");
+    return { objects, prefixes, ...(result.nextFileName === null ? {} : { cursor: result.nextFileName }) };
+  }
+}
+
+/**
+ * Creates a single-bucket native B2 client.
+ *
+ * Construction checks the authorization and endpoints but sends no request.
+ * Uploads buffer the admitted bytes so that B2 can check their SHA-1; a stream
+ * body is refused before any I/O. Each method sends one attempt and never
+ * retries, because a B2 upload that times out may already be published.
+ *
+ * @example
+ * ```ts
+ * const authorization = await authorizeB2({ applicationKeyId, applicationKey, fetch });
+ * const client = createB2Client({ authorization, bucketId, fetch, subtle: crypto.subtle });
+ * await client.put("notes/a.txt", new TextEncoder().encode("hello"));
+ * ```
+ */
+export function createB2Client(options: B2ClientOptionsType): B2Client {
+  return new Client(options);
 }
 
 export type { B2AuthorizationType, B2Client, B2ClientOptionsType, B2FileType } from "./types.ts";
