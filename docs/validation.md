@@ -249,9 +249,7 @@ global trackers require explicit reset. Use explicit source pull/open signals to
 than guessing that one microtask or a short sleep reached the desired state.
 
 Portable filesystem fixtures use `withFileSystem()` from `tests/reliability.ts` to await public `close()` after the test
-body. It preserves an original rejection, including `undefined`, beside any independent close failure. This keeps the
-same ownership contract on Node 22, whose direct TypeScript runner cannot parse `await using`; newer-runtime syntax must
-not prevent a supported runtime from reaching its behavior assertions.
+body. It preserves an original rejection, including `undefined`, beside any independent close failure.
 
 The [Node test documentation](https://nodejs.org/api/test.html) and
 [standard-library expectations](https://jsr.io/@std/expect/doc) describe the available lifecycle and structural
@@ -751,9 +749,11 @@ native handle type.
 `tests/browser/fixtures/opfs-worker-types.ts` performs the worker-side proof. It covers the worker-only
 `createSyncAccessHandle()` route and the synchronous access-handle contract.
 
-`mise run check:types` runs both files through the project's installed `typescript` package with separate DOM and
-WebWorker `tsconfig` files. The normal `deno check` browser graphs still run as well. This intentionally gives the
-project two independent declaration checks: Deno's runtime checker and the TypeScript version pinned in `deno.lock`.
+`mise run check:types` runs both files through the project's installed `typescript` package. The DOM proof belongs to
+the one `tsconfig.json` program. The worker proof declares its environment with `/// <reference lib="webworker" />`, so
+TypeScript checks it alone with the same compiler options and only the `esnext` base library. The normal `deno check`
+browser graphs still run as well. This intentionally gives the project two independent declaration checks: Deno's
+runtime checker and the TypeScript version pinned in `deno.lock`.
 
 These files are compile-only checks. Playwright remains responsible for proving the corresponding APIs behave correctly
 in real Chromium, Firefox, and WebKit environments.

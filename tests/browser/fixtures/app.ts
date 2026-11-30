@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { openFileSystem, probeOpfs } from "../../../mod.ts";
 import { createCacheAdapter } from "../../../src/backend/cache/adapter.ts";
 import { openIndexedDbAdapter } from "../../../src/backend/indexeddb/adapter.ts";
