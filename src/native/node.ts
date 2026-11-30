@@ -24,6 +24,7 @@ import {
   type Crc64Check,
   LZ4_STATUS_BASE,
   type Lz4Kernel,
+  type LzmaKernel,
   type Native,
   type Sha256Digest,
 } from "./types.ts";
@@ -53,6 +54,11 @@ export interface NodeAddon {
     run(op: number, window: Uint8Array, bit: number, numbers: Float64Array, outLength: number): Float64Array;
     output(): Uint8Array;
   };
+  /** An LZMA state class; see `crates/node/src/lib.rs`. */
+  readonly Lzma: new (dictionary: number) => {
+    call(op: number, window: Uint8Array, numbers: Float64Array, outLength: number): Float64Array;
+    output(): Uint8Array;
+  };
 }
 
 /** Kernels in a loaded Node-API addon. */
@@ -69,6 +75,8 @@ export interface NodeNative extends Native {
   readonly lz4: Lz4Kernel;
   /** The BZip2 block phases. */
   readonly bzip: BzipKernel;
+  /** The LZMA symbol loop. */
+  readonly lzma: LzmaKernel;
 }
 
 /** Throws the TypeScript kernel's error for an addon status. */
@@ -129,6 +137,20 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
             // The addon keeps an emit in its own buffer across yields and copies it out once it is complete.
             if (code === 0 && op === 3 && out) out.set(state.output());
             return code;
+          },
+        };
+      },
+    },
+    lzma: {
+      open(dictionaryBytes) {
+        const state = new addon.Lzma(dictionaryBytes);
+        return {
+          call(op, window, numbers, out) {
+            const result = state.call(op, window, numbers, out?.length ?? 0);
+            numbers.set(result.subarray(0, 20));
+            // The addon writes into its own buffer, so the written bytes are copied out after each call.
+            if (out && numbers[9]) out.set(state.output());
+            return result[20]!;
           },
         };
       },

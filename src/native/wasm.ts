@@ -25,6 +25,7 @@ import {
   type Crc64Check,
   LZ4_STATUS_BASE,
   type Lz4Kernel,
+  type LzmaKernel,
   type Native,
   type Sha256Digest,
   type Xxh32Hash,
@@ -71,6 +72,16 @@ interface ExportsType {
     trees: number,
     origin: number,
   ): number;
+  opfs_lzma_open(dictionary: number): number;
+  opfs_lzma_call(
+    handle: number,
+    op: number,
+    window: number,
+    windowLength: number,
+    out: number,
+    outLength: number,
+    numbers: number,
+  ): number;
   opfs_bzip_run(
     handle: number,
     op: number,
@@ -97,6 +108,8 @@ export interface WasmNative extends Native, Disposable {
   readonly lz4: Lz4Kernel;
   /** The BZip2 block phases. */
   readonly bzip: BzipKernel;
+  /** The LZMA symbol loop. */
+  readonly lzma: LzmaKernel;
 }
 
 /** What `createWasmNative()` accepts: module bytes, a response that holds them, or a compiled module. */
@@ -336,6 +349,37 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
         };
         collected.register(bzip, handle);
         return bzip;
+      },
+    },
+    lzma: {
+      open(dictionaryBytes) {
+        live();
+        const handle = exports.opfs_lzma_open(dictionaryBytes);
+        const { shut } = state(handle, 0);
+        let closed = false;
+        const lzma = {
+          call(op: number, window: Uint8Array, numbers: Float64Array, out?: Uint8Array) {
+            live();
+            if (closed) throw new TypeError("The kernel state is closed.");
+            const raw = new Uint8Array(numbers.buffer, numbers.byteOffset, 160);
+            const space = out?.length ?? 0;
+            // The output is not copied in: a run only writes it. Only the bytes it wrote are copied back.
+            return call([window, raw], space, ([w, n], o) => {
+              const code = exports.opfs_lzma_call(handle, op, w!, window.length, o, space, n!);
+              if (code === -1 || code === -2) status(code);
+              raw.set(new Uint8Array(exports.memory.buffer, n!, 160));
+              const written = numbers[9]!;
+              if (out && written) out.set(new Uint8Array(exports.memory.buffer, o, written));
+              return code;
+            });
+          },
+          [Symbol.dispose]() {
+            closed = true;
+            shut();
+          },
+        };
+        collected.register(lzma, handle);
+        return lzma;
       },
     },
     [Symbol.dispose]() {

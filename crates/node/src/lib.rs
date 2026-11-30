@@ -206,3 +206,61 @@ impl Bzip {
         Uint8Array::new(self.out.clone())
     }
 }
+
+/// One LZMA or LZMA2 stream's dictionary, model and range coder, for `createLzmaDecoder`.
+#[napi]
+pub struct Lzma {
+    inner: Box<opfs_core::lzma::Lzma>,
+    out: Vec<u8>,
+    written: usize,
+}
+
+#[napi]
+impl Lzma {
+    /// A state with a dictionary of `dictionary` bytes (1..=64 MiB).
+    ///
+    /// # Errors
+    ///
+    /// Throws for a size outside 1..=64 MiB, or when the dictionary cannot be allocated.
+    #[napi(constructor)]
+    pub fn new(dictionary: u32) -> napi::Result<Self> {
+        if dictionary == 0 || dictionary > 64 * 1024 * 1024 {
+            return Err(napi::Error::new(
+                napi::Status::InvalidArg,
+                "LZMA dictionary size is out of range.",
+            ));
+        }
+        let inner = opfs_core::lzma::Lzma::new(dictionary as usize)
+            .ok_or_else(|| napi::Error::new(napi::Status::GenericFailure, "LZMA dictionary could not be allocated."))?;
+        Ok(Self {
+            inner: Box::new(inner),
+            out: Vec::new(),
+            written: 0,
+        })
+    }
+
+    /// Runs operation `op` (see `opfs_core::lzma::Lzma::call`) with the twenty counters in `numbers` and room for
+    /// `out_len` output bytes. Returns the twenty counters after the call, then the status. [`Lzma::output`] copies
+    /// out the bytes that the call wrote.
+    #[napi]
+    #[allow(clippy::cast_possible_truncation, clippy::needless_pass_by_value)]
+    pub fn call(&mut self, op: u32, window: Uint8Array, numbers: Float64Array, out_len: u32) -> Float64Array {
+        let mut values = numbers.to_vec();
+        values.resize(opfs_core::lzma::NUMBERS, 0.0);
+        if self.out.len() < out_len as usize {
+            self.out.resize(out_len as usize, 0);
+        }
+        let status = self
+            .inner
+            .call(op, &window, &mut self.out[..out_len as usize], &mut values);
+        self.written = (values[9] as usize).min(out_len as usize);
+        values.push(f64::from(status));
+        Float64Array::new(values)
+    }
+
+    /// A copy of the bytes that the last call wrote.
+    #[napi]
+    pub fn output(&self) -> Uint8Array {
+        Uint8Array::new(self.out[..self.written].to_vec())
+    }
+}

@@ -1,5 +1,6 @@
 /** The data and contract types of `mod.ts`, which re-exports the public ones. @module */
 import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+import type { NativeOptionsType } from "../../native/types.ts";
 
 /** Framing is explicit: raw properties belong to the enclosing format, not an inferred filename. */
 export type LzmaFormatType =
@@ -13,7 +14,7 @@ export type LzmaFormatType =
   | { readonly format: "raw-lzma2"; readonly dictionary: number; readonly size?: number };
 
 /** Independent allocation, CPU and logical byte admission. No limit is an elapsed-time promise. */
-export interface LzmaLimitsType extends FormatLimitsType {
+export interface LzmaLimitsType extends FormatLimitsType, NativeOptionsType {
   /** Default 8 MiB; implementation ceiling 64 MiB. */ readonly maxDictionaryBytes?: number;
   /** Dictionary, probability arrays, packed cursor and output quantum. Default 16 MiB; ceiling 65 MiB. */ readonly maxMemoryBytes?:
     number;
