@@ -83,3 +83,59 @@ impl Sha256 {
         Uint8Array::new(self.inner.digest().to_vec())
     }
 }
+
+/// An incremental XXH32 with seed zero, for LZ4 frames.
+#[napi]
+#[derive(Default)]
+pub struct Xxh32 {
+    inner: opfs_core::lz4::XxHash32,
+}
+
+#[napi]
+impl Xxh32 {
+    /// Starts a new message.
+    #[napi(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Starts a new message on this value.
+    #[napi]
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    /// Adds the next bytes of the message.
+    #[napi]
+    pub fn update(&mut self, bytes: Uint8Array) {
+        self.inner.update(&bytes);
+    }
+
+    /// The hash of the bytes so far. The state is not reset.
+    #[napi]
+    pub fn digest(&self) -> u32 {
+        self.inner.digest()
+    }
+}
+
+/// Measures one LZ4 block that follows `history` bytes of earlier output. Returns the decoded size, which is at most
+/// `maximum`, or `opfs_core::lz4::ERROR_BASE - e` for block error `e`, the same status as the Wasm export.
+#[napi(js_name = "lz4Measure")]
+#[allow(clippy::cast_possible_truncation)]
+pub fn lz4_measure(block: Uint8Array, history: u32, maximum: u32) -> i32 {
+    opfs_core::lz4::measure_status(&block, history as usize, maximum as usize)
+}
+
+/// Decodes one LZ4 block into a new array of `length` bytes (the measured size). Matches may read `history`.
+///
+/// # Errors
+///
+/// Throws an error whose message is the status `opfs_core::lz4::ERROR_BASE - e` for block error `e`.
+#[napi(js_name = "lz4Decode")]
+pub fn lz4_decode(block: Uint8Array, history: Uint8Array, length: u32) -> napi::Result<Uint8Array> {
+    let mut out = vec![0u8; length as usize];
+    match opfs_core::lz4::decode_status(&block, &history, &mut out) {
+        0 => Ok(Uint8Array::new(out)),
+        status => Err(napi::Error::new(napi::Status::InvalidArg, status.to_string())),
+    }
+}

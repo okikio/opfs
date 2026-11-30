@@ -1,4 +1,4 @@
-//! Streaming checksum and digest kernels for `@okikio/opfs`.
+//! Streaming checksum, digest and decoder kernels for `@okikio/opfs`.
 //!
 //! Each kernel follows the bytes in chunks and gives the same results as the TypeScript code in `src/hash.ts`:
 //!
@@ -7,6 +7,8 @@
 //! | [`crc32`] | CRC-32 (ISO-HDLC, reflected `0xEDB88320`) |
 //! | [`Crc64`] | CRC-64/XZ (reflected `0xC96C5795D7870F42`) |
 //! | [`Sha256`] | SHA-256 (FIPS 180-4), incremental        |
+//!
+//! [`lz4`] holds the LZ4 block decoder and XXH32, which `src/codec/lz4/mod.ts` calls for each block.
 //!
 //! The crate has no host imports and does not allocate, so the Wasm, Node-API and C ABI adapters share it as is.
 //! The tables are built at compile time, so nothing runs when a host loads the module.
@@ -17,6 +19,8 @@ extern crate alloc;
 
 #[cfg(feature = "table")]
 pub mod table;
+
+pub mod lz4;
 
 use sha2::Digest;
 
