@@ -2344,6 +2344,16 @@
     "interface FfiNative",
     "interface FfiSymbolsType"
   ],
+  "./native/load": [
+    "typeAlias LoadBackendType",
+    "interface LoadedType",
+    "function loadNative",
+    "interface LoadOptionsType",
+    "reference Native",
+    "reference NativeBackendType",
+    "interface SkippedType",
+    "reference WasmSourceType"
+  ],
   "./native/node": [
     "function createNodeNative",
     "variable NODE_ABI_VERSION",

@@ -47,6 +47,7 @@ jobs:
       stress: ${{ steps.plan.outputs.stress }}
       rust: ${{ steps.plan.outputs.rust }}
       native: ${{ steps.plan.outputs.native }}
+      addon: ${{ steps.plan.outputs.addon }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -882,6 +883,70 @@ jobs:
           selection: ''
           bypass: ${{ inputs.fresh }}
 
+  addon:
+    needs: plan
+    if: needs.plan.outputs.selected == 'true' && needs.plan.outputs.addon == 'true'
+    name: Node-API addon package on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # One runner per platform package in tools/native/packages.ts. Each builds its own addon; none cross-compiles.
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      MISE_DISABLE_TOOLS: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      # Release runs always build, so the upload below holds this revision's addon.
+      - name: Skip when these inputs already passed
+        id: passed
+        uses: $/.github/actions/cache/result
+        with:
+          mode: check
+          lane: addon-${{ matrix.os }}
+          selection: ''
+          bypass: ${{ inputs.fresh || inputs.full }}
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        if: steps.passed.outputs.hit != 'true'
+        with:
+          version: 2026.11.12
+          cache: true
+      # Cargo's registry and build output, keyed by the runner, the toolchain and the lock.
+      - name: Restore Cargo downloads and build output
+        if: steps.passed.outputs.hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            .tmp/cargo
+          key: opfs-cargo-addon-v1-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+      - uses: $/.github/actions/cache/dependency
+        if: steps.passed.outputs.hit != 'true'
+      - run: mise run ci:lane -- addon
+        if: steps.passed.outputs.hit != 'true'
+      # The release workflow publishes these folders with `mise run release:addon`.
+      - name: Keep the built packages
+        if: steps.passed.outputs.hit != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: addon-${{ matrix.os }}
+          path: .tmp/native/packages/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
+      - name: Record this pass for identical inputs
+        if: steps.passed.outputs.hit != 'true'
+        uses: $/.github/actions/cache/result
+        with:
+          mode: record
+          lane: addon-${{ matrix.os }}
+          selection: ''
+          bypass: ${{ inputs.fresh }}
+
   advisory:
     name: Dependency advisories
     needs: plan
@@ -905,7 +970,7 @@ jobs:
     name: Required checks
     # Lower stack layers skip this aggregate; the selected top must prove its own combined checks.
     if: always() && (needs.plan.result != 'success' || needs.plan.outputs.selected != 'false')
-    needs: [plan, source, runtimes, platforms, browser, providers, interop, netlify, package, bench, stress, rust, native]
+    needs: [plan, source, runtimes, platforms, browser, providers, interop, netlify, package, bench, stress, rust, native, addon]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
