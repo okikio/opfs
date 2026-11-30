@@ -93,6 +93,11 @@ export function getSteps(lane: LaneType, options: LaneOptionsType = {}): StepTyp
       return [step("bench:local", ...shard)];
     case "stress":
       return [step("test:stress", ...shard), step("test:coverage")];
+    case "rust":
+      return [step("check:rust"), step("test:rust"), step("check:wasm")];
+    case "native":
+      // test:native builds the addon and library once (build:native), then each runtime loads them.
+      return [step("test:native", "deno"), step("test:native", "node"), step("test:native", "bun")];
   }
 }
 
