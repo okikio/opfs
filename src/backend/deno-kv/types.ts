@@ -37,7 +37,11 @@ export interface DenoKvListOptionsType {
   readonly batchSize?: number;
 }
 
-/** Structural Deno KV entry used by the driver. */
+/**
+ * The part of a Deno KV entry the driver uses: the key, the value (`null` when missing) and the versionstamp. The
+ * driver commits with the versionstamp as a check, so a concurrent change makes the commit fail instead of being
+ * lost.
+ */
 export interface DenoKvEntryType<T> {
   /** Stored tuple returned by exact reads and prefix iteration. */
   readonly key: DenoKvKeyType;

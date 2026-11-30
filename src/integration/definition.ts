@@ -23,7 +23,10 @@ export const IntegrationDirectionSchema: z.ZodType<IntegrationDirectionType, Int
   }
 });
 
-/** A validated bridge-direction support declaration. */
+/**
+ * Whether one bridge direction exists. An unsupported direction must give a `reason`, so a caller can tell a
+ * route that is impossible from one that is not built yet.
+ */
 export type IntegrationDirectionType = import("../schema/types.ts").IntegrationDirectionType;
 
 /**
@@ -39,7 +42,10 @@ export const IntegrationDirectionsSchema: z.ZodType<IntegrationDirectionsType, I
   fromOpfs: IntegrationDirectionSchema,
 }).strict();
 
-/** Validated bridge direction declaration. */
+/**
+ * The two directions of one ecosystem integration: `toOpfs` (the ecosystem's storage used as an OPFS adapter) and
+ * `fromOpfs` (a {@link FileSystem} exposed through the ecosystem's own contract).
+ */
 export type IntegrationDirectionsType = import("../schema/types.ts").IntegrationDirectionsType;
 
 /**

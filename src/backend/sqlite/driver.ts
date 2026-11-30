@@ -19,7 +19,10 @@ export interface SqliteDatabase {
   close?(): void | Promise<void>;
 }
 
-/** Direct SQLite record-driver options. */
+/**
+ * Options for the SQLite record driver. The driver stores entries in `table` (default `opfs_entries`) and creates
+ * it unless `initialize` is false. With `disposeDatabase`, closing the driver also closes the database.
+ */
 export interface SqliteDriverOptionsType {
   /** Driver-owned table. Defaults to `opfs_entries`. */
   readonly table?: string;
