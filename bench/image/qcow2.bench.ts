@@ -1,8 +1,8 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
-import { openQcow2 } from "../../src/image/qcow2.ts";
-import type { Qcow2Image } from "../../src/image/qcow2.ts";
+import { openQcow2 } from "../../src/image/qcow2/mod.ts";
+import type { Qcow2Image } from "../../src/image/qcow2/mod.ts";
 import { expectBytes, report } from "../harness/result.ts";
 import native from "../../tests/fixtures/qcow2/independent.json" with { type: "json" };
 

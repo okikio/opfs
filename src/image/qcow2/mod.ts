@@ -1,106 +1,23 @@
 /** Bounded standalone QCOW2 guest-byte views. No guest filesystem is mounted. @module */
-import { assertInteger, createFormatLedger, FormatBudget, toSafeInteger } from "../format/budget.ts";
-import type { ByteSource } from "../source.ts";
-import { FormatError, invalid, unsupported } from "../format/error.ts";
-import { createView } from "../format/field.ts";
-import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
-export { FormatError } from "../format/error.ts";
-export { createFormatLedger } from "../format/budget.ts";
-export type { FormatErrorCodeType } from "../format/error.ts";
-export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
-
-/** Opening limits remain aggregate authority for every later read and nested source. */
-export interface Qcow2OpenOptionsType extends FormatLimitsType {
-  /** Cancels the operation. The caller keeps ownership of the signal. */
-  readonly signal?: AbortSignal;
-  /** Default: 1 TiB of logical guest bytes. This does not authorize a guest-sized allocation. */
-  readonly maxGuestBytes?: number;
-  /** Default: 8 MiB of serialized metadata inspected, including repeated header bytes. */
-  readonly maxMetadataBytes?: number;
-  /** Default: 1,048,576 serialized table entries admitted, including unused entries. L2 validation uses two passes. */
-  readonly maxTableEntries?: number;
-  /** Default: 1,024 distinct L2 table clusters. The metadata byte cap also applies. */
-  readonly maxL2Tables?: number;
-  /** Default: 65,536 distinct refcount-block extents. Their counter values are not inspected. */
-  readonly maxRefcountBlocks?: number;
-  /** Default: 4,096 guest cluster segments per selection, before output allocation. */
-  readonly maxSegments?: number;
-  /** Default: false. An identifier alone does not prove stable replay. */
-  readonly allowUnverifiedSource?: boolean;
-}
-/** Exact guest selection; opening limits and cancellation cannot be replaced. */
-export interface Qcow2ReadOptionsType extends FormatLimitsType {
-  /** First byte to read, relative to the start of the selected data. Default `0`. */
-  readonly offset?: number;
-  /** Number of bytes to read. Default: to the end of the selected data. */
-  readonly length?: number;
-  /** Cancels the operation. The caller keeps ownership of the signal. */
-  readonly signal?: AbortSignal;
-}
-/** Additional aggregate lifetime limits for a borrowed exact-range guest source. */
-export interface Qcow2SourceOptionsType extends FormatLimitsType {
-  /** Cancels the operation. The caller keeps ownership of the signal. */
-  readonly signal?: AbortSignal;
-}
-/** One selected cluster intersection. A zero region never causes payload I/O. */
-export interface Qcow2SegmentType {
-  /** Offset of the segment in the virtual disk. */
-  readonly offset: number;
-  /** Length of the segment in bytes. */
-  readonly length: number;
-  /** `allocated` for stored data, `hole` for unallocated space, `zero` for a cluster marked as zero. */
-  readonly kind: "allocated" | "hole" | "zero";
-  /** Present for allocated bytes and preallocated explicit-zero bytes. */
-  readonly sourceOffset?: number;
-  /** A wire hint only. The actual reference count is not checked. */
-  readonly copied: boolean;
-}
-/** Owned guest bytes; QCOW2 mapping metadata provides no payload authentication. */
-export interface Qcow2ReadType {
-  /** The bytes that were read. The caller owns them. */
-  readonly bytes: Uint8Array;
-  /** These bytes have no checksum or authentication. */
-  readonly integrity: "none";
-  /** Work charged by this read. */
-  readonly work: FormatWorkType;
-}
-/** An active mapping index. Refcount values and guest filesystems remain outside this profile. */
-export interface Qcow2Image {
-  /** QCOW2 version. */
-  readonly version: 2 | 3;
-  /** Size of the virtual disk in bytes. */
-  readonly size: number;
-  /** Cluster size in bytes. */
-  readonly clusterSize: number;
-  /** Size of the header in bytes. */
-  readonly headerLength: number;
-  /** Number of L2 tables. */
-  readonly l2Tables: number;
-  /** Number of refcount blocks. */
-  readonly refcountBlocks: number;
-  /** The reader checked the bounds of the active mapping. */
-  readonly validation: "active-mapping-bounds";
-  /** The reader did not check the refcounts. */
-  readonly refcountValidation: "not-checked";
-  /** These bytes have no checksum or authentication. */
-  readonly integrity: "none";
-  /** Work charged while opening. */
-  readonly work: FormatWorkType;
-  /** Pure, bounded selected-cluster inspection; no source reads or reference-count truth claim. */
-  map(offset: number, length: number): readonly Qcow2SegmentType[];
-  /**
-   * Reads guest bytes from the virtual disk.
-   * @param options Range, limits and cancellation.
-   */
-  read(options?: Qcow2ReadOptionsType): Promise<Qcow2ReadType>;
-  /** No resource ownership transfers. Partial guest reads retain all opening authority. */
-  source(options?: Qcow2SourceOptionsType): ByteSource;
-}
-
-/** Combines two optional signals into one that aborts when either aborts. */
-function combined(left: AbortSignal | undefined, right: AbortSignal | undefined): AbortSignal | undefined {
-  return left && right ? AbortSignal.any([left, right]) : left ?? right;
-}
+import { assertInteger, createFormatLedger, FormatBudget, toSafeInteger } from "../../format/budget.ts";
+import type { ByteSource } from "../../source.ts";
+import { FormatError, invalid, unsupported } from "../../format/error.ts";
+import { createView } from "../../format/field.ts";
+import { Ledgers } from "../../format/owners.ts";
+import type { Qcow2Image, Qcow2OpenOptionsType } from "./types.ts";
+import { copiedMask, Image, offsetMask } from "./image.ts";
+export { FormatError } from "../../format/error.ts";
+export { createFormatLedger } from "../../format/budget.ts";
+export type { FormatErrorCodeType } from "../../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+export type {
+  Qcow2Image,
+  Qcow2OpenOptionsType,
+  Qcow2ReadOptionsType,
+  Qcow2ReadType,
+  Qcow2SegmentType,
+  Qcow2SourceOptionsType,
+} from "./types.ts";
 
 /** One mapped extent of the virtual disk. */
 interface ExtentType {
@@ -162,33 +79,10 @@ export async function openQcow2(input: ByteSource, supplied: Qcow2OpenOptionsTyp
     segments: options.maxSegments ?? 4096,
   };
   for (const [key, count] of Object.entries(maximum)) assertInteger(count, `QCOW2 maximum ${key}`);
-  const owners = new WeakMap<FormatLedger, FormatLedger>();
-  const capture = (owner: FormatLedger | undefined): FormatLedger | undefined => {
-    if (!owner) return undefined;
-    let saved = owners.get(owner);
-    if (!saved) {
-      saved = { reserve: owner.reserve.bind(owner), inspect: owner.inspect.bind(owner) };
-      owners.set(owner, saved);
-    }
-    return saved;
-  };
-  const local = createFormatLedger(options), opening = capture(options.ledger);
-  const together = (values: readonly (FormatLedger | undefined)[], signal?: AbortSignal): FormatLedger => {
-    const unique = [...new Set(values.filter((value): value is FormatLedger => value !== undefined))];
-    return {
-      reserve(kind, count) {
-        for (const owner of unique) {
-          owner.reserve(kind, count);
-          signal?.throwIfAborted();
-        }
-        signal?.throwIfAborted();
-      },
-      inspect: () => local.inspect(),
-    };
-  };
+  const local = createFormatLedger(options), ledgers = new Ledgers(local), opening = ledgers.capture(options.ledger);
   const budget = new FormatBudget(source, {
     ...options,
-    ledger: together([local, opening], options.signal),
+    ledger: ledgers.together([local, opening], options.signal),
   }, options.signal);
   let metadata = 0, tableEntries = 0;
   /** Metadata is copied before any following source read can reuse borrowed scratch. */
@@ -322,7 +216,6 @@ export async function openQcow2(input: ByteSource, supplied: Qcow2OpenOptionsTyp
     roles.push(extent(offset, clusterSize, "refcount block"));
   }
   const tables = new Map<number, DataView>();
-  const offsetMask = 0x00fffffffffffe00n, copiedMask = 1n << 63n;
   for (let index = 0; index < l1Size; index++) {
     const value = l1.getBigUint64(index * 8);
     if ((value & ~(offsetMask | copiedMask)) !== 0n) throw invalid("QCOW2 L1 entry has reserved bits.");
@@ -372,114 +265,23 @@ export async function openQcow2(input: ByteSource, supplied: Qcow2OpenOptionsTyp
       if (offset) dataExtent(offset);
     }
   }
-  const map = (offset: number, length: number): readonly Qcow2SegmentType[] => {
-    options.signal?.throwIfAborted();
-    assertInteger(offset, "QCOW2 guest offset");
-    assertInteger(length, "QCOW2 guest length");
-    if (offset > size || length > size - offset) throw new RangeError("QCOW2 selection exceeds guest bytes.");
-    const count = length ? Math.ceil(((offset % clusterSize) + length) / clusterSize) : 0;
-    if (count > maximum.segments) throw new FormatError("budget-exceeded", "QCOW2 selected segment limit exceeded.");
-    const segments: Qcow2SegmentType[] = [];
-    const perL2 = clusterSize / 8;
-    for (let at = offset; at < offset + length;) {
-      const guestCluster = Math.floor(at / clusterSize), inCluster = at % clusterSize;
-      const l2Offset = toSafeInteger(
-        l1.getBigUint64(Math.floor(guestCluster / perL2) * 8) & offsetMask,
-        `QCOW2 ${"L2 offset"}`,
-      );
-      const descriptor = l2Offset ? tables.get(l2Offset)!.getBigUint64((guestCluster % perL2) * 8) : 0n;
-      const host = toSafeInteger(descriptor & offsetMask, `QCOW2 ${"data offset"}`);
-      const amount = Math.min(clusterSize - inCluster, offset + length - at);
-      segments.push(Object.freeze({
-        offset: at,
-        length: amount,
-        kind: (descriptor & 1n) !== 0n ? "zero" : host ? "allocated" : "hole",
-        copied: (descriptor & copiedMask) !== 0n,
-        ...(host ? { sourceOffset: host + inCluster } : {}),
-      }));
-      at += amount;
-    }
-    options.signal?.throwIfAborted();
-    return Object.freeze(segments);
-  };
-  const read = async (suppliedRead: Qcow2ReadOptionsType = {}): Promise<Qcow2ReadType> => {
-    const opts = { ...suppliedRead }, extraOwner = capture(opts.ledger);
-    const signal = combined(options.signal, opts.signal);
-    signal?.throwIfAborted();
-    const offset = opts.offset ?? 0, length = opts.length ?? size - offset;
-    const segments = map(offset, length);
-    let sourceBytes = 0, requests = 0;
-    for (const segment of segments) {
-      if (segment.kind === "allocated") {
-        sourceBytes += segment.length;
-        requests += Math.ceil(segment.length / 65536);
-      }
-    }
-    const target = together([local, opening, extraOwner], signal);
-    let sourceCredit = sourceBytes, requestCredit = requests;
-    const ledger: FormatLedger = {
-      reserve(kind, count) {
-        if (kind === "sourceBytes" && count <= sourceCredit) sourceCredit -= count;
-        else if (kind === "requests" && count <= requestCredit) requestCredit -= count;
-        else target.reserve(kind, count);
-        signal?.throwIfAborted();
-      },
-      inspect: () => target.inspect(),
-    };
-    const work = new FormatBudget(source, { ...opts, ledger }, signal);
-    if (sourceBytes > work.limits.maxSourceBytes || requests > work.limits.maxRequests) {
-      throw new FormatError("budget-exceeded", "QCOW2 selected physical work exceeds policy.");
-    }
-    work.decoded(length);
-    work.output(length);
-    target.reserve("sourceBytes", sourceBytes);
-    target.reserve("requests", requests);
-    signal?.throwIfAborted();
-    const bytes = new Uint8Array(length);
-    for (const segment of segments) {
-      if (segment.kind === "allocated") {
-        for (let at = 0; at < segment.length;) {
-          const amount = Math.min(65536, segment.length - at);
-          bytes.set(await work.read(segment.sourceOffset! + at, amount), segment.offset - offset + at);
-          at += amount;
-        }
-      }
-    }
-    signal?.throwIfAborted();
-    return { bytes, integrity: "none", work: work.inspect() };
-  };
   options.signal?.throwIfAborted();
-  return Object.freeze({
-    version,
-    size,
-    clusterSize,
-    headerLength,
-    l2Tables: tables.size,
-    refcountBlocks: refcountBlocks.size,
-    validation: "active-mapping-bounds",
-    refcountValidation: "not-checked",
-    integrity: "none",
-    work: budget.inspect(),
-    map,
-    read,
-    source(suppliedSource: Qcow2SourceOptionsType = {}): ByteSource {
-      const opts = { ...suppliedSource }, extraOwner = capture(opts.ledger);
-      const signal = combined(options.signal, opts.signal);
-      signal?.throwIfAborted();
-      const ledger = together([createFormatLedger(opts), extraOwner === opening ? undefined : extraOwner], signal);
-      const derived = identity === undefined
-        ? undefined
-        : JSON.stringify(["opfs/qcow2", identity, version, size, clusterSize]);
-      return Object.freeze({
-        size,
-        ...(derived === undefined || derived.length > 8192 ? {} : { identity: derived }),
-        ...(stability === undefined ? {} : { stability }),
-        async read(offset: number, length: number, extra: { signal?: AbortSignal } = {}): Promise<Uint8Array> {
-          const active = combined(signal, extra.signal);
-          return (await read({ ...opts, ledger, offset, length, ...(active === undefined ? {} : { signal: active }) }))
-            .bytes;
-        },
-      });
-    },
-  });
+  return Object.freeze(
+    new Image({
+      source,
+      signal: options.signal,
+      ledgers,
+      local,
+      opening,
+      version,
+      size,
+      clusterSize,
+      headerLength,
+      l1,
+      tables,
+      refcountBlocks: refcountBlocks.size,
+      segments: maximum.segments,
+      work: budget.inspect(),
+    }),
+  );
 }
