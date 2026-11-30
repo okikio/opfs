@@ -1,177 +1,24 @@
 /** Public ArFS 0.15 metadata and selected file bytes over an explicit supplied inventory. @module */
-import { assertAtMost, assertInteger, createFormatLedger } from "../../format/budget.ts";
-import { z } from "zod";
-import { isBytes, toView } from "../../bytes.ts";
-import { assertExtent } from "../../source.ts";
-import type { ByteSource } from "../../source.ts";
-import { invalid, jsonError, unsupported } from "../../format/error.ts";
-import { parseJson, readSafeInteger } from "../../json.ts";
-import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+import { assertAtMost, assertInteger } from "../../format/budget.ts";
+import { invalid, unsupported } from "../../format/error.ts";
+import type { FormatWorkType } from "../../format/budget.ts";
 import type {
-  ArfsCallOptionsType,
-  ArfsDataInputType,
   ArfsDriveType,
   ArfsFile,
   ArfsFolderType,
   ArfsInputType,
   ArfsIssueType,
   ArfsOptionsType,
-  ArfsReadOptionsType,
-  ArfsReadType,
   ArfsTagType,
   ArfsView,
 } from "./types.ts";
+import { DriveSchema, EntitySchema, FileSchema, parseMetadata, txid, utf8, uuid } from "./check.ts";
+import { FileEntry } from "./file.ts";
+import { View } from "./view.ts";
+import { authority, capture, collect } from "./work.ts";
+import type { StableSourceType } from "./work.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
-
-/** Schemas own serialized authority; unknown JSON remains available only as inert original text. */
-const EntitySchema: z.ZodObject<{ name: z.ZodString; isHidden: z.ZodOptional<z.ZodBoolean> }> = z.object({
-  name: z.string(),
-  isHidden: z.boolean().optional(),
-});
-/** The drive-specific fields of drive metadata. */
-const DriveSchema: z.ZodObject<{ rootFolderId: z.ZodString }> = z.object({ rootFolderId: z.string() });
-/** The file-specific fields of file metadata. */
-const FileSchema: z.ZodObject<
-  {
-    size: z.ZodNumber;
-    dataTxId: z.ZodString;
-    dataContentType: z.ZodString;
-    lastModifiedDate: z.ZodNumber;
-    pinnedDataOwner: z.ZodOptional<z.ZodString>;
-  }
-> = z.object({
-  size: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-  dataTxId: z.string(),
-  dataContentType: z.string(),
-  lastModifiedDate: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-  pinnedDataOwner: z.string().optional(),
-});
-/** Preflight UTF16 before UTF8 encoding so malicious caller strings cannot force unbounded temporary allocations. */
-function utf8(value: string, maximum: number, name: string): number {
-  if (typeof value !== "string") throw new TypeError(`${name} must be a string.`);
-  assertAtMost(value.length, maximum, name);
-  if (!value.isWellFormed()) throw invalid(`${name} has unpaired UTF16 surrogates.`);
-  const length = new TextEncoder().encode(value).byteLength;
-  assertAtMost(length, maximum, name);
-  return length;
-}
-/** Checks an entity ID: a UUID. */
-function uuid(value: string): string {
-  if (typeof value !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)) {
-    throw invalid("ArFS requires a UUID, not a path or encrypted sentinel.");
-  }
-  return value.toLowerCase();
-}
-/** A canonical 32-byte base64url identifier remains an assertion without transaction verification. */
-function txid(value: string): string {
-  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(value)) {
-    throw invalid("ArFS transaction/owner ID requires canonical 32-byte base64url.");
-  }
-  return value;
-}
-/** Snapshot the foreign descriptor once. The identifier's existence does not upgrade its evidence. */
-interface StableSourceType extends ByteSource {
-  readonly identity: string;
-  readonly stability: "immutable" | "provider" | "caller";
-}
-/** Copies the size, identity and reader of a source, and fails when the source is not stable. */
-function capture(source: ByteSource): StableSourceType {
-  const { size, identity, stability, read } = source;
-  assertInteger(size, "ArFS source size");
-  if (
-    typeof identity !== "string" || !identity.length ||
-    (stability !== "immutable" && stability !== "provider" && stability !== "caller")
-  ) throw unsupported("ArFS requires explicit stable source identity and evidence.");
-  utf8(identity, 65536, "ArFS source identity");
-  if (typeof read !== "function") throw new TypeError("ArFS source must provide read.");
-  return Object.freeze({ size, identity, stability, read: read.bind(source) });
-}
-/** Preserve every parent ledger exactly once; counts reserve before library-owned output allocation. */
-function authority(options: FormatLimitsType, parents: readonly FormatLedger[] = []): FormatLedger[] {
-  return [...new Set([...parents, createFormatLedger(options), ...(options.ledger ? [options.ledger] : [])])];
-}
-/** Combines optional signals into one that aborts when any of them aborts. */
-function combined(signals: readonly (AbortSignal | undefined)[]): AbortSignal | undefined {
-  const values = [...new Set(signals.filter((s): s is AbortSignal => s !== undefined))];
-  return values.length === 0 ? undefined : values.length === 1 ? values[0] : AbortSignal.any(values);
-}
-/** Exact chunked collection has finite caller-visible counts. Foreign source work and allocation remain opaque. */
-async function collect(
-  source: ByteSource,
-  offset: number,
-  length: number,
-  ledgers: readonly FormatLedger[],
-  signal: AbortSignal | undefined,
-  metadata: boolean,
-): Promise<ArfsReadType> {
-  signal?.throwIfAborted();
-  assertExtent(source.size, offset, length);
-  assertAtMost(length, metadata ? 4 * 1024 * 1024 : 16 * 1024 * 1024, "ArFS collected extent");
-  const work = {
-    sourceBytes: length,
-    requests: Math.ceil(length / 65536),
-    decodedBytes: metadata ? length : 0,
-    outputBytes: metadata ? 0 : length,
-  };
-  for (const [kind, count] of Object.entries(work)) {
-    for (const ledger of ledgers) ledger.reserve(kind as keyof FormatWorkType, count);
-  }
-  const bytes = new Uint8Array(length);
-  for (let at = 0; at < length;) {
-    signal?.throwIfAborted();
-    const count = Math.min(65536, length - at);
-    const value = await source.read(offset + at, count, signal ? { signal } : {});
-    signal?.throwIfAborted();
-    if (!isBytes(value)) throw invalid("ArFS source returned a non-byte extent.");
-    const view = toView(value);
-    if (view.byteLength !== count) throw invalid("ArFS source returned a different extent.");
-    bytes.set(view, at);
-    at += count;
-  }
-  signal?.throwIfAborted();
-  return { bytes, integrity: "caller-supplied-data", scope: "selected-file-range", work };
-}
-/**
- * Parses ArFS metadata JSON within the policy limits.
- *
- * A repeated key is refused before any value is kept, because `JSON.parse`
- * would keep only the last `size` and drop the first without a trace. In file
- * metadata, the root `size` and `lastModifiedDate` must be exact decimal
- * integers: `Number()` would round `9007199254740993` or `1.0` to a value that
- * looks like valid authority.
- */
-function parseMetadata(
-  text: string,
-  depth: number,
-  tokens: number,
-  stringBytes: number,
-  fileAuthority: boolean,
-): unknown {
-  return parseJson(text, {
-    label: "ArFS",
-    maxDepth: depth,
-    maxTokens: tokens,
-    maxString: stringBytes * 6 + 2,
-    maxBytes: stringBytes,
-    maxScalar: Number.MAX_SAFE_INTEGER,
-    wellFormed: true,
-    reserved: (key) => key === "__proto__",
-    number(raw, path) {
-      const key = path.length === 1 ? path[0] : undefined;
-      if (fileAuthority && (key === "size" || key === "lastModifiedDate")) {
-        const value = readSafeInteger(raw);
-        if (value === undefined || value < 0) {
-          throw invalid(`ArFS ${key} requires an exact safe decimal integer token.`);
-        }
-        return value;
-      }
-      return Number(raw);
-    },
-    error: jsonError,
-  });
-}
-
 /**
  * Builds a view of a public ArFS 0.15 drive (the Arweave file system) from metadata revisions you selected.
  *
@@ -387,59 +234,12 @@ export async function openArfs(input: ArfsInputType, options: ArfsOptionsType = 
         throw invalid("Pinned-Data-Tx differs from file dataTxId.");
       }
       const { pinnedDataOwner, ...fields } = file.data;
-      // File data admission does not acquire bytes and cannot infer provenance from an ID.
-      const binding = (data: ArfsDataInputType): StableSourceType => {
-        options.signal?.throwIfAborted();
-        if (txid(data.transactionId) !== fields.dataTxId) {
-          throw invalid("Explicit data transaction ID differs from selected metadata.");
-        }
-        const source = capture(data.source);
-        if (source.size !== fields.size) throw invalid("Explicit data size differs from selected metadata.");
-        return source;
-      };
-      const read = async (
-        source: ByteSource,
-        call: ArfsReadOptionsType,
-        parents: readonly FormatLedger[],
-        signal: AbortSignal | undefined,
-      ): Promise<ArfsReadType> => {
-        const offset = call.offset ?? 0, length = call.length ?? source.size - offset;
-        return await collect(source, offset, length, authority(call, parents), combined([signal, call.signal]), false);
-      };
-      const entity: ArfsFile = Object.freeze({
-        ...common,
-        kind: "file",
-        ...fields,
-        ...(pinnedDataOwner === undefined ? {} : { pinnedDataOwner }),
-        async read(data: ArfsDataInputType, call: ArfsReadOptionsType = {}): Promise<ArfsReadType> {
-          call = { ...call };
-          return await read(binding(data), call, lifetime, options.signal);
-        },
-        source(data: ArfsDataInputType, call: ArfsCallOptionsType = {}): ByteSource {
-          call = { ...call };
-          const source = binding(data);
-          const ledgers = authority(call, lifetime), signal = combined([options.signal, call.signal]);
-          signal?.throwIfAborted();
-          return Object.freeze({
-            size: source.size,
-            identity: JSON.stringify([record.transactionId, fields.dataTxId, source.identity, source.size]),
-            stability: source.stability,
-            async read(
-              offset: number,
-              length: number,
-              next: { readonly signal?: AbortSignal } = {},
-            ): Promise<Uint8Array> {
-              const { signal: childSignal } = next;
-              return (await read(
-                source,
-                { offset, length, ...(childSignal ? { signal: childSignal } : {}) },
-                ledgers,
-                signal,
-              )).bytes;
-            },
-          });
-        },
-      });
+      const entity: ArfsFile = Object.freeze(
+        new FileEntry(
+          { ...common, kind: "file", ...fields, ...(pinnedDataOwner === undefined ? {} : { pinnedDataOwner }) },
+          { lifetime, signal: options.signal },
+        ),
+      );
       output.push(entity);
     }
   }
@@ -478,31 +278,16 @@ export async function openArfs(input: ArfsInputType, options: ArfsOptionsType = 
     }
     for (const id of path) done.add(id);
   }
-  const frozen = Object.freeze(entities);
-  return Object.freeze({
-    profile: "public-0.15",
-    scope: "supplied-selected-revisions",
-    integrity: "caller-supplied-metadata",
-    drive,
-    entities: frozen,
-    issues: Object.freeze(issues),
-    work: Object.freeze(work),
-    file(id: string): ArfsFile {
-      options.signal?.throwIfAborted();
-      const entity = byId.get(uuid(id));
-      if (entity?.kind !== "file") throw invalid("File UUID has no selected file revision.");
-      return entity;
-    },
-    list(folderId: string) {
-      options.signal?.throwIfAborted();
-      const id = uuid(folderId);
-      if (byId.get(id)?.kind !== "folder") throw invalid("Folder UUID has no selected folder revision.");
-      return Object.freeze({
-        scope: "supplied-selected-revisions" as const,
-        entries: Object.freeze(frozen.filter((e) => e.parentId === id)),
-      });
-    },
-  });
+  return Object.freeze(
+    new View({
+      drive,
+      entities: Object.freeze(entities),
+      byId,
+      issues: Object.freeze(issues),
+      work: Object.freeze(work),
+      signal: options.signal,
+    }),
+  );
 }
 
 export type {
