@@ -138,7 +138,7 @@ the fixture receipt. The source release is evidence, not a production dependency
 copied into this module. Focused runtime checks do not establish browser performance, full format compatibility,
 randomized-block support or a published artifact's behavior.
 
-`bench/bzip.bench.ts` measures complete-stream verification and verified-block prefix cancellation for binary,
+`bench/codec/bzip.bench.ts` measures complete-stream verification and verified-block prefix cancellation for binary,
 multiblock and long-run native fixtures. Before timing, every complete decoded byte and each preview prefix is compared
 with the independently authored original input. Each sample creates a fresh decoder with finite per-stream policies.
 Labels expose source, decoded, returned, block, CPU-step and typed-scratch work. The predecoded Blob baseline only

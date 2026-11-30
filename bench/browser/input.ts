@@ -2,7 +2,7 @@ import { admit } from "../../tests/browser/environment.ts";
 import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { openInputGuard } from "../input.ts";
+import { openInputGuard } from "../harness/input.ts";
 
 /**
  * Playwright awaits this setup before tests and its returned teardown after

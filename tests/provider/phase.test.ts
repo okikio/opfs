@@ -2,8 +2,8 @@ import { describe, it } from "node:test";
 import { deepStrictEqual, strictEqual } from "node:assert/strict";
 import { phase } from "../../bench/provider/phase.ts";
 import type { ProviderPhaseType } from "../../bench/provider/phase.ts";
-import { within } from "../gate.ts";
-import { withReleases } from "../close.ts";
+import { within } from "../harness/gate.ts";
+import { withReleases } from "../harness/close.ts";
 
 /** Fixtures never dial this endpoint; only its diagnostic origin is admitted. */
 const endpoint = "http://name:secret@172.17.0.1:32123/devstoreaccount1?signature=private#fragment";

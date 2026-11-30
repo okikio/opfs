@@ -238,7 +238,7 @@ path section requires first-match behavior. This strict entry-lookup profile fol
 to implement the conflicting path resolver. Unknown/unselected descendants and other HAMT profiles stay explicitly
 unverified.
 
-`bench/unixfs.bench.ts` measures cold file-header opening, selected early/late/full-length ranges, explicit
+`bench/content/unixfs.bench.ts` measures cold file-header opening, selected early/late/full-length ranges, explicit
 complete-file traversal and repeated-content cache admission. Full native original-byte checks precede timing. Labels
 separate acquired bytes, hash/materialization work, edges, parser steps and cache reuse. Warm sampling uses an explicit
 finite 64 GiB / ten-million-request lifetime allowance at every retained handle; per-operation policies remain finite.

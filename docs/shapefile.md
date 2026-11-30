@@ -172,13 +172,13 @@ physical association. Native writer DBF header length is 129, row length 66, wit
 SHA256 is `82bfbbe0455bc1ffee662efb3f752946d58feb0083f233186de9db843655b5ad`; the exact output remains an inert
 snapshot. Same-project writer/reader results do not imply cross-vendor or full Shapefile/dBASE conformance.
 
-The six benchmark lanes in `bench/shapefile.bench.ts` distinguish a 212-byte borrowed record copy from cold main-file
-indexing, cold correlated-component indexing, a complete validated polygon conversion, a 66-byte raw attribute row and
-an empty sparse metadata page. All native geometry bytes, coordinates, parts and row bytes are checked before timing.
-The retained Node 26.13.0 Linux ARM64 run used 1 GiB RAM, no swap, 1 CPU, 128 PIDs and no network or mounts. Median
-operation times were about 4.45 µs, 55.18 µs, 89.99 µs, 9.57 µs, 7.41 µs and 0.61 µs respectively. These are different
-work contracts, not interchangeable implementations or an SDK speed comparison. Warm views use explicit finite sampling
-allowances. Another workspace's existing utility container was left running; its start/end resource snapshots qualify
-cross-run comparisons. The fixture
+The six benchmark lanes in `bench/dataset/shapefile.bench.ts` distinguish a 212-byte borrowed record copy from cold
+main-file indexing, cold correlated-component indexing, a complete validated polygon conversion, a 66-byte raw attribute
+row and an empty sparse metadata page. All native geometry bytes, coordinates, parts and row bytes are checked before
+timing. The retained Node 26.13.0 Linux ARM64 run used 1 GiB RAM, no swap, 1 CPU, 128 PIDs and no network or mounts.
+Median operation times were about 4.45 µs, 55.18 µs, 89.99 µs, 9.57 µs, 7.41 µs and 0.61 µs respectively. These are
+different work contracts, not interchangeable implementations or an SDK speed comparison. Warm views use explicit finite
+sampling allowances. Another workspace's existing utility container was left running; its start/end resource snapshots
+qualify cross-run comparisons. The fixture
 [benchmark receipt](https://github.com/okikio/opfs/blob/5e6df7db78e14d6eef2dcd0e2e7c6be2ae822ae2/tests/fixtures/shapefile/benchmark.json)
 retains exact input hashes, work labels, distributions and the losslessly compressed raw report hash.

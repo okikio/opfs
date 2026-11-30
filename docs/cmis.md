@@ -109,12 +109,12 @@ bounded content, terminal stream failures, byte snapshots, native capability adm
 publication and cancellation. Replacement receipt tests accept changed IDs only with matching explicit version-series
 metadata and reject unrelated same-size documents, absent series and mismatched series.
 
-The native test in `tests/cmis-provider.test.ts` passed against the independent archival Apache server/client. It checks
-SDK-produced complete binary bytes through the candidate, candidate create/replacement through SDK complete-byte
-readback, repository discovery, typed metadata and offset pages. The native stale-token request returns HTTP 409
-`updateConflict` and leaves the stored bytes unchanged. These are ordinary document operations; the test does not
-qualify a complete vendor versioning workflow. Run `node --test tests/cmis-provider.test.ts` with Docker available. No
-production module imports an Apache SDK or acquires a Java runtime.
+The native test in `tests/backend/cmis/provider.test.ts` passed against the independent archival Apache server/client.
+It checks SDK-produced complete binary bytes through the candidate, candidate create/replacement through SDK
+complete-byte readback, repository discovery, typed metadata and offset pages. The native stale-token request returns
+HTTP 409 `updateConflict` and leaves the stored bytes unchanged. These are ordinary document operations; the test does
+not qualify a complete vendor versioning workflow. Run `node --test tests/backend/cmis/provider.test.ts` with Docker
+available. No production module imports an Apache SDK or acquires a Java runtime.
 
 The primary [OASIS CMIS 1.1 standard](https://docs.oasis-open.org/cmis/CMIS/v1.1/os/CMIS-v1.1-os.html) and
 [approved errata](https://docs.oasis-open.org/cmis/CMIS/v1.1/errata01/os/CMIS-v1.1-errata01-os.html) were inspected on

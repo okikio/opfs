@@ -5,7 +5,7 @@ import { Buffer } from "node:buffer";
 import { writeFileSync } from "node:fs";
 import { env } from "node:process";
 import { createHash } from "node:crypto";
-import { withAmqpFixture } from "../../provider/amqp.ts";
+import { withAmqpFixture } from "../../backend/amqp/container.ts";
 import { close } from "../../../src/close.ts";
 import type { AmqpChannel } from "../../../src/backend/amqp/client.ts";
 

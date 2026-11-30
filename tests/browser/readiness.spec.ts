@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { AdmissionError, admit, navigate, open, READY_TIMEOUT } from "./ready.ts";
-import { withReleases } from "../close.ts";
+import { withReleases } from "../harness/close.ts";
 import type { BrowserTestGlobalType } from "./fixtures/api.ts";
 
 // These controls exercise native acquisition, not storage-operation latency.

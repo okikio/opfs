@@ -1,7 +1,7 @@
 // Upstream Node, Deno and Bun scenarios, MIT licensed. See provenance.json and licenses/.
 import { expect } from "@std/expect";
 import type { FileSystem } from "../../mod.ts";
-import { withReleases } from "../close.ts";
+import { withReleases } from "../harness/close.ts";
 
 /** API adaptation is explicit: these are facade scenarios, not runtime overload conformance. */
 export interface RuntimeCaseType {

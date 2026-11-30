@@ -1,5 +1,5 @@
 /** Child execution for the package gate retains the repository's process timeout and cleanup. */
-import { runProgram } from "../../bench/process.ts";
+import { runProgram } from "../../bench/harness/process.ts";
 import type { SpawnOptions } from "node:child_process";
 
 /** Runs one child command and rejects when it exits unsuccessfully. */

@@ -115,7 +115,7 @@ fixtures and their provenance remain separate.
 
 ## Measure preview work
 
-[bench/orc.bench.ts](https://github.com/okikio/opfs/blob/5e6df7db78e14d6eef2dcd0e2e7c6be2ae822ae2/bench/orc.bench.ts)
+[bench/dataset/orc.bench.ts](https://github.com/okikio/opfs/blob/5e6df7db78e14d6eef2dcd0e2e7c6be2ae822ae2/bench/orc.bench.ts)
 separates cold footer indexing, warm seven-row previews that cross two stripes, a warm full integer column, and cold
 open plus preview. The selected profile decodes complete column streams in intersecting stripes, so a seven-row result
 can cost substantially more than seven values. Labels retain source bytes, requests, decoded work and returned bytes. A

@@ -6,8 +6,8 @@ import { createConnection } from "node:net";
 import type { Socket } from "node:net";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { openKafka } from "../../provider/kafka.ts";
-import type { KafkaFixture } from "../../provider/kafka.ts";
+import { openKafka } from "../../backend/kafka/container.ts";
+import type { KafkaFixture } from "../../backend/kafka/container.ts";
 import { decodeMetadata4 } from "./metadata.ts";
 import type { MetadataBrokerType, MetadataType } from "./metadata.ts";
 

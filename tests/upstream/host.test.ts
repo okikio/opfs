@@ -8,7 +8,7 @@ import { createMemoryAdapter } from "../../src/backend/memory/adapter.ts";
 import { createNodeAdapter } from "../../src/backend/node/adapter.ts";
 import { createDenoAdapter } from "../../src/backend/deno/adapter.ts";
 import { createBunAdapter } from "../../src/backend/bun/adapter.ts";
-import { withReleases } from "../close.ts";
+import { withReleases } from "../harness/close.ts";
 import { directoryCases, runDirectoryCase, syncCases } from "./wpt.ts";
 import { runtimeCases } from "./runtime.ts";
 

@@ -114,9 +114,9 @@ claim.
 
 ## Evidence and sources
 
-`tests/onedrive.test.ts` provides injected protocol cases for drive/item identity, metadata shapes, paging boundaries,
-credential-free capabilities, facet admission, range rejection/retirement, sparse missing ranges, fragment admission,
-byte ownership and final receipt attribution. This is protocol evidence, not live Graph/OAuth, tenant policy,
+`tests/backend/onedrive.test.ts` provides injected protocol cases for drive/item identity, metadata shapes, paging
+boundaries, credential-free capabilities, facet admission, range rejection/retirement, sparse missing ranges, fragment
+admission, byte ownership and final receipt attribution. This is protocol evidence, not live Graph/OAuth, tenant policy,
 SharePoint, OneDrive Personal or Business conformance. No service credentials are used.
 
 Primary contracts: Microsoft's

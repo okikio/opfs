@@ -33,7 +33,10 @@ export type FamilyType =
   | "interop";
 
 /** Operating systems, spelled as `process.platform` reports them. */
-export type PlatformType = "linux" | "darwin" | "win32";
+const systems = ["linux", "darwin", "win32"] as const;
+
+/** One operating system, spelled as `process.platform` reports it. */
+export type PlatformType = (typeof systems)[number];
 
 /** A discovered test file and the reason it is not portable, when it is not. */
 export interface TestFileType {
@@ -65,76 +68,50 @@ export const runtimes: Readonly<Record<FamilyType, readonly RuntimeType[]>> = {
 const ignored = new Set(["node_modules", ".tmp", ".git", "original", "upstream-raw"]);
 
 /**
- * Tests kept beside the fixture they check. Most of `tests/fixtures/` is data, so only these run; each one
- * compares a fixture against the native producer it was built from.
+ * Families that a test selects with a dotted variant before `.test.ts`, for example `codec.node.test.ts`. Each
+ * variant names the one host need that keeps the file out of the portable family.
  */
-const fixtureTests: Readonly<
-  Record<string, { family: FamilyType; reason: string; platforms?: readonly PlatformType[] }>
-> = {
-  "tests/fixtures/arrow/runner.test.ts": {
-    family: "node",
-    reason: "Supervises the Arrow fixture producer with Node child-process signals and reads `/proc/<pid>/stat`, " +
-      "which only Linux provides.",
-    platforms: ["linux"],
+const variants: Readonly<Record<string, { family: FamilyType; reason: string }>> = {
+  provider: { family: "provider", reason: "Starts provider containers with Testcontainers." },
+  netlify: {
+    family: "netlify",
+    reason: "Runs the bundled Netlify candidate against the frozen SDK closure inside Deno.",
   },
-  "tests/fixtures/bam/dictionary.test.ts": {
-    family: "node",
-    reason: "Compares the BAM DEFLATE dictionary with Node's zlib, the producer's oracle.",
+  consumer: {
+    family: "interop",
+    reason: "Compares archives with installed native consumers (7-Zip, bsdtar, unzip).",
   },
-  "tests/fixtures/bam/codec.test.ts": {
-    family: "node",
-    reason: "Compares the BGZF codec with Node's zlib, the producer's oracle.",
-  },
-  "tests/fixtures/ipc/layout.test.ts": {
-    family: "portable",
-    reason: "Checks the Arrow IPC fixture layout against its specification offsets.",
-  },
-  "tests/fixtures/kafka/metadata.test.ts": {
-    family: "deno",
-    reason: "Reads the retained Kafka metadata receipts with Deno's file permissions.",
-  },
+  process: { family: "process", reason: "Signals child process groups, which Bun does not model the same way." },
+  kv: { family: "kv", reason: "Needs Deno KV (`--unstable-kv`)." },
+  deno: { family: "deno", reason: "Needs Deno's own APIs or permissions." },
+  bun: { family: "bun", reason: "Needs Bun's own APIs." },
+  node: { family: "node", reason: "Needs Node.js APIs that the other runtimes do not provide in the same form." },
+  sqlite: { family: "sqlite", reason: "Needs `node:sqlite`, which Bun does not provide." },
 };
 
-/** Classify one repository-relative test path. Ordinary tests are portable. */
+/** Stems that select their family on their own: `provider.test.ts`, `consumer.test.ts` and the runtime drivers. */
+const stems = ["provider", "consumer", "node", "deno", "bun"];
+
+/**
+ * Classify one repository-relative test path from its name. Ordinary tests are portable.
+ *
+ * The last dotted word before `.test.ts` selects a family from `variants`. A file whose whole stem is a variant
+ * selects it too: `provider.test.ts` is a provider test, `consumer.test.ts` compares with native consumers, and
+ * `node.test.ts`, `deno.test.ts` and `bun.test.ts` test that runtime's filesystem driver. An operating-system word
+ * anywhere in the name limits the file to that system: `runner.linux.node.test.ts` runs on Node.js on Linux only.
+ */
 export function classify(path: string): TestFileType {
   const name = path.slice(path.lastIndexOf("/") + 1);
-  const fixture = fixtureTests[path];
-  if (fixture) return { path, ...fixture };
-  if (name.startsWith("netlify-") || (path.startsWith("tests/netlify/") && name !== "mod.test.ts")) {
-    return {
-      path,
-      family: "netlify",
-      reason: "Runs the bundled Netlify candidate against the frozen SDK closure inside Deno.",
-    };
-  }
-  if (name === "provider.test.ts" || name.endsWith("-provider.test.ts") || path === "tests/provider/mod.test.ts") {
-    return { path, family: "provider", reason: "Starts provider containers with Testcontainers." };
-  }
-  if (["tests/compress-process.test.ts", "tests/tar/process.test.ts", "tests/zip/process.test.ts"].includes(path)) {
-    return {
-      path,
-      family: "interop",
-      reason: "Compares archives with installed native consumers (7-Zip, bsdtar, unzip).",
-    };
-  }
-  if (name === "fixture-group.test.ts" || path === "tests/process.test.ts") {
-    return { path, family: "process", reason: "Signals child process groups, which Bun does not model the same way." };
-  }
-  if (name === "transfer-process.test.ts") {
-    return { path, family: "deno", reason: "Kills and restarts a Node.js upload process from a Deno supervisor." };
-  }
-  if (name === "deno.test.ts") return { path, family: "deno", reason: "Tests the Deno filesystem driver." };
-  if (path === "tests/deno-kv/mod.test.ts" || name === "generation.test.ts") {
-    return { path, family: "kv", reason: "Needs Deno KV (`--unstable-kv`)." };
-  }
-  if (name === "bun.test.ts") return { path, family: "bun", reason: "Tests the Bun filesystem driver." };
-  if (name === "node.test.ts" || path === "tests/record/node.test.ts") {
-    return { path, family: "node", reason: "Tests the Node.js filesystem driver." };
-  }
-  if (name === "d1.test.ts") {
-    return { path, family: "sqlite", reason: "Needs `node:sqlite`, which Bun does not provide." };
-  }
-  return { path, family: "portable", reason: "Runs unchanged on every runtime." };
+  const words = name.replace(/(?:\.test|_test)\.[cm]?[jt]s$/u, "").split(".");
+  const platforms = words.filter((word): word is PlatformType => (systems as readonly string[]).includes(word));
+  const limit = platforms.length ? { platforms, reason: ` Runs only on ${platforms.join(" and ")}.` } : undefined;
+  const last = words.at(-1)!;
+  // A whole stem selects only the families whose stem is its subject; `sqlite.test.ts` is a portable driver test.
+  const selected = words.length > 1 || stems.includes(last) ? variants[last] : undefined;
+  const variant = selected ?? { family: "portable" as const, reason: "Runs unchanged on every runtime." };
+  return limit
+    ? { path, family: variant.family, reason: variant.reason + limit.reason, platforms: limit.platforms }
+    : { path, ...variant };
 }
 
 /** True for an authored test program: `*.test.ts`, or Deno's `*_test.ts` spelling. */
@@ -152,14 +129,10 @@ export async function discover(root: string): Promise<TestFileType[]> {
       const full = join(directory, entry.name);
       const path = relative(root, full).split(sep).join("/");
       if (entry.isDirectory()) {
-        // Fixture folders are data. Only the named fixture tests above are programs.
-        if (
-          path.startsWith("tests/fixtures") && !Object.keys(fixtureTests).some((test) => test.startsWith(`${path}/`))
-        ) {
-          continue;
-        }
+        // Fixture folders are data. A test of a fixture lives beside the code that owns it.
+        if (path === "tests/fixtures") continue;
         await visit(full);
-      } else if (isTest(entry.name) && (!path.startsWith("tests/fixtures/") || fixtureTests[path])) {
+      } else if (isTest(entry.name)) {
         found.push(classify(path));
       }
     }

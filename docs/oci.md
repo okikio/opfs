@@ -114,11 +114,11 @@ projection are outside this read-only profile.
 
 ## Evidence and primary sources
 
-`tests/oci.test.ts` supplies injected protocol cases for exact raw-byte manifest hashing, invalid UTF-8, digest and
-representation mismatch, body budgets and cancellation, trust-separated ranges, private snapshots, credential-free
-redirects and constrained tag pagination. These cases pass in Deno, Node and Bun.
+`tests/backend/oci/mod.test.ts` supplies injected protocol cases for exact raw-byte manifest hashing, invalid UTF-8,
+digest and representation mismatch, body budgets and cancellation, trust-separated ranges, private snapshots,
+credential-free redirects and constrained tag pagination. These cases pass in Deno, Node and Bun.
 
-`tests/oci-provider.test.ts` uses Testcontainers to start the Docker Official Distribution registry 3.1.2 at an
+`tests/backend/oci/provider.test.ts` uses Testcontainers to start the Docker Official Distribution registry 3.1.2 at an
 ephemeral port, pinned to index digest `sha256:d4032d4cc323c1731c707931ecada07a53076eac38e3b61ae57533f170f2c6c3`. The
 pin was confirmed with Docker buildx manifest inspection on 2026-11-05. An independent raw REST fixture uploads real
 blobs and an OCI artifact manifest. Four Node cases pass against that service: digest/tag manifests,

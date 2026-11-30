@@ -1,4 +1,4 @@
-import { close, withReleases } from "../close.ts";
+import { close, withReleases } from "../harness/close.ts";
 
 /** A test-owned operational alarm; controls inject expiry without depending on wall-clock speed. */
 export type AlarmType = (phase: "admission" | "cancellation", expire: () => void) => () => void;

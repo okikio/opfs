@@ -226,7 +226,7 @@ try {
       self,
       join(dirname(self), "producer-run.ts"),
       join(dirname(self), "../acquire.ts"),
-      join(dirname(self), "../group.ts"),
+      join(dirname(self), "../../harness/group.ts"),
     ]
   ) scripts[name] = digest(bounded(name));
   const result = {

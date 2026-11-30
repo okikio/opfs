@@ -1,7 +1,7 @@
 import { test } from "./profile.ts";
 import { expect } from "@playwright/test";
 import { navigate, reload, remaining } from "./ready.ts";
-import { withReleases } from "../close.ts";
+import { withReleases } from "../harness/close.ts";
 import type { reliability } from "./fixtures/reliability.ts";
 import type { BrowserTestGlobalType } from "./fixtures/api.ts";
 
