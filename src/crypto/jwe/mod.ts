@@ -5,6 +5,7 @@ import { isBuffer, isBytes, toView } from "../../bytes.ts";
 import { assertExtent } from "../../source.ts";
 import type { ByteSource } from "../../source.ts";
 import { assertInteger, createFormatLedger } from "../../format/budget.ts";
+import { parseJson } from "../../json.ts";
 import type { FormatLedger, FormatWorkType } from "../../format/budget.ts";
 import type {
   JweHeaderType,
@@ -113,92 +114,32 @@ function fresh(): { sourceBytes: number; requests: number; decodedBytes: number;
   return { sourceBytes: 0, requests: 0, decodedBytes: 0, outputBytes: 0 };
 }
 
-/** Parse only finite JSON grammar; reject duplicate decoded names before JSON.parse can discard evidence. */
+/**
+ * Parses the protected header within the header limits.
+ *
+ * A repeated member is refused before any value is kept: `JSON.parse` keeps
+ * only the last `enc`, so two parties could read different algorithms from one
+ * header. Strings must be well-formed Unicode, because the header bytes are
+ * authenticated and a lone surrogate has no single UTF-8 form.
+ */
 function headerJson(
   text: string,
   depthLimit: number,
   nodesLimit: number,
   stringLimit: number,
 ): Record<string, unknown> {
-  let at = 0, nodes = 0;
-  const primitive = /(?:true|false|null|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)/y;
-  const whitespace = () => {
-    while (at < text.length && /[ \t\r\n]/.test(text[at]!)) at++;
-  };
-  const string = (): string => {
-    const start = at;
-    if (text[at++] !== '"') fail("format", "Expected a JWE JSON string.");
-    let closed = false;
-    while (at < text.length) {
-      const c = text.charCodeAt(at++);
-      if (c === 34) {
-        closed = true;
-        break;
-      }
-      if (c < 32) fail("format", "Control byte in JWE JSON string.");
-      if (c === 92) {
-        const escaped = text[at++];
-        if (escaped === "u") {
-          if (!/^[0-9a-fA-F]{4}$/.test(text.slice(at, at + 4))) fail("format", "Invalid JWE JSON escape.");
-          at += 4;
-        } else if (escaped === undefined || !'"\\/bfnrt'.includes(escaped)) fail("format", "Invalid JWE JSON escape.");
-      }
-    }
-    if (!closed) fail("format", "Unterminated JWE JSON string.");
-    cap(at - start, stringLimit * 6 + 2, "JWE encoded header string");
-    const value: unknown = JSON.parse(text.slice(start, at));
-    if (typeof value !== "string") fail("format", "Invalid JWE JSON string.");
-    if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(value)) {
-      fail("format", "Unpaired surrogate in JWE header.");
-    }
-    cap(value.length, stringLimit, "JWE header string");
-    cap(new TextEncoder().encode(value).byteLength, stringLimit, "JWE UTF-8 header string");
-    return value;
-  };
-  const value = (depth: number): void => {
-    cap(++nodes, nodesLimit, "JWE header nodes");
-    cap(depth, depthLimit, "JWE header depth");
-    whitespace();
-    const c = text[at];
-    if (c === '"') {
-      string();
-      return;
-    }
-    if (c === "{" || c === "[") {
-      const object = c === "{", end = object ? "}" : "]", names = new Set<string>();
-      at++;
-      whitespace();
-      if (text[at] === end) {
-        at++;
-        return;
-      }
-      for (;;) {
-        if (object) {
-          const name = string();
-          if (names.has(name)) fail("format", "Duplicate JWE header member.");
-          names.add(name);
-          whitespace();
-          if (text[at++] !== ":") fail("format", "Missing JWE JSON colon.");
-        }
-        value(depth + 1);
-        whitespace();
-        if (text[at] === end) {
-          at++;
-          return;
-        }
-        if (text[at++] !== ",") fail("format", "Missing JWE JSON delimiter.");
-        whitespace();
-      }
-    }
-    primitive.lastIndex = at;
-    const token = primitive.exec(text);
-    if (!token) fail("format", "Invalid JWE JSON token.");
-    at += token[0].length;
-  };
-  value(0);
-  whitespace();
-  if (at !== text.length) fail("format", "Trailing JWE header JSON bytes.");
-  const parsed: unknown = JSON.parse(text);
+  const parsed = parseJson(text, {
+    label: "JWE header",
+    maxDepth: depthLimit,
+    maxTokens: nodesLimit,
+    maxString: stringLimit * 6 + 2,
+    maxBytes: stringLimit,
+    maxScalar: Number.MAX_SAFE_INTEGER,
+    wellFormed: true,
+    reserved: () => false,
+    number: Number,
+    error: (kind, message) => new JweError(kind === "limit" || kind === "length" ? "limit" : "format", message),
+  });
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     fail("format", "JWE protected header must be an object.");
   }

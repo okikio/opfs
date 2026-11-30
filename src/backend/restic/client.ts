@@ -1,5 +1,6 @@
 /** Opaque restic REST repository objects, without backup decryption, locking or restore semantics. @module */
 import { checkInteger } from "../../integer.ts";
+import { parseJson } from "../../json.ts";
 import { exactLength } from "../../client/body.ts";
 import { z } from "zod";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
@@ -50,59 +51,52 @@ function length(response: Response): number {
   }
   return checkInteger(Number(raw), "Restic REST size");
 }
-/** A narrow V2 grammar rejects duplicate keys and oversized numeric lexemes before conversion, without a general JSON tree. */
+/**
+ * Reads a REST V2 listing: an array of `{ "name": <64 hex>, "size": <integer> }`.
+ *
+ * {@link parseJson} refuses repeated keys and sizes longer than 16 digits
+ * before any number is converted, and its token limit stops a listing with
+ * more than `maximum` entries early. Each entry must then have exactly these
+ * two fields, and an ID may appear once, so a server cannot report two sizes
+ * for one object.
+ */
 function listing(text: string, maximum: number): readonly ResticEntryType[] {
-  let at = 0;
-  const space = /[ \t\r\n]*/y, key = /"(name|size)"/y, name = /"([0-9a-f]{64})"/y, size = /(?:0|[1-9][0-9]{0,15})/y;
+  const parsed = parseJson(text, {
+    label: "restic REST V2 listing",
+    maxDepth: 2,
+    // The array, then per entry: the object, two keys and two values.
+    maxTokens: 1 + 5 * maximum,
+    maxScalar: 16,
+    reserved: () => false,
+    number: (raw, path) =>
+      path.length === 2 && path[1] === "size" && /^(?:0|[1-9][0-9]{0,15})$/.test(raw)
+        ? checkInteger(Number(raw), "Restic REST size")
+        : undefined,
+    error: (kind) =>
+      kind === "limit" || kind === "length"
+        ? new RangeError("Restic REST listing exceeds its entry budget.")
+        : new TypeError("Invalid restic REST V2 listing."),
+  });
+  if (!Array.isArray(parsed)) throw new TypeError("Invalid restic REST V2 listing.");
   const entries: ResticEntryType[] = [], seen = new Set<string>();
-  function whitespace(): void {
-    space.lastIndex = at;
-    space.exec(text);
-    at = space.lastIndex;
-  }
-  function character(value: string): void {
-    whitespace();
-    if (text[at++] !== value) throw new TypeError("Invalid restic REST V2 listing.");
-  }
-  function token(expression: RegExp): RegExpExecArray {
-    whitespace();
-    expression.lastIndex = at;
-    const result = expression.exec(text);
-    if (result === null) throw new TypeError("Unsupported restic REST V2 listing field.");
-    at = expression.lastIndex;
-    return result;
-  }
-  character("[");
-  whitespace();
-  if (text[at] !== "]") {
-    while (true) {
-      if (entries.length >= maximum) throw new RangeError("Restic REST listing exceeds its entry budget.");
-      character("{");
-      const keys = new Set<string>();
-      let id: string | undefined, bytes: number | undefined;
-      for (let field = 0; field < 2; field++) {
-        const selected = token(key)[1]!;
-        if (keys.has(selected)) throw new TypeError("Duplicate restic REST listing field.");
-        keys.add(selected);
-        character(":");
-        if (selected === "name") id = token(name)[1]!;
-        else bytes = checkInteger(Number(token(size)[0]), "Restic REST size");
-        if (field === 0) character(",");
-      }
-      character("}");
-      if (id === undefined || bytes === undefined || seen.has(id)) {
-        throw new TypeError("Ambiguous restic REST listing entry.");
-      }
-      seen.add(id);
-      entries.push(Object.freeze({ id, size: bytes }));
-      whitespace();
-      if (text[at] !== ",") break;
-      at++;
+  for (const entry of parsed as unknown[]) {
+    if (entries.length >= maximum) throw new RangeError("Restic REST listing exceeds its entry budget.");
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      throw new TypeError("Invalid restic REST V2 listing.");
     }
+    const fields = entry as Record<string, unknown>;
+    const keys = Object.keys(fields);
+    if (keys.length !== 2 || !Object.hasOwn(fields, "name") || !Object.hasOwn(fields, "size")) {
+      throw new TypeError("Unsupported restic REST V2 listing field.");
+    }
+    const { name, size } = fields;
+    if (typeof name !== "string" || !/^[0-9a-f]{64}$/.test(name) || typeof size !== "number") {
+      throw new TypeError("Unsupported restic REST V2 listing field.");
+    }
+    if (seen.has(name)) throw new TypeError("Ambiguous restic REST listing entry.");
+    seen.add(name);
+    entries.push(Object.freeze({ id: name, size }));
   }
-  character("]");
-  whitespace();
-  if (at !== text.length) throw new TypeError("Trailing restic REST listing data.");
   return Object.freeze(entries);
 }
 

@@ -9,7 +9,8 @@ import {
 import { z } from "zod";
 import type { ByteSource } from "../../source.ts";
 import { assertExtent } from "../../source.ts";
-import { FormatError, invalid, unsupported } from "../../format/error.ts";
+import { FormatError, invalid, jsonError, unsupported } from "../../format/error.ts";
+import { parseJson } from "../../json.ts";
 import type { FormatWorkType } from "../../format/budget.ts";
 import type {
   OcflArchive,
@@ -106,97 +107,28 @@ function hex(value: string, length?: number): string {
   }
   return value.toLowerCase();
 }
-/** Parse duplicate-aware JSON before JSON.parse discards overwritten keys, including escaped duplicates. */
+/**
+ * Parses an OCFL inventory within the policy limits.
+ *
+ * A repeated key is refused, because `JSON.parse` keeps only the last copy and
+ * an inventory with two `head` or two `manifest` values has no single meaning.
+ * Zod drops a `__proto__` key without an error, so that key is refused too,
+ * except directly inside `fixity`, where the keys are algorithm labels that
+ * the reader never uses as object properties.
+ */
 function parseInventory(text: string, depth: number, tokens: number, stringBytes: number): unknown {
-  let at = 0;
-  let count = 0;
-  const whitespace = (): void => {
-    while (/[ \t\r\n]/.test(text[at] ?? "x")) at++;
-  };
-  function string(): string {
-    if (text[at++] !== '"') throw invalid("Expected JSON string.");
-    const start = at - 1;
-    while (at < text.length) {
-      const c = text[at++];
-      if (c === "\\") {
-        at++;
-        continue;
-      }
-      if (c === '"') {
-        assertAtMost(at - start - 2, stringBytes * 6, "JSON encoded string bytes");
-        let value: unknown;
-        try {
-          value = JSON.parse(text.slice(start, at));
-        } catch {
-          throw invalid("Malformed JSON string.");
-        }
-        if (typeof value !== "string") throw invalid("Malformed JSON string.");
-        utf8(value, stringBytes, "JSON string bytes");
-        return value;
-      }
-    }
-    throw invalid("Unterminated JSON string.");
-  }
-  function value(level: number, scope: "root" | "fixity" | "other" = "other"): void {
-    assertAtMost(level, depth, "JSON depth");
-    assertAtMost(++count, tokens, "JSON tokens");
-    whitespace();
-    if (text[at] === "{") {
-      at++;
-      whitespace();
-      const keys = new Set<string>();
-      if (text[at] === "}") {
-        at++;
-        return;
-      }
-      while (true) {
-        assertAtMost(++count, tokens, "JSON tokens");
-        whitespace();
-        const key = string();
-        if (keys.has(key)) throw invalid("Duplicate decoded JSON object key.");
-        // Zod intentionally discards this dictionary key. Reject it where it is not an inert algorithm label.
-        if (key === "__proto__" && scope !== "fixity") throw invalid("Reserved JSON dictionary key in OCFL metadata.");
-        keys.add(key);
-        whitespace();
-        if (text[at++] !== ":") throw invalid("Expected JSON colon.");
-        value(level + 1, scope === "root" && key === "fixity" ? "fixity" : "other");
-        whitespace();
-        const end = text[at++];
-        if (end === "}") return;
-        if (end !== ",") throw invalid("Expected JSON object delimiter.");
-      }
-    }
-    if (text[at] === "[") {
-      at++;
-      whitespace();
-      if (text[at] === "]") {
-        at++;
-        return;
-      }
-      while (true) {
-        value(level + 1);
-        whitespace();
-        const end = text[at++];
-        if (end === "]") return;
-        if (end !== ",") throw invalid("Expected JSON array delimiter.");
-      }
-    }
-    if (text[at] === '"') {
-      string();
-      return;
-    }
-    const start = at;
-    while (at < text.length && !/[ \t\r\n,}\]]/.test(text[at]!)) at++;
-    if (start === at) throw invalid("Missing JSON value.");
-  }
-  value(0, "root");
-  whitespace();
-  if (at !== text.length) throw invalid("Trailing JSON bytes.");
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw invalid("Malformed inventory JSON.");
-  }
+  return parseJson(text, {
+    label: "OCFL inventory",
+    maxDepth: depth,
+    maxTokens: tokens,
+    maxString: stringBytes * 6 + 2,
+    maxBytes: stringBytes,
+    maxScalar: Number.MAX_SAFE_INTEGER,
+    wellFormed: true,
+    reserved: (key, path) => key === "__proto__" && !(path.length === 1 && path[0] === "fixity"),
+    number: Number,
+    error: jsonError,
+  });
 }
 /** RFC3339 profile admits calendar-valid dates and zones, but refuses leap seconds without a leap-second table. */
 function timestamp(value: string): void {
