@@ -169,7 +169,9 @@
     "function project"
   ],
   "./_json": [
+    "typeAlias JsonFailType",
     "interface JsonLimitsType",
+    "typeAlias JsonPathType",
     "function parseJson",
     "function readFiniteNumber",
     "function readSafeInteger"
@@ -2084,6 +2086,7 @@
     "class FormatError",
     "typeAlias FormatErrorCodeType",
     "function invalid",
+    "function jsonError",
     "function unsupported"
   ],
   "./format/_field": [

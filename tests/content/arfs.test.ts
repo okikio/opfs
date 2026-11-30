@@ -272,7 +272,7 @@ describe("public ArFS supplied selected revisions", () => {
       ]
     ) {
       await expect(openArfs({ ...value, drive: metadata("drive", ids.drive, json) })).rejects.toThrow(
-        /Duplicate decoded/,
+        /duplicate decoded key/,
       );
     }
   });

@@ -1,11 +1,12 @@
 /**
- * Archive refusals: one error class with a stable code, and two constructors that format readers throw.
+ * Archive refusals: one error class with a stable code, and the constructors that format readers throw.
  *
  * Every archive reader in this package reports format, profile, budget and integrity refusals with
  * `FormatError`. A failure from the byte source or a codec keeps its own error instead.
  *
  * @module
  */
+import type { JsonFailType } from "../json.ts";
 /** Stable failure categories for bounded archive inspection. */
 export type FormatErrorCodeType = "invalid-archive" | "unsupported-profile" | "budget-exceeded" | "checksum-mismatch";
 
@@ -48,4 +49,20 @@ export function invalid(message: string): FormatError {
  */
 export function unsupported(message: string): FormatError {
   return new FormatError("unsupported-profile", message);
+}
+
+/**
+ * Maps a {@link parseJson} failure to a `FormatError`, for readers whose
+ * metadata is JSON (OCFL, ArFS, Arweave, Zarr).
+ *
+ * A passed limit becomes `budget-exceeded`, so a caller can tell "this file is
+ * larger than my policy" from "this file is broken". Every other failure,
+ * including a repeated key, becomes `invalid-archive`.
+ *
+ * ```ts
+ * const value = parseJson(text, { label: "OCFL inventory", error: jsonError });
+ * ```
+ */
+export function jsonError(kind: JsonFailType, message: string): FormatError {
+  return new FormatError(kind === "limit" || kind === "length" ? "budget-exceeded" : "invalid-archive", message);
 }

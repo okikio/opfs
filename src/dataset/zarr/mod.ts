@@ -1,5 +1,6 @@
 /** Bounded read-only Zarr v2 uncompressed numeric arrays over a snapshot store. @module */
 import { resolveLimit } from "../../integer.ts";
+import { parseJson } from "../../json.ts";
 import { assertInteger, createFormatLedger, FormatBudget, toSafeInteger } from "../../format/budget.ts";
 import type { ByteSource } from "../../source.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
@@ -31,101 +32,42 @@ export function createZarrLedger(maxObjects = 4096): ZarrObjectLedger {
   };
 }
 
-/** Duplicate-aware lexical preflight preserves integer authority before JSON.parse
- * can round it. Metadata depth32, 100k tokens, scalar128 characters and byte policy
- * bound parser work. Shape/chunk numbers must be unsigned integer lexemes. */
+/** Root fields whose numbers, and the numbers in their arrays, must be exact unsigned integers. */
+const integerFields = new Set(["shape", "chunks", "zarr_format"]);
+/**
+ * Parses `.zarray` metadata and keeps the raw spelling of `fill_value`.
+ *
+ * `JSON.parse` would round a 64-bit fill such as `9007199254740993` and keep
+ * only the last of two `shape` keys, so this reads the text once with
+ * {@link parseJson}: depth 32, 100,000 tokens and 128-character scalars bound
+ * the work. Numbers in `shape`, `chunks` and `zarr_format` must be exact safe
+ * unsigned integers. The fill lexeme is returned so that a 64-bit integer
+ * dtype can read it as a `bigint`.
+ */
 function metadata(text: string): { value: unknown; fillToken: string | undefined } {
-  let at = 0, tokens = 0, fillToken: string | undefined;
-  const fail = (): never => {
-    throw invalid("Malformed, duplicate or over-budget Zarr metadata JSON.");
-  };
-  const space = (): void => {
-    while (/[ \t\r\n]/.test(text[at] ?? "x")) at++;
-  };
-  const string = (): string => {
-    const start = at++;
-    while (at < text.length) {
-      const next = text[at++];
-      if (next === "\\") {
-        at++;
-        continue;
+  let fillToken: string | undefined;
+  const value = parseJson(text, {
+    label: "Zarr metadata",
+    maxDepth: 32,
+    maxTokens: 100_000,
+    maxScalar: 128,
+    maxString: Number.MAX_SAFE_INTEGER,
+    number(raw, path) {
+      const field = path[0];
+      if (path.length === 1 && field === "fill_value") fillToken = raw;
+      const number = Number(raw);
+      if (!Number.isFinite(number)) return undefined;
+      if (
+        typeof field === "string" && integerFields.has(field) &&
+        path.every((part, i) => i === 0 || typeof part === "number")
+      ) {
+        return /^(?:0|[1-9]\d*)$/.test(raw) && Number.isSafeInteger(number) ? number : undefined;
       }
-      if (next === '"') {
-        const value: unknown = JSON.parse(text.slice(start, at));
-        if (typeof value !== "string") return fail();
-        return value;
-      }
-    }
-    return fail();
-  };
-  const value = (depth: number, authority?: string): void => {
-    if (++tokens > 100000 || depth > 32) fail();
-    space();
-    if (text[at] === '"') {
-      string();
-      return;
-    }
-    if (text[at] === "{") {
-      at++;
-      space();
-      const keys = new Set<string>();
-      if (text[at] === "}") {
-        at++;
-        return;
-      }
-      while (true) {
-        space();
-        if (text[at] !== '"') fail();
-        const key = string();
-        if (keys.has(key) || key === "__proto__" || key === "constructor" || key === "prototype") fail();
-        keys.add(key);
-        space();
-        if (text[at++] !== ":") fail();
-        value(depth + 1, depth === 0 ? key : undefined);
-        space();
-        const end = text[at++];
-        if (end === "}") return;
-        if (end !== ",") fail();
-      }
-    }
-    if (text[at] === "[") {
-      at++;
-      space();
-      if (text[at] === "]") {
-        at++;
-        return;
-      }
-      while (true) {
-        value(depth + 1, authority);
-        space();
-        const end = text[at++];
-        if (end === "]") return;
-        if (end !== ",") fail();
-      }
-    }
-    const start = at;
-    while (at < text.length && !/[ \t\r\n,}\]]/.test(text[at]!)) {
-      if (at - start >= 128) fail();
-      at++;
-    }
-    const token = text.slice(start, at);
-    if (authority === "fill_value") fillToken = token;
-    if (["true", "false", "null"].includes(token)) return;
-    if (!/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(token) || !Number.isFinite(Number(token))) fail();
-    if (
-      (authority === "shape" || authority === "chunks" || authority === "zarr_format") &&
-      (!/^(?:0|[1-9]\d*)$/.test(token) || !Number.isSafeInteger(Number(token)))
-    ) fail();
-  };
-  try {
-    value(0);
-    space();
-    if (at !== text.length) fail();
-    return { value: JSON.parse(text), fillToken };
-  } catch (error) {
-    if (error instanceof FormatError) throw error;
-    return fail();
-  }
+      return number;
+    },
+    error: () => invalid("Malformed, duplicate or over-budget Zarr metadata JSON."),
+  });
+  return { value, fillToken };
 }
 
 /** Snapshot one returned descriptor. The store contract supplies cross-key stability;

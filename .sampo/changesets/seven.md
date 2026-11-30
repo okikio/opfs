@@ -29,5 +29,5 @@ export async function preview(archiveBytes: ArrayBuffer): Promise<Uint8Array | u
 }
 ```
 
-See [the capability guide](docs/archive/seven.md) for finite budgets, source ownership, exact unsupported profiles
-and independent fixture evidence.
+See [the capability guide](docs/archive/seven.md) for finite budgets, source ownership, exact unsupported profiles and
+independent fixture evidence.
