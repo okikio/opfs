@@ -21,4 +21,4 @@ default selected read scans the complete member for CRC16; explicit unchecked pa
 Names remain inert, directory separators remain format-specific, and non-ASCII decoding requires caller policy. Native
 JLHA fixtures compare every original byte with JLHA, Lhasa, 7-Zip and libarchive, with a distinct native writer limit
 for level-0 names. Compressed methods, extraction, encryption and split volumes are unsupported. The
-[guide](../docs/lha.md) explains CRC scopes, limits, cancellation and nesting.
+[guide](../docs/archive/lha.md) explains CRC scopes, limits, cancellation and nesting.

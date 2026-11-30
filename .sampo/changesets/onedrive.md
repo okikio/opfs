@@ -34,4 +34,4 @@ Exact origin allowlists and manual redirects guard capability requests. Native u
 possibly sparse missing ranges; it is not a contiguous transfer checkpoint. Lost final receipts remain unknown. Authored
 protocol fixtures do not establish live Graph behavior; filesystem projection and immutable sources are not claimed.
 
-See [the complete profile and limits guide](docs/onedrive.md).
+See [the complete profile and limits guide](docs/provider/onedrive.md).

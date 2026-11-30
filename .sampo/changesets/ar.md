@@ -29,5 +29,5 @@ export async function preview(archiveBytes: ArrayBuffer): Promise<Uint8Array | u
 }
 ```
 
-See [the capability guide](../docs/ar.md) for ownership, work limits, recovery and independent interoperability
+See [the capability guide](../docs/archive/ar.md) for ownership, work limits, recovery and independent interoperability
 evidence.

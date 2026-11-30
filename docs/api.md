@@ -14,8 +14,8 @@ No public constructor requires a global registry.
 
 Optional capabilities use explicit subpaths. Choose a native provider client, byte source, upload continuation or
 archive reader through the [capability navigation](../README.md#select-a-native-client-or-preview). The
-[expansion status](expansion.md) records implemented profiles, proof levels and remaining work. Individual guides own
-complete examples, work limits and recovery behavior. The root remains the filesystem facade.
+[expansion status](development/expansion.md) records implemented profiles, proof levels and remaining work. Individual
+guides own complete examples, work limits and recovery behavior. The root remains the filesystem facade.
 
 ## Filesystem root
 
@@ -536,7 +536,7 @@ Types: `NodeDriverOptionsType`, `NodeAdapterOptionsType`.
 Node/Deno/Bun host options accept `profile` (native default, mountpoint-s3, blobfuse-block, or complete facts).
 `@okikio/opfs/driver/host` exports `HostProfileSchema`, `HostProfileType`, `HostProfileInputType`, and `HOST_PROFILES`.
 `inspect().adapter.hostProfile` is a detached declaration; `plan()` and execution preserve request-specific publication
-requirements. See [host roots](host.md) for complete examples and read-only/explicit best-effort behavior.
+requirements. See [host roots](provider/host.md) for complete examples and read-only/explicit best-effort behavior.
 
 ### Deno
 
@@ -704,7 +704,7 @@ createSqliteDriver
 `S3ClientOptionsType.listEncoding` selects `percent` (default) or the compatible-provider `form` listing dialect.
 `client.listEncoding` exposes the immutable policy without I/O. Only keys/prefixes declaring `EncodingType=url` use it;
 unencoded fields and continuation tokens remain exact. SeaweedFS4.41 needs `form` to preserve space versus plus
-identity. See [the S3 identity example](s3.md) before choosing a provider dialect.
+identity. See [the S3 identity example](provider/s3.md) before choosing a provider dialect.
 
 Important client optimization options:
 

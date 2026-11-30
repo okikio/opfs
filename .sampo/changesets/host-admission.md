@@ -33,5 +33,5 @@ Complete caller declarations, including read-only policy, are available through 
 validated, copied, frozen, and inspectable. Read-only policy reaches indirect parents and KV/unstorage namespace
 mutations before I/O. Mutable resources in the two mount presets remain conservatively unadmitted until their complete
 workflow is independently established. This is a deployment contract, not live discovery or a crash durability promise.
-[Host roots](../docs/host.md) teaches ordinary and advanced examples, supported modes, ownership, publication
+[Host roots](../docs/provider/host.md) teaches ordinary and advanced examples, supported modes, ownership, publication
 alternatives, and limits. Existing application publication queues remain application-owned.

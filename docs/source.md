@@ -107,8 +107,8 @@ For a Web Stream, a reader locks the stream until it releases that lock. A read 
 specify a file offset. `pipeTo()` coordinates reading and writing with backpressure, so a cooperative upstream producer
 does not run arbitrarily far ahead of a slow sink. This is a flow-control rule, not a universal memory limit: producers,
 transports and codecs can buffer internally. Cancel a stream you stop consuming and release an explicitly acquired
-reader in `finally`. Releasing a lock alone does not cancel the producer. See [transfer recovery](transfer.md) for the
-additional identities, acknowledgments and saved state needed to resume after process loss.
+reader in `finally`. Releasing a lock alone does not cancel the producer. See [transfer recovery](transfer/README.md)
+for the additional identities, acknowledgments and saved state needed to resume after process loss.
 
 ## Keep source guarantees visible
 
@@ -142,5 +142,6 @@ require much more fetched, decoded or authenticated data.
 
 Sources and clients are borrowed. Reading owns its response reader and retires it after completion, failure or abort; it
 never disposes an injected client. The snapshot itself starts no background work. For independently authored sources,
-use the [extension guide](extensions.md) and optional source conformance suite. See [archives](archive.md) for exact
-container profiles and [transfer recovery](transfer.md) for checkpoint identity and exclusive session ownership.
+use the [extension guide](extensions.md) and optional source conformance suite. See [archives](archive/README.md) for
+exact container profiles and [transfer recovery](transfer/README.md) for checkpoint identity and exclusive session
+ownership.

@@ -34,7 +34,7 @@ Read `README.md` and `docs/design.md` before changing architecture or public API
 - Keep Deno resource lifetimes under `src/backend/deno/`: `range.ts` owns finite reads, `write.ts` borrows the backend's
   file for stream writes, `writable.ts` owns queued positional access, and `sync.ts` owns synchronous access.
   `driver.ts` composes those owners and retains the public exports. See
-  [host resource ownership](docs/host.md#deno-file-ownership).
+  [host resource ownership](docs/provider/host.md#deno-file-ownership).
 - Prefer Web APIs and `@std/*` before custom infrastructure when they provide the required semantics.
 - Importing a module must not connect to a provider, read credentials, configure logging, start workers, or perform
   unrelated global work.
@@ -51,7 +51,7 @@ Read `README.md` and `docs/design.md` before changing architecture or public API
 - Use mise as the repository command authority: `mise run <family>:<kind>`. Task files live in `.mise/tasks/` and their
   programs in `tools/`. GitHub Actions owns triggers, permissions, matrices, outputs, and secrets, then calls the same
   mise tasks. Tests and benchmarks are discovered from file names; do not list files in manifests or workflows. See
-  `docs/tooling.md`.
+  `docs/development/tooling.md`.
 - Run Deno runtime tests with `--no-check`; `mise run test:deno` already supplies it. Type checking is a separate gate.
 - Do not run `deno check`, aggregate quality/release gates, or compiler-cost benchmarks on a workstation where checking
   has caused memory spikes. Run those gates serially in CI or an isolated runner with a memory budget. Do not run type
@@ -79,7 +79,7 @@ Read `README.md` and `docs/design.md` before changing architecture or public API
 - `tests/package/consumer/` contains actual installed-artifact fixtures. Keep package imports intact and use
   `mise run check:package` for their runtime and declaration checks. Native runners discover the `.test.mjs` scenarios;
   the installed TypeScript compilers discover the portable type modules. The repository source checker must not supply
-  its ambient Deno namespace to these fixtures. See [package verification](docs/package.md).
+  its ambient Deno namespace to these fixtures. See [package verification](docs/development/package.md).
 - `tools/npm/declarations.ts` checks the native Deno leaf's emitted local declaration graph before attaching its
   `deno-types` reference. Keep that graph complete when moving resource owners. Installed consumer compilers must still
   verify the actual public signatures and the portable graph's lack of Deno globals.

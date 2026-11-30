@@ -20,4 +20,4 @@ async function preview(imageFile: Blob, subtle: SubtleCrypto): Promise<Uint8Arra
 Metadata and selected resource SHA-1 verification are separate from whole-image validity. Default verified previews hash
 the complete selected resource within a finite policy; explicit pending reads can request just the chosen range.
 Compressed, split and solid variants, restoration and extra-stream file interpretation remain unsupported. See the
-[WIM guide](../docs/wim.md) for nested sources, cumulative budgets, parent cancellation and independent native fixtures.
+[WIM guide](../docs/archive/wim.md) for nested sources, cumulative budgets, parent cancellation and independent native fixtures.

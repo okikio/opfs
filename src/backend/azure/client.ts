@@ -860,7 +860,7 @@ class Client implements AzureClient {
  * The client implements Blob REST versioning, SAS, bearer, Shared Key, block
  * upload, range reads, conditional replacement, list pagination, synchronous
  * copy, and block-from-URL copy. The detailed wire contract and version limits
- * are documented in `docs/azure.md`.
+ * are documented in `docs/provider/azure.md`.
  *
  * @example Connect to Azurite with its development account.
  * ```ts

@@ -33,7 +33,7 @@ const examples: readonly ExampleType[] = [
     check: "await checks.records(createRecords);",
   },
   {
-    document: "docs/archive.md",
+    document: "docs/archive/README.md",
     heading: "Inspect an archive and preview one member",
     expected: [],
     capture: false,
@@ -46,7 +46,7 @@ const examples: readonly ExampleType[] = [
     check: "await checks.remote(preview);",
   },
   {
-    document: "docs/encryption.md",
+    document: "docs/crypto/README.md",
     heading: "What a preview verifies",
     expected: [],
     check: "await checks.encrypted(previewEncryptedZip);",
@@ -59,13 +59,13 @@ const examples: readonly ExampleType[] = [
     check: "await checks.extension(createBufferSource);",
   },
   {
-    document: "docs/transfer.md",
+    document: "docs/transfer/README.md",
     heading: "Restart with the saved checkpoint",
     expected: [],
     check: "await checks.transfer(startUpload, continueUpload, InitialCheckpointError);",
   },
   {
-    document: "docs/encryption.md",
+    document: "docs/crypto/README.md",
     heading: "Authenticate selected encrypted ranges",
     expected: [["hello"], ["authenticated-segments"], ["whole-envelope"]],
   },

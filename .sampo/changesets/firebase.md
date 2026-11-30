@@ -18,6 +18,6 @@ async function publish(bucket: string, idToken: string): Promise<string> {
 The native client keeps Firebase ID tokens and App Check separate from GCS IAM. Exact streamed reads, bounded delimiter
 pages, mutable metadata and multipart uploads preserve native service semantics. Resumable uploads distinguish received
 offsets, final session status and validated object metadata receipts; they do not pretend a final offset proves
-publication. The [Firebase guide](../docs/firebase.md) covers secret session ownership, complete resume examples and
+publication. The [Firebase guide](../docs/provider/firebase.md) covers secret session ownership, complete resume examples and
 unknown-outcome recovery. Independent official SDK/Rules emulator tests prove the exercised flows, including a nonfinal
 chunk followed by status reconciliation and final publication; production IAM and App Check enforcement are separate.

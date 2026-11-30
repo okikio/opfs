@@ -30,4 +30,4 @@ export async function preview(
 }
 ```
 
-See the [dropbox guide](../docs/dropbox.md) for ownership, finite limits, unsupported profiles and recovery.
+See the [dropbox guide](../docs/provider/dropbox.md) for ownership, finite limits, unsupported profiles and recovery.

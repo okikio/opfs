@@ -21,4 +21,4 @@ reads avoid other dataset payloads; metadata, dimensions, allocations, cumulativ
 remain bounded. This layout provides no checksum or authentication. Genuine h5py/HDF5 files and h5dump compare complete
 original bytes, while unsupported layouts remain retained refusal examples. Both native tools use HDF5 and do not
 constitute two independent HDF implementations. Chunked/filtered data, arbitrary types, recursive traversal, writes and
-netCDF-4 interpretation remain unsupported. The [guide](../docs/hdf5.md) describes the exact profile and limits.
+netCDF-4 interpretation remain unsupported. The [guide](../docs/dataset/hdf5.md) describes the exact profile and limits.

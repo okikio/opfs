@@ -10,7 +10,7 @@ conditions, exact ranges and upload version as separate facts. KV uses a reserve
 whole-value reads; its metadata, listing and absence remain eventually consistent. Neither binding profile adds
 multipart upload.
 
-See [complete binding examples and limits](docs/bindings.md). Focused tests exercise the documented structural binding
+See [complete binding examples and limits](docs/provider/bindings.md). Focused tests exercise the documented structural binding
 contract, not a deployed Cloudflare account. Unknown native mutation outcomes require caller reconciliation.
 
 ```ts

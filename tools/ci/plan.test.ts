@@ -6,7 +6,7 @@ const families = new Set(["provider", "interop", "netlify"]);
 
 describe("CI lane plan", () => {
   it("runs only the source checks when a change is prose or planning", () => {
-    const result = plan(["docs/xz.md", "planning/storage/GROUPS.md"], families);
+    const result = plan(["docs/archive/xz.md", "planning/storage/groups.md"], families);
     expect(Object.entries(result).filter(([, run]) => run).map(([lane]) => lane)).toEqual(["source"]);
   });
   it("runs every lane for a code change when every test family exists", () => {

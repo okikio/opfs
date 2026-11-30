@@ -32,4 +32,4 @@ Links, duplicate paths, traversal and file/directory collisions reject before pa
 extents are fetched; header checksums never verify payload content. Closing a view leaves its source borrowed and
 usable.
 
-See [the complete usage and limits guide](docs/tar.md).
+See [the complete usage and limits guide](docs/archive/tar.md).

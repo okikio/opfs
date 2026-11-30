@@ -37,4 +37,4 @@ export async function preview(
 
 A prefix still authenticates and decrypts the whole compressed member. Full AE-2 DEFLATE reads report
 `full-member-decode` without claiming a plaintext CRC; AE-1 full reads also check CRC. See the
-[AES guide](../docs/aes.md) for native codec trust, finite limits and cancellation ownership.
+[AES guide](../docs/archive/zip/aes.md) for native codec trust, finite limits and cancellation ownership.

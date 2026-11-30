@@ -46,4 +46,4 @@ export async function decode(
 }
 ```
 
-See the [lz4 guide](../docs/lz4.md) for finite limits, ownership, unsupported profiles and recovery.
+See the [lz4 guide](../docs/codec/lz4.md) for finite limits, ownership, unsupported profiles and recovery.

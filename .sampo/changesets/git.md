@@ -26,4 +26,4 @@ async function previewBlob(
 ```
 
 Native zlib and whole-object hashing require finite materialization; no pack, traversal, publisher authentication or
-SHA1DC equivalence is claimed. See the [Git guide](../docs/git.md) for ownership and budgets.
+SHA1DC equivalence is claimed. See the [Git guide](../docs/content/git.md) for ownership and budgets.

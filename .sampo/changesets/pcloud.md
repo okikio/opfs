@@ -22,4 +22,4 @@ async function previewFile(
 }
 ```
 
-See the [pcloud guide](../docs/pcloud.md) for caller-owned resources, finite work and unsupported profiles.
+See the [pcloud guide](../docs/provider/pcloud.md) for caller-owned resources, finite work and unsupported profiles.
