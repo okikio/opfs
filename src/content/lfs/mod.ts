@@ -12,44 +12,20 @@ import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import { collectBytes } from "../../stream/mod.ts";
 import { assertExtent } from "../../source.ts";
 import type { ByteSource } from "../../source.ts";
+import type {
+  LfsActionType,
+  LfsDownloadType,
+  LfsObjectType,
+  LfsPointerType,
+  LfsResultType,
+  LfsUploadType,
+} from "./types.ts";
+import { LfsError, LfsPublicationError, LfsVerificationError } from "./error.ts";
 
 /** Implementation ceiling for whole-object SHA-256 verification and copied uploads. */
 export const LFS_BUFFER_BYTES = 64 * 1024 * 1024;
 /** The version value is compared literally, never URL-normalized. */
 export const LFS_POINTER_VERSION = "https://git-lfs.github.com/spec/v1";
-/** Native object identity is a full lowercase SHA-256 hex digest plus exact safe-integer byte size. */
-export interface LfsObjectType {
-  readonly oid: string;
-  readonly size: number;
-}
-/** Unknown pointer records remain inert; no extension subprocess or transformation is discovered. */
-export interface LfsFieldType {
-  readonly key: string;
-  readonly value: string;
-}
-/** Empty files pass through LFS unchanged; they are distinct from a three-line zero-size pointer. */
-export type LfsPointerType = { readonly kind: "empty" } | {
-  readonly kind: "pointer";
-  readonly oid: string;
-  readonly size: number;
-  readonly fields: readonly LfsFieldType[];
-};
-/** Action URLs and header values are secret capabilities. Expiry is advisory server-relative evidence. */
-export interface LfsActionType {
-  readonly href: string;
-  readonly headers: Readonly<Record<string, string>>;
-  readonly expires?: number;
-}
-/** HTTP 200 batch envelopes can still contain an error for an individual requested object. */
-export type LfsResultType =
-  & LfsObjectType
-  & ({ readonly state: "error"; readonly code: number } | {
-    readonly state: "ready";
-    readonly authenticated?: boolean;
-    readonly download?: LfsActionType;
-    readonly upload?: LfsActionType;
-    readonly verify?: LfsActionType;
-  });
 /** Explicit endpoint and origin grants replace ambient Git credential/remote discovery. */
 export interface LfsOptionsType {
   readonly endpoint: string | URL;
@@ -71,53 +47,6 @@ export interface LfsOptionsType {
   readonly now?: () => number;
   readonly maxBytes?: number;
   readonly maxBatch?: number;
-}
-/** The stream exposes bytes before full digest verification. Consume to EOF or cancel it. */
-export interface LfsDownloadType extends LfsObjectType {
-  readonly bytes: ReadableStream<Uint8Array>;
-  readonly evidence: "server-trusted";
-}
-/** Native existence/transfer evidence does not publish a Git ref or prove continued retention. */
-export type LfsUploadType = LfsObjectType & {
-  readonly state: "already-present" | "uploaded" | "verified";
-};
-/** Sanitized HTTP or per-object status. Provider diagnostic bodies are not logged or echoed. */
-export class LfsError extends Error {
-  readonly status: number;
-  /**
-   * Creates the error.
-   * @param status HTTP status the service returned.
-   */
-  constructor(status: number) {
-    super(`Git LFS request failed: status ${status}.`);
-    this.name = "LfsError";
-    this.status = status;
-  }
-}
-/** A mutation was dispatched without a delivered acknowledgment; do not blindly retry. */
-export class LfsPublicationError extends Error {
-  readonly outcome = "unknown";
-  /**
-   * Creates the error.
-   * @param cause Failure that caused this error.
-   */
-  constructor(cause: unknown) {
-    super("Git LFS mutation outcome is unknown; reconcile before retrying.", { cause });
-    this.name = "LfsPublicationError";
-  }
-}
-/** Upload was acknowledged, but optional verification did not deliver a success acknowledgment. */
-export class LfsVerificationError extends Error {
-  readonly upload: LfsUploadType;
-  /**
-   * Creates the error.
-   * @param cause Failure that caused this error.
-   */
-  constructor(upload: LfsUploadType, cause: unknown) {
-    super("Git LFS upload was acknowledged, but verification failed.", { cause });
-    this.name = "LfsVerificationError";
-    this.upload = Object.freeze({ ...upload });
-  }
 }
 function object(value: LfsObjectType): LfsObjectType {
   const oid = value.oid, size = value.size;
@@ -671,3 +600,15 @@ export class LfsClient {
     }
   }
 }
+
+export type {
+  LfsActionType,
+  LfsDownloadType,
+  LfsFieldType,
+  LfsObjectType,
+  LfsPointerType,
+  LfsResultType,
+  LfsUploadType,
+} from "./types.ts";
+
+export { LfsError, LfsPublicationError, LfsVerificationError } from "./error.ts";

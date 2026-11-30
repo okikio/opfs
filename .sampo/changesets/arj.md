@@ -21,5 +21,5 @@ a partial `verify: false` read reports pending integrity and avoids the full-mem
 Names and comments remain inert, duplicate physical members retain distinct IDs, and nested sources borrow the caller's
 original resource. Native ARJ and 7-Zip fixtures compare complete original bytes, explicit directories and comments.
 Compressed members can expose supported header metadata but cannot be decoded; encryption, multivolume, recovery,
-nonzero extended headers and extraction are unsupported. The [guide](../docs/archive/arj.md) explains budgets, cancellation,
-encoding policy and selected-read costs.
+nonzero extended headers and extraction are unsupported. The [guide](../docs/archive/arj.md) explains budgets,
+cancellation, encoding policy and selected-read costs.

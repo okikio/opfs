@@ -7,6 +7,15 @@ import { RequestMetrics, sendRequest } from "../../client/request.ts";
 import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import { readResponse } from "../../client/response.ts";
 import type { UploadDestination } from "../../transfer/mod.ts";
+import type {
+  DriveFileType,
+  DriveListOptionsType,
+  DriveOptionsType,
+  DrivePageType,
+  DriveUploadStatusType,
+  DriveUploadType,
+} from "./types.ts";
+import { DriveError, DrivePublicationError } from "./error.ts";
 
 /** Nonfinal resumable extents must be multiples of this protocol alignment. */
 export const DRIVE_CHUNK_BYTES = 256 * 1024;
@@ -20,75 +29,6 @@ const FileSchema = z.object({
   trashed: z.boolean().optional(),
   version: z.string().optional(),
 });
-/** A Drive resource is addressed by ID. Names are neither unique nor paths. */
-export interface DriveFileType {
-  readonly id: string;
-  readonly name: string;
-  readonly mimeType: string;
-  readonly size?: number;
-  readonly parents?: readonly string[];
-  readonly trashed?: boolean;
-  /** Opaque informational version; not a read precondition or immutable identity. */
-  readonly version?: string;
-}
-/** The caller owns OAuth acquisition, scopes, refresh and account selection. */
-export interface DriveOptionsType {
-  readonly token: (url: URL, signal?: AbortSignal) => string | Promise<string>;
-  readonly fetch?: FetchType;
-  readonly endpoint?: string | URL;
-  readonly uploadEndpoint?: string | URL;
-  readonly request?: RequestPolicyType;
-  readonly maxPages?: number;
-  readonly maxEntries?: number;
-}
-/** Explicit list corpus. Omit sharedDriveId for the authenticated user's corpus. */
-export interface DriveListOptionsType {
-  readonly sharedDriveId?: string;
-  readonly parent?: string;
-  readonly pageToken?: string;
-  readonly pageSize?: number;
-  readonly signal?: AbortSignal;
-}
-/** Native page evidence remains visible, including incomplete search. */
-export interface DrivePageType {
-  readonly files: readonly DriveFileType[];
-  readonly nextPageToken?: string;
-  readonly incompleteSearch: boolean;
-}
-/** Protect resumable URLs as credentials; caller retains the fixed source and session exclusively. */
-export interface DriveUploadType {
-  readonly url: string;
-  readonly size: number;
-  readonly fileId?: string;
-}
-/** Only a validated final file receipt represents completed publication. */
-export type DriveUploadStatusType =
-  | Readonly<{ complete: false; offset: number }>
-  | Readonly<{ complete: true; offset: number; file: DriveFileType }>;
-/** Unknown publication must be reconciled through the existing session, never blind creation. */
-export class DrivePublicationError extends Error {
-  /**
-   * Creates the error.
-   * @param cause Failure that caused this error.
-   */
-  constructor(cause: unknown) {
-    super("Drive mutation has no validated acknowledgement; reconcile before retrying.", { cause });
-    this.name = "DrivePublicationError";
-  }
-}
-/** HTTP failure messages intentionally exclude credential-bearing URLs and bodies. */
-export class DriveError extends Error {
-  readonly status: number;
-  /**
-   * Creates the error.
-   * @param status HTTP status the service returned.
-   */
-  constructor(status: number) {
-    super(`Google Drive request failed with HTTP ${status}.`);
-    this.name = "DriveError";
-    this.status = status;
-  }
-}
 /** IDs have no path/query interpretation. Root is a documented Drive alias. */
 function id(value: string): string {
   if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,1024}$/.test(value)) throw new TypeError("Invalid Drive ID.");
@@ -482,3 +422,14 @@ export class DriveClient {
     };
   }
 }
+
+export type {
+  DriveFileType,
+  DriveListOptionsType,
+  DriveOptionsType,
+  DrivePageType,
+  DriveUploadStatusType,
+  DriveUploadType,
+} from "./types.ts";
+
+export { DriveError, DrivePublicationError } from "./error.ts";

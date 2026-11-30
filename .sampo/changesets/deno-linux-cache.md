@@ -16,10 +16,9 @@ environment setting during root admission, ordinary worker startup and Deno test
 
 This policy belongs to the offline maintainer lanes. It does not change application environments or library behavior.
 The selected portable, upstream, Deno filesystem and Deno KV tests use Deno directly; their maintained test closure does
-not require a child named `node`. The independent Node lane still uses real Node. Deno's `node:` built-in
-compatibility remains available. If a future Deno fixture launches a runtime child, use the explicit native Deno
-executable, such as `Deno.execPath()`, or admit a separate Node emulation fixture rather than relying on an implicit
-external alias.
+not require a child named `node`. The independent Node lane still uses real Node. Deno's `node:` built-in compatibility
+remains available. If a future Deno fixture launches a runtime child, use the explicit native Deno executable, such as
+`Deno.execPath()`, or admit a separate Node emulation fixture rather than relying on an implicit external alias.
 
 Disabling the launcher alone did not prevent root startup from adding analysis databases and SQLite journal files to the
 copied cache before read-only admission. Root admission now gets a separate UUID-named output cache under `/tmp`. That

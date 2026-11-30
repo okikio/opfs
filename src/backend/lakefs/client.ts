@@ -10,108 +10,21 @@ import { RequestMetrics, sendRequest } from "../../client/request.ts";
 import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import { readResponse } from "../../client/response.ts";
 import { collectBytes } from "../../stream/mod.ts";
+import type {
+  LakefsClientOptionsType,
+  LakefsCommitType,
+  LakefsDownloadType,
+  LakefsOperationType,
+  LakefsPageType,
+  LakefsPutType,
+  LakefsReadType,
+  LakefsRefType,
+  LakefsStatType,
+} from "./types.ts";
+import { LakefsError, LakefsPublicationError } from "./error.ts";
 
 /** Finite copied-upload/materialization ceiling, independent of repository quotas. */
 export const LAKEFS_BUFFER_BYTES = 64 * 1024 * 1024;
-/** Server metadata, not proof of an object's digest or underlying storage immutability. */
-export interface LakefsStatType {
-  readonly path: string;
-  readonly kind: "object" | "common_prefix";
-  readonly size?: number;
-  readonly checksum?: string;
-  /** Unix epoch milliseconds, converted from native integer seconds. */
-  readonly modified?: number;
-  readonly mediaType?: string;
-}
-/** Native ref name and its reported committed head; a branch may also contain staged changes. */
-export interface LakefsRefType {
-  readonly id: string;
-  readonly commit: string;
-}
-/** Native committed repository state. Commit IDs are opaque, not payload hashes verified by this client. */
-export interface LakefsCommitType {
-  readonly id: string;
-  readonly parents: readonly string[];
-  readonly message: string;
-  readonly committer: string;
-  /** Unix epoch milliseconds, converted from native integer seconds. */
-  readonly created: number;
-}
-/** One bounded native page; the caller owns traversal and mutable-branch consistency. */
-export interface LakefsPageType {
-  readonly objects: readonly LakefsStatType[];
-  readonly cursor?: string;
-}
-/** The caller consumes or cancels exact response bytes; no complete checksum proof is implied. */
-export interface LakefsDownloadType {
-  readonly bytes: ReadableStream<Uint8Array>;
-  readonly size: number;
-  readonly evidence: "server-trusted";
-}
-/** Shared cancellation; no resource ownership is transferred by a signal. */
-export interface LakefsOperationType {
-  readonly signal?: AbortSignal;
-}
-/** Native reads accept one byte interval, with normal EOF clamping. */
-export interface LakefsReadType extends LakefsOperationType {
-  readonly at?: number;
-  readonly length?: number;
-}
-/** Native conditions are provider values; they do not turn staging into a repository commit. */
-export interface LakefsPutType extends LakefsOperationType {
-  /** The pinned native server does not implement ETag replacement conditions. */
-  readonly ifMatch?: never;
-  readonly ifNoneMatch?: "*";
-  readonly mediaType?: string;
-}
-/** Caller-supplied authority scoped to one repository and API base. */
-export interface LakefsClientOptionsType {
-  /** Service base URL, optionally below a reverse-proxy prefix; /api/v1/ is appended. */
-  readonly endpoint: string | URL;
-  readonly repository: string;
-  /** Complete Authorization value; no token/account discovery is performed. */
-  readonly credentials?: (url: URL, signal?: AbortSignal) => string | undefined | Promise<string | undefined>;
-  readonly fetch?: FetchType;
-  readonly policy?: RequestPolicyType;
-  readonly allowHttp?: boolean;
-  /** Defaults to 8 MiB and cannot exceed LAKEFS_BUFFER_BYTES. */
-  readonly maxBytes?: number;
-}
-/** Library-owned errors omit response text, physical addresses and credential-bearing URLs. */
-export class LakefsError extends Error {
-  readonly status: number;
-  /**
-   * Creates the error.
-   * @param status HTTP status the service returned.
-   */
-  constructor(status: number) {
-    super(`lakeFS request failed with HTTP ${status}.`);
-    this.name = "LakefsError";
-    this.status = status;
-  }
-}
-/** A dispatched mutation has no validated success receipt. Do not blindly retry it. */
-export class LakefsPublicationError extends Error {
-  readonly outcome = "unknown";
-  readonly operation: string;
-  readonly repository: string;
-  readonly ref: string;
-  readonly path: string | undefined;
-  /**
-   * Creates the error.
-   * @param operation Operation that failed.
-   * @param path Path the operation used.
-   * @param cause Failure that caused this error.
-   */
-  constructor(operation: string, repository: string, ref: string, path: string | undefined, cause: unknown) {
-    super("lakeFS mutation has no complete success acknowledgement.", { cause });
-    this.name = "LakefsPublicationError";
-    this.operation = operation;
-    this.repository = repository;
-    this.ref = ref;
-    this.path = path;
-  }
-}
 
 const StatSchema = z.object({
   path: z.string().max(4096),
@@ -540,3 +453,17 @@ export class LakefsClient {
     );
   }
 }
+
+export type {
+  LakefsClientOptionsType,
+  LakefsCommitType,
+  LakefsDownloadType,
+  LakefsOperationType,
+  LakefsPageType,
+  LakefsPutType,
+  LakefsReadType,
+  LakefsRefType,
+  LakefsStatType,
+} from "./types.ts";
+
+export { LakefsError, LakefsPublicationError } from "./error.ts";

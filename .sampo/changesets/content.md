@@ -17,6 +17,6 @@ await verifyBlock(cid.id, new TextEncoder().encode("hello"));
 console.log(cid.id); // Canonical CIDv1 base32; mismatched block bytes reject.
 ```
 
-See [the complete IPFS example](docs/provider/ipfs.md) for trust choices, cancellation and byte budgets. An unchanged official
-IPLD producer fixture establishes the exercised CAR interoperability; HTTP fixtures establish message handling. These
-exports do not add UnixFS reconstruction, mutable-name resolution, pinning, payment or a filesystem projection.
+See [the complete IPFS example](docs/provider/ipfs.md) for trust choices, cancellation and byte budgets. An unchanged
+official IPLD producer fixture establishes the exercised CAR interoperability; HTTP fixtures establish message handling.
+These exports do not add UnixFS reconstruction, mutable-name resolution, pinning, payment or a filesystem projection.

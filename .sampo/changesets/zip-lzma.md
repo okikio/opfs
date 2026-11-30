@@ -31,5 +31,5 @@ Codec termination provides structural evidence, while complete-member CRC remain
 replay from the start. The view captures its BZip2/LZMA policies at construction and keeps the archive borrowed; its
 default remains full-member verification unless `verify: false` explicitly selects pending-check previews. Native Python
 and 7-Zip fixtures compare all original bytes; libarchive successes and its precise empty-LZMA refusals are recorded
-separately. Encryption and no-EOS method-14 variants remain unsupported. The [guide](../docs/archive/zip/lzma.md) explains
-costs, cancellation, checksum scope and native limitations.
+separately. Encryption and no-EOS method-14 variants remain unsupported. The [guide](../docs/archive/zip/lzma.md)
+explains costs, cancellation, checksum scope and native limitations.

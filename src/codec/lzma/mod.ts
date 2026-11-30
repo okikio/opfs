@@ -4,55 +4,11 @@ import { isBytes, toView } from "../../bytes.ts";
 import { assertInteger, FormatBudget } from "../../format/budget.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import { createView } from "../../format/field.ts";
-import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+import type { LzmaDecoderType, LzmaOptionsType, LzmaResultType } from "./types.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatErrorCodeType } from "../../format/error.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
-
-/** Framing is explicit: raw properties belong to the enclosing format, not an inferred filename. */
-export type LzmaFormatType =
-  | { readonly format: "alone" }
-  | {
-    readonly format: "raw-lzma1";
-    readonly properties: Uint8Array;
-    readonly size?: number;
-    readonly marker?: "required" | "optional";
-  }
-  | { readonly format: "raw-lzma2"; readonly dictionary: number; readonly size?: number };
-/** Independent allocation, CPU and logical byte admission. No limit is an elapsed-time promise. */
-export interface LzmaLimitsType extends FormatLimitsType {
-  /** Default 8 MiB; implementation ceiling 64 MiB. */ readonly maxDictionaryBytes?: number;
-  /** Dictionary, probability arrays, packed cursor and output quantum. Default 16 MiB; ceiling 65 MiB. */ readonly maxMemoryBytes?:
-    number;
-  /** Default 64 Mi; ceiling 512 Mi binary range decisions. */ readonly maxDecisions?: number;
-  /** Default 128 Mi; ceiling 1 Gi work units: range decisions, model resets and dictionary bytes written. */ readonly maxSteps?:
-    number;
-  /** Default 100,000; ceiling 1,000,000 LZMA2 chunks. */ readonly maxChunks?: number;
-  /** Exact source request quantum, default 65,536, range 1..65,536. */ readonly inputChunkBytes?: number;
-  /** Optional caller-owned task scheduling boundary, awaited after every output quantum. */ readonly yield?: () =>
-    Promise<void>;
-  readonly signal?: AbortSignal;
-  readonly allowUnverifiedSource?: boolean;
-}
-/** Format options are copied synchronously, including the raw LZMA1 property bytes. */
-export type LzmaOptionsType = LzmaFormatType & LzmaLimitsType;
-/** Structural termination is separate from checksums; neither raw codec supplies authentication. */
-export interface LzmaResultType {
-  readonly status: "complete" | "cancelled";
-  readonly termination: "end-marker" | "size" | "lzma2-end" | "pending";
-  readonly integrity: "none";
-  readonly dictionaryBytes: number;
-  readonly decisions: number;
-  readonly steps: number;
-  readonly chunks: number;
-  readonly work: FormatWorkType;
-}
-/** The caller owns stream consumption/cancellation. The source remains borrowed and is never closed. */
-export interface LzmaDecoderType {
-  readonly stream: ReadableStream<Uint8Array>;
-  readonly finished: Promise<LzmaResultType>;
-}
 
 /** Refills compact unread packed bytes; foreign source buffers are copied, never retained. */
 class Cursor {
@@ -644,3 +600,5 @@ export function createLzmaDecoder(input: ByteSource, supplied: LzmaOptionsType):
   }, { highWaterMark: 0 });
   return Object.freeze({ stream, finished });
 }
+
+export type { LzmaDecoderType, LzmaFormatType, LzmaLimitsType, LzmaOptionsType, LzmaResultType } from "./types.ts";

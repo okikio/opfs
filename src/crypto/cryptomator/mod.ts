@@ -1,82 +1,16 @@
 /** Selected authenticated Cryptomator format 8 previews; no password or filesystem acquisition. @module */
 import { isBytes, toView } from "../../bytes.ts";
 import { assertExtent } from "../../source.ts";
-import type { ByteSource, SourceReadOptionsType } from "../../source.ts";
+import type { ByteSource } from "../../source.ts";
 import { assertInteger, createFormatLedger, resolveLimits } from "../../format/budget.ts";
 import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
-
-/** Explicit key context and finite aggregate work policy. Native cryptography is a trusted capability. */
-export interface CryptomatorOptionsType extends FormatLimitsType, SourceReadOptionsType {
-  readonly subtle: SubtleCrypto;
-  /** Maximum compact configuration bytes. Default: 16 KiB; hard ceiling: 64 KiB. */
-  readonly maxConfigurationBytes?: number;
-  /** Maximum ciphertext filename bytes, including suffix. Default: 4096; hard ceiling: 16384. */
-  readonly maxNameBytes?: number;
-  /** Maximum complete covering chunks per read/verification. Default: 256; hard ceiling: 4096. */
-  readonly maxChunks?: number;
-  /** Aggregate admitted native calls, including imports, verification and generation; unused credits are not refunded. Default: 8192; ceiling: 1,000,000. */
-  readonly maxNativeCalls?: number;
-  /** Concurrent admitted operations; excess operations refuse without queueing. Default: 4; ceiling: 16. */
-  readonly maxConcurrent?: number;
-  /** Maximum live plaintext-source key slots. Default: 64; hard ceiling: 1024. Dispose sources to release slots. */
-  readonly maxOpenFiles?: number;
-}
-
-/** Additional authority can narrow a read; it cannot remove the opening limits, ledger or signal. */
-export interface CryptomatorReadOptionsType extends FormatLimitsType, SourceReadOptionsType {}
-
-/** A stable encrypted source remains borrowed. The caller can explicitly assert otherwise unverified stability. */
-export interface CryptomatorOpenOptionsType extends CryptomatorReadOptionsType {
-  readonly allowUnverifiedSource?: boolean;
-}
-
-/** Authentication applies only to the complete chunks covering this returned range. */
-export interface CryptomatorReadType {
-  readonly bytes: Uint8Array;
-  readonly scope: "covering-chunks-authenticated";
-  readonly firstChunk: number;
-  readonly chunks: number;
-  readonly work: FormatWorkType;
-}
-
-/** A plaintext source whose exact reads authenticate all complete covering chunks before returning. */
-export interface CryptomatorSource extends ByteSource, AsyncDisposable {
-  readonly profile: "cryptomator-format8-siv-gcm";
-  readonly header: "authenticated";
-  readonly originalLength: "not-authenticated";
-  /**
-   * Decrypts and authenticates a plaintext range.
-   * @param offset Byte offset in the plaintext.
-   * @param length Number of plaintext bytes.
-   * @param options Limits and cancellation.
-   */
-  readVerified(offset: number, length: number, options?: CryptomatorReadOptionsType): Promise<CryptomatorReadType>;
-  /** Checks all present chunks, not original EOF or freshness. No complete plaintext file is retained. */
-  verify(options: CryptomatorReadOptionsType & { readonly maxCiphertextBytes: number }): Promise<{
-    readonly scope: "all-present-chunks-authenticated";
-    readonly chunks: number;
-    readonly work: FormatWorkType;
-  }>;
-}
-
-/** A key-owning capability for one verified configuration; sources and cancellation signals remain borrowed. */
-export interface CryptomatorVault extends AsyncDisposable {
-  readonly format: 8;
-  readonly cipherCombo: "SIV_GCM";
-  readonly shorteningThreshold: number;
-  /** Ordinary .c9r names only. The name is associated with its directory ID, not file contents. */
-  decryptName(name: string, parentDirectoryId: string, options?: CryptomatorReadOptionsType): Promise<{
-    readonly name: string;
-    readonly scope: "name-and-parent-authenticated";
-    readonly work: FormatWorkType;
-  }>;
-  /**
-   * Opens one encrypted file of the vault and reads its header.
-   * @param source Byte source over the encrypted file.
-   * @param options Limits and cancellation.
-   */
-  open(source: ByteSource, options?: CryptomatorOpenOptionsType): Promise<CryptomatorSource>;
-}
+import type {
+  CryptomatorOpenOptionsType,
+  CryptomatorOptionsType,
+  CryptomatorReadOptionsType,
+  CryptomatorSource,
+  CryptomatorVault,
+} from "./types.ts";
 
 /** One operation can consume only its own pre-admitted native calls. */
 type DispatchType = <T>(task: () => Promise<T>) => Promise<T>;
@@ -681,3 +615,12 @@ export async function openCryptomator(
     },
   });
 }
+
+export type {
+  CryptomatorOpenOptionsType,
+  CryptomatorOptionsType,
+  CryptomatorReadOptionsType,
+  CryptomatorReadType,
+  CryptomatorSource,
+  CryptomatorVault,
+} from "./types.ts";

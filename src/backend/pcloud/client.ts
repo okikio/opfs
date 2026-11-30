@@ -10,87 +10,18 @@ import { RequestMetrics, sendRequest } from "../../client/request.ts";
 import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import { readResponse } from "../../client/response.ts";
 import { collectBytes } from "../../stream/mod.ts";
+import type {
+  PcloudDownloadType,
+  PcloudFileType,
+  PcloudLinkType,
+  PcloudMetadataType,
+  PcloudOptionsType,
+  PcloudReadOptionsType,
+} from "./types.ts";
+import { PcloudError, PcloudPublicationError } from "./error.ts";
 
 /** Local materialization ceiling, not a pCloud file-size limit. */
 export const PCLOUD_BUFFER_BYTES = 64 * 1024 * 1024;
-/** Native identities stay decimal strings even when JSON encodes them as uint64 numbers. */
-export interface PcloudMetadataType {
-  readonly kind: "file" | "folder";
-  readonly id: string;
-  readonly name: string;
-  readonly parentId?: string;
-  readonly size?: number;
-  /** Opaque provider numeric content hash; not an authenticated cryptographic digest. */
-  readonly hash?: string;
-  readonly deleted: boolean;
-}
-/** A stored file has a safely indexable size. IDs remain scoped to the caller's account. */
-export interface PcloudFileType extends PcloudMetadataType {
-  readonly kind: "file";
-  readonly size: number;
-}
-/** Choose the API region explicitly. Connection authentication is reset on every request. */
-export interface PcloudOptionsType {
-  readonly endpoint: string | URL;
-  readonly token: (url: URL, signal?: AbortSignal) => string | Promise<string>;
-  readonly fetch?: FetchType;
-  readonly request?: RequestPolicyType;
-  /** Exact origins admitted for signed content hops, including redirects. Default none. */
-  readonly downloadOrigins?: readonly string[];
-  /** Private protocol fixtures only; HTTPS is the production default. */
-  readonly allowHttp?: boolean;
-  /** Default 8 MiB; implementation ceiling 64 MiB. */
-  readonly maxBytes?: number;
-  /** Direct-child listing cap, default 10,000 and ceiling 100,000. No pagination is invented. */
-  readonly maxEntries?: number;
-}
-/** Revision selection is native request context, not proof of immutable random access. */
-export interface PcloudReadOptionsType {
-  readonly revisionId?: string;
-  readonly at?: number;
-  readonly length?: number;
-  readonly signal?: AbortSignal;
-}
-/** Signed URLs are secrets. The caller must not log or persist them as stable identities. */
-export interface PcloudLinkType {
-  readonly url: string;
-  /** UTC Unix timestamp seconds, retained as an exact decimal string. */
-  readonly expires: string;
-}
-/** Server-trusted bytes transfer ownership of the stream; consume or cancel it. */
-export interface PcloudDownloadType {
-  readonly bytes: ReadableStream<Uint8Array>;
-  readonly length: number;
-  readonly file: PcloudFileType;
-  readonly evidence: "server-trusted";
-}
-/** Service and HTTP failures expose numeric categories, never raw response text or capability URLs. */
-export class PcloudError extends Error {
-  readonly status: number;
-  readonly result: string | undefined;
-  /**
-   * Creates the error.
-   * @param status HTTP status the service returned.
-   */
-  constructor(status: number, result?: string) {
-    super("pCloud request failed.");
-    this.name = "PcloudError";
-    this.status = status;
-    this.result = result;
-  }
-}
-/** Dispatch occurred but no trustworthy final receipt reached the caller. Do not retry blindly. */
-export class PcloudPublicationError extends Error {
-  readonly outcome = "unknown";
-  /**
-   * Creates the error.
-   * @param cause Failure that caused this error.
-   */
-  constructor(cause: unknown) {
-    super("pCloud mutation outcome is unknown; reconcile it before retrying.", { cause });
-    this.name = "PcloudPublicationError";
-  }
-}
 const MetadataSchema = z.object({
   isfolder: z.boolean(),
   id: z.string(),
@@ -558,3 +489,14 @@ export class PcloudClient {
     );
   }
 }
+
+export type {
+  PcloudDownloadType,
+  PcloudFileType,
+  PcloudLinkType,
+  PcloudMetadataType,
+  PcloudOptionsType,
+  PcloudReadOptionsType,
+} from "./types.ts";
+
+export { PcloudError, PcloudPublicationError } from "./error.ts";
