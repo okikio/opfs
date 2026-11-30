@@ -48,6 +48,20 @@ function media(body: string, status = 200, extra: Record<string, string> = {}) {
 }
 
 describe("B2 native protocol", () => {
+  it("shares its methods between clients and calls the borrowed fetch without a receiver", async () => {
+    const receivers: unknown[] = [];
+    const fetch: FetchType = function (this: unknown) {
+      receivers.push(this);
+      return Promise.resolve(Response.json({ files: [] }));
+    };
+    const first = client(fetch), second = client(fetch);
+    expect(first.head).toBe(second.head);
+    expect(Object.hasOwn(first, "head")).toBe(false);
+    expect(await first.head("missing")).toBe(null);
+    // A browser's fetch throws "Illegal invocation" when `this` is another object.
+    expect(receivers).toEqual([undefined]);
+  });
+
   it("authorizes v4 explicitly without connecting on client construction", async () => {
     let calls = 0;
     const authorization = await authorizeB2({

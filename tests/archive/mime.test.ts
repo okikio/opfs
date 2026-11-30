@@ -49,6 +49,14 @@ describe("bounded EML and MIME inspection", () => {
     }
   });
 
+  it("shares its read methods between archives and keeps the index frozen", async () => {
+    const bytes = message("hello", "Content-Type: text/plain\r\n");
+    const first = await openMime(source(bytes)), second = await openMime(source(bytes));
+    expect(first.read).toBe(second.read);
+    expect(Object.isFrozen(first)).toBe(true);
+    expect(text((await first.read(0)).bytes)).toBe("hello");
+  });
+
   it("keeps attachment names and content IDs as metadata rather than paths or resolvers", async () => {
     const archive = await openMime(
       source(
