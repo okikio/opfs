@@ -29,5 +29,5 @@ export async function inspectBag(
 }
 ```
 
-See [the capability guide](../docs/archive/bagit.md) for work limits, resource ownership, evidence and unsupported
+See [the capability guide](docs/archive/bagit.md) for work limits, resource ownership, evidence and unsupported
 profiles.

@@ -19,8 +19,11 @@ import { OnedriveError, OnedrivePublicationError } from "./error.ts";
 
 /** Nonfinal upload fragments follow the native 320 KiB protocol alignment. */
 export const ONEDRIVE_CHUNK_BYTES = 320 * 1024;
+/** Item fields that each Graph request asks for. */
 const selection = "id,name,size,file,folder,package,remoteItem,deleted,eTag,cTag,parentReference";
+/** A facet object. Only its presence matters. */
 const FacetSchema = z.object({}).passthrough();
+/** A Graph drive item, as the client reads it. */
 const ItemSchema = z.object({
   id: z.string().min(1).max(1024),
   name: z.string(),

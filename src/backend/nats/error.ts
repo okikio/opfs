@@ -3,6 +3,7 @@ import type { NatsMessageType, NatsReceiptType } from "./types.ts";
 
 /** A complete native refusal; server descriptions and credential text are not echoed. */
 export class NatsError extends Error {
+  /** Error code from the server or from JetStream. */
   readonly code: string;
   /** Creates the error. */
   constructor(code: string) {
@@ -14,6 +15,7 @@ export class NatsError extends Error {
 
 /** A dispatched publication has no admitted attributable terminal acknowledgement. Never blindly retry it. */
 export class NatsPublicationError extends Error {
+  /** The service may or may not have applied the change. Read the current state before you try again. */
   readonly outcome = "unknown";
   /**
    * Creates the error.
@@ -27,6 +29,7 @@ export class NatsPublicationError extends Error {
 
 /** A complete result was admitted before cancellation or independent cleanup failed. Preserve it for recovery. */
 export class NatsCompletionError extends Error {
+  /** The receipt or message that arrived before the failure. */
   readonly receipt: NatsReceiptType | NatsMessageType;
   /**
    * Creates the error.

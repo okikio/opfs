@@ -24,7 +24,9 @@ export interface LzmaLimitsType extends FormatLimitsType {
   /** Exact source request quantum, default 65,536, range 1..65,536. */ readonly inputChunkBytes?: number;
   /** Optional caller-owned task scheduling boundary, awaited after every output quantum. */ readonly yield?: () =>
     Promise<void>;
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
+  /** Allow a source that cannot prove that its bytes stay the same between reads. Default `false`. */
   readonly allowUnverifiedSource?: boolean;
 }
 
@@ -33,18 +35,28 @@ export type LzmaOptionsType = LzmaFormatType & LzmaLimitsType;
 
 /** Structural termination is separate from checksums; neither raw codec supplies authentication. */
 export interface LzmaResultType {
+  /** `complete` when the stream ended, `cancelled` when the reader cancelled it. */
   readonly status: "complete" | "cancelled";
+  /** How the stream ended: an end marker, the declared size, the LZMA2 end byte, or not yet. */
   readonly termination: "end-marker" | "size" | "lzma2-end" | "pending";
+  /** These bytes have no checksum or authentication. */
   readonly integrity: "none";
+  /** Dictionary size of the stream, in bytes. */
   readonly dictionaryBytes: number;
+  /** Range coder decisions that the decoder made. */
   readonly decisions: number;
+  /** Decoder steps that were used. */
   readonly steps: number;
+  /** LZMA2 chunks that were decoded. */
   readonly chunks: number;
+  /** Work charged while opening. */
   readonly work: FormatWorkType;
 }
 
 /** The caller owns stream consumption/cancellation. The source remains borrowed and is never closed. */
 export interface LzmaDecoderType {
+  /** The decoded bytes. The caller reads or cancels this stream. */
   readonly stream: ReadableStream<Uint8Array>;
+  /** Settles with the result when the stream finished. */
   readonly finished: Promise<LzmaResultType>;
 }

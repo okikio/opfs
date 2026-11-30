@@ -10,18 +10,28 @@ import { resolveRange } from "../../client/range.ts";
 export const R2_UPLOAD_BYTES = 64 * 1024 * 1024;
 /** Narrow structural view of metadata returned by a real R2 binding. */
 export interface R2ObjectType {
+  /** Object key. */
   readonly key: string;
+  /** Version ID of the object. */
   readonly version: string;
+  /** Size in bytes. */
   readonly size: number;
+  /** ETag without quotes. */
   readonly etag: string;
+  /** ETag with quotes, as for an HTTP header. */
   readonly httpEtag: string;
+  /** Time when the object was uploaded. */
   readonly uploaded: Date;
+  /** HTTP metadata of the object. */
   readonly httpMetadata?: { readonly contentType?: string; readonly contentEncoding?: string };
+  /** Custom metadata of the object. */
   readonly customMetadata?: Record<string, string>;
+  /** The range that the response covers, when the read asked for one. */
   readonly range?: { readonly offset?: number; readonly length?: number; readonly suffix?: number };
 }
 /** Conditional GET returns metadata without a body when its condition fails. */
 export interface R2BodyType extends R2ObjectType {
+  /** Object bytes. The caller reads or cancels this stream. */
   readonly body: ReadableStream<Uint8Array>;
 }
 /** The application supplies the actual bucket binding; no Cloudflare type package is required. */
@@ -54,19 +64,25 @@ export interface R2Binding {
 }
 /** Separate caller policies for returned read bytes and admitted buffered uploads. */
 export interface R2ClientOptionsType {
+  /** Largest value to write, in bytes. */
   readonly maxUploadBytes?: number;
+  /** Largest value to read, in bytes. */
   readonly maxReadBytes?: number;
+  /** Largest chunk of one read, in bytes. */
   readonly maxChunkBytes?: number;
   /** Caller assertion binding this bucket and account, never an inferred environment name. */
   readonly identity?: string;
 }
 /** Object mechanics plus inspectable upload/read policies. */
 export interface R2Client extends ObjectBackend {
+  /** Largest value to write, in bytes, after the client resolved the option. */
   readonly maxUploadBytes: number;
+  /** Largest value to read, in bytes, after the client resolved the option. */
   readonly maxReadBytes: number;
 }
 /** Native binding absence and failed conditional operations remain machine-readable. */
 export class R2Error extends Error {
+  /** `not-found` when the object does not exist, `locked` when the bucket refused the write. */
   readonly code: "not-found" | "locked";
   /** Creates the error. */
   constructor(code: "not-found" | "locked") {
@@ -77,6 +93,7 @@ export class R2Error extends Error {
 }
 /** The binding call was dispatched but no valid receipt proves this write's outcome. */
 export class R2PublicationError extends Error {
+  /** The service may or may not have applied the change. Read the current state before you try again. */
   readonly outcome = "unknown";
   /**
    * Creates the error.

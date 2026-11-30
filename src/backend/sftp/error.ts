@@ -1,6 +1,7 @@
 /** The errors of `client.ts`, which re-exports the public ones. @module */
 /** A known server status. Nonzero status can follow partial effects of earlier writes. */
 export class SftpError extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
   /**
    * Creates the error.

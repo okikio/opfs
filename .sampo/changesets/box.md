@@ -24,4 +24,4 @@ export async function preview(
 }
 ```
 
-See the [box guide](../docs/provider/box.md) for finite limits, ownership, unsupported profiles and recovery.
+See the [box guide](docs/provider/box.md) for finite limits, ownership, unsupported profiles and recovery.

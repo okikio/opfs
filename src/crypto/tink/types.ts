@@ -6,6 +6,7 @@ export type TinkKeyType = Uint8Array | { readonly key: CryptoKey; readonly size:
 
 /** Explicit cryptographic capabilities and bounded profile selection. No global state is acquired on import. */
 export interface TinkOptionsType {
+  /** Web Crypto implementation for the cryptographic operations. */
   readonly subtle: SubtleCrypto;
   /** Must fill every byte using a cryptographically secure RNG. Deterministic fills belong only in tests. */
   readonly randomFill: (bytes: Uint8Array<ArrayBuffer>) => void;
@@ -33,16 +34,23 @@ export interface TinkOpenOptionsType extends SourceReadOptionsType {
 
 /** Evidence for one selected read, not a claim about unchecked segments. */
 export interface TinkReadType {
+  /** The bytes that were read. The caller owns them. */
   readonly bytes: Uint8Array;
+  /** Each segment of the range was authenticated. */
   readonly scope: "authenticated-segments";
+  /** Index of the first segment that was read. */
   readonly firstSegment: number;
+  /** Number of segments that were read. */
   readonly segmentCount: number;
+  /** Ciphertext bytes that were read. */
   readonly ciphertextBytes: number;
 }
 
 /** Opened plaintext source; each read authenticates every complete covering segment before returning. */
 export interface TinkSource extends ByteSource {
+  /** Tink key profile that the reader supports. */
   readonly profile: "tink-aes-gcm-hkdf-sha256";
+  /** Always `true`: opening authenticated the final segment. */
   readonly finalSegmentVerified: true;
   /**
    * Decrypts and authenticates a plaintext range.
@@ -61,11 +69,17 @@ export interface TinkSource extends ByteSource {
 
 /** A fixed SHA256, RAW-ciphertext profile. Tink keyset serialization and output prefixes are separate contracts. */
 export interface TinkProfile {
+  /** Ciphertext segment size, in bytes. */
   readonly segmentBytes: number;
+  /** Size of the derived AES key, in bytes. */
   readonly derivedKeyBytes: 16 | 32;
+  /** Largest plaintext of one read, in bytes. */
   readonly maxReadBytes: number;
+  /** Largest number of segments of one read. */
   readonly maxSegmentsPerRead: number;
+  /** Largest associated data, in bytes. */
   readonly maxAssociatedDataBytes: number;
+  /** Largest key, in bytes. */
   readonly maxKeyBytes: number;
   /**
    * Returns the ciphertext size for a plaintext of `plaintextSize` bytes.

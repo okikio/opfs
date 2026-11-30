@@ -41,5 +41,5 @@ copies remain caller-owned.
 There is no key lookup, password derivation, encryption API, compressed JWE, JSON serialization or multi-recipient
 support. Symmetric authentication does not identify a sender or establish freshness. Published RFC 7520 bytes and pinned
 independent JOSE producer/consumer fixtures exercise the selected wire profiles; both implementations use native AES, so
-this is not an independent cryptographic primitive audit. The [guide](../docs/crypto/jwe.md) explains authority, limits,
+this is not an independent cryptographic primitive audit. The [guide](docs/crypto/jwe.md) explains authority, limits,
 cancellation and disposal.

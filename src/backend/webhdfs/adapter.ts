@@ -7,6 +7,7 @@ import type { Adapter } from "../../adapter/definition.ts";
 
 /** Credentials and protocol client remain caller-owned. */
 export interface WebhdfsAdapterOptionsType extends WebhdfsProjectionOptionsType {
+  /** Name of the adapter, for inspection. */
   readonly name?: string;
 }
 

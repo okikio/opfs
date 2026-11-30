@@ -1,6 +1,7 @@
 /** The errors of `driver.ts`, which re-exports the public ones. @module */
 /** A failed native mutation has no receipt proving rollback or publication. */
 export class CloudflareKvPublicationError extends Error {
+  /** The service may or may not have applied the change. Read the current state before you try again. */
   readonly outcome = "unknown";
   /**
    * Creates the error.

@@ -1,6 +1,7 @@
 /** The errors of `client.ts`, which re-exports the public ones. @module */
 /** Native HTTP refusal without echoing foreign error bodies, keys, values or tokens. */
 export class EtcdError extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
   /**
    * Creates the error.

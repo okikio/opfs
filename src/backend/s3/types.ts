@@ -151,12 +151,15 @@ export interface S3PartType {
 
 /** One retained multipart part, including the provider's acknowledged byte count. */
 export interface S3StoredPartType extends S3PartType {
+  /** Size of the part in bytes. */
   readonly size: number;
 }
 
 /** A bounded provider page; a cursor is present only when another page is required. */
 export interface S3PartPageType {
+  /** Parts of this page. */
   readonly parts: readonly S3StoredPartType[];
+  /** Part number marker of the next page. Absent when this page is the last one. */
   readonly cursor?: number;
 }
 
@@ -223,17 +226,22 @@ export interface S3UploadedChunkType {
 
 /** Identity retained from a validated multipart commit, whose byte count may be unknown. */
 export interface S3CommitType {
+  /** ETag of the completed object. */
   readonly etag: string;
+  /** Version ID of the object, when the bucket has versioning. */
   readonly version?: string;
+  /** Value of `x-amz-request-id`, when the response gave one. */
   readonly requestId?: string;
 }
 
 /** Numbered native input retains direct interruption and one reader retirement. */
 export interface S3ChunkSource extends AsyncIterableIterator<S3ChunkType> {
+  /** Stops the source now. Settles when the source has released its resources. */
   interrupt(): Promise<void>;
 }
 
 /** Only this publication invocation can establish dispatch and acknowledgement. */
 export interface S3PublicationType {
+  /** How far the publication went: not sent, sent with an unknown result, refused, or acknowledged. */
   phase: "not-dispatched" | "unknown" | "rejected" | "acknowledged";
 }

@@ -9,7 +9,9 @@ import type { ByteSource, ObjectSourceBackendType, ObjectSourceOptionsType } fro
 
 /** HTTP failure retains status and operation without retaining a credential-bearing URL. */
 export class HttpError extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
+  /** The operation that failed. */
   readonly operation: string;
   /**
    * Creates the error.
@@ -26,10 +28,13 @@ export class HttpError extends Error {
 
 /** Caller-owned HTTP authentication and exact-byte admission. */
 export interface HttpSourceOptionsType extends Omit<ObjectSourceOptionsType, "namespace"> {
+  /** Fetch implementation that the client borrows. Default: `globalThis.fetch`. */
   readonly fetch?: FetchType;
   /** Evaluated per attempt. Host, framing, range and conditional fields are removed; the source owns them. */
   readonly headers?: HeadersInit | ((url: URL) => HeadersInit | Promise<HeadersInit>);
+  /** Credentials mode for each Fetch request. */
   readonly credentials?: RequestCredentials;
+  /** Timeout and retry policy for each request. See `RequestPolicyType`. */
   readonly policy?: RequestPolicyType;
   /** Caller assertion binding the complete resource URL and authentication context. No automatic URL identity. */
   readonly identity?: string;

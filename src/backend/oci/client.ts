@@ -13,11 +13,17 @@ import { collectBytes } from "../../stream/mod.ts";
 import type { OciBlobType, OciDescriptorType, OciManifestType, OciOptionsType, OciTagsType } from "./types.ts";
 import { OciError } from "./error.ts";
 
+/** Media type of an OCI image manifest. */
 const image = "application/vnd.oci.image.manifest.v1+json";
+/** Media type of an OCI image index. */
 const index = "application/vnd.oci.image.index.v1+json";
+/** Media type of a Docker image manifest. */
 const dockerImage = "application/vnd.docker.distribution.manifest.v2+json";
+/** Media type of a Docker manifest list. */
 const dockerIndex = "application/vnd.docker.distribution.manifest.list.v2+json";
+/** Manifest media types that the client accepts. */
 const media = [image, index, dockerImage, dockerIndex];
+/** An OCI content descriptor. */
 const DescriptorSchema = z.object({
   mediaType: z.string().min(1),
   digest: z.string().regex(/^[a-z][a-z0-9+._-]*:[A-Za-z0-9=_-]+$/),
@@ -32,6 +38,7 @@ function digest(value: string): string {
   }
   return value;
 }
+/** Checks a tag with the OCI tag grammar. */
 function tag(value: string): string {
   if (typeof value !== "string" || !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$/.test(value)) {
     throw new TypeError("Invalid OCI tag.");

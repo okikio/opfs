@@ -18,9 +18,11 @@ import type {
 import { KafkaCompletionError, KafkaError, KafkaOutcomeError, type KafkaResultType } from "./error.ts";
 export type { KafkaChannel } from "./session.ts";
 export type { KafkaFetchedRecordType, KafkaHeaderType, KafkaRecordType } from "./records.ts";
+/** Fails with a message about a malformed response when the value is false. */
 function requireValue(value: boolean, message: string): asserts value {
   if (!value) throw new TypeError(`Malformed or unsupported Kafka ${message}.`);
 }
+/** Reads the throttle time of a response, in milliseconds. */
 function throttle(reader: Reader): number {
   return checkInteger(reader.int(), "Kafka integer", 2147483647);
 }

@@ -86,6 +86,7 @@ export type RecordDriverCapabilitiesType = import("../schema/types.ts").RecordDr
  * storage can do better.
  */
 export interface RecordBackend {
+  /** Operations and write modes that the backend supports. Absent values use the defaults of the record driver. */
   readonly capabilities?: Partial<RecordDriverCapabilitiesType> & {
     readonly writeModes?: readonly WriteModeType[];
     readonly streamWriteModes?: readonly WriteModeType[];
@@ -120,6 +121,7 @@ export interface RecordBackend {
  * byte-addressable directory tree.
  */
 export interface RecordDriver<Backend = unknown> extends Driver<Backend>, RecordBackend {
+  /** Always `"record"`. It marks a record driver. */
   readonly kind: "record";
   /** Native record-oriented behaviors the backend can expose directly. */
   readonly capabilities: RecordDriverCapabilitiesType;

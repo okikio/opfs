@@ -26,8 +26,11 @@ import { SeafileError } from "./error.ts";
 export const SEAFILE_BUFFER_BYTES = 64 * 1024 * 1024;
 /** A dispatched upload lacks a complete receipt; no absence, rollback or safe replay is inferred. */
 export class SeafilePublicationError extends Error {
+  /** The service may or may not have applied the change. Read the current state before you try again. */
   readonly outcome = "unknown";
+  /** Library ID. */
   readonly library: string;
+  /** Parent directory path. */
   readonly parent: string;
   /**
    * Creates the error.
@@ -41,9 +44,11 @@ export class SeafilePublicationError extends Error {
     // Error.name identifies the error class; retain the requested file name separately.
     this.requestedName = name;
   }
+  /** File name that the upload asked for. Seafile can store the file with another name. */
   readonly requestedName: string;
 }
 
+/** A Seafile library, as the client reads it. */
 const LibrarySchema = z.object({
   id: z.string(),
   name: z.string().max(4096),
@@ -51,6 +56,7 @@ const LibrarySchema = z.object({
   permission: z.string().max(256),
   head_commit_id: z.string().max(256).optional(),
 });
+/** Seafile file details, as the client reads them. */
 const FileSchema = z.object({
   repo_id: z.string(),
   parent_dir: z.string(),
@@ -59,6 +65,7 @@ const FileSchema = z.object({
   size: z.number().int().nonnegative().safe(),
   type: z.literal("file"),
 });
+/** One directory entry, as the client reads it. */
 const EntrySchema = z.object({
   type: z.enum(["file", "dir"]),
   id: z.string(),
@@ -66,6 +73,7 @@ const EntrySchema = z.object({
   parent_dir: z.string(),
   size: z.number().int().nonnegative().safe().optional(),
 });
+/** An upload response entry. */
 const ReceiptSchema = z.object({ id: z.string(), name: z.string(), size: z.number().int().nonnegative().safe() });
 /** This path profile is literal Unicode with no aliases, controls or malformed UTF-16. */
 function text(value: string, max = 4096): string {
@@ -83,11 +91,13 @@ function text(value: string, max = 4096): string {
   }
   return value;
 }
+/** Checks a file name: no `/` or `\`, and not `.` or `..`. */
 function filename(value: string): string {
   value = text(value, 255);
   if (value === "." || value === ".." || /[/\\]/u.test(value)) throw new TypeError("Invalid Seafile file name.");
   return value;
 }
+/** Checks an absolute library path. With `directory` true, the path names a directory. */
 function path(value: string, directory = false): string {
   value = text(value);
   if (
@@ -98,9 +108,11 @@ function path(value: string, directory = false): string {
   if (!directory && value === "/") throw new TypeError("A Seafile file path cannot name the root.");
   return value;
 }
+/** Returns the parent directory of a path. */
 function parent(value: string): string {
   return value.slice(0, value.lastIndexOf("/")) || "/";
 }
+/** Parses a value with a schema and fails with a protocol error. */
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
   if (!result.success) throw new TypeError("Invalid Seafile native acknowledgement.");

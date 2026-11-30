@@ -354,18 +354,24 @@ function sequences(
   }
   return position;
 }
+/** Returns the decoded size of one block without writing it, and fails above `maximum`. */
 function measureBlock(input: Uint8Array, history: number, maximum: number): number {
   return sequences(input, history, maximum);
 }
+/** Decodes one block after the `history` bytes that its matches can refer to. */
 function decodeBlock(input: Uint8Array, history: Uint8Array, length: number): Uint8Array {
   const output = new Uint8Array(length);
   sequences(input, history.length, length, output, history);
   return output;
 }
 
+/** The five xxHash32 primes. */
 const P1 = 0x9e3779b1, P2 = 0x85ebca77, P3 = 0xc2b2ae3d, P4 = 0x27d4eb2f, P5 = 0x165667b1;
+/** Rotates a 32-bit value left by `bits`. */
 const rotate = (value: number, bits: number): number => value << bits | value >>> (32 - bits);
+/** One xxHash32 accumulator round. */
 const round = (value: number, lane: number): number => Math.imul(rotate((value + Math.imul(lane, P2)) | 0, 13), P1);
+/** Reads a little-endian 32-bit lane. */
 const lane = (bytes: Uint8Array, at: number): number =>
   bytes[at]! | bytes[at + 1]! << 8 | bytes[at + 2]! << 16 | bytes[at + 3]! << 24;
 
@@ -424,6 +430,7 @@ class XxHash32 {
     return hash >>> 0;
   }
 }
+/** Returns the xxHash32 of the bytes with seed 0, as LZ4 frame checksums use it. */
 function hash32(bytes: Uint8Array): number {
   const hash = new XxHash32();
   hash.update(bytes);

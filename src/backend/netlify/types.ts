@@ -207,13 +207,22 @@ export type NetlifyReceiptType = NetlifyPutType | NetlifyDeleteType;
 
 /** Independent operation allowances; no byte limit substitutes for the request or read-step limit. */
 export interface PolicyType {
+  /** Largest blob body to read or write, in bytes. */
   bytes: number;
+  /** Largest JSON response body, in bytes. */
   json: number;
+  /** Largest response header block, in bytes. */
   headers: number;
+  /** Largest encoded metadata header, in bytes. */
   metadata: number;
+  /** Largest number of entries that one list returns. */
   entries: number;
+  /** Largest total of response body bytes for one operation. */
   response: number;
+  /** Largest number of requests for one operation. */
   requests: number;
+  /** Largest number of body read steps for one operation. */
   reads: number;
+  /** Time limit of one operation, in milliseconds. */
   timeout: number;
 }

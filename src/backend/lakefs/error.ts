@@ -1,6 +1,7 @@
 /** The errors of `client.ts`, which re-exports the public ones. @module */
 /** Library-owned errors omit response text, physical addresses and credential-bearing URLs. */
 export class LakefsError extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
   /**
    * Creates the error.
@@ -15,10 +16,15 @@ export class LakefsError extends Error {
 
 /** A dispatched mutation has no validated success receipt. Do not blindly retry it. */
 export class LakefsPublicationError extends Error {
+  /** The service may or may not have applied the change. Read the current state before you try again. */
   readonly outcome = "unknown";
+  /** The mutation that was in progress. */
   readonly operation: string;
+  /** Repository name. */
   readonly repository: string;
+  /** Branch that the mutation addressed. */
   readonly ref: string;
+  /** Object path, when the mutation addressed one. */
   readonly path: string | undefined;
   /**
    * Creates the error.

@@ -41,6 +41,7 @@ class Bits {
   }
 }
 
+/** A canonical Huffman decoding table. */
 interface TreeType {
   readonly counts: Uint16Array;
   readonly first: Uint32Array;
@@ -83,6 +84,7 @@ function tree(lengths: Uint8Array, maximum: number, charge: (count: number) => v
   return { counts, first, starts, symbols, width };
 }
 
+/** Decodes one Huffman symbol with the table. */
 function symbol(bits: Bits, tree: TreeType): number {
   let code = 0;
   for (let length = 1; length <= tree.width; length++) {

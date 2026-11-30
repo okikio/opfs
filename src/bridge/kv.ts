@@ -13,6 +13,7 @@ export interface KeyValueMetaType {
 
 /** Filesystem inspection plus the bridge-owned exact-key namespace. */
 export interface KeyValueInspectionType extends InspectionType {
+  /** Namespace of the store: the root path, the key layout and the key rule. */
   readonly namespace: { readonly root: string; readonly layout: "opfs-kv-v2"; readonly keys: "exact" };
 }
 

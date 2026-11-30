@@ -44,4 +44,4 @@ values retain native NX/XX and explicit expiry semantics, including empty keys a
 not a revision or survival promise. Complete native receipts differ from uncertain dispatched outcomes, which retire the
 connection without automatic retry. Independent SDK and CLI fixtures compare complete bytes on both servers. There is no
 filesystem projection, persistence or TLS qualification, transaction API, reconnect or streaming-value claim. The
-[guide](../docs/provider/redis.md) explains transport security, finite admission and application recovery.
+[guide](docs/provider/redis.md) explains transport security, finite admission and application recovery.

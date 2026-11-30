@@ -11,8 +11,11 @@ import { openCar } from "../../content/car.ts";
 
 /** Trust is part of the result, so HTTP stability cannot be mistaken for content verification. */
 export interface IpfsSource extends ByteSource {
+  /** CID of the content. */
   readonly cid: string;
+  /** `gateway` when the source trusts the gateway, `sha2-256` when the client checks the bytes against the CID. */
   readonly verification: "gateway" | "sha2-256";
+  /** `file` for a UnixFS file from the gateway, `raw-block` for one raw block. */
   readonly representation: "file" | "raw-block";
 }
 

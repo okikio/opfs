@@ -44,6 +44,6 @@ empty segments and lone UTF-16 units), and clear only owned value leaves. Unstor
 normalization first. Legacy namespaces require explicit export/import. Object adapters reject simultaneous file/prefix
 identities; pure plans translate physical prefixes and actual native/fallback sources before admission.
 
-[Storage ownership and publication](../docs/storage.md) teaches the full contracts, migration, resource costs and
+[Storage ownership and publication](docs/storage.md) teaches the full contracts, migration, resource costs and
 residual runtime/provider boundaries. Focused fault tests and real local runtime tests establish the listed cases; no
 numeric performance improvement or universal cloud guarantee is claimed.

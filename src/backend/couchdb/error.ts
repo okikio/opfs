@@ -1,6 +1,7 @@
 /** The errors of `client.ts`, which re-exports the public ones. @module */
 /** Status-only error messages never echo server-controlled body text or credential-bearing URLs. */
 export class CouchdbError extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
   /**
    * Creates the error.

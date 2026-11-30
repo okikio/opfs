@@ -19,15 +19,19 @@ export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 
+/** Adds two sizes and fails when the sum is not a safe integer. */
 function add(left: number, right: number): number {
   return toSafeInteger(BigInt(left) + BigInt(right), "XZ integer");
 }
+/** Returns the CRC-32 of the bytes. */
 function crc(bytes: Uint8Array): number {
   return (crc32(bytes) ^ 0xffffffff) >>> 0;
 }
+/** Fails when the CRC-32 of the bytes is not the expected value. */
 function verifyCrc(bytes: Uint8Array, expected: number, label: string): void {
   if (crc(bytes) !== expected) throw new FormatError("checksum-mismatch", `XZ ${label} CRC mismatch.`);
 }
+/** Fails when a reserved field or padding has a byte that is not zero. */
 function zeros(bytes: Uint8Array, label: string): void {
   if (bytes.some((byte) => byte !== 0)) throw invalid(`XZ ${label} must contain only zero bytes.`);
 }

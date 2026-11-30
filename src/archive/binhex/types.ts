@@ -7,6 +7,7 @@ export type BinHexForkType = "data" | "resource";
 
 /** Every later replay retains these opening limits, ledger and abort authority. */
 export interface BinHexOpenOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** Default: 4,096 bytes scanned through the opening body colon, including ignored text. */
   readonly maxPreambleBytes?: number;
@@ -26,8 +27,11 @@ export interface BinHexOpenOptionsType extends FormatLimitsType {
 
 /** Selected output is bounded separately from all preceding and discarded decoded work. */
 export interface BinHexReadOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
+  /** First byte to read, relative to the start of the selected data. Default `0`. */
   readonly offset?: number;
+  /** Number of bytes to read. Default: to the end of the selected data. */
   readonly length?: number;
   /** Default: true. Consume the selected fork suffix and CRC before successful completion. */
   readonly verify?: boolean;
@@ -35,46 +39,67 @@ export interface BinHexReadOptionsType extends FormatLimitsType {
 
 /** Evidence applies only to completed components; no CRC authenticates a publisher. */
 export interface BinHexEvidenceType {
+  /** The header CRC-16 was checked. */
   readonly header: "crc16-verified";
+  /** `crc16-verified` after the data fork CRC-16 was checked, else `pending`. */
   readonly data: "crc16-verified" | "pending";
+  /** `crc16-verified` after the resource fork CRC-16 was checked, else `pending`. */
   readonly resource: "crc16-verified" | "pending";
+  /** `verified` after the closing `:` and the padding were checked, else `pending`. */
   readonly terminal: "verified" | "pending";
+  /** True when the stream was cancelled before it finished. */
   readonly cancelled: boolean;
+  /** Padding rule that the reader applied. */
   readonly paddingPolicy: "canonical" | "convert-binhex";
   /** Null until terminal framing completes; otherwise the observed literal packed zero count. */
   readonly terminalPaddingBytes: number | null;
+  /** Work charged while opening. */
   readonly work: FormatWorkType;
 }
 
 /** Read returns bytes only after its requested verification has completed. */
 export interface BinHexReadType extends BinHexEvidenceType {
+  /** The bytes that were read. The caller owns them. */
   readonly bytes: Uint8Array;
 }
 
 /** Emitted chunks are provisional until finished verifies the relevant complete fork. */
 export interface BinHexStreamType {
+  /** The decoded fork bytes. The caller reads or cancels this stream. */
   readonly stream: ReadableStream<Uint8Array>;
+  /** Settles with the checks that were complete when the stream finished. */
   readonly finished: Promise<BinHexEvidenceType>;
 }
 
 /** Borrowed nested-source policy. Each read replays all preceding encoded content. */
 export interface BinHexMemberOptionsType extends FormatLimitsType {
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 
 /** A single file with two independent forks. No host path or extraction semantics are implied. */
 export interface BinHexArchive {
+  /** File name from the BinHex header. */
   readonly name: string;
   /** Raw metadata getters return a new owned copy on every access. */
   readonly rawName: Uint8Array;
+  /** Four-byte Macintosh file type. */
   readonly type: Uint8Array;
+  /** Four-byte Macintosh creator code. */
   readonly creator: Uint8Array;
+  /** Finder flags from the header. */
   readonly flags: number;
+  /** Size of the data fork in bytes. */
   readonly dataSize: number;
+  /** Size of the resource fork in bytes. */
   readonly resourceSize: number;
+  /** Text before the BinHex data that the reader accepted. */
   readonly preambleProfile: "rfc1741" | "macutils";
+  /** The header CRC-16 was checked. */
   readonly headerIntegrity: "crc16-verified";
+  /** Padding rule that the reader applies. */
   readonly paddingPolicy: "canonical" | "convert-binhex";
+  /** Work charged while opening. */
   readonly work: FormatWorkType;
   /**
    * Decodes one fork into memory, within the archive limits.

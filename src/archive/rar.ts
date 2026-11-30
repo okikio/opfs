@@ -11,23 +11,41 @@ export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/b
 
 /** Physical file header identity. Names remain inert archive strings, including separators. */
 export interface RarEntryType {
+  /** Position of the entry in the file, from 0. It is unique in one opened file. */
   readonly id: number;
+  /** Entry name, as stored. */
   readonly name: string;
+  /** Entry type. */
   readonly kind: "file" | "directory" | "special";
+  /** Byte offset of the packed data in the archive. */
   readonly offset: number;
+  /** Size of the packed data in bytes. */
   readonly packedSize: number;
+  /** Unpacked size in bytes. */
   readonly size: number;
+  /** False when the header marks the unpacked size as unknown. */
   readonly sizeKnown: boolean;
+  /** Host OS number from the header. */
   readonly host: number;
+  /** Raw file attributes from the header. */
   readonly attributes: number;
+  /** Compression method number. */
   readonly method: number;
+  /** Compression algorithm version. */
   readonly version: number;
+  /** True when the entry data is encrypted. */
   readonly encrypted: boolean;
+  /** True when the entry depends on the data of earlier entries. */
   readonly solid: boolean;
+  /** True when the entry continues in another volume. */
   readonly split: boolean;
+  /** Types of the extra records of the header. */
   readonly extraTypes: readonly number[];
+  /** CRC-32 of the unpacked data, when the header gives one. */
   readonly crc32?: number;
+  /** True when this reader can return the entry data. */
   readonly readable: boolean;
+  /** Reasons why the reader cannot return the data. */
   readonly restrictions: readonly string[];
 }
 /** These index limits supplement the ordinary byte/request ledger. */
@@ -38,28 +56,42 @@ export interface RarOpenOptionsType extends FormatLimitsType {
   readonly maxHeaderBytes?: number;
   /** Retained file names in encoded UTF-8 bytes. Default 1 MiB. */
   readonly maxNamesBytes?: number;
+  /** Allow a source that cannot prove that its bytes stay the same between reads. Default `false`. */
   readonly allowUnverifiedSource?: boolean;
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 /** CRC-present members are fully scanned by default, even for a small selected interval. */
 export interface RarReadOptionsType extends FormatLimitsType {
+  /** First byte to read, relative to the start of the selected data. Default `0`. */
   readonly offset?: number;
+  /** Number of bytes to read. Default: to the end of the selected data. */
   readonly length?: number;
+  /** Check the CRC-32 when the read covers the whole entry. */
   readonly verify?: boolean;
+  /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
 }
 /** CRC is accidental-corruption evidence, never authentication. */
 export interface RarReadType {
+  /** The bytes that were read. The caller owns them. */
   readonly bytes: Uint8Array;
+  /** `crc32-verified` after a whole-entry check, `pending` for a partial read, `not-provided` when the header gives no CRC. */
   readonly integrity: "crc32-verified" | "pending" | "not-provided";
+  /** Work charged by this read. */
   readonly work: FormatWorkType;
 }
 /** Original-header index. Quick-open caches and service bodies are never authoritative here. */
 export interface RarArchive {
+  /** Entries in the order of the file. */
   readonly entries: readonly RarEntryType[];
+  /** Count of service headers, such as comments, that the reader skipped. */
   readonly services: number;
+  /** Each header CRC-32 was checked. */
   readonly metadata: "header-crc32-verified";
+  /** Work charged while opening. */
   readonly work: FormatWorkType;
+  /** Identity and stability of the byte source that the reader uses. */
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
@@ -118,6 +150,7 @@ function extras(bytes: Uint8Array, budget: FormatBudget): readonly number[] {
   }
   return Object.freeze(types);
 }
+/** Combines two optional signals into one that aborts when either aborts. */
 function signalOf(left: AbortSignal | undefined, right: AbortSignal | undefined): AbortSignal | undefined {
   return left && right ? AbortSignal.any([left, right]) : left ?? right;
 }

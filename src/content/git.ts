@@ -14,30 +14,44 @@ export type GitAlgorithmType = "sha1" | "sha256";
 export type GitModeType = "40000" | "100644" | "100755" | "120000" | "160000";
 /** Name bytes are inert. A valid UTF-8 spelling does not make an entry a safe host path. */
 export interface GitTreeEntryType {
+  /** Mode of the entry. */
   readonly mode: GitModeType;
+  /** Entry type, from the mode. */
   readonly kind: "tree" | "blob" | "executable" | "symlink" | "gitlink";
+  /** Object ID, as hexadecimal text. */
   readonly oid: string;
+  /** Entry name bytes, as stored. */
   readonly nameBytes: Uint8Array;
   /** Present only for strict UTF-8. No replacement decoding or normalization occurs. */
   readonly name?: string;
 }
 /** Pure tree encoding consumes exact byte names and an explicitly scoped object ID. */
 export interface GitTreeInputType {
+  /** Mode of the entry. */
   readonly mode: GitModeType;
+  /** Object ID, as hexadecimal text. */
   readonly oid: string;
+  /** Entry name bytes. */
   readonly nameBytes: Uint8Array;
 }
 /** Finite parser/encoder bounds are local policy, not Git format maxima. */
 export interface GitTreeOptionsType {
+  /** Hash algorithm of the repository. */
   readonly algorithm: GitAlgorithmType;
+  /** Largest number of entries that one list returns. */
   readonly maxEntries?: number;
+  /** Largest entry name, in bytes. */
   readonly maxNameBytes?: number;
+  /** Largest tree object, in bytes. */
   readonly maxObjectBytes?: number;
 }
 /** Whole-object verification requires an explicit expected ID and borrowed trusted hash capability. */
 export interface GitOptionsType extends GitTreeOptionsType, SourceReadOptionsType {
+  /** Object ID that the object must have, as hexadecimal text. */
   readonly oid: string;
+  /** Web Crypto `digest` implementation for content hashes. */
   readonly subtle: Pick<SubtleCrypto, "digest">;
+  /** Largest compressed object, in bytes. */
   readonly maxCompressedBytes?: number;
   /** Physical source reservations survive failures and are never refunded. */
   readonly budget?: SourceBudget;
@@ -46,12 +60,19 @@ export interface GitOptionsType extends GitTreeOptionsType, SourceReadOptionsTyp
 }
 /** Payload reads copy a private verified snapshot. A tree does not prove its referenced objects exist. */
 export interface GitObject {
+  /** Hash algorithm of the repository. */
   readonly algorithm: GitAlgorithmType;
+  /** Object ID, as hexadecimal text. */
   readonly oid: string;
+  /** Object type from the header. */
   readonly kind: "blob" | "tree" | "commit" | "tag";
+  /** Size of the object content in bytes. */
   readonly size: number;
+  /** The object ID was checked with this algorithm. */
   readonly integrity: "sha1" | "sha256";
+  /** Bytes of the object content. */
   readonly source: ByteSource;
+  /** Work that the reader charged so far. */
   readonly budget: SourceBudget;
   /**
    * Reads the object's content into memory.
@@ -61,6 +82,7 @@ export interface GitObject {
   /** Each call copies name buffers. Only a verified tree has entries. */
   entries(): readonly GitTreeEntryType[];
 }
+/** Largest inflated object, in bytes, whatever the options say. */
 const ceiling = 64 * 1024 * 1024;
 /** Repository format fixes every raw tree reference width before parsing. */
 function width(algorithm: GitAlgorithmType): number {

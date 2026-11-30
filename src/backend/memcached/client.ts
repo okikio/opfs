@@ -12,14 +12,16 @@ import type {
   MemcachedReceiptType,
 } from "./types.ts";
 import { MemcachedError, MemcachedProtocolError } from "./error.ts";
-const RelativeSchema: z.ZodObject<{
+/** Expiry after a positive number of milliseconds from the write. */
+export const MemcachedRelativeSchema: z.ZodObject<{
   kind: z.ZodLiteral<"relative">;
   seconds: z.ZodNumber;
 }, z.core.$strict> = z.object({
   kind: z.literal("relative"),
   seconds: z.number().int().min(0).max(2_592_000),
 }).strict();
-const AbsoluteSchema: z.ZodObject<{
+/** Expiry at a Unix time in milliseconds that the caller supplies. */
+export const MemcachedAbsoluteSchema: z.ZodObject<{
   kind: z.ZodLiteral<"absolute">;
   seconds: z.ZodNumber;
 }, z.core.$strict> = z.object({
@@ -27,14 +29,18 @@ const AbsoluteSchema: z.ZodObject<{
   seconds: z.number().int().min(2_592_001).max(0x7fffffff),
 }).strict();
 /** Seconds are either a relative duration up to 30 days (zero disables expiry), or a caller-owned signed 32-bit Unix timestamp. */
-export const MemcachedExpirySchema: z.ZodUnion<[typeof RelativeSchema, typeof AbsoluteSchema]> = z.union([
-  RelativeSchema,
-  AbsoluteSchema,
-]);
+export const MemcachedExpirySchema: z.ZodUnion<[typeof MemcachedRelativeSchema, typeof MemcachedAbsoluteSchema]> = z
+  .union([
+    MemcachedRelativeSchema,
+    MemcachedAbsoluteSchema,
+  ]);
 /** A mutating command was dispatched without an attributable terminal reply. No automatic retry is safe. */
 export class MemcachedPublicationError extends Error {
+  /** The server may or may not have applied the change. Read the item before you try again. */
   readonly outcome = "unknown";
+  /** The mutation that was in progress. */
   readonly operation: "put" | "remove";
+  /** The key that the command addressed. */
   readonly key: string;
   /**
    * Creates the error.
@@ -75,6 +81,7 @@ function number(value: string, maximum: number): number {
   if (selected > maximum) throw new MemcachedProtocolError("Memcached reply integer exceeds policy.");
   return selected;
 }
+/** A mutation in progress: what to send and how to read its reply. */
 interface MutationType {
   readonly operation: "put" | "remove";
   readonly key: string;

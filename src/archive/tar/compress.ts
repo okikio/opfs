@@ -17,7 +17,9 @@ import type {
 export interface CompressedTarOptionsType {
   /** Cancels acquisition, TAR traversal and the final decoder/footer drain. Combined with layer signals. */
   readonly signal?: AbortSignal;
+  /** Options for the decompression. */
   readonly compression?: CompressionOptionsType;
+  /** Options for the TAR reader. */
   readonly tar?: TarScanOptionsType;
 }
 
@@ -25,12 +27,15 @@ export interface CompressedTarOptionsType {
 export interface CompressedTarWriteOptionsType {
   /** Cancels both TAR production and compression. Combined with layer signals. */
   readonly signal?: AbortSignal;
+  /** Options for the compression. */
   readonly compression?: CompressionOptionsType;
+  /** Options for the TAR writer. */
   readonly tar?: TarWriteOptionsType;
 }
 
 /** TAR traversal and compression EOF/checksum scope are separate observations. */
 export interface CompressedTarScanType extends TarScanType {
+  /** The compression format and its checks. */
   readonly compression: {
     readonly format: CompressionFormatType;
     /** Native EOF after TAR end; gzip/zlib checksums passed. Raw EOF does not independently prove DEFLATE completeness. */

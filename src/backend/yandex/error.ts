@@ -1,6 +1,7 @@
 /** The errors of `client.ts`, which re-exports the public ones. @module */
 /** Sanitized service failure; arbitrary injected capability errors retain caller-owned context. */
 export class YandexError extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
   /**
    * Creates the error.
@@ -15,6 +16,7 @@ export class YandexError extends Error {
 
 /** Dispatch occurred without a delivered trustworthy receipt. Reconcile before another mutation. */
 export class YandexPublicationError extends Error {
+  /** The service may or may not have applied the change. Read the current state before you try again. */
   readonly outcome = "unknown";
   /**
    * Creates the error.

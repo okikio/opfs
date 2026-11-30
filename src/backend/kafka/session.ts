@@ -43,6 +43,7 @@ export interface KafkaSessionOptionsType {
   /** Explicit permission for an already authenticated plaintext fixture or trusted transport; default false. */
   readonly allowPlaintext?: boolean;
 }
+/** Largest response frame, largest buffered input, and size of one read chunk, in bytes. */
 const FRAME_LIMIT = 4194304, IO_LIMIT = 8388608, CHUNK_LIMIT = 65536;
 /**
  * A wrapper-owned sequence of at most five classic requests on one exclusive channel.

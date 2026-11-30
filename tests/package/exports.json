@@ -553,20 +553,20 @@
     "reference FormatLedger",
     "reference FormatLimitsType",
     "reference FormatWorkType",
-    "variable InventorySchema",
     "interface OcflArchive",
     "interface OcflCoverageType",
     "interface OcflEntryType",
     "interface OcflFileType",
     "interface OcflInputType",
+    "variable OcflInventorySchema",
     "typeAlias OcflInventoryType",
     "interface OcflOpenOptionsType",
     "interface OcflSelectOptionsType",
+    "variable OcflUserSchema",
     "interface OcflVerificationType",
     "interface OcflVerifyOptionsType",
-    "function openOcfl",
-    "variable UserSchema",
-    "variable VersionSchema"
+    "variable OcflVersionSchema",
+    "function openOcfl"
   ],
   "./archive/rar": [
     "reference createFormatLedger",
@@ -2151,8 +2151,11 @@
     "variable GlacierCredentialsSchema",
     "typeAlias GlacierCredentialsType",
     "class GlacierError",
+    "variable GlacierHashSchema",
+    "variable GlacierIdSchema",
     "variable GlacierJobSchema",
     "typeAlias GlacierJobType",
+    "variable GlacierMarkerSchema",
     "function glacierMultipartHash",
     "reference GlacierOperationOptionsType",
     "reference GlacierOptionsType",
@@ -2162,6 +2165,7 @@
     "typeAlias GlacierPartType",
     "class GlacierPublicationError",
     "reference GlacierReceiptType",
+    "variable GlacierSizeSchema",
     "function glacierTreeHash",
     "variable GlacierUploadSchema",
     "reference GlacierUploadsType",
@@ -2294,7 +2298,7 @@
     "interface LakefsStatType"
   ],
   "./memcached": [
-    "variable AbsoluteSchema",
+    "variable MemcachedAbsoluteSchema",
     "interface MemcachedChannel",
     "class MemcachedClient",
     "interface MemcachedEntryType",
@@ -2307,8 +2311,8 @@
     "class MemcachedPublicationError",
     "typeAlias MemcachedPutType",
     "interface MemcachedReceiptType",
-    "function openMemcachedClient",
-    "variable RelativeSchema"
+    "variable MemcachedRelativeSchema",
+    "function openMemcachedClient"
   ],
   "./metrics": [
     "interface DriverMetricsType",
@@ -2492,24 +2496,24 @@
     "class R2PublicationError"
   ],
   "./redis": [
-    "variable AbsoluteSchema",
-    "variable KeepSchema",
     "function openRedisClient",
-    "variable PersistSchema",
+    "variable RedisAbsoluteSchema",
     "interface RedisAuthType",
     "interface RedisChannel",
     "class RedisClient",
     "class RedisError",
     "variable RedisExpirySchema",
     "typeAlias RedisExpiryType",
+    "variable RedisKeepSchema",
     "interface RedisOperationType",
     "interface RedisOptionsType",
+    "variable RedisPersistSchema",
     "class RedisProtocolError",
     "class RedisPublicationError",
     "interface RedisPutType",
     "interface RedisReceiptType",
-    "typeAlias RedisTtlType",
-    "variable RelativeSchema"
+    "variable RedisRelativeSchema",
+    "typeAlias RedisTtlType"
   ],
   "./restic": [
     "variable RESTIC_BUFFER_BYTES",

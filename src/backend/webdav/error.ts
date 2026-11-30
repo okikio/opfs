@@ -1,6 +1,7 @@
 /** The errors of `client.ts`, which re-exports the public ones. @module */
 /** A dispatched mutation has uncertain or partial effects; retry requires application reconciliation. */
 export class WebdavPublicationError extends Error {
+  /** The mutation that was in progress. */
   readonly operation: string;
   /**
    * Creates the error.

@@ -139,14 +139,23 @@ export interface AzureClient extends ObjectBackend {
 
 /** Public Azure Blob size/count limit contract. */
 export interface AzureLimitsType {
+  /** Maximum block count that one `Put Block List` can publish. */
   readonly maxCommittedBlocks: number;
+  /** Maximum uncommitted blocks that Azure keeps for one blob before commit. */
   readonly maxUncommittedBlocks: number;
+  /** Maximum source size for a synchronous `Copy Blob From URL`, in bytes. */
   readonly copyBlobBytes: number;
+  /** `Put Block` maximum for service versions before 2016-05-31, in bytes. */
   readonly legacyBlockBytes: number;
+  /** `Put Block` maximum for service versions from 2016-05-31 to before 2019-12-12, in bytes. */
   readonly midBlockBytes: number;
+  /** `Put Block` maximum for service version 2019-12-12 and later, in bytes. */
   readonly currentBlockBytes: number;
+  /** `Put Blob` maximum for service versions before 2016-05-31, in bytes. */
   readonly legacyPutBlobBytes: number;
+  /** `Put Blob` maximum for service versions from 2016-05-31 to before 2019-12-12, in bytes. */
   readonly midPutBlobBytes: number;
+  /** `Put Blob` maximum for service version 2019-12-12 and later, in bytes. */
   readonly currentPutBlobBytes: number;
 }
 
@@ -174,5 +183,6 @@ export interface AzureCopyBlockType {
 
 /** Native block input exposes direct interruption rather than queued return. */
 export interface AzureBlockSource extends AsyncIterableIterator<AzureBlockType> {
+  /** Stops the source now. Settles when the source has released its resources. */
   interrupt(): Promise<void>;
 }

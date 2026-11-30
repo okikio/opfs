@@ -3,6 +3,7 @@ import type { LfsUploadType } from "./types.ts";
 
 /** Sanitized HTTP or per-object status. Provider diagnostic bodies are not logged or echoed. */
 export class LfsError extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
   /**
    * Creates the error.
@@ -17,6 +18,7 @@ export class LfsError extends Error {
 
 /** A mutation was dispatched without a delivered acknowledgment; do not blindly retry. */
 export class LfsPublicationError extends Error {
+  /** The service may or may not have applied the change. Read the current state before you try again. */
   readonly outcome = "unknown";
   /**
    * Creates the error.
@@ -30,6 +32,7 @@ export class LfsPublicationError extends Error {
 
 /** Upload was acknowledged, but optional verification did not deliver a success acknowledgment. */
 export class LfsVerificationError extends Error {
+  /** The upload. The bytes were sent, but the verify action failed. */
   readonly upload: LfsUploadType;
   /**
    * Creates the error.

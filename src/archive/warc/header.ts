@@ -31,12 +31,17 @@ export interface HeaderLimitsType {
 
 /** One parsed record header. `end` is the offset of the first block byte. */
 export interface HeaderType {
+  /** WARC version of the record. */
   readonly version: "1.0" | "1.1";
+  /** `WARC-Record-ID` of the record. */
   readonly recordId: string;
+  /** `WARC-Type` of the record, such as `response`. */
   readonly type: string;
+  /** `WARC-Date` of the record, as written. */
   readonly date: string;
   /** Block length from `Content-Length`, in bytes. */
   readonly size: number;
+  /** Header fields in order, as written. */
   readonly fields: readonly WarcFieldType[];
   /** Offset just past the empty line that ends the header. */
   readonly end: number;

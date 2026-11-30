@@ -26,6 +26,7 @@ import { LakefsError, LakefsPublicationError } from "./error.ts";
 /** Finite copied-upload/materialization ceiling, independent of repository quotas. */
 export const LAKEFS_BUFFER_BYTES = 64 * 1024 * 1024;
 
+/** lakeFS object stats, as the client reads them. */
 const StatSchema = z.object({
   path: z.string().max(4096),
   path_type: z.enum(["object", "common_prefix"]),
@@ -34,7 +35,9 @@ const StatSchema = z.object({
   mtime: z.number().int().nonnegative().safe().optional(),
   content_type: z.string().max(4096).optional(),
 });
+/** A lakeFS ref and the commit that it points to. */
 const RefSchema = z.object({ id: z.string().min(1).max(4096), commit_id: z.string().min(1).max(4096) });
+/** A lakeFS commit, as the client reads it. */
 const CommitSchema = z.object({
   id: z.string().min(1).max(4096),
   parents: z.array(z.string().min(1).max(4096)).max(64),
@@ -71,6 +74,7 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   if (!result.success) throw new TypeError("Invalid lakeFS acknowledgement.");
   return result.data;
 }
+/** Parses object stats and checks the path when one is expected. */
 function stat(value: unknown, expected?: string): LakefsStatType {
   const data = parse(StatSchema, value);
   if (expected !== undefined && (data.path !== expected || data.path_type !== "object")) {
@@ -88,6 +92,7 @@ function stat(value: unknown, expected?: string): LakefsStatType {
     ...(data.content_type === undefined ? {} : { mediaType: data.content_type }),
   });
 }
+/** Parses a commit. */
 function commit(value: unknown): LakefsCommitType {
   const data = parse(CommitSchema, value);
   return Object.freeze({

@@ -67,6 +67,7 @@ export type {
 
 /** Adapter retaining the concrete driver's explicit maintenance surface. */
 export interface DenoKvAdapter extends Adapter {
+  /** The driver that the adapter uses. The adapter borrows it. */
   readonly driver: DenoKvDriver;
 }
 

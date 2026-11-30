@@ -17,13 +17,16 @@ import type {
   ArweaveOpenOptionsType,
   ArweaveRemoteTransaction,
 } from "./types.ts";
+/** Fails when a value is larger than its limit. */
 function cap(value: number, maximum: number, label: string): void {
   if (value > maximum) throw new ArweaveError("budget-exceeded", `${label} exceeded.`);
 }
+/** Combines optional signals into one that aborts when any of them aborts. */
 function signals(...values: readonly (AbortSignal | undefined)[]): AbortSignal | undefined {
   const list = [...new Set(values.filter((v): v is AbortSignal => v !== undefined))];
   return list.length === 0 ? undefined : list.length === 1 ? list[0] : AbortSignal.any(list);
 }
+/** The work ledgers of a read and of each owner that composes it. */
 interface OwnersType {
   readonly external: readonly FormatLedger[];
   readonly all: readonly FormatLedger[];
@@ -55,6 +58,7 @@ function owners(options: ArweaveLimitsType, parent?: OwnersType): OwnersType {
   cap(all.length, 16, "Arweave total client ledger owners");
   return { external, all, signal: signals(parent?.signal, options.signal) };
 }
+/** Reserves work in each ledger of the owner. */
 function reserve(owner: OwnersType, kind: keyof FormatWorkType, count: number): void {
   for (const ledger of owner.all) ledger.reserve(kind, count);
 }
@@ -64,6 +68,7 @@ interface BodyType {
   finish(): Promise<void>;
   retire(primary: readonly unknown[]): Promise<void>;
 }
+/** Wraps a response body in a reader that stops at `maximum` bytes and can be retired once. */
 function bodyOf(response: Response, signal: AbortSignal | undefined, maximum: number): BodyType {
   let reads = 0;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined,

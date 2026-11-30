@@ -316,6 +316,7 @@ export async function readMember(
   }
 }
 
+/** Copies the chunks into one array of `length` bytes. */
 function join(chunks: readonly Uint8Array[], length: number): Uint8Array {
   const bytes = new Uint8Array(length);
   let offset = 0;

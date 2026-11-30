@@ -6,20 +6,24 @@ import { z } from "zod";
 import { close } from "../../close.ts";
 import type { RedisOperationType, RedisOptionsType, RedisPutType, RedisReceiptType, RedisTtlType } from "./types.ts";
 import { RedisError, RedisProtocolError, RedisPublicationError } from "./error.ts";
-const PersistSchema: z.ZodObject<{ kind: z.ZodLiteral<"persist"> }, z.core.$strict> = z.object({
+/** Expiry that removes the TTL of the key. Redis sends no expiry option, so an old TTL is cleared. */
+export const RedisPersistSchema: z.ZodObject<{ kind: z.ZodLiteral<"persist"> }, z.core.$strict> = z.object({
   kind: z.literal("persist"),
 }).strict();
-const KeepSchema: z.ZodObject<{ kind: z.ZodLiteral<"keep"> }, z.core.$strict> = z.object({
+/** Expiry that keeps the current TTL of the key. Redis sends `KEEPTTL`, which gives a new key no TTL. */
+export const RedisKeepSchema: z.ZodObject<{ kind: z.ZodLiteral<"keep"> }, z.core.$strict> = z.object({
   kind: z.literal("keep"),
 }).strict();
-const RelativeSchema: z.ZodObject<{
+/** Expiry after a positive number of milliseconds from the write. */
+export const RedisRelativeSchema: z.ZodObject<{
   kind: z.ZodLiteral<"relative">;
   milliseconds: z.ZodNumber;
 }, z.core.$strict> = z.object({
   kind: z.literal("relative"),
   milliseconds: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
 }).strict();
-const AbsoluteSchema: z.ZodObject<{
+/** Expiry at a Unix time in milliseconds that the caller supplies. */
+export const RedisAbsoluteSchema: z.ZodObject<{
   kind: z.ZodLiteral<"absolute">;
   milliseconds: z.ZodNumber;
 }, z.core.$strict> = z.object({
@@ -32,11 +36,11 @@ const AbsoluteSchema: z.ZodObject<{
  * A past absolute expiry can acknowledge a write that has already expired.
  */
 export const RedisExpirySchema: z.ZodUnion<[
-  typeof PersistSchema,
-  typeof KeepSchema,
-  typeof RelativeSchema,
-  typeof AbsoluteSchema,
-]> = z.union([PersistSchema, KeepSchema, RelativeSchema, AbsoluteSchema]);
+  typeof RedisPersistSchema,
+  typeof RedisKeepSchema,
+  typeof RedisRelativeSchema,
+  typeof RedisAbsoluteSchema,
+]> = z.union([RedisPersistSchema, RedisKeepSchema, RedisRelativeSchema, RedisAbsoluteSchema]);
 /** Copy before any asynchronous boundary or later structural getter can change the byte authority. */
 function copy(value: Uint8Array, maximum: number): Uint8Array<ArrayBuffer> {
   if (!isBytes(value)) throw new TypeError("Redis/Valkey commands require byte views.");
@@ -73,12 +77,14 @@ function packet(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   }
   return result;
 }
+/** A mutation in progress: what to send and how to read its reply. */
 interface MutationType {
   readonly operation: "put" | "remove";
   dispatched: boolean;
   acknowledged: boolean;
   refused: boolean;
 }
+/** One parsed RESP2 reply. */
 type ReplyType =
   | { readonly kind: "simple"; readonly value: string }
   | { readonly kind: "integer"; readonly value: string }

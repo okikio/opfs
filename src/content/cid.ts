@@ -11,11 +11,17 @@ export const MAX_CID_BYTES = 256;
  * Byte arrays are owned copies. `id` is canonical CIDv1 base32, including for CIDv0 input.
  */
 export interface CidType {
+  /** CID version. */
   readonly version: 0 | 1;
+  /** Multicodec code of the content. */
   readonly codec: number;
+  /** Multihash code of the digest. */
   readonly hashCode: number;
+  /** Digest bytes. */
   readonly digest: Uint8Array;
+  /** Binary form of the CID. */
   readonly bytes: Uint8Array;
+  /** Text form of the CID. */
   readonly id: string;
 }
 

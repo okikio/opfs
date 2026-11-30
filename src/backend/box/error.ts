@@ -6,6 +6,7 @@
 
 /** Fixed messages exclude signed URLs, tokens and raw provider bodies. */
 export class BoxError extends Error {
+  /** HTTP status of the response. */
   readonly status: number;
   /**
    * Creates the error.
@@ -32,6 +33,7 @@ export class BoxPublicationError extends Error {
 
 /** A version may exist while its download capability is not ready yet. */
 export class BoxPendingError extends Error {
+  /** Seconds to wait before you try again, from the `Retry-After` header. */
   readonly retryAfterSeconds: number;
   /** Creates the error. */
   constructor(seconds: number) {

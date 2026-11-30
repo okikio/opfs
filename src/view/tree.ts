@@ -42,6 +42,7 @@ export interface EntryType {
   /** `"file"` or `"directory"`. Any other kind, such as a link, makes the whole view fail. */
   readonly kind: string;
 }
+/** One node of the tree: its kind, its entry when there is one, and the paths of its children by name. */
 interface NodeType<T> {
   readonly kind: "file" | "directory";
   readonly entry?: T;
