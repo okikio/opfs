@@ -1,144 +1,21 @@
 /** Bounded CDF-1/CDF-2 metadata and selected raw numeric ranges. @module */
-import { assertInteger, createFormatLedger, FormatBudget, resolveLimits, toSafeInteger } from "../../format/budget.ts";
+import { assertInteger, createFormatLedger, FormatBudget, toSafeInteger } from "../../format/budget.ts";
 import type { ByteSource } from "../../source.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import { createView } from "../../format/field.ts";
-import type { FormatLedger, FormatWorkType } from "../../format/budget.ts";
+import type { FormatLedger } from "../../format/budget.ts";
 import type {
   NetcdfAttributeType,
   NetcdfDataset,
   NetcdfDimensionType,
   NetcdfOpenOptionsType,
-  NetcdfStorageType,
-  NetcdfValuesType,
   NetcdfVariableType,
 } from "./types.ts";
+import { Header, numberAt, policy, typeOf, widthOf } from "./parse.ts";
+import { Dataset } from "./dataset.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
-/** Resolves a limit option: the given value or the fallback. */
-function policy(value: number | undefined, fallback: number, label: string): number {
-  const count = value ?? fallback;
-  assertInteger(count, label);
-  return count;
-}
-/** Returns the size of one value of the type, in bytes. */
-function widthOf(type: NetcdfStorageType): number {
-  return type === "double" ? 8 : type === "float" || type === "int" ? 4 : type === "short" ? 2 : 1;
-}
-/** Maps a netCDF type code to its storage type. */
-function typeOf(code: number): NetcdfStorageType {
-  switch (code) {
-    case 1:
-      return "byte";
-    case 2:
-      return "char";
-    case 3:
-      return "short";
-    case 4:
-      return "int";
-    case 5:
-      return "float";
-    case 6:
-      return "double";
-    default:
-      throw unsupported("Unknown classic netCDF storage type.");
-  }
-}
-/** Reads one big-endian value of the type. */
-function numberAt(data: DataView, offset: number, type: NetcdfStorageType): number {
-  switch (type) {
-    case "byte":
-      return data.getInt8(offset);
-    case "char":
-      return data.getUint8(offset);
-    case "short":
-      return data.getInt16(offset, false);
-    case "int":
-      return data.getInt32(offset, false);
-    case "float":
-      return data.getFloat32(offset, false);
-    case "double":
-      return data.getFloat64(offset, false);
-  }
-}
-/** One bounded readahead extent avoids one provider call per header integer. Any bytes
- * fetched beyond the logical header are still charged to source work. */
-class Header {
-  at = 0;
-  #buffer: Uint8Array = new Uint8Array();
-  #start = 0;
-  readonly budget: FormatBudget;
-  readonly size: number;
-  readonly maximum: number;
-  constructor(budget: FormatBudget, size: number, maximum: number) {
-    this.budget = budget;
-    this.size = size;
-    this.maximum = maximum;
-  }
-  async take(length: number): Promise<Uint8Array> {
-    assertInteger(length, "netCDF header field bytes");
-    if (length > this.maximum - this.at) {
-      throw new FormatError("budget-exceeded", "netCDF header byte limit exceeded.");
-    }
-    this.budget.decoded(length);
-    if (length > this.size - this.at) throw invalid("Truncated netCDF header.");
-    const result = new Uint8Array(length);
-    let copied = 0;
-    while (copied < length) {
-      if (this.at < this.#start || this.at >= this.#start + this.#buffer.length) {
-        this.#start = this.at;
-        this.#buffer = await this.budget.read(this.at, Math.min(4096, this.size - this.at, this.maximum - this.at));
-      }
-      const available = Math.min(length - copied, this.#start + this.#buffer.length - this.at);
-      result.set(this.#buffer.subarray(this.at - this.#start, this.at - this.#start + available), copied);
-      this.at += available;
-      copied += available;
-    }
-    return result;
-  }
-  async uint(): Promise<number> {
-    return createView(await this.take(4)).getUint32(0, false);
-  }
-  async count(): Promise<number> {
-    const value = await this.uint();
-    if (value > 0x7fffffff) throw unsupported("netCDF signed metadata count exceeds supported range.");
-    return value;
-  }
-  async padding(length: number): Promise<void> {
-    for (const value of await this.take((4 - length % 4) % 4)) {
-      if (value) throw invalid("netCDF header padding must be zero.");
-    }
-  }
-  async name(): Promise<string> {
-    const length = await this.count();
-    const bytes = await this.take(length);
-    await this.padding(length);
-    let name: string;
-    try {
-      name = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-    } catch {
-      throw invalid("Invalid netCDF UTF-8 name.");
-    }
-    let forbidden = false;
-    for (const character of name) {
-      const code = character.codePointAt(0)!;
-      if (code < 32 || code === 127 || code === 47) forbidden = true;
-    }
-    if (
-      !name || name !== name.normalize("NFC") || !/^[A-Za-z0-9_\u0080-\u{10ffff}]/u.test(name) ||
-      forbidden || name.endsWith(" ")
-    ) throw invalid("Unsupported netCDF name spelling.");
-    return name;
-  }
-  async list(tag: number, maximum: number): Promise<number> {
-    const actual = await this.uint(), count = await this.count();
-    if (actual === 0 && count === 0) return 0;
-    if (actual !== tag) throw invalid("Invalid netCDF list tag.");
-    if (count > maximum) throw new FormatError("budget-exceeded", "netCDF list count limit exceeded.");
-    return count;
-  }
-}
 
 /** Opens ordinary finite CDF-1/CDF-2 layouts. Streaming record counts and overflow
  * vsize declarations are unsupported; HDF5/netCDF-4 and CDF-5 are separate formats. */
@@ -315,183 +192,30 @@ export async function openNetcdf(
     throw invalid("Truncated netCDF record data.");
   }
   options.signal?.throwIfAborted();
-  return {
-    version,
-    records,
-    recordStride,
-    headerBytes: header.at,
-    recordVsize,
-    deviations: Object.freeze(deviations),
-    dimensions: Object.freeze(dimensions),
-    attributes: global,
-    variables: Object.freeze(variables),
-    work: work.inspect(),
-    async read(id, opts = {}) {
-      opts = { ...opts };
-      assertInteger(id, "netCDF variable id");
-      const variable = variables[id];
-      if (!variable) throw new RangeError("Unknown netCDF variable id.");
-      const offset = opts.offset ?? 0,
-        count = opts.count ?? variable.elements - offset,
-        scale = opts.scale ?? "raw",
-        missing = opts.missing ?? "attributes";
-      assertInteger(offset, "netCDF element offset");
-      assertInteger(count, "netCDF element count");
-      if (offset > variable.elements || count > variable.elements - offset) {
-        throw new RangeError("netCDF selection exceeds variable.");
-      }
-      if (count > maxElements) throw new FormatError("budget-exceeded", "netCDF selected element limit exceeded.");
-      if (scale !== "raw" && scale !== "physical") throw new TypeError("Invalid netCDF scaling policy.");
-      if (missing !== "none" && missing !== "attributes" && missing !== "fill") {
-        throw new TypeError("Invalid netCDF missing-value policy.");
-      }
-      if (scale === "physical" && variable.type === "char") {
-        throw unsupported("netCDF CHAR has no numeric physical scaling.");
-      }
-      const signal = options.signal && opts.signal
-        ? AbortSignal.any([options.signal, opts.signal])
-        : options.signal ?? opts.signal;
-      signal?.throwIfAborted();
-      const get = (name: string): NetcdfAttributeType | undefined =>
-        variable.attributes.find((attribute) => attribute.name === name);
-      const scalar = (name: string, fallback: number): number => {
-        const attribute = get(name);
-        if (!attribute) return fallback;
-        if (attribute.type === "char" || attribute.values.length !== 1 || !Number.isFinite(attribute.values[0])) {
-          throw unsupported(`netCDF ${name} requires a finite numeric scalar.`);
-        }
-        return attribute.values[0]!;
-      };
-      let factor = 1, addition = 0;
-      if (scale === "physical") {
-        const unsigned = get("_Unsigned");
-        if (
-          unsigned &&
-          (unsigned.type !== "char" || unsigned.values.length !== 5 ||
-            String.fromCharCode(...unsigned.values).toLowerCase() !== "false")
-        ) throw unsupported("netCDF unsigned interpretation is not implemented for physical scaling.");
-        factor = scalar("scale_factor", 1);
-        addition = scalar("add_offset", 0);
-      }
-      const sentinelArrays: (readonly number[])[] = [];
-      let sentinelCount = 0;
-      if (missing !== "none" && variable.type !== "char") {
-        for (const name of ["_FillValue", "missing_value"]) {
-          const attribute = get(name);
-          if (!attribute) continue;
-          if (attribute.type !== variable.type || (name === "_FillValue" && attribute.values.length !== 1)) {
-            throw unsupported(`netCDF ${name} requires stored-type ${name === "_FillValue" ? "scalar" : "values"}.`);
-          }
-          if (attribute.values.length > maxMissingValues - sentinelCount) {
-            throw new FormatError("budget-exceeded", "netCDF interpreted missing-value count limit exceeded.");
-          }
-          sentinelCount += attribute.values.length;
-          sentinelArrays.push(attribute.values);
-        }
-        if (missing === "fill" && !get("_FillValue")) {
-          if (sentinelCount >= maxMissingValues) {
-            throw new FormatError("budget-exceeded", "netCDF interpreted missing-value count limit exceeded.");
-          }
-          sentinelCount++;
-          sentinelArrays.push([
-            variable.type === "byte"
-              ? -127
-              : variable.type === "short"
-              ? -32767
-              : variable.type === "int"
-              ? -2147483647
-              : 9.969209968386869e36,
-          ]);
-        }
-      }
-      const width = widthOf(variable.type), bytes = toSafeInteger(BigInt(count) * BigInt(width), "netCDF extent");
-      const segments: { offset: number; elements: number }[] = [];
-      let remaining = count, element = offset;
-      while (remaining) {
-        if (segments.length >= maxSegments) {
-          throw new FormatError("budget-exceeded", "netCDF selected segment limit exceeded.");
-        }
-        const slab = variable.record ? Math.floor(element / variable.recordElements) : 0,
-          inner = variable.record ? element % variable.recordElements : element;
-        const elements = Math.min(
-          remaining,
-          variable.record ? variable.recordElements - inner : remaining,
-          65536 / width,
-        );
-        segments.push({
-          offset: toSafeInteger(
-            BigInt(variable.offset) + BigInt(slab) * BigInt(recordStride) + BigInt(inner) * BigInt(width),
-            "netCDF extent",
-          ),
-          elements,
-        });
-        remaining -= elements;
-        element += elements;
-      }
-      const limits = resolveLimits(opts);
-      if (bytes > limits.maxSourceBytes || segments.length > limits.maxRequests) {
-        throw new FormatError("budget-exceeded", "netCDF known source cost exceeds operation policy.");
-      }
-      const extra = opts.ledger;
-      const reserve = (kind: keyof FormatWorkType, count: number): void => {
-        lifetime.reserve(kind, count);
-        if (extra && extra !== opening) extra.reserve(kind, count);
-      };
-      reserve("sourceBytes", bytes);
-      reserve("requests", segments.length);
-      let sourceCredit = bytes, requestCredit = segments.length;
-      const ledger: FormatLedger = {
-        reserve(kind, count) {
-          if (kind === "sourceBytes") {
-            if (count > sourceCredit) throw new Error("netCDF source credit invariant.");
-            sourceCredit -= count;
-          } else if (kind === "requests") {
-            if (count > requestCredit) throw new Error("netCDF request credit invariant.");
-            requestCredit -= count;
-          } else reserve(kind, count);
-        },
-        inspect: local.inspect,
-      };
-      const budget = new FormatBudget(source, { ...opts, ledger }, signal);
-      budget.decoded(toSafeInteger(BigInt(bytes) + BigInt(sentinelCount) * 8n, "netCDF extent"));
-      budget.output(toSafeInteger(BigInt(count) * BigInt((scale === "physical" ? 8 : width) + 1), "netCDF extent"));
-      signal?.throwIfAborted();
-      const sentinels = new Set<number>();
-      for (const array of sentinelArrays) for (const value of array) sentinels.add(value);
-      const values: NetcdfValuesType = scale === "physical" || variable.type === "double"
-        ? new Float64Array(count)
-        : variable.type === "byte"
-        ? new Int8Array(count)
-        : variable.type === "char"
-        ? new Uint8Array(count)
-        : variable.type === "short"
-        ? new Int16Array(count)
-        : variable.type === "int"
-        ? new Int32Array(count)
-        : new Float32Array(count);
-      const undefinedMask = new Uint8Array(count);
-      let output = 0;
-      for (const segment of segments) {
-        const data = createView(await budget.read(segment.offset, segment.elements * width));
-        for (let index = 0; index < segment.elements; index++) {
-          const value = numberAt(data, index * width, variable.type);
-          undefinedMask[output] =
-            missing !== "none" && variable.type !== "char" && (Number.isNaN(value) || sentinels.has(value)) ? 1 : 0;
-          values[output++] = scale === "physical" ? value * factor + addition : value;
-        }
-      }
-      signal?.throwIfAborted();
-      return {
-        values,
-        undefinedMask,
-        type: variable.type,
-        scale,
-        missing,
-        integrity: "not-provided",
-        work: budget.inspect(),
-      };
-    },
-  };
+  return Object.freeze(
+    new Dataset({
+      source,
+      signal: options.signal,
+      local,
+      lifetime,
+      opening,
+      maxElements,
+      maxSegments,
+      maxMissingValues,
+      info: {
+        version,
+        records,
+        recordStride,
+        headerBytes: header.at,
+        recordVsize,
+        deviations: Object.freeze(deviations),
+        dimensions: Object.freeze(dimensions),
+        attributes: global,
+        variables: Object.freeze(variables),
+        work: work.inspect(),
+      },
+    }),
+  );
 }
 
 export type {
