@@ -7,6 +7,7 @@ import { createFormatLedger, openOcfl } from "../../src/archive/ocfl/mod.ts";
 import type { OcflInputType } from "../../src/archive/ocfl/mod.ts";
 import { openMime } from "../../src/archive/mime/mod.ts";
 import fixture from "../fixtures/ocfl/independent.json" with { type: "json" };
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 const encode = (value: string): Uint8Array => new TextEncoder().encode(value);
 const decode = (value: Uint8Array): string => new TextDecoder().decode(value);
 const source = (bytes: Uint8Array): ByteSource => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
@@ -65,6 +66,13 @@ describe("OCFL1.1 selected-version inventory and content evidence", () => {
       }
       expect(Object.isFrozen(view.inventory.versions)).toBe(true);
     }
+  });
+  it("keeps archive methods on a shared prototype and fails a detached call", async () => {
+    const first = await openOcfl(genuine()), second = await openOcfl(genuine());
+    expectShared(first, second, ["entries", "source", "read", "verifyContent", "verifyInventory"]);
+    const entry = first.entries(first.inventory.head)[0]!;
+    await expectDetached(first.read, first.inventory.head, entry.path);
+    expect((await first.read.bind(first)(first.inventory.head, entry.path)).integrity).toBe("none");
   });
   it("composes a preserved version's mail with the MIME reader without fetching anything", async () => {
     const view = await openOcfl(genuine());
