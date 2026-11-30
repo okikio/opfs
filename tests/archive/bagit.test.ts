@@ -7,6 +7,7 @@ import { createFormatLedger, openBagit } from "../../src/archive/bagit/mod.ts";
 import type { BagitInputType } from "../../src/archive/bagit/mod.ts";
 import { openMime } from "../../src/archive/mime/mod.ts";
 import fixture from "../fixtures/bagit/independent.json" with { type: "json" };
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 const source = (bytes: Uint8Array): ByteSource => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
@@ -68,6 +69,13 @@ describe("BagIt metadata, supplied inventory and selected-file fixity", () => {
     expect(Object.isFrozen(bag.manifests[0]?.rows[0])).toBe(true);
   });
 
+  it("keeps bag methods on a shared prototype and fails a detached call", async () => {
+    const first = await openBagit(genuine()), second = await openBagit(genuine());
+    expectShared(first, second, ["read", "source", "verify"]);
+    const path = first.files.find((file) => file.path.startsWith("data/"))!.path;
+    await expectDetached(first.read, path);
+    expect((await first.read.bind(first)(path)).integrity).toBe("none");
+  });
   it("reports each manifest's full inventory coverage rather than union coverage", async () => {
     const values = inventory({
       "data/b": "extra",

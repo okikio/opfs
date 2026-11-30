@@ -1,7 +1,7 @@
 /** The data and contract types of `mod.ts`, which re-exports the public ones. @module */
 import type { ByteSource } from "../../source.ts";
 import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
-import type { OcflInventoryType } from "./mod.ts";
+import type { OcflInventoryType } from "./schema.ts";
 
 /** Literal object-relative paths; the reader never discovers files or follows links. */
 export interface OcflInputType {
