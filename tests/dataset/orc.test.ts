@@ -5,6 +5,7 @@ import native from "../fixtures/orc/independent.json" with { type: "json" };
 import { createFormatLedger, openOrc } from "../../src/dataset/orc/mod.ts";
 import type { OrcValuesType } from "../../src/dataset/orc/mod.ts";
 import type { ByteSource } from "../../src/source.ts";
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 
 function array(values: OrcValuesType): (number | bigint)[] {
   return [...values];
@@ -122,6 +123,12 @@ describe("bounded ORC physical numeric preview", () => {
     expect(array(prefix.values)).toEqual([-2, 3]);
     expect(prefix.stripes[0]?.rows).toBe(4);
     expect(dataset.work).not.toEqual(full.work);
+  });
+  it("shares its read method between datasets through the prototype", async () => {
+    const first = await openOrc(source(fixture())), second = await openOrc(source(fixture()));
+    expectShared(first, second, ["read"]);
+    await expectDetached(first.read, 1);
+    expect((await first.read.bind(first)(1)).integrity).toBe("none");
   });
   it("observes the two exact footer content conventions without accepting physical gaps", async () => {
     expect((await openOrc(source(fixture()))).contentLengthBasis).toBe("body");

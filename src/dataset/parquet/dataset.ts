@@ -18,7 +18,7 @@ import { createView } from "../../format/field.ts";
 import type { FormatLedger, FormatWorkType } from "../../format/budget.ts";
 import { unpackSnappy } from "../../archive/snappy-block.ts";
 import { crc32 } from "../../hash.ts";
-import type { Ledgers } from "./ledger.ts";
+import type { Ledgers } from "../../format/owners.ts";
 
 /** What `openParquet` hands to the dataset. */
 export interface DatasetStateType {
