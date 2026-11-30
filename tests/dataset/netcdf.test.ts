@@ -5,6 +5,7 @@ import { createBlobSource } from "../../src/source.ts";
 import { createFormatLedger, openNetcdf } from "../../src/dataset/netcdf/mod.ts";
 import type { ByteSource } from "../../src/source.ts";
 import fixture from "../fixtures/netcdf/independent.json" with { type: "json" };
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
 const bytesOf = (values: ArrayBufferView) => new Uint8Array(values.buffer, values.byteOffset, values.byteLength);
@@ -133,6 +134,13 @@ describe("netCDF classic selected numeric ranges", () => {
         }
       }
     }
+  });
+  it("shares its read method between datasets through the prototype", async () => {
+    const first = await openNetcdf(source(native("single-byte", "netCDF-C")));
+    const second = await openNetcdf(source(native("single-byte", "netCDF-C")));
+    expectShared(first, second, ["read"]);
+    await expectDetached(first.read, 0, { offset: 2, count: 5 });
+    expect(Array.from((await first.read.bind(first)(0, { offset: 2, count: 5 })).values)).toEqual([2, 3, 4, 5, 6]);
   });
   it("handles sole unpadded BYTE/CHAR/SHORT record strides despite padded vsize", async () => {
     for (const profile of ["single-byte", "single-char", "single-short"]) {

@@ -5,6 +5,7 @@ import { createBlobSource } from "../../src/source.ts";
 import type { ByteSource } from "../../src/source.ts";
 import { createFormatLedger, openFits } from "../../src/dataset/fits/mod.ts";
 import fixture from "../fixtures/fits/independent.json" with { type: "json" };
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
 const card = (key: string, value?: string) =>
@@ -71,6 +72,13 @@ describe("bounded FITS numeric preview", () => {
         expect(proof.work.sourceBytes).toBe(hdu.headerBytes + hdu.paddedDataBytes);
       }
     }
+  });
+  it("shares its methods between datasets through the prototype", async () => {
+    const bytes = decodeBase64(fixture.fixtures.find((item) => item.producer === "astropy")!.file.base64);
+    const first = await openFits(source(bytes)), second = await openFits(source(bytes));
+    expectShared(first, second, ["read", "verify"]);
+    await expectDetached(first.read, 0);
+    expect((await first.read.bind(first)(0)).values.length).toBe(12);
   });
   it("keeps FITS axis order, exact int64, BLANK before scaling, NaN masks, infinities and signed zero", async () => {
     const original = fixture.fixtures.find((item) => item.producer === "astropy")!;
