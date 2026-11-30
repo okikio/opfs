@@ -8,13 +8,13 @@ Read `README.md` and `docs/design.md` before changing architecture or public API
 
 - Treat `@okikio/opfs` as a library programming model, not as an application runtime.
 - Keep the root entrypoint import-safe in Window, Worker, Deno, Bun, and Node contexts.
-- Use the storage path literally: `client -> driver -> adapter -> FileSystemType -> bridge`.
+- Use the storage path literally: `client -> driver -> adapter -> FileSystem -> bridge`.
 - A client owns a wire protocol when one exists. It does not own OPFS semantics.
 - A driver owns backend-native storage mechanics, requirements, limits, optimization policy, physical metrics, and
   resources that it explicitly acquires.
 - An adapter translates one driver into the small canonical OPFS primitive contract. It does not reimplement provider
   mechanics.
-- A bridge starts from `FileSystemType` and implements a real ecosystem contract. Do not call direction metadata or a
+- A bridge starts from `FileSystem` and implements a real ecosystem contract. Do not call direction metadata or a
   nominal wrapper a bridge.
 - Put direction/support metadata under `src/integration/`. Definitions remain import-safe and require no global
   registry.

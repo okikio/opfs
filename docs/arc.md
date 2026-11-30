@@ -23,9 +23,9 @@ export async function previewArc(bytes: ArrayBuffer) {
 ```
 
 The returned `preview.bytes` are unrendered bytes with `integrity: "none"`. Framing alone supplies no checksum,
-authenticity or capture-completeness evidence. The `storedBlock` is a `ByteSourceType` that supports exact selected
-ranges. It can be supplied to another reader only when that reader expects the complete stored protocol block. For
-example, passing a stored HTTP response directly to a ZIP reader does not make the HTTP headers disappear.
+authenticity or capture-completeness evidence. The `storedBlock` is a `ByteSource` that supports exact selected ranges.
+It can be supplied to another reader only when that reader expects the complete stored protocol block. For example,
+passing a stored HTTP response directly to a ZIP reader does not make the HTTP headers disappear.
 
 ## Choose descriptor framing explicitly
 
@@ -45,9 +45,9 @@ Set the second option only when the capture's producer uses that explicit profil
 
 ```ts
 import { openArc } from "@okikio/opfs/archive/arc";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
-export async function inspectIipc(source: ByteSourceType) {
+export async function inspectIipc(source: ByteSource) {
   const archive = await openArc(source, { filedescSeparator: "inside-length" });
   return { separator: archive.filedesc.separator, descriptor: await archive.read(0) };
 }

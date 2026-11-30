@@ -5,11 +5,11 @@ import type { RevisionType } from "./file.ts";
 import {
   defineDriver,
   type DefineDriverOptionsType,
+  type Driver,
   DriverPlanInputSchema,
   type DriverPlanInputType,
   DriverPlanSchema,
   type DriverPlanType,
-  type DriverType,
 } from "./definition.ts";
 
 /**
@@ -36,7 +36,7 @@ export type ObjectDriverCapabilitiesType = import("../schema/types.ts").ObjectDr
 
 export type { RevisionType } from "./file.ts";
 
-/** Portable object metadata returned by {@link ObjectBackendType.head}. */
+/** Portable object metadata returned by {@link ObjectBackend.head}. */
 export interface ObjectStatType {
   /** Object length in bytes. */
   readonly size: number;
@@ -164,7 +164,7 @@ export interface ObjectListOptionsType {
  * similar stores before any OPFS translation or filesystem-shaped fallback is
  * applied.
  */
-export interface ObjectBackendType {
+export interface ObjectBackend {
   /** Pure concrete input-route admission; called after adapter key translation. */
   admit?(input: DriverPlanInputType): DriverPlanType;
   readonly name: string;
@@ -207,8 +207,8 @@ export interface ObjectBackendType {
  * The driver keeps object semantics visible even when an adapter later projects
  * those objects into a hierarchical filesystem view.
  */
-export interface ObjectDriverType<Backend extends ObjectBackendType = ObjectBackendType>
-  extends DriverType<Backend>, Omit<ObjectBackendType, "limits"> {
+export interface ObjectDriver<Backend extends ObjectBackend = ObjectBackend>
+  extends Driver<Backend>, Omit<ObjectBackend, "limits"> {
   readonly kind: "object";
   /** Native object-store behaviors the backend can expose directly. */
   readonly capabilities: ObjectDriverCapabilitiesType;
@@ -225,7 +225,7 @@ export interface DefineObjectDriverOptionsType extends Omit<DefineDriverOptionsT
 }
 
 /** Creates the default object-driver preflight result from known provider limits. */
-function createObjectPlan(base: DriverType, input: DriverPlanInputType): DriverPlanType {
+function createObjectPlan(base: Driver, input: DriverPlanInputType): DriverPlanType {
   const request = DriverPlanInputSchema.parse(input);
   const maxFile = base.limits.find((limit) => limit.code === "file-bytes" && limit.value !== undefined);
   if (request.size !== undefined && maxFile?.value !== undefined && request.size > maxFile.value) {
@@ -266,10 +266,10 @@ function createObjectPlan(base: DriverType, input: DriverPlanInputType): DriverP
  * });
  * ```
  */
-export function defineObjectDriver<Backend extends ObjectBackendType>(
+export function defineObjectDriver<Backend extends ObjectBackend>(
   backend: Backend,
   options: DefineObjectDriverOptionsType,
-): ObjectDriverType<Backend> {
+): ObjectDriver<Backend> {
   options = { ...options }; // Callbacks and policy flags belong to this configured instance.
   const capabilities = ObjectDriverCapabilitiesSchema.parse({
     rangeRead: backend.capabilities.rangeRead,
@@ -282,7 +282,7 @@ export function defineObjectDriver<Backend extends ObjectBackendType>(
     versions: backend.capabilities.versions ?? false,
   });
 
-  const base: DriverType<Backend> = defineDriver<Backend>({
+  const base: Driver<Backend> = defineDriver<Backend>({
     ...options,
     // The client stays reachable for provider operations that have no file meaning.
     backend,

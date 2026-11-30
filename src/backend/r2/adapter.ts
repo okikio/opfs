@@ -1,5 +1,5 @@
 import { R2Error } from "./client.ts";
-import type { R2ClientType } from "./client.ts";
+import type { R2Client } from "./client.ts";
 import { createR2Driver } from "./driver.ts";
 import type { DriverPlanInputType } from "../../driver/definition.ts";
 import type {
@@ -10,7 +10,7 @@ import type {
 import { getPrimary } from "../../close.ts";
 import { FileSystemError } from "../../error.ts";
 import type { PathType } from "../../path.ts";
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 import { createObjectAdapter } from "../../adapter/object.ts";
 import type { ObjectAdapterOptionsType } from "../../adapter/object.ts";
 
@@ -34,7 +34,7 @@ async function translated<Value>(operation: string, path: PathType, action: () =
 }
 
 /** Projects a borrowed R2 client through its driver and the generic object adapter. */
-export function createR2Adapter(client: R2ClientType, options: R2AdapterOptionsType = {}): AdapterType<R2ClientType> {
+export function createR2Adapter(client: R2Client, options: R2AdapterOptionsType = {}): Adapter<R2Client> {
   const adapter = createObjectAdapter(createR2Driver(client), options);
   return {
     name: adapter.name,

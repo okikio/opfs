@@ -95,7 +95,7 @@ export class WebhdfsPublicationError extends Error {
 }
 
 /** The client owns wire semantics; rename/mkdir/recursive delete are not canonical file primitives. */
-export interface WebhdfsClientType {
+export interface WebhdfsClient {
   readonly name: string;
   /**
    * Reads the status of one path, or returns `null` when it does not exist.
@@ -256,7 +256,7 @@ function body(
 }
 
 /** Native HTTP implementation with one admitted redirect, no mutation retries and bounded control JSON. */
-class WebhdfsClient implements WebhdfsClientType {
+class Client implements WebhdfsClient {
   readonly name: string;
   readonly #endpoint: URL;
   readonly #root: string;
@@ -614,6 +614,6 @@ class WebhdfsClient implements WebhdfsClientType {
 }
 
 /** Captures configuration only; every request and credential callback starts from an explicit operation. */
-export function createWebhdfsClient(options: WebhdfsClientOptionsType): WebhdfsClientType {
-  return new WebhdfsClient(options);
+export function createWebhdfsClient(options: WebhdfsClientOptionsType): WebhdfsClient {
+  return new Client(options);
 }

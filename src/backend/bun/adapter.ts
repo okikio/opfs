@@ -1,4 +1,4 @@
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 import { createFileAdapter } from "../../adapter/file.ts";
 import { type BunDriverOptionsType, createBunDriver } from "./driver.ts";
 
@@ -14,8 +14,8 @@ export type BunAdapterOptionsType = BunDriverOptionsType;
  * Creates the OPFS primitive translation over a Bun filesystem driver.
  *
  * Bun-specific filesystem behavior remains in the driver. The adapter only
- * exposes those primitives to `FileSystemType`.
+ * exposes those primitives to `FileSystem`.
  */
-export function createBunAdapter(options: BunAdapterOptionsType): AdapterType {
+export function createBunAdapter(options: BunAdapterOptionsType): Adapter {
   return createFileAdapter(createBunDriver(options), { disposeDriver: true });
 }

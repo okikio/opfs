@@ -6,7 +6,7 @@
  *
  * @module
  */
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { isBytes, toView } from "../bytes.ts";
 import { ArchiveError, invalid, unsupported } from "./error.ts";
 import { assertInteger } from "../integer.ts";
@@ -23,7 +23,7 @@ export interface ArchiveLimitsType {
   /** Returned storage admission. Defaults to 16 MiB; formats can charge conservative allowances. */
   readonly maxOutputBytes?: number;
   /** Share one ledger across nested/open/read operations to prevent per-call budget resets. */
-  readonly ledger?: ArchiveLedgerType;
+  readonly ledger?: ArchiveLedger;
 }
 
 /** Observable work from one open, scan or member-read operation. */
@@ -39,7 +39,7 @@ export interface ArchiveWorkType {
 }
 
 /** Aggregate admission across caller-composed readers. Source bytes count archive-level requested extents. */
-export interface ArchiveLedgerType {
+export interface ArchiveLedger {
   /** Charge before acquisition or allocation; exhausted reservations throw and are never refunded. */
   reserve(kind: keyof ArchiveWorkType, count: number): void;
   /** Return a detached counter snapshot without performing I/O. */
@@ -47,7 +47,7 @@ export interface ArchiveLedgerType {
 }
 
 /** Creates an explicit aggregate owner; no background work or global accounting is installed. */
-export function createArchiveLedger(options: Omit<ArchiveLimitsType, "ledger"> = {}): ArchiveLedgerType {
+export function createArchiveLedger(options: Omit<ArchiveLimitsType, "ledger"> = {}): ArchiveLedger {
   const limits = resolveLimits(options);
   const used = { sourceBytes: 0, requests: 0, decodedBytes: 0, outputBytes: 0 };
   const maximum = {
@@ -102,9 +102,9 @@ export function resolveLimits(options: Omit<ArchiveLimitsType, "ledger">): Requi
  * ```
  */
 export class ArchiveBudget {
-  readonly #source: ByteSourceType;
+  readonly #source: ByteSource;
   readonly #signal: AbortSignal | undefined;
-  readonly #ledger: ArchiveLedgerType | undefined;
+  readonly #ledger: ArchiveLedger | undefined;
   /** The resolved limits for this operation: caller values where given, defaults otherwise. */
   readonly limits: Required<Omit<ArchiveLimitsType, "ledger">>;
   #sourceBytes = 0;
@@ -116,7 +116,7 @@ export class ArchiveBudget {
    * Borrows `source` for this operation. `limits.ledger`, when given, is charged for the same work, so several
    * budgets can share one aggregate limit. `signal` is checked before and after each source read.
    */
-  constructor(source: ByteSourceType, limits: ArchiveLimitsType = {}, signal?: AbortSignal) {
+  constructor(source: ByteSource, limits: ArchiveLimitsType = {}, signal?: AbortSignal) {
     assertInteger(source.size, "Source size");
     this.#source = source;
     this.#signal = signal;
@@ -211,7 +211,7 @@ export function toSafeInteger(value: bigint, label: string): number {
  * reaches `options.ledger`, so the caller's aggregate limit holds across all of
  * them: `const ledger = createChildLedger(options)`.
  */
-export function createChildLedger(options: ArchiveLimitsType): ArchiveLedgerType {
+export function createChildLedger(options: ArchiveLimitsType): ArchiveLedger {
   const local = createArchiveLedger(options);
   const outer = options.ledger;
   return {

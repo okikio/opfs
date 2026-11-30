@@ -1,13 +1,13 @@
 /** Sequential BinHex 4.0 fork previews with explicit replay and CRC evidence. @module */
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { ArchiveBudget, assertInteger, createArchiveLedger } from "../format/budget.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Fork names describe two separate byte streams, not filesystem paths. */
 export type BinHexForkType = "data" | "resource";
@@ -63,7 +63,7 @@ export interface BinHexMemberOptionsType extends ArchiveLimitsType {
   readonly signal?: AbortSignal;
 }
 /** A single file with two independent forks. No host path or extraction semantics are implied. */
-export interface BinHexArchiveType {
+export interface BinHexArchive {
   readonly name: string;
   /** Raw metadata getters return a new owned copy on every access. */
   readonly rawName: Uint8Array;
@@ -91,7 +91,7 @@ export interface BinHexArchiveType {
   /** Verify both complete forks and terminal framing without materializing their contents. */
   verify(options?: BinHexMemberOptionsType): Promise<BinHexEvidenceType>;
   /** Partial nested reads are explicitly unverified; opening/member authority remains active. */
-  member(fork: BinHexForkType, options?: BinHexMemberOptionsType): ByteSourceType;
+  member(fork: BinHexForkType, options?: BinHexMemberOptionsType): ByteSource;
 }
 
 /** CRC-16/XMODEM recurrence: polynomial 0x1021, initial zero, no final XOR. */
@@ -106,7 +106,7 @@ function combined(left?: AbortSignal, right?: AbortSignal): AbortSignal | undefi
 /** Keep encoded buffering owned: a borrowed source may reuse its returned scratch on its next call. */
 class Decoder {
   readonly budget: ArchiveBudget;
-  readonly #source: ByteSourceType;
+  readonly #source: ByteSource;
   readonly #signal: AbortSignal | undefined;
   readonly #window: number;
   #input = new Uint8Array();
@@ -120,7 +120,7 @@ class Decoder {
   #last = -1;
   #repeat = 0;
   profile: "rfc1741" | "macutils" = "rfc1741";
-  constructor(source: ByteSourceType, budget: ArchiveBudget, window: number, signal?: AbortSignal) {
+  constructor(source: ByteSource, budget: ArchiveBudget, window: number, signal?: AbortSignal) {
     this.#source = source;
     this.budget = budget;
     this.#signal = signal;
@@ -266,9 +266,9 @@ class Decoder {
 
 /** Open only the header. Fork contents and terminal framing remain unverified until consumed. */
 export async function openBinHex(
-  input: ByteSourceType,
+  input: ByteSource,
   supplied: BinHexOpenOptionsType = {},
-): Promise<BinHexArchiveType> {
+): Promise<BinHexArchive> {
   const options = { ...supplied };
   const { size, identity, stability } = input;
   assertInteger(size, "BinHex source size");
@@ -280,7 +280,7 @@ export async function openBinHex(
   }
   if (!stability && !options.allowUnverifiedSource) throw unsupported("BinHex requires stable source evidence.");
   const sourceRead = input.read.bind(input);
-  const source: ByteSourceType = Object.freeze({
+  const source: ByteSource = Object.freeze({
     size,
     ...(identity === undefined ? {} : { identity }),
     ...(stability === undefined ? {} : { stability }),
@@ -300,8 +300,8 @@ export async function openBinHex(
   }
   const padding = options.padding ?? "canonical";
   if (padding !== "canonical" && padding !== "convert-binhex") throw new TypeError("Unknown BinHex padding policy.");
-  const owners = new WeakMap<ArchiveLedgerType, ArchiveLedgerType>();
-  const capture = (owner?: ArchiveLedgerType): ArchiveLedgerType | undefined => {
+  const owners = new WeakMap<ArchiveLedger, ArchiveLedger>();
+  const capture = (owner?: ArchiveLedger): ArchiveLedger | undefined => {
     if (!owner) return undefined;
     let saved = owners.get(owner);
     if (!saved) {
@@ -312,13 +312,13 @@ export async function openBinHex(
   };
   const local = createArchiveLedger(options), opening = capture(options.ledger);
   const ledger = (
-    additional?: ArchiveLedgerType,
-    member?: ArchiveLedgerType,
+    additional?: ArchiveLedger,
+    member?: ArchiveLedger,
     signal?: AbortSignal,
-  ): ArchiveLedgerType => {
+  ): ArchiveLedger => {
     const unique = [
       ...new Set(
-        [local, opening, additional, member].filter((value): value is ArchiveLedgerType => value !== undefined),
+        [local, opening, additional, member].filter((value): value is ArchiveLedger => value !== undefined),
       ),
     ];
     return {
@@ -357,7 +357,7 @@ export async function openBinHex(
     return fork === "data" ? dataSize : resourceSize;
   };
   /** Each operation owns its decoder and reservations; replay cannot borrow another call's credit. */
-  const prepare = (fork: BinHexForkType, supplied: BinHexReadOptionsType, member?: ArchiveLedgerType) => {
+  const prepare = (fork: BinHexForkType, supplied: BinHexReadOptionsType, member?: ArchiveLedger) => {
     const opts = { ...supplied }, lengthOfFork = forkSize(fork);
     const offset = opts.offset ?? 0, length = opts.length ?? lengthOfFork - offset;
     assertInteger(offset, "BinHex offset");
@@ -432,7 +432,7 @@ export async function openBinHex(
   const read = async (
     fork: BinHexForkType,
     opts: BinHexReadOptionsType = {},
-    member?: ArchiveLedgerType,
+    member?: ArchiveLedger,
   ): Promise<BinHexReadType> => {
     const operation = prepare(fork, opts, member);
     const bytes = new Uint8Array(operation.length);
@@ -529,10 +529,10 @@ export async function openBinHex(
       operation.signal?.throwIfAborted();
       return operation.inspect();
     },
-    member(fork: BinHexForkType, supplied: BinHexMemberOptionsType = {}): ByteSourceType {
+    member(fork: BinHexForkType, supplied: BinHexMemberOptionsType = {}): ByteSource {
       const opts = { ...supplied }, memberOwner = createArchiveLedger(opts), external = capture(opts.ledger);
       const memberSignal = combined(options.signal, opts.signal), total = forkSize(fork);
-      const memberLedger: ArchiveLedgerType = {
+      const memberLedger: ArchiveLedger = {
         reserve(kind, count) {
           memberOwner.reserve(kind, count);
           external?.reserve(kind, count);

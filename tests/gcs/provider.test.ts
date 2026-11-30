@@ -3,13 +3,13 @@ import { expect } from "@std/expect";
 
 import { createFileSystem } from "../../mod.ts";
 import { createGcsAdapter } from "../../src/backend/gcs/adapter.ts";
-import { createGcsClient, GCS_CHUNK_BYTES, type GcsClientType, GcsError } from "../../src/backend/gcs/client.ts";
+import { createGcsClient, GCS_CHUNK_BYTES, type GcsClient, GcsError } from "../../src/backend/gcs/client.ts";
 import { GCS_BUCKET, type GcsFixture, openGcs } from "../provider/gcs.ts";
 
 /** Real HTTP against a pinned emulator proves this profile, not Google's IAM or durability. */
 describe("GCS Testcontainers JSON API profile", () => {
   let fixture: GcsFixture;
-  let client: GcsClientType;
+  let client: GcsClient;
   before(async () => {
     fixture = await openGcs();
     client = createGcsClient({ endpoint: fixture.endpoint, bucket: GCS_BUCKET, request: { retries: 0 } });

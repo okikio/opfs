@@ -1,9 +1,9 @@
 import type { PathType } from "../../path.ts";
 import type { RecordType } from "../../schema/mod.ts";
-import { defineRecordDriver, type RecordBackendType, type RecordDriverType } from "../../driver/record.ts";
+import { defineRecordDriver, type RecordBackend, type RecordDriver } from "../../driver/record.ts";
 
 /** In-memory record driver with test-friendly inspection helpers. */
-export interface MemoryDriverType extends RecordDriverType {
+export interface MemoryDriver extends RecordDriver {
   /** Removes every stored record. */
   clear(): void;
   /** Number of stored files and directories, excluding the implicit root. */
@@ -11,7 +11,7 @@ export interface MemoryDriverType extends RecordDriverType {
 }
 
 /** Deterministic process-local record backend. */
-class MemoryBackend implements RecordBackendType {
+class MemoryBackend implements RecordBackend {
   readonly capabilities = {
     replacement: "atomic",
     binary: false,
@@ -48,7 +48,7 @@ class MemoryBackend implements RecordBackendType {
 }
 
 /** Creates a deterministic in-memory record driver. */
-export function createMemoryDriver(): MemoryDriverType {
+export function createMemoryDriver(): MemoryDriver {
   const backend = new MemoryBackend();
   return {
     ...defineRecordDriver(backend, {

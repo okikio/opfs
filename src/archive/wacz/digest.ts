@@ -18,13 +18,13 @@
 import { ArchiveError } from "../../format/error.ts";
 import { base32 } from "../warc/header.ts";
 import { readHttpHead } from "../warc/http.ts";
-import type { WarcArchiveType, WarcEntryType } from "../warc/mod.ts";
+import type { WarcArchive, WarcEntryType } from "../warc/mod.ts";
 
 /** Options that turn on record digest checks in `verify()`. */
 export interface DigestOptionsType {
   /** Web Crypto, usually `crypto.subtle`. Passing it opts in: the library never reaches for a global. */
   readonly subtle: Pick<SubtleCrypto, "digest">;
-  /** Largest record block hashed. Default 1 MiB, the same default and 16 MiB ceiling as `WarcArchiveType.verifyBlock`. */
+  /** Largest record block hashed. Default 1 MiB, the same default and 16 MiB ceiling as `WarcArchive.verifyBlock`. */
   readonly maxVerifyBytes?: number;
 }
 
@@ -66,7 +66,7 @@ function getAlgorithm(value: string): { readonly name: "SHA-1" | "SHA-256"; read
  * larger than `maxVerifyBytes`.
  */
 export async function checkBlockDigest(
-  warc: WarcArchiveType,
+  warc: WarcArchive,
   entry: WarcEntryType,
   options: DigestOptionsType,
 ): Promise<DigestResultType> {
@@ -94,7 +94,7 @@ export async function checkBlockDigest(
  * writers agree that the payload is the body as sent.
  */
 export async function checkPayloadDigest(
-  warc: WarcArchiveType,
+  warc: WarcArchive,
   entry: WarcEntryType,
   options: DigestOptionsType,
 ): Promise<DigestResultType> {

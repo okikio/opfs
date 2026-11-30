@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import { createArchiveLedger, openAr } from "../src/archive/ar.ts";
 import { scanCompressedTar } from "../src/archive/tar/compress.ts";
 import fixtures from "./fixtures/ar/independent.json" with { type: "json" };
@@ -29,7 +29,7 @@ function wire(records: { name: string; body?: Uint8Array; size?: string; mode?: 
 const encode = (text: string) => new TextEncoder().encode(text);
 
 /** Backpressure pulls only one bounded member extent; cancellation transfers no source lifetime. */
-function stream(source: ByteSourceType): ReadableStream<Uint8Array> {
+function stream(source: ByteSource): ReadableStream<Uint8Array> {
   let at = 0;
   return new ReadableStream({
     async pull(controller) {

@@ -1,8 +1,8 @@
-import { createDb0Driver, type Db0PrimitiveType, type Db0StatementType } from "../db0/driver.ts";
-import type { RecordDriverType } from "../../driver/record.ts";
+import { createDb0Driver, type Db0PrimitiveType, type Db0Statement } from "../db0/driver.ts";
+import type { RecordDriver } from "../../driver/record.ts";
 
 /** Statement shape shared by Node, Bun, Deno, and other SQLite wrappers. */
-export interface SqliteStatementType {
+export interface SqliteStatement {
   /** Returns all matching rows. */
   all(...params: Db0PrimitiveType[]): unknown[] | Promise<unknown[]>;
   /** Returns the first matching row. */
@@ -12,9 +12,9 @@ export interface SqliteStatementType {
 }
 
 /** Minimal connected SQLite database contract used by the record driver. */
-export interface SqliteDatabaseType {
+export interface SqliteDatabase {
   /** Compiles one SQL statement. */
-  prepare(sql: string): SqliteStatementType;
+  prepare(sql: string): SqliteStatement;
   /** Closes the database when ownership is transferred. */
   close?(): void | Promise<void>;
 }
@@ -30,12 +30,12 @@ export interface SqliteDriverOptionsType {
 }
 
 /** Converts one SQLite statement to db0's asynchronous statement contract. */
-class SqliteStatement implements Db0StatementType {
+class Statement implements Db0Statement {
   /** Runtime-specific SQLite statement borrowed from the connected database. */
-  readonly #statement: SqliteStatementType;
+  readonly #statement: SqliteStatement;
 
   /** Binds one prepared statement without executing it. */
-  constructor(statement: SqliteStatementType) {
+  constructor(statement: SqliteStatement) {
     this.#statement = statement;
   }
 
@@ -57,23 +57,23 @@ class SqliteStatement implements Db0StatementType {
 }
 
 /** db0-compatible SQLite database projection used only by the shared SQL record layer. */
-class SqliteDatabase {
+class Database {
   /** db0 dialect identity consumed by the shared SQL record driver. */
   readonly dialect = "sqlite" as const;
   /** Caller-owned SQLite database. */
-  readonly #database: SqliteDatabaseType;
+  readonly #database: SqliteDatabase;
   /** Whether the db0 disposal path also closes the SQLite database. */
   readonly #disposeDatabase: boolean;
 
   /** Retains the connected database and explicit ownership policy. */
-  constructor(database: SqliteDatabaseType, disposeDatabase: boolean) {
+  constructor(database: SqliteDatabase, disposeDatabase: boolean) {
     this.#database = database;
     this.#disposeDatabase = disposeDatabase;
   }
 
   /** Prepares one statement and adapts sync/async result methods. */
-  prepare(sql: string): Db0StatementType {
-    return new SqliteStatement(this.#database.prepare(sql));
+  prepare(sql: string): Db0Statement {
+    return new Statement(this.#database.prepare(sql));
   }
 
   /** Closes the connected SQLite database only when ownership was transferred. */
@@ -84,10 +84,10 @@ class SqliteDatabase {
 
 /** Creates a record driver from a connected SQLite database. */
 export async function createSqliteDriver(
-  database: SqliteDatabaseType,
+  database: SqliteDatabase,
   options: SqliteDriverOptionsType = {},
-): Promise<RecordDriverType> {
-  return await createDb0Driver(new SqliteDatabase(database, options.disposeDatabase ?? false), {
+): Promise<RecordDriver> {
+  return await createDb0Driver(new Database(database, options.disposeDatabase ?? false), {
     ...(options.table === undefined ? {} : { table: options.table }),
     ...(options.initialize === undefined ? {} : { initialize: options.initialize }),
     disposeDatabase: options.disposeDatabase ?? false,

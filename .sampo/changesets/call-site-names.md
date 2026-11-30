@@ -18,11 +18,11 @@ returns an `LfsObjectType`; both keep their domain word because consumers import
 
 ```ts
 // Before
-import { type ByteSourceType, sourceRange } from "@okikio/opfs/source";
+import { type ByteSource, sourceRange } from "@okikio/opfs/source";
 // After
-import { assertExtent, type ByteSourceType } from "@okikio/opfs/source";
+import { assertExtent, type ByteSource } from "@okikio/opfs/source";
 
-export function createBufferSource(input: Uint8Array, identity: string): ByteSourceType {
+export function createBufferSource(input: Uint8Array, identity: string): ByteSource {
   const snapshot = new Uint8Array(input);
   return {
     size: snapshot.length,

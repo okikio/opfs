@@ -1,12 +1,12 @@
 /** Bounded UDF 1.02 physical-partition inspection without mounting an image. @module */
 import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../format/budget.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** One recorded physical interval in the file's logical byte order. */
 export interface UdfExtentType {
@@ -60,7 +60,7 @@ export interface UdfMemberOptionsType extends ArchiveLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Strict single-volume 2048-byte-sector UDF 1.02 read-only image profile. */
-export interface UdfArchiveType {
+export interface UdfArchive {
   readonly revision: "1.02";
   readonly partition: { readonly number: number; readonly offset: number; readonly length: number };
   readonly entries: readonly UdfEntryType[];
@@ -81,7 +81,7 @@ export interface UdfArchiveType {
    * @param id Member ID from the index.
    * @param options Limits and cancellation for reads through the source.
    */
-  member(id: number, options?: UdfMemberOptionsType): ByteSourceType;
+  member(id: number, options?: UdfMemberOptionsType): ByteSource;
 }
 
 /** One checked direct-entry ICB; shared by file aliases without following a second path. */
@@ -96,8 +96,8 @@ interface FileType {
 /** Source reservations precede selected-buffer allocation; actual reads consume local
  * credits while ArchiveBudget still records their real work and checks per-call limits.
  * Credits belong to one serial operation and are never shared across concurrent reads. */
-function admission(target: ArchiveLedgerType): {
-  ledger: ArchiveLedgerType;
+function admission(target: ArchiveLedger): {
+  ledger: ArchiveLedger;
   reserve(sourceBytes: number, requests: number): void;
 } {
   const credit = { sourceBytes: 0, requests: 0 };
@@ -201,7 +201,7 @@ function signals(left: AbortSignal | undefined, right: AbortSignal | undefined):
 }
 
 /** Parse one physical partition and a bounded directory tree. Payload contents remain unverified. */
-export async function openUdf(input: ByteSourceType, supplied: UdfOpenOptionsType = {}): Promise<UdfArchiveType> {
+export async function openUdf(input: ByteSource, supplied: UdfOpenOptionsType = {}): Promise<UdfArchive> {
   const options = { ...supplied };
   const { size, identity, stability } = input;
   assertInteger(size, "UDF source size");
@@ -217,7 +217,7 @@ export async function openUdf(input: ByteSourceType, supplied: UdfOpenOptionsTyp
   if (!stability && !options.allowUnverifiedSource) {
     throw unsupported("UDF needs stable source evidence or explicit unverified acceptance.");
   }
-  const snapshot: ByteSourceType = {
+  const snapshot: ByteSource = {
     size,
     read: input.read.bind(input),
     ...(identity === undefined ? {} : { identity }),
@@ -234,7 +234,7 @@ export async function openUdf(input: ByteSourceType, supplied: UdfOpenOptionsTyp
   for (const [label, count] of Object.entries(maximum)) assertInteger(count, `UDF maximum ${label}`);
   const local = createArchiveLedger(options);
   const opening = options.ledger;
-  const lifetime: ArchiveLedgerType = {
+  const lifetime: ArchiveLedger = {
     reserve(kind, count) {
       local.reserve(kind, count);
       opening?.reserve(kind, count);
@@ -618,7 +618,7 @@ export async function openUdf(input: ByteSourceType, supplied: UdfOpenOptionsTyp
     if (entry.kind !== "file") throw unsupported("UDF payload reads require a regular file.");
     return entry;
   };
-  const archive: UdfArchiveType = {
+  const archive: UdfArchive = {
     revision: "1.02",
     partition: Object.freeze({ number: partitionNumber, offset: partitionOffset, length: partitionLength }),
     entries: Object.freeze(entries),
@@ -637,7 +637,7 @@ export async function openUdf(input: ByteSourceType, supplied: UdfOpenOptionsTyp
       }
       const signal = signals(options.signal, opts.signal);
       const extra = opts.ledger;
-      const ledger: ArchiveLedgerType = {
+      const ledger: ArchiveLedger = {
         reserve(kind, count) {
           lifetime.reserve(kind, count);
           if (extra && extra !== opening) extra.reserve(kind, count);
@@ -652,14 +652,14 @@ export async function openUdf(input: ByteSourceType, supplied: UdfOpenOptionsTyp
       signal?.throwIfAborted();
       return { bytes, integrity: "none", work: budget.inspect() };
     },
-    member(id: number, supplied: UdfMemberOptionsType = {}): ByteSourceType {
+    member(id: number, supplied: UdfMemberOptionsType = {}): ByteSource {
       const entry = selected(id);
       const opts = { ...supplied };
       const signal = signals(options.signal, opts.signal);
       signal?.throwIfAborted();
       const local = createArchiveLedger(opts);
       const extra = opts.ledger;
-      const ledger: ArchiveLedgerType = {
+      const ledger: ArchiveLedger = {
         reserve(kind, count) {
           local.reserve(kind, count);
           if (extra && extra !== opening) extra.reserve(kind, count);

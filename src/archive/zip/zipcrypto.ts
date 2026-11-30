@@ -4,7 +4,7 @@ import { ArchiveError } from "../../format/error.ts";
 import { assertInteger } from "../../format/budget.ts";
 
 /** One sequential legacy cipher state; independent reads must never reuse it. */
-export interface ZipCryptoType {
+export interface ZipCrypto {
   /** Decrypts the next bytes of the member in order and advances the cipher state. */
   decrypt(bytes: Uint8Array): Uint8Array;
   /** Clears the key state. Later calls throw. */
@@ -12,7 +12,7 @@ export interface ZipCryptoType {
 }
 
 /** Bounds and copies caller bytes before any source await; no password encoding is guessed or cached. */
-export function createZipCrypto(password: Uint8Array, maximum = 1024): ZipCryptoType {
+export function createZipCrypto(password: Uint8Array, maximum = 1024): ZipCrypto {
   assertInteger(maximum, "maxPasswordBytes");
   if (!isBytes(password)) throw new TypeError("ZIP password must be explicit byte data.");
   const input = toView(password);

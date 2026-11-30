@@ -27,20 +27,20 @@ void sevenHeader;
 void sevenDecoding;
 const ar = await openAr(createByteSource(new Uint8Array()));
 const arSource = ar.member(0);
-const lhaTyped: import("@okikio/opfs/archive/lha").LhaArchiveType = await openLha(createByteSource(new Uint8Array()));
+const lhaTyped: import("@okikio/opfs/archive/lha").LhaArchive = await openLha(createByteSource(new Uint8Array()));
 const lhaTypedRead: import("@okikio/opfs/archive/lha").LhaReadType = await lhaTyped.read(0, {
   verify: false,
   length: 1,
 });
-const arjTyped: import("@okikio/opfs/archive/arj").ArjArchiveType = await openArj(createByteSource(new Uint8Array()));
+const arjTyped: import("@okikio/opfs/archive/arj").ArjArchive = await openArj(createByteSource(new Uint8Array()));
 const arjTypedRead: import("@okikio/opfs/archive/arj").ArjReadType = await arjTyped.read(0, {
   verify: false,
   length: 1,
 });
-const arjTypedSource: import("@okikio/opfs/source").ByteSourceType = arjTyped.member(0);
+const arjTypedSource: import("@okikio/opfs/source").ByteSource = arjTyped.member(0);
 void arjTypedRead;
 void arjTypedSource;
-const binhexTyped: import("@okikio/opfs/archive/binhex").BinHexArchiveType = await openBinHex(
+const binhexTyped: import("@okikio/opfs/archive/binhex").BinHexArchive = await openBinHex(
   createByteSource(new Uint8Array()),
 );
 const binhexReadTyped: import("@okikio/opfs/archive/binhex").BinHexReadType = await binhexTyped.read("data");

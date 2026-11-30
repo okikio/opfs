@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import { createArchiveLedger, openLha } from "../src/archive/lha.ts";
 import fixtures from "./fixtures/lha/independent.json" with { type: "json" };
 
@@ -75,7 +75,7 @@ function wire(
   return join([header, body, new Uint8Array(1)]);
 }
 /** A provider may reuse one scratch buffer without changing its immutable physical bytes. */
-function source(bytes: Uint8Array, calls: { offset: number; length: number }[] = []): ByteSourceType {
+function source(bytes: Uint8Array, calls: { offset: number; length: number }[] = []): ByteSource {
   const scratch = new Uint8Array(bytes.length);
   return {
     size: bytes.length,

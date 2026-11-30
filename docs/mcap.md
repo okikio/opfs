@@ -6,9 +6,9 @@ chunks. It does not load a ROS, Protobuf or other application decoder.
 
 ```ts
 import { openMcap } from "@okikio/opfs/dataset/mcap";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
-export async function previewRecording(source: ByteSourceType, signal: AbortSignal) {
+export async function previewRecording(source: ByteSource, signal: AbortSignal) {
   const recording = await openMcap(source, {
     profile: "mcap0-uncompressed",
     signal,
@@ -66,7 +66,7 @@ attachments. An out-of-range interval refuses instead of clamping. Attachment na
 metadata are literal data. The reader never follows a path or URL, renders HTML, executes a schema, or applies
 attachment metadata to a host filesystem.
 
-`recording.source(id)` and `attachmentSource(id)` expose raw payload `ByteSourceType` views for composition with another
+`recording.source(id)` and `attachmentSource(id)` expose raw payload `ByteSource` views for composition with another
 reader. They retain the original stability evidence, unambiguous physical tuple identity when an identity exists,
 opening/view/read signals and all distinct ancestor ledgers. They **do not verify a checksum**. Their read results are
 owned copies. Opening cancellation cannot be overridden with a fresh child signal. Source callbacks and their resources

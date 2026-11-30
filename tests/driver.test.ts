@@ -8,19 +8,19 @@ import { createFileSystem } from "../mod.ts";
 import { createRecordAdapter } from "../src/adapter/record.ts";
 import { createKeyValueBridge } from "../src/bridge/kv.ts";
 import { createCacheDriver } from "../src/backend/cache/driver.ts";
-import { createUnstorageDriver, type UnstorageStorageType } from "../src/backend/unstorage/driver.ts";
+import { createUnstorageDriver, type UnstorageStorage } from "../src/backend/unstorage/driver.ts";
 import { defineDriver } from "../src/driver/definition.ts";
 import {
   createOpfsDriver,
-  type OpfsDirectoryHandleType,
-  type OpfsFileHandleType,
-  type OpfsWritableFileStreamType,
+  type OpfsDirectoryHandle,
+  type OpfsFileHandle,
+  type OpfsWritableFileStream,
 } from "../src/backend/opfs/driver.ts";
-import { defineRecordDriver, type RecordBackendType } from "../src/driver/record.ts";
+import { defineRecordDriver, type RecordBackend } from "../src/driver/record.ts";
 import type { PathType, RecordType } from "../src/schema/mod.ts";
 
 /** Minimal deterministic record backend used to prove the public driver extension seam. */
-class TestRecordBackend implements RecordBackendType {
+class TestRecordBackend implements RecordBackend {
   /** In-memory records keyed by canonical virtual path. */
   readonly #records = new Map<PathType, RecordType>();
   disposed = false;
@@ -94,7 +94,7 @@ describe("driver contract", () => {
       calls++;
       throw new Error("unexpected backend access");
     };
-    const backend: RecordBackendType = {
+    const backend: RecordBackend = {
       capabilities: { write: false },
       async get() {
         return fail();
@@ -126,7 +126,7 @@ describe("driver contract", () => {
 
   it("ignores malformed and noncanonical unstorage key aliases while listing owned records", async () => {
     const values = new Map<string, unknown>();
-    const storage: UnstorageStorageType = {
+    const storage: UnstorageStorage = {
       async getItem<T>(key: string): Promise<T | null> {
         return values.get(key) as T ?? null;
       },
@@ -181,7 +181,7 @@ describe("driver contract", () => {
     const controller = new AbortController();
     let commits = 0;
     let aborts = 0;
-    const writable: OpfsWritableFileStreamType = {
+    const writable: OpfsWritableFileStream = {
       async write() {},
       async seek() {},
       async truncate() {},
@@ -192,7 +192,7 @@ describe("driver contract", () => {
         aborts += 1;
       },
     };
-    const file: OpfsFileHandleType = {
+    const file: OpfsFileHandle = {
       kind: "file",
       name: "abort.bin",
       async getFile() {
@@ -202,7 +202,7 @@ describe("driver contract", () => {
         return writable;
       },
     };
-    const root: OpfsDirectoryHandleType = {
+    const root: OpfsDirectoryHandle = {
       kind: "directory",
       name: "",
       async getFileHandle() {
@@ -325,7 +325,7 @@ describe("driver contract", () => {
     if (typeof SharedArrayBuffer !== "function") return;
 
     let nativeBytes: Uint8Array<ArrayBuffer> | undefined;
-    const writable: OpfsWritableFileStreamType = {
+    const writable: OpfsWritableFileStream = {
       async write(data): Promise<void> {
         nativeBytes = data instanceof Uint8Array ? data : data.data;
       },
@@ -334,23 +334,23 @@ describe("driver contract", () => {
       async close(): Promise<void> {},
       async abort(): Promise<void> {},
     };
-    const file: OpfsFileHandleType = {
+    const file: OpfsFileHandle = {
       kind: "file",
       name: "shared.bin",
       async getFile(): Promise<File> {
         throw new Error("The replace-mode regression test must not read the existing file.");
       },
-      async createWritable(): Promise<OpfsWritableFileStreamType> {
+      async createWritable(): Promise<OpfsWritableFileStream> {
         return writable;
       },
     };
-    const root: OpfsDirectoryHandleType = {
+    const root: OpfsDirectoryHandle = {
       kind: "directory",
       name: "",
-      async getFileHandle(): Promise<OpfsFileHandleType> {
+      async getFileHandle(): Promise<OpfsFileHandle> {
         return file;
       },
-      async getDirectoryHandle(): Promise<OpfsDirectoryHandleType> {
+      async getDirectoryHandle(): Promise<OpfsDirectoryHandle> {
         return root;
       },
       async removeEntry(): Promise<void> {},
@@ -391,11 +391,11 @@ describe("driver contract", () => {
 
 /** One structural browser-root seam; these controls test driver ownership, not a real browser. */
 function opfsWriter(
-  writable: OpfsWritableFileStreamType,
+  writable: OpfsWritableFileStream,
   getFile = async () => new File([], "owned.bin"),
   acquired: () => void = () => {},
 ) {
-  const file: OpfsFileHandleType = {
+  const file: OpfsFileHandle = {
     kind: "file",
     name: "owned.bin",
     getFile,
@@ -404,7 +404,7 @@ function opfsWriter(
       return writable;
     },
   };
-  const root: OpfsDirectoryHandleType = {
+  const root: OpfsDirectoryHandle = {
     kind: "directory",
     name: "",
     async getFileHandle() {
@@ -458,7 +458,7 @@ describe("OPFS acquired resource retirement", () => {
         const releaseFault = new Error("Authored reader release fault.");
         const abortFault = new Error("Authored writable abort fault.");
         let cancellations = 0, unlocks = 0, aborts = 0, commits = 0;
-        const writable: OpfsWritableFileStreamType = {
+        const writable: OpfsWritableFileStream = {
           async write() {
             throw reason;
           },
@@ -508,7 +508,7 @@ describe("OPFS acquired resource retirement", () => {
     it(`keeps stored producer failure without recancelling it (${String(reason)})`, async () =>
       await withReleases(async (releases) => {
         let cancels = 0, commits = 0, aborts = 0;
-        const writable: OpfsWritableFileStreamType = {
+        const writable: OpfsWritableFileStream = {
           async write() {},
           async seek() {},
           async truncate() {},
@@ -549,7 +549,7 @@ describe("OPFS acquired resource retirement", () => {
     it(`refuses a non-byte JavaScript chunk before native write/publication (${Object.prototype.toString.call(value)})`, async () =>
       await withReleases(async (releases) => {
         let writes = 0, commits = 0, aborts = 0, cancels = 0;
-        const writable: OpfsWritableFileStreamType = {
+        const writable: OpfsWritableFileStream = {
           async write() {
             writes++;
           },
@@ -585,7 +585,7 @@ describe("OPFS acquired resource retirement", () => {
     await withReleases(async (releases) => {
       const reason = new Error("Authored reader release fault after EOF.");
       let commits = 0, aborts = 0, cancels = 0;
-      const writable: OpfsWritableFileStreamType = {
+      const writable: OpfsWritableFileStream = {
         async write() {},
         async seek() {},
         async truncate() {},
@@ -627,7 +627,7 @@ describe("OPFS acquired resource retirement", () => {
         const fault = new Error("Authored native terminal fault.");
         const observedBytes: number[] = [];
         let closes = 0, aborts = 0;
-        const writable: OpfsWritableFileStreamType = {
+        const writable: OpfsWritableFileStream = {
           async write(data) {
             writing.resolve();
             await releaseWrite.promise;
@@ -723,7 +723,7 @@ describe("OPFS acquired resource retirement", () => {
 it("aborts an acquired OPFS writer if queue construction policy evaluation fails", async () => {
   const reason = new Error("Authored policy read fault after native acquisition.");
   let acquisitions = 0, aborts = 0, closes = 0;
-  const writable: OpfsWritableFileStreamType = {
+  const writable: OpfsWritableFileStream = {
     async write() {},
     async seek() {},
     async truncate() {},

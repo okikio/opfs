@@ -82,9 +82,9 @@ no directory-ownership or atomic tree operation follows from that naming.
 
 `info(key, signal)` requires the returned bucket/key to match and returns safe-integer `size`, native `id`, optional
 internal `version`, ETag/media type and inert user metadata. These values are server evidence. An internal version
-string or randomized ID is not a content hash, CAS condition or immutable remote `ByteSourceType`. No version selector
-or retention guarantee is exposed in this initial client. The inspected server has deployment-gated versioning
-migrations; the historical catalog's S3 compatibility notes do not define all current native API behavior.
+string or randomized ID is not a content hash, CAS condition or immutable remote `ByteSource`. No version selector or
+retention guarantee is exposed in this initial client. The inspected server has deployment-gated versioning migrations;
+the historical catalog's S3 compatibility notes do not define all current native API behavior.
 
 `listPage(prefix, { offset, limit, signal })` fetches one native list-v1 page sorted by name. Prefix `""` selects the
 bucket root. A nonempty prefix can end with one `/`; its admitted spelling is sent as native prefix data. `offset`

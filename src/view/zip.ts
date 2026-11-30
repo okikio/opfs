@@ -1,5 +1,5 @@
-import type { AdapterType } from "../adapter/definition.ts";
-import type { ZipArchiveType, ZipReadOptionsType } from "../archive/zip/mod.ts";
+import type { Adapter } from "../adapter/definition.ts";
+import type { ZipArchive, ZipReadOptionsType } from "../archive/zip/mod.ts";
 import { createArchiveAdapter } from "./tree.ts";
 
 /** Each filesystem read has finite archive limits. No streaming claim is made for buffered results. */
@@ -17,7 +17,7 @@ export interface ZipViewOptionsType extends
  * The archive and source remain borrowed; closing the filesystem does not close them.
  * Selected reads retain full-member CRC verification unless explicitly disabled.
  */
-export function createZipAdapter(archive: ZipArchiveType, options: ZipViewOptionsType = {}): AdapterType {
+export function createZipAdapter(archive: ZipArchive, options: ZipViewOptionsType = {}): Adapter {
   // Construction captures policy values, while the archive and ledger stay borrowed.
   // Replacing nested option fields later must not raise this view's configured caps.
   options = {

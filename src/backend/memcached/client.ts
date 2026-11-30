@@ -12,7 +12,7 @@ import { close } from "../../close.ts";
  * idempotent and retire pending IO. Acquisition must honor abort and retire
  * partial or late connections itself; it must not transfer a live channel after cancellation.
  */
-export interface MemcachedChannelType {
+export interface MemcachedChannel {
   readonly readable: ReadableStream<Uint8Array>;
   readonly writable: WritableStream<Uint8Array>;
   /** Closes the connection. */
@@ -64,7 +64,7 @@ export type MemcachedPutType =
   );
 /** All limits are local safety policies, independent of native item/connection/memory configuration. */
 export interface MemcachedOptionsType {
-  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<MemcachedChannelType>;
+  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<MemcachedChannel>;
   readonly signal?: AbortSignal;
   /** Maximum acquisition or command duration, default 30 seconds. */
   readonly timeoutMs?: number;

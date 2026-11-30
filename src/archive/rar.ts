@@ -1,13 +1,13 @@
 /** Bounded physical RAR5 indexing and STORED member preview without extraction. @module */
 import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../format/budget.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { ArchiveError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 import { crc32 } from "../hash.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** Physical file header identity. Names remain inert archive strings, including separators. */
 export interface RarEntryType {
@@ -55,7 +55,7 @@ export interface RarReadType {
   readonly work: ArchiveWorkType;
 }
 /** Original-header index. Quick-open caches and service bodies are never authoritative here. */
-export interface RarArchiveType {
+export interface RarArchive {
   readonly entries: readonly RarEntryType[];
   readonly services: number;
   readonly metadata: "header-crc32-verified";
@@ -123,7 +123,7 @@ function signalOf(left: AbortSignal | undefined, right: AbortSignal | undefined)
 }
 
 /** Index a single physical RAR5 archive. The borrowed source is never closed or cancelled. */
-export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsType = {}): Promise<RarArchiveType> {
+export async function openRar(input: ByteSource, supplied: RarOpenOptionsType = {}): Promise<RarArchive> {
   const options = { ...supplied };
   const { size, identity, stability } = input;
   assertInteger(size, "RAR source size");
@@ -136,7 +136,7 @@ export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsTyp
   if (stability === undefined && !options.allowUnverifiedSource) {
     throw unsupported("RAR requires stable source evidence.");
   }
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size,
     read: input.read.bind(input),
     ...(identity === undefined ? {} : { identity }),
@@ -150,7 +150,7 @@ export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsTyp
   for (const [label, value] of Object.entries(maximum)) assertInteger(value, `RAR maximum ${label}`);
   const local = createArchiveLedger(options);
   const opening = options.ledger;
-  const lifetime: ArchiveLedgerType = {
+  const lifetime: ArchiveLedger = {
     reserve(kind, count) {
       local.reserve(kind, count);
       opening?.reserve(kind, count);
@@ -299,7 +299,7 @@ export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsTyp
     if (ended) break;
   }
   if (!main || !ended) throw invalid("RAR main or end header is missing.");
-  const archive: RarArchiveType = {
+  const archive: RarArchive = {
     entries: Object.freeze(entries),
     services,
     metadata: "header-crc32-verified",
@@ -318,7 +318,7 @@ export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsTyp
       if (start > entry.size || length > entry.size - start) throw new RangeError("RAR selection exceeds member.");
       const signal = signalOf(options.signal, opts.signal);
       const extra = opts.ledger;
-      const target: ArchiveLedgerType = {
+      const target: ArchiveLedger = {
         reserve(kind, count) {
           lifetime.reserve(kind, count);
           if (extra && extra !== opening) extra.reserve(kind, count);
@@ -332,7 +332,7 @@ export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsTyp
       // ArchiveBudget's actual reads from charging the same ledger a second time.
       let sourceCredit = total;
       let requestCredit = requests;
-      const ledger: ArchiveLedgerType = {
+      const ledger: ArchiveLedger = {
         reserve(kind, count) {
           if (kind === "sourceBytes" && count <= sourceCredit) sourceCredit -= count;
           else if (kind === "requests" && count <= requestCredit) requestCredit -= count;

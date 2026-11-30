@@ -9,7 +9,7 @@ const arrowOptionsTyped: import("@okikio/opfs/dataset/arrow").ArrowOpenOptionsTy
   maxRows: 16,
   maxOutputBytes: 4096,
 };
-const arrowTyped: import("@okikio/opfs/dataset/arrow").ArrowDatasetType = await openArrow(
+const arrowTyped: import("@okikio/opfs/dataset/arrow").ArrowDataset = await openArrow(
   createByteSource(new Uint8Array()),
   arrowOptionsTyped,
 );

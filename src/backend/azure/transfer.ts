@@ -1,7 +1,7 @@
 /** Fixed-layout Azure block continuation. Session descriptors are data; clients and sources remain borrowed. @module */
 import { z } from "zod";
 import { AzureCommitError, AzureError } from "./client.ts";
-import type { AzureClientType } from "./client.ts";
+import type { AzureClient } from "./client.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { readResponse } from "../../client/response.ts";
 import {
@@ -12,7 +12,7 @@ import {
   parseXmlRoot,
   stringifyXml,
 } from "../../xml.ts";
-import type { UploadDestinationType, UploadRequestOptionsType, UploadStatusType } from "../../transfer/mod.ts";
+import type { UploadDestination, UploadRequestOptionsType, UploadStatusType } from "../../transfer/mod.ts";
 
 /** Implementation bounds keep remote XML within the shared control-document ceiling and support old service versions. */
 export const AZURE_TRANSFER_BLOCKS = 10_000;
@@ -65,7 +65,7 @@ function name(key: string): void {
 }
 /** Capture a conditional publication baseline; no uncommitted blocks or other remote resources are allocated yet. */
 export async function createAzureSession(
-  client: AzureClientType,
+  client: AzureClient,
   options: AzureSessionOptionsType,
 ): Promise<AzureSessionType> {
   const initial = AzureSessionSchema.parse({
@@ -109,7 +109,7 @@ async function responseText(response: Response, expected: number, operation: str
  * offers no abort-uncommitted-only operation, so this destination has no
  * terminate(): cancellation does not delete existing or published bytes.
  */
-export function createAzureUploadDestination(client: AzureClientType, value: AzureSessionType): UploadDestinationType {
+export function createAzureUploadDestination(client: AzureClient, value: AzureSessionType): UploadDestination {
   const session = AzureSessionSchema.parse(value);
   name(session.key);
   if (!client.identity || client.identity !== session.backend) {

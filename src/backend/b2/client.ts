@@ -4,7 +4,7 @@ import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
 import type { FetchType } from "../../client/request.ts";
 import { readResponse, readText } from "../../client/response.ts";
 import type {
-  ObjectBackendType,
+  ObjectBackend,
   ObjectGetOptionsType,
   ObjectListOptionsType,
   ObjectPutOptionsType,
@@ -87,7 +87,7 @@ export interface B2ClientOptionsType {
   readonly maxUploadBytes?: number;
 }
 /** Native operations remain available independently of the object/filesystem projection. */
-export interface B2ClientType extends ObjectBackendType {
+export interface B2Client extends ObjectBackend {
   readonly maxUploadBytes: number;
   /**
    * Reads the metadata of one file version.
@@ -184,7 +184,7 @@ export async function authorizeB2(options: {
   return result;
 }
 /** Create a single-bucket native B2 client. Uploads buffer admitted bytes for native SHA1; streams are rejected before I/O. */
-export function createB2Client(options: B2ClientOptionsType): B2ClientType {
+export function createB2Client(options: B2ClientOptionsType): B2Client {
   const auth = B2AuthorizationSchema.parse(options.authorization);
   const api = endpoint(auth.apiUrl);
   const downloadUrl = endpoint(auth.downloadUrl);

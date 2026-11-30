@@ -10,7 +10,7 @@
  *
  * @module
  */
-import type { ByteSourceType } from "../../source.ts";
+import type { ByteSource } from "../../source.ts";
 import { ArchiveBudget, assertAtMost, assertInteger } from "../../format/budget.ts";
 import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
 import type { ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
@@ -20,7 +20,7 @@ import { inflate, isGzip, scanMember } from "./gzip.ts";
 export { ArchiveError } from "../../format/error.ts";
 export { createArchiveLedger } from "../../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
 export type { WarcFieldType } from "./header.ts";
 
 /** How the records are stored in the source. */
@@ -102,7 +102,7 @@ export interface WarcVerificationType {
 }
 
 /** A borrowed immutable/provider/caller-stable source and a bounded eager physical index. */
-export interface WarcArchiveType {
+export interface WarcArchive {
   readonly entries: readonly WarcEntryType[];
   /** `gzip` for a `.warc.gz` file with one record per member. */
   readonly compression: WarcCompressionType;
@@ -161,9 +161,9 @@ interface LimitsType extends HeaderLimitsType {
  * }
  * ```
  */
-export async function openWarc(input: ByteSourceType, options: WarcOpenOptionsType = {}): Promise<WarcArchiveType> {
+export async function openWarc(input: ByteSource, options: WarcOpenOptionsType = {}): Promise<WarcArchive> {
   // Retain the admitted source contract, not a caller's mutable descriptor object.
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size: input.size,
     ...(input.identity === undefined ? {} : { identity: input.identity }),
     ...(input.stability === undefined ? {} : { stability: input.stability }),

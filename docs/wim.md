@@ -30,10 +30,10 @@ reads still require one. Empty files use WIM's zero-hash sentinel and report `no
 SHA1(empty). No global crypto capability or credential source is discovered.
 
 ```ts
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 import { openWim } from "@okikio/opfs/archive/wim";
 
-export async function memberSource(source: ByteSourceType, subtle: SubtleCrypto): Promise<ByteSourceType> {
+export async function memberSource(source: ByteSource, subtle: SubtleCrypto): Promise<ByteSource> {
   const archive = await openWim(source, { subtle });
   const image = await archive.image(1);
   const entry = image.entries.find((entry) => entry.path === "nested/data.bin");

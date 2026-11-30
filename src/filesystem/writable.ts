@@ -2,13 +2,13 @@
  * The writable file object returned by `openWritableFile()`.
  *
  * `ManagedWritableFile` holds one adapter writable file and the facade's mutation lock for the same lifetime. Closing or
- * aborting it releases the lock. The main entry exports `WritableFileType`; this entry adds the class.
+ * aborting it releases the lock. The main entry exports `WritableFile`; this entry adds the class.
  *
  * @module
  */
-import type { FileDriverWritableFileType, WritableInspectionType } from "../driver/file.ts";
+import type { DriverWritableFile, WritableInspectionType } from "../driver/file.ts";
 import { FileSystemError, throwIfAborted, toFileSystemError } from "../error.ts";
-import type { HeldLockType } from "./lock.ts";
+import type { HeldLock } from "./lock.ts";
 
 /**
  * Long-lived asynchronous positional file returned by `openWritableFile()`.
@@ -22,7 +22,7 @@ import type { HeldLockType } from "./lock.ts";
  * roll back bytes already written, so callers that need all-or-nothing output
  * should write to a staging path and move it only after a successful close.
  */
-export interface WritableFileType {
+export interface WritableFile {
   /** Canonical virtual path whose mutation lock is owned by this resource. */
   readonly path: string;
   /** True once terminal admission stops ordinary operations; inspection reports pending native settlement. */
@@ -42,24 +42,24 @@ export interface WritableFileType {
 }
 
 /** Owns one adapter writable file for the same lifetime as one facade lock. */
-export class ManagedWritableFile implements WritableFileType {
+export class ManagedWritableFile implements WritableFile {
   /** Canonical virtual path whose exclusive mutation ownership lasts until settlement. */
   readonly path: string;
   /** Adapter positional file. `undefined` is the sole terminal-state marker. */
-  #file: FileDriverWritableFileType | undefined;
+  #file: DriverWritableFile | undefined;
   /** Retains only the resource object for detached inspection after terminal admission. */
-  readonly #resource: FileDriverWritableFileType;
+  readonly #resource: DriverWritableFile;
   #terminal: Promise<void> | undefined;
   /** Facade mutation lock released exactly when the adapter file settles. */
-  readonly #lock: HeldLockType;
+  readonly #lock: HeldLock;
   /** Optional operation signal checked before and after mutable backend work. */
   readonly #signal: AbortSignal | undefined;
 
   /** Takes ownership of one adapter positional file and its matching facade lock. */
   constructor(
     path: string,
-    file: FileDriverWritableFileType,
-    lock: HeldLockType,
+    file: DriverWritableFile,
+    lock: HeldLock,
     signal?: AbortSignal,
   ) {
     this.path = path;
@@ -79,7 +79,7 @@ export class ManagedWritableFile implements WritableFileType {
   }
 
   /** Returns the live backend file and rejects ordinary work after termination. */
-  #getFile(operation: string): FileDriverWritableFileType {
+  #getFile(operation: string): DriverWritableFile {
     if (this.#file === undefined) {
       throw new FileSystemError(
         "invalid-operation",

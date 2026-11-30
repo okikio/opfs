@@ -2,13 +2,13 @@
  * The synchronous file object returned by `openSyncFile()` and `createSyncAccessHandle()`.
  *
  * `ManagedSyncFile` holds the adapter's native synchronous file and the facade's mutation lock for one lifetime.
- * Closing it releases both. The main entry exports `SyncFileType`; this entry adds the class.
+ * Closing it releases both. The main entry exports `SyncFile`; this entry adds the class.
  *
  * @module
  */
 import { FileSystemError, toFileSystemError } from "../error.ts";
-import type { FileDriverSyncFileType } from "../driver/file.ts";
-import type { HeldLockType } from "./lock.ts";
+import type { DriverSyncFile } from "../driver/file.ts";
+import type { HeldLock } from "./lock.ts";
 
 /**
  * Synchronous file facade returned by `openSyncFile()` and handle-compatible
@@ -17,7 +17,7 @@ import type { HeldLockType } from "./lock.ts";
  * The caller owns this resource. Close it explicitly or use `using` so the
  * adapter's native file lock and the facade mutation lock are both released.
  */
-export interface SyncFileType extends Disposable {
+export interface SyncFile extends Disposable {
   /** Canonical virtual path whose mutation lock is owned by this resource. */
   readonly path: string;
   /** True after the underlying adapter file has been closed. */
@@ -39,16 +39,16 @@ export interface SyncFileType extends Disposable {
 }
 
 /** Owns one adapter synchronous file for the complete lock lifetime. */
-export class ManagedSyncFile implements SyncFileType {
+export class ManagedSyncFile implements SyncFile {
   /** Canonical virtual path whose mutation lock is owned by this resource. */
   readonly path: string;
   /** Native adapter resource. `undefined` is the sole closed-state marker. */
-  #file: FileDriverSyncFileType | undefined;
+  #file: DriverSyncFile | undefined;
   /** Facade mutation lock held for exactly the same lifetime as `#file`. */
-  readonly #lock: HeldLockType;
+  readonly #lock: HeldLock;
 
   /** Takes ownership of the adapter file and matching facade lock as one lifetime. */
-  constructor(path: string, file: FileDriverSyncFileType, lock: HeldLockType) {
+  constructor(path: string, file: DriverSyncFile, lock: HeldLock) {
     this.path = path;
     this.#file = file;
     this.#lock = lock;
@@ -60,7 +60,7 @@ export class ManagedSyncFile implements SyncFileType {
   }
 
   /** Returns the live native file or rejects use after close. */
-  #getFile(): FileDriverSyncFileType {
+  #getFile(): DriverSyncFile {
     if (this.#file === undefined) {
       throw new FileSystemError(
         "invalid-operation",

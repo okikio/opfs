@@ -6,7 +6,7 @@ import type {
   GlacierCredentialSourceType,
   GlacierOperationOptionsType,
   GlacierOptionsType,
-  GlacierOutputSourceType,
+  GlacierOutputSource,
   GlacierPartsType,
   GlacierReceiptType,
   GlacierUploadsType,
@@ -708,7 +708,7 @@ export class GlacierClient {
     }
   }
   /** Describe once, then borrow completed finite output. Identity is stable; availability can expire after completion. */
-  async openOutput(id: string, options: GlacierOperationOptionsType = {}): Promise<GlacierOutputSourceType> {
+  async openOutput(id: string, options: GlacierOperationOptionsType = {}): Promise<GlacierOutputSource> {
     const job = await this.describeJob(id, options);
     if (!job.Completed || job.StatusCode !== "Succeeded") throw new TypeError("Glacier output is pending or failed.");
     const size = outputSize(job);
@@ -752,7 +752,7 @@ export type {
   GlacierCredentialSourceType,
   GlacierOperationOptionsType,
   GlacierOptionsType,
-  GlacierOutputSourceType,
+  GlacierOutputSource,
   GlacierPartsType,
   GlacierReceiptType,
   GlacierUploadsType,

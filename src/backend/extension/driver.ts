@@ -1,8 +1,8 @@
 import { FileSystemError, getErrorMessage } from "../../error.ts";
 import { type PathType, splitPath } from "../../path.ts";
 import { type LimitType, RecordSchema, type RecordType } from "../../schema/mod.ts";
-import { defineRecordDriver, type RecordBackendType, type RecordDriverType } from "../../driver/record.ts";
-import { getItemBytes, getKey, getPath, type StorageAreaNameType, type StorageAreaType, toPrefix } from "./area.ts";
+import { defineRecordDriver, type RecordBackend, type RecordDriver } from "../../driver/record.ts";
+import { getItemBytes, getKey, getPath, type StorageArea, type StorageAreaNameType, toPrefix } from "./area.ts";
 
 /**
  * Options for {@link createExtensionDriver}.
@@ -56,7 +56,7 @@ function failure(error: unknown, operation: string, path: PathType): unknown {
  * Chrome, Firefox and Safari numbers without a per-browser table. An area
  * without constants gets one dynamic byte quota.
  */
-function getLimits(area: StorageAreaType, options: ExtensionDriverOptionsType): LimitType[] {
+function getLimits(area: StorageArea, options: ExtensionDriverOptionsType): LimitType[] {
   const limits: LimitType[] = [];
   const quota = options.area === "local" && options.unlimitedStorage === true ? undefined : area.QUOTA_BYTES;
   if (quota !== undefined) {
@@ -115,14 +115,14 @@ function getLimits(area: StorageAreaType, options: ExtensionDriverOptionsType): 
  * object. File bytes are base64 in `data`, because storage areas keep JSON
  * values only. One file is one item, so `sync` holds files up to about 6 KB.
  */
-class ExtensionBackend implements RecordBackendType {
+class ExtensionBackend implements RecordBackend {
   /** One `set()` call replaces one item. The browser applies it as one write. */
   readonly capabilities = { replacement: "atomic", binary: false, transactions: false } as const;
-  readonly #area: StorageAreaType;
+  readonly #area: StorageArea;
   readonly #prefix: string;
 
   /** Binds one area and reserves one key prefix. */
-  constructor(area: StorageAreaType, prefix: string) {
+  constructor(area: StorageArea, prefix: string) {
     this.#area = area;
     this.#prefix = prefix;
   }
@@ -225,12 +225,12 @@ class ExtensionBackend implements RecordBackendType {
  * 120 writes each minute and 1800 each hour.
  */
 export function createExtensionDriver(
-  area: StorageAreaType,
+  area: StorageArea,
   options: ExtensionDriverOptionsType,
-): RecordDriverType<StorageAreaType> {
+): RecordDriver<StorageArea> {
   const prefix = toPrefix(options.prefix);
   const readOnly = options.area === "managed" || options.readOnly === true;
-  return defineRecordDriver<StorageAreaType>(new ExtensionBackend(area, prefix), {
+  return defineRecordDriver<StorageArea>(new ExtensionBackend(area, prefix), {
     name: `extension-${options.area}`,
     ownership: "borrowed",
     backend: area,
@@ -242,4 +242,4 @@ export function createExtensionDriver(
   });
 }
 
-export type { StorageAreaNameType, StorageAreaType, StorageChangeListenerType, StorageChangeType } from "./area.ts";
+export type { StorageArea, StorageAreaNameType, StorageChangeListenerType, StorageChangeType } from "./area.ts";

@@ -1,5 +1,5 @@
 import { B2Error } from "./client.ts";
-import type { B2ClientType } from "./client.ts";
+import type { B2Client } from "./client.ts";
 import { createB2Driver } from "./driver.ts";
 import type { DriverPlanInputType } from "../../driver/definition.ts";
 import type {
@@ -10,7 +10,7 @@ import type {
 import { getPrimary } from "../../close.ts";
 import { FileSystemError } from "../../error.ts";
 import type { PathType } from "../../path.ts";
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 import { createObjectAdapter } from "../../adapter/object.ts";
 import type { ObjectAdapterOptionsType } from "../../adapter/object.ts";
 
@@ -48,7 +48,7 @@ async function translated<Value>(operation: string, path: PathType, action: () =
 }
 
 /** Projects a borrowed B2 client through its driver and the generic object adapter. */
-export function createB2Adapter(client: B2ClientType, options: B2AdapterOptionsType = {}): AdapterType<B2ClientType> {
+export function createB2Adapter(client: B2Client, options: B2AdapterOptionsType = {}): Adapter<B2Client> {
   const adapter = createObjectAdapter(createB2Driver(client), options);
   return {
     name: adapter.name,

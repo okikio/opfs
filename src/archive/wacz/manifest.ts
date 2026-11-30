@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import { Sha256 } from "../../hash.ts";
-import type { ZipArchiveType, ZipEntryType } from "../zip/types.ts";
+import type { ZipArchive, ZipEntryType } from "../zip/types.ts";
 
 /** One file listed in `datapackage.json`. */
 export interface WaczResourceType {
@@ -72,9 +72,9 @@ function toHex(bytes: Uint8Array): string {
 }
 
 /** What {@link checkManifest} needs from an opened WACZ. */
-export interface ManifestSourceType {
+export interface ManifestSource {
   /** The ZIP reader. Its opening limits bound every read. */
-  readonly zip: ZipArchiveType;
+  readonly zip: ZipArchive;
   /** Every file entry in the ZIP, without directories. */
   readonly files: readonly ZipEntryType[];
   /** The exact text of `datapackage.json`, which `datapackage-digest.json` hashes. */
@@ -94,7 +94,7 @@ export interface ManifestSourceType {
  * a large WARC is never held whole; a DEFLATED file is read once, because any
  * range of it decodes from its start.
  */
-export async function checkManifest(source: ManifestSourceType, errors: string[]): Promise<number> {
+export async function checkManifest(source: ManifestSource, errors: string[]): Promise<number> {
   const find = (name: string): ZipEntryType | undefined => source.files.find((entry) => entry.name === name);
   let count = 0;
   const digestEntry = find("datapackage-digest.json");

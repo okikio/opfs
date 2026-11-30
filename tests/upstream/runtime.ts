@@ -1,6 +1,6 @@
 // Upstream Node, Deno and Bun scenarios, MIT licensed. See provenance.json and licenses/.
 import { expect } from "@std/expect";
-import type { FileSystemType } from "../../mod.ts";
+import type { FileSystem } from "../../mod.ts";
 import { withReleases } from "../close.ts";
 
 /** API adaptation is explicit: these are facade scenarios, not runtime overload conformance. */
@@ -10,7 +10,7 @@ export interface RuntimeCaseType {
   readonly source: string;
   readonly identity: string;
   readonly sync?: boolean;
-  run(fileSystem: FileSystemType): Promise<void>;
+  run(fileSystem: FileSystem): Promise<void>;
 }
 
 /** Original payloads and byte oracles survive the runtime API translation. */

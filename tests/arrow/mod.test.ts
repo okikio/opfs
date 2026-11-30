@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { openArrow, readArrow } from "../../src/dataset/arrow/mod.ts";
 import type { ArrowColumnType } from "../../src/dataset/arrow/mod.ts";
 import { ArchiveError } from "../../src/format/error.ts";
-import type { ByteSourceType } from "../../src/source.ts";
+import type { ByteSource } from "../../src/source.ts";
 
 interface BlobType {
   readonly bytes: number;
@@ -77,7 +77,7 @@ function observedSource(bytes: Buffer<ArrayBuffer>) {
   const reads: { offset: number; length: number; signal: AbortSignal | undefined }[] = [];
   let closed = 0;
   const control: { onRead?: () => void } = {};
-  const source: ByteSourceType & { close(): void } = {
+  const source: ByteSource & { close(): void } = {
     size: bytes.length,
     stability: "caller",
     read(offset, length, options) {

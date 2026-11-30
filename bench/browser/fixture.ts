@@ -9,8 +9,8 @@ import { openIndexedDbDriver } from "../../src/backend/indexeddb/driver.ts";
 import { createLocalStorageDriver } from "../../src/backend/localstorage/driver.ts";
 import { createOpfsDriver } from "../../src/backend/opfs/driver.ts";
 import { createFileSystem } from "../../src/filesystem/mod.ts";
-import type { AdapterType } from "../../src/adapter/definition.ts";
-import type { RecordDriverType } from "../../src/driver/record.ts";
+import type { Adapter } from "../../src/adapter/definition.ts";
+import type { RecordDriver } from "../../src/driver/record.ts";
 import type { BenchmarkResultType, BrowserAdapterType } from "../../tests/browser/fixtures/api.ts";
 import { close as closeFixture } from "../../tests/close.ts";
 import { within } from "../../tests/gate.ts";
@@ -24,7 +24,7 @@ type CleanupType = () => Promise<void>;
  * Record drivers store metadata plus base64, so both conversions belong in the
  * direct-driver timing. Raw storage lanes retain their native byte representation.
  */
-function recordLane(driver: RecordDriverType, bytes: Uint8Array): LaneType {
+function recordLane(driver: RecordDriver, bytes: Uint8Array): LaneType {
   return async () => {
     await driver.set({
       version: 1,
@@ -82,9 +82,9 @@ async function run(kind: BrowserAdapterType | "opfs", iterations: number, size: 
   try {
     let raw: LaneType;
     let driver: LaneType;
-    let direct: AdapterType;
-    let facade: AdapterType;
-    let measured: AdapterType;
+    let direct: Adapter;
+    let facade: Adapter;
+    let measured: Adapter;
     if (kind === "opfs") {
       const root = await navigator.storage.getDirectory();
       const file = await root.getFileHandle(`${id}-raw`, { create: true });

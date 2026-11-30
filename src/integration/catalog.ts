@@ -1,21 +1,17 @@
-import { createDb0Adapter, type Db0AdapterOptionsType, type Db0DatabaseType } from "../backend/db0/adapter.ts";
-import { createRxDbAdapter, type RxDbCollectionType } from "../backend/rxdb/adapter.ts";
+import { createDb0Adapter, type Db0AdapterOptionsType, type Db0Database } from "../backend/db0/adapter.ts";
+import { createRxDbAdapter, type RxDbCollection } from "../backend/rxdb/adapter.ts";
 import {
   createUnstorageAdapter,
   type UnstorageAdapterOptionsType,
-  type UnstorageStorageType,
+  type UnstorageStorage,
 } from "../backend/unstorage/adapter.ts";
-import {
-  createUnstorageBridge,
-  type UnstorageBridgeOptionsType,
-  type UnstorageBridgeType,
-} from "../bridge/unstorage.ts";
+import { createUnstorageBridge, type UnstorageBridge, type UnstorageBridgeOptionsType } from "../bridge/unstorage.ts";
 import { defineIntegration, type IntegrationType } from "./definition.ts";
 
-/** unstorage can back `FileSystemType` and also has a real reverse unstorage Driver bridge. */
+/** unstorage can back `FileSystem` and also has a real reverse unstorage Driver bridge. */
 export const UnstorageIntegration: IntegrationType<
-  UnstorageStorageType,
-  UnstorageBridgeType,
+  UnstorageStorage,
+  UnstorageBridge,
   UnstorageAdapterOptionsType,
   UnstorageBridgeOptionsType
 > = defineIntegration({
@@ -28,9 +24,9 @@ export const UnstorageIntegration: IntegrationType<
   fromOpfs: createUnstorageBridge,
 });
 
-/** An RxDB collection can back `FileSystemType`; reverse support requires the complete RxStorage contract. */
+/** An RxDB collection can back `FileSystem`; reverse support requires the complete RxStorage contract. */
 export const RxDbIntegration: IntegrationType<
-  RxDbCollectionType,
+  RxDbCollection,
   never,
   void,
   never
@@ -47,9 +43,9 @@ export const RxDbIntegration: IntegrationType<
   toOpfs: createRxDbAdapter,
 });
 
-/** db0 can back `FileSystemType`; `FileSystemType` does not provide SQL database semantics. */
+/** db0 can back `FileSystem`; `FileSystem` does not provide SQL database semantics. */
 export const Db0Integration: IntegrationType<
-  Db0DatabaseType,
+  Db0Database,
   never,
   Db0AdapterOptionsType,
   never

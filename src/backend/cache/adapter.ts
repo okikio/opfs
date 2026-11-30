@@ -1,4 +1,4 @@
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 import { createRecordAdapter } from "../../adapter/record.ts";
 import { type CacheDriverOptionsType, createCacheDriver } from "./driver.ts";
 
@@ -16,7 +16,7 @@ export type CacheAdapterOptionsType = CacheDriverOptionsType;
  * The adapter keeps Cache Storage's real lifecycle and quota behavior visible
  * through the driver while exposing the OPFS-shaped facade above it.
  */
-export function createCacheAdapter(cache: Cache, options: CacheAdapterOptionsType = {}): AdapterType {
+export function createCacheAdapter(cache: Cache, options: CacheAdapterOptionsType = {}): Adapter {
   return createRecordAdapter(createCacheDriver(cache, options), {
     name: "cache",
     readOnly: options.readOnly ?? false,

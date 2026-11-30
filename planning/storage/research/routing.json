@@ -7058,7 +7058,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7087,7 +7087,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7116,7 +7116,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7171,7 +7171,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7200,7 +7200,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7229,7 +7229,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7258,7 +7258,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7287,7 +7287,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7316,7 +7316,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7345,7 +7345,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7374,7 +7374,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7405,7 +7405,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7433,7 +7433,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7462,7 +7462,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7491,7 +7491,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7520,7 +7520,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7549,7 +7549,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7578,7 +7578,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7607,7 +7607,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7636,7 +7636,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7665,7 +7665,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7694,7 +7694,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7723,7 +7723,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7788,7 +7788,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7817,7 +7817,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7846,7 +7846,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7875,7 +7875,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7903,7 +7903,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7931,7 +7931,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7959,7 +7959,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -7987,7 +7987,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8015,7 +8015,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8044,7 +8044,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8073,7 +8073,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8102,7 +8102,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8131,7 +8131,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8160,7 +8160,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8189,7 +8189,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8218,7 +8218,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8283,7 +8283,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8312,7 +8312,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8341,7 +8341,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8370,7 +8370,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8398,7 +8398,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8426,7 +8426,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8455,7 +8455,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8484,7 +8484,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8513,7 +8513,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8542,7 +8542,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8571,7 +8571,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8629,7 +8629,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8658,7 +8658,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8687,7 +8687,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8716,7 +8716,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8745,7 +8745,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8774,7 +8774,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8802,7 +8802,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8831,7 +8831,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8860,7 +8860,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8889,7 +8889,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8918,7 +8918,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8946,7 +8946,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -8974,7 +8974,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -9003,7 +9003,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -9032,7 +9032,7 @@
       ],
       "proposed_owner": "record-store",
       "planning_status": "provisional-candidate-not-implemented",
-      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystemType.",
+      "reason": "Bind a concrete database/record client to the record driver where its transaction, pagination, identity and size contracts fit; preserve specialized query/log semantics outside FileSystem.",
       "rule": "sector-record",
       "uncertainty": [
         "Confirm current active service/specification and permitted data-plane route.",
@@ -15589,7 +15589,7 @@
         "Classification is a planning assessment from supplied evidence; implementation, runtime compatibility and conformance are not established."
       ],
       "source_key_constraints": [
-        "Map the actual typed interface and per-provider capability contract before connecting to FileSystemType.",
+        "Map the actual typed interface and per-provider capability contract before connecting to FileSystem.",
         "Public export counts are not storage-provider or behavior-equivalence counts."
       ],
       "discovery_phase": "0",

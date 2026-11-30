@@ -13,9 +13,9 @@ or ambient runtime. Its identity is a caller assertion: use a stable digest or i
 resuming across processes.
 
 ```ts
-import { assertExtent, type ByteSourceType } from "@okikio/opfs/source";
+import { assertExtent, type ByteSource } from "@okikio/opfs/source";
 
-export function createBufferSource(input: Uint8Array, identity: string): ByteSourceType {
+export function createBufferSource(input: Uint8Array, identity: string): ByteSource {
   const snapshot = new Uint8Array(input);
   return {
     size: snapshot.length,
@@ -81,7 +81,7 @@ or closing the view cannot silently dispose a provider supplied by the applicati
 
 ## Bridges and optional format components
 
-A reverse bridge starts with `FileSystemType` and implements the actual external interface. The existing `bridge/kv` and
+A reverse bridge starts with `FileSystem` and implements the actual external interface. The existing `bridge/kv` and
 `bridge/unstorage` are executable examples with separate layout and disposal contracts. `defineIntegration()` can
 describe available directions, but metadata cannot implement a bridge. A synchronous external interface cannot be
 satisfied with Promises under a cast, and file methods do not create database transactions or query semantics.

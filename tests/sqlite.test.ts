@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 
 import { createFileSystem } from "../mod.ts";
-import { createSqliteAdapter, type SqliteStatementType } from "../src/backend/sqlite/adapter.ts";
+import { createSqliteAdapter, type SqliteStatement } from "../src/backend/sqlite/adapter.ts";
 
 /**
  * Portable SQLite-shaped test double. Real Node SQLite execution lives in
@@ -17,7 +17,7 @@ class MemorySqlite {
   closed = false;
 
   /** Implements the small prepared-statement surface consumed by `createSqliteAdapter()`. */
-  prepare(sql: string): SqliteStatementType {
+  prepare(sql: string): SqliteStatement {
     if (sql.startsWith("CREATE TABLE")) return { all: () => [], get: () => undefined, run: () => undefined };
     if (sql.startsWith("SELECT") && sql.includes("WHERE id")) {
       return { all: () => [], get: (id) => this.rows.get(String(id)), run: () => undefined };

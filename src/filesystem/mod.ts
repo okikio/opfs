@@ -1,7 +1,7 @@
 /**
  * The filesystem facade: one OPFS-shaped API over one adapter.
  *
- * {@link createFileSystem} returns a {@link FileSystemType}. The facade owns
+ * {@link createFileSystem} returns a {@link FileSystem}. The facade owns
  * path rules, locks, cancellation, limits and metrics, and sends storage work to
  * the adapter. Option and entry types are in `./types.ts`, option parsing is in
  * `./options.ts`, tree helpers are in `./tree.ts`, and copy and move are in
@@ -38,7 +38,7 @@ import type {
   ExistsOptionsType,
   FileOptionsType,
   FileStatType,
-  FileSystemType,
+  FileSystem,
   MakeDirectoryOptionsType,
   MoveOptionsType,
   OpenSyncFileOptionsType,
@@ -55,7 +55,7 @@ import type {
 import { assertInteger } from "../integer.ts";
 import type { DriverPlanInputType } from "../driver/definition.ts";
 import { validateWritableOptions } from "../driver/writable.ts";
-import type { AdapterType, FileSystemOptionsType } from "../adapter/definition.ts";
+import type { Adapter, FileSystemOptionsType } from "../adapter/definition.ts";
 import { FileSystemError, throwIfAborted, toFileSystemError } from "../error.ts";
 import { close } from "../close.ts";
 import { MutationLocks } from "./lock.ts";
@@ -76,20 +76,20 @@ import {
   withAbortSignal,
   type WriteDataType,
 } from "../stream/mod.ts";
-import { ManagedSyncFile, type SyncFileType } from "./sync.ts";
-import { ManagedWritableFile, type WritableFileType } from "./writable.ts";
+import { ManagedSyncFile, type SyncFile } from "./sync.ts";
+import { ManagedWritableFile, type WritableFile } from "./writable.ts";
 import { DirectoryHandle, type DirectoryHandleType, FileHandle, type FileHandleType } from "./handle.ts";
 
 /**
  * Concrete facade that owns coordination and delegates persistence to one adapter.
  *
  * It is intentionally not exported as a class. Consumers depend on
- * {@link FileSystemType} and create instances through {@link createFileSystem},
+ * {@link FileSystem} and create instances through {@link createFileSystem},
  * which keeps adapter selection and lifecycle policy explicit.
  */
-class FileSystemFacade<Backend = unknown> implements FileSystemType<Backend> {
+class FileSystemFacade<Backend = unknown> implements FileSystem<Backend> {
   /** Persistence adapter that implements this facade's backend operations. */
-  readonly adapter: AdapterType<Backend>;
+  readonly adapter: Adapter<Backend>;
   /** Stable OPFS-shaped handle for the virtual root directory. */
   readonly root: DirectoryHandleType;
   /** Hard limit used before a value-oriented adapter may materialize streamed input. */
@@ -99,7 +99,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystemType<Backend> {
   /** Configured instrumentation detail. */
   readonly metricsMode: MetricsModeType;
 
-  /** The driver's borrowed client, database or store; see {@link FileSystemType.backend}. */
+  /** The driver's borrowed client, database or store; see {@link FileSystem.backend}. */
   get backend(): Backend {
     return this.adapter.driver.backend as Backend;
   }
@@ -118,7 +118,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystemType<Backend> {
   #closing: Promise<void> | undefined;
 
   /** Acquires facade coordination state while borrowing or owning the selected adapter as configured. */
-  constructor(adapter: AdapterType<Backend>, options: FileSystemOptionsType) {
+  constructor(adapter: Adapter<Backend>, options: FileSystemOptionsType) {
     this.adapter = adapter;
     this.maxBufferedWriteBytes = getBufferLimit(options.maxBufferedWriteBytes);
     this.optimizations = getOptimizations(options.optimizations);
@@ -894,7 +894,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystemType<Backend> {
   async openWritableFile(
     path: string,
     options: OpenWritableFileOptionsType = {},
-  ): Promise<WritableFileType> {
+  ): Promise<WritableFile> {
     this.#assertOpen();
     validateWritableOptions(options);
     const normalized = normalizePath(path);
@@ -968,7 +968,7 @@ class FileSystemFacade<Backend = unknown> implements FileSystemType<Backend> {
    * The caller must close the returned file. Closing it releases both the
    * adapter-native resource and the facade lock.
    */
-  async openSyncFile(path: string, options: OpenSyncFileOptionsType = {}): Promise<SyncFileType> {
+  async openSyncFile(path: string, options: OpenSyncFileOptionsType = {}): Promise<SyncFile> {
     this.#assertOpen();
     const normalized = normalizePath(path);
     if (normalized === ROOT_PATH) {
@@ -1075,8 +1075,8 @@ class FileSystemFacade<Backend = unknown> implements FileSystemType<Backend> {
  * ```
  */
 export function createFileSystem<Backend = unknown>(
-  adapter: AdapterType<Backend>,
+  adapter: Adapter<Backend>,
   options: FileSystemOptionsType = {},
-): FileSystemType<Backend> {
+): FileSystem<Backend> {
   return new FileSystemFacade(adapter, options);
 }

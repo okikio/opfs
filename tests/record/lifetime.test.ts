@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createRecordAdapter } from "../../src/adapter/record.ts";
 import { defineRecordDriver } from "../../src/driver/record.ts";
-import type { RecordDriverType } from "../../src/driver/record.ts";
+import type { RecordDriver } from "../../src/driver/record.ts";
 import type { FileRecordType } from "../../src/schema/mod.ts";
 import { FileSystemError } from "../../src/error.ts";
 
@@ -18,7 +18,7 @@ const record: FileRecordType = {
   mediaType: "text/plain",
 };
 /** A valid driver baseline lets each control isolate one borrowed effect. */
-function driver(changes: Partial<RecordDriverType> = {}): RecordDriverType {
+function driver(changes: Partial<RecordDriver> = {}): RecordDriver {
   const base = defineRecordDriver({
     get: () => Promise.resolve(record),
     set: () => Promise.resolve(),

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFileSystem } from "../../mod.ts";
-import type { FileSystemType } from "../../mod.ts";
+import type { FileSystem } from "../../mod.ts";
 import { createMemoryAdapter } from "../../src/backend/memory/adapter.ts";
 import { createNodeAdapter } from "../../src/backend/node/adapter.ts";
 import { createDenoAdapter } from "../../src/backend/deno/adapter.ts";
@@ -33,7 +33,7 @@ async function temporary(): Promise<string> {
 async function withFileSystem(
   backend: "memory" | "host",
   action: (
-    fileSystem: FileSystemType,
+    fileSystem: FileSystem,
     releases: Array<() => void | Promise<unknown>>,
   ) => Promise<void>,
 ): Promise<void> {

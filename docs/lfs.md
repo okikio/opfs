@@ -4,7 +4,7 @@ Read a Git Large File Storage object using an explicit repository endpoint and t
 
 ```ts
 import { LfsClient } from "@okikio/opfs/content/lfs";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
 export async function openLargeObject(
   endpoint: string,
@@ -13,7 +13,7 @@ export async function openLargeObject(
   oid: string,
   size: number,
   subtle: Pick<SubtleCrypto, "digest">,
-): Promise<ByteSourceType> {
+): Promise<ByteSource> {
   const client = new LfsClient({
     endpoint,
     credentials: () => ({ Authorization: authorization }),
@@ -117,7 +117,7 @@ immutable source is claimed for that unverified response, even though the reques
 
 `readVerified(object, signal)` preflights the expected size, downloads the entire bounded object and computes SHA-256
 using the explicitly injected capability. Both exact byte size and complete digest must match before bytes are returned.
-`openVerified()` retains privately verified bytes and returns a frozen immutable `ByteSourceType`; each exact-range read
+`openVerified()` retains privately verified bytes and returns a frozen immutable `ByteSource`; each exact-range read
 returns a separate copy. Changing a returned read cannot change the stored source. Its identity names SHA-256 plus size,
 not a mutable repository ref or a particular authorization principal.
 

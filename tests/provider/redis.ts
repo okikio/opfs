@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { createConnection } from "node:net";
 import type { Socket } from "node:net";
 import { close } from "../../src/close.ts";
-import type { RedisChannelType } from "../../src/backend/redis/client.ts";
+import type { RedisChannel } from "../../src/backend/redis/client.ts";
 import type { StartedTestContainer } from "testcontainers";
 
 const PASSWORD = "fixture-only-redis";
@@ -29,7 +29,7 @@ function retire(socket: Socket): Promise<void> {
   });
 }
 /** Test-only socket transport bounds chunks without changing any native command/reply bytes. It makes no TLS proof. */
-function wrap(socket: Socket, retired: () => void): RedisChannelType {
+function wrap(socket: Socket, retired: () => void): RedisChannel {
   let closing: Promise<void> | undefined;
   return {
     readable: new ReadableStream<Uint8Array>({
@@ -100,7 +100,7 @@ export class RedisFixture implements AsyncDisposable {
     this.#oracle = oracle;
     this.#resources = [...resources];
   }
-  async openChannel({ signal }: { readonly signal: AbortSignal }): Promise<RedisChannelType> {
+  async openChannel({ signal }: { readonly signal: AbortSignal }): Promise<RedisChannel> {
     signal.throwIfAborted();
     const socket = createConnection({ host: this.#server.getHost(), port: this.#server.getMappedPort(6379) });
     socket.on("error", () => {});

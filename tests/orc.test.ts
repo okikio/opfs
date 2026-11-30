@@ -4,7 +4,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import native from "./fixtures/orc/independent.json" with { type: "json" };
 import { createArchiveLedger, openOrc } from "../src/dataset/orc/mod.ts";
 import type { OrcValuesType } from "../src/dataset/orc/mod.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 
 function array(values: OrcValuesType): (number | bigint)[] {
   return [...values];
@@ -99,7 +99,7 @@ function fixture(
   );
   return cat(new TextEncoder().encode("ORC"), body, footer, post, Uint8Array.of(post.length));
 }
-function source(bytes: Uint8Array, onRead?: (offset: number, length: number) => void): ByteSourceType {
+function source(bytes: Uint8Array, onRead?: (offset: number, length: number) => void): ByteSource {
   return {
     size: bytes.length,
     stability: "caller",
@@ -222,7 +222,7 @@ describe("bounded ORC physical numeric preview", () => {
   });
   it("copies borrowed scratch ranges before later source calls reuse them", async () => {
     const bytes = fixture(), scratch = new Uint8Array(bytes.length);
-    const input: ByteSourceType = {
+    const input: ByteSource = {
       size: bytes.length,
       stability: "caller",
       read(offset, length) {
@@ -310,7 +310,7 @@ describe("bounded ORC physical numeric preview", () => {
         return super.slice(start, end);
       }
     }
-    const input: ByteSourceType = {
+    const input: ByteSource = {
       size: bytes.length,
       stability: "caller",
       read(offset, length) {

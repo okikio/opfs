@@ -8,7 +8,7 @@ import {
   RedisProtocolError,
   RedisPublicationError,
 } from "../src/backend/redis/client.ts";
-import type { RedisChannelType, RedisOptionsType, RedisPutType } from "../src/backend/redis/client.ts";
+import type { RedisChannel, RedisOptionsType, RedisPutType } from "../src/backend/redis/client.ts";
 import { decodeBase64 } from "@std/encoding/base64";
 import native from "./fixtures/redis/independent.json" with { type: "json" };
 
@@ -65,7 +65,7 @@ function peer(
       for (const byte of bytes) controller.enqueue(new Uint8Array([byte]));
     } else controller.enqueue(bytes);
   };
-  const channel: RedisChannelType = {
+  const channel: RedisChannel = {
     readable: new ReadableStream({
       start(value) {
         controller = value;
@@ -331,7 +331,7 @@ describe("bounded Redis/Valkey native RESP2 byte commands", () => {
     const wire = peer(() => undefined),
       abort = new AbortController(),
       reason = new Error("abort during stream capture");
-    const channel: RedisChannelType = {
+    const channel: RedisChannel = {
       get readable() {
         abort.abort(reason);
         return wire.channel.readable;

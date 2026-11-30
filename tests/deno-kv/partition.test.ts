@@ -8,11 +8,11 @@ import {
   DENO_KV_MAX_VALUE_BYTES,
   DENO_KV_SAFE_INLINE_BYTES,
   DENO_KV_SAFE_PART_BYTES,
-  type DenoKvAtomicType,
+  type DenoKv,
+  type DenoKvAtomic,
   type DenoKvCheckType,
   type DenoKvCommitType,
   type DenoKvEntryType,
-  type DenoKvType,
 } from "../../src/backend/deno-kv/adapter.ts";
 import { createDenoKvDriver } from "../../src/backend/deno-kv/driver.ts";
 import { withFileSystem, within } from "../reliability.ts";
@@ -54,7 +54,7 @@ type FakeDenoKvMutationType =
  * stale-writer test: all physical parts can exist while a failed version check
  * still prevents their manifest from becoming visible.
  */
-class FakeDenoKvAtomic implements DenoKvAtomicType {
+class FakeDenoKvAtomic implements DenoKvAtomic {
   readonly #database: FakeDenoKv;
   readonly #checks: DenoKvCheckType[] = [];
   readonly #mutations: FakeDenoKvMutationType[] = [];
@@ -63,17 +63,17 @@ class FakeDenoKvAtomic implements DenoKvAtomicType {
     this.#database = database;
   }
 
-  check(...checks: DenoKvCheckType[]): DenoKvAtomicType {
+  check(...checks: DenoKvCheckType[]): DenoKvAtomic {
     this.#checks.push(...checks);
     return this;
   }
 
-  set(key: Deno.KvKey, value: unknown): DenoKvAtomicType {
+  set(key: Deno.KvKey, value: unknown): DenoKvAtomic {
     this.#mutations.push({ kind: "set", key, value });
     return this;
   }
 
-  delete(key: Deno.KvKey): DenoKvAtomicType {
+  delete(key: Deno.KvKey): DenoKvAtomic {
     this.#mutations.push({ kind: "delete", key });
     return this;
   }
@@ -91,7 +91,7 @@ class FakeDenoKvAtomic implements DenoKvAtomicType {
  * Versionstamps change for every replacement so the same double can reproduce an
  * independent writer winning after another writer has already read stale state.
  */
-class FakeDenoKv implements DenoKvType {
+class FakeDenoKv implements DenoKv {
   readonly values = new Map<string, { key: Deno.KvKey; value: unknown; versionstamp: string }>();
   #revision = 0;
   /** Counts every provider operation so preflight proves absence of reads as well as writes. */
@@ -144,7 +144,7 @@ class FakeDenoKv implements DenoKvType {
     this.values.delete(id(key));
   }
 
-  atomic(): DenoKvAtomicType {
+  atomic(): DenoKvAtomic {
     this.calls += 1;
     return new FakeDenoKvAtomic(this);
   }
@@ -658,7 +658,7 @@ describe("Deno KV owned byte and generation cleanup", () => {
     }, { highWaterMark: 0 });
     // Gate a real part dispatch until the second native read is pending.
     const originalCommit = database.commit.bind(database);
-    const databaseWire: DenoKvType = {
+    const databaseWire: DenoKv = {
       get: database.get.bind(database),
       set: database.set.bind(database),
       delete: database.delete.bind(database),
@@ -666,7 +666,7 @@ describe("Deno KV owned byte and generation cleanup", () => {
       atomic() {
         const mutations: FakeDenoKvMutationType[] = [];
         const checks: DenoKvCheckType[] = [];
-        const transaction: DenoKvAtomicType = {
+        const transaction: DenoKvAtomic = {
           check(...values) {
             checks.push(...values);
             return transaction;

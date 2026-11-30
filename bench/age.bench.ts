@@ -2,10 +2,10 @@ import { bench, do_not_optimize } from "mitata";
 import { createDecipheriv, hkdfSync } from "node:crypto";
 import { decodeBase64 } from "@std/encoding/base64";
 import { AgeError, openAge } from "../src/crypto/age/mod.ts";
-import type { AgeOpenedType, AgeReadOptionsType } from "../src/crypto/age/mod.ts";
+import type { AgeOpened, AgeReadOptionsType } from "../src/crypto/age/mod.ts";
 import { createNodeAgeAead } from "../src/crypto/age/node.ts";
 import { openZip } from "../src/archive/zip/mod.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import fixture from "../tests/fixtures/age/independent.json" with { type: "json" };
 import corpus from "../tests/fixtures/age/cctv.json" with { type: "json" };
 import { expectBytes, report } from "./result.ts";
@@ -18,7 +18,7 @@ const aead = createNodeAgeAead({ createDecipheriv });
 function key(hex: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(hex.match(/../g)!, (byte) => Number.parseInt(byte, 16));
 }
-function source(bytes: Uint8Array): ByteSourceType {
+function source(bytes: Uint8Array): ByteSource {
   return {
     size: bytes.length,
     stability: "immutable",
@@ -36,7 +36,7 @@ const vectors = [...fixture.records, ...fixture.corpus].map((item) => ({
   original: decodeBase64(item.originalBase64),
   key: key(item.fileKeyHex),
 }));
-async function open(vector: typeof vectors[number], policy: AgeReadOptionsType = {}): Promise<AgeOpenedType> {
+async function open(vector: typeof vectors[number], policy: AgeReadOptionsType = {}): Promise<AgeOpened> {
   return await openAge(source(vector.wire), {
     profile: "age-v1-file-key",
     fileKey: vector.key,
@@ -63,7 +63,7 @@ require(
   "Native successes do not cover admitted upstream successes",
 );
 for (const item of negatives) {
-  let owner: AgeOpenedType | undefined;
+  let owner: AgeOpened | undefined;
   const errors: unknown[] = [];
   try {
     owner = await openAge(source(decodeBase64(item.wireBase64)), {

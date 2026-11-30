@@ -1,4 +1,4 @@
-import { defineRecordDriver, type RecordBackendType, type RecordDriverType } from "../../driver/record.ts";
+import { defineRecordDriver, type RecordBackend, type RecordDriver } from "../../driver/record.ts";
 import { type PathType, splitPath } from "../../path.ts";
 import { PathSchema, RecordSchema } from "../../schema/mod.ts";
 
@@ -53,7 +53,7 @@ function getPath(prefix: string, value: Request): PathType | null {
  * browser Cache Storage policy and are not upgraded into filesystem durability
  * guarantees by this class.
  */
-class CacheBackend implements RecordBackendType {
+class CacheBackend implements RecordBackend {
   /** Cache borrowed from the caller. */
   readonly #cache: Cache;
   /** Private synthetic URL namespace for this filesystem. */
@@ -72,7 +72,7 @@ class CacheBackend implements RecordBackendType {
   }
 
   /** Replaces one cached JSON record. */
-  async set(record: Parameters<RecordBackendType["set"]>[0]): Promise<void> {
+  async set(record: Parameters<RecordBackend["set"]>[0]): Promise<void> {
     await this.#cache.put(
       request(this.#prefix, record.path),
       new Response(JSON.stringify(record), { headers: { "content-type": "application/json" } }),
@@ -109,7 +109,7 @@ class CacheBackend implements RecordBackendType {
  * not durable files. Browser quota, eviction, and opaque persistence policy all
  * remain provider facts that callers can inspect but not override.
  */
-export function createCacheDriver(cache: Cache, options: CacheDriverOptionsType = {}): RecordDriverType {
+export function createCacheDriver(cache: Cache, options: CacheDriverOptionsType = {}): RecordDriver {
   const backend = new CacheBackend(cache, options);
   return defineRecordDriver(backend, {
     name: "cache",

@@ -9,7 +9,7 @@ import { close } from "../../close.ts";
  * acquisition, and cleanup of late or partially acquired resources. close must
  * be idempotent and retire pending reads/writes. No socket is discovered here.
  */
-export interface AmqpChannelType {
+export interface AmqpChannel {
   readonly readable: ReadableStream<Uint8Array>;
   readonly writable: WritableStream<Uint8Array>;
   readonly security: "tls" | "plaintext";
@@ -18,7 +18,7 @@ export interface AmqpChannelType {
 }
 /** Credentials are privately captured; PLAIN authenticates only inside the selected transport. */
 export interface AmqpOptionsType {
-  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<AmqpChannelType>;
+  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<AmqpChannel>;
   readonly auth: { readonly user: string; readonly password: string };
   readonly vhost: string;
   /** Explicit permission for an unencrypted transport; default false. */

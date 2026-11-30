@@ -16,27 +16,29 @@ if (unixfs.kind === "file") {
   void [range, verification, unixfs.source()];
 }
 if (unixfs.kind === "hamt-directory") {
-  const hamt: import("@okikio/opfs/content/unixfs").UnixfsHamtType = unixfs;
+  const hamt: import("@okikio/opfs/content/unixfs").UnixfsHamt = unixfs;
   const listing: import("@okikio/opfs/content/unixfs").UnixfsListingType = await hamt.list();
   void [listing, hamt.profile];
 }
-const arweaveTransaction: import("@okikio/opfs/content/arweave").ArweaveTransactionType =
-  await verifyArweaveTransaction(new Uint8Array(), {
+const arweaveTransaction: import("@okikio/opfs/content/arweave").ArweaveTransaction = await verifyArweaveTransaction(
+  new Uint8Array(),
+  {
     expectedId: "type-only",
     profile: "rsa4096-pss32-v2",
     subtle: globalThis.crypto.subtle,
-  });
-const arweaveData: import("@okikio/opfs/content/arweave").ArweaveDataType = await arweaveTransaction.verifyData(
+  },
+);
+const arweaveData: import("@okikio/opfs/content/arweave").ArweaveData = await arweaveTransaction.verifyData(
   createByteSource(new Uint8Array()),
   { chunkProfile: "arweave-js-1.15.7" },
 );
-const arweaveClient: import("@okikio/opfs/arweave").ArweaveClientType = createArweaveClient({
+const arweaveClient: import("@okikio/opfs/arweave").ArweaveClient = createArweaveClient({
   url: "https://arweave.example",
   fetch,
   subtle: globalThis.crypto.subtle,
   profile: "rsa4096-pss32-v2",
 });
-const arweaveRemote: import("@okikio/opfs/arweave").ArweaveRemoteTransactionType = await arweaveClient.open(
+const arweaveRemote: import("@okikio/opfs/arweave").ArweaveRemoteTransaction = await arweaveClient.open(
   "type-only",
 );
 void arweaveData;

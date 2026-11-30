@@ -6,14 +6,14 @@ Storage ecosystems can connect to `@okikio/opfs` in two different directions. Th
 explicitly and does not force symmetry where the upstream contract cannot be implemented correctly.
 
 ```text
-ecosystem/native resource                  FileSystemType
+ecosystem/native resource                  FileSystem
           |                                     |
         driver                                  bridge
           |                                     |
         adapter                                 v
           |                                ecosystem API
           v
-    FileSystemType
+    FileSystem
 ```
 
 `integration` definitions describe the two directions. They are metadata, not bridges.
@@ -43,7 +43,7 @@ createUnstorageDriver
       |
 createRecordAdapter
       |
-FileSystemType
+FileSystem
 ```
 
 This means the package does not reimplement unstorage's provider catalogue. Memory, filesystem, Redis, S3, Azure,
@@ -52,7 +52,7 @@ Cloudflare, Deno KV, IndexedDB, db0, or another upstream driver remains unstorag
 The OPFS record driver uses a private prefix and reversible key encoding. Read-only storage can be declared read-only at
 the adapter layer.
 
-### FileSystemType as an unstorage Driver
+### FileSystem as an unstorage Driver
 
 The reverse direction is a real bridge:
 
@@ -61,7 +61,7 @@ unstorage
     |
 createUnstorageBridge(fileSystem)
     |
-FileSystemType
+FileSystem
 ```
 
 The bridge supports values, raw bytes, metadata, keys, clear, and disposal behavior used by the stable unstorage Driver
@@ -97,7 +97,7 @@ chosen RxStorage
       |
  record adapter
       |
- FileSystemType
+ FileSystem
 ```
 
 RxDB remains responsible for the selected `RxStorage`, document revision/conflict behavior, wrappers, replication,
@@ -132,9 +132,8 @@ RxDB's storage-engine contract is `RxStorage`, not a key/value object. A real im
 - multi-instance behavior where applicable;
 - close and remove lifecycle.
 
-`FileSystemType` does not provide those semantics automatically. A future `bridge/rxdb` should therefore be a
-substantial RxStorage implementation with its own tests and performance model, not a wrapper that renames filesystem
-methods.
+`FileSystem` does not provide those semantics automatically. A future `bridge/rxdb` should therefore be a substantial
+RxStorage implementation with its own tests and performance model, not a wrapper that renames filesystem methods.
 
 ## db0
 
@@ -149,7 +148,7 @@ createDb0Driver
      |
 record adapter
      |
-FileSystemType
+FileSystem
 ```
 
 The current dialect branches are:
@@ -242,8 +241,8 @@ Start from the resource the application already owns.
 | db0 `Database`                                | `driver/db0` -> `adapter/db0`             |
 | connected SQLite database                     | `driver/sqlite` -> `adapter/sqlite`       |
 | custom value/document storage                 | `driver/record` -> `adapter/record`       |
-| existing `FileSystemType` needed as KV        | `bridge/kv`                               |
-| existing `FileSystemType` needed by unstorage | `bridge/unstorage`                        |
+| existing `FileSystem` needed as KV        | `bridge/kv`                               |
+| existing `FileSystem` needed by unstorage | `bridge/unstorage`                        |
 
 Do not wrap a resource through an unrelated ecosystem only to reach OPFS. Every additional abstraction adds semantics,
 requirements, failure behavior, and measurable overhead.

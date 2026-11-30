@@ -1,10 +1,10 @@
 /** Native Swift driver metadata; filesystem translation belongs to adapter/swift. @module */
-import type { SwiftClientType } from "./client.ts";
+import type { SwiftClient } from "./client.ts";
 import { defineObjectDriver } from "../../driver/object.ts";
-import type { ObjectDriverType } from "../../driver/object.ts";
+import type { ObjectDriver } from "../../driver/object.ts";
 
 /** A single regular-object limit is caller policy; no configured Swift cluster was probed. */
-function driver(client: SwiftClientType): ObjectDriverType<SwiftClientType> {
+function driver(client: SwiftClient): ObjectDriver<SwiftClient> {
   return defineObjectDriver(client, {
     name: client.name,
     ownership: "borrowed",
@@ -33,6 +33,6 @@ function driver(client: SwiftClientType): ObjectDriverType<SwiftClientType> {
  * const driver = createSwiftDriver(client);
  * ```
  */
-export function createSwiftDriver(client: SwiftClientType): ObjectDriverType<SwiftClientType> {
+export function createSwiftDriver(client: SwiftClient): ObjectDriver<SwiftClient> {
   return driver(client);
 }

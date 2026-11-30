@@ -6,14 +6,14 @@ import {
   createArchiveLedger,
   createChildLedger,
 } from "../format/budget.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { assertExtent } from "../source.ts";
 import { invalid, unsupported } from "../format/error.ts";
 import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 export { ArchiveError } from "../format/error.ts";
 export { createArchiveLedger } from "../format/budget.ts";
 export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
 
 /** A physical ordinal distinguishes repeated captures of the same literal URL. */
 export interface ArcEntryType {
@@ -54,7 +54,7 @@ export interface ArcReadType {
   readonly work: ArchiveWorkType;
 }
 /** Sources and cancellation remain borrowed; the caller keeps the original snapshot available. */
-export interface ArcArchiveType {
+export interface ArcArchive {
   readonly format: "internet-archive-arc";
   readonly version: "1.0";
   readonly filedesc: {
@@ -78,7 +78,7 @@ export interface ArcArchiveType {
    * Returns a byte source over entry `id`. Nothing is read until you read the source.
    * @param id Entry ID from the archive index.
    */
-  source(id: number, options?: ArcReadOptionsType): ByteSourceType;
+  source(id: number, options?: ArcReadOptionsType): ByteSource;
 }
 /** Metadata is printable ASCII by policy; binary content is never passed through this decoder. */
 function ascii(bytes: Uint8Array): string {
@@ -158,7 +158,7 @@ class ArcCursor {
 }
 /** Admit the complete selected range and allocation before acquiring any underlying extent. */
 async function bytesOf(
-  source: ByteSourceType,
+  source: ByteSource,
   offset: number,
   length: number,
   options: ArcReadOptionsType,
@@ -196,7 +196,7 @@ async function bytesOf(
   return { bytes, integrity: "none", work: work.inspect() };
 }
 /** Index a single uncompressed ARC 1.0 file, then expose exact stored block ranges without fetching any URL. */
-export async function openArc(input: ByteSourceType, options: ArcOpenOptionsType = {}): Promise<ArcArchiveType> {
+export async function openArc(input: ByteSource, options: ArcOpenOptionsType = {}): Promise<ArcArchive> {
   options = { ...options };
   const { size, identity, stability } = input;
   assertInteger(size, "ARC source size");
@@ -209,7 +209,7 @@ export async function openArc(input: ByteSourceType, options: ArcOpenOptionsType
   if (identity !== undefined && (typeof identity !== "string" || identity.length > 8192)) {
     throw new TypeError("ARC identity must be a string of at most 8192 UTF16 code units.");
   }
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size,
     read: input.read.bind(input),
     ...(identity === undefined ? {} : { identity }),
@@ -361,7 +361,7 @@ export async function openArc(input: ByteSourceType, options: ArcOpenOptionsType
       assertExtent(entry.size, offset, length);
       return await bytesOf(source, entry.blockOffset + offset, length, operation(call), policy.chunk);
     },
-    source(id: number, call: ArcReadOptionsType = {}): ByteSourceType {
+    source(id: number, call: ArcReadOptionsType = {}): ByteSource {
       call = { ...call };
       const entry = entryOf(id);
       const offset = call.offset ?? 0;

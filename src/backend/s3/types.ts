@@ -6,7 +6,7 @@
 import { type FetchType, type RequestMetricsType, type RequestPolicyType } from "../../client/request.ts";
 import { type MetricsModeType } from "../../schema/mod.ts";
 import type {
-  ObjectBackendType,
+  ObjectBackend,
   ObjectCopyOptionsType,
   ObjectPutOptionsType,
   ObjectReceiptType,
@@ -168,7 +168,7 @@ export interface S3PartPageType {
  * A caller can therefore compose custom storage-class, encryption, checksum,
  * object-lock, or provider-specific requests without importing the AWS SDK.
  */
-export interface S3ClientType extends ObjectBackendType {
+export interface S3Client extends ObjectBackend {
   /** Resolved listing identity policy, inspectable without provider I/O. */
   readonly listEncoding: S3ListEncodingType;
   /** Resolved client optimization switches used by driver inspection. */
@@ -229,7 +229,7 @@ export interface S3CommitType {
 }
 
 /** Numbered native input retains direct interruption and one reader retirement. */
-export interface S3ChunkSourceType extends AsyncIterableIterator<S3ChunkType> {
+export interface S3ChunkSource extends AsyncIterableIterator<S3ChunkType> {
   interrupt(): Promise<void>;
 }
 

@@ -12,7 +12,7 @@ import { z } from "zod";
 import type { PathType } from "../path.ts";
 import type { FileDriverCapabilitiesType, WriteModeType } from "../schema/types.ts";
 import { WriteModeSchema } from "../schema/mod.ts";
-import type { DriverType } from "./definition.ts";
+import type { Driver } from "./definition.ts";
 
 /** Native operations implemented by a file-shaped backend driver. */
 export const FileDriverCapabilitiesSchema: z.ZodType<FileDriverCapabilitiesType, FileDriverCapabilitiesType> = z.object(
@@ -203,7 +203,7 @@ export type FileDriverStatType =
  * This exists for backends that can keep a write handle open across several
  * writes without routing every chunk through `writeFile()`.
  */
-export interface FileDriverWritableFileType {
+export interface DriverWritableFile {
   /** Detached admission/lifecycle accounting when resource queuing is configured. */
   inspect?(): WritableInspectionType;
   /** Writes one chunk at a specific byte offset. */
@@ -228,7 +228,7 @@ export interface FileDriverWritableFileType {
  * This contract exists for environments such as OPFS sync access handles where
  * the backend can expose low-latency random access without async round-trips.
  */
-export interface FileDriverSyncFileType {
+export interface DriverSyncFile {
   /** Reads into the provided buffer and returns bytes read. */
   read(buffer: ArrayBufferView, options?: { readonly at?: number }): number;
   /** Writes from the provided buffer and returns bytes written. */
@@ -249,7 +249,7 @@ export interface FileDriverSyncFileType {
  * File drivers own real file mechanics. They do not own OPFS path normalization,
  * recursive traversal, facade locks, or higher-level filesystem fallback logic.
  */
-export interface FileDriverType extends DriverType {
+export interface FileDriver extends Driver {
   /** File-shaped driver family discriminator. */
   readonly kind: "file";
   /** Native file behaviors the backend can expose directly. */
@@ -287,9 +287,9 @@ export interface FileDriverType extends DriverType {
   /** Exclusively reserves one empty staging file. The successful caller owns its removal. */
   reserve?(path: PathType, options?: FileDriverSignalOptionsType): Promise<void>;
   /** Opens an admitted long-lived positional writer; its resource owns accepted operation ordering and closure. */
-  openWritableFile?(path: PathType, options?: WritableOptionsType): Promise<FileDriverWritableFileType>;
+  openWritableFile?(path: PathType, options?: WritableOptionsType): Promise<DriverWritableFile>;
   /** Opens synchronous random access when the backend supports it. */
-  openSyncFile?(path: PathType): Promise<FileDriverSyncFileType>;
+  openSyncFile?(path: PathType): Promise<DriverSyncFile>;
 }
 
 import {
@@ -308,7 +308,7 @@ import {
  * `defineFileDriver()` then adds stable inspection, planning, ownership, and
  * optimization metadata around that behavior.
  */
-export interface FileBackendType {
+export interface FileBackend {
   readonly name: string;
   readonly capabilities: FileDriverCapabilitiesType;
   /** Actual single-file publication and precondition boundary. */
@@ -344,9 +344,9 @@ export interface FileBackendType {
   /** Exclusively reserves one empty staging file. The successful caller owns its removal. */
   reserve?(path: PathType, options?: FileDriverSignalOptionsType): Promise<void>;
   /** Opens a writable file session. Leave it out when the backend has none. */
-  openWritableFile?(path: PathType, options?: WritableOptionsType): Promise<FileDriverWritableFileType>;
+  openWritableFile?(path: PathType, options?: WritableOptionsType): Promise<DriverWritableFile>;
   /** Opens a synchronous file handle. Leave it out when the backend has none. */
-  openSyncFile?(path: PathType): Promise<FileDriverSyncFileType>;
+  openSyncFile?(path: PathType): Promise<DriverSyncFile>;
   /** Releases what the backend holds. Called when the owning driver closes. */
   dispose?(): void | Promise<void>;
 }
@@ -387,7 +387,7 @@ function createFilePlan(input: DriverPlanInputType): DriverPlanType {
  * });
  * ```
  */
-export function defineFileDriver(backend: FileBackendType, options: DefineFileDriverOptionsType): FileDriverType {
+export function defineFileDriver(backend: FileBackend, options: DefineFileDriverOptionsType): FileDriver {
   options = { ...options }; // Callbacks and policy flags belong to this configured instance.
   const capabilities = FileDriverCapabilitiesSchema.parse(backend.capabilities);
   if (backend.hostProfile !== undefined) {

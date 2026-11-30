@@ -72,7 +72,7 @@ failure behavior. Stored-file downloads reject `is_downloadable:false`; exportab
 which this profile does not implement.
 
 These are server-trusted bytes over the caller-selected authenticated channel. A range is not verified by the full-file
-`contentHash`. No `ByteSourceType` or canonical filesystem projection is exposed in this slice.
+`contentHash`. No `ByteSource` or canonical filesystem projection is exposed in this slice.
 
 ## Check complete content
 
@@ -146,7 +146,7 @@ currently do not compute per-call hashes. A successful append alone does not pro
 A known `DropboxError` can expose `tag` and `correctOffset` from `incorrect_offset`. This is native buffer-offset
 evidence useful after a lost append acknowledgement; it is not a file receipt. The client does not resend, reconcile or
 advance a caller checkpoint automatically. There is no independent session status/abort endpoint in this implemented
-profile and no invented `UploadDestinationType` mapping. An application can explicitly send an empty append at its known
+profile and no invented `UploadDestination` mapping. An application can explicitly send an empty append at its known
 cursor to obtain a success or native offset conflict; this does not recover a committed file after a lost finish
 receipt.
 

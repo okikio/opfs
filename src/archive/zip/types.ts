@@ -151,7 +151,7 @@ export interface ZipPlanType {
  * Opening limits, ledger and abort signal remain authoritative for every read.
  * It owns no provider or background work; changing underlying bytes invalidates its offsets.
  */
-export interface ZipArchiveType {
+export interface ZipArchive {
   /** Central directory entries in archive order. */
   readonly entries: readonly ZipEntryType[];
   /** Work charged while opening. */

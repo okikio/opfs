@@ -4,7 +4,7 @@ import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
 import { assertRequestStream, isStream } from "../../client/body.ts";
 import { open } from "../../chunk.ts";
-import type { ChunkSourceType } from "../../chunk.ts";
+import type { ChunkSource } from "../../chunk.ts";
 import { close } from "../../close.ts";
 import { resolveETag, snapshotPut } from "../../client/etag.ts";
 import { assertRangeResponse, resolveRange } from "../../client/range.ts";
@@ -12,7 +12,7 @@ import { RequestMetrics, sendRequest } from "../../client/request.ts";
 import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../client/request.ts";
 import { readResponse } from "../../client/response.ts";
 import type {
-  ObjectBackendType,
+  ObjectBackend,
   ObjectDeleteOptionsType,
   ObjectGetOptionsType,
   ObjectListOptionsType,
@@ -39,7 +39,7 @@ export interface SwiftClientOptionsType {
 }
 
 /** Native client operations do not need a filesystem projection. */
-export interface SwiftClientType extends ObjectBackendType {
+export interface SwiftClient extends ObjectBackend {
   readonly identity: string;
   /** Returns counts of requests, retries, failures and responses so far. */
   getMetrics(): RequestMetricsType;
@@ -132,7 +132,7 @@ function stat(headers: Headers): ObjectStatType {
 }
 
 /** A configured account/container; no network or credential acquisition occurs at import or construction. */
-class SwiftClient implements SwiftClientType {
+class Client implements SwiftClient {
   readonly name = "swift";
   readonly identity: string;
   readonly capabilities = Object.freeze({
@@ -311,7 +311,7 @@ class SwiftClient implements SwiftClientType {
     if (request.size !== undefined) toInteger(request.size, "Upload size", this.limits.maxFileBytes);
     let count = 0;
     let complete = false;
-    let chunks: ChunkSourceType | undefined;
+    let chunks: ChunkSource | undefined;
     let payload: Uint8Array<ArrayBuffer> | ReadableStream<Uint8Array>;
     if (isBytes(body)) {
       const view = toView(body);
@@ -478,6 +478,6 @@ class SwiftClient implements SwiftClientType {
 }
 
 /** Configure the native Swift regular-object profile without discovery or credential reads. */
-export function createSwiftClient(options: SwiftClientOptionsType): SwiftClientType {
-  return new SwiftClient(options);
+export function createSwiftClient(options: SwiftClientOptionsType): SwiftClient {
+  return new Client(options);
 }

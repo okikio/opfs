@@ -3,9 +3,9 @@ import { expect } from "@std/expect";
 
 import { createFileSystem } from "../../mod.ts";
 import { createRecordAdapter } from "../../src/adapter/record.ts";
-import { Db0Backend, type Db0DatabaseType, type Db0StatementType } from "../../src/backend/db0/driver.ts";
+import { Db0Backend, type Db0Database, type Db0Statement } from "../../src/backend/db0/driver.ts";
 import { defineRecordDriver } from "../../src/driver/record.ts";
-import type { RecordDriverType } from "../../src/driver/record.ts";
+import type { RecordDriver } from "../../src/driver/record.ts";
 import { withReleases } from "../close.ts";
 
 /** SQL connector input is independently authored, not a candidate round-trip. */
@@ -24,19 +24,19 @@ function row(overrides: Readonly<Record<string, unknown>>): Record<string, unkno
 }
 
 /** Adapter's common row conversion, isolated from SQL grammar tests. */
-function driver(value: Record<string, unknown>): RecordDriverType {
+function driver(value: Record<string, unknown>): RecordDriver {
   const converted = {
     ...value,
     parent_path: value.parent,
     last_modified: value.lastModified,
     media_type: value.mediaType,
   };
-  const statement: Db0StatementType = {
+  const statement: Db0Statement = {
     get: () => Promise.resolve(converted),
     all: () => Promise.resolve([converted]),
     run: () => Promise.resolve({ success: true }),
   };
-  const database: Db0DatabaseType = { dialect: "sqlite", prepare: () => statement };
+  const database: Db0Database = { dialect: "sqlite", prepare: () => statement };
   return defineRecordDriver(new Db0Backend(database, statement, statement, statement, statement, false), {
     name: "db0-admission",
   });

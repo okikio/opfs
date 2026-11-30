@@ -115,12 +115,11 @@ Opening additionally allows 100,000 physical records, at most that many GNU name
 limits. Table names and subsequent references both count toward the aggregate logical name allowance, even when the
 decoded string is reused. Only one GNU name table before ordinary files is supported.
 
-`member(id, options)` returns a known-size borrowed `ByteSourceType`. Each read enforces the exact selected member
-extent. Its captured policy and ledger apply across **all** reads of that member source; a fresh per-read work budget
-does not reset its aggregate allowance. Identity is derived only when the parent has an identity, and contains the
-parent identity plus physical offset/size, never the member name. Only an actual parent stability declaration is
-inherited. An explicitly accepted unverified parent still produces an unverified member; nested readers must opt in
-separately.
+`member(id, options)` returns a known-size borrowed `ByteSource`. Each read enforces the exact selected member extent.
+Its captured policy and ledger apply across **all** reads of that member source; a fresh per-read work budget does not
+reset its aggregate allowance. Identity is derived only when the parent has an identity, and contains the parent
+identity plus physical offset/size, never the member name. Only an actual parent stability declaration is inherited. An
+explicitly accepted unverified parent still produces an unverified member; nested readers must opt in separately.
 
 Keep nested logical budgets distinct as in the example. An inner TAR/compression reader counts the work it admits, while
 the member source counts its own reads; sharing one ledger across those layers conservatively charges both boundaries.

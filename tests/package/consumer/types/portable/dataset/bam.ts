@@ -8,7 +8,7 @@ const bamOptionsTyped: import("@okikio/opfs/dataset/bam").BamOptionsType = {
   maxTotalRecords: 16,
   maxDeflateBlocks: 256,
 };
-const bamTyped: import("@okikio/opfs/dataset/bam").BamDatasetType = await openBam(
+const bamTyped: import("@okikio/opfs/dataset/bam").BamDataset = await openBam(
   createByteSource(new Uint8Array()),
   bamOptionsTyped,
 );

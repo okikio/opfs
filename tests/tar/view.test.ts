@@ -4,12 +4,12 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { createFileSystem } from "../../mod.ts";
 import { createBlobSource } from "../../src/source.ts";
 import { openTar } from "../../src/archive/tar/mod.ts";
-import type { TarArchiveType, TarEntryType } from "../../src/archive/tar/mod.ts";
+import type { TarArchive, TarEntryType } from "../../src/archive/tar/mod.ts";
 import { createTarAdapter } from "../../src/view/tar.ts";
 import fixtures from "../fixtures/tar/independent.json" with { type: "json" };
 
 /** Public reader replacement, including names a permissive metadata parser may expose. */
-function archive(names: readonly string[]): TarArchiveType & { reads: number[] } {
+function archive(names: readonly string[]): TarArchive & { reads: number[] } {
   const reads: number[] = [];
   const entries = names.map((name, id): TarEntryType => ({
     id,

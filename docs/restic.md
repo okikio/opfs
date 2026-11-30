@@ -54,10 +54,10 @@ representations are outside it.
 `read` collects one full or selected server-trusted extent. `readVerified` reads the complete named object within the
 same budget and compares its SHA-256 digest before returning private owned bytes. No partial read is described as a
 whole-object digest proof. The endpoint's digest-shaped name alone creates no verified immutable range source, so this
-client does not expose `ByteSourceType` replay identity. SHA-256 requires explicitly injected `subtle`; the library
-never discovers a crypto global or another hashing implementation. The constructor reads and binds its digest method
-once, so replacing that method on the supplied object during a later HTTP request does not replace the client's
-authority. Treat this injected capability as trusted code.
+client does not expose `ByteSource` replay identity. SHA-256 requires explicitly injected `subtle`; the library never
+discovers a crypto global or another hashing implementation. The constructor reads and binds its digest method once, so
+replacing that method on the supplied object during a later HTTP request does not replace the client's authority. Treat
+this injected capability as trusted code.
 
 ## Writes and repository ownership
 

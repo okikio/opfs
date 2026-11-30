@@ -1,14 +1,14 @@
 import { createCloudflareKvDriver } from "./driver.ts";
-import type { CloudflareKvBindingType, CloudflareKvOptionsType } from "./driver.ts";
+import type { CloudflareKvBinding, CloudflareKvOptionsType } from "./driver.ts";
 import { createObjectAdapter } from "../../adapter/object.ts";
 import type { ObjectAdapterOptionsType } from "../../adapter/object.ts";
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 
 /** Eventual object-name projection. The reserved driver prefix and optional virtual prefix remain separate. */
 export function createCloudflareKvAdapter(
-  binding: CloudflareKvBindingType,
+  binding: CloudflareKvBinding,
   options: CloudflareKvOptionsType,
   projection: ObjectAdapterOptionsType = {},
-): AdapterType {
+): Adapter {
   return createObjectAdapter(createCloudflareKvDriver(binding, options), projection);
 }
