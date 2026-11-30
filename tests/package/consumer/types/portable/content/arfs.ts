@@ -11,8 +11,8 @@ const arfsInput: import("@okikio/opfs/content/arfs").ArfsInputType = {
   },
   entities: [],
 };
-const arfs: import("@okikio/opfs/content/arfs").ArfsViewType = await openArfs(arfsInput);
-const arfsFile: import("@okikio/opfs/content/arfs").ArfsFileType = arfs.file("uuid");
+const arfs: import("@okikio/opfs/content/arfs").ArfsView = await openArfs(arfsInput);
+const arfsFile: import("@okikio/opfs/content/arfs").ArfsFile = arfs.file("uuid");
 const arfsRead: import("@okikio/opfs/content/arfs").ArfsReadType = await arfsFile.read({
   transactionId: "data",
   source: createByteSource(new Uint8Array(), { identity: "explicit-data" }),

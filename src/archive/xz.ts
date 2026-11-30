@@ -1,15 +1,15 @@
 /** Bounded indexed XZ single-stream inspection and selected LZMA2 block reads. @module */
-import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "./budget.ts";
-import type { ByteSourceType } from "../source.ts";
-import { createLzmaDecoder } from "./lzma.ts";
-import type { LzmaLimitsType } from "./lzma.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import { createView } from "./field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { assertInteger, createFormatLedger, FormatBudget, toSafeInteger } from "../format/budget.ts";
+import type { ByteSource } from "../source.ts";
+import { createLzmaDecoder } from "../codec/lzma.ts";
+import type { LzmaLimitsType } from "../codec/lzma.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
+import { createView } from "../format/field.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 import { crc32, Crc64, Sha256 } from "../hash.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Codec CPU counters are cumulative across all blocks selected by one read. Memory is bounded per active decoder. */
 export type XzLzmaOptionsType = Pick<
@@ -17,7 +17,7 @@ export type XzLzmaOptionsType = Pick<
   "maxDictionaryBytes" | "maxMemoryBytes" | "maxDecisions" | "maxSteps" | "maxChunks" | "inputChunkBytes" | "yield"
 >;
 /** Metadata admission is separate from declared decoded size and selected output. */
-export interface XzOpenOptionsType extends ArchiveLimitsType {
+export interface XzOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** Default 8 MiB, admitted before the index allocation. */ readonly maxIndexBytes?: number;
   /** Default 100,000 materialized records. */ readonly maxBlocks?: number;
@@ -26,7 +26,7 @@ export interface XzOpenOptionsType extends ArchiveLimitsType {
   readonly lzma?: XzLzmaOptionsType;
 }
 /** Each range decodes only intersecting blocks, from each block's own beginning. */
-export interface XzReadOptionsType extends ArchiveLimitsType {
+export interface XzReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly offset?: number;
   readonly length?: number;
@@ -64,13 +64,13 @@ export interface XzCheckType {
 export interface XzReadType {
   readonly bytes: Uint8Array;
   readonly checks: readonly XzCheckType[];
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   readonly decisions: number;
   readonly steps: number;
   readonly chunks: number;
 }
 /** One borrowed single-stream container; metadata CRCs do not verify its compressed payload. */
-export interface XzArchiveType {
+export interface XzArchive {
   readonly size: number;
   readonly check: "crc32" | "crc64" | "sha256" | "none";
   readonly paddingBytes: number;
@@ -81,7 +81,7 @@ export interface XzArchiveType {
     readonly index: "crc32-verified";
     readonly blockHeaders: "crc32-verified";
   };
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
@@ -100,7 +100,7 @@ function crc(bytes: Uint8Array): number {
   return (crc32(bytes) ^ 0xffffffff) >>> 0;
 }
 function verifyCrc(bytes: Uint8Array, expected: number, label: string): void {
-  if (crc(bytes) !== expected) throw new ArchiveError("checksum-mismatch", `XZ ${label} CRC mismatch.`);
+  if (crc(bytes) !== expected) throw new FormatError("checksum-mismatch", `XZ ${label} CRC mismatch.`);
 }
 function zeros(bytes: Uint8Array, label: string): void {
   if (bytes.some((byte) => byte !== 0)) throw invalid(`XZ ${label} must contain only zero bytes.`);
@@ -156,7 +156,7 @@ function policy(options: XzLzmaOptionsType = {}): XzLzmaOptionsType {
 
 /** Parse metadata without decompressing payload. Only one LZMA2 filter and none/CRC32/CRC64/SHA-256 checks are
  * supported. */
-export async function openXz(input: ByteSourceType, supplied: XzOpenOptionsType = {}): Promise<XzArchiveType> {
+export async function openXz(input: ByteSource, supplied: XzOpenOptionsType = {}): Promise<XzArchive> {
   const options = { ...supplied, lzma: policy(supplied.lzma) };
   const { size, identity, stability } = input;
   assertInteger(size, "XZ source size");
@@ -169,7 +169,7 @@ export async function openXz(input: ByteSourceType, supplied: XzOpenOptionsType 
   if (!stability && !options.allowUnverifiedSource) {
     throw unsupported("XZ requires stable source evidence or explicit unverified acceptance.");
   }
-  const snapshot: ByteSourceType = {
+  const snapshot: ByteSource = {
     size,
     ...(identity === undefined ? {} : { identity }),
     ...(stability === undefined ? {} : { stability }),
@@ -182,16 +182,16 @@ export async function openXz(input: ByteSourceType, supplied: XzOpenOptionsType 
     assertInteger(value, label);
   }
   if (size < 32 || size % 4 !== 0) throw invalid("XZ source must contain a complete four-byte-aligned stream.");
-  const local = createArchiveLedger(options);
+  const local = createFormatLedger(options);
   const openingLedger = options.ledger;
-  const lifetime: ArchiveLedgerType = {
+  const lifetime: FormatLedger = {
     reserve(kind, count) {
       local.reserve(kind, count);
       openingLedger?.reserve(kind, count);
     },
     inspect: () => local.inspect(),
   };
-  const budget = new ArchiveBudget(snapshot, { ...options, ledger: lifetime }, options.signal);
+  const budget = new FormatBudget(snapshot, { ...options, ledger: lifetime }, options.signal);
   const readMetadata = async (offset: number, length: number): Promise<Uint8Array> => {
     const bytes = await budget.read(offset, length);
     budget.decoded(length);
@@ -205,7 +205,7 @@ export async function openXz(input: ByteSourceType, supplied: XzOpenOptionsType 
   while (true) {
     let at = probe.length;
     while (at >= 4 && probe.subarray(at - 4, at).every((byte) => byte === 0)) {
-      if (padding + 4 > maximumPadding) throw new ArchiveError("budget-exceeded", "XZ stream padding exceeds policy.");
+      if (padding + 4 > maximumPadding) throw new FormatError("budget-exceeded", "XZ stream padding exceeds policy.");
       padding += 4;
       end -= 4;
       at -= 4;
@@ -232,7 +232,7 @@ export async function openXz(input: ByteSourceType, supplied: XzOpenOptionsType 
   }
   const checkBytes = header[7] === 1 ? 4 : header[7] === 4 ? 8 : header[7] === 10 ? 32 : 0;
   const indexBytes = (createView(footer).getUint32(4, true) + 1) * 4;
-  if (indexBytes > maximumIndex) throw new ArchiveError("budget-exceeded", "XZ index exceeds metadata policy.");
+  if (indexBytes > maximumIndex) throw new FormatError("budget-exceeded", "XZ index exceeds metadata policy.");
   if (indexBytes > end - 24) throw invalid("XZ backwards index size exceeds its stream.");
   const indexAt = end - 12 - indexBytes;
   const index = await readMetadata(indexAt, indexBytes);
@@ -241,7 +241,7 @@ export async function openXz(input: ByteSourceType, supplied: XzOpenOptionsType 
   if (fields.byte() !== 0) throw invalid("XZ Index indicator is missing.");
   const count = fields.vli();
   if (count > maximumBlocks || count > Math.floor((fields.bytes.length - fields.at) / 2)) {
-    throw new ArchiveError("budget-exceeded", "XZ block records exceed metadata bounds.");
+    throw new FormatError("budget-exceeded", "XZ block records exceed metadata bounds.");
   }
   const records: { unpadded: number; decoded: number }[] = [];
   for (let id = 0; id < count; id++) records.push({ unpadded: fields.vli(), decoded: fields.vli() });
@@ -300,7 +300,7 @@ export async function openXz(input: ByteSourceType, supplied: XzOpenOptionsType 
   if (physical !== indexAt) {
     throw unsupported("XZ indexed blocks must exactly fill one stream; concatenation is unsupported.");
   }
-  const archive: XzArchiveType = {
+  const archive: XzArchive = {
     size: decoded,
     check: checkBytes === 32 ? "sha256" : checkBytes === 8 ? "crc64" : checkBytes === 4 ? "crc32" : "none",
     paddingBytes: padding,
@@ -319,7 +319,7 @@ export async function openXz(input: ByteSourceType, supplied: XzOpenOptionsType 
         : options.signal ?? supplied.signal;
       const codec = { ...options.lzma, ...policy(supplied.lzma) };
       const extra = supplied.ledger;
-      const ledger: ArchiveLedgerType = {
+      const ledger: FormatLedger = {
         reserve(kind, count) {
           lifetime.reserve(kind, count);
           if (extra && extra !== openingLedger) extra.reserve(kind, count);
@@ -334,7 +334,7 @@ export async function openXz(input: ByteSourceType, supplied: XzOpenOptionsType 
       if (offset > decoded || length > decoded - offset) {
         throw new RangeError("XZ selected range exceeds declared output.");
       }
-      const work = new ArchiveBudget(snapshot, opts, signal);
+      const work = new FormatBudget(snapshot, opts, signal);
       work.output(length);
       signal?.throwIfAborted();
       const output = new Uint8Array(length);
@@ -385,13 +385,13 @@ export async function openXz(input: ByteSourceType, supplied: XzOpenOptionsType 
 /** Stream one indexed block into the selected destination view. CRC covers decoded data only.
  * Source/decoded accounting belongs to the archive; decoder output is scan work, not selected-output work. */
 async function readBlock(
-  snapshot: ByteSourceType,
+  snapshot: ByteSource,
   block: XzBlockType,
   from: number,
   until: number,
   destination: Uint8Array,
   verify: boolean,
-  work: ArchiveBudget,
+  work: FormatBudget,
   options: XzLzmaOptionsType,
   signal?: AbortSignal,
   crc64?: Crc64,
@@ -401,14 +401,14 @@ async function readBlock(
   crc64?.reset();
   sha256?.reset();
   let at = 0;
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size: block.compressedBytes,
     stability: snapshot.stability ?? "caller",
     read(offset, length) {
       return work.read(add(block.compressedOffset, offset), length);
     },
   };
-  const relay: ArchiveLedgerType = {
+  const relay: FormatLedger = {
     reserve(kind, count) {
       if (kind === "decodedBytes") work.decoded(count);
     },
@@ -486,18 +486,18 @@ async function readBlock(
       // SHA-256 is stored big-endian, as the digest itself; CRC checks are little-endian integers.
       expected256 = Array.from(raw, (byte) => byte.toString(16).padStart(2, "0")).join("");
       if (verify && complete && sha256?.hex() !== expected256) {
-        throw new ArchiveError("checksum-mismatch", "XZ decoded block SHA-256 mismatch.");
+        throw new FormatError("checksum-mismatch", "XZ decoded block SHA-256 mismatch.");
       }
     } else if (block.checkBytes === 8) {
       expected64 = stored.getUint32(4, true).toString(16).padStart(8, "0") +
         stored.getUint32(0, true).toString(16).padStart(8, "0");
       if (verify && complete && crc64?.hex() !== expected64) {
-        throw new ArchiveError("checksum-mismatch", "XZ decoded block CRC64 mismatch.");
+        throw new FormatError("checksum-mismatch", "XZ decoded block CRC64 mismatch.");
       }
     } else {
       expected = stored.getUint32(0, true);
       if (verify && complete && ((state ^ 0xffffffff) >>> 0) !== expected) {
-        throw new ArchiveError("checksum-mismatch", "XZ decoded block CRC32 mismatch.");
+        throw new FormatError("checksum-mismatch", "XZ decoded block CRC32 mismatch.");
       }
     }
   }

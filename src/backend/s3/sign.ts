@@ -8,7 +8,7 @@
  */
 import type { S3RequestOptionsType } from "./types.ts";
 import { encodeHex } from "@std/encoding/hex";
-import { deriveSigningKey, hmac } from "../../sigv4.ts";
+import { deriveSigningKey, hmac } from "../../client/sigv4.ts";
 import { isBuffer, toView } from "../../bytes.ts";
 
 /** Shared UTF-8 encoder used by SigV4 hashing and HMAC derivation. */
@@ -51,7 +51,7 @@ export function getQueryString(query: S3RequestOptionsType["query"]): string {
 }
 
 /** Returns lowercase hexadecimal SHA-256 for one request payload. */
-export async function getSha256(value: BufferSource | string): Promise<string> {
+export async function sha256Hex(value: BufferSource | string): Promise<string> {
   const bytes = typeof value === "string" ? textEncoder.encode(value) : value;
   return encodeHex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))).toLowerCase();
 }
@@ -66,35 +66,35 @@ export async function getSha256(value: BufferSource | string): Promise<string> {
  * request shapes, and callers can still provide an exact `payloadHash` through
  * {@link S3RequestOptionsType} when a provider or policy requires one.
  */
-export async function getPayloadHash(body: BodyInit | null | undefined): Promise<string> {
+export async function hashPayload(body: BodyInit | null | undefined): Promise<string> {
   if (body === undefined || body === null) return EMPTY_SHA256;
-  if (typeof body === "string") return await getSha256(body);
-  if (isBuffer(body)) return await getSha256(body);
+  if (typeof body === "string") return await sha256Hex(body);
+  if (isBuffer(body)) return await sha256Hex(body);
   if (ArrayBuffer.isView(body)) {
     const bytes = new Uint8Array(toView(body));
-    return await getSha256(bytes);
+    return await sha256Hex(bytes);
   }
-  if (body instanceof Blob) return await getSha256(await body.arrayBuffer());
-  if (body instanceof URLSearchParams) return await getSha256(body.toString());
+  if (body instanceof Blob) return await sha256Hex(await body.arrayBuffer());
+  if (body instanceof URLSearchParams) return await sha256Hex(body.toString());
   return "UNSIGNED-PAYLOAD";
 }
 
 /** Computes one HMAC-SHA256 step in the Signature Version 4 key derivation. */
-export async function getHmac(key: BufferSource, value: string): Promise<Uint8Array> {
+export async function signStep(key: BufferSource, value: string): Promise<Uint8Array> {
   return await hmac(crypto.subtle, key, value);
 }
 
 /** Derives the date, region, and service-specific Signature Version 4 signing key. */
-export async function getSigningKey(secret: string, date: string, region: string): Promise<Uint8Array> {
+export async function deriveKey(secret: string, date: string, region: string): Promise<Uint8Array> {
   return await deriveSigningKey(crypto.subtle, secret, date, region, "s3");
 }
 
 /** Formats one UTC instant as the compact timestamp required by Signature Version 4. */
-export function getAmzDate(date: Date): string {
+export function formatAmzDate(date: Date): string {
   return date.toISOString().replace(/[:-]|\.\d{3}/g, "");
 }
 
 /** Normalizes header whitespace before canonical signing. */
-export function getHeaderValue(value: string): string {
+export function normalizeHeaderValue(value: string): string {
   return value.trim().replace(/\s+/g, " ");
 }

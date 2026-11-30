@@ -1,12 +1,12 @@
 /** Native CouchDB attachments. Document revisions are not attachment digests or filesystem paths. @module */
-import { toInteger } from "../../check.ts";
-import { exactLength } from "../../body.ts";
-import { type JsonLimitsType, parseJson } from "../../json.ts";
+import { checkInteger } from "../../integer.ts";
+import { exactLength } from "../../client/body.ts";
+import { type JsonLimitsType, parseJson } from "../../client/json.ts";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
-import { sendRequest } from "../../request.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
+import { sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import { collectBytes } from "../../stream/mod.ts";
 
 /** Implementation ceiling for materialized payloads; server/document quotas remain separate. */
@@ -178,14 +178,14 @@ function size(value: unknown): number {
   if (!(value instanceof Numeric) || !/^(0|[1-9][0-9]{0,15})$/u.test(value.raw)) {
     throw new TypeError("Unsupported CouchDB numeric field.");
   }
-  return toInteger(Number(value.raw), "CouchDB integer");
+  return checkInteger(Number(value.raw), "CouchDB integer");
 }
 function length(response: Response): number {
   const raw = response.headers.get("content-length");
   if (raw === null || !/^(0|[1-9][0-9]{0,15})$/u.test(raw)) {
     throw new TypeError("CouchDB byte reads require a safe Content-Length.");
   }
-  return toInteger(Number(raw), "CouchDB integer");
+  return checkInteger(Number(raw), "CouchDB integer");
 }
 function etag(response: Response): string {
   const value = response.headers.get("etag");
@@ -247,8 +247,8 @@ export class CouchdbClient {
     this.#credentials = options.credentials;
     this.#fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
     this.#policy = options.policy === undefined ? undefined : { ...options.policy };
-    this.#max = toInteger(options.maxBytes ?? 8 * 1024 * 1024, "CouchDB integer", COUCHDB_BUFFER_BYTES);
-    this.#attachments = toInteger(options.maxAttachments ?? 1000, "CouchDB integer", 10000);
+    this.#max = checkInteger(options.maxBytes ?? 8 * 1024 * 1024, "CouchDB integer", COUCHDB_BUFFER_BYTES);
+    this.#attachments = checkInteger(options.maxAttachments ?? 1000, "CouchDB integer", 10000);
   }
   #url(document: string, attachment?: string, rev?: string): URL {
     const url = new URL(
@@ -481,7 +481,7 @@ export class CouchdbClient {
     if (/[^\u0020-\u007e]/u.test(mediaType)) throw new TypeError("Invalid CouchDB media type.");
     if (!isBytes(bytes)) throw new TypeError("CouchDB uploads require bytes.");
     const view = toView(bytes);
-    toInteger(view.length, "CouchDB integer", this.#max);
+    checkInteger(view.length, "CouchDB integer", this.#max);
     const owned = new Uint8Array(view);
     return await this.#mutate(id, name, rev, "put", signal, owned, mediaType);
   }

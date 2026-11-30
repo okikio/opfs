@@ -34,9 +34,9 @@ To compose with another byte reader, use the stored byte extent:
 
 ```ts
 import { openHdf5 } from "@okikio/opfs/dataset/hdf5";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
-export async function rawPreview(source: ByteSourceType) {
+export async function rawPreview(source: ByteSource) {
   const file = await openHdf5(source, { profile: "classic-contiguous" });
   const dataset = await file.dataset("i32_le");
   const stored = dataset.source();
@@ -83,7 +83,7 @@ short return fails rather than silently truncating the preview.
 
 Opening limits persist through dataset views, converted reads and raw sources. Each derived operation also honors its
 own limits and inherited external `ledger`. Reusing the same external ledger does not charge it twice; up to 16 total
-distinct owners, including generated local owners, may be composed on one view chain. `createArchiveLedger` can share
+distinct owners, including generated local owners, may be composed on one view chain. `createFormatLedger` can share
 allowance with other archive readers. Byte owners reserve the full selected source/request/decoded/output work before
 result allocation or payload I/O. Reservations remain charged after failures. Requests are at most 64 KiB each, and a
 converted read has one selected typed array plus a bounded packed-byte scratch extent. A custom source may allocate

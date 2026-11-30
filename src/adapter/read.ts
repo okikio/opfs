@@ -1,15 +1,15 @@
 /** Read-only filesystem composition without author-supplied dummy mutations. @module */
 import { defineAdapter } from "./definition.ts";
-import type { AdapterType } from "./definition.ts";
+import type { Adapter } from "./definition.ts";
 import { FileSystemError } from "../error.ts";
 
 /** Only the read surface is required. The constructor supplies explicit mutation refusal.
  * The injected driver is borrowed; optional disposal releases only resources
  * owned by this view. It must not close a borrowed client or archive source.
  */
-export interface ReadAdapterType extends
+export interface ReadAdapter extends
   Pick<
-    AdapterType,
+    Adapter,
     "name" | "driver" | "stat" | "readFile" | "readDir" | "openReadStream" | "limits" | "dispose"
   > {
   readonly capabilities: {
@@ -24,7 +24,7 @@ export interface ReadAdapterType extends
  * admission and these direct primitive methods refuse them before reading data.
  * A writable capability can never be enabled through this constructor.
  */
-export function defineReadAdapter(definition: ReadAdapterType): AdapterType {
+export function defineReadAdapter(definition: ReadAdapter): Adapter {
   const refuse = (): never => {
     throw new FileSystemError("not-supported", "write", undefined, "This adapter is read-only.");
   };

@@ -3,7 +3,7 @@ import { codec, codecPolicy, decode } from "./decode.ts";
 import { files, streams, type StreamType } from "./header.ts";
 import { add, Admission, checksum, Cursor } from "./cursor.ts";
 import type {
-  SevenArchiveType,
+  SevenArchive,
   SevenCheckType,
   SevenEntryType,
   SevenFolderType,
@@ -12,22 +12,22 @@ import type {
   SevenReadOptionsType,
   SevenReadType,
 } from "./types.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../budget.ts";
-import type { ByteSourceType } from "../../source.ts";
-import { ArchiveError, invalid, unsupported } from "../error.ts";
-import { createView } from "../field.ts";
-import type { ArchiveLedgerType } from "../budget.ts";
+import { assertInteger, createFormatLedger, FormatBudget, toSafeInteger } from "../../format/budget.ts";
+import type { ByteSource } from "../../source.ts";
+import { FormatError, invalid, unsupported } from "../../format/error.ts";
+import { createView } from "../../format/field.ts";
+import type { FormatLedger } from "../../format/budget.ts";
 import { crc32 } from "../../hash.ts";
-export { ArchiveError } from "../error.ts";
-export { createArchiveLedger } from "../budget.ts";
-export type { ArchiveErrorCodeType } from "../error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../budget.ts";
+export { FormatError } from "../../format/error.ts";
+export { createFormatLedger } from "../../format/budget.ts";
+export type { FormatErrorCodeType } from "../../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 
 /** Index plain or bounded single-coder encoded headers; mandatory metadata CRCs remain separate from member checks. */
 export async function openSeven(
-  source: ByteSourceType,
+  source: ByteSource,
   supplied: SevenOpenOptionsType = {},
-): Promise<SevenArchiveType> {
+): Promise<SevenArchive> {
   const options = { ...supplied, lzma: codecPolicy(supplied.lzma) };
   const { size, identity, stability } = source;
   if (stability !== undefined && !["immutable", "provider", "caller"].includes(stability)) {
@@ -41,22 +41,22 @@ export async function openSeven(
   }
   const admission = new Admission(options);
   admission.copies(32);
-  const snapshot: ByteSourceType = {
+  const snapshot: ByteSource = {
     size,
     ...(identity === undefined ? {} : { identity: identity }),
     ...(stability === undefined ? {} : { stability: stability }),
     read: source.read.bind(source),
   };
-  const local = createArchiveLedger(options);
+  const local = createFormatLedger(options);
   const openingLedger = options.ledger;
-  const lifetime: ArchiveLedgerType = {
+  const lifetime: FormatLedger = {
     reserve(kind, count) {
       local.reserve(kind, count);
       openingLedger?.reserve(kind, count);
     },
     inspect: () => local.inspect(),
   };
-  const budget = new ArchiveBudget(snapshot, { ...options, ledger: lifetime }, options.signal);
+  const budget = new FormatBudget(snapshot, { ...options, ledger: lifetime }, options.signal);
   const signature = await budget.read(0, 32);
   budget.decoded(32);
   const start = createView(signature);
@@ -65,7 +65,7 @@ export async function openSeven(
   }
   if (signature[6] !== 0 || signature[7] !== 4) throw unsupported("Only 7z archive version 0.4 is supported.");
   if (checksum(signature.subarray(12, 32)) !== start.getUint32(8, true)) {
-    throw new ArchiveError("checksum-mismatch", "7z start-header CRC mismatch.");
+    throw new FormatError("checksum-mismatch", "7z start-header CRC mismatch.");
   }
   const headerAt = add(32, toSafeInteger(start.getBigUint64(12, true), "7z integer"));
   const headerSize = toSafeInteger(start.getBigUint64(20, true), "7z integer");
@@ -76,10 +76,10 @@ export async function openSeven(
   let bytes = await budget.read(headerAt, headerSize);
   budget.decoded(headerSize);
   if (checksum(bytes) !== start.getUint32(28, true)) {
-    throw new ArchiveError("checksum-mismatch", "7z next-header CRC mismatch.");
+    throw new FormatError("checksum-mismatch", "7z next-header CRC mismatch.");
   }
   let payloadEnd = headerAt;
-  let decodedHeader: SevenArchiveType["headers"]["decoded"];
+  let decodedHeader: SevenArchive["headers"]["decoded"];
   if (headerSize > 0 && bytes[0] === 23) {
     const encoded = new Cursor(bytes);
     encoded.expect(23);
@@ -124,7 +124,7 @@ export async function openSeven(
     );
     for (const check of checks) {
       if (check.crc !== (check.scope === "pack" ? result.packed : result.plain)) {
-        throw new ArchiveError("checksum-mismatch", "7z encoded header CRC mismatch.");
+        throw new FormatError("checksum-mismatch", "7z encoded header CRC mismatch.");
       }
     }
     bytes = result.bytes;
@@ -261,7 +261,7 @@ export async function openSeven(
         ? AbortSignal.any([options.signal, readOptions.signal])
         : options.signal ?? readOptions.signal;
       const extra = readOptions.ledger;
-      const ledger: ArchiveLedgerType = {
+      const ledger: FormatLedger = {
         reserve(kind, count) {
           lifetime.reserve(kind, count);
           if (extra && extra !== openingLedger) extra.reserve(kind, count);
@@ -288,7 +288,7 @@ export async function openSeven(
       if (pack?.crc !== undefined) checks.push({ scope: "pack", crc: pack.crc });
       if (item?.crc !== undefined) checks.push({ scope: "folder", crc: item.crc });
       if (entry.crc !== undefined && entry.crcSource !== "folder") checks.push({ scope: "substream", crc: entry.crc });
-      const readBudget = new ArchiveBudget(snapshot, readOptions, readOptions.signal);
+      const readBudget = new FormatBudget(snapshot, readOptions, readOptions.signal);
       if (item && pack && item.coders[0]!.method !== "00") {
         const result = await decode(
           snapshot,
@@ -306,7 +306,7 @@ export async function openSeven(
         if (verified) {
           for (const check of checks) {
             if (check.crc !== (check.scope === "pack" ? result.packed : result.plain)) {
-              throw new ArchiveError("checksum-mismatch", "7z compressed member CRC mismatch.");
+              throw new FormatError("checksum-mismatch", "7z compressed member CRC mismatch.");
             }
           }
         }
@@ -326,7 +326,7 @@ export async function openSeven(
       const workLength = verify ? entry.size : length;
       if (
         workLength > readBudget.limits.maxSourceBytes || Math.ceil(workLength / 65536) > readBudget.limits.maxRequests
-      ) throw new ArchiveError("budget-exceeded", "7z selected COPY work exceeds source limits.");
+      ) throw new FormatError("budget-exceeded", "7z selected COPY work exceeds source limits.");
       readBudget.output(length);
       readBudget.decoded(workLength);
       readOptions.signal?.throwIfAborted();
@@ -344,7 +344,7 @@ export async function openSeven(
         at += count;
       }
       if (verify && checks.some((check) => check.crc !== ((state ^ 0xffffffff) >>> 0))) {
-        throw new ArchiveError("checksum-mismatch", "7z selected COPY extent CRC mismatch.");
+        throw new FormatError("checksum-mismatch", "7z selected COPY extent CRC mismatch.");
       }
       return {
         bytes: output,
@@ -361,7 +361,7 @@ export async function openSeven(
 }
 
 export type {
-  SevenArchiveType,
+  SevenArchive,
   SevenCheckType,
   SevenCoderType,
   SevenEntryType,

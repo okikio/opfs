@@ -1,6 +1,6 @@
 /** Bounded classic Memcached ASCII commands over an explicitly owned byte channel. @module */
-import { raceAbort } from "../../abort.ts";
-import { resolveLimit, toInteger } from "../../check.ts";
+import { raceAbort } from "../../cancellation.ts";
+import { checkInteger, resolveLimit } from "../../integer.ts";
 import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
@@ -12,7 +12,7 @@ import { close } from "../../close.ts";
  * idempotent and retire pending IO. Acquisition must honor abort and retire
  * partial or late connections itself; it must not transfer a live channel after cancellation.
  */
-export interface MemcachedChannelType {
+export interface MemcachedChannel {
   readonly readable: ReadableStream<Uint8Array>;
   readonly writable: WritableStream<Uint8Array>;
   /** Closes the connection. */
@@ -64,7 +64,7 @@ export type MemcachedPutType =
   );
 /** All limits are local safety policies, independent of native item/connection/memory configuration. */
 export interface MemcachedOptionsType {
-  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<MemcachedChannelType>;
+  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<MemcachedChannel>;
   readonly signal?: AbortSignal;
   /** Maximum acquisition or command duration, default 30 seconds. */
   readonly timeoutMs?: number;
@@ -346,7 +346,7 @@ export class MemcachedClient implements AsyncDisposable {
     const name = key(input),
       mode = options.mode,
       suppliedCas = options.cas,
-      flags = toInteger(options.flags, "Memcached integer", 0xffffffff);
+      flags = checkInteger(options.flags, "Memcached integer", 0xffffffff);
     if (!["set", "add", "cas"].includes(mode) || (mode === "cas") !== (suppliedCas !== undefined)) {
       throw new TypeError("Memcached write needs one native mode and matching CAS token.");
     }
@@ -355,7 +355,7 @@ export class MemcachedClient implements AsyncDisposable {
     if (!expiry.success) throw new TypeError("Invalid Memcached expiry policy.");
     if (!isBytes(bytes)) throw new TypeError("Memcached values require bytes.");
     const view = toView(bytes);
-    toInteger(view.length, "Memcached integer", this.#maximum);
+    checkInteger(view.length, "Memcached integer", this.#maximum);
     const header = new TextEncoder().encode(
       `${mode} ${name} ${flags} ${expiry.data.seconds} ${view.length}${token === undefined ? "" : ` ${token}`}\r\n`,
     );

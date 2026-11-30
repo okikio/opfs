@@ -1,8 +1,9 @@
 import { z } from "zod";
 
-import type { AdapterType } from "../adapter/definition.ts";
-import type { FileSystemType } from "../filesystem/types.ts";
+import type { Adapter } from "../adapter/definition.ts";
+import type { FileSystem } from "../filesystem/types.ts";
 import { AdapterNameSchema } from "../schema/mod.ts";
+import { parseOption } from "../schema/option.ts";
 
 /**
  * Support declaration for one bridge direction.
@@ -29,7 +30,7 @@ export type IntegrationDirectionType = import("../schema/types.ts").IntegrationD
  * Directions one ecosystem integration can expose.
  *
  * `toOpfs` describes projection into an OPFS adapter path. `fromOpfs` describes
- * projection back out of `FileSystemType` into a real ecosystem contract.
+ * projection back out of `FileSystem` into a real ecosystem contract.
  */
 export const IntegrationDirectionsSchema: z.ZodType<IntegrationDirectionsType, IntegrationDirectionsType> = z.object({
   /** Ecosystem/native resource projected into the OPFS filesystem model. */
@@ -59,28 +60,14 @@ export interface IntegrationType<Source = unknown, Target = unknown, ToOptions =
    * This direction usually starts from a runtime-owned client, database, cache,
    * or filesystem resource.
    */
-  readonly toOpfs?: (source: Source, options?: ToOptions) => AdapterType | Promise<AdapterType>;
+  readonly toOpfs?: (source: Source, options?: ToOptions) => Adapter | Promise<Adapter>;
   /**
    * Projects an OPFS facade into the ecosystem's own contract when supported.
    *
    * This direction must implement a real ecosystem contract, not a nominal
    * wrapper that only renames methods.
    */
-  readonly fromOpfs?: (fileSystem: FileSystemType, options?: FromOptions) => Target | Promise<Target>;
-}
-
-/**
- * Normalizes schema failures so extension-definition mistakes have one public error class.
- *
- * Third-party integrations usually validate during startup or test setup, where
- * a single predictable `TypeError` is easier to surface than raw schema details.
- */
-function parseIntegration<T>(label: string, schema: { parse(value: unknown): T }, value: unknown): T {
-  try {
-    return schema.parse(value);
-  } catch (cause) {
-    throw new TypeError(`Invalid integration ${label}.`, { cause });
-  }
+  readonly fromOpfs?: (fileSystem: FileSystem, options?: FromOptions) => Target | Promise<Target>;
 }
 
 /**
@@ -89,7 +76,7 @@ function parseIntegration<T>(label: string, schema: { parse(value: unknown): T }
  * Direction flags and constructors must agree. This catches definitions that
  * advertise a route without providing its constructor while still allowing
  * honest one-way integrations when the opposite ecosystem contract cannot be
- * implemented from {@link FileSystemType}. No global registry is mutated.
+ * implemented from {@link FileSystem}. No global registry is mutated.
  *
  * @example Declare a one-way integration into OPFS.
  * ```ts
@@ -108,8 +95,8 @@ function parseIntegration<T>(label: string, schema: { parse(value: unknown): T }
 export function defineIntegration<Source, Target, ToOptions, FromOptions>(
   bridge: IntegrationType<Source, Target, ToOptions, FromOptions>,
 ): IntegrationType<Source, Target, ToOptions, FromOptions> {
-  parseIntegration("name", AdapterNameSchema, bridge.name);
-  const directions = parseIntegration("directions", IntegrationDirectionsSchema, bridge.directions);
+  parseOption(AdapterNameSchema, bridge.name, "integration name");
+  const directions = parseOption(IntegrationDirectionsSchema, bridge.directions, "integration directions");
   if (directions.toOpfs.supported !== (bridge.toOpfs !== undefined)) {
     throw new TypeError(`Integration '${bridge.name}' toOpfs direction does not match its constructor.`);
   }

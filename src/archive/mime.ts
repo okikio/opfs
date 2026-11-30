@@ -1,12 +1,12 @@
 /** Bounded physical MIME indexing and explicit transfer-decoded previews. @module */
-import { ArchiveBudget, assertAtMost, assertInteger } from "./budget.ts";
-import type { ByteSourceType } from "../source.ts";
-import { invalid, unsupported } from "./error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { assertAtMost, assertInteger, FormatBudget } from "../format/budget.ts";
+import type { ByteSource } from "../source.ts";
+import { invalid, unsupported } from "../format/error.ts";
+import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Ordered raw header meaning: unfolding removes CRLF but preserves following space/tab. */
 export interface MimeFieldType {
@@ -35,7 +35,7 @@ export interface MimeEntryType {
   readonly protection: "none" | "signed-unverified" | "encrypted-opaque" | "opaque-security";
 }
 /** Metadata limits are caller safety policy, not a claim of complete RFC semantic validation. */
-export interface MimeOpenOptionsType extends ArchiveLimitsType {
+export interface MimeOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly allowUnverifiedSource?: boolean;
   /** Accept fatal UTF8 header values per RFC 6532, rather than ASCII only. Default false. */
@@ -58,13 +58,13 @@ export interface MimeOpenOptionsType extends ArchiveLimitsType {
   readonly maxChunkBytes?: number;
 }
 /** Decoded offset/length. read() drains the entire encoding even for a selected range. */
-export interface MimeReadOptionsType extends ArchiveLimitsType {
+export interface MimeReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly offset?: number;
   readonly length?: number;
 }
 /** Prefix offsets count decoded bytes and can require scanning all earlier encoded bytes. */
-export interface MimePrefixOptionsType extends ArchiveLimitsType {
+export interface MimePrefixOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly offset?: number;
 }
@@ -73,12 +73,12 @@ export interface MimeReadType {
   readonly bytes: Uint8Array;
   readonly integrity: "none";
   readonly complete: boolean;
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** A borrowed stable source and a bounded physical MIME tree, with no renderer or resolver. */
-export interface MimeArchiveType {
+export interface MimeArchive {
   readonly entries: readonly MimeEntryType[];
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
@@ -107,7 +107,7 @@ export interface MimeArchiveType {
    * @param id Part ID from the index.
    * @param options Limits and cancellation for this read.
    */
-  readHeaders(id: number, options?: ArchiveLimitsType & { readonly signal?: AbortSignal }): Promise<MimeReadType>;
+  readHeaders(id: number, options?: FormatLimitsType & { readonly signal?: AbortSignal }): Promise<MimeReadType>;
 }
 
 interface ParameterType {
@@ -139,9 +139,9 @@ const interpreted = new Set(["content-type", "content-transfer-encoding", "conte
  * Inspect strict CRLF EML and MIME without rendering HTML, authenticating signatures or decrypting opaque bodies.
  * Multipart indexing scans stored wire bytes once; leaf transfer decoding occurs only on explicit read/prefix.
  */
-export async function openMime(input: ByteSourceType, options: MimeOpenOptionsType = {}): Promise<MimeArchiveType> {
+export async function openMime(input: ByteSource, options: MimeOpenOptionsType = {}): Promise<MimeArchive> {
   // Preserve the admitted source capabilities even if its descriptor is later mutated.
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size: input.size,
     ...(input.identity === undefined ? {} : { identity: input.identity }),
     ...(input.stability === undefined ? {} : { stability: input.stability }),
@@ -163,7 +163,7 @@ export async function openMime(input: ByteSourceType, options: MimeOpenOptionsTy
   for (const [name, value] of Object.entries(policy)) assertInteger(value, name);
   assertInteger(policy.padding + 74, "Boundary candidate extent");
   if (policy.chunk < 1 || policy.chunk > 65536) throw new RangeError("MIME chunk ceiling must be 1..65536 bytes.");
-  const budget = new ArchiveBudget(source, options, options.signal);
+  const budget = new FormatBudget(source, options, options.signal);
   const wire = new MimeCursor(source.size, 0, budget, policy.chunk, true);
   const pending: PendingType[] = [];
   let metadata = 0;
@@ -343,7 +343,7 @@ export async function openMime(input: ByteSourceType, options: MimeOpenOptionsTy
     assertInteger(start, "Raw offset");
     assertInteger(length, "Raw length");
     if (start > size || length > size - start) throw new RangeError("MIME raw range exceeds its extent.");
-    const work = new ArchiveBudget(source, readOptions, readOptions.signal);
+    const work = new FormatBudget(source, readOptions, readOptions.signal);
     work.output(length);
     work.decoded(length);
     const bytes = await work.read((headers ? entry.headerOffset : entry.offset) + start, length);
@@ -357,7 +357,7 @@ export async function openMime(input: ByteSourceType, options: MimeOpenOptionsTy
     const start = readOptions.offset ?? 0;
     assertInteger(start, "Decoded offset");
     if (readOptions.length !== undefined) assertInteger(readOptions.length, "Decoded length");
-    const work = new ArchiveBudget(source, readOptions, readOptions.signal);
+    const work = new FormatBudget(source, readOptions, readOptions.signal);
     readOptions.signal?.throwIfAborted();
     // Zero prefix means no examination, even for empty wire parts or high offsets.
     if (maximum === 0) return { bytes: new Uint8Array(), integrity: "none", complete: false, work: work.inspect() };
@@ -415,7 +415,7 @@ export async function openMime(input: ByteSourceType, options: MimeOpenOptionsTy
       return read(id, readOptions, maximum);
     },
     readRaw: (id: number, readOptions: MimeReadOptionsType = {}) => raw(id, readOptions, false),
-    readHeaders: (id: number, readOptions: ArchiveLimitsType & { readonly signal?: AbortSignal } = {}) =>
+    readHeaders: (id: number, readOptions: FormatLimitsType & { readonly signal?: AbortSignal } = {}) =>
       raw(id, readOptions, true),
   });
 }
@@ -517,12 +517,12 @@ function filenameOf(
 class MimeCursor {
   offset: number;
   readonly #end: number;
-  readonly #budget: ArchiveBudget;
+  readonly #budget: FormatBudget;
   readonly #chunkSize: number;
   readonly #scan: boolean;
   #bytes: Uint8Array = new Uint8Array();
   #index = 0;
-  constructor(end: number, offset: number, budget: ArchiveBudget, chunkSize: number, scan: boolean) {
+  constructor(end: number, offset: number, budget: FormatBudget, chunkSize: number, scan: boolean) {
     this.#end = end;
     this.offset = offset;
     this.#budget = budget;
@@ -587,7 +587,7 @@ class MimeCursor {
 /** Incremental strict transfer decoding; yielded chunks and decoder carry remain bounded. */
 async function* decodePart(
   entry: MimeEntryType,
-  budget: ArchiveBudget,
+  budget: FormatBudget,
   chunkSize: number,
   outputMaximum: number,
 ): AsyncGenerator<Uint8Array> {

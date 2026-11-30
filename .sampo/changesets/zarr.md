@@ -6,9 +6,9 @@ Preview selected uncompressed Zarr v2 numeric arrays through an explicit snapsho
 
 ```ts
 import { openZarr } from "@okikio/opfs/dataset/zarr";
-import type { ZarrStoreType } from "@okikio/opfs/dataset/zarr";
+import type { ZarrStore } from "@okikio/opfs/dataset/zarr";
 
-export async function firstValues(store: ZarrStoreType) {
+export async function firstValues(store: ZarrStore) {
   const array = await openZarr(store);
   return await array.read({ count: Math.min(16, array.elements) });
 }

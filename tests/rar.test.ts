@@ -2,8 +2,8 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
-import { createArchiveLedger, openRar } from "../src/archive/rar.ts";
+import type { ByteSource } from "../src/source.ts";
+import { createFormatLedger, openRar } from "../src/archive/rar.ts";
 import originalFixture from "./fixtures/rar/independent.json" with { type: "json" };
 
 const fixture: {
@@ -268,7 +268,7 @@ describe("bounded original-header RAR5 preview", () => {
 
   it("retains opening ledgers and admits the full selected source cost before I/O", async () => {
     for (const dimension of ["maxSourceBytes", "maxRequests"] as const) {
-      const ledger = createArchiveLedger({ [dimension]: 100000 });
+      const ledger = createFormatLedger({ [dimension]: 100000 });
       let calls = 0;
       const original = source(wire());
       const archive = await openRar({
@@ -287,7 +287,7 @@ describe("bounded original-header RAR5 preview", () => {
       await expect(archive.read(archive.entries[0]!.id)).rejects.toMatchObject({ code: "budget-exceeded" });
       expect(calls).toBe(0);
     }
-    const additional = createArchiveLedger({ maxRequests: 0 });
+    const additional = createFormatLedger({ maxRequests: 0 });
     const archive = await openRar(source(wire()));
     await expect(archive.read(archive.entries[0]!.id, { ledger: additional })).rejects.toMatchObject({
       code: "budget-exceeded",
@@ -301,7 +301,7 @@ describe("bounded original-header RAR5 preview", () => {
     options.maxHeaders = 0;
     const archive = await pending;
     for (const stability of ["unknown", false]) {
-      await expect(openRar({ ...original, stability } as unknown as ByteSourceType)).rejects.toBeInstanceOf(TypeError);
+      await expect(openRar({ ...original, stability } as unknown as ByteSource)).rejects.toBeInstanceOf(TypeError);
     }
     await expect(openRar({ ...original, identity: "x".repeat(8193) })).rejects.toBeInstanceOf(TypeError);
     const opening = new AbortController();

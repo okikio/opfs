@@ -3,11 +3,11 @@ import { z } from "zod";
 import { decodeBase64Url, encodeBase64Url } from "@std/encoding/base64url";
 import { isBytes, toView } from "../bytes.ts";
 import { assertExtent } from "../source.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import type { ArfsMetadataInputType } from "./arfs.ts";
-import { assertInteger, createArchiveLedger } from "../archive/budget.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
-export { createArchiveLedger } from "../archive/budget.ts";
+import { assertInteger, createFormatLedger } from "../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { createFormatLedger } from "../format/budget.ts";
 
 /** Cryptographic checks do not establish network inclusion or trusted human identity. */
 export class ArweaveError extends Error {
@@ -30,14 +30,14 @@ export class ArweaveError extends Error {
   }
 }
 /** Local finite policies. Hash work and retained payload are distinct from returned range copies. */
-export interface ArweaveLimitsType extends ArchiveLimitsType {
+export interface ArweaveLimitsType extends FormatLimitsType {
   /** Hash input bytes: default 64 MiB, hard 256 MiB, cumulative across this transaction. */ readonly maxHashBytes?:
     number;
   /** Digest calls: default 4096, hard 16384, cumulative across this transaction. */ readonly maxDigestCalls?: number;
   /** Retained verified payload: default 8 MiB, hard 16 MiB; metadata has its separate header cap. */ readonly maxMaterializedBytes?:
     number;
   /** Advanced composition: at most 16 distinct explicit owners across the inherited operation chain. */ readonly ledgers?:
-    readonly ArchiveLedgerType[];
+    readonly FormatLedger[];
   readonly signal?: AbortSignal;
 }
 /** Explicit native crypto capability and selected historical writer profile; no global crypto acquisition. */
@@ -62,7 +62,7 @@ export interface ArweaveTagType {
   readonly value: string;
 }
 /** Counts reserved work, including failed attempts; materializedBytes is retained payload, not a heap estimate. */
-export interface ArweaveWorkType extends ArchiveWorkType {
+export interface ArweaveWorkType extends FormatWorkType {
   readonly hashBytes: number;
   readonly digestCalls: number;
   readonly keyImports: number;
@@ -71,19 +71,19 @@ export interface ArweaveWorkType extends ArchiveWorkType {
   readonly chunks: number;
 }
 /** Owned immutable bytes matched an authenticated root in the selected writer profile. Chain state is unexamined. */
-export interface ArweaveDataType {
+export interface ArweaveData {
   readonly id: string;
   readonly owner: string;
   readonly integrity: "rsa-signature-and-data-root";
   readonly chunkProfile: "arweave-js-1.15.7";
   readonly chain: "not-checked";
-  readonly source: ByteSourceType;
+  readonly source: ByteSource;
   readonly work: ArweaveWorkType;
   /** Decode signed tags as strict UTF8 and bind this verified snapshot for ArFS inspection. No pin is followed. */
   metadata(): ArfsMetadataInputType;
 }
 /** Signature-valid header only. The embedded data field has not been authenticated. */
-export interface ArweaveTransactionType {
+export interface ArweaveTransaction {
   readonly id: string;
   readonly owner: string;
   readonly dataSize: number;
@@ -99,20 +99,20 @@ export interface ArweaveTransactionType {
    * @param source Byte source over the data.
    * @param options Limits, cancellation and the hash function to use.
    */
-  verifyData(source: ByteSourceType, options: ArweaveDataOptionsType): Promise<ArweaveDataType>;
+  verifyData(source: ByteSource, options: ArweaveDataOptionsType): Promise<ArweaveData>;
 }
 
-const tagSchema: z.ZodObject<{ name: z.ZodString; value: z.ZodString }> = z.strictObject({
+const TagSchema: z.ZodObject<{ name: z.ZodString; value: z.ZodString }> = z.strictObject({
   name: z.string(),
   value: z.string(),
 });
 /** Exact accepted JSON envelope. Unsupported denomination or signature grammars are not silently discarded. */
-const transactionSchema: z.ZodObject<{
+const TransactionSchema: z.ZodObject<{
   format: z.ZodLiteral<2>;
   id: z.ZodString;
   last_tx: z.ZodString;
   owner: z.ZodString;
-  tags: z.ZodArray<typeof tagSchema>;
+  tags: z.ZodArray<typeof TagSchema>;
   target: z.ZodString;
   quantity: z.ZodString;
   data: z.ZodOptional<z.ZodString>;
@@ -126,7 +126,7 @@ const transactionSchema: z.ZodObject<{
   id: z.string(),
   last_tx: z.string(),
   owner: z.string(),
-  tags: z.array(tagSchema),
+  tags: z.array(TagSchema),
   target: z.string(),
   quantity: z.string(),
   data: z.string().optional(),
@@ -215,8 +215,8 @@ interface GaugeType {
   readonly materializedMax: number;
 }
 interface AuthorityType {
-  readonly external: readonly ArchiveLedgerType[];
-  readonly ledgers: readonly ArchiveLedgerType[];
+  readonly external: readonly FormatLedger[];
+  readonly ledgers: readonly FormatLedger[];
   readonly gauges: readonly GaugeType[];
   readonly signal: AbortSignal | undefined;
 }
@@ -229,7 +229,7 @@ function authority(options: ArweaveLimitsType, parent?: AuthorityType): Authorit
     digestMax: policy(options.maxDigestCalls, 4096, 16384, "Arweave digest calls"),
     materializedMax: policy(options.maxMaterializedBytes, 8 * 1024 ** 2, 16 * 1024 ** 2, "Arweave retained payload"),
   };
-  const supplied: ArchiveLedgerType[] = [];
+  const supplied: FormatLedger[] = [];
   const list = options.ledgers;
   if (list !== undefined) {
     if (!Array.isArray(list)) throw new TypeError("Arweave ledgers must be a finite array.");
@@ -248,7 +248,7 @@ function authority(options: ArweaveLimitsType, parent?: AuthorityType): Authorit
   }
   return {
     external,
-    ledgers: [...new Set([...(parent?.ledgers ?? []), createArchiveLedger(options), ...external])],
+    ledgers: [...new Set([...(parent?.ledgers ?? []), createFormatLedger(options), ...external])],
     gauges: [...(parent?.gauges ?? []), gauge],
     signal: signalOf(parent?.signal, options.signal),
   };
@@ -298,7 +298,7 @@ function meter(
   };
 }
 /** The envelope is shallow; bounded grammar catches escaped duplicate keys and numeric rounding before Zod. */
-function jsonOf(text: string): unknown {
+function parseTransactionJson(text: string): unknown {
   let at = 0, tokens = 0;
   const space = (): void => {
     while (/[ \t\n\r]/.test(text[at] ?? "x")) at++;
@@ -421,7 +421,7 @@ function note(value: number): Uint8Array<ArrayBuffer> {
 export async function verifyArweaveTransaction(
   raw: Uint8Array,
   options: ArweaveVerifyOptionsType,
-): Promise<ArweaveTransactionType> {
+): Promise<ArweaveTransaction> {
   options = { ...options };
   if (options.profile !== "rsa4096-pss32-v2") {
     throw unsupported("Only the explicit RSA4096-PSS32 format 2 profile is supported.");
@@ -451,11 +451,11 @@ export async function verifyArweaveTransaction(
     throw invalid("Arweave JSON requires strict UTF8.");
   }
   if (text.charCodeAt(0) === 0xfeff) throw invalid("Arweave JSON BOM is unsupported.");
-  const json = jsonOf(text);
+  const json = parseTransactionJson(text);
   if (json !== null && typeof json === "object" && "tags" in json && Array.isArray(json.tags)) {
     cap(json.tags.length, tagsMax, "Arweave tag count");
   }
-  const parsed = transactionSchema.safeParse(json);
+  const parsed = TransactionSchema.safeParse(json);
   if (!parsed.success) {
     throw unsupported("Transaction envelope is outside the selected format 2 zero-denomination profile.");
   }
@@ -591,7 +591,7 @@ export async function verifyArweaveTransaction(
     data: "not-checked",
     chain: "not-checked",
     work: Object.freeze({ ...metered.work }),
-    async verifyData(input: ByteSourceType, call: ArweaveDataOptionsType): Promise<ArweaveDataType> {
+    async verifyData(input: ByteSource, call: ArweaveDataOptionsType): Promise<ArweaveData> {
       call = { ...call };
       if (call.chunkProfile !== "arweave-js-1.15.7") {
         throw unsupported("An explicit ArweaveJS 1.15.7 chunk profile is required.");
@@ -685,7 +685,7 @@ export async function verifyArweaveTransaction(
         );
       }
       auth.signal?.throwIfAborted();
-      const source: ByteSourceType = Object.freeze({
+      const source: ByteSource = Object.freeze({
         size,
         identity: JSON.stringify(["arweave", tx.id, tx.data_root, size, "arweave-js-1.15.7"]),
         stability: "immutable",

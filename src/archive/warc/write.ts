@@ -4,11 +4,11 @@
  * @module
  */
 import { Sha256 } from "../../hash.ts";
-import { assertInteger } from "../budget.ts";
+import { assertInteger } from "../../format/budget.ts";
 import { base32, token, type WarcFieldType } from "./header.ts";
-import { getPayloadDigest, readHttpHead } from "./http.ts";
+import { getPayloadDigest, parseHead } from "./http.ts";
 export {
-  createWarcSegments,
+  createSegments,
   getSegmentName,
   type WarcSegmentOptionsType,
   type WarcSegmentRecordType,
@@ -25,7 +25,7 @@ export {
   type HttpResponseInputType,
   type HttpRevisitInputType,
   IDENTICAL_PAYLOAD_PROFILE,
-  readHttpHead,
+  parseHead,
 } from "./http.ts";
 
 /** A block whose bytes arrive as a stream. The size must be known up front because `Content-Length` comes first. */
@@ -284,7 +284,7 @@ export function createWarcStream(
       let payloadDigest: string | undefined;
       // Only an HTTP message block has a payload, a status and a media type to report.
       const head = record.block instanceof Uint8Array && /^application\/http\b/i.test(record.contentType ?? "")
-        ? readHttpHead(record.block)
+        ? parseHead(record.block)
         : undefined;
       if (options.digest !== false && record.block instanceof Uint8Array) {
         const hash = new Sha256();

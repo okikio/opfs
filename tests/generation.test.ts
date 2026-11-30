@@ -3,16 +3,16 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import {
   createDenoKvDriver,
-  type DenoKvAtomicType,
+  type DenoKv,
+  type DenoKvAtomic,
   type DenoKvCheckType,
   type DenoKvEntryType,
   type DenoKvKeyType,
   type DenoKvListOptionsType,
   type DenoKvListSelectorType,
-  type DenoKvType,
 } from "../src/backend/deno-kv/driver.ts";
 import { KvGeneration } from "../src/backend/deno-kv/generation.ts";
-import type { KvPinType } from "../src/backend/deno-kv/generation.ts";
+import type { KvPin } from "../src/backend/deno-kv/generation.ts";
 import { withReleases } from "./close.ts";
 import { within } from "./gate.ts";
 
@@ -20,7 +20,7 @@ import { within } from "./gate.ts";
 function transport(db: Deno.Kv) {
   let after: ((keys: DenoKvKeyType[]) => void) | undefined;
   let before: ((keys: DenoKvKeyType[]) => Promise<void>) | undefined;
-  const database: DenoKvType = {
+  const database: DenoKv = {
     get: db.get.bind(db),
     set: db.set.bind(db),
     delete: db.delete.bind(db),
@@ -28,7 +28,7 @@ function transport(db: Deno.Kv) {
     atomic() {
       const native = db.atomic();
       const keys: DenoKvKeyType[] = [];
-      const transaction: DenoKvAtomicType = {
+      const transaction: DenoKvAtomic = {
         check(...checks: DenoKvCheckType[]) {
           native.check(...checks);
           return transaction;
@@ -477,7 +477,7 @@ describe("generation uncertain-commit inspection ownership", () => {
             readerLeaseMs: 10,
             maxRetries: 3,
           });
-          let pin: KvPinType | undefined;
+          let pin: KvPin | undefined;
           const physicalGet = wire.database.get;
           releases.push(async () => {
             wire.after(undefined);
@@ -601,7 +601,7 @@ describe("generation uncertain-commit inspection ownership", () => {
           readerLeaseMs: 10,
           maxRetries: 3,
         });
-        let pin: KvPinType | undefined;
+        let pin: KvPin | undefined;
         releases.push(async () => {
           wire.after(undefined);
           await pin?.release();

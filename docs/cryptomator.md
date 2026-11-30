@@ -75,7 +75,7 @@ authenticated the header. `verify` checks every present chunk without collecting
 
 ```ts
 export async function verifyPresent(
-  file: import("@okikio/opfs/crypto/cryptomator").CryptomatorSourceType,
+  file: import("@okikio/opfs/crypto/cryptomator").CryptomatorSource,
 ) {
   return await file.verify({ maxCiphertextBytes: 8 * 1024 * 1024 });
 }

@@ -1,6 +1,6 @@
 /** SFTP v3 packets over an explicitly acquired SSH subsystem byte channel. @module */
-import { raceAbort } from "../../abort.ts";
-import { resolveLimit } from "../../check.ts";
+import { raceAbort } from "../../cancellation.ts";
+import { resolveLimit } from "../../integer.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
 
@@ -10,7 +10,7 @@ import { close } from "../../close.ts";
  * window management and stderr/exit handling. close retires pending channel IO
  * without closing an independently borrowed parent SSH session.
  */
-export interface SftpChannelType {
+export interface SftpChannel {
   readonly readable: ReadableStream<Uint8Array>;
   readonly writable: WritableStream<Uint8Array>;
   /** Closes the connection. */
@@ -48,7 +48,7 @@ export interface SftpOperationType {
   readonly signal?: AbortSignal;
 }
 /** Owned opaque server handle; callers cannot edit, forge or export its wire bytes. */
-export interface SftpFileType extends AsyncDisposable {
+export interface SftpFile extends AsyncDisposable {
   readonly closed: boolean;
   /**
    * Reads the attributes of the open file.
@@ -80,7 +80,7 @@ export interface SftpOptionsType {
   /** Successful acquisition transfers ownership. Honor abort and dispose late/partial channels. */
   readonly openChannel: (
     options: { readonly subsystem: "sftp"; readonly signal: AbortSignal },
-  ) => Promise<SftpChannelType>;
+  ) => Promise<SftpChannel>;
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
   readonly cleanupMs?: number;
@@ -304,7 +304,7 @@ export class SftpClient implements AsyncDisposable {
   readonly #entries: number;
   readonly #open: number;
   readonly #requests: number;
-  #channel: SftpChannelType | undefined;
+  #channel: SftpChannel | undefined;
   #reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   #writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
   #pending = new Uint8Array(0);
@@ -567,7 +567,7 @@ export class SftpClient implements AsyncDisposable {
   async openFile(
     pathname: string,
     options: SftpOperationType & { readonly mode?: "read" | "write" | "create" | "replace" } = {},
-  ): Promise<SftpFileType> {
+  ): Promise<SftpFile> {
     const bytes = path(pathname, this.#path);
     const mode = options.mode ?? "read";
     if (!["read", "write", "create", "replace"].includes(mode)) throw new TypeError("Unsupported SFTP open mode.");

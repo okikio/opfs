@@ -20,9 +20,9 @@ contracts; archive readers borrow those sources, and `view/zip` applies a separa
 publication receipt. [Sources](source.md), [archives](archive.md), [extensions](extensions.md) and
 [transfer recovery](transfer.md) explain these independently useful paths and their limits.
 
-The defining composition path is **client → driver → adapter → FileSystemType → bridge**. It separates two directions:
-an adapter brings backend storage into the file API, while a bridge lets an external consumer use the file API. The
-client remains independently useful for native protocol operations that have no file equivalent.
+The defining composition path is **client → driver → adapter → FileSystem → bridge**. It separates two directions: an
+adapter brings backend storage into the file API, while a bridge lets an external consumer use the file API. The client
+remains independently useful for native protocol operations that have no file equivalent.
 
 The diagram shows composition, not request order. Follow it from a storage provider to its consumers. A file call
 travels back toward storage through the adapter and driver. Native file or database APIs can start at the driver; they
@@ -34,7 +34,7 @@ flowchart TD
   Native["Native file or database API"] --> Driver["Driver: backend mechanics and limits"]
   Client --> Driver
   Driver --> Adapter["Adapter: canonical filesystem primitives"]
-  Adapter --> Files["FileSystemType: paths and portable operations"]
+  Adapter --> Files["FileSystem: paths and portable operations"]
   Files --> App["Application uses files"]
   Files --> Bridge["Bridge: external interface and naming rules"]
   Bridge --> Consumer["Ecosystem consumer"]
@@ -64,7 +64,7 @@ layer.
 
 ### Driver
 
-A driver owns one configured backend's storage mechanics. It must remain useful without `FileSystemType`.
+A driver owns one configured backend's storage mechanics. It must remain useful without `FileSystem`.
 
 A driver owns:
 
@@ -84,14 +84,14 @@ A driver does not own recursive filesystem semantics merely because the adapter 
 The three reusable driver families are:
 
 ```text
-FileDriverType
+FileDriver
   OPFS / Node / Deno / Bun
 
-RecordDriverType
+RecordDriver
   memory / Deno KV / localStorage / IndexedDB / Cache
   SQLite rows / db0 / Drizzle / RxDB / unstorage
 
-ObjectDriverType
+ObjectDriver
   S3 / Azure Blob / custom object storage
 ```
 
@@ -99,8 +99,7 @@ These families preserve stronger native concepts. They are not a forced lowest-c
 
 ### Adapter
 
-An adapter is deliberately smaller. It translates one driver into the filesystem primitive set consumed by
-`FileSystemType`.
+An adapter is deliberately smaller. It translates one driver into the filesystem primitive set consumed by `FileSystem`.
 
 For example, a record driver can fetch and replace logical records. Its adapter interprets those records as files and
 directories. The driver keeps the persistence rules; the adapter supplies the file meaning. This translation can
@@ -154,14 +153,14 @@ This distinction is important:
 
 ```text
 adapter.nativeMove = false
-FileSystemType.move() can still exist as copy + remove
+FileSystem.move() can still exist as copy + remove
 ```
 
 The first value describes the translation layer. The second describes the effective public route.
 
-### FileSystemType
+### FileSystem
 
-`FileSystemType` owns portable filesystem behavior:
+`FileSystem` owns portable filesystem behavior:
 
 - canonical virtual paths;
 - parent creation;
@@ -179,7 +178,7 @@ The facade must not claim that an emulated route has the atomicity, consistency,
 
 ### Bridge
 
-A bridge starts from an existing `FileSystemType` and implements another ecosystem's real contract.
+A bridge starts from an existing `FileSystem` and implements another ecosystem's real contract.
 
 The direction matters at the call site. `createUnstorageAdapter(storage)` consumes an unstorage `Storage` to supply
 filesystem primitives. `createUnstorageBridge(fileSystem)` consumes a filesystem to supply an unstorage Driver-shaped
@@ -203,8 +202,8 @@ conflict, query, checkpoint, change-stream, cleanup, and lifecycle behavior.
 `integration/definition` stores import-safe direction metadata:
 
 ```text
-toOpfs     ecosystem/native resource -> driver/adapter -> FileSystemType
-fromOpfs   FileSystemType -> ecosystem bridge
+toOpfs     ecosystem/native resource -> driver/adapter -> FileSystem
+fromOpfs   FileSystem -> ecosystem bridge
 ```
 
 An unsupported direction must state why it is unsupported. A definition never substitutes for the missing executable
@@ -417,7 +416,7 @@ Node file driver
     |
 file adapter
     |
-FileSystemType
+FileSystem
 ```
 
 The host-path mapper lives with drivers. It rejects lexical virtual-path escape from one configured host directory.
@@ -427,7 +426,7 @@ create or replace links.
 
 ## Record drivers
 
-Record storage naturally addresses complete values or documents instead of files. `RecordDriverType` therefore defines
+Record storage naturally addresses complete values or documents instead of files. `RecordDriver` therefore defines
 logical record operations plus optional stronger byte lanes.
 
 Portable record methods:
@@ -710,7 +709,7 @@ Drizzle/db0/RxDB/SQLite database
           |
       record adapter
           |
-     FileSystemType
+     FileSystem
 ```
 
 SQLite database stored on OPFS:
@@ -724,7 +723,7 @@ SQLite engine
     |
 SQLite VFS
     |
-FileSystemType / native OPFS
+FileSystem / native OPFS
 ```
 
 The current `driver/sqlite` and `adapter/sqlite` implement the first topology. They do not implement a SQLite VFS. A
@@ -801,8 +800,8 @@ happens at the storage/filesystem layer, not by deleting provider information at
 
 Logical and physical work are not the same metric.
 
-`MetricsType` belongs to `FileSystemType` and records logical operations, logical bytes, route selection, facade
-buffering, and optional facade timing.
+`MetricsType` belongs to `FileSystem` and records logical operations, logical bytes, route selection, facade buffering,
+and optional facade timing.
 
 `DriverMetricsType` belongs to a driver and can record physical work such as:
 
@@ -857,24 +856,24 @@ follow the same release rules as every other subpath: a breaking change is liste
 They track the internal design more closely, so expect them to change more often.
 
 Current advanced entry points, by owner. Shortened names share the owner's prefix, so `_lzx` is
-`@okikio/opfs/archive/_lzx`. `tests/package/exports.json` records every symbol each one exports.
+`@okikio/opfs/codec/_lzx`. `tests/package/exports.json` records every symbol each one exports.
 
-| Owner   | Entry points                                                                                    | Mechanism                                                                                                                          |
-| ------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Root    | `_abort`, `_body`, `_bytes`, `_close`, `_error`, `_iteration`, `_stream`                        | Cancellation, byte views, request bodies, failure aggregation and write-input conversion used by every layer                       |
-| Root    | `_chunk`, `_pool`                                                                               | Fixed-size upload parts and bounded concurrent mapping for transfer code                                                           |
-| Root    | `_publication`, `_range`, `_response`, `_sigv4`, `_xml`                                         | Shared object-provider request rules: ETag preconditions, byte ranges, control bodies, SigV4 and XML                               |
-| Root    | `_handle`, `_lock`, `_sync`, `_writable`, `_hash`                                               | Facade internals: handle classes, mutation locks, managed sync and writable files, checksums                                       |
-| Archive | `archive/_error`, `archive/_budget`, `archive/_field`                                           | The error, work budget and fixed-width field reads every archive reader uses                                                       |
-| Archive | `archive/_deflate`, `_lzx`, `_mszip`, `_xpress`                                                 | Bounded decoders shared by CAB, WIM and other containers                                                                           |
-| Archive | `archive/tar/_block`                                                                            | `padding(size)`: zero bytes after a payload to the next 512-byte TAR block                                                         |
-| Archive | `archive/zip/_aes`, `_bzip`, `_cipher`, `_directory`, `_lzma`, `_member`, `_plan`, `_zipcrypto` | The ZIP reader's stages: directory parsing, read planning, member decoding and decryption                                          |
-| Driver  | `driver/_image`                                                                                 | `applyWrite(...)`: one `replace`, `append` or `update` on a whole file image                                                       |
-| Driver  | `driver/_local`, `driver/_writable`                                                             | Host-root path mapping and the queued positional writable file for file drivers                                                    |
-| Driver  | `driver/indexeddb/_store`, `_transaction`, `_observe`                                           | IndexedDB store layout, request and commit ownership, and the event plumbing under them                                            |
-| Driver  | `driver/deno-kv/_generation`                                                                    | The Deno KV generation protocol that publishes large files atomically                                                              |
-| Client  | `kafka/_records`, `_session`, `_wire`                                                           | Kafka record batches, the exclusive channel session and classic wire fields                                                        |
-| Other   | `content/_murmur`, `dataset/arrow/_*`, `dataset/bam/_*`, `transfer/_fields`, `view/_tree`       | Format internals: UnixFS routing hash, Arrow IPC framing and schema, BAM BGZF and records, upload fields, the archive view builder |
+| Owner   | Entry points                                                                                     | Mechanism                                                                                                                          |
+| ------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Root    | `_cancellation`, `_integer`, `_bytes`, `_close`, `_error`, `_iteration`, `_stream`               | Cancellation, integer limits, byte views, failure aggregation and write-input conversion used by every layer                       |
+| Root    | `_chunk`, `_pool`                                                                                | Fixed-size upload parts and bounded concurrent mapping for transfer code                                                           |
+| Client  | `client/_body`, `_etag`, `_json`, `_range`, `_response`, `_sigv4`; root `_xml`                   | Shared provider request rules: bodies, ETag preconditions, bounded JSON, byte ranges, control bodies, SigV4 and XML                |
+| Facade  | `filesystem/_handle`, `_lock`, `_sync`, `_writable`; root `_hash`                                | Facade internals: handle classes, mutation locks, locked sync and writable files, checksums                                        |
+| Format  | `format/_error`, `format/_budget`, `format/_field`                                               | The error, work budget and fixed-width field reads every format reader uses                                                        |
+| Codec   | `codec/_deflate`, `_lzx`, `_mszip`, `_xpress`                                                    | Bounded decoders shared by CAB, WIM and other containers                                                                           |
+| Archive | `archive/tar/_block`                                                                             | `padding(size)`: zero bytes after a payload to the next 512-byte TAR block                                                         |
+| Archive | `archive/zip/_aes`, `_bzip`, `_cipher`, `_directory`, `_lzma`, `_member`, `_plan`, `_zipcrypto`  | The ZIP reader's stages: directory parsing, read planning, member decoding and decryption                                          |
+| Driver  | `driver/_image`                                                                                  | `applyWrite(...)`: one `replace`, `append` or `update` on a whole file image                                                       |
+| Driver  | `driver/_local`, `driver/_writable`                                                              | Host-root path mapping and the queued positional writable file for file drivers                                                    |
+| Driver  | `driver/indexeddb/_store`, `_transaction`, `_observe`                                            | IndexedDB store layout, request and commit ownership, and the event plumbing under them                                            |
+| Driver  | `driver/deno-kv/_generation`                                                                     | The Deno KV generation protocol that publishes large files atomically                                                              |
+| Client  | `kafka/_records`, `_session`, `_wire`                                                            | Kafka record batches, the exclusive channel session and classic wire fields                                                        |
+| Other   | `content/unixfs/_murmur`, `dataset/arrow/_*`, `dataset/bam/_*`, `transfer/_fields`, `view/_tree` | Format internals: UnixFS routing hash, Arrow IPC framing and schema, BAM BGZF and records, upload fields, the archive view builder |
 
 A few modules keep their guarantees only when used together. The IndexedDB event plumbing at `_observe` is one: its
 module documentation shows the one order in which `Listeners`, `requested()` and `Refusal` must be used, and names

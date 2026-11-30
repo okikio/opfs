@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createTusClient, TusError } from "../src/transfer/tus.ts";
-import type { FetchType } from "../src/request.ts";
+import type { FetchType } from "../src/client/request.ts";
 import { createTransferCheckpoint, resumeTransfer } from "../src/transfer/mod.ts";
 
 /** Authored protocol fixture; no hosted credentials or network connection. */

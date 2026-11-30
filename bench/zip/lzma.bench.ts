@@ -1,7 +1,7 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
 import { openZip } from "../../src/archive/zip/mod.ts";
-import { createLzmaDecoder } from "../../src/archive/lzma.ts";
+import { createLzmaDecoder } from "../../src/codec/lzma.ts";
 import { createBlobSource } from "../../src/source.ts";
 import { expectBytes, report } from "../result.ts";
 import fixtures from "../../tests/fixtures/zip-lzma/independent.json" with { type: "json" };

@@ -2,14 +2,14 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
-import { createArchiveLedger, openCab } from "../src/archive/cab.ts";
+import type { ByteSource } from "../src/source.ts";
+import { createFormatLedger, openCab } from "../src/archive/cab.ts";
 import fixtures from "./fixtures/cab/independent.json" with { type: "json" };
 import vectors from "./fixtures/cab/vectors.json" with { type: "json" };
 import mszip from "./fixtures/cab/mszip.json" with { type: "json" };
-import { readMszip } from "../src/archive/mszip.ts";
+import { readMszip } from "../src/codec/mszip.ts";
 
-function source(bytes: Uint8Array): ByteSourceType {
+function source(bytes: Uint8Array): ByteSource {
   return createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
 }
 
@@ -228,7 +228,7 @@ describe("MSZIP dictionary and packed framing", () => {
     const baseline = await openCab(source(bytes));
     const expected = await baseline.read(0, { offset: 40000, length: 1 });
     let calls = 0;
-    const input: ByteSourceType = {
+    const input: ByteSource = {
       size: bytes.length,
       stability: "immutable",
       async read(offset, length) {
@@ -245,12 +245,12 @@ describe("MSZIP dictionary and packed framing", () => {
       const before = calls;
       await expect(opening.read(0, { offset: 40000, length: 1 })).rejects.toMatchObject({ code: "budget-exceeded" });
       expect(calls).toBe(before);
-      const external = createArchiveLedger({ [limit]: baseline.work[work] });
+      const external = createFormatLedger({ [limit]: baseline.work[work] });
       const indexed = await openCab(input, { ledger: external });
       const count = calls;
       await expect(indexed.read(0, { offset: 40000, length: 1 })).rejects.toMatchObject({ code: "budget-exceeded" });
       expect(calls).toBe(count);
-      const operation = createArchiveLedger({ [limit]: 0 });
+      const operation = createFormatLedger({ [limit]: 0 });
       const fresh = await openCab(input);
       const initial = calls;
       await expect(fresh.read(0, { offset: 40000, length: 1, ledger: operation })).rejects.toMatchObject({
@@ -258,7 +258,7 @@ describe("MSZIP dictionary and packed framing", () => {
       });
       expect(calls).toBe(initial);
     }
-    const ledger = createArchiveLedger();
+    const ledger = createFormatLedger();
     const indexed = await openCab(input, { ledger });
     const result = await indexed.read(0, { offset: 40000, length: 1, ledger });
     for (const [, dimension] of dimensions) {
@@ -298,7 +298,7 @@ describe("MSZIP dictionary and packed framing", () => {
     await expect(archive.read(0, { length: 1 })).rejects.toMatchObject({ code: "budget-exceeded" });
     for (const overrides of [{ stability: "truthy" }, { identity: 42 }, { identity: "x".repeat(8193) }]) {
       await expect(
-        openCab({ ...source(bytes), ...overrides } as unknown as ByteSourceType, { allowUnverifiedSource: true }),
+        openCab({ ...source(bytes), ...overrides } as unknown as ByteSource, { allowUnverifiedSource: true }),
       ).rejects.toBeInstanceOf(TypeError);
     }
   });
@@ -461,7 +461,7 @@ describe("bounded CAB inspection", () => {
     for (const options of [{ maxSourceBytes: 1 }, { maxDecodedBytes: 1 }, { maxOutputBytes: 0 }, { maxRequests: 0 }]) {
       await expect(archive.read(0, { length: 1, ...options })).rejects.toMatchObject({ code: "budget-exceeded" });
     }
-    const ledger = createArchiveLedger({ maxOutputBytes: 3 });
+    const ledger = createFormatLedger({ maxOutputBytes: 3 });
     await archive.read(0, { length: 2, ledger });
     await expect(archive.read(0, { length: 2, ledger })).rejects.toMatchObject({ code: "budget-exceeded" });
   });
@@ -527,7 +527,7 @@ describe("bounded CAB inspection", () => {
 
   it("requires snapshot evidence, preserves source errors and observes cancellation including empty reads", async () => {
     let calls = 0;
-    const borrowed: ByteSourceType = {
+    const borrowed: ByteSource = {
       size: original.length,
       async read(offset, length) {
         calls++;

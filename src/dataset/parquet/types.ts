@@ -3,10 +3,10 @@
  *
  * @module
  */
-import type { ArchiveLimitsType, ArchiveWorkType } from "../../archive/budget.ts";
+import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 
 /** Opening authority remains active for every later read. All caps are finite admission limits. */
-export interface ParquetOpenOptionsType extends ArchiveLimitsType {
+export interface ParquetOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** Default: 8 MiB of serialized footer bytes, admitted before its owned copy. */
   readonly maxFooterBytes?: number;
@@ -35,7 +35,7 @@ export interface ParquetOpenOptionsType extends ArchiveLimitsType {
 }
 
 /** Row ranges are zero-based; omitted length means the remaining rows, subject to output limits. */
-export interface ParquetReadOptionsType extends ArchiveLimitsType {
+export interface ParquetReadOptionsType extends FormatLimitsType {
   readonly offset?: number;
   readonly length?: number;
   /** Composes with the opening signal; it cannot revoke the opening owner's cancellation. */
@@ -81,16 +81,16 @@ export interface ParquetReadType {
   readonly validity: Uint8Array;
   readonly pages: readonly ParquetPageEvidenceType[];
   readonly integrity: "selected-pages";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 
 /** No source ownership is transferred and no file paths, codecs, queries or mounts are opened. */
-export interface ParquetDatasetType {
+export interface ParquetDataset {
   readonly rows: number;
   readonly columns: readonly ParquetColumnType[];
   readonly rowGroups: readonly ParquetRowGroupType[];
   readonly integrity: "metadata-unverified";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /**
    * Reads one column into typed arrays.
    * @param column Column index from the schema.

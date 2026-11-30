@@ -1,12 +1,12 @@
 /** Native WebHDFS requests with explicit NameNode/DataNode authority. @module */
-import { toInteger } from "../../check.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { checkInteger } from "../../integer.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import { close } from "../../close.ts";
 import { openBytes } from "../../stream/mod.ts";
 import { isBytes, toView } from "../../bytes.ts";
-import { resolveRange } from "../../range.ts";
+import { resolveRange } from "../../client/range.ts";
 import type { FileDriverReadOptionsType, FileDriverSignalOptionsType } from "../../driver/file.ts";
 
 /** Per-target credentials are evaluated only after routing admission.
@@ -95,7 +95,7 @@ export class WebhdfsPublicationError extends Error {
 }
 
 /** The client owns wire semantics; rename/mkdir/recursive delete are not canonical file primitives. */
-export interface WebhdfsClientType {
+export interface WebhdfsClient {
   readonly name: string;
   /**
    * Reads the status of one path, or returns `null` when it does not exist.
@@ -180,8 +180,8 @@ function entry(value: unknown, child: boolean): WebhdfsEntryType {
   return Object.freeze({
     name: row.pathSuffix,
     kind,
-    size: toInteger(row.length, "file length"),
-    lastModified: toInteger(row.modificationTime, "modification time"),
+    size: checkInteger(row.length, "file length"),
+    lastModified: checkInteger(row.modificationTime, "modification time"),
   });
 }
 
@@ -256,7 +256,7 @@ function body(
 }
 
 /** Native HTTP implementation with one admitted redirect, no mutation retries and bounded control JSON. */
-class WebhdfsClient implements WebhdfsClientType {
+class Client implements WebhdfsClient {
   readonly name: string;
   readonly #endpoint: URL;
   readonly #root: string;
@@ -288,10 +288,10 @@ class WebhdfsClient implements WebhdfsClientType {
     this.#auth = options.auth;
     this.#fetch = options.fetch ?? globalThis.fetch;
     this.#policy = options.policy === undefined ? undefined : { ...options.policy };
-    this.#writeBytes = toInteger(options.maxWriteBytes ?? 8 * 1024 * 1024, "maxWriteBytes");
-    this.#readBytes = toInteger(options.maxReadBytes ?? 1024 * 1024 * 1024, "maxReadBytes");
-    this.#entries = toInteger(options.maxEntries ?? 100000, "maxEntries");
-    this.#pages = toInteger(options.maxPages ?? 10000, "maxPages");
+    this.#writeBytes = checkInteger(options.maxWriteBytes ?? 8 * 1024 * 1024, "maxWriteBytes");
+    this.#readBytes = checkInteger(options.maxReadBytes ?? 1024 * 1024 * 1024, "maxReadBytes");
+    this.#entries = checkInteger(options.maxEntries ?? 100000, "maxEntries");
+    this.#pages = checkInteger(options.maxPages ?? 10000, "maxPages");
     this.name = options.name ?? "webhdfs";
   }
 
@@ -467,7 +467,7 @@ class WebhdfsClient implements WebhdfsClientType {
           .DirectoryListing,
       );
       if (typeof listing.remainingEntries !== "number") throw new TypeError("Missing WebHDFS remainingEntries.");
-      const remaining = toInteger(listing.remainingEntries, "remaining entries");
+      const remaining = checkInteger(listing.remainingEntries, "remaining entries");
       const values = object(object(listing.partialListing).FileStatuses).FileStatus;
       if (!Array.isArray(values)) throw new TypeError("Malformed WebHDFS partial listing.");
       if (values.length > this.#entries - result.length) throw new RangeError("WebHDFS listing exceeds maxEntries.");
@@ -512,7 +512,11 @@ class WebhdfsClient implements WebhdfsClientType {
         throw new TypeError("Encoded WebHDFS responses cannot preserve offsets.");
       }
       const text = response.headers.get("content-length");
-      const expected = text === null ? undefined : /^\d+$/.test(text) ? toInteger(Number(text), "Content-Length") : NaN;
+      const expected = text === null
+        ? undefined
+        : /^\d+$/.test(text)
+        ? checkInteger(Number(text), "Content-Length")
+        : NaN;
       const maximum = Math.min(length ?? this.#readBytes, this.#readBytes);
       if (expected !== undefined && (!Number.isSafeInteger(expected) || expected > maximum)) {
         throw new RangeError("WebHDFS Content-Length exceeds its extent or limit.");
@@ -614,6 +618,6 @@ class WebhdfsClient implements WebhdfsClientType {
 }
 
 /** Captures configuration only; every request and credential callback starts from an explicit operation. */
-export function createWebhdfsClient(options: WebhdfsClientOptionsType): WebhdfsClientType {
-  return new WebhdfsClient(options);
+export function createWebhdfsClient(options: WebhdfsClientOptionsType): WebhdfsClient {
+  return new Client(options);
 }

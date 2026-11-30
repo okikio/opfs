@@ -8,8 +8,8 @@
  * @module
  */
 import type { PolicyType } from "./types.ts";
-import { toSafeInteger } from "../../archive/budget.ts";
-import { ArchiveError, invalid } from "../../archive/error.ts";
+import { toSafeInteger } from "../../format/budget.ts";
+import { FormatError, invalid } from "../../format/error.ts";
 
 /** This private EOF distinguishes bounded lookahead from malformed non-EOF grammar. */
 export class NeedMore extends Error {}
@@ -36,7 +36,7 @@ export class Meter {
 }
 
 export function limit(label: string): never {
-  throw new ArchiveError("budget-exceeded", `Parquet ${label} limit exceeded.`);
+  throw new FormatError("budget-exceeded", `Parquet ${label} limit exceeded.`);
 }
 
 /** Struct callbacks retain only fields this profile needs; unknown fields still receive complete bounded validation. */

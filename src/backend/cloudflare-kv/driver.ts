@@ -1,24 +1,19 @@
 /** One raw KV value plus associated versioned metadata; no base64 record tree or Worker discovery. @module */
-import { toInteger } from "../../check.ts";
+import { checkInteger } from "../../integer.ts";
 import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
 import { openBytes } from "../../stream/mod.ts";
 import { close } from "../../close.ts";
-import { resolveRange } from "../../range.ts";
-import { snapshotPut } from "../../publication.ts";
-import type {
-  ObjectBackendType,
-  ObjectDriverType,
-  ObjectListOptionsType,
-  ObjectStatType,
-} from "../../driver/object.ts";
+import { resolveRange } from "../../client/range.ts";
+import { snapshotPut } from "../../client/etag.ts";
+import type { ObjectBackend, ObjectDriver, ObjectListOptionsType, ObjectStatType } from "../../driver/object.ts";
 import { defineObjectDriver } from "../../driver/object.ts";
 import { DriverPlanInputSchema, DriverPlanSchema } from "../../driver/definition.ts";
 
 /** Standard Workers KV value limit; KV Instant has a different contract and is not supported. */
 export const CLOUDFLARE_KV_BYTES = 25 * 1024 * 1024;
 /** Narrow native binding surface. The caller owns credentials, runtime and namespace lifetime. */
-export interface CloudflareKvBindingType {
+export interface CloudflareKvBinding {
   /** Reads a value and its metadata, as the Workers KV binding does. */
   getWithMetadata(
     key: string,
@@ -52,7 +47,7 @@ export interface CloudflareKvPageType {
   readonly cursor?: string;
 }
 /** Native one-page listing stays independently usable, with eventual consistency explicitly retained. */
-export interface CloudflareKvDriverType extends ObjectDriverType {
+export interface CloudflareKvDriver extends ObjectDriver {
   readonly consistency: "eventual";
   /**
    * Lists one page of stored keys under a prefix.
@@ -115,32 +110,36 @@ function stat(value: MetadataType): ObjectStatType {
  * authoritative absence, revision snapshot or native range request is claimed.
  */
 export function createCloudflareKvDriver(
-  binding: CloudflareKvBindingType,
+  binding: CloudflareKvBinding,
   options: CloudflareKvOptionsType,
-): CloudflareKvDriverType {
+): CloudflareKvDriver {
   const prefix = options.prefix;
   text(prefix, 256);
   if (!prefix || !prefix.endsWith("/")) {
     throw new TypeError("Workers KV needs an explicitly reserved prefix ending in a slash.");
   }
-  const maxReadBytes = toInteger(
+  const maxReadBytes = checkInteger(
     options.maxReadBytes ?? CLOUDFLARE_KV_BYTES,
     "Workers KV read policy",
     CLOUDFLARE_KV_BYTES,
   );
-  const maxUploadBytes = toInteger(
+  const maxUploadBytes = checkInteger(
     options.maxUploadBytes ?? CLOUDFLARE_KV_BYTES,
     "Workers KV upload policy",
     CLOUDFLARE_KV_BYTES,
   );
-  const maxChunkBytes = toInteger(options.maxChunkBytes ?? 1024 * 1024, "Workers KV chunk policy", CLOUDFLARE_KV_BYTES);
+  const maxChunkBytes = checkInteger(
+    options.maxChunkBytes ?? 1024 * 1024,
+    "Workers KV chunk policy",
+    CLOUDFLARE_KV_BYTES,
+  );
   if (!maxChunkBytes) throw new RangeError("Workers KV chunk policy must be positive.");
   const cacheTtl = options.cacheTtl;
   const expirationTtl = options.expirationTtl;
-  if (cacheTtl !== undefined && toInteger(cacheTtl, "Workers KV cache TTL") < 30) {
+  if (cacheTtl !== undefined && checkInteger(cacheTtl, "Workers KV cache TTL") < 30) {
     throw new RangeError("Workers KV cache TTL must be at least 30 seconds.");
   }
-  if (expirationTtl !== undefined && toInteger(expirationTtl, "Workers KV expiration TTL") < 60) {
+  if (expirationTtl !== undefined && checkInteger(expirationTtl, "Workers KV expiration TTL") < 60) {
     throw new RangeError("Workers KV expiration TTL must be at least 60 seconds.");
   }
   /** No encoding layer aliases arbitrary provider keys into another path. */
@@ -174,7 +173,7 @@ export function createCloudflareKvDriver(
   /** Native cursors can advance through empty pages; no logical directory grouping is fabricated. */
   async function listKeys(request: Omit<ObjectListOptionsType, "delimiter">): Promise<CloudflareKvPageType> {
     const selected = physical(request.prefix, true);
-    const limit = toInteger(request.limit ?? 1000, "Workers KV page limit", 1000);
+    const limit = checkInteger(request.limit ?? 1000, "Workers KV page limit", 1000);
     if (!limit) throw new RangeError("Workers KV page limit must be positive.");
     if (request.cursor !== undefined) text(request.cursor, 8192);
     request.signal?.throwIfAborted();
@@ -193,12 +192,12 @@ export function createCloudflareKvDriver(
       if (!entry.name.startsWith(selected)) throw new TypeError("Workers KV listing escaped its reserved prefix.");
       const key = entry.name.slice(prefix.length);
       const value = envelope(entry.metadata, key);
-      if (entry.expiration !== undefined) toInteger(entry.expiration, "Workers KV expiration");
+      if (entry.expiration !== undefined) checkInteger(entry.expiration, "Workers KV expiration");
       return { key, ...stat(value), ...(entry.expiration === undefined ? {} : { expiration: entry.expiration }) };
     });
     return { keys, ...(page.list_complete ? {} : { cursor: page.cursor! }) };
   }
-  const backend: ObjectBackendType = {
+  const backend: ObjectBackend = {
     name: "cloudflare-kv",
     ...(options.identity === undefined ? {} : { identity: options.identity }),
     capabilities: {

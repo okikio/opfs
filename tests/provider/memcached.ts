@@ -5,7 +5,7 @@ import { createConnection } from "node:net";
 import type { Socket } from "node:net";
 import { execFileSync } from "node:child_process";
 import { close } from "../../src/close.ts";
-import type { MemcachedChannelType } from "../../src/backend/memcached/client.ts";
+import type { MemcachedChannel } from "../../src/backend/memcached/client.ts";
 import type { StartedTestContainer } from "testcontainers";
 
 export const MEMCACHED_IMAGE =
@@ -27,7 +27,7 @@ function retire(socket: Socket): Promise<void> {
   });
 }
 /** Node's native socket adapter is test-only. Its chunk splitting changes transport delivery, never command bytes or replies. */
-function wrap(socket: Socket, retired: () => void): MemcachedChannelType {
+function wrap(socket: Socket, retired: () => void): MemcachedChannel {
   let closing: Promise<void> | undefined;
   return {
     readable: new ReadableStream<Uint8Array>({
@@ -103,7 +103,7 @@ export class MemcachedFixture implements AsyncDisposable {
     this.#resources = [...resources];
   }
   /** Acquired channels are transferred to the candidate; the fixture retains only an emergency teardown of unclosed sockets. */
-  async openChannel({ signal }: { readonly signal: AbortSignal }): Promise<MemcachedChannelType> {
+  async openChannel({ signal }: { readonly signal: AbortSignal }): Promise<MemcachedChannel> {
     signal.throwIfAborted();
     const socket = createConnection({ host: this.#server.getHost(), port: this.#server.getMappedPort(11211) });
     socket.on("error", () => {});

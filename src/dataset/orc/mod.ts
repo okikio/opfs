@@ -13,7 +13,7 @@ import {
 import { limit, Meter, Wire } from "./wire.ts";
 import type {
   OrcColumnType,
-  OrcDatasetType,
+  OrcDataset,
   OrcOpenOptionsType,
   OrcReadOptionsType,
   OrcReadType,
@@ -22,21 +22,21 @@ import type {
   OrcValuesType,
   PolicyType,
 } from "./types.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../../archive/budget.ts";
-import type { ByteSourceType } from "../../source.ts";
-import { invalid, unsupported } from "../../archive/error.ts";
-import { createView } from "../../archive/field.ts";
-import type { ArchiveLedgerType } from "../../archive/budget.ts";
-export { ArchiveError } from "../../archive/error.ts";
-export { createArchiveLedger } from "../../archive/budget.ts";
-export type { ArchiveErrorCodeType } from "../../archive/error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../../archive/budget.ts";
+import { assertInteger, createFormatLedger, FormatBudget, toSafeInteger } from "../../format/budget.ts";
+import type { ByteSource } from "../../source.ts";
+import { invalid, unsupported } from "../../format/error.ts";
+import { createView } from "../../format/field.ts";
+import type { FormatLedger } from "../../format/budget.ts";
+export { FormatError } from "../../format/error.ts";
+export { createFormatLedger } from "../../format/budget.ts";
+export type { FormatErrorCodeType } from "../../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 
 /** Inspect numeric columns, then decode complete selected column streams in each intersecting stripe.
  * Metadata and values have no checksum/authentication claim. Stable replay is a
  * caller/provider contract and is not established by a source identity alone.
  */
-export async function openOrc(input: ByteSourceType, supplied: OrcOpenOptionsType = {}): Promise<OrcDatasetType> {
+export async function openOrc(input: ByteSource, supplied: OrcOpenOptionsType = {}): Promise<OrcDataset> {
   const options = { ...supplied };
   if (options.allowUnverifiedSource !== undefined && typeof options.allowUnverifiedSource !== "boolean") {
     throw new TypeError("ORC unverified-source policy must be boolean.");
@@ -52,7 +52,7 @@ export async function openOrc(input: ByteSourceType, supplied: OrcOpenOptionsTyp
   if (stability === undefined && !options.allowUnverifiedSource) {
     throw unsupported("ORC requires stable replay evidence.");
   }
-  const source: ByteSourceType = Object.freeze({
+  const source: ByteSource = Object.freeze({
     size,
     ...(identity === undefined ? {} : { identity }),
     ...(stability === undefined ? {} : { stability }),
@@ -72,8 +72,8 @@ export async function openOrc(input: ByteSourceType, supplied: OrcOpenOptionsTyp
     steps: options.maxSteps ?? 8388608,
   };
   for (const [name, count] of Object.entries(policy)) assertInteger(count, `ORC maximum ${name}`);
-  const captured = new WeakMap<ArchiveLedgerType, ArchiveLedgerType>();
-  const capture = (owner: ArchiveLedgerType | undefined): ArchiveLedgerType | undefined => {
+  const captured = new WeakMap<FormatLedger, FormatLedger>();
+  const capture = (owner: FormatLedger | undefined): FormatLedger | undefined => {
     if (!owner) return undefined;
     let saved = captured.get(owner);
     if (!saved) {
@@ -82,9 +82,9 @@ export async function openOrc(input: ByteSourceType, supplied: OrcOpenOptionsTyp
     }
     return saved;
   };
-  const lifetime = createArchiveLedger(options), opening = capture(options.ledger);
-  const together = (owners: readonly (ArchiveLedgerType | undefined)[], signal?: AbortSignal): ArchiveLedgerType => {
-    const unique = [...new Set(owners.filter((owner): owner is ArchiveLedgerType => owner !== undefined))];
+  const lifetime = createFormatLedger(options), opening = capture(options.ledger);
+  const together = (owners: readonly (FormatLedger | undefined)[], signal?: AbortSignal): FormatLedger => {
+    const unique = [...new Set(owners.filter((owner): owner is FormatLedger => owner !== undefined))];
     return {
       reserve(kind, count) {
         for (const owner of unique) {
@@ -95,7 +95,7 @@ export async function openOrc(input: ByteSourceType, supplied: OrcOpenOptionsTyp
       inspect: () => lifetime.inspect(),
     };
   };
-  const budget = new ArchiveBudget(
+  const budget = new FormatBudget(
     source,
     { ...options, ledger: together([lifetime, opening], options.signal) },
     options.signal,
@@ -261,7 +261,7 @@ export async function openOrc(input: ByteSourceType, supplied: OrcOpenOptionsTyp
       if (length > policy.rows) limit("Returned row");
       const owners = together([lifetime, opening, capture(opts.ledger)], signal);
       const credits = { sourceBytes: 0, requests: 0 };
-      const operation = new ArchiveBudget(source, {
+      const operation = new FormatBudget(source, {
         ...opts,
         ledger: {
           reserve(kind, count) {
@@ -450,7 +450,7 @@ export async function openOrc(input: ByteSourceType, supplied: OrcOpenOptionsTyp
 
 export type {
   OrcColumnType,
-  OrcDatasetType,
+  OrcDataset,
   OrcOpenOptionsType,
   OrcReadOptionsType,
   OrcReadType,

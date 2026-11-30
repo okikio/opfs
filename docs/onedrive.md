@@ -67,7 +67,7 @@ including their queries, are secrets and must not be logged or shared.
 Ranges go to the download capability, not the Graph metadata request. A range response must supply HTTP 206 and a finite
 matching Content-Range. A full HTTP 200 substituted for a requested range is refused, as are encoded content and
 mismatched extents; rejected bodies are cancelled. Zero-length reads are local and do not establish remote existence.
-Reads remain mutable: separate calls can observe different revisions. There is no `ByteSourceType`, immutable replay
+Reads remain mutable: separate calls can observe different revisions. There is no `ByteSource`, immutable replay
 identity, verified hash or snapshot-read claim from an ID, tag, size, URL or modification timestamp.
 
 ## Native sessions and partial missing-range evidence
@@ -86,8 +86,8 @@ call the Graph token provider and never carry Graph Authorization or cookies.
 `queryUpload(session)` returns `complete: false`, `expires`, and inclusive missing ranges. A range with no `end` runs
 through the end of the fixed source. These ranges may omit other missing regions; even an empty returned list does not
 prove completion. They are native reconciliation evidence, not a contiguous acknowledged offset. For this reason this
-profile deliberately has no `UploadDestinationType` wrapper. Flattening the first missing range into an offset would
-claim more than the service reports.
+profile deliberately has no `UploadDestination` wrapper. Flattening the first missing range into an offset would claim
+more than the service reports.
 
 `writeUpload(session, offset, bytes)` copies genuine Uint8Array backing bytes before awaiting transport. The caller
 keeps the logical source unchanged and serializes fragments in provider order. Nonfinal fragment lengths must be

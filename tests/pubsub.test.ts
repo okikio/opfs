@@ -7,7 +7,7 @@ import {
   PubsubMessageSchema,
   PubsubOutcomeError,
 } from "../src/backend/pubsub/client.ts";
-import type { FetchType } from "../src/request.ts";
+import type { FetchType } from "../src/client/request.ts";
 import { encodeBase64 } from "@std/encoding/base64";
 const endpoint = "https://pubsub.example/", project = "opfs-pubsub";
 const bytes = new Uint8Array([0, 255, 17, 42, 128, 9]);

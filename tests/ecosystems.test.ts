@@ -7,7 +7,7 @@ import { drizzle } from "drizzle-orm/sqlite-proxy";
 import { createFileSystem } from "../mod.ts";
 import { createDb0Adapter } from "../src/backend/db0/adapter.ts";
 import { createDrizzleAdapter } from "../src/backend/drizzle/adapter.ts";
-import { createDrizzleDriver, type DrizzleColumnType, type DrizzleTableType } from "../src/backend/drizzle/driver.ts";
+import { createDrizzleDriver, type DrizzleColumn, type DrizzleTableType } from "../src/backend/drizzle/driver.ts";
 import { createMemoryAdapter } from "../src/backend/memory/adapter.ts";
 import { createRxDbAdapter, RxDbRecordJsonSchema } from "../src/backend/rxdb/adapter.ts";
 import { createKeyValueBridge } from "../src/bridge/kv.ts";
@@ -354,12 +354,12 @@ describe("ecosystem adapters", () => {
 
   it("retains inferred string and number data from actual caller-owned Drizzle columns", () => {
     const table: DrizzleTableType = DrizzleTestTable;
-    const textColumn: DrizzleColumnType<string> = table.path;
-    const numberColumn: DrizzleColumnType<number> = table.size;
+    const textColumn: DrizzleColumn<string> = table.path;
+    const numberColumn: DrizzleColumn<number> = table.size;
     // @ts-expect-error A textual column cannot store a numeric file size.
-    const wrongNumber: DrizzleColumnType<number> = DrizzleTestTable.path;
+    const wrongNumber: DrizzleColumn<number> = DrizzleTestTable.path;
     // @ts-expect-error A numeric column cannot store a textual file path.
-    const wrongText: DrizzleColumnType<string> = DrizzleTestTable.size;
+    const wrongText: DrizzleColumn<string> = DrizzleTestTable.size;
     expect(textColumn).toBe(DrizzleTestTable.path);
     expect(numberColumn).toBe(DrizzleTestTable.size);
     void wrongNumber;

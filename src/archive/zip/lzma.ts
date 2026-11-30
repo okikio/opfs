@@ -1,14 +1,14 @@
 /** ZIP method-14 framing over the bounded authored raw-LZMA1 decoder. @module */
-import { createLzmaDecoder } from "../lzma.ts";
-import type { LzmaLimitsType, LzmaResultType } from "../lzma.ts";
-import { createView } from "../field.ts";
-import { invalid, unsupported } from "../error.ts";
-import type { ArchiveBudget, ArchiveLimitsType } from "../budget.ts";
-import type { ByteSourceType } from "../../source.ts";
+import { createLzmaDecoder } from "../../codec/lzma.ts";
+import type { LzmaLimitsType, LzmaResultType } from "../../codec/lzma.ts";
+import { createView } from "../../format/field.ts";
+import { invalid, unsupported } from "../../format/error.ts";
+import type { FormatBudget, FormatLimitsType } from "../../format/budget.ts";
+import type { ByteSource } from "../../source.ts";
 import { close } from "../../close.ts";
 
 /**
- * Optional raw-LZMA1 kernel policy. The archive/lzma defaults and hard ceilings apply.
+ * Optional raw-LZMA1 kernel policy. The codec/lzma defaults and hard ceilings apply.
  * ZIP owns framing, expected size, EOS requirement, byte ledgers and cancellation.
  */
 export type ZipLzmaOptionsType = Pick<
@@ -29,12 +29,12 @@ export type ZipLzmaOptionsType = Pick<
  * and dictionary/decoded work remains distinct from selected returned bytes.
  */
 export async function readZipLzma(
-  source: ByteSourceType,
+  source: ByteSource,
   offset: number,
   size: number,
   unpacked: number,
-  limits: ArchiveLimitsType & { readonly signal?: AbortSignal; readonly lzma?: ZipLzmaOptionsType },
-  budget: ArchiveBudget,
+  limits: FormatLimitsType & { readonly signal?: AbortSignal; readonly lzma?: ZipLzmaOptionsType },
+  budget: FormatBudget,
   complete: boolean,
   wanted: number,
   consume: (bytes: Uint8Array) => void,

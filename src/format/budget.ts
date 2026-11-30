@@ -6,14 +6,14 @@
  *
  * @module
  */
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { isBytes, toView } from "../bytes.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import { assertInteger } from "../check.ts";
-export { assertInteger } from "../check.ts";
+import { FormatError, invalid, unsupported } from "./error.ts";
+import { assertInteger } from "../integer.ts";
+export { assertInteger } from "../integer.ts";
 
 /** Finite per-operation policy limits. Counts include parser reads and discarded decoded bytes. */
-export interface ArchiveLimitsType {
+export interface FormatLimitsType {
   /** Aggregate admitted input bytes. Defaults to 64 MiB; failed reads remain charged. */
   readonly maxSourceBytes?: number;
   /** Nonempty addressable reads or stream read attempts. Defaults to 4,096. */
@@ -23,11 +23,11 @@ export interface ArchiveLimitsType {
   /** Returned storage admission. Defaults to 16 MiB; formats can charge conservative allowances. */
   readonly maxOutputBytes?: number;
   /** Share one ledger across nested/open/read operations to prevent per-call budget resets. */
-  readonly ledger?: ArchiveLedgerType;
+  readonly ledger?: FormatLedger;
 }
 
 /** Observable work from one open, scan or member-read operation. */
-export interface ArchiveWorkType {
+export interface FormatWorkType {
   /** Admitted input extents, rather than hidden transport costs inside a foreign source. */
   readonly sourceBytes: number;
   /** Charged read operations, including attempts that later fail. */
@@ -39,15 +39,15 @@ export interface ArchiveWorkType {
 }
 
 /** Aggregate admission across caller-composed readers. Source bytes count archive-level requested extents. */
-export interface ArchiveLedgerType {
+export interface FormatLedger {
   /** Charge before acquisition or allocation; exhausted reservations throw and are never refunded. */
-  reserve(kind: keyof ArchiveWorkType, count: number): void;
+  reserve(kind: keyof FormatWorkType, count: number): void;
   /** Return a detached counter snapshot without performing I/O. */
-  inspect(): ArchiveWorkType;
+  inspect(): FormatWorkType;
 }
 
 /** Creates an explicit aggregate owner; no background work or global accounting is installed. */
-export function createArchiveLedger(options: Omit<ArchiveLimitsType, "ledger"> = {}): ArchiveLedgerType {
+export function createFormatLedger(options: Omit<FormatLimitsType, "ledger"> = {}): FormatLedger {
   const limits = resolveLimits(options);
   const used = { sourceBytes: 0, requests: 0, decodedBytes: 0, outputBytes: 0 };
   const maximum = {
@@ -61,7 +61,7 @@ export function createArchiveLedger(options: Omit<ArchiveLimitsType, "ledger"> =
       assertInteger(count, "Aggregate work count");
       if (!Object.hasOwn(used, kind)) throw new TypeError("Unknown archive work dimension.");
       if (count > maximum[kind] - used[kind]) {
-        throw new ArchiveError("budget-exceeded", `Aggregate ${kind} limit exceeded.`);
+        throw new FormatError("budget-exceeded", `Aggregate ${kind} limit exceeded.`);
       }
       used[kind] += count;
     },
@@ -77,7 +77,7 @@ export function createArchiveLedger(options: Omit<ArchiveLimitsType, "ledger"> =
  * 64 MiB of decoded bytes and 16 MiB of returned bytes. Throws `RangeError` for a value that is not a
  * nonnegative safe integer.
  */
-export function resolveLimits(options: Omit<ArchiveLimitsType, "ledger">): Required<Omit<ArchiveLimitsType, "ledger">> {
+export function resolveLimits(options: Omit<FormatLimitsType, "ledger">): Required<Omit<FormatLimitsType, "ledger">> {
   const limits = {
     maxSourceBytes: options.maxSourceBytes ?? 64 * 1024 * 1024,
     maxRequests: options.maxRequests ?? 4096,
@@ -95,18 +95,18 @@ export function resolveLimits(options: Omit<ArchiveLimitsType, "ledger">): Requi
  * budget per open or read, then reads every extent through it:
  *
  * ```ts
- * const budget = new ArchiveBudget(source, { maxSourceBytes: 1024 * 1024, ledger }, signal);
+ * const budget = new FormatBudget(source, { maxSourceBytes: 1024 * 1024, ledger }, signal);
  * const header = await budget.read(0, 512);
  * budget.decoded(512);
  * console.log(budget.inspect().sourceBytes); // 512
  * ```
  */
-export class ArchiveBudget {
-  readonly #source: ByteSourceType;
+export class FormatBudget {
+  readonly #source: ByteSource;
   readonly #signal: AbortSignal | undefined;
-  readonly #ledger: ArchiveLedgerType | undefined;
+  readonly #ledger: FormatLedger | undefined;
   /** The resolved limits for this operation: caller values where given, defaults otherwise. */
-  readonly limits: Required<Omit<ArchiveLimitsType, "ledger">>;
+  readonly limits: Required<Omit<FormatLimitsType, "ledger">>;
   #sourceBytes = 0;
   #requests = 0;
   #decodedBytes = 0;
@@ -116,7 +116,7 @@ export class ArchiveBudget {
    * Borrows `source` for this operation. `limits.ledger`, when given, is charged for the same work, so several
    * budgets can share one aggregate limit. `signal` is checked before and after each source read.
    */
-  constructor(source: ByteSourceType, limits: ArchiveLimitsType = {}, signal?: AbortSignal) {
+  constructor(source: ByteSource, limits: FormatLimitsType = {}, signal?: AbortSignal) {
     assertInteger(source.size, "Source size");
     this.#source = source;
     this.#signal = signal;
@@ -162,7 +162,7 @@ export class ArchiveBudget {
   }
 
   /** Returns a detached snapshot of the work charged so far. Performs no I/O. */
-  inspect(): ArchiveWorkType {
+  inspect(): FormatWorkType {
     return {
       sourceBytes: this.#sourceBytes,
       requests: this.#requests,
@@ -173,7 +173,7 @@ export class ArchiveBudget {
 
   #charge(current: number, length: number, maximum: number, label: string): void {
     assertInteger(length, `${label} count`);
-    if (length > maximum - current) throw new ArchiveError("budget-exceeded", `${label} limit exceeded.`);
+    if (length > maximum - current) throw new FormatError("budget-exceeded", `${label} limit exceeded.`);
   }
 }
 
@@ -182,10 +182,10 @@ export class ArchiveBudget {
  *
  * Archive and dataset readers call this as they count entries, header bytes or
  * decoded bytes: `assertAtMost(entries.length + 1, limits.maxEntries, "WARC record count")`
- * throws `ArchiveError` with the message `WARC record count limit exceeded.`
+ * throws `FormatError` with the message `WARC record count limit exceeded.`
  */
 export function assertAtMost(value: number, maximum: number, label: string): void {
-  if (value > maximum) throw new ArchiveError("budget-exceeded", `${label} limit exceeded.`);
+  if (value > maximum) throw new FormatError("budget-exceeded", `${label} limit exceeded.`);
 }
 
 /**
@@ -211,8 +211,8 @@ export function toSafeInteger(value: bigint, label: string): number {
  * reaches `options.ledger`, so the caller's aggregate limit holds across all of
  * them: `const ledger = createChildLedger(options)`.
  */
-export function createChildLedger(options: ArchiveLimitsType): ArchiveLedgerType {
-  const local = createArchiveLedger(options);
+export function createChildLedger(options: FormatLimitsType): FormatLedger {
+  const local = createFormatLedger(options);
   const outer = options.ledger;
   return {
     reserve(kind, count) {

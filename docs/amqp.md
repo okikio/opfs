@@ -6,10 +6,10 @@ sockets, URLs, credentials or a broker SDK.
 
 ```ts
 import { AmqpClient, AmqpCompletionError, AmqpOutcomeError } from "@okikio/opfs/amqp";
-import type { AmqpChannelType } from "@okikio/opfs/amqp";
+import type { AmqpChannel } from "@okikio/opfs/amqp";
 
 export async function exchangeMessage(
-  openChannel: (options: { readonly signal: AbortSignal }) => Promise<AmqpChannelType>,
+  openChannel: (options: { readonly signal: AbortSignal }) => Promise<AmqpChannel>,
   auth: { readonly user: string; readonly password: string },
   bytes: Uint8Array,
 ): Promise<Uint8Array | null> {
@@ -74,7 +74,7 @@ delivery/session lifetime; this per-operation profile does not pretend that a ta
 
 ## Ownership, limits and failures
 
-Each operation acquires one fresh exclusive `AmqpChannelType` and retires it, including on malformed peer data or
+Each operation acquires one fresh exclusive `AmqpChannel` and retires it, including on malformed peer data or
 cancellation. A client admits one operation at a time and rejects concurrent calls without queuing. Separate clients do
 not share a global pool. The adapter's `close()` must be idempotent, retire pending IO, and clean up late or partially
 acquired connections if acquisition loses its abort race. A broken adapter can outlive the bounded wait; the client

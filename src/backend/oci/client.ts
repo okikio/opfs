@@ -1,14 +1,14 @@
 /** Bounded OCI Distribution pull operations with explicit content-integrity evidence. @module */
-import { toInteger } from "../../check.ts";
+import { checkInteger } from "../../integer.ts";
 import { z } from "zod";
 import { encodeHex } from "@std/encoding/hex";
 import { toRequestBytes } from "../../bytes.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import { assertExtent } from "../../source.ts";
-import type { ByteSourceType } from "../../source.ts";
+import type { ByteSource } from "../../source.ts";
 import { collectBytes } from "../../stream/mod.ts";
 
 const image = "application/vnd.oci.image.manifest.v1+json";
@@ -156,15 +156,19 @@ export class OciClient {
       if (url.pathname !== "/" || url.search) throw new TypeError("OCI redirect policy requires exact origins.");
       return url.origin;
     }));
-    this.#redirects = toInteger(options.maxRedirects ?? 3, "OCI redirect budget", 10);
-    this.#manifestBytes = toInteger(
+    this.#redirects = checkInteger(options.maxRedirects ?? 3, "OCI redirect budget", 10);
+    this.#manifestBytes = checkInteger(
       options.maxManifestBytes ?? 8 * 1024 * 1024,
       "OCI manifest byte budget",
       64 * 1024 * 1024,
     );
-    this.#blobBytes = toInteger(options.maxBlobBytes ?? 64 * 1024 * 1024, "OCI blob byte budget", 1024 * 1024 * 1024);
-    this.#pages = toInteger(options.maxPages ?? 1000, "OCI page budget");
-    this.#tags = toInteger(options.maxTags ?? 100000, "OCI tag budget");
+    this.#blobBytes = checkInteger(
+      options.maxBlobBytes ?? 64 * 1024 * 1024,
+      "OCI blob byte budget",
+      1024 * 1024 * 1024,
+    );
+    this.#pages = checkInteger(options.maxPages ?? 1000, "OCI page budget");
+    this.#tags = checkInteger(options.maxTags ?? 100000, "OCI tag budget");
   }
   /** Canonical URL parsing is not credential discovery. Relative redirects are resolved by the caller before admission. */
   #url(value: string | URL): URL {
@@ -257,7 +261,7 @@ export class OciClient {
       const value = response.headers.get("content-length");
       if (value !== null) {
         if (!/^\d+$/.test(value)) throw new TypeError("Invalid OCI Content-Length.");
-        declared = toInteger(Number(value), "OCI Content-Length", maximum);
+        declared = checkInteger(Number(value), "OCI Content-Length", maximum);
       }
       if (response.body === null && declared !== 0) throw new TypeError("OCI content response has no body.");
     } catch (cause) {
@@ -347,7 +351,7 @@ export class OciClient {
       if (length === null || !/^\d+$/.test(length)) {
         throw new TypeError("OCI blob metadata requires a safe Content-Length.");
       }
-      return { digest: selected, size: toInteger(Number(length), "OCI blob size"), integrity: "server" };
+      return { digest: selected, size: checkInteger(Number(length), "OCI blob size"), integrity: "server" };
     });
   }
   /** Explicit server-trusted streamed read. A digest-shaped URL is not proof of partial bytes. */
@@ -398,8 +402,8 @@ export class OciClient {
   ): Promise<Uint8Array> {
     const { signal, size } = options;
     const selected = digest(value);
-    const maximum = toInteger(options.maxBytes ?? this.#blobBytes, "OCI blob byte budget", this.#blobBytes);
-    if (size !== undefined) toInteger(size, "OCI expected blob size", maximum);
+    const maximum = checkInteger(options.maxBytes ?? this.#blobBytes, "OCI blob byte budget", this.#blobBytes);
+    if (size !== undefined) checkInteger(size, "OCI expected blob size", maximum);
     const response = await this.#blob(this.#route(`blobs/${selected}`), "GET", new Headers(), signal);
     const bytes = await this.#bytes(response, maximum, signal);
     if (size !== undefined && bytes.byteLength !== size) {
@@ -415,7 +419,7 @@ export class OciClient {
   async openBlobSource(
     value: string,
     options: { readonly maxBytes?: number; readonly size?: number; readonly signal?: AbortSignal } = {},
-  ): Promise<ByteSourceType> {
+  ): Promise<ByteSource> {
     const selected = digest(value);
     const bytes = await this.readBlob(selected, options);
     const size = bytes.byteLength;
@@ -443,7 +447,7 @@ export class OciClient {
       }
       names.add(key);
       if (key === "last") tag(value);
-      else if (!/^\d+$/.test(value) || toInteger(Number(value), "OCI tag page size", 1000) === 0) {
+      else if (!/^\d+$/.test(value) || checkInteger(Number(value), "OCI tag page size", 1000) === 0) {
         throw new TypeError("Invalid OCI tag page size.");
       }
     }
@@ -454,7 +458,7 @@ export class OciClient {
     options: { readonly next?: string; readonly pageSize?: number; readonly signal?: AbortSignal } = {},
   ): Promise<OciTagsType> {
     const { next, signal } = options;
-    const size = toInteger(options.pageSize ?? 100, "OCI tag page size", 1000);
+    const size = checkInteger(options.pageSize ?? 100, "OCI tag page size", 1000);
     if (size === 0) throw new RangeError("OCI tag page size must be positive.");
     const route = this.#route("tags/list");
     const url = next === undefined ? route : this.#next(next, route);

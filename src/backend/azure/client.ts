@@ -1,7 +1,7 @@
 /**
  * Azure Blob Storage over Web Fetch, without the Azure SDK.
  *
- * {@link createAzureClient} returns an {@link AzureClientType}: range reads,
+ * {@link createAzureClient} returns an {@link AzureClient}: range reads,
  * block uploads, conditional replace, list pages and server-side copy, with SAS,
  * bearer or Shared Key authorization. Authorization is in `./sign.ts`, version
  * limits are in `./limits.ts`, block helpers are in `./block.ts`, response
@@ -9,9 +9,9 @@
  *
  * @module
  */
-import { DEFAULT_BLOCK_SIZE, getBlockListBody, getBlocks, getByteStream, getCopyBlocks } from "./block.ts";
-import { assertResponse, getName, getReceipt, getStat } from "./response.ts";
-import { encodePath, getBearerToken, getBodyLength, getSharedKeyAuthorization } from "./sign.ts";
+import { DEFAULT_BLOCK_SIZE, getBlockListBody, getByteStream, planCopyBlocks, readBlocks } from "./block.ts";
+import { assertResponse, createReceipt, getName, parseStat } from "./response.ts";
+import { encodePath, getBodyLength, resolveToken, signSharedKey } from "./sign.ts";
 import {
   atLeast,
   AZURE_LIMITS,
@@ -27,16 +27,16 @@ import {
 import { AzureCommitError, AzureError } from "./error.ts";
 import type {
   AzureBlockType,
+  AzureClient,
   AzureClientOptionsType,
-  AzureClientType,
   AzureCopyBlockType,
   AzureCredentialType,
   AzureRequestOptionsType,
   AzureStorageVersionType,
 } from "./types.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
 import type { DriverPlanInputType, DriverPlanType } from "../../driver/definition.ts";
-import { map } from "../../pool.ts";
+import { pooledMap } from "../../pool.ts";
 
 import type {
   ObjectCopyOptionsType,
@@ -50,18 +50,18 @@ import type {
   ObjectStatType,
 } from "../../driver/object.ts";
 import { isBuffer, isBytes, toRequestBuffer, toRequestBytes } from "../../bytes.ts";
-import { assertRequestStream, isStream } from "../../body.ts";
+import { assertRequestStream, isStream } from "../../client/body.ts";
 import { close } from "../../close.ts";
-import { applyProperties, resolveETag, resolveETagCopy, resolveETagPut } from "../../publication.ts";
-import type { ResponseTextType } from "../../response.ts";
-import { readResponse } from "../../response.ts";
+import { applyProperties, resolveETag, resolveETagCopy, resolveETagPut } from "../../client/etag.ts";
+import type { ResponseTextType } from "../../client/response.ts";
+import { readResponse } from "../../client/response.ts";
 import {
   type FetchType,
   RequestMetrics,
   type RequestMetricsType,
   type RequestPolicyType,
   sendRequest,
-} from "../../request.ts";
+} from "../../client/request.ts";
 import { type AdapterLimitsType, MetricsModeSchema, type MetricsModeType } from "../../schema/mod.ts";
 import { getXmlElements, getXmlText, getXmlValue, parseXmlRoot } from "../../xml.ts";
 
@@ -106,7 +106,7 @@ function setMetadata(headers: Headers, metadata: Readonly<Record<string, string>
  * conditional headers. It does not read credentials from the environment and
  * performs no network work until a method is called.
  */
-class AzureClient implements AzureClientType {
+class Client implements AzureClient {
   /** Configured Blob service endpoint, including Azurite account path when present. */
   readonly #endpoint: URL;
   /** Container exposed by this client. */
@@ -139,7 +139,7 @@ class AzureClient implements AzureClientType {
   /** Credential-free namespace used to bind persistent source identities. */
   readonly identity: string;
   /** Native operations guaranteed for this configured credential/version pair. */
-  readonly capabilities: AzureClientType["capabilities"];
+  readonly capabilities: AzureClient["capabilities"];
   /** Resolved behavior-changing client optimization switches. */
   readonly optimizations: Readonly<{ blockUpload: boolean; serverCopy: boolean }>;
   /** Portable Azure limits exposed to the filesystem planner. */
@@ -228,13 +228,13 @@ class AzureClient implements AzureClientType {
   /** Adds Shared Key, bearer, or caller-defined authorization after all signed headers exist. */
   async #authorize(method: string, url: URL, headers: Headers): Promise<void> {
     if (this.#credential.kind === "bearer") {
-      headers.set("authorization", `Bearer ${await getBearerToken(this.#credential.token)}`);
+      headers.set("authorization", `Bearer ${await resolveToken(this.#credential.token)}`);
       return;
     }
     if (this.#credential.kind === "shared-key") {
       headers.set(
         "authorization",
-        await getSharedKeyAuthorization(
+        await signSharedKey(
           method,
           url,
           headers,
@@ -425,7 +425,7 @@ class AzureClient implements AzureClientType {
     return await readResponse(response, async (text) => {
       if (response.status === 404) return null;
       await assertResponse(response, `Get Blob Properties ${key}`, text);
-      return getStat(response.headers);
+      return parseStat(response.headers);
     });
   }
 
@@ -515,7 +515,7 @@ class AzureClient implements AzureClientType {
       body: getBlockListBody(ids),
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     }, (response, text) => assertResponse(response, `Put Block List ${key}`, text));
-    return getReceipt(response, size, options);
+    return createReceipt(response, size, options);
   }
 
   /**
@@ -529,8 +529,8 @@ class AzureClient implements AzureClientType {
     options: ObjectPutOptionsType,
   ): Promise<ObjectReceiptType> {
     const blockSize = this.#getBlockSize(options.size);
-    const source = getBlocks(body, blockSize, options.signal);
-    const blocks = map(
+    const source = readBlocks(body, blockSize, options.signal);
+    const blocks = pooledMap(
       this.#concurrency,
       source,
       (block) => this.#putBlock(key, block, options.signal),
@@ -574,7 +574,7 @@ class AzureClient implements AzureClientType {
       body: body as Uint8Array<ArrayBuffer>,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     }, (response, text) => assertResponse(response, `Put Blob ${key}`, text));
-    return getReceipt(response, body.byteLength, options);
+    return createReceipt(response, body.byteLength, options);
   }
 
   /** Replaces one blob, using block upload when a single Put Blob is insufficient or the body streams. */
@@ -587,7 +587,7 @@ class AzureClient implements AzureClientType {
     const properties = new Headers(this.#headers);
     this.#getWriteHeaders(options).forEach((value, name) => properties.set(name, value));
     const mediaType = properties.get("x-ms-blob-content-type");
-    const metadata = getStat(properties).metadata;
+    const metadata = parseStat(properties).metadata;
     options = applyProperties(options, {
       ...(mediaType === null ? {} : { mediaType }),
       ...(metadata === undefined ? {} : { metadata }),
@@ -687,7 +687,7 @@ class AzureClient implements AzureClientType {
           new Response(null, { status: 400 }),
         );
       }
-      headers.set("x-ms-copy-source-authorization", `Bearer ${await getBearerToken(this.#credential.token)}`);
+      headers.set("x-ms-copy-source-authorization", `Bearer ${await resolveToken(this.#credential.token)}`);
     }
     return headers;
   }
@@ -741,7 +741,7 @@ class AzureClient implements AzureClientType {
       body: getBlockListBody(blocks.map((block) => block.id)),
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     }, (response, text) => assertResponse(response, `Put Block List ${destination}`, text));
-    return getReceipt(response, source.size, source);
+    return createReceipt(response, source.size, source);
   }
 
   /** Copies a source up to 256 MiB through synchronous Copy Blob From URL. */
@@ -766,7 +766,7 @@ class AzureClient implements AzureClientType {
       if (response.headers.get("x-ms-copy-status") !== "success") {
         throw new Error("Copy Blob From URL did not report synchronous success.");
       }
-      return getReceipt(response, sourceStat.size, sourceStat);
+      return createReceipt(response, sourceStat.size, sourceStat);
     });
   }
 
@@ -819,7 +819,7 @@ class AzureClient implements AzureClientType {
       async (text) =>
         sourceResponse.status === 404
           ? null
-          : getStat((await assertResponse(sourceResponse, "Read copy source properties", text)).headers),
+          : parseStat((await assertResponse(sourceResponse, "Read copy source properties", text)).headers),
     );
     if (sourceStat === null) {
       throw new AzureError(`Copy source '${source}' does not exist.`, new Response(null, { status: 404 }));
@@ -845,9 +845,9 @@ class AzureClient implements AzureClientType {
       );
     }
 
-    const copied = map(
+    const copied = pooledMap(
       this.#concurrency,
-      getCopyBlocks(sourceStat.size, copyBlockSize),
+      planCopyBlocks(sourceStat.size, copyBlockSize),
       (block) => this.#copyBlock(source, destination, block, options, sourceStat.version),
     );
     return await this.#commitCopy(destination, await Array.fromAsync(copied), sourceStat, options);
@@ -871,13 +871,13 @@ class AzureClient implements AzureClientType {
  * });
  * ```
  */
-export function createAzureClient(options: AzureClientOptionsType): AzureClientType {
-  return new AzureClient(options);
+export function createAzureClient(options: AzureClientOptionsType): AzureClient {
+  return new Client(options);
 }
 
 export type {
+  AzureClient,
   AzureClientOptionsType,
-  AzureClientType,
   AzureCredentialType,
   AzureLimitsType,
   AzureRequestOptionsType,

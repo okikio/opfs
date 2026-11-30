@@ -1,5 +1,5 @@
 import { SwiftError } from "./client.ts";
-import type { SwiftClientType } from "./client.ts";
+import type { SwiftClient } from "./client.ts";
 import { createSwiftDriver } from "./driver.ts";
 import type { DriverPlanInputType } from "../../driver/definition.ts";
 import type {
@@ -10,7 +10,7 @@ import type {
 import { getPrimary } from "../../close.ts";
 import { FileSystemError } from "../../error.ts";
 import type { PathType } from "../../path.ts";
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 import { createObjectAdapter } from "../../adapter/object.ts";
 import type { ObjectAdapterOptionsType } from "../../adapter/object.ts";
 
@@ -54,9 +54,9 @@ async function translated<Value>(operation: string, path: PathType, action: () =
  * writers when they need protection from a concurrent overwrite.
  */
 export function createSwiftAdapter(
-  client: SwiftClientType,
+  client: SwiftClient,
   options: SwiftAdapterOptionsType = {},
-): AdapterType<SwiftClientType> {
+): Adapter<SwiftClient> {
   const adapter = createObjectAdapter(createSwiftDriver(client), options);
   return {
     name: adapter.name,

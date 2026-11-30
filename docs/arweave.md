@@ -6,12 +6,12 @@ signed data root. That snapshot can be passed to an archive reader or read by ra
 
 ```ts
 import { verifyArweaveTransaction } from "@okikio/opfs/content/arweave";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
 async function preview(
   id: string,
   header: Uint8Array,
-  payload: ByteSourceType,
+  payload: ByteSource,
   subtle: Pick<SubtleCrypto, "digest" | "importKey" | "verify">,
 ): Promise<Uint8Array> {
   const transaction = await verifyArweaveTransaction(header, {
@@ -161,12 +161,12 @@ supplied independently; nothing searches for newer revisions or resolves a URL.
 ```ts
 import { verifyArweaveTransaction } from "@okikio/opfs/content/arweave";
 import { openArfs } from "@okikio/opfs/content/arfs";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
 interface SuppliedTransaction {
   readonly id: string;
   readonly header: Uint8Array;
-  readonly payload: ByteSourceType;
+  readonly payload: ByteSource;
 }
 async function previewArfs(
   drive: SuppliedTransaction,

@@ -1,16 +1,16 @@
 /** Read-only IPFS gateway access with explicit representation and block trust. @module */
 import { HttpError, openHttpSource } from "../http/client.ts";
 import type { HttpSourceOptionsType } from "../http/client.ts";
-import { sendRequest } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { sendRequest } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import { collectBytes } from "../../stream/mod.ts";
 import { createByteSource } from "../../source.ts";
-import type { ByteSourceType } from "../../source.ts";
+import type { ByteSource } from "../../source.ts";
 import { parseCid, verifyBlock } from "../../content/cid.ts";
 import { openCar } from "../../content/car.ts";
 
 /** Trust is part of the result, so HTTP stability cannot be mistaken for content verification. */
-export interface IpfsSourceType extends ByteSourceType {
+export interface IpfsSource extends ByteSource {
   readonly cid: string;
   readonly verification: "gateway" | "sha2-256";
   readonly representation: "file" | "raw-block";
@@ -55,7 +55,7 @@ function location(gateway: string | URL, cid: string, segments: readonly string[
  * later ranges are slices of the verified bytes. No full-response retry occurs
  * after body acquisition. The caller owns Fetch/authentication resources.
  */
-export async function openIpfsSource(cid: string | Uint8Array, options: IpfsOptionsType): Promise<IpfsSourceType> {
+export async function openIpfsSource(cid: string | Uint8Array, options: IpfsOptionsType): Promise<IpfsSource> {
   const {
     signal,
     mode,

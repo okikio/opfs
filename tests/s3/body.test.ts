@@ -4,7 +4,7 @@ import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
 import { createS3Client } from "../../src/backend/s3/client.ts";
 import { changeStreamPrototype } from "../stream.ts";
-import { isStream } from "../../src/body.ts";
+import { isStream } from "../../src/client/body.ts";
 import { credentials, rejectedResponse, xml } from "./fixture.ts";
 
 describe("S3 source admission precedes publication", () => {

@@ -1,16 +1,16 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
-import { createArchiveLedger, openHdf5 } from "../src/dataset/hdf5.ts";
+import { createFormatLedger, openHdf5 } from "../src/dataset/hdf5.ts";
 import { createByteSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import fixture from "./fixtures/hdf5/independent.json" with { type: "json" };
 const decode = (value: string): Uint8Array => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
 const native = fixture.files[0]!;
 const original = decode(native.bytesBase64);
 const source = () => createByteSource(original, { identity: "independent-classic-hdf5" });
 const open = () => openHdf5(source(), { profile: "classic-contiguous" });
-function mutated(edit: (bytes: Uint8Array, view: DataView) => void): ByteSourceType {
+function mutated(edit: (bytes: Uint8Array, view: DataView) => void): ByteSource {
   const b = new Uint8Array(original);
   edit(b, new DataView(b.buffer));
   return createByteSource(b);
@@ -107,7 +107,7 @@ describe("HDF5 classic contiguous preview", () => {
   });
   it("snapshots source methods/provenance and accepts cross-realm native byte views", async () => {
     let calls = 0;
-    const s: ByteSourceType = {
+    const s: ByteSource = {
       size: original.length,
       identity: "before",
       stability: "caller",
@@ -152,7 +152,7 @@ describe("HDF5 classic contiguous preview", () => {
         return original.slice(o, o + n);
       },
     };
-    const ledger = createArchiveLedger({ maxOutputBytes: 0 });
+    const ledger = createFormatLedger({ maxOutputBytes: 0 });
     const f = await openHdf5(src, { profile: "classic-contiguous", ledger });
     const d = await f.dataset("grid");
     const before = reads;
@@ -167,13 +167,13 @@ describe("HDF5 classic contiguous preview", () => {
     expect(reads).toBe(mark);
   });
   it("deduplicates an inherited external owner and keeps its exhausted allowance on raw source reads", async () => {
-    const ledger = createArchiveLedger();
+    const ledger = createFormatLedger();
     const f = await openHdf5(source(), { profile: "classic-contiguous", ledger });
     const data = await f.dataset("i32_le", { ledger });
     const before = ledger.inspect().outputBytes;
     await data.read({ count: 1, ledger });
     expect(ledger.inspect().outputBytes - before).toBe(4);
-    const empty = createArchiveLedger({ maxOutputBytes: 0 });
+    const empty = createFormatLedger({ maxOutputBytes: 0 });
     const raw = data.source({ ledger: empty });
     await expect(raw.read(0, 1)).rejects.toThrow(/outputBytes/);
   });
@@ -305,7 +305,7 @@ describe("HDF5 classic contiguous preview", () => {
     for (const kind of ["sourceBytes", "requests", "decodedBytes"] as const) {
       let calls = 0;
       const max = 1024 * 1024;
-      const ledger = createArchiveLedger({ maxSourceBytes: max, maxRequests: max, maxDecodedBytes: max });
+      const ledger = createFormatLedger({ maxSourceBytes: max, maxRequests: max, maxDecodedBytes: max });
       const source = {
         size: original.length,
         stability: "caller" as const,

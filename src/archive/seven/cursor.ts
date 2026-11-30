@@ -8,9 +8,9 @@
  * @module
  */
 import type { SevenOpenOptionsType } from "./types.ts";
-import { assertInteger, toSafeInteger } from "../budget.ts";
-import { ArchiveError, invalid, unsupported } from "../error.ts";
-import { createView } from "../field.ts";
+import { assertInteger, toSafeInteger } from "../../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../../format/error.ts";
+import { createView } from "../../format/field.ts";
 import { crc32 } from "../../hash.ts";
 
 export function add(left: number, right: number): number {
@@ -49,7 +49,7 @@ export class Admission {
     for (const [name, value] of Object.entries(this.max)) assertInteger(value, name);
   }
   count(value: number, maximum: number): void {
-    if (value > maximum) throw new ArchiveError("budget-exceeded", "7z metadata admission limit exceeded.");
+    if (value > maximum) throw new FormatError("budget-exceeded", "7z metadata admission limit exceeded.");
   }
   copies(value: number): void {
     this.count(value, this.max.header - this.#copies);
@@ -92,7 +92,7 @@ export class Cursor {
   name(maximum: number): Uint8Array {
     const start = this.#at;
     while (true) {
-      if (this.#at - start + 2 > maximum) throw new ArchiveError("budget-exceeded", "7z filename limit exceeded.");
+      if (this.#at - start + 2 > maximum) throw new FormatError("budget-exceeded", "7z filename limit exceeded.");
       const unit = this.take(2);
       if (unit[0] === 0 && unit[1] === 0) return this.#bytes.subarray(start, this.#at - 2);
     }

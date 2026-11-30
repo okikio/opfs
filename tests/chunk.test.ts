@@ -6,7 +6,7 @@ import { aggregate, close, getPrimary } from "../src/close.ts";
 import { isBytes, toRequestBytes, toView } from "../src/bytes.ts";
 
 import { open, split } from "../src/chunk.ts";
-import { map } from "../src/pool.ts";
+import { pooledMap } from "../src/pool.ts";
 import { within } from "./gate.ts";
 
 describe("byte stream chunking", () => {
@@ -84,7 +84,7 @@ describe("concurrent provider chunks", () => {
       yield 1;
       throw reason;
     }
-    const result = Array.fromAsync(map(2, source(), async (value) => {
+    const result = Array.fromAsync(pooledMap(2, source(), async (value) => {
       entered.resolve();
       await release.promise;
       drained = true;
@@ -110,7 +110,7 @@ describe("concurrent provider chunks", () => {
       yield 1;
       throw reason;
     }
-    const result = Array.fromAsync(map(2, source(), async () => {
+    const result = Array.fromAsync(pooledMap(2, source(), async () => {
       await release.promise;
       throw provider;
     }));
@@ -136,7 +136,7 @@ describe("concurrent provider chunks", () => {
         failed.resolve();
         throw reason;
       }
-      const result = Array.fromAsync(map(2, source(), async () => {
+      const result = Array.fromAsync(pooledMap(2, source(), async () => {
         await release.promise;
         throw reason;
       }));
@@ -171,7 +171,7 @@ describe("concurrent provider chunks", () => {
     }
     let rejected = false;
     try {
-      await within(Array.fromAsync(map(1, source(), async (value) => value)), "undefined source rejection");
+      await within(Array.fromAsync(pooledMap(1, source(), async (value) => value)), "undefined source rejection");
     } catch (reason) {
       rejected = true;
       expect(reason).toBeUndefined();
@@ -181,7 +181,7 @@ describe("concurrent provider chunks", () => {
 
   it("keeps mapper-only failures in the operation-owned aggregate", async () => {
     const provider = new Error("provider-only failure");
-    await expect(Array.fromAsync(map(1, [1], () => {
+    await expect(Array.fromAsync(pooledMap(1, [1], () => {
       throw provider;
     }))).rejects.toMatchObject({ errors: [provider] });
   });
@@ -205,7 +205,7 @@ describe("owned bounded mapping", () => {
     }, { highWaterMark: 0 });
     const input = open(source, 1);
     let settled = false;
-    const result = Array.fromAsync(map(3, input, async (value) => {
+    const result = Array.fromAsync(pooledMap(3, input, async (value) => {
       if (value[0] === 1) {
         await next.promise;
         throw failed;
@@ -234,7 +234,7 @@ describe("owned bounded mapping", () => {
     const second = Promise.withResolvers<void>();
     const entered = Promise.withResolvers<void>();
     let admitted = 0;
-    const pending = Array.fromAsync(map(2, [1, 2, 3, 4], async (value) => {
+    const pending = Array.fromAsync(pooledMap(2, [1, 2, 3, 4], async (value) => {
       admitted++;
       if (value === 1) await first.promise;
       if (value === 2) {
@@ -271,7 +271,7 @@ describe("owned bounded mapping", () => {
     }, { highWaterMark: 0 });
     const input = open(source, 1);
     let calls = 0;
-    const output = map(2, input, async () => {
+    const output = pooledMap(2, input, async () => {
       if (++calls === 2) await held.promise;
       return calls;
     }, { interrupt: () => input.interrupt() });
@@ -303,7 +303,7 @@ describe("owned bounded mapping", () => {
     const admitted = Promise.withResolvers<void>();
     const held = Promise.withResolvers<void>();
     let settled = false;
-    const result = Array.fromAsync(map(2, [1, 2], async (value) => {
+    const result = Array.fromAsync(pooledMap(2, [1, 2], async (value) => {
       if (value === 1) {
         await admitted.promise;
         throw failure;
@@ -334,7 +334,7 @@ describe("owned bounded mapping", () => {
         return this;
       },
     };
-    await expect(Array.fromAsync(map(1, source, async (value) => value))).rejects.toMatchObject({
+    await expect(Array.fromAsync(pooledMap(1, source, async (value) => value))).rejects.toMatchObject({
       errors: [reason, reason],
     });
   });
@@ -557,7 +557,7 @@ describe("mapping terminal entrypoints", () => {
       },
     }, { highWaterMark: 0 });
     const input = open(source, 1);
-    const output = map(2, input, async () => {
+    const output = pooledMap(2, input, async () => {
       calls++;
       await held.promise;
       return 17;
@@ -603,7 +603,7 @@ describe("mapping terminal entrypoints", () => {
       },
     }, { highWaterMark: 0 });
     const input = open(source, 1);
-    const output = map(1, input, async (value) => value, { interrupt: () => input.interrupt() });
+    const output = pooledMap(1, input, async (value) => value, { interrupt: () => input.interrupt() });
     const pending = output.next();
     void pending.catch(() => {});
     let thrown: Promise<IteratorResult<Uint8Array>> | undefined;
@@ -645,7 +645,7 @@ describe("mapping terminal authority", () => {
       },
     }, { highWaterMark: 0 });
     const input = open(source, 1);
-    const output = map(1, input, async (value) => value, { interrupt: () => input.interrupt() });
+    const output = pooledMap(1, input, async (value) => value, { interrupt: () => input.interrupt() });
     const pending = output.next();
     void pending.catch(() => {});
     let first: Promise<IteratorResult<Uint8Array>> | undefined;
@@ -698,7 +698,7 @@ describe("first mapping terminal request", () => {
       },
     }, { highWaterMark: 0 });
     const input = open(source, 1);
-    const output = map(1, input, async (value) => value, { interrupt: () => input.interrupt() });
+    const output = pooledMap(1, input, async (value) => value, { interrupt: () => input.interrupt() });
     const pending = output.next();
     void pending.catch(() => {});
     let returned: Promise<IteratorResult<Uint8Array>> | undefined;
@@ -733,7 +733,7 @@ describe("first mapping terminal request", () => {
     async function* source(): AsyncGenerator<number> {
       throw reason;
     }
-    const output = map(1, source(), async (value) => value);
+    const output = pooledMap(1, source(), async (value) => value);
     await expect(output.next()).rejects.toBe(reason);
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     expect(await output.return(undefined)).toEqual({ done: true, value: undefined });
@@ -816,7 +816,7 @@ describe("completed mapping iterator protocol", () => {
         },
       };
       // Native consumers differ in whether they close a rejected next. Measure
-      // that consumer separately from map's physical input retirement, which
+      // that consumer separately from pooledMap's physical input retirement, which
       // must happen exactly once.
       await expect(within(consume(reference), "native consumer reference")).rejects.toBe(nativeFailure);
       const primary = new Error("actual input failure");
@@ -832,7 +832,7 @@ describe("completed mapping iterator protocol", () => {
           return this;
         },
       };
-      const output = map(1, source, async (value) => value);
+      const output = pooledMap(1, source, async (value) => value);
       const ownedReturn = output.return.bind(output);
       let protocolCloses = 0;
       // A defective consumer/runtime can retry close when close rejects. Bound
@@ -878,7 +878,7 @@ describe("completed mapping iterator protocol", () => {
         },
       }, { highWaterMark: 0 });
       const input = open(source, 1);
-      const output = map(1, input, async (value) => value, { interrupt: () => input.interrupt() });
+      const output = pooledMap(1, input, async (value) => value, { interrupt: () => input.interrupt() });
       const pending = output.next();
       void pending.catch(() => {});
       let thrown: Promise<IteratorResult<Uint8Array>> | undefined;
@@ -943,7 +943,7 @@ describe("completed mapping iterator protocol", () => {
       },
     }, { highWaterMark: 0 });
     const input = open(source, 1);
-    const output = map(1, input, async (value) => value, { interrupt: () => input.interrupt() });
+    const output = pooledMap(1, input, async (value) => value, { interrupt: () => input.interrupt() });
     const pending = output.next();
     void pending.catch(() => {});
     let first: Promise<IteratorResult<Uint8Array>> | undefined;
@@ -987,7 +987,7 @@ it("rejected active return Await still enters physical finally and joins admitte
     },
   }, { highWaterMark: 0 });
   const input = open(source, 1);
-  const output = map(2, input, async () => {
+  const output = pooledMap(2, input, async () => {
     if (++calls === 2) {
       admitted.resolve();
       await held.promise;

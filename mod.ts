@@ -4,7 +4,7 @@
  * The public storage path is:
  *
  * ```text
- * protocol/native API -> client -> driver -> adapter -> FileSystemType
+ * protocol/native API -> client -> driver -> adapter -> FileSystem
  *                                                    |
  *                                                    `-> bridge -> ecosystem
  * ```
@@ -12,13 +12,13 @@
  * A client owns a wire protocol when one exists. A driver owns independently
  * useful backend behavior, requirements, limits, optimizations, planning, and
  * physical metrics. An adapter translates that driver into the small portable
- * filesystem primitive set. `FileSystemType` owns path semantics, coordination,
+ * filesystem primitive set. `FileSystem` owns path semantics, coordination,
  * recursive operations, fallbacks, and OPFS-shaped handles. Reverse ecosystem
  * contracts live under explicit `bridge/*` subpaths.
  *
  * `openFileSystem()` is the browser convenience path. It acquires the native
  * OPFS root, creates the OPFS file driver and adapter, then returns the same
- * `FileSystemType` used by every other backend. Importing this root module does
+ * `FileSystem` used by every other backend. Importing this root module does
  * not open storage or import server/provider integrations.
  *
  * @example Use native browser OPFS.
@@ -46,9 +46,9 @@
 export { createFileSystem } from "./src/filesystem/mod.ts";
 export { openFileSystem } from "./src/backend/opfs/adapter.ts";
 export { FileSystemError, getErrorMessage, getErrorName, toFileSystemError } from "./src/error.ts";
-export { getOpfsContext } from "./src/context.ts";
-export { probeOpfs } from "./src/probe.ts";
-export { WritableFileStream } from "./src/handle.ts";
+export { getOpfsContext } from "./src/browser/context.ts";
+export { probeOpfs } from "./src/browser/probe.ts";
+export { WritableFileStream } from "./src/filesystem/handle.ts";
 export type {
   CopyOptionsType,
   DirectoryEntryType,
@@ -58,7 +58,7 @@ export type {
   ExistsOptionsType,
   FileOptionsType,
   FileStatType,
-  FileSystemType,
+  FileSystem,
   MakeDirectoryOptionsType,
   MoveOptionsType,
   OpenSyncFileOptionsType,
@@ -73,7 +73,7 @@ export type {
   WriteOptionsType,
 } from "./src/filesystem/types.ts";
 export type { HostProfileType } from "./src/driver/host.ts";
-export type { AdapterType, FileSystemOptionsType } from "./src/adapter/definition.ts";
+export type { Adapter, FileSystemOptionsType } from "./src/adapter/definition.ts";
 export type { OpenFileSystemOptionsType } from "./src/backend/opfs/adapter.ts";
 export type {
   CreateWritableOptionsType,
@@ -85,28 +85,28 @@ export type {
   WritableChunkType,
   WritableFileStreamType,
   WriteCommandType,
-} from "./src/handle.ts";
-export type { SyncFileType } from "./src/sync.ts";
-export type { WritableFileType } from "./src/writable.ts";
+} from "./src/filesystem/handle.ts";
+export type { SyncFile } from "./src/filesystem/sync.ts";
+export type { WritableFile } from "./src/filesystem/writable.ts";
 export type { WriteDataType } from "./src/stream/mod.ts";
-export type { BrowserGlobalType } from "./src/context.ts";
+export type { BrowserGlobalType } from "./src/browser/context.ts";
 export type {
   OpfsDirectoryChildHandleType,
-  OpfsDirectoryHandleType,
-  OpfsDriverType,
-  OpfsFileHandleType,
-  OpfsWritableFileStreamType,
+  OpfsDirectoryHandle,
+  OpfsDriver,
+  OpfsFileHandle,
+  OpfsWritableFileStream,
 } from "./src/backend/opfs/driver.ts";
 export type {
+  DriverSyncFile,
+  DriverWritableFile,
+  FileDriver,
   FileDriverCopyOptionsType,
   FileDriverDirectoryEntryType,
   FileDriverMoveOptionsType,
   FileDriverReadOptionsType,
   FileDriverSignalOptionsType,
   FileDriverStatType,
-  FileDriverSyncFileType,
-  FileDriverType,
-  FileDriverWritableFileType,
   FileDriverWriteOptionsType,
   FileEntryKindType,
   FileEntryType,
@@ -143,11 +143,11 @@ export type {
 export type {
   ActionKindType,
   ActionType,
+  Driver,
   DriverInspectionType,
   DriverOperationType,
   DriverPlanInputType,
   DriverPlanType,
-  DriverType,
   ProblemLayerType,
   ProblemSeverityType,
   ProblemType,
@@ -164,4 +164,4 @@ export type {
   WritePlanInputType,
   WriteSourceType,
 } from "./src/plan.ts";
-export type { OpfsCapabilitiesType, OpfsProbeErrorType, OpfsStorageEstimateType } from "./src/probe.ts";
+export type { OpfsCapabilitiesType, OpfsProbeErrorType, OpfsStorageEstimateType } from "./src/browser/probe.ts";

@@ -1,15 +1,15 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { decodeXpress } from "../../src/archive/xpress.ts";
-import { createArchiveLedger, openWim } from "../../src/archive/wim.ts";
+import { decodeXpress } from "../../src/codec/xpress.ts";
+import { createFormatLedger, openWim } from "../../src/archive/wim.ts";
 import { createBlobSource } from "../../src/source.ts";
-import type { ByteSourceType } from "../../src/source.ts";
+import type { ByteSource } from "../../src/source.ts";
 import fixture from "../fixtures/wim/xpress-independent.json" with { type: "json" };
 import tails from "../fixtures/wim/xpress-tail-receipt.json" with { type: "json" };
 
 const chunks = fixture.nativeResources.flatMap((resource) => resource.chunks.filter((chunk) => chunk.compressed));
-const source = (bytes: Uint8Array): ByteSourceType => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
+const source = (bytes: Uint8Array): ByteSource => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
 const packed = (): Uint8Array => decodeBase64(fixture.base64);
 describe("ordinary WIM XPRESS-Huffman selected writer profile", () => {
   it("matches every complete native resource chunk and its independent framing receipt", () => {
@@ -156,7 +156,7 @@ describe("XPRESS WIM public resource and image composition", () => {
   it("admits full selected work before payload reads and preserves opening lifetime ledgers", async () => {
     const bytes = packed(), native = fixture.nativeResources.find((resource) => resource.decoded === 200000)!;
     let calls = 0;
-    const input: ByteSourceType = {
+    const input: ByteSource = {
       size: bytes.length,
       stability: "immutable",
       async read(offset, length) {
@@ -164,7 +164,7 @@ describe("XPRESS WIM public resource and image composition", () => {
         return bytes.slice(offset, offset + length);
       },
     };
-    const ledger = createArchiveLedger({ maxSourceBytes: 1000000 });
+    const ledger = createFormatLedger({ maxSourceBytes: 1000000 });
     const archive = await openWim(input, { ledger });
     const resource = archive.resources.find((resource) => resource.sha1 === native.sha1)!;
     const before = calls;
@@ -218,7 +218,7 @@ describe("XPRESS WIM public resource and image composition", () => {
     );
     await expect(child.read(0, 1, { signal: new AbortController().signal })).rejects.toBe(failure);
     let fail = false;
-    const provider: ByteSourceType = {
+    const provider: ByteSource = {
       size: bytes.length,
       stability: "immutable",
       async read(offset, length) {

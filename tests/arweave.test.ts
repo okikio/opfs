@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64Url } from "@std/encoding/base64url";
 import { runInNewContext } from "node:vm";
 import { createArweaveClient } from "../src/backend/arweave/client.ts";
-import { createArchiveLedger, verifyArweaveTransaction } from "../src/content/arweave.ts";
+import { createFormatLedger, verifyArweaveTransaction } from "../src/content/arweave.ts";
 import type { ArweaveVerifyOptionsType } from "../src/content/arweave.ts";
 import { createByteSource } from "../src/source.ts";
 import { openArfs } from "../src/content/arfs.ts";
@@ -176,9 +176,9 @@ describe("scoped Arweave native signature and full-root snapshots", () => {
     }
   });
   it("retains opening budgets, distinct owners, and deduplicates an identical explicit owner", async () => {
-    const ledger = createArchiveLedger(), raw = header(row.signed);
+    const ledger = createFormatLedger(), raw = header(row.signed);
     const tx = await verifyArweaveTransaction(raw, { ...options(row.signed.id), ledger, ledgers: [ledger] });
-    const other = createArchiveLedger();
+    const other = createFormatLedger();
     const data = await tx.verifyData(createByteSource(Uint8Array.of(17)), {
       ...dataOptions,
       ledger,
@@ -195,7 +195,7 @@ describe("scoped Arweave native signature and full-root snapshots", () => {
   it("caps inherited explicit owners before IO", async () => {
     const tx = await verifyArweaveTransaction(header(row.signed), {
       ...options(row.signed.id),
-      ledgers: Array.from({ length: 16 }, () => createArchiveLedger()),
+      ledgers: Array.from({ length: 16 }, () => createFormatLedger()),
     });
     let reads = 0;
     await expect(tx.verifyData({
@@ -204,7 +204,7 @@ describe("scoped Arweave native signature and full-root snapshots", () => {
         reads++;
         return Promise.resolve(Uint8Array.of(17));
       },
-    }, { ...dataOptions, ledger: createArchiveLedger() })).rejects.toThrow(/ledger count/);
+    }, { ...dataOptions, ledger: createFormatLedger() })).rejects.toThrow(/ledger count/);
     expect(reads).toBe(0);
   });
   it("composes opening abort with fresh child signals and checks after digest", async () => {
@@ -294,7 +294,7 @@ describe("explicit read-only Arweave Fetch client", () => {
     expect(seen).toHaveLength(1);
   });
   it("deduplicates constructor/open/read caller owners and keeps header ceiling admission visible", async () => {
-    const ledger = createArchiveLedger(),
+    const ledger = createFormatLedger(),
       seen: string[] = [],
       raw = header(row.signed),
       client = createArweaveClient({
@@ -401,7 +401,7 @@ describe("explicit read-only Arweave Fetch client", () => {
         fetch: fetchOf(row.signed, original(1), secondSeen),
       });
     const open = await second.open(row.signed.id);
-    await expect(open.read({ ...dataOptions, ledger: createArchiveLedger({ maxSourceBytes: 0 }) })).rejects.toThrow();
+    await expect(open.read({ ...dataOptions, ledger: createFormatLedger({ maxSourceBytes: 0 }) })).rejects.toThrow();
     expect(secondSeen).toHaveLength(1);
   });
   it("captures native crypto methods before Fetch can mutate the supplied capability", async () => {

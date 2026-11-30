@@ -1,7 +1,8 @@
 import { bench, do_not_optimize } from "mitata";
 import { toRequestBytes } from "../src/bytes.ts";
-import { createArchiveLedger } from "../src/archive/budget.ts";
-import { compressStream, createCompressedTar, decompressStream, scanCompressedTar } from "../src/archive/compress.ts";
+import { createFormatLedger } from "../src/format/budget.ts";
+import { compressStream, decompressStream } from "../src/codec/native.ts";
+import { createCompressedTar, scanCompressedTar } from "../src/archive/tar/compress.ts";
 import { expectBytes, payload, report } from "./result.ts";
 
 /** Producer chunks are bounded independently of Blob.stream() runtime choices. No per-pull payload allocation. */
@@ -47,7 +48,7 @@ const bytes = payload(65536); // Deterministic 251-byte period; deliberately com
 for (const format of ["gzip", "deflate", "deflate-raw"] as const) {
   const native = () => streamed(bytes).pipeThrough(new CompressionStream(format));
   const nativeEncoded = new Uint8Array(await new Response(native()).arrayBuffer());
-  const encodeLedger = createArchiveLedger();
+  const encodeLedger = createFormatLedger();
   const encoded = new Uint8Array(
     await new Response(compressStream(streamed(bytes), format, { ledger: encodeLedger })).arrayBuffer(),
   );
@@ -55,7 +56,7 @@ for (const format of ["gzip", "deflate", "deflate-raw"] as const) {
     await new Response(streamed(encoded).pipeThrough(new DecompressionStream(format))).arrayBuffer(),
   );
   expectBytes(nativeDecoded, bytes, `compress/${format}/native-oracle`);
-  const decodeLedger = createArchiveLedger();
+  const decodeLedger = createFormatLedger();
   const decoded = new Uint8Array(
     await new Response(decompressStream(streamed(encoded), format, { ledger: decodeLedger })).arrayBuffer(),
   );

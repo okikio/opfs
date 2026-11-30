@@ -2,10 +2,10 @@
 
 ```ts
 import { createBlobSource } from "@okikio/opfs/source";
-import { createArchiveLedger, openSeven } from "@okikio/opfs/archive/seven";
+import { createFormatLedger, openSeven } from "@okikio/opfs/archive/seven";
 
 export async function preview(archiveBytes: ArrayBuffer): Promise<Uint8Array | undefined> {
-  const ledger = createArchiveLedger({
+  const ledger = createFormatLedger({
     maxSourceBytes: 16 * 1024 * 1024,
     maxRequests: 512,
     maxDecodedBytes: 16 * 1024 * 1024,

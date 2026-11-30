@@ -1,5 +1,5 @@
-import type { FetchType } from "../request.ts";
-import type { UploadDestinationType, UploadStatusType } from "./mod.ts";
+import type { FetchType } from "../client/request.ts";
+import type { UploadDestination, UploadStatusType } from "./mod.ts";
 import { isBytes, toView } from "../bytes.ts";
 
 /** Options for one tus request; cancellation never terminates remote upload state. */
@@ -206,7 +206,7 @@ export class TusClient {
     length: number,
     metadata: Readonly<Record<string, string>> = {},
     options: TusRequestOptionsType = {},
-  ): Promise<UploadDestinationType> {
+  ): Promise<UploadDestination> {
     size(length);
     const encoded = metadataHeader(metadata);
     const capabilities = await this.discover(options);
@@ -235,7 +235,7 @@ export class TusClient {
   }
 
   /** Opens a borrowed remote session without I/O; it does not create directories or a filesystem. */
-  open(value: string | URL): UploadDestinationType {
+  open(value: string | URL): UploadDestination {
     const url = this.#url(value).href;
     return {
       protocol: "tus-1.0.0",

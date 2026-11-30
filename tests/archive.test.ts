@@ -2,9 +2,9 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { runInNewContext } from "node:vm";
-import { createArchiveLedger, openZip } from "../src/archive/zip/mod.ts";
+import { createFormatLedger, openZip } from "../src/archive/zip/mod.ts";
 import { openTar } from "../src/archive/tar/mod.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 
 // Python 3.9 stdlib zipfile, fixed 2020-01-01 timestamp: stored hello, deflated
 // 80,000 ASCII A bytes, duplicate stored name, deflated UTF-8 name. The expected
@@ -16,7 +16,7 @@ const zipFixture =
 const zip64Tail =
   "UEsGBiwAAAAAAAAALQAtAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAANwAAAAAAAAAFwEAAAAAAABQSwYHAAAAAPMBAAAAAAAAAQAAAFBLBQYAAAAA////////////////AAA=";
 
-function source(bytes: Uint8Array = decodeBase64(zipFixture)): ByteSourceType & { reads: [number, number][] } {
+function source(bytes: Uint8Array = decodeBase64(zipFixture)): ByteSource & { reads: [number, number][] } {
   const reads: [number, number][] = [];
   return {
     size: bytes.byteLength,
@@ -177,7 +177,7 @@ describe("bounded ZIP previews", () => {
   });
 
   it("shares decoded and returned-byte admission across independent member reads", async () => {
-    const ledger = createArchiveLedger({ maxDecodedBytes: 8, maxOutputBytes: 8 });
+    const ledger = createFormatLedger({ maxDecodedBytes: 8, maxOutputBytes: 8 });
     const zip = await openZip(source(), { ledger });
     await zip.read(0, { length: 5, ledger });
     await expect(zip.read(2, { length: 5, ledger })).rejects.toMatchObject({ code: "budget-exceeded" });

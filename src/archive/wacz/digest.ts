@@ -15,16 +15,16 @@
  *
  * @module
  */
-import { ArchiveError } from "../error.ts";
+import { FormatError } from "../../format/error.ts";
 import { base32 } from "../warc/header.ts";
-import { readHttpHead } from "../warc/http.ts";
-import type { WarcArchiveType, WarcEntryType } from "../warc/mod.ts";
+import { parseHead } from "../warc/http.ts";
+import type { WarcArchive, WarcEntryType } from "../warc/mod.ts";
 
 /** Options that turn on record digest checks in `verify()`. */
 export interface DigestOptionsType {
   /** Web Crypto, usually `crypto.subtle`. Passing it opts in: the library never reaches for a global. */
   readonly subtle: Pick<SubtleCrypto, "digest">;
-  /** Largest record block hashed. Default 1 MiB, the same default and 16 MiB ceiling as `WarcArchiveType.verifyBlock`. */
+  /** Largest record block hashed. Default 1 MiB, the same default and 16 MiB ceiling as `WarcArchive.verifyBlock`. */
   readonly maxVerifyBytes?: number;
 }
 
@@ -43,14 +43,14 @@ export function getField(entry: WarcEntryType, name: string): string | undefined
  * may not carry `=` padding (warcio pads, this library does not). The label,
  * case and padding are normalized; the encoding (base32 or hex) must match.
  */
-export function getDigest(value: string): string {
+export function normalizeDigest(value: string): string {
   const colon = value.indexOf(":");
   const body = value.slice(colon + 1).replace(/=+$/, "").toLowerCase();
   return colon < 0 ? body : `${value.slice(0, colon).replace("-", "").toLowerCase()}:${body}`;
 }
 
 /** Splits `sha1:<base32>` or `sha256:<base32>` into a Web Crypto name and the value. Other forms return `undefined`. */
-function getAlgorithm(value: string): { readonly name: "SHA-1" | "SHA-256"; readonly value: string } | undefined {
+function parseDigest(value: string): { readonly name: "SHA-1" | "SHA-256"; readonly value: string } | undefined {
   const match = /^(sha-?1|sha-?256):([A-Za-z2-7]+)=*$/i.exec(value.trim());
   if (match === undefined || match === null) return undefined;
   const name = match[1]!.replace("-", "").toLowerCase() === "sha1" ? "SHA-1" : "SHA-256";
@@ -66,20 +66,20 @@ function getAlgorithm(value: string): { readonly name: "SHA-1" | "SHA-256"; read
  * larger than `maxVerifyBytes`.
  */
 export async function checkBlockDigest(
-  warc: WarcArchiveType,
+  warc: WarcArchive,
   entry: WarcEntryType,
   options: DigestOptionsType,
 ): Promise<DigestResultType> {
   if (!entry.readable) return "absent";
   const labelled = getField(entry, "WARC-Block-Digest");
-  if (labelled === undefined || getAlgorithm(labelled) === undefined) return "absent";
+  if (labelled === undefined || parseDigest(labelled) === undefined) return "absent";
   const maximum = options.maxVerifyBytes ?? 1024 * 1024;
   if (entry.size > maximum) return "skipped";
   try {
     await warc.verifyBlock(entry.id, { subtle: options.subtle, maxVerifyBytes: maximum });
     return "matched";
   } catch (cause) {
-    if (cause instanceof ArchiveError && cause.code === "checksum-mismatch") return "failed";
+    if (cause instanceof FormatError && cause.code === "checksum-mismatch") return "failed";
     throw cause;
   }
 }
@@ -94,18 +94,18 @@ export async function checkBlockDigest(
  * writers agree that the payload is the body as sent.
  */
 export async function checkPayloadDigest(
-  warc: WarcArchiveType,
+  warc: WarcArchive,
   entry: WarcEntryType,
   options: DigestOptionsType,
 ): Promise<DigestResultType> {
   if (entry.type !== "response" || !entry.readable) return "absent";
   const labelled = getField(entry, "WARC-Payload-Digest");
-  const algorithm = labelled === undefined ? undefined : getAlgorithm(labelled);
+  const algorithm = labelled === undefined ? undefined : parseDigest(labelled);
   if (algorithm === undefined) return "absent";
   const maximum = options.maxVerifyBytes ?? 1024 * 1024;
   if (entry.size > maximum) return "skipped";
   const block = (await warc.read(entry.id)).bytes;
-  const head = readHttpHead(block);
+  const head = parseHead(block);
   if (head === undefined) return "absent";
   const text = new TextDecoder().decode(block.subarray(0, head.bodyOffset));
   if (/\r?\ntransfer-encoding:[^\r\n]*chunked/i.test(text)) return "absent";

@@ -1,18 +1,18 @@
 /** Native regular-object subset of the OpenStack Swift v1 REST API. @module */
-import { toInteger } from "../../check.ts";
+import { checkInteger } from "../../integer.ts";
 import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
-import { assertRequestStream, isStream } from "../../body.ts";
+import { assertRequestStream, isStream } from "../../client/body.ts";
 import { open } from "../../chunk.ts";
-import type { ChunkSourceType } from "../../chunk.ts";
+import type { ChunkSource } from "../../chunk.ts";
 import { close } from "../../close.ts";
-import { resolveETag, snapshotPut } from "../../publication.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { resolveETag, snapshotPut } from "../../client/etag.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import type {
-  ObjectBackendType,
+  ObjectBackend,
   ObjectDeleteOptionsType,
   ObjectGetOptionsType,
   ObjectListOptionsType,
@@ -39,7 +39,7 @@ export interface SwiftClientOptionsType {
 }
 
 /** Native client operations do not need a filesystem projection. */
-export interface SwiftClientType extends ObjectBackendType {
+export interface SwiftClient extends ObjectBackend {
   readonly identity: string;
   /** Returns counts of requests, retries, failures and responses so far. */
   getMetrics(): RequestMetricsType;
@@ -113,7 +113,7 @@ function stat(headers: Headers): ObjectStatType {
   regular(headers);
   const length = headers.get("content-length");
   if (length === null || !/^\d+$/.test(length)) throw new TypeError("Swift object metadata needs a byte length.");
-  const size = toInteger(Number(length), "Swift object size");
+  const size = checkInteger(Number(length), "Swift object size");
   const tag = etag(headers.get("etag"));
   const modified = headers.get("last-modified");
   const lastModified = modified === null ? undefined : Date.parse(modified);
@@ -132,7 +132,7 @@ function stat(headers: Headers): ObjectStatType {
 }
 
 /** A configured account/container; no network or credential acquisition occurs at import or construction. */
-class SwiftClient implements SwiftClientType {
+class Client implements SwiftClient {
   readonly name = "swift";
   readonly identity: string;
   readonly capabilities = Object.freeze({
@@ -176,8 +176,10 @@ class SwiftClient implements SwiftClientType {
     this.#fetch = options.fetch ?? globalThis.fetch;
     this.#nativeFetch = options.fetch === undefined;
     this.#policy = options.request === undefined ? undefined : { ...options.request };
-    this.#pageSize = toInteger(options.pageSize ?? 1000, "pageSize", 10000, 1);
-    this.limits = Object.freeze({ maxFileBytes: toInteger(options.maxObjectBytes ?? 5 * 1024 ** 3, "maxObjectBytes") });
+    this.#pageSize = checkInteger(options.pageSize ?? 1000, "pageSize", 10000, 1);
+    this.limits = Object.freeze({
+      maxFileBytes: checkInteger(options.maxObjectBytes ?? 5 * 1024 ** 3, "maxObjectBytes"),
+    });
     this.identity = JSON.stringify(["swift", endpoint.origin, endpoint.pathname, this.#container]);
     this.#url(); // Validate the namespace before any request.
   }
@@ -308,14 +310,14 @@ class SwiftClient implements SwiftClientType {
       headers.set(`x-object-meta-${name}`, value);
       metadata[name.toLowerCase()] = headers.get(`x-object-meta-${name}`)!;
     }
-    if (request.size !== undefined) toInteger(request.size, "Upload size", this.limits.maxFileBytes);
+    if (request.size !== undefined) checkInteger(request.size, "Upload size", this.limits.maxFileBytes);
     let count = 0;
     let complete = false;
-    let chunks: ChunkSourceType | undefined;
+    let chunks: ChunkSource | undefined;
     let payload: Uint8Array<ArrayBuffer> | ReadableStream<Uint8Array>;
     if (isBytes(body)) {
       const view = toView(body);
-      toInteger(view.byteLength, "Upload size", this.limits.maxFileBytes);
+      checkInteger(view.byteLength, "Upload size", this.limits.maxFileBytes);
       if (request.size !== undefined && request.size !== view.byteLength) throw new RangeError("Swift size mismatch.");
       payload = new Uint8Array(view);
       count = payload.byteLength;
@@ -335,7 +337,7 @@ class SwiftClient implements SwiftClientType {
               complete = true;
               output.close();
             } else {
-              toInteger(count + next.value.byteLength, "Upload size", this.limits.maxFileBytes);
+              checkInteger(count + next.value.byteLength, "Upload size", this.limits.maxFileBytes);
               if (request.size !== undefined && count + next.value.byteLength > request.size) {
                 throw new RangeError("Swift stream exceeds its declared size.");
               }
@@ -409,7 +411,7 @@ class SwiftClient implements SwiftClientType {
 
   async list(options: ObjectListOptionsType): Promise<ObjectListType> {
     const { prefix, delimiter, cursor, signal } = options;
-    const limit = toInteger(options.limit ?? this.#pageSize, "Page size", 10000, 1);
+    const limit = checkInteger(options.limit ?? this.#pageSize, "Page size", 10000, 1);
     if (delimiter !== undefined && [...delimiter].length !== 1) {
       throw new TypeError("Swift delimiter is one character.");
     }
@@ -478,6 +480,6 @@ class SwiftClient implements SwiftClientType {
 }
 
 /** Configure the native Swift regular-object profile without discovery or credential reads. */
-export function createSwiftClient(options: SwiftClientOptionsType): SwiftClientType {
-  return new SwiftClient(options);
+export function createSwiftClient(options: SwiftClientOptionsType): SwiftClient {
+  return new Client(options);
 }

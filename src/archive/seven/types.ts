@@ -3,8 +3,8 @@
  *
  * @module
  */
-import type { LzmaLimitsType } from "../lzma.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "../budget.ts";
+import type { LzmaLimitsType } from "../../codec/lzma.ts";
+import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 
 /** Method and properties are inert hex metadata; no codec is loaded or invoked. */
 export interface SevenCoderType {
@@ -57,7 +57,7 @@ export type SevenLzmaOptionsType = Pick<
 >;
 
 /** Finite index admission. No decoder, registry or source lifetime is acquired. */
-export interface SevenOpenOptionsType extends ArchiveLimitsType {
+export interface SevenOpenOptionsType extends FormatLimitsType {
   /** Defaults match the bounded LZMA engine; opening policy is inherited by member reads. */
   readonly lzma?: SevenLzmaOptionsType;
   readonly signal?: AbortSignal;
@@ -80,7 +80,7 @@ export interface SevenOpenOptionsType extends ArchiveLimitsType {
 }
 
 /** Selected output range with independent work limits; verification can scan the whole file. */
-export interface SevenReadOptionsType extends ArchiveLimitsType {
+export interface SevenReadOptionsType extends FormatLimitsType {
   /** Override inherited codec limits for this decode, without replacing aggregate byte ownership. */
   readonly lzma?: SevenLzmaOptionsType;
   readonly signal?: AbortSignal;
@@ -104,11 +104,11 @@ export interface SevenReadType {
   readonly checks: readonly SevenCheckType[];
   /** Present for a decoded compressed member; a prefix has no complete terminal evidence. */
   readonly decoding?: "complete" | "prefix";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 
 /** Immutable index over a borrowed replayable source. No file is extracted or source closed. */
-export interface SevenArchiveType {
+export interface SevenArchive {
   readonly entries: readonly SevenEntryType[];
   readonly folders: readonly SevenFolderType[];
   readonly packs: readonly SevenPackType[];
@@ -123,7 +123,7 @@ export interface SevenArchiveType {
       readonly checks: readonly SevenCheckType[];
     };
   };
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";

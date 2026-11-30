@@ -10,8 +10,8 @@ import {
 } from "./metadata.ts";
 import { GcsError, GcsPublicationError } from "./error.ts";
 import type {
+  GcsClient,
   GcsClientOptionsType,
-  GcsClientType,
   GcsCopyOptionsType,
   GcsDeleteOptionsType,
   GcsGetOptionsType,
@@ -24,22 +24,22 @@ import type {
   GcsUploadType,
   GcsUploadWriteOptionsType,
 } from "./types.ts";
-import { toInteger } from "../../check.ts";
+import { checkInteger } from "../../integer.ts";
 import { z } from "zod";
 
 import { isBytes, toRequestBytes } from "../../bytes.ts";
-import { isStream } from "../../body.ts";
+import { isStream } from "../../client/body.ts";
 import { open } from "../../chunk.ts";
 import { close } from "../../close.ts";
 import type { ObjectListOptionsType } from "../../driver/object.ts";
-import { resolveRange } from "../../range.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
-import type { UploadDestinationType, UploadStatusType } from "../../transfer/mod.ts";
+import { resolveRange } from "../../client/range.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
+import type { UploadDestination, UploadStatusType } from "../../transfer/mod.ts";
 
 /** Owns a configured service origin and request metrics; no background work starts. */
-class GcsClient implements GcsClientType {
+class Client implements GcsClient {
   readonly name = "gcs";
   /** Credential-free namespace used to bind persistent source identities. */
   readonly identity: string;
@@ -73,11 +73,11 @@ class GcsClient implements GcsClientType {
       throw new TypeError("GCS endpoint must be an HTTP(S) service origin without credentials, path or query.");
     }
     const size = options.chunkSize ?? 8 * 1024 * 1024;
-    toInteger(size, "Upload chunk size");
+    checkInteger(size, "Upload chunk size");
     if (size === 0 || size % GCS_CHUNK_BYTES !== 0) {
       throw new RangeError("Upload chunk size must be a positive 256 KiB multiple.");
     }
-    const maxRewrite = toInteger(options.maxRewriteRequests ?? 1024, "Rewrite request limit");
+    const maxRewrite = checkInteger(options.maxRewriteRequests ?? 1024, "Rewrite request limit");
     if (maxRewrite === 0) throw new RangeError("Rewrite request limit must be positive.");
     this.identity = JSON.stringify(["gcs", endpoint.origin, endpoint.pathname, options.bucket]);
     this.#origin = endpoint.origin;
@@ -106,7 +106,7 @@ class GcsClient implements GcsClientType {
     if (url.origin !== this.#origin || url.username || url.password || url.hash) {
       throw new TypeError("GCS session is outside the configured origin.");
     }
-    if (upload.size !== undefined) toInteger(upload.size, "Upload total", GCS_MAX_BYTES);
+    if (upload.size !== undefined) checkInteger(upload.size, "Upload total", GCS_MAX_BYTES);
     if (upload.storageClass !== undefined) GcsStorageClassSchema.parse(upload.storageClass);
     return url;
   }
@@ -224,9 +224,9 @@ class GcsClient implements GcsClientType {
         if (response.status !== 206 || match === null) {
           throw new TypeError("GCS did not honor the requested byte range.");
         }
-        const start = toInteger(Number(match[1]), "Range start");
-        const end = toInteger(Number(match[2]), "Range end");
-        const total = toInteger(Number(match[3]), "Range total", GCS_MAX_BYTES);
+        const start = checkInteger(Number(match[1]), "Range start");
+        const end = checkInteger(Number(match[2]), "Range end");
+        const total = checkInteger(Number(match[3]), "Range total", GCS_MAX_BYTES);
         if (
           start !== (options.at ?? 0) || end < start || end >= total ||
           (options.length !== undefined && end !== Math.min(total - 1, start + options.length - 1))
@@ -266,7 +266,7 @@ class GcsClient implements GcsClientType {
   }
 
   async list(options: ObjectListOptionsType): Promise<GcsListType> {
-    if (options.limit !== undefined && (toInteger(options.limit, "List limit", 1000) === 0)) {
+    if (options.limit !== undefined && (checkInteger(options.limit, "List limit", 1000) === 0)) {
       throw new RangeError("List limit must be positive.");
     }
     const data = z.object({
@@ -316,7 +316,7 @@ class GcsClient implements GcsClientType {
       : GcsStorageClassSchema.parse(options.storageClass);
     const match = condition(options);
     const metadataMatch = metageneration(options.ifMetagenerationMatch, match);
-    if (options.size !== undefined) toInteger(options.size, "Upload size", GCS_MAX_BYTES);
+    if (options.size !== undefined) checkInteger(options.size, "Upload size", GCS_MAX_BYTES);
     const response = await this.#send(this.#path(undefined, true), "POST", {
       query: { uploadType: "resumable", name: key, ifGenerationMatch: match, ifMetagenerationMatch: metadataMatch },
       headers: {
@@ -352,7 +352,9 @@ class GcsClient implements GcsClientType {
         const value = response.headers.get("range");
         const match = value === null ? undefined : /^bytes=0-(\d+)$/.exec(value);
         if (value !== null && !match) throw new TypeError("GCS upload acknowledgement has an invalid retained range.");
-        const offset = match === undefined ? 0 : toInteger(Number(match![1]) + 1, "Acknowledged offset", GCS_MAX_BYTES);
+        const offset = match === undefined
+          ? 0
+          : checkInteger(Number(match![1]) + 1, "Acknowledged offset", GCS_MAX_BYTES);
         if ((maximum !== undefined && offset > maximum) || (upload.size !== undefined && offset > upload.size)) {
           throw new TypeError("GCS acknowledged bytes beyond the submitted extent.");
         }
@@ -398,11 +400,11 @@ class GcsClient implements GcsClientType {
   ): Promise<GcsUploadStatusType> {
     upload = { ...upload };
     const url = this.#session(upload);
-    const offset = toInteger(options.offset, "Upload offset", GCS_MAX_BYTES);
+    const offset = checkInteger(options.offset, "Upload offset", GCS_MAX_BYTES);
     const bytes = toRequestBytes(body);
-    const end = toInteger(offset + bytes.byteLength, "Upload extent", GCS_MAX_BYTES);
+    const end = checkInteger(offset + bytes.byteLength, "Upload extent", GCS_MAX_BYTES);
     const total = options.total ?? upload.size;
-    if (total !== undefined) toInteger(total, "Upload total", GCS_MAX_BYTES);
+    if (total !== undefined) checkInteger(total, "Upload total", GCS_MAX_BYTES);
     if (upload.size !== undefined && total !== upload.size) {
       throw new TypeError("Upload total changed from session creation.");
     }
@@ -472,7 +474,7 @@ class GcsClient implements GcsClientType {
       return result.receipt;
     }
     if (!isStream(body)) throw new TypeError("A GCS upload body must be bytes or a native readable stream.");
-    if (options.size !== undefined) toInteger(options.size, "Upload size", GCS_MAX_BYTES);
+    if (options.size !== undefined) checkInteger(options.size, "Upload size", GCS_MAX_BYTES);
     const chunks = open(body, this.#chunkSize, options.signal);
     let primary: readonly unknown[] = [];
     try {
@@ -575,8 +577,8 @@ class GcsClient implements GcsClientType {
 }
 
 /** Creates an import-safe native JSON API client; credentials remain application-owned. */
-export function createGcsClient(options: GcsClientOptionsType): GcsClientType {
-  return new GcsClient(options);
+export function createGcsClient(options: GcsClientOptionsType): GcsClient {
+  return new Client(options);
 }
 
 /**
@@ -586,10 +588,10 @@ export function createGcsClient(options: GcsClientOptionsType): GcsClientType {
  * actual GCS receipt. The caller owns exclusive writing, source identity and
  * protected checkpoint persistence. No network request occurs during wrapping.
  */
-export function createGcsUploadDestination(client: GcsClientType, upload: GcsUploadType): UploadDestinationType {
+export function createGcsUploadDestination(client: GcsClient, upload: GcsUploadType): UploadDestination {
   upload = Object.freeze({ ...upload });
   if (upload.size === undefined) throw new TypeError("Checkpoint transfer requires a known GCS session size.");
-  const size = toInteger(upload.size, "Upload total", GCS_MAX_BYTES);
+  const size = checkInteger(upload.size, "Upload total", GCS_MAX_BYTES);
   let completed: UploadStatusType | undefined;
   const status = (result: GcsUploadStatusType): UploadStatusType => {
     const value = { offset: result.offset, size, complete: result.complete };
@@ -635,8 +637,8 @@ export function createGcsUploadDestination(client: GcsClientType, upload: GcsUpl
 }
 
 export type {
+  GcsClient,
   GcsClientOptionsType,
-  GcsClientType,
   GcsCopyOptionsType,
   GcsDeleteOptionsType,
   GcsGetOptionsType,

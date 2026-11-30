@@ -2,9 +2,9 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import { createArchiveLedger, openLas } from "../src/dataset/las.ts";
+import { createFormatLedger, openLas } from "../src/dataset/las.ts";
 import type { LasReadType } from "../src/dataset/las.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import fixture from "./fixtures/las/independent.json" with { type: "json" };
 
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
@@ -173,7 +173,7 @@ describe("LAS1.2 bounded point preview", () => {
     const bytes = control();
     new DataView(bytes.buffer).setUint32(96, 0xffffffff, true);
     await expect(openLas(source(bytes))).rejects.toThrow();
-    const malformed: ByteSourceType = {
+    const malformed: ByteSource = {
       size: 227,
       stability: "immutable",
       async read() {
@@ -185,7 +185,7 @@ describe("LAS1.2 bounded point preview", () => {
   it("preadmits selected source/request/decoded/output costs and retains opening/additional ledger authority", async () => {
     const bytes = control();
     let reads = 0;
-    const input: ByteSourceType = {
+    const input: ByteSource = {
       size: bytes.length,
       stability: "immutable",
       async read(at, n) {
@@ -193,7 +193,7 @@ describe("LAS1.2 bounded point preview", () => {
         return bytes.slice(at, at + n);
       },
     };
-    const ledger = createArchiveLedger(), array = await openLas(input, { ledger });
+    const ledger = createFormatLedger(), array = await openLas(input, { ledger });
     reads = 0;
     const result = await array.read({ count: 1, ledger });
     expect(ledger.inspect().sourceBytes).toBe(247);
@@ -204,15 +204,15 @@ describe("LAS1.2 bounded point preview", () => {
       await expect(array.read({ count: 1, ...opts })).rejects.toThrow();
       expect(reads).toBe(0);
     }
-    const blocked = await openLas(input, { ledger: createArchiveLedger({ maxSourceBytes: 227 }) });
+    const blocked = await openLas(input, { ledger: createFormatLedger({ maxSourceBytes: 227 }) });
     reads = 0;
     await expect(blocked.read({ count: 1 })).rejects.toThrow();
     expect(reads).toBe(0);
-    const blockedRequests = await openLas(input, { ledger: createArchiveLedger({ maxRequests: 1 }) });
+    const blockedRequests = await openLas(input, { ledger: createFormatLedger({ maxRequests: 1 }) });
     reads = 0;
     await expect(blockedRequests.read({ count: 1 })).rejects.toThrow();
     expect(reads).toBe(0);
-    await expect(array.read({ count: 1, ledger: createArchiveLedger({ maxOutputBytes: 0 }) })).rejects.toThrow();
+    await expect(array.read({ count: 1, ledger: createFormatLedger({ maxOutputBytes: 0 }) })).rejects.toThrow();
     await expect((await openLas(input, { maxPoints: 1 })).read({ count: 2 })).rejects.toThrow();
     await expect(openLas(input, { maxMetadataBytes: 226 })).rejects.toThrow();
     const item = fixture.fixtures.find((x) => x.extra && x.count === 37)!;
@@ -222,7 +222,7 @@ describe("LAS1.2 bounded point preview", () => {
     const bytes = control(),
       reason = new Error("abort"),
       parent = new AbortController(),
-      input: ByteSourceType = {
+      input: ByteSource = {
         size: bytes.length,
         stability: "caller",
         async read(at, n) {

@@ -6,7 +6,7 @@ import type {
   GlacierCredentialSourceType,
   GlacierOperationOptionsType,
   GlacierOptionsType,
-  GlacierOutputSourceType,
+  GlacierOutputSource,
   GlacierPartsType,
   GlacierReceiptType,
   GlacierUploadsType,
@@ -28,12 +28,12 @@ import {
   SizeSchema,
 } from "./schema.ts";
 import { z } from "zod";
-import { deriveSigningKey, hex, hmac, sha256 } from "../../sigv4.ts";
-import { isBytes, toView } from "../../bytes.ts";
+import { deriveSigningKey, hmac, sha256 } from "../../client/sigv4.ts";
+import { hex, isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
-import { readResponse } from "../../response.ts";
-import { getRequestPolicy, sendRequest } from "../../request.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
+import { readResponse } from "../../client/response.ts";
+import { parseRequestPolicy, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import { assertExtent } from "../../source.ts";
 
 /** Capture the signal object before awaiting; replacement of an options property cannot redirect active ownership. */
@@ -111,7 +111,7 @@ export class GlacierClient {
       : Object.freeze(GlacierCredentialsSchema.parse(options.credentials));
     const max = options.maxBodyBytes ?? 16 * GLACIER_MIB;
     SizeSchema.positive().parse(max);
-    const policy = Object.freeze(getRequestPolicy(options.requestPolicy));
+    const policy = Object.freeze(parseRequestPolicy(options.requestPolicy));
     this.#endpoint = endpoint;
     this.#prefix = `${endpoint.pathname.replace(/\/$/, "")}/${encode(options.account)}/vaults/${encode(options.vault)}`;
     this.#account = options.account;
@@ -708,7 +708,7 @@ export class GlacierClient {
     }
   }
   /** Describe once, then borrow completed finite output. Identity is stable; availability can expire after completion. */
-  async openOutput(id: string, options: GlacierOperationOptionsType = {}): Promise<GlacierOutputSourceType> {
+  async openOutput(id: string, options: GlacierOperationOptionsType = {}): Promise<GlacierOutputSource> {
     const job = await this.describeJob(id, options);
     if (!job.Completed || job.StatusCode !== "Succeeded") throw new TypeError("Glacier output is pending or failed.");
     const size = outputSize(job);
@@ -752,7 +752,7 @@ export type {
   GlacierCredentialSourceType,
   GlacierOperationOptionsType,
   GlacierOptionsType,
-  GlacierOutputSourceType,
+  GlacierOutputSource,
   GlacierPartsType,
   GlacierReceiptType,
   GlacierUploadsType,

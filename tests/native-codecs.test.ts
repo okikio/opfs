@@ -1,8 +1,9 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { ArchiveError } from "../src/archive/error.ts";
-import { compressStream, createCompressedTar, decompressStream, scanCompressedTar } from "../src/archive/compress.ts";
+import { FormatError } from "../src/format/error.ts";
+import { compressStream, decompressStream } from "../src/codec/native.ts";
+import { createCompressedTar, scanCompressedTar } from "../src/archive/tar/compress.ts";
 import fixtures from "./fixtures/compression/native.json" with { type: "json" };
 
 function stream(bytes: Uint8Array, chunk = 64): ReadableStream<Uint8Array> {
@@ -41,8 +42,8 @@ describe("optional native Brotli and Zstandard codecs", () => {
       try {
         decoded = decompressStream(input, format);
       } catch (reason) {
-        expect(reason).toBeInstanceOf(ArchiveError);
-        expect((reason as ArchiveError).code).toBe("unsupported-profile");
+        expect(reason).toBeInstanceOf(FormatError);
+        expect((reason as FormatError).code).toBe("unsupported-profile");
         expect(input.locked).toBe(false);
         return;
       }
@@ -53,13 +54,13 @@ describe("optional native Brotli and Zstandard codecs", () => {
       }
       expect(await collect(decompressStream(stream(decodeBase64(fixture.empty)), format))).toEqual(new Uint8Array());
       await expect(collect(decompressStream(stream(encoded), format, { maxDecodedBytes: expected.length - 1 }))).rejects
-        .toBeInstanceOf(ArchiveError);
+        .toBeInstanceOf(FormatError);
       await expect(collect(decompressStream(stream(encoded.subarray(0, -1)), format))).rejects.toBeInstanceOf(Error);
       let encodedStream: ReadableStream<Uint8Array>;
       try {
         encodedStream = compressStream(stream(expected), format);
       } catch (reason) {
-        expect((reason as ArchiveError).code).toBe("unsupported-profile");
+        expect((reason as FormatError).code).toBe("unsupported-profile");
         return;
       }
       expect(await collect(decompressStream(encodedStream, format))).toEqual(expected);

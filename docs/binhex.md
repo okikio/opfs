@@ -41,7 +41,7 @@ publisher, name, freshness or source. This format has no native encryption.
 
 Encoded offsets cannot be derived from decoded offsets. Every read starts decoding again from the beginning. A 37-byte
 resource preview therefore decodes the preceding data fork and the complete resource fork by default. This is replayable
-access over a borrowed `ByteSourceType`, rather than a physical random-access index.
+access over a borrowed `ByteSource`, rather than a physical random-access index.
 
 For a partial selection with no complete selected-fork check, pass `verify: false`; its selected-fork evidence remains
 `pending`. Any preceding complete data fork is still checked. Complete selections, including complete empty forks,

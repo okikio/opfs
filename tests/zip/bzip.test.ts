@@ -1,11 +1,11 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createArchiveLedger, openZip } from "../../src/archive/zip/mod.ts";
-import type { ByteSourceType } from "../../src/source.ts";
+import { createFormatLedger, openZip } from "../../src/archive/zip/mod.ts";
+import type { ByteSource } from "../../src/source.ts";
 import fixtures from "../fixtures/zip-bzip/independent.json" with { type: "json" };
 
-function source(bytes: Uint8Array): ByteSourceType & { reads: number; bytes: number } {
+function source(bytes: Uint8Array): ByteSource & { reads: number; bytes: number } {
   return {
     size: bytes.length,
     stability: "immutable",
@@ -64,7 +64,7 @@ describe("ZIP method 12 BZip2 preview", () => {
   });
   it("keeps prefix ZIP/stream checks pending while verifying covering blocks and bounds exact selected output", async () => {
     const input = source(decodeBase64(native.archive.base64));
-    const ledger = createArchiveLedger({ maxOutputBytes: 64 });
+    const ledger = createFormatLedger({ maxOutputBytes: 64 });
     const archive = await openZip(input, { ledger });
     const entry = archive.entries.find((item) => item.name === many.name)!;
     input.reads = 0;
@@ -96,7 +96,7 @@ describe("ZIP method 12 BZip2 preview", () => {
     for (const where of [many.offset + 10, many.offset + many.compressedSize - 5]) {
       const bytes = raw.slice();
       bytes[where] = bytes[where]! ^ 128;
-      const ledger = createArchiveLedger();
+      const ledger = createFormatLedger();
       const archive = await openZip(source(bytes), { ledger });
       await expect(archive.read(archive.entries.find((entry) => entry.name === many.name)!.id)).rejects.toThrow();
       if (where === many.offset + 10) expect(ledger.inspect().outputBytes).toBe(0);
@@ -129,7 +129,7 @@ describe("ZIP method 12 BZip2 preview", () => {
       const id = archive.entries.find((entry) => entry.name === many.name)!.id;
       await expect(archive.read(id, { length: 1, bzip })).rejects.toMatchObject({ code: "budget-exceeded" });
     }
-    const ledger = createArchiveLedger({ maxOutputBytes: 1 });
+    const ledger = createFormatLedger({ maxOutputBytes: 1 });
     const archive = await openZip(source(bytes), { ledger });
     const id = archive.entries.find((entry) => entry.name === many.name)!.id;
     const result = await archive.read(id, { length: 1, ledger });
@@ -143,7 +143,7 @@ describe("ZIP method 12 BZip2 preview", () => {
     });
     // A rejected request never reaches the packed member, even with a fresh kernel.
     const input = source(bytes), probe = await openZip(input);
-    const exhausted = createArchiveLedger({ maxSourceBytes: 0 });
+    const exhausted = createFormatLedger({ maxSourceBytes: 0 });
     input.reads = 0;
     await expect(probe.read(id, { length: 1, ledger: exhausted })).rejects.toMatchObject({ code: "budget-exceeded" });
     expect(input.reads).toBe(0);
@@ -180,7 +180,7 @@ describe("ZIP method 12 BZip2 preview", () => {
     );
     const failure = new Error("borrowed provider failure");
     let fail = false;
-    const broken: ByteSourceType = {
+    const broken: ByteSource = {
       size: bytes.length,
       stability: "immutable",
       async read(at, n) {
@@ -207,7 +207,7 @@ describe("ZIP method 12 BZip2 preview", () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const input: ByteSourceType = {
+    const input: ByteSource = {
       size: bytes.length,
       stability: "immutable",
       async read(at, n) {

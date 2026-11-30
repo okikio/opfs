@@ -9,8 +9,8 @@ import {
   type GlacierPartType,
   type GlacierUploadType,
 } from "./schema.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
-import type { ByteSourceType } from "../../source.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
+import type { ByteSource } from "../../source.ts";
 
 /** A supplier is called again for each admitted attempt. */
 export type GlacierCredentialSourceType =
@@ -38,7 +38,7 @@ export interface GlacierOptionsType {
 }
 
 /** Retains the completed job and its original archive coordinate. Availability may expire even though identity is stable. */
-export interface GlacierOutputSourceType extends ByteSourceType {
+export interface GlacierOutputSource extends ByteSource {
   readonly job: GlacierJobType;
   readonly archiveOffset: number | null;
 }

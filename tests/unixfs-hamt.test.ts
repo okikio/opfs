@@ -2,9 +2,9 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { encodeHex } from "@std/encoding/hex";
-import { murmur } from "../src/content/murmur.ts";
-import { createArchiveLedger, openUnixfs } from "../src/content/unixfs.ts";
-import type { UnixfsBlockReaderType, UnixfsHamtType, UnixfsOptionsType } from "../src/content/unixfs.ts";
+import { murmur } from "../src/content/unixfs/murmur.ts";
+import { createFormatLedger, openUnixfs } from "../src/content/unixfs/mod.ts";
+import type { UnixfsBlockReaderType, UnixfsHamt, UnixfsOptionsType } from "../src/content/unixfs/mod.ts";
 import { parseCid } from "../src/content/cid.ts";
 import boundary from "./fixtures/unixfs/hamt/authored.json" with { type: "json" };
 import native from "./fixtures/unixfs/hamt/independent.json" with { type: "json" };
@@ -23,7 +23,7 @@ function graph() {
   };
   return { blocks, calls, read };
 }
-async function root(read: UnixfsBlockReaderType, extra: Partial<UnixfsOptionsType> = {}): Promise<UnixfsHamtType> {
+async function root(read: UnixfsBlockReaderType, extra: Partial<UnixfsOptionsType> = {}): Promise<UnixfsHamt> {
   const view = await openUnixfs(native.rootCid, read, { ...options, ...extra });
   if (view.kind !== "hamt-directory") throw new Error("Expected HAMT fixture");
   return view;
@@ -162,7 +162,7 @@ describe("HAMT partial traversal and bounded authority", () => {
   });
   it("keeps lifetime, operation and identical external ledgers authoritative", async () => {
     const data = graph(),
-      ledger = createArchiveLedger({ maxSourceBytes: 1048576, maxRequests: 1000, maxDecodedBytes: 1048576 });
+      ledger = createFormatLedger({ maxSourceBytes: 1048576, maxRequests: 1000, maxDecodedBytes: 1048576 });
     const view = await root(data.read, { ledger });
     const before = ledger.inspect(), listed = await view.list({ ledger }), after = ledger.inspect();
     for (const key of ["sourceBytes", "requests", "decodedBytes", "outputBytes"] as const) {

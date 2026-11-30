@@ -6,7 +6,7 @@ Preview selected Cryptomator content without decrypting unrelated file chunks.
 
 ```ts
 import { openCryptomator } from "@okikio/opfs/crypto/cryptomator";
-import type { CryptomatorSourceType } from "@okikio/opfs/crypto/cryptomator";
+import type { CryptomatorSource } from "@okikio/opfs/crypto/cryptomator";
 import { createBlobSource } from "@okikio/opfs/source";
 import { openZip } from "@okikio/opfs/archive/zip";
 
@@ -17,7 +17,7 @@ export async function preview(
   subtle: SubtleCrypto,
 ) {
   const vault = await openCryptomator(configuration, masterKey, { subtle });
-  let plaintext: CryptomatorSourceType | undefined;
+  let plaintext: CryptomatorSource | undefined;
   try {
     plaintext = await vault.open(createBlobSource(encryptedArchive));
     const archive = await openZip(plaintext);

@@ -1,14 +1,14 @@
 /** Firebase Storage's Rules-authenticated object and resumable upload protocol. @module */
-import { toInteger } from "../../check.ts";
-import { exactLength } from "../../body.ts";
-import { type JsonLimitsType, parseJson } from "../../json.ts";
+import { checkInteger } from "../../integer.ts";
+import { exactLength } from "../../client/body.ts";
+import { type JsonLimitsType, parseJson } from "../../client/json.ts";
 import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
-import { readResponse } from "../../response.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
+import { readResponse } from "../../client/response.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
 import { openBytes } from "../../stream/mod.ts";
 
 /** Implementation ceiling for each copied upload or materialized read; streams have no whole-file allocation. */
@@ -205,7 +205,7 @@ function metadata(value: unknown, bucket: string, selected?: string, size?: numb
     throw new TypeError("Firebase metadata identity differs.");
   }
   name(data.name);
-  const count = toInteger(Number(data.size), "Firebase object size");
+  const count = checkInteger(Number(data.size), "Firebase object size");
   if (size !== undefined && count !== size) throw new TypeError("Firebase upload receipt size differs.");
   return {
     bucket,
@@ -251,9 +251,9 @@ export class FirebaseClient {
     this.#appId = options.appId === undefined ? undefined : token(options.appId);
     this.#fetch = options.fetch ?? globalThis.fetch;
     this.#request = options.request === undefined ? undefined : { ...options.request };
-    this.#bytes = toInteger(options.maxBytes ?? 8 * 1024 * 1024, "Firebase byte budget", FIREBASE_BUFFER_BYTES);
-    this.#pages = toInteger(options.maxPages ?? 1000, "Firebase page budget", 100000);
-    this.#entries = toInteger(options.maxEntries ?? 100000, "Firebase entry budget", 1000000);
+    this.#bytes = checkInteger(options.maxBytes ?? 8 * 1024 * 1024, "Firebase byte budget", FIREBASE_BUFFER_BYTES);
+    this.#pages = checkInteger(options.maxPages ?? 1000, "Firebase page budget", 100000);
+    this.#entries = checkInteger(options.maxEntries ?? 100000, "Firebase entry budget", 1000000);
   }
   #url(selected?: string): URL {
     return new URL(
@@ -346,7 +346,7 @@ export class FirebaseClient {
   ): Promise<FirebaseListType> {
     prefix = name(prefix, true);
     const signal = options.signal, pageToken = options.pageToken;
-    const limit = toInteger(options.limit ?? 1000, "Firebase page size", 1000);
+    const limit = checkInteger(options.limit ?? 1000, "Firebase page size", 1000);
     if (!limit) throw new RangeError("Firebase page size must be positive.");
     const target = this.#url();
     target.searchParams.set("prefix", prefix);
@@ -480,7 +480,7 @@ export class FirebaseClient {
   #copy(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
     if (!isBytes(bytes)) throw new TypeError("Firebase upload requires Uint8Array bytes.");
     const view = toView(bytes);
-    toInteger(view.length, "Firebase upload byte budget", this.#bytes);
+    checkInteger(view.length, "Firebase upload byte budget", this.#bytes);
     return new Uint8Array(view);
   }
   /** Exact authenticated media read. Equal-size overwrites between metadata and content remain possible. */
@@ -540,7 +540,7 @@ export class FirebaseClient {
       0,
       Math.min(info.size - chosen.start, chosen.end === undefined ? info.size : chosen.end - chosen.start + 1),
     );
-    toInteger(length, "Firebase read byte budget", this.#bytes);
+    checkInteger(length, "Firebase read byte budget", this.#bytes);
     const result = await this.download(selected, {
       ...(chosen.header === undefined ? {} : { at: chosen.start }),
       ...(chosen.end === undefined ? {} : { length: chosen.end - chosen.start + 1 }),
@@ -600,7 +600,7 @@ export class FirebaseClient {
     signal?: AbortSignal,
   ): Promise<FirebaseSessionType> {
     selected = name(selected);
-    size = toInteger(size, "Firebase upload size");
+    size = checkInteger(size, "Firebase upload size");
     const info = writable(value), target = this.#url();
     target.searchParams.set("name", selected);
     return this.#send(
@@ -639,7 +639,7 @@ export class FirebaseClient {
       throw new TypeError("Invalid Firebase session URL.");
     }
     const selected = name(session.name),
-      size = toInteger(session.size, "Firebase session size"),
+      size = checkInteger(session.size, "Firebase session size"),
       target = parsedUrl(session.url),
       base = this.#url();
     if (
@@ -676,7 +676,7 @@ export class FirebaseClient {
         if (
           state !== "active" && state !== "final" || raw === null || !/^(0|[1-9][0-9]*)$/.test(raw)
         ) throw new TypeError("Invalid Firebase upload status.");
-        const offset = toInteger(Number(raw), "Firebase acknowledged offset", captured.size);
+        const offset = checkInteger(Number(raw), "Firebase acknowledged offset", captured.size);
         if (state === "final" && offset !== captured.size) {
           throw new TypeError(
             "Firebase finalized an incomplete session.",
@@ -697,7 +697,7 @@ export class FirebaseClient {
       data = this.#copy(bytes),
       finalize = options.finalize,
       signal = options.signal;
-    toInteger(offset, "Firebase upload offset", captured.size);
+    checkInteger(offset, "Firebase upload offset", captured.size);
     if (
       typeof finalize !== "boolean" || data.length > captured.size - offset ||
       finalize && offset + data.length !== captured.size ||

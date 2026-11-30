@@ -1,15 +1,15 @@
 /** Bounded LAS 1.2 uncompressed point-column preview over a borrowed snapshot. @module */
-import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../archive/budget.ts";
-import type { ByteSourceType } from "../source.ts";
-import { ArchiveError, invalid, unsupported } from "../archive/error.ts";
-import { createView } from "../archive/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
-export { ArchiveError } from "../archive/error.ts";
-export { createArchiveLedger } from "../archive/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
+import { assertInteger, createFormatLedger, FormatBudget, toSafeInteger } from "../format/budget.ts";
+import type { ByteSource } from "../source.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
+import { createView } from "../format/field.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Finite policies retained across the opened snapshot's lifetime. */
-export interface LasOpenOptionsType extends ArchiveLimitsType {
+export interface LasOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** Selected points per read. Default: 1,048,576; does not limit declared total points. */
   readonly maxPoints?: number;
@@ -19,7 +19,7 @@ export interface LasOpenOptionsType extends ArchiveLimitsType {
   readonly maxMetadataBytes?: number;
 }
 /** Per-operation policies compose with opening ledgers and cancellation. */
-export interface LasReadOptionsType extends ArchiveLimitsType {
+export interface LasReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** First point index, default 0. This is not a byte offset. */
   readonly offset?: number;
@@ -29,7 +29,7 @@ export interface LasReadOptionsType extends ArchiveLimitsType {
   readonly scale?: "raw" | "physical";
 }
 /** Byte ranges inside opaque VLR payloads. */
-export interface LasVlrReadOptionsType extends ArchiveLimitsType {
+export interface LasVlrReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** Payload-relative byte offset, default 0. */
   readonly offset?: number;
@@ -73,10 +73,10 @@ export interface LasReadType {
   /** Concatenated uninterpreted suffix per point; width is extraBytesPerPoint. */
   readonly extra: Uint8Array;
   readonly integrity: "not-provided";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** One stable point cloud; this is neither a live LAS writer nor a full conformance validator. */
-export interface LasDatasetType {
+export interface LasDataset {
   readonly version: "1.2";
   readonly format: 0 | 1 | 2 | 3;
   readonly points: number;
@@ -95,7 +95,7 @@ export interface LasDatasetType {
   /** Opaque VLR presence does not establish a valid coordinate reference system. */
   readonly georeferencing: "none" | "opaque-vlr";
   readonly vlrs: readonly LasVlrType[];
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /**
    * Reads point records.
    * @param options Point range, scaling and cancellation.
@@ -109,7 +109,7 @@ export interface LasDatasetType {
   readVlr(
     id: number,
     options?: LasVlrReadOptionsType,
-  ): Promise<{ readonly bytes: Uint8Array; readonly integrity: "not-provided"; readonly work: ArchiveWorkType }>;
+  ): Promise<{ readonly bytes: Uint8Array; readonly integrity: "not-provided"; readonly work: FormatWorkType }>;
 }
 
 /** LAS fixed strings are ASCII with zero padding, not a Unicode/host path contract. */
@@ -129,7 +129,7 @@ function ascii(bytes: Uint8Array): string {
 /** Captures source authority before I/O and indexes bounded LAS 1.2 metadata.
  * Only uncompressed point formats 0–3 are decoded. Unknown VLR bodies and record
  * suffixes remain inert bytes; their presence grants no codec/CRS capability. */
-export async function openLas(input: ByteSourceType, options: LasOpenOptionsType = {}): Promise<LasDatasetType> {
+export async function openLas(input: ByteSource, options: LasOpenOptionsType = {}): Promise<LasDataset> {
   options = { ...options };
   const size = input.size, stability = input.stability, identity = input.identity, read = input.read.bind(input);
   assertInteger(size, "LAS source size");
@@ -139,27 +139,27 @@ export async function openLas(input: ByteSourceType, options: LasOpenOptionsType
   if (identity !== undefined && (typeof identity !== "string" || identity.length > 8192)) {
     throw new TypeError("Invalid LAS source identity.");
   }
-  const source: ByteSourceType = { size, stability, ...(identity === undefined ? {} : { identity }), read };
+  const source: ByteSource = { size, stability, ...(identity === undefined ? {} : { identity }), read };
   const maxPoints = options.maxPoints ?? 1048576,
     maxVlrs = options.maxVlrs ?? 4096,
     maxMetadata = options.maxMetadataBytes ?? 8 * 1024 * 1024;
   assertInteger(maxPoints, "LAS point limit");
   assertInteger(maxVlrs, "LAS VLR limit");
   assertInteger(maxMetadata, "LAS metadata limit");
-  const lifetime = createArchiveLedger(options), external = options.ledger;
+  const lifetime = createFormatLedger(options), external = options.ledger;
   /** Reserve physical cost before selected allocation. Credits let exact range
    * admission remain local without charging lifetime/external owners twice. */
   const operation = (
-    opts: ArchiveLimitsType & { readonly signal?: AbortSignal },
+    opts: FormatLimitsType & { readonly signal?: AbortSignal },
     bytes?: number,
     requests?: number,
   ) => {
     opts = { ...opts };
-    const own = createArchiveLedger(opts), extra = opts.ledger;
+    const own = createFormatLedger(opts), extra = opts.ledger;
     const signal = options.signal && opts.signal
       ? AbortSignal.any([options.signal, opts.signal])
       : options.signal ?? opts.signal;
-    const reserve = (kind: keyof ArchiveWorkType, count: number): void => {
+    const reserve = (kind: keyof FormatWorkType, count: number): void => {
       own.reserve(kind, count);
       lifetime.reserve(kind, count);
       external?.reserve(kind, count);
@@ -170,7 +170,7 @@ export async function openLas(input: ByteSourceType, options: LasOpenOptionsType
       reserve("sourceBytes", bytes);
       reserve("requests", requests ?? 0);
     }
-    const ledger: ArchiveLedgerType = {
+    const ledger: FormatLedger = {
       reserve(kind, count) {
         if (bytes !== undefined && kind === "sourceBytes") {
           if (count > byteCredit) throw new Error("LAS source credit invariant.");
@@ -182,11 +182,11 @@ export async function openLas(input: ByteSourceType, options: LasOpenOptionsType
       },
       inspect: own.inspect,
     };
-    return { budget: new ArchiveBudget(source, { ...opts, ledger }, signal), signal, reserve, inspect: own.inspect };
+    return { budget: new FormatBudget(source, { ...opts, ledger }, signal), signal, reserve, inspect: own.inspect };
   };
   const opening = operation(options), budget = opening.budget;
   if (size < 227) throw invalid("Truncated LAS1.2 header.");
-  if (maxMetadata < 227) throw new ArchiveError("budget-exceeded", "LAS metadata limit exceeded.");
+  if (maxMetadata < 227) throw new FormatError("budget-exceeded", "LAS metadata limit exceeded.");
   opening.reserve("decodedBytes", 227);
   const header = await budget.read(0, 227), data = createView(header);
   if (ascii(header.subarray(0, 4)) !== "LASF") throw invalid("Invalid LAS signature.");
@@ -205,7 +205,7 @@ export async function openLas(input: ByteSourceType, options: LasOpenOptionsType
     throw invalid("Invalid LAS header/record extent.");
   }
   if (pointOffset > maxMetadata || vlrCount > maxVlrs) {
-    throw new ArchiveError("budget-exceeded", "LAS metadata extent/count limit exceeded.");
+    throw new FormatError("budget-exceeded", "LAS metadata extent/count limit exceeded.");
   }
   const pointBytes = toSafeInteger(BigInt(points) * BigInt(recordBytes), "LAS extent");
   if (pointBytes > size - pointOffset) throw invalid("LAS point records exceed source.");
@@ -273,7 +273,7 @@ export async function openLas(input: ByteSourceType, options: LasOpenOptionsType
       assertInteger(start, "LAS point offset");
       assertInteger(count, "LAS point count");
       if (start > points || count > points - start) throw new RangeError("LAS selection exceeds point count.");
-      if (count > maxPoints) throw new ArchiveError("budget-exceeded", "LAS selected point limit exceeded.");
+      if (count > maxPoints) throw new FormatError("budget-exceeded", "LAS selected point limit exceeded.");
       if (mode !== "raw" && mode !== "physical") throw new TypeError("Unknown LAS coordinate mode.");
       const bytes = toSafeInteger(BigInt(count) * BigInt(recordBytes), "LAS extent"),
         requests = Math.ceil(count / rowsPerRequest),

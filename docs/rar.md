@@ -6,13 +6,13 @@ read restrictions. It does not mount an archive or follow names as paths.
 
 ```ts
 import { createBlobSource } from "@okikio/opfs/source";
-import { createArchiveLedger, openRar } from "@okikio/opfs/archive/rar";
+import { createFormatLedger, openRar } from "@okikio/opfs/archive/rar";
 
 export async function preview(blob: Blob): Promise<Uint8Array | undefined> {
   const archive = await openRar(createBlobSource(blob), {
     maxHeaders: 4096,
     maxHeaderBytes: 4 * 1024 * 1024,
-    ledger: createArchiveLedger({
+    ledger: createFormatLedger({
       maxSourceBytes: 32 * 1024 * 1024,
       maxRequests: 4096,
       maxDecodedBytes: 32 * 1024 * 1024,

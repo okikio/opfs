@@ -37,7 +37,7 @@ const gcsCopy: import("@okikio/opfs/gcs").GcsCopyOptionsType = {
   sourceRevision: gcsGuard.revision,
   ifSourceMetagenerationMatch: "18446744073709551615",
 };
-const gcsDriver: import("@okikio/opfs/driver/gcs").GcsDriverType = createGcsDriver(gcsNative);
+const gcsDriver: import("@okikio/opfs/driver/gcs").GcsDriver = createGcsDriver(gcsNative);
 const gcsHead: import("@okikio/opfs/gcs").GcsStatType | null = await gcsDriver.head("object", gcsGuard);
 const gcsList: import("@okikio/opfs/gcs").GcsListType = await gcsDriver.list({ prefix: "" });
 const gcsDriverPut: import("@okikio/opfs/gcs").GcsReceiptType = await gcsDriver.put(

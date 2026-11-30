@@ -6,9 +6,9 @@ Preview stored LHA members with explicit header and complete-file CRC evidence.
 
 ```ts
 import { openLha } from "@okikio/opfs/archive/lha";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
-export async function preview(source: ByteSourceType) {
+export async function preview(source: ByteSource) {
   const archive = await openLha(source);
   const member = archive.entries.find((entry) => entry.readable);
   if (!member) throw new Error("No supported stored file exists.");

@@ -3,9 +3,9 @@ import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
 import { decodeBase64 } from "@std/encoding/base64";
 import native from "./fixtures/geotiff/independent.json" with { type: "json" };
-import { createArchiveLedger, openGeotiff } from "../src/dataset/geotiff.ts";
-import type { ByteSourceType } from "../src/source.ts";
-import type { ArchiveLedgerType } from "../src/archive/budget.ts";
+import { createFormatLedger, openGeotiff } from "../src/dataset/geotiff.ts";
+import type { ByteSource } from "../src/source.ts";
+import type { FormatLedger } from "../src/format/budget.ts";
 
 /** Authored TIFF6 byte grammar, independent of the candidate reader. No native producer claim. */
 function fixture(
@@ -144,7 +144,7 @@ function fixture(
     },
   };
 }
-function source(bytes: Uint8Array): ByteSourceType {
+function source(bytes: Uint8Array): ByteSource {
   return {
     size: bytes.length,
     identity: "authored-geotiff",
@@ -282,7 +282,7 @@ describe("classic GeoTIFF authored grammar", () => {
   });
   it("retains opening quotas and deduplicates repeated external ledger identity", async () => {
     const f = fixture(),
-      ledger = createArchiveLedger({ maxSourceBytes: 65536 }),
+      ledger = createFormatLedger({ maxSourceBytes: 65536 }),
       r = await openGeotiff(source(f.bytes), { ...options, ledger });
     const before = ledger.inspect().sourceBytes;
     await r.read(0, { x: 0, y: 0, width: 1, height: 1 }, { ledger });
@@ -302,8 +302,8 @@ describe("classic GeoTIFF authored grammar", () => {
     };
     const controller = new AbortController(),
       why = new Error("foreign-abort"),
-      base = createArchiveLedger(),
-      ledger: ArchiveLedgerType = {
+      base = createFormatLedger(),
+      ledger: FormatLedger = {
         inspect: base.inspect,
         reserve(kind, n) {
           base.reserve(kind, n);
@@ -315,7 +315,7 @@ describe("classic GeoTIFF authored grammar", () => {
     const r = await openGeotiff(input, options),
       view = r.source(0, 0),
       c = new AbortController(),
-      foreign: ArchiveLedgerType = {
+      foreign: FormatLedger = {
         inspect: base.inspect,
         reserve(kind, n) {
           base.reserve(kind, n);

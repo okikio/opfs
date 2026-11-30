@@ -15,7 +15,7 @@ import { createAzureClient } from "../../src/backend/azure/client.ts";
 import { createAzureDriver } from "../../src/backend/azure/driver.ts";
 import { createS3Driver } from "../../src/backend/s3/driver.ts";
 import { createS3Client } from "../../src/backend/s3/client.ts";
-import type { ObjectDriverType } from "../../src/driver/object.ts";
+import type { ObjectDriver } from "../../src/driver/object.ts";
 
 import {
   AZURE_ACCOUNT,
@@ -227,7 +227,7 @@ async function verifyPublicationContracts(): Promise<void> {
         ["Azure", blobs, observedAzure],
       ] as const
     ) {
-      const driver: ObjectDriverType = name === "S3" ? createS3Driver(project) : createAzureDriver(blobs);
+      const driver: ObjectDriver = name === "S3" ? createS3Driver(project) : createAzureDriver(blobs);
       expectReceipt(
         await observer.check(`${name} client acknowledged replace`, () => client.put(key, payload), one),
         payload,

@@ -1,7 +1,7 @@
 /**
  * S3 and S3-compatible object storage over Web Fetch with Signature Version 4.
  *
- * {@link createS3Client} returns an {@link S3ClientType}: get, put, head, list,
+ * {@link createS3Client} returns an {@link S3Client}: get, put, head, list,
  * copy, delete and multipart upload. The client signs each attempt again, retries
  * only bodies it can replay, and reports a commit receipt for each write. Signing is in
  * `./sign.ts`, response parsing is in `./response.ts`, multipart helpers are in
@@ -13,31 +13,38 @@ import { S3_LIMITS, S3AddressingSchema, S3CredentialsSchema, S3ListEncodingSchem
 import {
   DEFAULT_COPY_PART_SIZE,
   DEFAULT_PART_SIZE,
-  getChunks,
   getCompleteBody,
-  getCopyRanges,
   normalizeParts,
+  planCopyRanges,
+  readParts,
 } from "./upload.ts";
-import { assertResponse, decodeListIdentity, getListObject, getReceipt, getStat, getSuccessXml } from "./response.ts";
+import {
+  assertResponse,
+  createReceipt,
+  decodeListIdentity,
+  getListObject,
+  getSuccessXml,
+  parseStat,
+} from "./response.ts";
 import {
   compareText,
+  deriveKey,
   encode,
   encodePath,
-  getAmzDate,
-  getHeaderValue,
-  getHmac,
-  getPayloadHash,
+  formatAmzDate,
   getQueryString,
-  getSha256,
-  getSigningKey,
+  hashPayload,
+  normalizeHeaderValue,
+  sha256Hex,
+  signStep,
 } from "./sign.ts";
 import { S3CommitError, S3Error } from "./error.ts";
 import type {
   S3AddressingType,
-  S3ChunkSourceType,
+  S3ChunkSource,
   S3ChunkType,
+  S3Client,
   S3ClientOptionsType,
-  S3ClientType,
   S3CommitType,
   S3CompleteOptionsType,
   S3CopyRangeType,
@@ -52,24 +59,24 @@ import type {
   S3UploadedChunkType,
   S3UploadType,
 } from "./types.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
 import type { DriverPlanInputType, DriverPlanType } from "../../driver/definition.ts";
-import { map } from "../../pool.ts";
+import { pooledMap } from "../../pool.ts";
 import { encodeHex } from "@std/encoding/hex";
 
 import { isBuffer, isBytes, toRequestBuffer, toRequestBytes } from "../../bytes.ts";
-import { assertRequestStream, isStream } from "../../body.ts";
+import { assertRequestStream, isStream } from "../../client/body.ts";
 import { close } from "../../close.ts";
-import { applyProperties, resolveETag, resolveETagCopy, resolveETagPut } from "../../publication.ts";
-import type { ResponseTextType } from "../../response.ts";
-import { readResponse } from "../../response.ts";
+import { applyProperties, resolveETag, resolveETagCopy, resolveETagPut } from "../../client/etag.ts";
+import type { ResponseTextType } from "../../client/response.ts";
+import { readResponse } from "../../client/response.ts";
 import {
   type FetchType,
   RequestMetrics,
   type RequestMetricsType,
   type RequestPolicyType,
   sendRequest,
-} from "../../request.ts";
+} from "../../client/request.ts";
 import { type AdapterLimitsType, MetricsModeSchema, type MetricsModeType } from "../../schema/mod.ts";
 import { getXmlElements, getXmlScalar, getXmlText, getXmlValue, parseXmlRoot } from "../../xml.ts";
 
@@ -89,7 +96,7 @@ import type {
 const DEFAULT_ABORT_TIMEOUT_MS = 30_000;
 
 /** Resolves static or refreshable credentials immediately before signing. */
-async function getCredentials(source: S3CredentialSourceType): Promise<S3CredentialsType> {
+async function resolveCredentials(source: S3CredentialSourceType): Promise<S3CredentialsType> {
   return S3CredentialsSchema.parse(typeof source === "function" ? await source() : source);
 }
 
@@ -99,9 +106,9 @@ async function getCredentials(source: S3CredentialSourceType): Promise<S3Credent
  * The class exists instead of a factory full of nested functions so request
  * signing, multipart lifecycle, copying, and provider translation remain
  * independently readable and testable. Public consumers still receive the
- * structural `S3ClientType` contract through `createS3Client()`.
+ * structural `S3Client` contract through `createS3Client()`.
  */
-class S3Client implements S3ClientType {
+class Client implements S3Client {
   /** Resolved provider listing dialect, kept distinct from optimization switches. */
   readonly #listEncoding: S3ListEncodingType;
   /** Reads the immutable identity policy without probing the provider. */
@@ -225,14 +232,14 @@ class S3Client implements S3ClientType {
   }
 
   /** Returns the derived SigV4 key, reusing one safe per-client cache entry when enabled. */
-  async #getSigningKey(secret: string, date: string): Promise<Uint8Array> {
+  async #deriveKey(secret: string, date: string): Promise<Uint8Array> {
     if (this.optimizations.signingKeyCache) {
       const cached = this.#signingKey;
       if (cached !== undefined && cached.secret === secret && cached.date === date && cached.region === this.#region) {
         return cached.key;
       }
     }
-    const key = await getSigningKey(secret, date, this.#region);
+    const key = await deriveKey(secret, date, this.#region);
     if (this.optimizations.signingKeyCache) this.#signingKey = { secret, date, region: this.#region, key };
     return key;
   }
@@ -317,7 +324,7 @@ class S3Client implements S3ClientType {
       body: body as Uint8Array<ArrayBuffer>,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     }, (response, text) => assertResponse(response, `PutObject ${key}`, text));
-    return getReceipt(response, body.byteLength, options);
+    return createReceipt(response, body.byteLength, options);
   }
 
   /** Copies one source range into one destination multipart part. */
@@ -390,7 +397,7 @@ class S3Client implements S3ClientType {
       : isBuffer(source)
       ? toRequestBuffer(source)
       : source;
-    const payloadHash = options.payloadHash ?? await getPayloadHash(body);
+    const payloadHash = options.payloadHash ?? await hashPayload(body);
     // Body replayability and protocol idempotency are separate. A byte body can
     // be replayed mechanically while an operation such as CreateMultipartUpload
     // can still allocate a second server-side resource.
@@ -403,9 +410,9 @@ class S3Client implements S3ClientType {
       const canonicalQuery = getQueryString(options.query);
       url.search = canonicalQuery;
 
-      const timestamp = getAmzDate(this.#now());
+      const timestamp = formatAmzDate(this.#now());
       const shortDate = timestamp.slice(0, 8);
-      const credentials = await getCredentials(this.#credentials);
+      const credentials = await resolveCredentials(this.#credentials);
       const headers = new Headers(this.#headers);
       new Headers(options.headers).forEach((value, name) => headers.set(name, value));
       headers.delete("authorization");
@@ -421,7 +428,7 @@ class S3Client implements S3ClientType {
       signingHeaders.set("host", url.host);
       const signedNames = Array.from(signingHeaders.keys()).map((name) => name.toLowerCase()).sort(compareText);
       const canonicalHeaders = signedNames.map((name) =>
-        `${name}:${getHeaderValue(signingHeaders.get(name) ?? "")}`
+        `${name}:${normalizeHeaderValue(signingHeaders.get(name) ?? "")}`
       ).join("\n") + "\n";
       const signedHeaders = signedNames.join(";");
       const canonicalRequest = [
@@ -433,9 +440,9 @@ class S3Client implements S3ClientType {
         payloadHash,
       ].join("\n");
       const scope = `${shortDate}/${this.#region}/s3/aws4_request`;
-      const stringToSign = `AWS4-HMAC-SHA256\n${timestamp}\n${scope}\n${await getSha256(canonicalRequest)}`;
-      const signingKey = await this.#getSigningKey(credentials.secretAccessKey, shortDate);
-      const signature = encodeHex(await getHmac(signingKey as Uint8Array<ArrayBuffer>, stringToSign)).toLowerCase();
+      const stringToSign = `AWS4-HMAC-SHA256\n${timestamp}\n${scope}\n${await sha256Hex(canonicalRequest)}`;
+      const signingKey = await this.#deriveKey(credentials.secretAccessKey, shortDate);
+      const signature = encodeHex(await signStep(signingKey as Uint8Array<ArrayBuffer>, stringToSign)).toLowerCase();
       headers.set(
         "authorization",
         `AWS4-HMAC-SHA256 Credential=${credentials.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
@@ -553,7 +560,7 @@ class S3Client implements S3ClientType {
     return await readResponse(response, async (text) => {
       if (response.status === 404) return null;
       await assertResponse(response, `HeadObject ${key}`, text);
-      return getStat(response.headers);
+      return parseStat(response.headers);
     });
   }
 
@@ -797,7 +804,7 @@ class S3Client implements S3ClientType {
     options: ObjectPutOptionsType = {},
   ): Promise<ObjectReceiptType> {
     options = resolveETagPut(options);
-    const properties = getStat(this.#getPropertyHeaders(options));
+    const properties = parseStat(this.#getPropertyHeaders(options));
     options = applyProperties(options, properties);
     this.#address(key);
     // Intrinsic byte admission includes genuine foreign-realm views. A detached
@@ -807,7 +814,7 @@ class S3Client implements S3ClientType {
       throw new TypeError("An upload body must be readable Uint8Array bytes or a native ReadableStream.");
     }
 
-    const chunks = getChunks(body, this.#getPartSize(options.size), options.signal);
+    const chunks = readParts(body, this.#getPartSize(options.size), options.signal);
     const disposition: S3PublicationType = { phase: "not-dispatched" };
     let retired = false;
     let upload: S3UploadType | undefined;
@@ -844,7 +851,7 @@ class S3Client implements S3ClientType {
         upload = acquired;
       });
       const active = upload;
-      const input: S3ChunkSourceType = {
+      const input: S3ChunkSource = {
         async next() {
           const value = prefix.shift();
           return value === undefined ? await chunks.next() : { done: false, value };
@@ -861,7 +868,7 @@ class S3Client implements S3ClientType {
       let size = 0;
       const parts: S3PartType[] = [];
       for await (
-        const result of map(
+        const result of pooledMap(
           this.#concurrency,
           input,
           (chunk) => this.#uploadChunk(active, chunk, options.signal),
@@ -988,7 +995,7 @@ class S3Client implements S3ClientType {
       async (text) =>
         sourceResponse.status === 404
           ? null
-          : getStat((await assertResponse(sourceResponse, "Read copy source properties", text)).headers),
+          : parseStat((await assertResponse(sourceResponse, "Read copy source properties", text)).headers),
     );
     if (sourceStat === null) {
       throw new S3Error(`Copy source '${source}' does not exist.`, new Response(null, { status: 404 }));
@@ -1009,7 +1016,7 @@ class S3Client implements S3ClientType {
         const root = await getSuccessXml(response, `CopyObject ${source} -> ${destination}`, text, rejected);
         if (root.name.local !== "CopyObjectResult") throw new SyntaxError("Unexpected copy acknowledgement.");
         const etag = getXmlScalar(root, "ETag");
-        return getReceipt(
+        return createReceipt(
           response,
           sourceStat.size,
           sourceStat.version === undefined || sourceStat.version === "null" ? {} : sourceStat,
@@ -1035,9 +1042,9 @@ class S3Client implements S3ClientType {
       }, (acquired) => {
         upload = acquired;
       });
-      const copied = map(
+      const copied = pooledMap(
         this.#concurrency,
-        getCopyRanges(sourceStat.size, copyPartSize),
+        planCopyRanges(sourceStat.size, copyPartSize),
         (range) => this.#copyPart(source, active, range, options, sourceStat.version),
       );
       const parts = await Array.fromAsync(copied);
@@ -1091,14 +1098,14 @@ class S3Client implements S3ClientType {
  * await client.put("state.json", new TextEncoder().encode("{}"));
  * ```
  */
-export function createS3Client(options: S3ClientOptionsType): S3ClientType {
-  return new S3Client(options);
+export function createS3Client(options: S3ClientOptionsType): S3Client {
+  return new Client(options);
 }
 
 export type {
   S3AddressingType,
+  S3Client,
   S3ClientOptionsType,
-  S3ClientType,
   S3CommitType,
   S3CompleteOptionsType,
   S3CredentialSourceType,

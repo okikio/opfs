@@ -4,7 +4,7 @@ import { createCipheriv, createDecipheriv } from "node:crypto";
 import { env, versions } from "node:process";
 import { fileURLToPath } from "node:url";
 import { AgeError, openAge } from "@okikio/opfs/crypto/age";
-import { createNodeAgeAead } from "@okikio/opfs/crypto/age-node";
+import { createNodeAgeAead } from "@okikio/opfs/crypto/age/node";
 import { createDenoAgeOracle } from "../age-provider.ts";
 import { createByteSource } from "@okikio/opfs/source";
 import { createNativeTink } from "@okikio/opfs/crypto/tink";

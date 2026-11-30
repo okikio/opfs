@@ -1,13 +1,13 @@
 /** Bounded Internet Archive ARC 1.0 stored-record inspection, distinct from SEA ARC compression. @module */
-import { ArchiveBudget, assertAtMost, assertInteger, createArchiveLedger, createChildLedger } from "./budget.ts";
-import type { ByteSourceType } from "../source.ts";
+import { assertAtMost, assertInteger, createChildLedger, createFormatLedger, FormatBudget } from "../format/budget.ts";
+import type { ByteSource } from "../source.ts";
 import { assertExtent } from "../source.ts";
-import { invalid, unsupported } from "./error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { invalid, unsupported } from "../format/error.ts";
+import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** A physical ordinal distinguishes repeated captures of the same literal URL. */
 export interface ArcEntryType {
@@ -22,7 +22,7 @@ export interface ArcEntryType {
   readonly size: number;
 }
 /** The compatibility mode changes descriptor framing only; declared byte extents are never repaired. */
-export interface ArcOpenOptionsType extends ArchiveLimitsType {
+export interface ArcOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly allowUnverifiedSource?: boolean;
   /** Default outside-length. Native IIPC ARCWriter 3.0.5 counts the descriptor's final separator inside its length. */
@@ -36,7 +36,7 @@ export interface ArcOpenOptionsType extends ArchiveLimitsType {
     number;
 }
 /** An exact range within the stored protocol block, not an HTTP entity range. */
-export interface ArcReadOptionsType extends ArchiveLimitsType {
+export interface ArcReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly offset?: number;
   readonly length?: number;
@@ -45,10 +45,10 @@ export interface ArcReadOptionsType extends ArchiveLimitsType {
 export interface ArcReadType {
   readonly bytes: Uint8Array;
   readonly integrity: "none";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** Sources and cancellation remain borrowed; the caller keeps the original snapshot available. */
-export interface ArcArchiveType {
+export interface ArcArchive {
   readonly format: "internet-archive-arc";
   readonly version: "1.0";
   readonly filedesc: {
@@ -57,7 +57,7 @@ export interface ArcArchiveType {
     readonly separator: "outside-length" | "inside-length";
   };
   readonly entries: readonly ArcEntryType[];
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   readonly provenance: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
@@ -72,7 +72,7 @@ export interface ArcArchiveType {
    * Returns a byte source over entry `id`. Nothing is read until you read the source.
    * @param id Entry ID from the archive index.
    */
-  source(id: number, options?: ArcReadOptionsType): ByteSourceType;
+  source(id: number, options?: ArcReadOptionsType): ByteSource;
 }
 /** Metadata is printable ASCII by policy; binary content is never passed through this decoder. */
 function ascii(bytes: Uint8Array): string {
@@ -119,11 +119,11 @@ function ipOf(value: string, descriptor: boolean): void {
 /** A bounded lookahead cache can include payload bytes; every fetched byte is charged to the opening budget. */
 class ArcCursor {
   readonly #size: number;
-  readonly #work: ArchiveBudget;
+  readonly #work: FormatBudget;
   readonly #chunk: number;
   #start = 0;
   #bytes: Uint8Array = new Uint8Array();
-  constructor(size: number, work: ArchiveBudget, chunk: number) {
+  constructor(size: number, work: FormatBudget, chunk: number) {
     this.#size = size;
     this.#work = work;
     this.#chunk = chunk;
@@ -152,7 +152,7 @@ class ArcCursor {
 }
 /** Admit the complete selected range and allocation before acquiring any underlying extent. */
 async function bytesOf(
-  source: ByteSourceType,
+  source: ByteSource,
   offset: number,
   length: number,
   options: ArcReadOptionsType,
@@ -161,7 +161,7 @@ async function bytesOf(
   assertExtent(source.size, offset, length);
   options.signal?.throwIfAborted();
   const outer = options.ledger;
-  const work = new ArchiveBudget(source, {
+  const work = new FormatBudget(source, {
     ...options,
     ...(outer
       ? {
@@ -190,7 +190,7 @@ async function bytesOf(
   return { bytes, integrity: "none", work: work.inspect() };
 }
 /** Index a single uncompressed ARC 1.0 file, then expose exact stored block ranges without fetching any URL. */
-export async function openArc(input: ByteSourceType, options: ArcOpenOptionsType = {}): Promise<ArcArchiveType> {
+export async function openArc(input: ByteSource, options: ArcOpenOptionsType = {}): Promise<ArcArchive> {
   options = { ...options };
   const { size, identity, stability } = input;
   assertInteger(size, "ARC source size");
@@ -203,7 +203,7 @@ export async function openArc(input: ByteSourceType, options: ArcOpenOptionsType
   if (identity !== undefined && (typeof identity !== "string" || identity.length > 8192)) {
     throw new TypeError("ARC identity must be a string of at most 8192 UTF16 code units.");
   }
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size,
     read: input.read.bind(input),
     ...(identity === undefined ? {} : { identity }),
@@ -225,7 +225,7 @@ export async function openArc(input: ByteSourceType, options: ArcOpenOptionsType
     throw new TypeError("Unknown ARC filedesc separator policy.");
   }
   const ledger = createChildLedger(options);
-  const work = new ArchiveBudget(source, { ...options, ledger }, options.signal);
+  const work = new FormatBudget(source, { ...options, ledger }, options.signal);
   const cursor = new ArcCursor(size, work, policy.chunk);
   assertAtMost(1, policy.entries, "ARC entries");
   assertAtMost(129, policy.metadata, "ARC retained metadata");
@@ -322,7 +322,7 @@ export async function openArc(input: ByteSourceType, options: ArcOpenOptionsType
     return entry;
   }
   function operation(call: ArcReadOptionsType): ArcReadOptionsType {
-    const local = createArchiveLedger(call);
+    const local = createFormatLedger(call);
     const extra = call.ledger;
     return {
       ...call,
@@ -355,7 +355,7 @@ export async function openArc(input: ByteSourceType, options: ArcOpenOptionsType
       assertExtent(entry.size, offset, length);
       return await bytesOf(source, entry.blockOffset + offset, length, operation(call), policy.chunk);
     },
-    source(id: number, call: ArcReadOptionsType = {}): ByteSourceType {
+    source(id: number, call: ArcReadOptionsType = {}): ByteSource {
       call = { ...call };
       const entry = entryOf(id);
       const offset = call.offset ?? 0;

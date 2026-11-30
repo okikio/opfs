@@ -2,8 +2,8 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import { createArchiveLedger, openUdf } from "../src/archive/udf.ts";
-import type { UdfArchiveType } from "../src/archive/udf.ts";
+import { createFormatLedger, openUdf } from "../src/archive/udf.ts";
+import type { UdfArchive } from "../src/archive/udf.ts";
 import fixture from "./fixtures/udf/independent.json" with { type: "json" };
 
 const sector = 2048;
@@ -127,7 +127,7 @@ function retag(image: Uint8Array, block: number): void {
   const bytes = image.subarray(block * sector, (block + 1) * sector);
   tagged(bytes, data(bytes).getUint16(0, true), data(bytes).getUint32(12, true), data(bytes).getUint16(10, true) + 16);
 }
-function path(archive: UdfArchiveType, id: number): string {
+function path(archive: UdfArchive, id: number): string {
   const entry = archive.entries[id]!;
   return entry.parentId < 0 ? entry.name : `${path(archive, entry.parentId)}/${entry.name}`;
 }
@@ -266,7 +266,7 @@ describe("UDF limits and lifetime", () => {
     expect(calls).toBe(before);
   });
   it("retains the opening ledger and all abort signals through reads and member sources", async () => {
-    const ledger = createArchiveLedger();
+    const ledger = createFormatLedger();
     const abort = new AbortController();
     const archive = await openUdf(source(wire()), { ledger, signal: abort.signal });
     const member = archive.member(0, { maxSourceBytes: 2 });
@@ -307,7 +307,7 @@ describe("UDF exact admission and graph controls", () => {
     for (const kind of ["sourceBytes", "requests"] as const) {
       let locked = false;
       const failure = new Error(`Exhausted ${kind}`);
-      const base = createArchiveLedger();
+      const base = createFormatLedger();
       const ledger = {
         reserve(dimension: keyof ReturnType<typeof base.inspect>, count: number) {
           if (locked && dimension === kind && count) throw failure;
@@ -331,20 +331,20 @@ describe("UDF exact admission and graph controls", () => {
       await expect(archive.read(0)).rejects.toBe(failure);
       await expect(member.read(0, 3)).rejects.toBe(failure);
       expect(calls).toBe(before);
-      const extra = createArchiveLedger(kind === "sourceBytes" ? { maxSourceBytes: 2 } : { maxRequests: 0 });
+      const extra = createFormatLedger(kind === "sourceBytes" ? { maxSourceBytes: 2 } : { maxRequests: 0 });
       const fresh = await openUdf(source(raw));
       await expect(fresh.read(0, { ledger: extra })).rejects.toMatchObject({ code: "budget-exceeded" });
     }
   });
   it("reserves exact physical source costs once across repeated and distinct ledgers", async () => {
-    const ledger = createArchiveLedger();
+    const ledger = createFormatLedger();
     const archive = await openUdf(source(wire()), { ledger });
     const before = ledger.inspect();
     const result = await archive.read(0, { ledger });
     expect(result.work).toEqual({ sourceBytes: 3, requests: 1, decodedBytes: 0, outputBytes: 3 });
     expect(ledger.inspect().sourceBytes - before.sourceBytes).toBe(3);
     expect(ledger.inspect().requests - before.requests).toBe(1);
-    const extra = createArchiveLedger();
+    const extra = createFormatLedger();
     await archive.member(0, { ledger: extra }).read(0, 3);
     expect(extra.inspect()).toEqual(result.work);
   });

@@ -6,7 +6,7 @@
 import type { GcsStorageClassSchema } from "./metadata.ts";
 import { z } from "zod";
 import type {
-  ObjectBackendType,
+  ObjectBackend,
   ObjectCopyOptionsType,
   ObjectGetOptionsType,
   ObjectListOptionsType,
@@ -16,7 +16,7 @@ import type {
   ObjectStatType,
   RevisionType,
 } from "../../driver/object.ts";
-import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../request.ts";
+import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../client/request.ts";
 
 /** An explicitly requested native object storage class. */
 export type GcsStorageClassType = z.infer<typeof GcsStorageClassSchema>;
@@ -120,7 +120,7 @@ export interface GcsUploadWriteOptionsType {
 }
 
 /** GCS-native operations remain usable without a filesystem adapter. */
-export interface GcsClientType extends ObjectBackendType {
+export interface GcsClient extends ObjectBackend {
   /** Returns counts of requests, retries, failures and responses so far. */
   getMetrics(): RequestMetricsType;
   /**

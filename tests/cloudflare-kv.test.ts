@@ -1,14 +1,14 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { CloudflareKvPublicationError, createCloudflareKvDriver } from "../src/backend/cloudflare-kv/driver.ts";
-import type { CloudflareKvBindingType } from "../src/backend/cloudflare-kv/driver.ts";
+import type { CloudflareKvBinding } from "../src/backend/cloudflare-kv/driver.ts";
 import { createCloudflareKvAdapter } from "../src/backend/cloudflare-kv/adapter.ts";
 
 // Authored binding contract; fixture visibility is immediate, while real KV is explicitly eventual.
 function fixture() {
   const entries = new Map<string, { bytes: ArrayBuffer; metadata?: object }>();
   const calls: string[] = [];
-  const binding: CloudflareKvBindingType = {
+  const binding: CloudflareKvBinding = {
     getWithMetadata(key, options) {
       calls.push(`get:${key}`);
       expect(options.type).toBe("stream");

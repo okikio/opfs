@@ -2,7 +2,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { withKafkaSession } from "../../src/backend/kafka/session.ts";
-import type { KafkaChannelType, KafkaSession } from "../../src/backend/kafka/session.ts";
+import type { KafkaChannel, KafkaSession } from "../../src/backend/kafka/session.ts";
 import { KafkaClient, KafkaCompletionError, KafkaError, KafkaOutcomeError } from "../../src/backend/kafka/client.ts";
 
 /** Test-only network integers use DataView directly, with no candidate Writer, Reader or framing imports. */
@@ -70,7 +70,7 @@ function peer(options: PeerOptionsType = {}) {
       else send(response(requestInfo(bytes).correlation, new Uint8Array([8, 9])));
     },
   });
-  const channel: KafkaChannelType = {
+  const channel: KafkaChannel = {
     security: options.security ?? "tls",
     readable,
     writable,
@@ -90,7 +90,7 @@ async function rejection(promise: Promise<unknown>): Promise<unknown> {
   }
   throw new Error("Expected operation to reject.");
 }
-function released(channel: KafkaChannelType): void {
+function released(channel: KafkaChannel): void {
   expect(channel.readable.locked).toBe(false);
   expect(channel.writable.locked).toBe(false);
 }
@@ -147,7 +147,7 @@ describe("Kafka exclusive channel lifecycle", () => {
   it("binds close before reading a throwing property and preserves primary plus cleanup failure", async () => {
     const primary = new Error("selected property"), cleanup = new Error("selected cleanup"), events: string[] = [];
     const source = peer({ closeError: cleanup });
-    const channel: KafkaChannelType = {
+    const channel: KafkaChannel = {
       get close() {
         events.push("close");
         return source.channel.close;
@@ -170,7 +170,7 @@ describe("Kafka exclusive channel lifecycle", () => {
   it("observes cancellation from a foreign property before acquiring stream locks", async () => {
     const controller = new AbortController(), reason = new Error("selected cancellation"), source = peer();
     let reads = 0, writes = 0;
-    const channel: KafkaChannelType = {
+    const channel: KafkaChannel = {
       close: source.channel.close,
       get security(): "tls" | "plaintext" {
         controller.abort(reason);
@@ -198,7 +198,7 @@ describe("Kafka exclusive channel lifecycle", () => {
   });
   it("attempts close after partial lock acquisition and releases the acquired reader", async () => {
     const source = peer(), primary = new Error("writer getter failed");
-    const channel: KafkaChannelType = {
+    const channel: KafkaChannel = {
       security: "tls",
       readable: source.channel.readable,
       close: source.channel.close,
@@ -238,7 +238,7 @@ describe("Kafka exclusive channel lifecycle", () => {
   });
   it("leaves late acquisition retirement to the explicit abort-aware opener contract", async () => {
     const controller = new AbortController(), reason = new Error("acquisition cancellation"), source = peer();
-    let resolveOpen: (channel: KafkaChannelType) => void = () => {};
+    let resolveOpen: (channel: KafkaChannel) => void = () => {};
     let opened: () => void = () => {};
     const started = new Promise<void>((resolve) => {
       opened = resolve;
@@ -247,7 +247,7 @@ describe("Kafka exclusive channel lifecycle", () => {
       signal: controller.signal,
       openChannel: ({ signal }) => {
         opened();
-        return new Promise<KafkaChannelType>((resolve) => {
+        return new Promise<KafkaChannel>((resolve) => {
           resolveOpen = async (channel) => {
             if (signal.aborted) await channel.close();
             resolve(channel);
@@ -273,7 +273,7 @@ describe("Kafka exclusive channel lifecycle", () => {
   });
   it("bounds hung cleanup independently and releases both stream locks", async () => {
     const source = peer();
-    const channel: KafkaChannelType = { ...source.channel, close: () => new Promise<void>(() => {}) };
+    const channel: KafkaChannel = { ...source.channel, close: () => new Promise<void>(() => {}) };
     await expect(withKafkaSession({ openChannel: async () => channel, cleanupMs: 10 }, async () => 1)).rejects
       .toThrow();
     released(channel);
@@ -861,10 +861,10 @@ describe("Kafka selected API observations and refusal", () => {
     }
   });
   it("snapshots append payload and nested headers before the channel opener can resolve", async () => {
-    let grant: (value: KafkaChannelType) => void = () => {
+    let grant: (value: KafkaChannel) => void = () => {
       throw new Error("Acquisition promise is not initialized.");
     };
-    const acquired = new Promise<KafkaChannelType>((resolve) => {
+    const acquired = new Promise<KafkaChannel>((resolve) => {
       grant = resolve;
     });
     const value = Uint8Array.of(7, 8), header = Uint8Array.of(9), headers = [{ name: "x", value: header }];

@@ -1,12 +1,12 @@
 import type {
-  FileBackendType,
+  DriverSyncFile,
+  DriverWritableFile,
+  FileBackend,
+  FileDriver,
   FileDriverDirectoryEntryType,
   FileDriverReadOptionsType,
   FileDriverSignalOptionsType,
   FileDriverStatType,
-  FileDriverSyncFileType,
-  FileDriverType,
-  FileDriverWritableFileType,
   FileDriverWriteOptionsType,
 } from "../../driver/file.ts";
 import { defineFileDriver } from "../../driver/file.ts";
@@ -16,6 +16,7 @@ import { openBytes, toByteStream, withAbortSignal } from "../../stream/mod.ts";
 import { close } from "../../close.ts";
 import { isBytes, toRequestBytes } from "../../bytes.ts";
 import { QueuedWritableFile, validateWritableOptions, type WritableOptionsType } from "../../driver/writable.ts";
+import { hasSyncAccessHandle } from "../../browser/probe.ts";
 
 /**
  * Staged writable operations used by the OPFS driver.
@@ -27,7 +28,7 @@ import { QueuedWritableFile, validateWritableOptions, type WritableOptionsType }
  *
  * A browser-native `FileSystemWritableFileStream` satisfies this shape.
  */
-export interface OpfsWritableFileStreamType {
+export interface OpfsWritableFileStream {
   /** Writes ArrayBuffer-backed bytes or one explicit-position byte write into the staged file. */
   write(
     data:
@@ -56,7 +57,7 @@ export interface OpfsWritableFileStreamType {
  * TypeScript libraries do not declare the File System Access API while still
  * accepting the real browser handle without wrapping it.
  */
-export interface OpfsFileHandleType {
+export interface OpfsFileHandle {
   /** Native File System API discriminator. */
   readonly kind: "file";
   /** Native direct-entry name. */
@@ -64,9 +65,9 @@ export interface OpfsFileHandleType {
   /** Returns the browser's immutable file snapshot. */
   getFile(): Promise<File>;
   /** Opens the browser's staged writable stream. */
-  createWritable(options?: { readonly keepExistingData?: boolean }): Promise<OpfsWritableFileStreamType>;
+  createWritable(options?: { readonly keepExistingData?: boolean }): Promise<OpfsWritableFileStream>;
   /** Opens worker-only synchronous access when this realm exposes it. */
-  createSyncAccessHandle?: () => Promise<FileDriverSyncFileType>;
+  createSyncAccessHandle?: () => Promise<DriverSyncFile>;
 }
 
 /**
@@ -91,15 +92,15 @@ export interface OpfsDirectoryChildHandleType {
  * both `FileSystemHandle` and the narrower file/directory union. Generic factory
  * return types retain the caller's more specific root type on `nativeRoot`.
  */
-export interface OpfsDirectoryHandleType {
+export interface OpfsDirectoryHandle {
   /** Native File System API discriminator. */
   readonly kind: "directory";
   /** Native direct-entry name. */
   readonly name: string;
   /** Opens or creates one direct child file. */
-  getFileHandle(name: string, options?: { readonly create?: boolean }): Promise<OpfsFileHandleType>;
+  getFileHandle(name: string, options?: { readonly create?: boolean }): Promise<OpfsFileHandle>;
   /** Opens or creates one direct child directory. */
-  getDirectoryHandle(name: string, options?: { readonly create?: boolean }): Promise<OpfsDirectoryHandleType>;
+  getDirectoryHandle(name: string, options?: { readonly create?: boolean }): Promise<OpfsDirectoryHandle>;
   /** Removes one direct child using browser-native filesystem semantics. */
   removeEntry(name: string, options?: { readonly recursive?: boolean }): Promise<void>;
   /** Lazily iterates the direct-child fields used by directory reads. */
@@ -114,21 +115,20 @@ export interface OpfsDirectoryHandleType {
  * keeps any additional native methods on `nativeRoot`, while server-side
  * checkers only need the structural OPFS contract above.
  */
-export interface OpfsDriverType<RootType extends OpfsDirectoryHandleType = OpfsDirectoryHandleType>
-  extends FileDriverType {
+export interface OpfsDriver<RootType extends OpfsDirectoryHandle = OpfsDirectoryHandle> extends FileDriver {
   /** Native directory handle supplied when this driver was created. */
   readonly nativeRoot: RootType;
 }
 
 /** Resolves a canonical virtual directory path one native handle at a time. */
-async function getDirectory(root: OpfsDirectoryHandleType, path: string): Promise<OpfsDirectoryHandleType> {
+async function getDirectory(root: OpfsDirectoryHandle, path: string): Promise<OpfsDirectoryHandle> {
   let current = root;
   for (const part of splitPath(path)) current = await current.getDirectoryHandle(part);
   return current;
 }
 
 /** Resolves a file through its parent directory and optionally creates the final entry. */
-async function getFile(root: OpfsDirectoryHandleType, path: string, create = false): Promise<OpfsFileHandleType> {
+async function getFile(root: OpfsDirectoryHandle, path: string, create = false): Promise<OpfsFileHandle> {
   const parent = await getDirectory(root, dirname(path));
   return await parent.getFileHandle(basename(path), { create });
 }
@@ -169,7 +169,7 @@ function toOpfsWriteBytes(value: ArrayBufferView): Uint8Array<ArrayBuffer> {
  * from the first lookup is therefore a normal branch. The second lookup must
  * run before the driver can classify the path as absent.
  */
-async function getStat(root: OpfsDirectoryHandleType, path: string): Promise<FileDriverStatType | null> {
+async function getStat(root: OpfsDirectoryHandle, path: string): Promise<FileDriverStatType | null> {
   if (path === ROOT_PATH) return { kind: "directory" };
   try {
     const handle = await getFile(root, path);
@@ -198,7 +198,7 @@ async function getStat(root: OpfsDirectoryHandleType, path: string): Promise<Fil
  * aborted so the partially staged image does not become the visible file.
  */
 async function writeToNative(
-  handle: OpfsFileHandleType,
+  handle: OpfsFileHandle,
   source: ReadableStream<Uint8Array>,
   options: FileDriverWriteOptionsType,
   path: string,
@@ -261,33 +261,23 @@ async function writeToNative(
   }
 }
 
-/** Returns whether this realm exposes the worker-only sync access method. */
-function supportsSyncAccessHandle(): boolean {
-  const constructor = Reflect.get(globalThis, "FileSystemFileHandle");
-  if (typeof constructor !== "function") return false;
-  const prototype = Reflect.get(constructor, "prototype");
-  return typeof prototype === "object" &&
-    prototype !== null &&
-    typeof Reflect.get(prototype, "createSyncAccessHandle") === "function";
-}
-
 /** Long-lived native OPFS positional writable with explicit close/abort state. */
-class OpfsWritableFile implements FileDriverWritableFileType {
+class OpfsWritableFile implements DriverWritableFile {
   /** Canonical path used in post-close diagnostics. */
   readonly #path: PathType;
   /** Native staged writable owned until close or abort. */
-  readonly #writable: OpfsWritableFileStreamType;
+  readonly #writable: OpfsWritableFileStream;
   /** Prevents writes after terminal resource settlement. */
   #closed = false;
 
   /** Takes ownership of one native staged writable for a canonical path. */
-  constructor(path: PathType, writable: OpfsWritableFileStreamType) {
+  constructor(path: PathType, writable: OpfsWritableFileStream) {
     this.#path = path;
     this.#writable = writable;
   }
 
   /** Returns the live writable or rejects operations after settlement. */
-  #getWritable(): OpfsWritableFileStreamType {
+  #getWritable(): OpfsWritableFileStream {
     if (this.#closed) throw new Error(`Writable file '${this.#path}' is closed.`);
     return this.#writable;
   }
@@ -323,7 +313,7 @@ class OpfsWritableFile implements FileDriverWritableFileType {
 }
 
 /** Native browser OPFS implementation of the portable file-driver contract. */
-class OpfsBackend<RootType extends OpfsDirectoryHandleType> implements FileBackendType {
+class OpfsBackend<RootType extends OpfsDirectoryHandle> implements FileBackend {
   /** Stable driver identity used in diagnostics. */
   readonly name = "opfs";
   /** Native origin-private root retained for advanced browser interop. */
@@ -331,7 +321,7 @@ class OpfsBackend<RootType extends OpfsDirectoryHandleType> implements FileBacke
   /** Native operations exposed without facade emulation. */
   readonly capabilities;
   /** Narrow native root shape used by internal traversal helpers. */
-  readonly #root: OpfsDirectoryHandleType;
+  readonly #root: OpfsDirectoryHandle;
 
   readonly publication = {
     copy: "preserve",
@@ -353,7 +343,7 @@ class OpfsBackend<RootType extends OpfsDirectoryHandleType> implements FileBacke
       copy: false,
       move: false,
       positionalWrite: true,
-      syncAccess: supportsSyncAccessHandle(),
+      syncAccess: hasSyncAccessHandle(),
     } as const;
   }
 
@@ -422,7 +412,7 @@ class OpfsBackend<RootType extends OpfsDirectoryHandleType> implements FileBacke
   }
 
   /** Opens one staged positional writable and transfers its lifetime to the wrapper. */
-  async openWritableFile(path: PathType, options?: WritableOptionsType): Promise<FileDriverWritableFileType> {
+  async openWritableFile(path: PathType, options?: WritableOptionsType): Promise<DriverWritableFile> {
     validateWritableOptions(options);
     const handle = await getFile(this.#root, path, true);
     const writable = await handle.createWritable({ keepExistingData: true });
@@ -435,7 +425,7 @@ class OpfsBackend<RootType extends OpfsDirectoryHandleType> implements FileBacke
   }
 
   /** Opens worker-only synchronous access when the native handle exposes it. */
-  async openSyncFile(path: PathType): Promise<FileDriverSyncFileType> {
+  async openSyncFile(path: PathType): Promise<DriverSyncFile> {
     const handle = await getFile(this.#root, path);
     if (handle.createSyncAccessHandle === undefined) {
       throw new FileSystemError(
@@ -455,9 +445,9 @@ class OpfsBackend<RootType extends OpfsDirectoryHandleType> implements FileBacke
  * The driver borrows the browser root. Browser storage has no root-close
  * operation, so driver disposal never closes the origin-private filesystem.
  */
-export function createOpfsDriver<RootType extends OpfsDirectoryHandleType>(
+export function createOpfsDriver<RootType extends OpfsDirectoryHandle>(
   root: RootType,
-): OpfsDriverType<RootType> {
+): OpfsDriver<RootType> {
   const backend = new OpfsBackend(root);
   return {
     ...defineFileDriver(backend, {

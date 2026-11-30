@@ -6,7 +6,7 @@
  */
 import { add, Admission, Cursor } from "./cursor.ts";
 import type { SevenCoderType } from "./types.ts";
-import { invalid, unsupported } from "../error.ts";
+import { invalid, unsupported } from "../../format/error.ts";
 
 export interface StreamType {
   size: number;

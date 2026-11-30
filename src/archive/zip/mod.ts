@@ -17,17 +17,17 @@
  *
  * @module
  */
-import type { ByteSourceType } from "../../source.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger, resolveLimits } from "../budget.ts";
-import { ArchiveError, invalid, unsupported } from "../error.ts";
-import { createView, getUint64 } from "../field.ts";
-import type { ArchiveWorkType } from "../budget.ts";
+import type { ByteSource } from "../../source.ts";
+import { assertInteger, createFormatLedger, FormatBudget, resolveLimits } from "../../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../../format/error.ts";
+import { createView, getUint64 } from "../../format/field.ts";
+import type { FormatWorkType } from "../../format/budget.ts";
 import { parseDirectory } from "./directory.ts";
 import { readMember } from "./member.ts";
 import { planRead } from "./plan.ts";
 import type {
   DirectoryRecordType,
-  ZipArchiveType,
+  ZipArchive,
   ZipOpenOptionsType,
   ZipPlanType,
   ZipReadOptionsType,
@@ -35,7 +35,7 @@ import type {
 } from "./types.ts";
 export type {
   ZipAesMetadataType,
-  ZipArchiveType,
+  ZipArchive,
   ZipEntryType,
   ZipInflateType,
   ZipOpenOptionsType,
@@ -46,13 +46,13 @@ export type {
 export type { ZipAesOptionsType } from "./cipher.ts";
 export type { ZipBzipOptionsType } from "./bzip.ts";
 export type { ZipLzmaOptionsType } from "./lzma.ts";
-export { ArchiveError } from "../error.ts";
-export { createArchiveLedger } from "../budget.ts";
-export type { ArchiveErrorCodeType } from "../error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../budget.ts";
+export { FormatError } from "../../format/error.ts";
+export { createFormatLedger } from "../../format/budget.ts";
+export type { FormatErrorCodeType } from "../../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 
 /** Open a single-disk ZIP/ZIP64 directory without extracting its members. */
-export async function openZip(source: ByteSourceType, options: ZipOpenOptionsType = {}): Promise<ZipArchiveType> {
+export async function openZip(source: ByteSource, options: ZipOpenOptionsType = {}): Promise<ZipArchive> {
   options = { ...options };
   const size = source.size, identity = source.identity, stability = source.stability, read = source.read.bind(source);
   assertInteger(size, "ZIP source size");
@@ -79,15 +79,15 @@ export async function openZip(source: ByteSourceType, options: ZipOpenOptionsTyp
     ...(stability === undefined ? {} : { stability }),
     read,
   };
-  const limits = resolveLimits(options), lifetime = createArchiveLedger(options), external = options.ledger;
+  const limits = resolveLimits(options), lifetime = createFormatLedger(options), external = options.ledger;
   const openingLedger = {
-    reserve(kind: keyof ArchiveWorkType, count: number): void {
+    reserve(kind: keyof FormatWorkType, count: number): void {
       lifetime.reserve(kind, count);
       external?.reserve(kind, count);
     },
     inspect: lifetime.inspect,
   };
-  const budget = new ArchiveBudget(source, { ...options, ledger: openingLedger }, options.signal);
+  const budget = new FormatBudget(source, { ...options, ledger: openingLedger }, options.signal);
   const maxDirectory = options.maxDirectoryBytes ?? 16 * 1024 * 1024;
   const maxEntries = options.maxEntries ?? 100_000;
   assertInteger(maxDirectory, "Directory limit");
@@ -141,7 +141,7 @@ export async function openZip(source: ByteSourceType, options: ZipOpenOptionsTyp
     directoryEnd = recordOffset;
   }
   if (count > maxEntries || directorySize > maxDirectory) {
-    throw new ArchiveError("budget-exceeded", "ZIP directory limit exceeded.");
+    throw new FormatError("budget-exceeded", "ZIP directory limit exceeded.");
   }
   if (directoryOffset > directoryEnd || directorySize > directoryEnd - directoryOffset) {
     throw invalid("ZIP directory overlaps end records.");
@@ -190,11 +190,11 @@ export async function openZip(source: ByteSourceType, options: ZipOpenOptionsTyp
       return planRead(select(id), captured(readOptions));
     },
     read(id: number, readOptions: ZipReadOptionsType = {}): Promise<ZipReadType> {
-      const opts = captured(readOptions), own = createArchiveLedger(opts), extra = opts.ledger;
+      const opts = captured(readOptions), own = createFormatLedger(opts), extra = opts.ledger;
       // The operation owner also spans separate local-header and compressed-data
       // budgets. Sharing an opening ledger again must not reserve the same event twice.
       const ledger = {
-        reserve(kind: keyof ArchiveWorkType, count: number): void {
+        reserve(kind: keyof FormatWorkType, count: number): void {
           own.reserve(kind, count);
           openingLedger.reserve(kind, count);
           if (extra && extra !== external) extra.reserve(kind, count);

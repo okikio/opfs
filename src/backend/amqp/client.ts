@@ -1,5 +1,5 @@
 /** Bounded AMQP 0-9-1 publication confirms and explicitly destructive queue reads. @module */
-import { raceAbort } from "../../abort.ts";
+import { raceAbort } from "../../cancellation.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
 
@@ -9,7 +9,7 @@ import { close } from "../../close.ts";
  * acquisition, and cleanup of late or partially acquired resources. close must
  * be idempotent and retire pending reads/writes. No socket is discovered here.
  */
-export interface AmqpChannelType {
+export interface AmqpChannel {
   readonly readable: ReadableStream<Uint8Array>;
   readonly writable: WritableStream<Uint8Array>;
   readonly security: "tls" | "plaintext";
@@ -18,7 +18,7 @@ export interface AmqpChannelType {
 }
 /** Credentials are privately captured; PLAIN authenticates only inside the selected transport. */
 export interface AmqpOptionsType {
-  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<AmqpChannelType>;
+  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<AmqpChannel>;
   readonly auth: { readonly user: string; readonly password: string };
   readonly vhost: string;
   /** Explicit permission for an unencrypted transport; default false. */
@@ -385,7 +385,7 @@ class Session {
     }
     return value;
   }
-  async initialize(auth: Uint8Array, vhost: Uint8Array, heartbeat: number): Promise<void> {
+  async handshake(auth: Uint8Array, vhost: Uint8Array, heartbeat: number): Promise<void> {
     await this.send(new Uint8Array([65, 77, 81, 80, 0, 0, 9, 1]));
     const start = await this.expect(0, 10, 10);
     if (start.uint(1) !== 0 || start.uint(1) !== 9) throw invalid();
@@ -514,7 +514,7 @@ export class AmqpClient {
       writer = channel.writable.getWriter();
       combined.throwIfAborted();
       const session = new Session(reader, writer, combined);
-      await session.initialize(this.#auth, this.#vhost, this.#heartbeat);
+      await session.handshake(this.#auth, this.#vhost, this.#heartbeat);
       receipt = await run(session, () => {
         dispatched = true;
       }, (value) => {

@@ -1,6 +1,6 @@
 /** Pure modern Arrow IPC framing and file-index arithmetic, with no source acquisition. @module */
-import { assertInteger } from "../../check.ts";
-import { ArchiveError } from "../../archive/error.ts";
+import { assertInteger } from "../../integer.ts";
+import { FormatError } from "../../format/error.ts";
 import type { ArrowBlockType } from "./schema.ts";
 
 /** Per-region admission; the outer source owner separately accounts for cumulative reads. */
@@ -49,8 +49,8 @@ export interface ArrowFrameType {
   readonly end: number;
 }
 /** Creates the `invalid-archive` error with an "Arrow IPC" prefix; call as `throw invalid("...")`. */
-function invalid(message: string): ArchiveError {
-  return new ArchiveError("invalid-archive", `Arrow IPC ${message}`);
+function invalid(message: string): FormatError {
+  return new FormatError("invalid-archive", `Arrow IPC ${message}`);
 }
 function limits(options: ArrowFramingLimitsType): { metadata: number; body: number } {
   const metadata = options.maxMetadataBytes ?? 8 * 1024 * 1024;
@@ -60,7 +60,7 @@ function limits(options: ArrowFramingLimitsType): { metadata: number; body: numb
   return { metadata, body };
 }
 function admit(value: bigint, maximum: number, label: string): void {
-  if (value > BigInt(maximum)) throw new ArchiveError("budget-exceeded", `Arrow IPC ${label} exceeds its allowance.`);
+  if (value > BigInt(maximum)) throw new FormatError("budget-exceeded", `Arrow IPC ${label} exceeds its allowance.`);
 }
 /** Compare only the six magic bytes: alignment padding has no prescribed byte value. */
 function magic(bytes: Uint8Array, at: number): void {
@@ -80,7 +80,7 @@ export function inspectPrefix(bytes: Uint8Array, options: ArrowFramingLimitsType
   if (bytes.byteLength !== 8) throw invalid("continuation prefix must contain exactly eight bytes.");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (view.getUint32(0, true) !== 0xffffffff) {
-    throw new ArchiveError("unsupported-profile", "Arrow IPC legacy or missing continuation framing is not admitted.");
+    throw new FormatError("unsupported-profile", "Arrow IPC legacy or missing continuation framing is not admitted.");
   }
   const length = view.getInt32(4, true);
   if (length === 0) return { kind: "eos" };

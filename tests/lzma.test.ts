@@ -3,8 +3,8 @@ import { expect } from "@std/expect";
 import { expectBytes } from "./bytes.ts";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import { createArchiveLedger, createLzmaDecoder } from "../src/archive/lzma.ts";
-import type { LzmaOptionsType } from "../src/archive/lzma.ts";
+import { createFormatLedger, createLzmaDecoder } from "../src/codec/lzma.ts";
+import type { LzmaOptionsType } from "../src/codec/lzma.ts";
 import fixtures from "./fixtures/lzma/independent.json" with { type: "json" };
 
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
@@ -251,7 +251,7 @@ describe("LZMA aggregate and chunk boundaries", () => {
   it("charges aggregate admission before source I/O or decoded output", async () => {
     const bytes = decodeBase64(small.packed);
     let reads = 0;
-    const ledger = createArchiveLedger({ maxSourceBytes: bytes.length - 1 });
+    const ledger = createFormatLedger({ maxSourceBytes: bytes.length - 1 });
     const decoder = createLzmaDecoder({
       size: bytes.length,
       stability: "immutable",
@@ -262,7 +262,7 @@ describe("LZMA aggregate and chunk boundaries", () => {
     }, { ...options(small), ledger });
     await expect(consume(decoder)).rejects.toMatchObject({ code: "budget-exceeded" });
     expect(reads).toBe(0);
-    const outputLedger = createArchiveLedger({ maxOutputBytes: 0 });
+    const outputLedger = createFormatLedger({ maxOutputBytes: 0 });
     const output = createLzmaDecoder(source(bytes), { ...options(small), ledger: outputLedger });
     await expect(consume(output)).rejects.toMatchObject({ code: "budget-exceeded" });
     expect(outputLedger.inspect().outputBytes).toBe(0);

@@ -1,12 +1,12 @@
 /** Bounded LHA header levels 0–2 with stored-member ranges and explicit CRC scopes. @module */
-import type { ByteSourceType } from "../source.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger } from "./budget.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import type { ByteSource } from "../source.ts";
+import { assertInteger, createFormatLedger, FormatBudget } from "../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** One physical record. Names are inert archive metadata, never host paths or source identities. */
 export interface LhaEntryType {
@@ -34,7 +34,7 @@ export interface LhaEntryType {
   readonly extensions: readonly number[];
 }
 /** Borrowed-source admission and retained index limits. Byte allowances persist across open and later reads. */
-export interface LhaOpenOptionsType extends ArchiveLimitsType {
+export interface LhaOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** Default: 100,000 physical member records, including directories. */
   readonly maxEntries?: number;
@@ -52,7 +52,7 @@ export interface LhaOpenOptionsType extends ArchiveLimitsType {
   readonly allowUnverifiedSource?: boolean;
 }
 /** Selected owned output. Verification scans the entire stored member, including unselected suffixes. */
-export interface LhaReadOptionsType extends ArchiveLimitsType {
+export interface LhaReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly offset?: number;
   readonly length?: number;
@@ -63,16 +63,16 @@ export interface LhaReadOptionsType extends ArchiveLimitsType {
 export interface LhaReadType {
   readonly bytes: Uint8Array;
   readonly integrity: "crc16-verified" | "pending";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** Limits and abort authority retained by a nested member source. */
-export interface LhaMemberOptionsType extends ArchiveLimitsType {
+export interface LhaMemberOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Indexed physical members. The caller retains ownership of the source and any provider resources. */
-export interface LhaArchiveType {
+export interface LhaArchive {
   readonly entries: readonly LhaEntryType[];
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /**
    * Reads entry `id` into memory, within the archive limits and `options`.
    * @param id Entry ID from the archive index.
@@ -80,7 +80,7 @@ export interface LhaArchiveType {
    */
   read(id: number, options?: LhaReadOptionsType): Promise<LhaReadType>;
   /** Exact stored bytes for nesting. Partial nested reads do not imply a whole-member CRC check. */
-  member(id: number, options?: LhaMemberOptionsType): ByteSourceType;
+  member(id: number, options?: LhaMemberOptionsType): ByteSource;
 }
 
 /** Reflected CRC-16/ARC (polynomial 0xA001, initial zero), authored as a fixed eight-step byte recurrence. */
@@ -98,8 +98,8 @@ function signalOf(left: AbortSignal | undefined, right: AbortSignal | undefined)
   return left && right ? AbortSignal.any([left, right]) : left ?? right;
 }
 /** Each distinct aggregate owner is charged once. Reservations are not rolled back after later refusal. */
-function together(owners: readonly (ArchiveLedgerType | undefined)[]): ArchiveLedgerType {
-  const unique = [...new Set(owners.filter((owner): owner is ArchiveLedgerType => owner !== undefined))];
+function together(owners: readonly (FormatLedger | undefined)[]): FormatLedger {
+  const unique = [...new Set(owners.filter((owner): owner is FormatLedger => owner !== undefined))];
   return {
     reserve(kind, count) {
       for (const owner of unique) owner.reserve(kind, count);
@@ -109,7 +109,7 @@ function together(owners: readonly (ArchiveLedgerType | undefined)[]): ArchiveLe
 }
 
 /** Index one archive at offset zero; no executable-stub search, extraction, repair or source disposal occurs. */
-export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsType = {}): Promise<LhaArchiveType> {
+export async function openLha(input: ByteSource, supplied: LhaOpenOptionsType = {}): Promise<LhaArchive> {
   const options = { ...supplied };
   const { size, identity, stability } = input;
   assertInteger(size, "LHA source size");
@@ -122,7 +122,7 @@ export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsTyp
   if (stability === undefined && !options.allowUnverifiedSource) {
     throw unsupported("LHA requires stable source evidence.");
   }
-  const source: ByteSourceType = Object.freeze({
+  const source: ByteSource = Object.freeze({
     size,
     read: input.read.bind(input),
     ...(identity === undefined ? {} : { identity }),
@@ -136,9 +136,9 @@ export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsTyp
     name: options.maxNameBytes ?? 4096,
   };
   for (const [key, value] of Object.entries(maximum)) assertInteger(value, `LHA maximum ${key}`);
-  const local = createArchiveLedger(options);
+  const local = createFormatLedger(options);
   const lifetime = together([local, options.ledger]);
-  const budget = new ArchiveBudget(source, { ...options, ledger: lifetime }, options.signal);
+  const budget = new FormatBudget(source, { ...options, ledger: lifetime }, options.signal);
   const entries: LhaEntryType[] = [];
   let at = 0;
   let headers = 0;
@@ -146,7 +146,7 @@ export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsTyp
   /** Copies borrowed scratch before another source call or a foreign name callback can reuse it. */
   const headerRead = async (offset: number, length: number, current: number): Promise<Uint8Array> => {
     if (length > maximum.headers - headers || length > maximum.one - current) {
-      throw new ArchiveError("budget-exceeded", "LHA serialized header admission exceeded.");
+      throw new FormatError("budget-exceeded", "LHA serialized header admission exceeded.");
     }
     budget.decoded(length);
     const bytes = (await budget.read(offset, length)).slice();
@@ -164,7 +164,7 @@ export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsTyp
       ended = true;
       break;
     }
-    if (entries.length >= maximum.entries) throw new ArchiveError("budget-exceeded", "LHA entry limit exceeded.");
+    if (entries.length >= maximum.entries) throw new FormatError("budget-exceeded", "LHA entry limit exceeded.");
     if (size - at < 22) throw invalid("LHA member header or trailer is truncated.");
     const prefix = await headerRead(at, 22, 0);
     const level = prefix[20]!;
@@ -184,7 +184,7 @@ export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsTyp
     if (level !== 2) {
       let sum = 0;
       for (let index = 2; index < length; index++) sum = (sum + base[index]!) & 255;
-      if (sum !== base[1]) throw new ArchiveError("checksum-mismatch", "LHA base header byte sum mismatch.");
+      if (sum !== base[1]) throw new FormatError("checksum-mismatch", "LHA base header byte sum mismatch.");
     }
     const method = String.fromCharCode(...base.subarray(2, 7));
     if (!/^-(?:lh[0-7d]|lz[45s])-$/.test(method)) throw unsupported("Unknown LHA method envelope.");
@@ -222,7 +222,7 @@ export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsTyp
       let next = fields.getUint16(chain, true);
       let count = 0;
       while (next !== 0) {
-        if (++count > maximum.extensions) throw new ArchiveError("budget-exceeded", "LHA extension count exceeded.");
+        if (++count > maximum.extensions) throw new FormatError("budget-exceeded", "LHA extension count exceeded.");
         if (next < 3 || next > storedSize) throw invalid("LHA level-1 extension skip size underflows.");
         const extension = await headerRead(at + fullSize, next, fullSize);
         pieces.push(extension);
@@ -252,7 +252,7 @@ export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsTyp
           if (cursor + 2 !== fullSize) throw invalid("LHA extension header has uninterpreted trailing bytes.");
           break;
         }
-        if (++count > maximum.extensions) throw new ArchiveError("budget-exceeded", "LHA extension count exceeded.");
+        if (++count > maximum.extensions) throw new FormatError("budget-exceeded", "LHA extension count exceeded.");
         if (countBytes < 3 || countBytes > fullSize - cursor - 2) throw invalid("LHA extension extent is invalid.");
         const type = header[cursor + 2]!;
         if (seen.has(type)) throw unsupported("Duplicate LHA extension types are outside this profile.");
@@ -278,10 +278,10 @@ export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsTyp
       throw unsupported("This LHA level-2 profile requires a common header CRC.");
     }
     if (common !== undefined && crc16(header, 0, commonOffset) !== common) {
-      throw new ArchiveError("checksum-mismatch", "LHA common header CRC16 mismatch.");
+      throw new FormatError("checksum-mismatch", "LHA common header CRC16 mismatch.");
     }
     if (name.length + directory.length > maximum.name) {
-      throw new ArchiveError("budget-exceeded", "LHA raw name limit exceeded.");
+      throw new FormatError("budget-exceeded", "LHA raw name limit exceeded.");
     }
     if (name.length === 0 && method !== "-lhd-") throw invalid("LHA file name is missing.");
     /** Decode from a separate owned copy, so callback mutation cannot change retained wire evidence. */
@@ -297,13 +297,13 @@ export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsTyp
       }
       if (typeof result !== "string") throw new TypeError("LHA name decoder must return a string.");
       if (result.length > maximum.name || new TextEncoder().encode(result).length > maximum.name) {
-        throw new ArchiveError("budget-exceeded", "LHA decoded name exceeds policy.");
+        throw new FormatError("budget-exceeded", "LHA decoded name exceeds policy.");
       }
       return result;
     };
     const decodedName = decode(directory, "directory") + decode(name, "name");
     if (new TextEncoder().encode(decodedName).length > maximum.name) {
-      throw new ArchiveError("budget-exceeded", "LHA combined name exceeds policy.");
+      throw new FormatError("budget-exceeded", "LHA combined name exceeds policy.");
     }
     budget.decoded(new TextEncoder().encode(decodedName).length);
     options.signal?.throwIfAborted();
@@ -378,7 +378,7 @@ export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsTyp
     // these credits, so one operation never charges source/request work twice.
     let sourceCredit = total;
     let requestCredit = requests;
-    const ledger: ArchiveLedgerType = {
+    const ledger: FormatLedger = {
       reserve(kind, count) {
         if (kind === "sourceBytes" && count <= sourceCredit) sourceCredit -= count;
         else if (kind === "requests" && count <= requestCredit) requestCredit -= count;
@@ -386,9 +386,9 @@ export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsTyp
       },
       inspect: () => target.inspect(),
     };
-    const work = new ArchiveBudget(source, { ...opts, ledger }, signal);
+    const work = new FormatBudget(source, { ...opts, ledger }, signal);
     if (total > work.limits.maxSourceBytes || requests > work.limits.maxRequests) {
-      throw new ArchiveError("budget-exceeded", "LHA selected physical work exceeds policy.");
+      throw new FormatError("budget-exceeded", "LHA selected physical work exceeds policy.");
     }
     work.decoded(total);
     work.output(length);
@@ -405,7 +405,7 @@ export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsTyp
         if (end > from) bytes.set(chunk.subarray(from - position, end - position), from - offset);
         position += chunk.length;
       }
-      if (state !== entry.crc16) throw new ArchiveError("checksum-mismatch", "LHA member CRC16 mismatch.");
+      if (state !== entry.crc16) throw new FormatError("checksum-mismatch", "LHA member CRC16 mismatch.");
     } else if (length) bytes.set(await work.read(entry.offset + offset, length));
     signal?.throwIfAborted();
     return { bytes, integrity: verify ? "crc16-verified" : "pending", work: work.inspect() };
@@ -415,10 +415,10 @@ export async function openLha(input: ByteSourceType, supplied: LhaOpenOptionsTyp
     entries: Object.freeze(entries),
     work: budget.inspect(),
     read,
-    member(id: number, suppliedMember: LhaMemberOptionsType = {}): ByteSourceType {
+    member(id: number, suppliedMember: LhaMemberOptionsType = {}): ByteSource {
       const entry = entryOf(id);
       const opts = { ...suppliedMember };
-      const memberLedger = createArchiveLedger(opts);
+      const memberLedger = createFormatLedger(opts);
       const ledger = together([memberLedger, opts.ledger === options.ledger ? undefined : opts.ledger]);
       const signal = signalOf(options.signal, opts.signal);
       return Object.freeze({

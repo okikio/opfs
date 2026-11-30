@@ -31,10 +31,10 @@ when selective stored ranges matter more than complete checksum verification. Th
 their prefixes do not provide compressed random access.
 
 ```ts
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 import { openXar } from "@okikio/opfs/archive/xar";
 
-export async function storedMember(source: ByteSourceType, subtle: SubtleCrypto): Promise<ByteSourceType> {
+export async function storedMember(source: ByteSource, subtle: SubtleCrypto): Promise<ByteSource> {
   const archive = await openXar(source, { subtle });
   const entry = archive.entries.find((entry) =>
     entry.type === "file" && entry.data?.encoding === "application/octet-stream"
@@ -103,7 +103,7 @@ a file offset through a descendant lookup. The compressed and decoded TOC length
 Markup-token and XML byte limits bound tree construction; metadata limits bound index admission. These are finite
 policy/implementation limits, not exact JavaScript heap or CPU guarantees.
 
-Every open/read uses `ArchiveLimitsType` source/request/decoded/output accounting. Opening policy is also cumulative
+Every open/read uses `FormatLimitsType` source/request/decoded/output accounting. Opening policy is also cumulative
 across subsequent reads. An explicit caller ledger can span nested readers. Aggregate source reservations precede
 collection-buffer allocation. `decodedBytes` includes decoded material and complete checksum inputs; `outputBytes`
 counts only returned preview bytes. Compressed reads retain a complete stored buffer and complete decoded buffer, then

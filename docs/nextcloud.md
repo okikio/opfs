@@ -55,7 +55,7 @@ part inventory or proof that another actor has not subsequently replaced that pa
 and can be forged or become stale. The client cannot inspect arbitrary backend multipart state and does not claim a
 remotely reconciled contiguous offset. Final MOVE addresses the session's `.file` and includes the exact Destination and
 `OC-Total-Length`. A 201 or 204 receipt acknowledges the MOVE; it does not independently verify full stored bytes,
-establish publisher authenticity or create an immutable byte source. No `UploadDestinationType` or automatic resumable
+establish publisher authenticity or create an immutable byte source. No `UploadDestination` or automatic resumable
 transfer adapter is exposed.
 
 After any dispatched request lacks its complete accepted acknowledgement, `NextcloudPublicationError` retains the

@@ -1,11 +1,11 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createArchiveLedger, openZip } from "../../src/archive/zip/mod.ts";
-import type { ByteSourceType } from "../../src/source.ts";
+import { createFormatLedger, openZip } from "../../src/archive/zip/mod.ts";
+import type { ByteSource } from "../../src/source.ts";
 import fixtures from "../fixtures/zip-lzma/independent.json" with { type: "json" };
 
-function source(bytes: Uint8Array): ByteSourceType & { requests: number; bytes: number } {
+function source(bytes: Uint8Array): ByteSource & { requests: number; bytes: number } {
   const scratch = new Uint8Array(bytes.length);
   return {
     size: bytes.length,
@@ -69,7 +69,7 @@ describe("ZIP method 14 EOS-required LZMA", () => {
   });
   it("returns selected prefixes with separate structural evidence and exact source/output accounting", async () => {
     const input = source(decodeBase64(native.archive.base64));
-    const ledger = createArchiveLedger({ maxOutputBytes: 32 });
+    const ledger = createFormatLedger({ maxOutputBytes: 32 });
     const archive = await openZip(input, { ledger });
     const id = archive.entries.find((entry) => entry.name === many.name)!.id;
     input.requests = 0;
@@ -160,7 +160,7 @@ describe("ZIP method 14 EOS-required LZMA", () => {
       const id = archive.entries.find((entry) => entry.name === many.name)!.id;
       await expect(archive.read(id, { length: 1, lzma })).rejects.toMatchObject({ code: "budget-exceeded" });
     }
-    const ledger = createArchiveLedger({ maxOutputBytes: 1 }), archive = await openZip(source(bytes), { ledger });
+    const ledger = createFormatLedger({ maxOutputBytes: 1 }), archive = await openZip(source(bytes), { ledger });
     const id = archive.entries.find((entry) => entry.name === many.name)!.id;
     expect((await archive.read(id, { length: 1 })).work.outputBytes).toBe(1);
     expect(ledger.inspect().outputBytes).toBe(1);
@@ -195,7 +195,7 @@ describe("ZIP method 14 EOS-required LZMA", () => {
     await expect(archive.read(id, { length: 1, lzma: { yield: async () => stop.abort(reason) } })).rejects.toBe(reason);
     const failure = new Error("LZMA provider failure");
     let fail = false;
-    const provider: ByteSourceType = {
+    const provider: ByteSource = {
       size: bytes.length,
       stability: "immutable",
       async read(at, n) {
@@ -218,7 +218,7 @@ describe("ZIP method 14 EOS-required LZMA", () => {
   });
   it("retains an output-admission failure beside one decoder scheduling failure", async () => {
     const bytes = decodeBase64(native.archive.base64), scheduler = new Error("independent scheduling failure");
-    const ledger = createArchiveLedger({ maxOutputBytes: 0 });
+    const ledger = createFormatLedger({ maxOutputBytes: 0 });
     const archive = await openZip(source(bytes), { ledger });
     const id = archive.entries.find((entry) => entry.name === many.name)!.id;
     let observed: unknown;
@@ -246,7 +246,7 @@ describe("ZIP method 14 EOS-required LZMA", () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const provider: ByteSourceType = {
+    const provider: ByteSource = {
       size: bytes.length,
       stability: "immutable",
       async read(at, count, options) {

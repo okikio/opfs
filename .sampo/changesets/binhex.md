@@ -6,9 +6,9 @@ Preview BinHex attachments while preserving their separate data and resource for
 
 ```ts
 import { openBinHex } from "@okikio/opfs/archive/binhex";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
-export async function preview(source: ByteSourceType) {
+export async function preview(source: ByteSource) {
   const archive = await openBinHex(source);
   const result = await archive.read("data", { length: Math.min(256, archive.dataSize) });
   return { name: archive.name, ...result };

@@ -8,8 +8,8 @@
  *
  * @module
  */
-import { assertAtMost } from "../budget.ts";
-import { invalid, unsupported } from "../error.ts";
+import { assertAtMost } from "../../format/budget.ts";
+import { invalid, unsupported } from "../../format/error.ts";
 
 /** An ordered field with its original name and unfolded, whitespace-trimmed value. */
 export interface WarcFieldType {

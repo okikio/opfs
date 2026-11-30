@@ -5,7 +5,8 @@
  */
 import { z } from "zod";
 import { Sha256 } from "../../hash.ts";
-import type { ZipArchiveType, ZipEntryType } from "../zip/types.ts";
+import type { ZipArchive, ZipEntryType } from "../zip/types.ts";
+import { hex } from "../../bytes.ts";
 
 /** One file listed in `datapackage.json`. */
 export interface WaczResourceType {
@@ -66,15 +67,10 @@ export const WaczDigestSchema: z.ZodType<{ readonly path: string; readonly hash:
   hash: z.string(),
 }).passthrough();
 
-/** Returns lowercase hex. */
-function toHex(bytes: Uint8Array): string {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 /** What {@link checkManifest} needs from an opened WACZ. */
-export interface ManifestSourceType {
+export interface ManifestSource {
   /** The ZIP reader. Its opening limits bound every read. */
-  readonly zip: ZipArchiveType;
+  readonly zip: ZipArchive;
   /** Every file entry in the ZIP, without directories. */
   readonly files: readonly ZipEntryType[];
   /** The exact text of `datapackage.json`, which `datapackage-digest.json` hashes. */
@@ -94,7 +90,7 @@ export interface ManifestSourceType {
  * a large WARC is never held whole; a DEFLATED file is read once, because any
  * range of it decodes from its start.
  */
-export async function checkManifest(source: ManifestSourceType, errors: string[]): Promise<number> {
+export async function checkManifest(source: ManifestSource, errors: string[]): Promise<number> {
   const find = (name: string): ZipEntryType | undefined => source.files.find((entry) => entry.name === name);
   let count = 0;
   const digestEntry = find("datapackage-digest.json");
@@ -110,7 +106,7 @@ export async function checkManifest(source: ManifestSourceType, errors: string[]
     hash.update(new TextEncoder().encode(source.text));
     if (!digest.success || digest.data.path !== "datapackage.json") {
       errors.push("datapackage-digest.json does not name datapackage.json.");
-    } else if (digest.data.hash !== `sha256:${toHex(hash.digest())}`) {
+    } else if (digest.data.hash !== `sha256:${hex(hash.digest())}`) {
       errors.push("datapackage-digest.json does not match datapackage.json.");
     }
   }
@@ -142,7 +138,7 @@ export async function checkManifest(source: ManifestSourceType, errors: string[]
       // instead of once per chunk. The ZIP reader's limits still bound the bytes.
       hash.update((await source.zip.read(entry.id, { verify: true })).bytes);
     }
-    if (`sha256:${toHex(hash.digest())}` !== resource.hash.toLowerCase()) {
+    if (`sha256:${hex(hash.digest())}` !== resource.hash.toLowerCase()) {
       errors.push(`${resource.path} sha256 does not match datapackage.json.`);
     } else if (entry.size === resource.bytes) count++;
   }

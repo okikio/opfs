@@ -1,18 +1,18 @@
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 import { createRecordAdapter } from "../../adapter/record.ts";
 import {
   createDb0Driver,
-  type Db0DatabaseType,
+  type Db0Database,
   type Db0DriverOptionsType,
   type Db0PrimitiveType,
-  type Db0StatementType,
+  type Db0Statement,
 } from "./driver.ts";
 
 /** Options forwarded to the db0 record driver. */
 export type Db0AdapterOptionsType = Db0DriverOptionsType;
 
 /** db0 database, parameter, and statement contracts consumed by the driver. */
-export type { Db0DatabaseType, Db0PrimitiveType, Db0StatementType };
+export type { Db0Database, Db0PrimitiveType, Db0Statement };
 
 /**
  * Creates the OPFS primitive translation over a db0 database driver.
@@ -21,9 +21,9 @@ export type { Db0DatabaseType, Db0PrimitiveType, Db0StatementType };
  * closed only when `disposeDatabase` is enabled on the driver options.
  */
 export async function createDb0Adapter(
-  database: Db0DatabaseType,
+  database: Db0Database,
   options: Db0AdapterOptionsType = {},
-): Promise<AdapterType> {
+): Promise<Adapter> {
   return createRecordAdapter(await createDb0Driver(database, options), {
     name: "db0",
     disposeDriver: true,

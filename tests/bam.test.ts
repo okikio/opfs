@@ -5,9 +5,9 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { ArchiveError, openBam } from "../src/dataset/bam.ts";
-import type { BamDatasetType, BamRecordType } from "../src/dataset/bam.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import { FormatError, openBam } from "../src/dataset/bam/mod.ts";
+import type { BamDataset, BamRecordType } from "../src/dataset/bam/mod.ts";
+import type { ByteSource } from "../src/source.ts";
 import { createByteSource } from "../src/source.ts";
 
 interface FixtureType {
@@ -36,7 +36,7 @@ function fixture(name = "mixed"): FixtureType {
   return fixtures().find((item) => item.name === name)!;
 }
 /** SAM rendering is test-only normalization of numeric BAM widths; every display value is compared with authored text. */
-function sam(record: BamRecordType, dataset: BamDatasetType): string {
+function sam(record: BamRecordType, dataset: BamDataset): string {
   const reference = (id: number): string => id < 0 ? "*" : dataset.header.references[id]!.name;
   const mate = record.mateReferenceId >= 0 && record.mateReferenceId === record.referenceId
     ? "="
@@ -71,7 +71,7 @@ async function failure(action: () => Promise<unknown>): Promise<{ readonly reaso
   }
   throw new Error("Expected authored refusal, but operation resolved.");
 }
-async function collect(dataset: BamDatasetType): Promise<BamRecordType[]> {
+async function collect(dataset: BamDataset): Promise<BamRecordType[]> {
   const records: BamRecordType[] = [];
   for await (const page of dataset.records({ maxRecords: 100, pageRecords: 1 })) records.push(...page.records);
   return records;
@@ -120,7 +120,7 @@ describe("BAM bounded prefix reader", () => {
   it("separates preview count from EOF and does not probe the next record", async () => {
     const bytes = image(fixture());
     let reads = 0;
-    const source: ByteSourceType = {
+    const source: ByteSource = {
       size: bytes.length,
       stability: "caller",
       async read(offset, length) {
@@ -222,15 +222,15 @@ describe("BAM bounded prefix reader", () => {
       ]
     ) {
       const reason = (await failure(() => openBam(createByteSource(bytes), options))).reason;
-      expect(reason).toBeInstanceOf(ArchiveError);
-      expect((reason as ArchiveError).code).toBe("budget-exceeded");
+      expect(reason).toBeInstanceOf(FormatError);
+      expect((reason as FormatError).code).toBe("budget-exceeded");
     }
     const dataset = await openBam(createByteSource(bytes), { maxTotalRecords: 1 });
     const first = dataset.records({ maxRecords: 1 });
     await first.next();
     await first.return(undefined);
     const reason = (await failure(() => dataset.records({ maxRecords: 1 }).next())).reason;
-    expect((reason as ArchiveError).code).toBe("budget-exceeded");
+    expect((reason as FormatError).code).toBe("budget-exceeded");
     expect(dataset.inspect().records).toBe(1);
   });
 
@@ -274,7 +274,7 @@ describe("BAM bounded prefix reader", () => {
     controls.push({ name: "physical marker", bytes: marker });
     for (const control of controls) {
       const failed = await failure(async () => collect(await openBam(createByteSource(control.bytes))));
-      if (!(failed.reason instanceof ArchiveError)) {
+      if (!(failed.reason instanceof FormatError)) {
         throw new Error(`Expected format/profile/budget refusal for ${control.name}`, { cause: failed.reason });
       }
     }

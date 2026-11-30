@@ -1,7 +1,7 @@
 /**
  * Bounded concurrent mapping with ordered results and complete cleanup.
  *
- * `map(items, limit, operation)` runs at most `limit` operations at once and yields their results in input order.
+ * `pooledMap(items, limit, operation)` runs at most `limit` operations at once and yields their results in input order.
  * Transfer and listing code use it to overlap provider requests without unbounded memory.
  *
  * @module
@@ -44,7 +44,7 @@ function capture<Value>(action: () => Value | PromiseLike<Value>): Promise<Outco
  * than replaying an already delivered operation failure. That protocol completion
  * does not assert that the earlier operation succeeded.
  */
-export function map<Input, Output>(
+export function pooledMap<Input, Output>(
   concurrency: number,
   source: Iterable<Input> | AsyncIterable<Input>,
   operation: (input: Input) => Promise<Output>,

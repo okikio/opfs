@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { createS3Client } from "../src/backend/s3/client.ts";
 import { createAzureClient } from "../src/backend/azure/client.ts";
 import { createObjectAdapter } from "../src/adapter/object.ts";
-import { defineObjectDriver, type ObjectBackendType, type ObjectPutOptionsType } from "../src/driver/object.ts";
+import { defineObjectDriver, type ObjectBackend, type ObjectPutOptionsType } from "../src/driver/object.ts";
 
 describe("native revision preconditions", () => {
   for (const provider of ["s3", "azure"] as const) {
@@ -54,7 +54,7 @@ describe("native revision preconditions", () => {
   it("passes a GCS generation through replacement without putting it in ifMatch", async () => {
     const generation = "18446744073709551614";
     let put: ObjectPutOptionsType | undefined;
-    const backend: ObjectBackendType = {
+    const backend: ObjectBackend = {
       name: "generation-fixture",
       capabilities: { rangeRead: true, streamRead: true, streamWrite: false, copy: false, conditionalWrite: true },
       head: (key) =>

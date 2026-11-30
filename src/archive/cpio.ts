@@ -1,12 +1,12 @@
 /** Bounded inspection of a single uncompressed SVR4 newc/CRC CPIO archive. @module */
-import type { ByteSourceType } from "../source.ts";
-import { ArchiveBudget, assertInteger } from "./budget.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import type { ByteSource } from "../source.ts";
+import { assertInteger, FormatBudget } from "../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
+import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Raw archive identity is retained even when several names share one payload. */
 export interface CpioEntryType {
@@ -34,7 +34,7 @@ export interface CpioEntryType {
 }
 
 /** Limits, cancellation and source details for opening a cpio archive. */
-export interface CpioOpenOptionsType extends ArchiveLimitsType {
+export interface CpioOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** Maximum ordinary headers. Default 100,000. The required trailer is separate. */
   readonly maxEntries?: number;
@@ -47,7 +47,7 @@ export interface CpioOpenOptionsType extends ArchiveLimitsType {
 }
 
 /** Limits and cancellation for reading one cpio member. */
-export interface CpioReadOptionsType extends ArchiveLimitsType {
+export interface CpioReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly offset?: number;
   readonly length?: number;
@@ -60,13 +60,13 @@ export interface CpioReadType {
   readonly bytes: Uint8Array;
   readonly integrity: "byte-sum-verified" | "pending" | "none";
   readonly dataEntryId: number;
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 
 /** The source and its resources remain borrowed. Metadata is frozen after the complete bounded scan. */
-export interface CpioArchiveType {
+export interface CpioArchive {
   readonly entries: readonly CpioEntryType[];
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
@@ -80,7 +80,7 @@ export interface CpioArchiveType {
 }
 
 /** Check format padding as bytes; never silently turn unexpected content into padding. */
-async function zeros(budget: ArchiveBudget, offset: number, length: number): Promise<void> {
+async function zeros(budget: FormatBudget, offset: number, length: number): Promise<void> {
   for (let at = 0; at < length;) {
     const count = Math.min(65536, length - at);
     const bytes = await budget.read(offset + at, count);
@@ -137,7 +137,7 @@ function kindOf(mode: number): CpioEntryType["kind"] {
  * A trailer is required, alignment and trailing bytes must be zero, and concatenated
  * archives are refused. This deliberately does not claim the broader initramfs grammar.
  */
-export async function openCpio(source: ByteSourceType, options: CpioOpenOptionsType = {}): Promise<CpioArchiveType> {
+export async function openCpio(source: ByteSource, options: CpioOpenOptionsType = {}): Promise<CpioArchive> {
   if (!source.stability && !options.allowUnverifiedSource) {
     throw unsupported("CPIO index reads require declared source stability or explicit unverified-source acceptance.");
   }
@@ -148,13 +148,13 @@ export async function openCpio(source: ByteSourceType, options: CpioOpenOptionsT
     assertInteger(value, name);
   }
   // Capture metadata and bind the borrowed reader so later caller object edits cannot change the indexed extent.
-  const snapshot: ByteSourceType = {
+  const snapshot: ByteSource = {
     size: source.size,
     ...(source.identity === undefined ? {} : { identity: source.identity }),
     ...(source.stability === undefined ? {} : { stability: source.stability }),
     read: source.read.bind(source),
   };
-  const budget = new ArchiveBudget(snapshot, options, options.signal);
+  const budget = new FormatBudget(snapshot, options, options.signal);
   const entries: CpioEntryType[] = [];
   const offsets: number[] = [];
   const groups = new Map<string, number[]>();
@@ -171,7 +171,7 @@ export async function openCpio(source: ByteSourceType, options: CpioOpenOptionsT
     const checksum = data[12]!;
     if (nameBytes === 0) throw invalid("CPIO name must contain a terminating NUL.");
     if (nameBytes > maxNameBytes || nameBytes > maxMetadataBytes - metadataBytes) {
-      throw new ArchiveError("budget-exceeded", "CPIO encoded name metadata limit exceeded.");
+      throw new FormatError("budget-exceeded", "CPIO encoded name metadata limit exceeded.");
     }
     metadataBytes += nameBytes;
     position += 110;
@@ -198,7 +198,7 @@ export async function openCpio(source: ByteSourceType, options: CpioOpenOptionsT
       await zeros(budget, position, snapshot.size - position);
       break;
     }
-    if (entries.length >= maxEntries) throw new ArchiveError("budget-exceeded", "CPIO entry limit exceeded.");
+    if (entries.length >= maxEntries) throw new FormatError("budget-exceeded", "CPIO entry limit exceeded.");
     if (linkCount === 0) throw invalid("CPIO ordinary entries require a positive link count.");
     const kind = kindOf(mode!);
     if (kind !== "file" && kind !== "symbolic-link" && storedSize !== 0) {
@@ -275,14 +275,14 @@ export async function openCpio(source: ByteSourceType, options: CpioOpenOptionsT
       if (offset > entry.size || length > entry.size - offset) {
         throw new RangeError("CPIO member range exceeds file size.");
       }
-      const readBudget = new ArchiveBudget(snapshot, readOptions, readOptions.signal);
+      const readBudget = new FormatBudget(snapshot, readOptions, readOptions.signal);
       const verify = owner.format === "crc" && (readOptions.verify ?? true);
       const workLength = verify ? owner.storedSize : length;
       // The full physical extent is known, so reject impossible local work before allocating the returned range.
       if (
         workLength > readBudget.limits.maxSourceBytes || Math.ceil(workLength / 65536) > readBudget.limits.maxRequests
       ) {
-        throw new ArchiveError("budget-exceeded", "CPIO member verification/read exceeds source work limits.");
+        throw new FormatError("budget-exceeded", "CPIO member verification/read exceeds source work limits.");
       }
       readBudget.output(length);
       readBudget.decoded(workLength);
@@ -301,7 +301,7 @@ export async function openCpio(source: ByteSourceType, options: CpioOpenOptionsT
         at += count;
       }
       if (verify && sum !== owner.checksum) {
-        throw new ArchiveError("checksum-mismatch", "CPIO data-owner byte sum mismatch.");
+        throw new FormatError("checksum-mismatch", "CPIO data-owner byte sum mismatch.");
       }
       return {
         bytes,

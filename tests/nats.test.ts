@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { NatsClient, NatsCompletionError, NatsError, NatsPublicationError } from "../src/backend/nats/client.ts";
-import type { NatsChannelType, NatsOptionsType } from "../src/backend/nats/client.ts";
+import type { NatsChannel, NatsOptionsType } from "../src/backend/nats/client.ts";
 
 const encode = (value: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(value);
 const inbox = "_INBOX.owned.request";
@@ -28,7 +28,7 @@ function peer(reply: Uint8Array | (() => Uint8Array | undefined), options: {
     if (options.fragment) { for (const byte of bytes) controller.enqueue(new Uint8Array([byte])); }
     else controller.enqueue(bytes);
   }
-  const channel: NatsChannelType = {
+  const channel: NatsChannel = {
     security: "plaintext",
     readable: new ReadableStream<Uint8Array>({
       start(value) {
@@ -149,7 +149,7 @@ describe("bounded NATS JetStream request/reply", () => {
         },
         releaseLock: () => reader.releaseLock(),
       };
-      const channel: NatsChannelType = {
+      const channel: NatsChannel = {
         ...wire.channel,
         readable: { getReader: () => intercepted } as unknown as ReadableStream<Uint8Array>,
       };
@@ -367,7 +367,7 @@ describe("independent native NATS transcript", () => {
       const replyCommands = record.controls.flatMap((control) =>
         control.command === undefined ? [] : [control.command]
       );
-      const channel: NatsChannelType = {
+      const channel: NatsChannel = {
         security: "plaintext",
         readable: new ReadableStream<Uint8Array>({
           start(value) {

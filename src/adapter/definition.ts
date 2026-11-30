@@ -14,22 +14,23 @@ import type {
   OptimizationType,
 } from "../schema/types.ts";
 import type { PathType } from "../path.ts";
-import type { DriverPlanInputType, DriverPlanType, DriverType } from "../driver/definition.ts";
+import type { Driver, DriverPlanInputType, DriverPlanType } from "../driver/definition.ts";
 import type {
+  DriverSyncFile,
+  DriverWritableFile,
   FileDriverCopyOptionsType,
   FileDriverDirectoryEntryType,
   FileDriverMoveOptionsType,
   FileDriverReadOptionsType,
   FileDriverSignalOptionsType,
   FileDriverStatType,
-  FileDriverSyncFileType,
-  FileDriverWritableFileType,
   FileDriverWriteOptionsType,
   FileEntryKindType,
   FileEntryType,
   PublicationType,
   WritableOptionsType,
 } from "../driver/file.ts";
+import { parseOption } from "../schema/option.ts";
 
 /**
  * Filesystem primitive translation consumed by {@link createFileSystem}.
@@ -46,14 +47,14 @@ import type {
  *
  * A bridge works in the other direction: it consumes an existing filesystem to
  * supply an external API. It does not provide the storage primitives below it.
- * Adapter capabilities describe actual routes; `FileSystemType` separately
+ * Adapter capabilities describe actual routes; `FileSystem` separately
  * decides which missing routes can be emulated within the caller's policy.
  */
-export interface AdapterType<Backend = unknown> {
+export interface Adapter<Backend = unknown> {
   /** Stable translation name such as `opfs`, `record`, or `object`. */
   readonly name: string;
   /** Backend driver that owns persistence mechanics and provider lifecycle. Its `backend` keeps its type here. */
-  readonly driver: DriverType<Backend>;
+  readonly driver: Driver<Backend>;
   /** Scoped publication/precondition facts, independent of route availability. */
   readonly publication?: PublicationType;
   /** Detached deployment facts; no live probe is implied. */
@@ -96,9 +97,9 @@ export interface AdapterType<Backend = unknown> {
   /** Performs one adapter-native move without facade fallback logic. */
   move?(source: PathType, destination: PathType, options: FileDriverMoveOptionsType): Promise<void>;
   /** Opens long-lived asynchronous positional writes when supported natively. */
-  openWritableFile?(path: PathType, options?: WritableOptionsType): Promise<FileDriverWritableFileType>;
+  openWritableFile?(path: PathType, options?: WritableOptionsType): Promise<DriverWritableFile>;
   /** Opens synchronous random access when supported natively. */
-  openSyncFile?(path: PathType): Promise<FileDriverSyncFileType>;
+  openSyncFile?(path: PathType): Promise<DriverSyncFile>;
   /** Releases adapter-owned resources. Borrowed drivers usually remain live. */
   dispose?(): void | Promise<void>;
 }
@@ -124,20 +125,6 @@ export interface FileSystemOptionsType {
   readonly metrics?: MetricsModeType;
   /** Closes the adapter when the filesystem facade is disposed. */
   readonly disposeAdapter?: boolean;
-}
-
-/**
- * Parses one adapter-owned schema and normalizes invalid configuration to `TypeError`.
- *
- * Custom adapter authors usually want one predictable construction failure type
- * instead of several raw schema exceptions.
- */
-function parseAdapterSchema<T>(schema: { parse(value: unknown): T }, value: unknown, name: string): T {
-  try {
-    return schema.parse(value);
-  } catch (cause) {
-    throw new TypeError(`Invalid adapter ${name}.`, { cause });
-  }
 }
 
 /**
@@ -171,17 +158,17 @@ function parseAdapterSchema<T>(schema: { parse(value: unknown): T }, value: unkn
  * });
  * ```
  */
-export function defineAdapter<T extends AdapterType<unknown>>(adapter: T): T {
-  parseAdapterSchema(AdapterNameSchema, adapter.name, "name");
-  parseAdapterSchema(AdapterCapabilitiesSchema, adapter.capabilities, "capabilities");
+export function defineAdapter<T extends Adapter<unknown>>(adapter: T): T {
+  parseOption(AdapterNameSchema, adapter.name, "adapter name");
+  parseOption(AdapterCapabilitiesSchema, adapter.capabilities, "adapter capabilities");
   if (
     adapter.driver === undefined || typeof adapter.driver.inspect !== "function" ||
     typeof adapter.driver.plan !== "function"
   ) {
     throw new TypeError(`Adapter '${adapter.name}' must expose its configured backend driver.`);
   }
-  if (adapter.limits !== undefined) parseAdapterSchema(AdapterLimitsSchema, adapter.limits, "limits");
-  if (adapter.partition !== undefined) parseAdapterSchema(AdapterPartitionSchema, adapter.partition, "partition");
+  if (adapter.limits !== undefined) parseOption(AdapterLimitsSchema, adapter.limits, "adapter limits");
+  if (adapter.partition !== undefined) parseOption(AdapterPartitionSchema, adapter.partition, "adapter partition");
 
   for (const name of ["stat", "readFile", "writeFile", "readDir", "createDir", "remove"] as const) {
     if (typeof adapter[name] !== "function") {

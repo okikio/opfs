@@ -1,10 +1,10 @@
 /** Injected Cloudflare R2 bindings; this module never discovers Worker globals or opens a service. @module */
-import { toInteger } from "../../check.ts";
-import type { ObjectBackendType, ObjectStatType } from "../../driver/object.ts";
+import { checkInteger } from "../../integer.ts";
+import type { ObjectBackend, ObjectStatType } from "../../driver/object.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
-import { resolveETag, resolveETagPut } from "../../publication.ts";
-import { resolveRange } from "../../range.ts";
+import { resolveETag, resolveETagPut } from "../../client/etag.ts";
+import { resolveRange } from "../../client/range.ts";
 
 /** Materialized upload safety ceiling, independent of R2's larger provider upload limits. */
 export const R2_UPLOAD_BYTES = 64 * 1024 * 1024;
@@ -25,7 +25,7 @@ export interface R2BodyType extends R2ObjectType {
   readonly body: ReadableStream<Uint8Array>;
 }
 /** The application supplies the actual bucket binding; no Cloudflare type package is required. */
-export interface R2BindingType {
+export interface R2Binding {
   /** Reads an object's metadata, as the R2 binding does. */
   head(key: string): Promise<R2ObjectType | null>;
   /** Reads an object, or a range of it, as the R2 binding does. */
@@ -61,7 +61,7 @@ export interface R2ClientOptionsType {
   readonly identity?: string;
 }
 /** Object mechanics plus inspectable upload/read policies. */
-export interface R2ClientType extends ObjectBackendType {
+export interface R2Client extends ObjectBackend {
   readonly maxUploadBytes: number;
   readonly maxReadBytes: number;
 }
@@ -118,7 +118,7 @@ function stat(object: R2ObjectType, expected: string): ObjectStatType {
     object.key !== expected || !object.version || !/^"[\x21\x23-\x7e\x80-\xff]*"$/.test(object.httpEtag) ||
     object.httpEtag !== `"${object.etag}"`
   ) throw new TypeError("R2 metadata has inconsistent key, version or ETag.");
-  const size = toInteger(object.size, "R2 object size");
+  const size = checkInteger(object.size, "R2 object size");
   const uploaded = Date.prototype.getTime.call(object.uploaded);
   if (!Number.isFinite(uploaded)) throw new TypeError("R2 upload date is invalid.");
   return {
@@ -138,10 +138,10 @@ function condition(value: string | undefined): void {
   }
 }
 /** Compose the portable object API over a borrowed native binding. Construction performs no binding calls. */
-export function createR2Client(binding: R2BindingType, options: R2ClientOptionsType = {}): R2ClientType {
-  const maxUploadBytes = toInteger(options.maxUploadBytes ?? R2_UPLOAD_BYTES, "R2 upload policy", R2_UPLOAD_BYTES);
-  const maxReadBytes = toInteger(options.maxReadBytes ?? 64 * 1024 * 1024, "R2 read policy");
-  const maxChunkBytes = toInteger(options.maxChunkBytes ?? 1024 * 1024, "R2 chunk policy");
+export function createR2Client(binding: R2Binding, options: R2ClientOptionsType = {}): R2Client {
+  const maxUploadBytes = checkInteger(options.maxUploadBytes ?? R2_UPLOAD_BYTES, "R2 upload policy", R2_UPLOAD_BYTES);
+  const maxReadBytes = checkInteger(options.maxReadBytes ?? 64 * 1024 * 1024, "R2 read policy");
+  const maxChunkBytes = checkInteger(options.maxChunkBytes ?? 1024 * 1024, "R2 chunk policy");
   if (maxChunkBytes === 0) throw new RangeError("R2 chunk policy must be positive.");
   return {
     name: "r2",
@@ -280,7 +280,7 @@ export function createR2Client(binding: R2BindingType, options: R2ClientOptionsT
     },
     async list(request) {
       key(request.prefix, true);
-      const limit = toInteger(request.limit ?? 1000, "R2 page limit", 1000);
+      const limit = checkInteger(request.limit ?? 1000, "R2 page limit", 1000);
       if (!limit) throw new RangeError("R2 page limit must be positive.");
       if (request.delimiter !== undefined && request.delimiter !== "/") {
         throw new TypeError("This R2 profile admits only a slash delimiter.");

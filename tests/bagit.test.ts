@@ -2,14 +2,14 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
-import { createArchiveLedger, openBagit } from "../src/archive/bagit.ts";
+import type { ByteSource } from "../src/source.ts";
+import { createFormatLedger, openBagit } from "../src/archive/bagit.ts";
 import type { BagitInputType } from "../src/archive/bagit.ts";
 import { openMime } from "../src/archive/mime.ts";
 import fixture from "./fixtures/bagit/independent.json" with { type: "json" };
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
-const source = (bytes: Uint8Array): ByteSourceType => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
+const source = (bytes: Uint8Array): ByteSource => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
 const file = (path: string, bytes: Uint8Array): BagitInputType => ({ kind: "file", path, source: source(bytes) });
 const declaration = "BagIt-Version: 1.0\nTag-File-Character-Encoding: UTF-8\n";
 function inventory(overrides: Record<string, string> = {}): BagitInputType[] {
@@ -248,7 +248,7 @@ describe("BagIt metadata, supplied inventory and selected-file fixity", () => {
     await expect(bag.verify(0, "data/a", { subtle: crypto.subtle })).rejects.toMatchObject({
       code: "checksum-mismatch",
     });
-    const ledger = createArchiveLedger({ maxSourceBytes: 0 });
+    const ledger = createFormatLedger({ maxSourceBytes: 0 });
     await expect(bag.verify(0, "data/a", { subtle: crypto.subtle, ledger })).rejects.toMatchObject({
       code: "budget-exceeded",
     });

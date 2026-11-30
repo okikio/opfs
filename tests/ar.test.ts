@@ -2,9 +2,9 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
-import { createArchiveLedger, openAr } from "../src/archive/ar.ts";
-import { scanCompressedTar } from "../src/archive/compress.ts";
+import type { ByteSource } from "../src/source.ts";
+import { createFormatLedger, openAr } from "../src/archive/ar.ts";
+import { scanCompressedTar } from "../src/archive/tar/compress.ts";
 import fixtures from "./fixtures/ar/independent.json" with { type: "json" };
 
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
@@ -29,7 +29,7 @@ function wire(records: { name: string; body?: Uint8Array; size?: string; mode?: 
 const encode = (text: string) => new TextEncoder().encode(text);
 
 /** Backpressure pulls only one bounded member extent; cancellation transfers no source lifetime. */
-function stream(source: ByteSourceType): ReadableStream<Uint8Array> {
+function stream(source: ByteSource): ReadableStream<Uint8Array> {
   let at = 0;
   return new ReadableStream({
     async pull(controller) {
@@ -197,7 +197,7 @@ describe("bounded normal ar inspection", () => {
     for (const options of [{ maxSourceBytes: 2 }, { maxOutputBytes: 2 }, { maxDecodedBytes: 2 }, { maxRequests: 0 }]) {
       await expect(archive.read(1, options)).rejects.toMatchObject({ code: "budget-exceeded" });
     }
-    const ledger = createArchiveLedger({ maxOutputBytes: 3 });
+    const ledger = createFormatLedger({ maxOutputBytes: 3 });
     await archive.read(1, { length: 2, ledger });
     await expect(archive.read(1, { length: 2, ledger })).rejects.toMatchObject({ code: "budget-exceeded" });
     await expect(openAr(source(wire([{ name: "//", body: encode("a/\nb/\n") }])), { maxEntries: 1 })).rejects

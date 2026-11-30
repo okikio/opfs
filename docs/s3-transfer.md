@@ -10,8 +10,8 @@ immutable source and an atomic storage operation. `save()` must durably publish 
 implementation, key management and exclusive writer ownership belong to the application.
 
 ```ts
-import type { S3ClientType } from "@okikio/opfs/s3";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { S3Client } from "@okikio/opfs/s3";
+import type { ByteSource } from "@okikio/opfs/source";
 import { createS3Session, createS3UploadDestination, S3SessionSchema } from "@okikio/opfs/transfer/s3";
 import type { S3SessionType } from "@okikio/opfs/transfer/s3";
 import { createTransferCheckpoint, resumeTransfer, TransferCheckpointSchema } from "@okikio/opfs/transfer";
@@ -20,8 +20,8 @@ import type { TransferCheckpointType } from "@okikio/opfs/transfer";
 type SavedType = { session: S3SessionType; checkpoint: TransferCheckpointType };
 
 export async function upload(
-  client: S3ClientType,
-  source: ByteSourceType,
+  client: S3Client,
+  source: ByteSource,
   key: string,
   token: string,
   save: (record: SavedType) => Promise<void>,

@@ -8,7 +8,7 @@ Supply already decoded tags and metadata sources. The following function returns
 gateway, following URLs or acquiring credentials:
 
 ```ts
-import { createArchiveLedger, openArfs } from "@okikio/opfs/content/arfs";
+import { createFormatLedger, openArfs } from "@okikio/opfs/content/arfs";
 import type { ArfsDataInputType, ArfsInputType } from "@okikio/opfs/content/arfs";
 
 export async function preview(
@@ -17,7 +17,7 @@ export async function preview(
   downloaded: ArfsDataInputType,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
-  const ledger = createArchiveLedger({
+  const ledger = createFormatLedger({
     maxSourceBytes: 32 * 1024 * 1024,
     maxRequests: 1024,
     maxDecodedBytes: 16 * 1024 * 1024,
@@ -36,9 +36,9 @@ export async function preview(
 
 `inventory.drive` is one drive metadata descriptor. `inventory.entities` is a finite array of selected folder and file
 metadata descriptors. Each descriptor supplies `transactionId`, `owner`, `tags: [{ name, value }]` and `source`. Sources
-implement `ByteSourceType`: known size, exact addressable reads, a nonempty identity and explicit `immutable`,
-`provider` or `caller` stability evidence. [Sources](source.md) explains that evidence. The caller owns and acquires
-each source; the reader neither disposes it nor assumes that an ID authenticates it.
+implement `ByteSource`: known size, exact addressable reads, a nonempty identity and explicit `immutable`, `provider` or
+`caller` stability evidence. [Sources](source.md) explains that evidence. The caller owns and acquires each source; the
+reader neither disposes it nor assumes that an ID authenticates it.
 
 `downloaded` supplies `{ transactionId, source }` for the selected file's data. A mismatched transaction ID or size
 fails before data I/O. The reader cannot establish that arbitrary caller bytes actually belong to that transaction. The
@@ -52,7 +52,7 @@ binding without reading data, preserves the original stability evidence and name
 identities together. It never upgrades caller evidence because an identifier looks like a transaction ID.
 
 ```ts
-import { createArchiveLedger, openArfs } from "@okikio/opfs/content/arfs";
+import { createFormatLedger, openArfs } from "@okikio/opfs/content/arfs";
 import type { ArfsDataInputType, ArfsInputType } from "@okikio/opfs/content/arfs";
 import { openZip } from "@okikio/opfs/archive/zip";
 
@@ -61,7 +61,7 @@ export async function inspectZip(
   fileId: string,
   downloaded: ArfsDataInputType,
 ) {
-  const ledger = createArchiveLedger({ maxSourceBytes: 64 * 1024 * 1024 });
+  const ledger = createFormatLedger({ maxSourceBytes: 64 * 1024 * 1024 });
   const drive = await openArfs(inventory, { ledger });
   const file = drive.file(fileId);
   const archive = await openZip(file.source(downloaded), { ledger });
@@ -137,7 +137,7 @@ Collection reads at most 64 KiB per request. Selected file data is deferred; rea
 before their returned array is allocated. One payload read has a hard 16 MiB output ceiling. Empty reads do no source
 I/O, and invalid offsets are never silently clamped. No sibling file data is read.
 
-The ordinary `ArchiveLimitsType` options supply source, request, decoded and output limits. Opening creates a lifetime
+The ordinary `FormatLimitsType` options supply source, request, decoded and output limits. Opening creates a lifetime
 ledger as well as retaining any caller ledger; later calls create narrower operation ledgers. These owners remain
 attached to every `file.source` read. Raising a child limit cannot defeat a parent limit. Failed admitted work remains
 charged, so retrying does not reset lifetime authority.

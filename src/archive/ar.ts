@@ -1,12 +1,12 @@
 /** Bounded normal GNU/SVR4 and BSD ar indexing with exact member ranges. @module */
-import type { ByteSourceType } from "../source.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger } from "./budget.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import type { ByteSource } from "../source.ts";
+import { assertInteger, createFormatLedger, FormatBudget } from "../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
+import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Physical archive-order identity. Metadata records are not interpreted as linker structures. */
 export interface ArEntryType {
@@ -27,7 +27,7 @@ export interface ArEntryType {
   readonly mode?: number;
 }
 /** Index admission bounds. All member headers, including special records, count. */
-export interface ArOpenOptionsType extends ArchiveLimitsType {
+export interface ArOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** Default 100,000. */
   readonly maxEntries?: number;
@@ -41,7 +41,7 @@ export interface ArOpenOptionsType extends ArchiveLimitsType {
   readonly allowUnverifiedSource?: boolean;
 }
 /** Exact selected output; this archive format supplies no payload checksum. */
-export interface ArReadOptionsType extends ArchiveLimitsType {
+export interface ArReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly offset?: number;
   readonly length?: number;
@@ -50,16 +50,16 @@ export interface ArReadOptionsType extends ArchiveLimitsType {
 export interface ArReadType {
   readonly bytes: Uint8Array;
   readonly integrity: "none";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** Aggregate limits apply across reads from one returned source. Cancellation stays caller-owned. */
-export interface ArMemberOptionsType extends ArchiveLimitsType {
+export interface ArMemberOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Immutable index borrowing a captured source snapshot; no host paths are accessed. */
-export interface ArArchiveType {
+export interface ArArchive {
   readonly entries: readonly ArEntryType[];
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
@@ -71,7 +71,7 @@ export interface ArArchiveType {
    */
   read(id: number, options?: ArReadOptionsType): Promise<ArReadType>;
   /** Borrow an exact member extent for nested readers. Names never become source identities or host paths. */
-  member(id: number, options?: ArMemberOptionsType): ByteSourceType;
+  member(id: number, options?: ArMemberOptionsType): ByteSource;
 }
 
 /** Reject valid-prefix parsing, negative values and precision loss before using an extent. */
@@ -105,7 +105,7 @@ class Names {
   }
   admit(size: number): void {
     if (size > this.one || size > this.total - this.#used) {
-      throw new ArchiveError("budget-exceeded", "ar name admission limit exceeded.");
+      throw new FormatError("budget-exceeded", "ar name admission limit exceeded.");
     }
     this.#used += size;
   }
@@ -139,18 +139,18 @@ function kindOf(name: string): ArEntryType["kind"] {
 }
 
 /** Open one normal physical ar file. Thin/external references are refused before reading any referenced paths. */
-export async function openAr(source: ByteSourceType, options: ArOpenOptionsType = {}): Promise<ArArchiveType> {
+export async function openAr(source: ByteSource, options: ArOpenOptionsType = {}): Promise<ArArchive> {
   const { size, identity, stability } = source;
   if (!stability && !options.allowUnverifiedSource) {
     throw unsupported("ar requires source stability or explicit unverified-source acceptance.");
   }
-  const snapshot: ByteSourceType = {
+  const snapshot: ByteSource = {
     size,
     ...(identity === undefined ? {} : { identity }),
     ...(stability === undefined ? {} : { stability }),
     read: source.read.bind(source),
   };
-  const budget = new ArchiveBudget(snapshot, options, options.signal);
+  const budget = new FormatBudget(snapshot, options, options.signal);
   const maxEntries = options.maxEntries ?? 100000;
   const maxTableBytes = options.maxTableBytes ?? 1024 * 1024;
   assertInteger(maxEntries, "maxEntries");
@@ -167,7 +167,7 @@ export async function openAr(source: ByteSourceType, options: ArOpenOptionsType 
   let ordinary = false;
   while (at < size) {
     options.signal?.throwIfAborted();
-    if (entries.length >= maxEntries) throw new ArchiveError("budget-exceeded", "ar entry admission limit exceeded.");
+    if (entries.length >= maxEntries) throw new FormatError("budget-exceeded", "ar entry admission limit exceeded.");
     if (size - at < 60) throw invalid("ar member header is truncated or trailing bytes remain.");
     const header = await budget.read(at, 60);
     budget.decoded(60);
@@ -193,7 +193,7 @@ export async function openAr(source: ByteSourceType, options: ArOpenOptionsType 
     if (marker === "//") {
       if (table || ordinary) throw unsupported("ar supports one GNU name table before ordinary members.");
       if (storedSize > maxTableBytes) {
-        throw new ArchiveError("budget-exceeded", "ar GNU name table admission limit exceeded.");
+        throw new FormatError("budget-exceeded", "ar GNU name table admission limit exceeded.");
       }
       const bytes = await budget.read(body, storedSize);
       budget.decoded(storedSize);
@@ -207,7 +207,7 @@ export async function openAr(source: ByteSourceType, options: ArOpenOptionsType 
           throw invalid("ar GNU name table requires slash-linefeed records.");
         }
         if (table.size >= maxEntries) {
-          throw new ArchiveError("budget-exceeded", "ar GNU name record admission limit exceeded.");
+          throw new FormatError("budget-exceeded", "ar GNU name record admission limit exceeded.");
         }
         const encoded = bytes.subarray(start, until - 1);
         table.set(start, { name: names.decode(encoded), bytes: encoded.length });
@@ -220,7 +220,7 @@ export async function openAr(source: ByteSourceType, options: ArOpenOptionsType 
       format = "bsd";
       const length = numberOf(raw.subarray(3), 10)!;
       if (length > storedSize) throw invalid("ar BSD name exceeds its stored member body.");
-      if (length > names.one) throw new ArchiveError("budget-exceeded", "ar BSD encoded name limit exceeded.");
+      if (length > names.one) throw new FormatError("budget-exceeded", "ar BSD encoded name limit exceeded.");
       const encoded = await budget.read(body, length);
       budget.decoded(length);
       let end = encoded.length;
@@ -288,9 +288,9 @@ export async function openAr(source: ByteSourceType, options: ArOpenOptionsType 
     if (offset > entry.size || length > entry.size - offset) {
       throw new RangeError("ar member read exceeds its payload.");
     }
-    const work = new ArchiveBudget(snapshot, readOptions, readOptions.signal);
+    const work = new FormatBudget(snapshot, readOptions, readOptions.signal);
     if (length > work.limits.maxSourceBytes || Math.ceil(length / 65536) > work.limits.maxRequests) {
-      throw new ArchiveError("budget-exceeded", "ar selected range exceeds source work limits.");
+      throw new FormatError("budget-exceeded", "ar selected range exceeds source work limits.");
     }
     work.output(length);
     work.decoded(length);
@@ -308,10 +308,10 @@ export async function openAr(source: ByteSourceType, options: ArOpenOptionsType 
     work: budget.inspect(),
     source: Object.freeze({ ...(identity === undefined ? {} : { identity }), stability: stability ?? "unverified" }),
     read,
-    member(id: number, memberOptions: ArMemberOptionsType = {}): ByteSourceType {
+    member(id: number, memberOptions: ArMemberOptionsType = {}): ByteSource {
       const entry = entryOf(id);
       const { signal, ...limits } = memberOptions;
-      const ledger = limits.ledger ?? createArchiveLedger(limits);
+      const ledger = limits.ledger ?? createFormatLedger(limits);
       return Object.freeze({
         size: entry.size,
         ...(identity === undefined

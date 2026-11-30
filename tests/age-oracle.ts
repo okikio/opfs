@@ -3,9 +3,9 @@ import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 import { createDenoAgeOracle as createOracle } from "./fixtures/age/provider.ts";
 import { AgeError } from "../src/crypto/age/mod.ts";
-import type { AgeAeadType } from "../src/crypto/age/mod.ts";
+import type { AgeAead } from "../src/crypto/age/mod.ts";
 
-export interface AgeTestCipherType extends AgeAeadType {
+export interface AgeTestCipherType extends AgeAead {
   encrypt(
     key: Uint8Array<ArrayBuffer>,
     nonce: Uint8Array<ArrayBuffer>,

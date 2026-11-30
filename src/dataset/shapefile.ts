@@ -1,25 +1,25 @@
 /** Bounded 2D Shapefile geometry and explicitly supplied raw DBF rows. @module */
-import { resolveLimit } from "../check.ts";
-import { assertAtMost, assertInteger, createArchiveLedger } from "../archive/budget.ts";
+import { resolveLimit } from "../integer.ts";
+import { assertAtMost, assertInteger, createFormatLedger } from "../format/budget.ts";
 import { isBytes, toView } from "../bytes.ts";
-import type { ByteSourceType } from "../source.ts";
-import { invalid, unsupported } from "../archive/error.ts";
-import { createView } from "../archive/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
-export { ArchiveError } from "../archive/error.ts";
-export { createArchiveLedger } from "../archive/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
+import type { ByteSource } from "../source.ts";
+import { invalid, unsupported } from "../format/error.ts";
+import { createView } from "../format/field.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Each supplied component is borrowed; names do not trigger sibling discovery. */
 export interface ShapefileSourcesType {
-  readonly shp: ByteSourceType;
-  readonly shx?: ByteSourceType;
-  readonly dbf?: ByteSourceType;
+  readonly shp: ByteSource;
+  readonly shx?: ByteSource;
+  readonly dbf?: ByteSource;
 }
 /** Literal stored geometry kinds; no coordinate projection or topology repair is implied. */
 export type ShapefileKindType = "null" | "point" | "polyline" | "polygon" | "multipoint";
 /** Generic quotas and parent cancellation remain authoritative through derived payload sources. */
-export interface ShapefileCallOptionsType extends ArchiveLimitsType {
+export interface ShapefileCallOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Local safety policies are independent of the format's signed 32-bit management fields. */
@@ -36,7 +36,7 @@ export interface ShapefileOpenOptionsType extends ShapefileCallOptionsType {
   /** One raw DBF row: default 16 KiB; hard 64 KiB. */ readonly maxRowBytes?: number;
 }
 /** Counts repeated materialization, not only distinct physical bytes. */
-export interface ShapefileWorkType extends ArchiveWorkType {
+export interface ShapefileWorkType extends FormatWorkType {
   readonly metadataBytes: number;
   readonly records: number;
   readonly points: number;
@@ -92,7 +92,7 @@ export interface ShapefileReadType {
   readonly work: ShapefileWorkType;
 }
 /** Physical enumeration is complete within this profile; attributes and indexes have separate scopes. */
-export interface ShapefileType {
+export interface Shapefile {
   readonly profile: "shp2d-dbf3";
   readonly scope: "geometry" | "geometry-and-raw-attributes";
   readonly featureCount: number;
@@ -121,17 +121,17 @@ export interface ShapefileType {
   /** Stored geometry body, including its shape-type word. No implicit coordinate validation or checksum. */ source(
     id: number,
     options?: ShapefileCallOptionsType,
-  ): ByteSourceType;
+  ): ByteSource;
 }
 interface SourceType {
   size: number;
-  read: ByteSourceType["read"];
+  read: ByteSource["read"];
   identity: string | undefined;
-  stability: ByteSourceType["stability"];
+  stability: ByteSource["stability"];
 }
 interface OwnerType {
-  identity: ArchiveLedgerType;
-  reserve: ArchiveLedgerType["reserve"];
+  identity: FormatLedger;
+  reserve: FormatLedger["reserve"];
 }
 interface AuthorityType {
   owners: readonly OwnerType[];
@@ -191,7 +191,7 @@ function combined(a: AbortSignal | undefined, b: AbortSignal | undefined): Abort
 /** Each distinct borrowed ledger is bound once; local ancestor quotas cannot be reset by children. */
 function authority(options: ShapefileCallOptionsType, parent?: AuthorityType): AuthorityType {
   const owners = [...(parent?.owners ?? [])];
-  for (const ledger of [createArchiveLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
+  for (const ledger of [createFormatLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
     if (owners.some((o) => o.identity === ledger)) continue;
     const { reserve, inspect } = ledger;
     if (typeof reserve !== "function" || typeof inspect !== "function") {
@@ -202,7 +202,7 @@ function authority(options: ShapefileCallOptionsType, parent?: AuthorityType): A
   assertAtMost(owners.length, 16, "Shapefile inherited budget owners");
   return { owners, signal: combined(parent?.signal, options.signal) };
 }
-function charge(auth: AuthorityType, work: WorkType, key: keyof ArchiveWorkType, n: number): void {
+function charge(auth: AuthorityType, work: WorkType, key: keyof FormatWorkType, n: number): void {
   assertInteger(n, "Shapefile work");
   auth.signal?.throwIfAborted();
   for (const owner of auth.owners) {
@@ -211,7 +211,7 @@ function charge(auth: AuthorityType, work: WorkType, key: keyof ArchiveWorkType,
   }
   work[key] += n;
 }
-function capture(source: ByteSourceType, allow: boolean): SourceType {
+function capture(source: ByteSource, allow: boolean): SourceType {
   const { size, identity, stability } = source, read = source.read.bind(source);
   assertInteger(size, "Shapefile component size");
   if (identity !== undefined && (typeof identity !== "string" || !identity.length || identity.length > 8192)) {
@@ -253,7 +253,7 @@ function zeros(bytes: Uint8Array, label: string): void {
 export async function openShapefile(
   input: ShapefileSourcesType,
   inputOptions: ShapefileOpenOptionsType,
-): Promise<ShapefileType> {
+): Promise<Shapefile> {
   const options = { ...inputOptions };
   if (options.profile !== "shp2d-dbf3") throw new TypeError("Select shp2d-dbf3 explicitly.");
   // Capture every component before the first asynchronous source callback.
@@ -559,7 +559,7 @@ export async function openShapefile(
     return { id, kind: kind(p.type), xy, parts, integrity: "not-provided", work: { ...work } };
   }
   opening.signal?.throwIfAborted();
-  const result: ShapefileType = {
+  const result: Shapefile = {
     profile: "shp2d-dbf3",
     scope: dbf ? "geometry-and-raw-attributes" : "geometry",
     featureCount: count,

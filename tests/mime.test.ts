@@ -2,13 +2,13 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
-import { createArchiveLedger } from "../src/archive/budget.ts";
+import type { ByteSource } from "../src/source.ts";
+import { createFormatLedger } from "../src/format/budget.ts";
 import { openMime } from "../src/archive/mime.ts";
 import fixture from "./fixtures/mime/independent.json" with { type: "json" };
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
-const source = (bytes: Uint8Array): ByteSourceType => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
+const source = (bytes: Uint8Array): ByteSource => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
 const message = (body: string, headers = ""): Uint8Array => encode(`${headers}\r\n${body}`);
 const multipart = (body: string): Uint8Array => message(body, 'Content-Type: multipart/mixed; boundary="outer"\r\n');
 
@@ -246,7 +246,7 @@ describe("bounded EML and MIME inspection", () => {
     expect(text(result.bytes)).toBe("c");
     expect(result.work.decodedBytes).toBe(3);
     expect(result.work.outputBytes).toBe(1);
-    const ledger = createArchiveLedger({ maxOutputBytes: 1 });
+    const ledger = createFormatLedger({ maxOutputBytes: 1 });
     await archive.prefix(0, 1, { ledger });
     await expect(archive.prefix(0, 1, { ledger })).rejects.toMatchObject({ code: "budget-exceeded" });
   });

@@ -5,7 +5,7 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ArchiveError } from "../../src/archive/error.ts";
+import { FormatError } from "../../src/format/error.ts";
 import { admitColumns, decodeColumn, decodeColumns } from "../../src/dataset/arrow/columns.ts";
 import type { ArrowColumnType } from "../../src/dataset/arrow/columns.ts";
 import { parseMessage } from "../../src/dataset/arrow/schema.ts";
@@ -78,15 +78,15 @@ function original(column: ArrowColumnType, expected: Readonly<Record<string, Blo
     }
   }
 }
-function failure(action: () => unknown, code: ArchiveError["code"]): void {
+function failure(action: () => unknown, code: FormatError["code"]): void {
   let caught: unknown;
   try {
     action();
   } catch (error) {
     caught = error;
   }
-  expect(caught).toBeInstanceOf(ArchiveError);
-  if (!(caught instanceof ArchiveError)) throw new Error("Expected categorized column refusal.");
+  expect(caught).toBeInstanceOf(FormatError);
+  if (!(caught instanceof FormatError)) throw new Error("Expected categorized column refusal.");
   expect(caught.code).toBe(code);
 }
 /** Two-row literal buffers; alignment gaps are deliberately separate from declared extents. */

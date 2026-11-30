@@ -1,10 +1,10 @@
 /** Conservative file projection of native WebHDFS; mkdir and rename retain client-only semantics. @module */
 import { WebhdfsError, WebhdfsRejectionError } from "./client.ts";
-import type { WebhdfsClientType } from "./client.ts";
+import type { WebhdfsClient } from "./client.ts";
 import { defineFileDriver } from "../../driver/file.ts";
-import type { FileBackendType, FileDriverType } from "../../driver/file.ts";
+import type { FileBackend, FileDriver } from "../../driver/file.ts";
 import type { DriverPlanInputType, DriverPlanType } from "../../driver/definition.ts";
-import { resolveRange } from "../../range.ts";
+import { resolveRange } from "../../client/range.ts";
 import { collectBytes } from "../../stream/mod.ts";
 import { FileSystemError } from "../../error.ts";
 import { getPrimary } from "../../close.ts";
@@ -85,14 +85,14 @@ function admission(input: DriverPlanInputType): DriverPlanType {
  * ```
  */
 export function createWebhdfsDriver(
-  client: WebhdfsClientType,
+  client: WebhdfsClient,
   options: WebhdfsProjectionOptionsType = {},
-): FileDriverType {
+): FileDriver {
   const maximum = options.maxBufferedReadBytes ?? 8 * 1024 * 1024;
   if (!Number.isSafeInteger(maximum) || maximum < 0) {
     throw new RangeError("maxBufferedReadBytes must be a nonnegative safe integer.");
   }
-  const backend: FileBackendType = {
+  const backend: FileBackend = {
     name: client.name,
     capabilities: {
       read: true,

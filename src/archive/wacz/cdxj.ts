@@ -12,7 +12,7 @@
  *
  * @module
  */
-import { invalid } from "../error.ts";
+import { invalid } from "../../format/error.ts";
 
 /** One CDXJ line, parsed. */
 export interface CdxjRecordType {
@@ -71,10 +71,10 @@ export interface CdxjInputType {
  *
  * @example
  * ```ts
- * getSurt("https://www.Example.com:443/A/b?z=1&a=2"); // "com,example)/a/b?a=2&z=1"
+ * surt("https://www.Example.com:443/A/b?z=1&a=2"); // "com,example)/a/b?a=2&z=1"
  * ```
  */
-export function getSurt(value: string): string {
+export function surt(value: string): string {
   let url: URL;
   try {
     url = new URL(value);
@@ -124,7 +124,7 @@ export function createCdxj(records: Iterable<CdxjInputType>): string {
     json.length = record.length;
     json.filename = record.filename;
     for (const [name, value] of Object.entries(record.fields ?? {})) if (!(name in json)) json[name] = value;
-    lines.push(`${getSurt(record.url)} ${getTimestamp(record.date)} ${JSON.stringify(json)}`);
+    lines.push(`${surt(record.url)} ${getTimestamp(record.date)} ${JSON.stringify(json)}`);
   }
   lines.sort();
   return lines.length === 0 ? "" : `${lines.join("\n")}\n`;

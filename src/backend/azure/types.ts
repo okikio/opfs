@@ -3,8 +3,8 @@
  *
  * @module
  */
-import type { ObjectBackendType, ObjectCopyOptionsType, ObjectReceiptType } from "../../driver/object.ts";
-import { type FetchType, type RequestMetricsType, type RequestPolicyType } from "../../request.ts";
+import type { ObjectBackend, ObjectCopyOptionsType, ObjectReceiptType } from "../../driver/object.ts";
+import { type FetchType, type RequestMetricsType, type RequestPolicyType } from "../../client/request.ts";
 import { type MetricsModeType } from "../../schema/mod.ts";
 
 /** Validated Azure Storage REST service version. */
@@ -126,7 +126,7 @@ export interface AzureRequestOptionsType {
 }
 
 /** Azure Blob client used directly or as an object-store backend. */
-export interface AzureClientType extends ObjectBackendType {
+export interface AzureClient extends ObjectBackend {
   /** Resolved client optimization switches used by driver inspection. */
   readonly optimizations: Readonly<{ blockUpload: boolean; serverCopy: boolean }>;
   /** Returns detached direct HTTP request metrics. */
@@ -173,6 +173,6 @@ export interface AzureCopyBlockType {
 }
 
 /** Native block input exposes direct interruption rather than queued return. */
-export interface AzureBlockSourceType extends AsyncIterableIterator<AzureBlockType> {
+export interface AzureBlockSource extends AsyncIterableIterator<AzureBlockType> {
   interrupt(): Promise<void>;
 }

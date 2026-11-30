@@ -1,7 +1,7 @@
 import { getOpfsContext } from "./context.ts";
-import { getErrorMessage, getErrorName } from "./error.ts";
-import type { OpfsDirectoryHandleType } from "./backend/opfs/driver.ts";
-import type { OpfsContextType } from "./schema/types.ts";
+import { getErrorMessage, getErrorName } from "../error.ts";
+import type { OpfsDirectoryHandle } from "../backend/opfs/driver.ts";
+import type { OpfsContextType } from "../schema/types.ts";
 
 /** A platform error captured while probing OPFS without throwing. */
 export interface OpfsProbeErrorType {
@@ -58,7 +58,7 @@ export interface OpfsCapabilitiesType {
 /** StorageManager methods used by diagnostics without requiring a specific lib.dom revision. */
 interface StorageManagerType {
   /** Browser OPFS root acquisition entrypoint. */
-  getDirectory?: () => Promise<OpfsDirectoryHandleType>;
+  getDirectory?: () => Promise<OpfsDirectoryHandle>;
   /** Optional storage quota diagnostic. */
   estimate?: () => Promise<{ readonly quota?: number; readonly usage?: number }>;
   /** Optional diagnostic that reports whether browser storage is already persisted. */
@@ -131,7 +131,7 @@ function getEmbedding(): { readonly embedded: boolean | null; readonly sameOrigi
 }
 
 /** Checks API exposure separately from the DedicatedWorker placement requirement. */
-function hasSyncAccessHandle(): boolean {
+export function hasSyncAccessHandle(): boolean {
   const constructor = Reflect.get(globalThis, "FileSystemFileHandle");
   if (typeof constructor !== "function") return false;
   const prototype = Reflect.get(constructor, "prototype");

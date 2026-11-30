@@ -1,6 +1,6 @@
-import type { AdapterType } from "../../adapter/definition.ts";
+import type { Adapter } from "../../adapter/definition.ts";
 import { createRecordAdapter } from "../../adapter/record.ts";
-import type { StorageAreaNameType, StorageAreaType } from "./area.ts";
+import type { StorageArea, StorageAreaNameType } from "./area.ts";
 import { createExtensionDriver, type ExtensionDriverOptionsType } from "./driver.ts";
 
 /** Options for {@link createExtensionAdapter}. The driver options pass through. */
@@ -23,9 +23,9 @@ export type ExtensionAdapterOptionsType = ExtensionDriverOptionsType;
  * ```
  */
 export function createExtensionAdapter(
-  area: StorageAreaType,
+  area: StorageArea,
   options: ExtensionAdapterOptionsType,
-): AdapterType<StorageAreaType> {
+): Adapter<StorageArea> {
   return createRecordAdapter(createExtensionDriver(area, options), {
     name: `extension-${options.area}`,
     readOnly: options.area === "managed" || options.readOnly === true,
@@ -35,8 +35,8 @@ export function createExtensionAdapter(
 
 /** The global namespaces that carry `storage` in Chrome, Firefox and Safari. */
 interface ExtensionGlobalType {
-  readonly browser?: { readonly storage?: Partial<Record<StorageAreaNameType, StorageAreaType>> };
-  readonly chrome?: { readonly storage?: Partial<Record<StorageAreaNameType, StorageAreaType>> };
+  readonly browser?: { readonly storage?: Partial<Record<StorageAreaNameType, StorageArea>> };
+  readonly chrome?: { readonly storage?: Partial<Record<StorageAreaNameType, StorageArea>> };
 }
 
 /**
@@ -62,11 +62,11 @@ interface ExtensionGlobalType {
  *   : createExtensionAdapter(session, { area: "session" });
  * ```
  */
-export function getStorageArea(name: StorageAreaNameType): StorageAreaType | undefined {
+export function getStorageArea(name: StorageAreaNameType): StorageArea | undefined {
   const scope = globalThis as ExtensionGlobalType;
   return scope.browser?.storage?.[name] ?? scope.chrome?.storage?.[name];
 }
 
 export { watchStorageArea } from "./watch.ts";
 export type { StorageAreaEventType, WatchStorageAreaOptionsType } from "./watch.ts";
-export type { StorageAreaNameType, StorageAreaType } from "./area.ts";
+export type { StorageArea, StorageAreaNameType } from "./area.ts";

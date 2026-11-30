@@ -10,10 +10,10 @@ transport described below; it also owns credentials and UI recovery.
 
 ```ts
 import { openFtpClient } from "@okikio/opfs/ftp";
-import type { FtpReceiptType, FtpTransportType } from "@okikio/opfs/ftp";
+import type { FtpReceiptType, FtpTransport } from "@okikio/opfs/ftp";
 
 export async function download(
-  transport: FtpTransportType,
+  transport: FtpTransport,
   credentials: { host: string; username: string; password: string },
   path: string,
   destination: WritableStream<Uint8Array>,
@@ -47,7 +47,7 @@ export async function download(
 
 ## Supply a socket capability
 
-`FtpTransportType.connect({ host, port, signal })` returns a connection with Web readable/writable byte streams, its
+`FtpTransport.connect({ host, port, signal })` returns a connection with Web readable/writable byte streams, its
 concrete connected `peerAddress`, and idempotent asynchronous `close()`. The client owns each successfully acquired
 connection. The application retains ownership of the transport factory. A failed or aborted connection attempt must
 dispose its own partial or late acquisition.
@@ -106,8 +106,8 @@ transfer or FXP fallback.
 reply before `RETR`. The stream continues to remote EOF. To preview a prefix, read the needed bytes, then call
 `transfer.cancel(reason)` even if the stream is locked by your reader. This retires the whole control session; open a
 new client for later operations. Early cancellation is incomplete, not a successful download receipt. No immutable
-identity, finite wire range, checkpoint replay, `ByteSourceType`, or resumable `UploadDestinationType` is claimed from
-`SIZE`, `MDTM` or MLSx `unique` metadata.
+identity, finite wire range, checkpoint replay, `ByteSource`, or resumable `UploadDestination` is claimed from `SIZE`,
+`MDTM` or MLSx `unique` metadata.
 
 `transfer.done` resolves only after both data EOF and final `226`/`250`. Normal stream completion also waits for that
 reply, so `pipeTo` cannot report success merely because the server closed the data connection. A negative terminal reply

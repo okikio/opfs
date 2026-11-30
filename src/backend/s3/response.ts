@@ -6,13 +6,13 @@
  */
 import { S3Error } from "./error.ts";
 import type { S3ListEncodingType } from "./types.ts";
-import type { ResponseTextType } from "../../response.ts";
-import { readResponse } from "../../response.ts";
+import type { ResponseTextType } from "../../client/response.ts";
+import { readResponse } from "../../client/response.ts";
 import { getXmlElements, getXmlText, getXmlValue, parseXmlRoot } from "../../xml.ts";
 import type { ObjectEntryType, ObjectReceiptType, ObjectStatType } from "../../driver/object.ts";
 
 /** Converts S3 response headers into provider-neutral object metadata. */
-export function getStat(headers: Headers): ObjectStatType {
+export function parseStat(headers: Headers): ObjectStatType {
   const metadata: Record<string, string> = {};
   for (const [name, value] of headers) {
     if (name.toLowerCase().startsWith("x-amz-meta-")) metadata[name.slice("x-amz-meta-".length)] = value;
@@ -30,7 +30,7 @@ export function getStat(headers: Headers): ObjectStatType {
 }
 
 /** Returns properties of this operation; response-body length is not object length. */
-export function getReceipt(
+export function createReceipt(
   response: Response,
   size: number,
   properties: Pick<ObjectStatType, "mediaType" | "metadata">,

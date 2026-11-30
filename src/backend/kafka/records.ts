@@ -1,5 +1,5 @@
 /** Pure uncompressed magic-2 batches, admitted as complete pages before filtering. @module */
-import { resolveLimit } from "../../check.ts";
+import { resolveLimit } from "../../integer.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { long, MAX_FRAME, MAX_LONG, Reader, Writer } from "./wire.ts";
 

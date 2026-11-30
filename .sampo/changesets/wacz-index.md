@@ -16,7 +16,7 @@ import { createWaczStream } from "@okikio/opfs/archive/wacz/write";
 createWaczStream({ warcs, index, pages, indexFormat: "zipnum", indexBlockLines: 256 });
 ```
 
-**Lookup by URL.** `wacz.getRecords(url)` returns the CDXJ records for one URL, oldest first. With `index.idx` it reads
+**Lookup by URL.** `wacz.findRecords(url)` returns the CDXJ records for one URL, oldest first. With `index.idx` it reads
 that small file once and then only the one or two blocks that can hold the URL, checking each block's digest. Plain
 indexes are read whole once and kept.
 
@@ -24,7 +24,7 @@ indexes are read whole once and kept.
 import { openWacz } from "@okikio/opfs/archive/wacz";
 
 const wacz = await openWacz(source);
-const [first] = await wacz.getRecords("https://example.com/");
+const [first] = await wacz.findRecords("https://example.com/");
 ```
 
 `@okikio/opfs/archive/wacz/zipnum` exposes `createZipnum`, `parseZipnum` and `findBlocks` for other tools.
@@ -51,7 +51,7 @@ compares `WARC-Block-Digest` with the block and `WARC-Payload-Digest` with the H
 | `blocks`     | compressed index blocks that matched their `index.idx` line, new |
 | `digests`    | records whose WARC digests matched, new; zero without `digests`  |
 
-**Padded Base32.** `WarcArchiveType.verifyBlock()` now accepts `WARC-Block-Digest` values with `=` padding, as warcio
+**Padded Base32.** `WarcArchive.verifyBlock()` now accepts `WARC-Block-Digest` values with `=` padding, as warcio
 writes them.
 
 **Module layout.** `archive/wacz` types are also on `@okikio/opfs/archive/wacz/types`. The checks are public on advanced

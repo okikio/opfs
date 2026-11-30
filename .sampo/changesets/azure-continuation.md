@@ -15,12 +15,12 @@ implementation bounds are narrower than modern Azure service limits. Cancellatio
 operation is invented because deleting a blob cannot safely stand in for aborting only its uncommitted blocks.
 
 ```ts
-import type { AzureClientType } from "@okikio/opfs/azure";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { AzureClient } from "@okikio/opfs/azure";
+import type { ByteSource } from "@okikio/opfs/source";
 import { createAzureSession, createAzureUploadDestination } from "@okikio/opfs/transfer/azure";
 import { createTransferCheckpoint, resumeTransfer } from "@okikio/opfs/transfer";
 
-export async function copy(client: AzureClientType, source: ByteSourceType, token: string) {
+export async function copy(client: AzureClient, source: ByteSource, token: string) {
   const session = await createAzureSession(client, { key: "report.bin", size: source.size, token });
   const destination = createAzureUploadDestination(client, session);
   let checkpoint = createTransferCheckpoint(source, destination);

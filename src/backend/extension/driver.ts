@@ -1,8 +1,8 @@
 import { FileSystemError, getErrorMessage } from "../../error.ts";
 import { type PathType, splitPath } from "../../path.ts";
 import { type LimitType, RecordSchema, type RecordType } from "../../schema/mod.ts";
-import { defineRecordDriver, type RecordBackendType, type RecordDriverType } from "../../driver/record.ts";
-import { getItemBytes, getKey, getPath, type StorageAreaNameType, type StorageAreaType, toPrefix } from "./area.ts";
+import { defineRecordDriver, type RecordBackend, type RecordDriver } from "../../driver/record.ts";
+import { decodeKey, encodeKey, getItemBytes, type StorageArea, type StorageAreaNameType, toPrefix } from "./area.ts";
 
 /**
  * Options for {@link createExtensionDriver}.
@@ -56,7 +56,7 @@ function failure(error: unknown, operation: string, path: PathType): unknown {
  * Chrome, Firefox and Safari numbers without a per-browser table. An area
  * without constants gets one dynamic byte quota.
  */
-function getLimits(area: StorageAreaType, options: ExtensionDriverOptionsType): LimitType[] {
+function getLimits(area: StorageArea, options: ExtensionDriverOptionsType): LimitType[] {
   const limits: LimitType[] = [];
   const quota = options.area === "local" && options.unlimitedStorage === true ? undefined : area.QUOTA_BYTES;
   if (quota !== undefined) {
@@ -115,14 +115,14 @@ function getLimits(area: StorageAreaType, options: ExtensionDriverOptionsType): 
  * object. File bytes are base64 in `data`, because storage areas keep JSON
  * values only. One file is one item, so `sync` holds files up to about 6 KB.
  */
-class ExtensionBackend implements RecordBackendType {
+class ExtensionBackend implements RecordBackend {
   /** One `set()` call replaces one item. The browser applies it as one write. */
   readonly capabilities = { replacement: "atomic", binary: false, transactions: false } as const;
-  readonly #area: StorageAreaType;
+  readonly #area: StorageArea;
   readonly #prefix: string;
 
   /** Binds one area and reserves one key prefix. */
-  constructor(area: StorageAreaType, prefix: string) {
+  constructor(area: StorageArea, prefix: string) {
     this.#area = area;
     this.#prefix = prefix;
   }
@@ -137,14 +137,14 @@ class ExtensionBackend implements RecordBackendType {
 
   /** Reads one record. */
   async get(path: PathType): Promise<RecordType | null> {
-    const key = getKey(this.#prefix, path);
+    const key = encodeKey(this.#prefix, path);
     const value = (await this.#area.get(key))[key];
     return value === undefined ? null : this.#parse(value, path);
   }
 
   /** Replaces one record after checking the per-item quota locally. */
   async set(record: RecordType): Promise<void> {
-    const key = getKey(this.#prefix, record.path);
+    const key = encodeKey(this.#prefix, record.path);
     const limit = this.#area.QUOTA_BYTES_PER_ITEM;
     if (limit !== undefined) {
       // Checking first gives a clear error and does not spend a rate-limited write.
@@ -168,7 +168,7 @@ class ExtensionBackend implements RecordBackendType {
   /** Removes one record key. */
   async delete(path: PathType): Promise<void> {
     try {
-      await this.#area.remove(getKey(this.#prefix, path));
+      await this.#area.remove(encodeKey(this.#prefix, path));
     } catch (error) {
       throw failure(error, "remove", path);
     }
@@ -181,7 +181,7 @@ class ExtensionBackend implements RecordBackendType {
     if (this.#area.getKeys !== undefined) {
       // Read keys first, then fetch only this directory's values in one call.
       const keys = (await this.#area.getKeys()).filter((key) => {
-        const path = getPath(this.#prefix, key);
+        const path = decodeKey(this.#prefix, key);
         return path !== null && splitPath(path).length === depth;
       });
       values = keys.length === 0 ? {} : await this.#area.get(keys);
@@ -189,7 +189,7 @@ class ExtensionBackend implements RecordBackendType {
       values = await this.#area.get(null);
     }
     for (const [key, value] of Object.entries(values)) {
-      const path = getPath(this.#prefix, key);
+      const path = decodeKey(this.#prefix, key);
       if (path === null || splitPath(path).length !== depth) continue;
       const record = this.#parse(value, path);
       if (record.parent === parent) yield record;
@@ -225,12 +225,12 @@ class ExtensionBackend implements RecordBackendType {
  * 120 writes each minute and 1800 each hour.
  */
 export function createExtensionDriver(
-  area: StorageAreaType,
+  area: StorageArea,
   options: ExtensionDriverOptionsType,
-): RecordDriverType<StorageAreaType> {
+): RecordDriver<StorageArea> {
   const prefix = toPrefix(options.prefix);
   const readOnly = options.area === "managed" || options.readOnly === true;
-  return defineRecordDriver<StorageAreaType>(new ExtensionBackend(area, prefix), {
+  return defineRecordDriver<StorageArea>(new ExtensionBackend(area, prefix), {
     name: `extension-${options.area}`,
     ownership: "borrowed",
     backend: area,
@@ -242,4 +242,4 @@ export function createExtensionDriver(
   });
 }
 
-export type { StorageAreaNameType, StorageAreaType, StorageChangeListenerType, StorageChangeType } from "./area.ts";
+export type { StorageArea, StorageAreaNameType, StorageChangeListenerType, StorageChangeType } from "./area.ts";

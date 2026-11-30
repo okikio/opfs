@@ -19,10 +19,10 @@ lookup. This complete example composes that capability with one existing partiti
 
 ```ts
 import { KafkaClient } from "@okikio/opfs/kafka";
-import type { KafkaChannelType, KafkaReceiptType } from "@okikio/opfs/kafka";
+import type { KafkaChannel, KafkaReceiptType } from "@okikio/opfs/kafka";
 
 export async function appendEvent(
-  openChannel: (options: { readonly signal: AbortSignal }) => Promise<KafkaChannelType>,
+  openChannel: (options: { readonly signal: AbortSignal }) => Promise<KafkaChannel>,
 ): Promise<KafkaReceiptType> {
   const client = new KafkaClient({
     openChannel,
@@ -147,10 +147,10 @@ retained position, then one page:
 
 ```ts
 import { KafkaClient } from "@okikio/opfs/kafka";
-import type { KafkaChannelType, KafkaPageType } from "@okikio/opfs/kafka";
+import type { KafkaChannel, KafkaPageType } from "@okikio/opfs/kafka";
 
 export async function readFirstPage(
-  openChannel: (options: { readonly signal: AbortSignal }) => Promise<KafkaChannelType>,
+  openChannel: (options: { readonly signal: AbortSignal }) => Promise<KafkaChannel>,
 ): Promise<KafkaPageType> {
   const client = new KafkaClient({
     openChannel,

@@ -1,5 +1,5 @@
 import { decodeBase64 } from "@std/encoding/base64";
-import type { AmqpChannelType } from "../../../src/backend/amqp/client.ts";
+import type { AmqpChannel } from "../../../src/backend/amqp/client.ts";
 import fixture from "./independent.json" with { type: "json" };
 
 /** Untouched native frames with a literal producer's independently observed order. */
@@ -50,7 +50,7 @@ export async function prepareAmqpReplay(): Promise<{
  * changes transport boundaries only; it never rewrites an AMQP frame. close()
  * is idempotent and refuses a run that omitted any captured producer command.
  */
-export function createAmqpReplay(tape: AmqpTapeType, fragmented = false): AmqpChannelType {
+export function createAmqpReplay(tape: AmqpTapeType, fragmented = false): AmqpChannel {
   let controller: ReadableStreamDefaultController<Uint8Array>, at = 0, closed = false;
   return {
     security: "plaintext",

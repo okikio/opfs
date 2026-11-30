@@ -1,11 +1,11 @@
 /** Microsoft Graph drive/item IDs and native upload sessions; no filesystem namespace. @module */
-import { toInteger } from "../../check.ts";
+import { checkInteger } from "../../integer.ts";
 import { z } from "zod";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 
 /** Nonfinal upload fragments follow the native 320 KiB protocol alignment. */
 export const ONEDRIVE_CHUNK_BYTES = 320 * 1024;
@@ -147,7 +147,7 @@ function expires(value: string): string {
   return value;
 }
 /** Keep exact optional fields omitted and refuse another drive's returned identity. */
-function item(value: unknown, driveId: string, expected?: string): OnedriveItemType {
+function parseItem(value: unknown, driveId: string, expected?: string): OnedriveItemType {
   const data = ItemSchema.parse(value);
   id(data.id);
   if (
@@ -223,8 +223,8 @@ export class OnedriveClient {
         prefix.split("/").some((part) => part === "." || part === "..")
       ) throw new TypeError("Invalid OneDrive upload path prefix.");
     }
-    this.#pages = toInteger(options.maxPages ?? 1000, "OneDrive page budget");
-    this.#entries = toInteger(options.maxEntries ?? 100000, "OneDrive entry budget");
+    this.#pages = checkInteger(options.maxPages ?? 1000, "OneDrive page budget");
+    this.#entries = checkInteger(options.maxEntries ?? 100000, "OneDrive entry budget");
   }
   /** Every capability is admitted before network access; its opaque query is secret authority. */
   #url(value: string | URL): URL {
@@ -309,7 +309,7 @@ export class OnedriveClient {
   async stat(itemId: string, signal?: AbortSignal): Promise<OnedriveItemType> {
     const url = this.#route(itemId);
     url.searchParams.set("$select", selection);
-    return item(
+    return parseItem(
       await this.#json(await this.#send(url, "GET", true, new Headers(), undefined, signal)),
       this.#drive,
       itemId === "root" ? undefined : itemId,
@@ -336,7 +336,7 @@ export class OnedriveClient {
     options: { readonly next?: string; readonly pageSize?: number; readonly signal?: AbortSignal } = {},
   ): Promise<OnedrivePageType> {
     const { next, signal } = options;
-    const pageSize = toInteger(options.pageSize ?? 200, "OneDrive page size", 1000);
+    const pageSize = checkInteger(options.pageSize ?? 200, "OneDrive page size", 1000);
     if (pageSize === 0) throw new RangeError("OneDrive page size must be positive.");
     const route = this.#route(parentId, "/children");
     const url = next === undefined ? route : this.#page(next, route);
@@ -351,7 +351,7 @@ export class OnedriveClient {
     const continuation = data["@odata.nextLink"];
     if (continuation !== undefined) this.#page(continuation, route);
     return {
-      items: data.value.map((value) => item(value, this.#drive)),
+      items: data.value.map((value) => parseItem(value, this.#drive)),
       ...(continuation === undefined ? {} : { next: continuation }),
     };
   }
@@ -395,7 +395,7 @@ export class OnedriveClient {
     const data: unknown = await this.#json(
       await this.#send(route, "GET", true, new Headers(), undefined, selected.signal),
     );
-    const metadata = item(data, this.#drive, itemId === "root" ? undefined : itemId);
+    const metadata = parseItem(data, this.#drive, itemId === "root" ? undefined : itemId);
     if (metadata.kind !== "file" || metadata.deleted) {
       throw new TypeError("OneDrive download requires a local regular file facet.");
     }
@@ -436,7 +436,7 @@ export class OnedriveClient {
   #session(value: OnedriveUploadType): OnedriveUploadType {
     const { url, driveId, size, target: destination, expires: expiration } = value;
     if (driveId !== this.#drive) throw new TypeError("OneDrive session belongs to another drive.");
-    if (toInteger(size, "OneDrive upload size") === 0) {
+    if (checkInteger(size, "OneDrive upload size") === 0) {
       throw new RangeError("This OneDrive resumable profile requires a positive size.");
     }
     return {
@@ -453,7 +453,7 @@ export class OnedriveClient {
   ): Promise<OnedriveUploadType> {
     const { size, signal } = options;
     const destination = target(options.target);
-    if (toInteger(size, "OneDrive upload size") === 0) {
+    if (checkInteger(size, "OneDrive upload size") === 0) {
       throw new RangeError("This OneDrive resumable profile requires a positive size.");
     }
     const url = destination.kind === "update"
@@ -497,9 +497,9 @@ export class OnedriveClient {
     const missing = data.nextExpectedRanges.map((value): OnedriveMissingType => {
       const match = /^(\d+)-(\d*)$/.exec(value);
       if (match === null) throw new TypeError("Malformed OneDrive missing range.");
-      const start = toInteger(Number(match[1]), "OneDrive missing range start", size - 1);
+      const start = checkInteger(Number(match[1]), "OneDrive missing range start", size - 1);
       if (match[2] === "") return { start };
-      const end = toInteger(Number(match[2]), "OneDrive missing range end", size - 1);
+      const end = checkInteger(Number(match[2]), "OneDrive missing range end", size - 1);
       if (end < start) throw new TypeError("Reversed OneDrive missing range.");
       return { start, end };
     });
@@ -521,7 +521,7 @@ export class OnedriveClient {
     signal?: AbortSignal,
   ): Promise<OnedriveUploadStatusType> {
     const upload = this.#session(value);
-    toInteger(offset, "OneDrive upload offset", upload.size);
+    checkInteger(offset, "OneDrive upload offset", upload.size);
     if (!isBytes(bytes)) throw new TypeError("OneDrive upload requires a Uint8Array.");
     const view = toView(bytes);
     const length = view.byteLength;
@@ -547,7 +547,11 @@ export class OnedriveClient {
       if (response.status !== 200 && response.status !== 201) {
         throw new TypeError("OneDrive final upload receipt requires HTTP 200 or 201.");
       }
-      const receipt = item(parsed, this.#drive, upload.target.kind === "update" ? upload.target.itemId : undefined);
+      const receipt = parseItem(
+        parsed,
+        this.#drive,
+        upload.target.kind === "update" ? upload.target.itemId : undefined,
+      );
       if (
         receipt.kind !== "file" || receipt.deleted || receipt.size !== upload.size || offset + length !== upload.size
       ) throw new TypeError("OneDrive final upload receipt has a different file extent or kind.");

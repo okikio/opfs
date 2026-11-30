@@ -1,11 +1,6 @@
 import { decodeBase64, encodeBase64 } from "@std/encoding/base64";
 
-import {
-  defineRecordDriver,
-  type RecordBackendType,
-  type RecordDriverType,
-  type RecordListType,
-} from "../../driver/record.ts";
+import { defineRecordDriver, type RecordBackend, type RecordDriver, type RecordListType } from "../../driver/record.ts";
 import type { FileDriverWriteOptionsType } from "../../driver/file.ts";
 import { FileSystemError, throwIfAborted } from "../../error.ts";
 import { basename, dirname, type PathType } from "../../path.ts";
@@ -53,7 +48,7 @@ export interface IndexedDbOpenOptionsType extends Omit<IndexedDbDriverOptionsTyp
  * individual request success event as commit authority. Direct-child listing
  * uses the configured `parent` index.
  */
-export class IndexedDbBackend implements RecordBackendType {
+export class IndexedDbBackend implements RecordBackend {
   /** IndexedDB database borrowed or owned according to driver options. */
   readonly #database: IDBDatabase;
   /** Object store containing validated filesystem records. */
@@ -72,7 +67,7 @@ export class IndexedDbBackend implements RecordBackendType {
   }
 
   /** Reads and validates one record in a readonly transaction. */
-  async get(path: Parameters<RecordBackendType["get"]>[0]): Promise<RecordType | null> {
+  async get(path: Parameters<RecordBackend["get"]>[0]): Promise<RecordType | null> {
     const transaction = this.#database.transaction(this.#storeName, "readonly");
     const owner = new Transaction(transaction);
     const value = await owner.run(() => owner.request(transaction.objectStore(this.#storeName).get(path)));
@@ -80,7 +75,7 @@ export class IndexedDbBackend implements RecordBackendType {
   }
 
   /** Replaces one record and waits for the readwrite transaction to commit. */
-  async set(record: Parameters<RecordBackendType["set"]>[0]): Promise<void> {
+  async set(record: Parameters<RecordBackend["set"]>[0]): Promise<void> {
     const transaction = this.#database.transaction(this.#storeName, "readwrite");
     const owner = new Transaction(transaction);
     await owner.run(() => owner.request(transaction.objectStore(this.#storeName).put(record)));
@@ -131,14 +126,14 @@ export class IndexedDbBackend implements RecordBackendType {
   }
 
   /** Removes one record and waits for the readwrite transaction to commit. */
-  async delete(path: Parameters<RecordBackendType["delete"]>[0]): Promise<void> {
+  async delete(path: Parameters<RecordBackend["delete"]>[0]): Promise<void> {
     const transaction = this.#database.transaction(this.#storeName, "readwrite");
     const owner = new Transaction(transaction);
     await owner.run(() => owner.request(transaction.objectStore(this.#storeName).delete(path)));
   }
 
   /** Reads direct children after the readonly transaction has completed. */
-  async *list(parent: Parameters<RecordBackendType["list"]>[0]): AsyncIterableIterator<RecordListType> {
+  async *list(parent: Parameters<RecordBackend["list"]>[0]): AsyncIterableIterator<RecordListType> {
     const transaction = this.#database.transaction(this.#storeName, "readonly");
     const owner = new Transaction(transaction);
     const values = await owner.run(() => {
@@ -163,7 +158,7 @@ export class IndexedDbBackend implements RecordBackendType {
 export function createIndexedDbDriver(
   database: IDBDatabase,
   options: IndexedDbDriverOptionsType = {},
-): RecordDriverType {
+): RecordDriver {
   const backend = new IndexedDbBackend(database, options);
   return defineRecordDriver(backend, {
     name: "indexeddb",
@@ -187,7 +182,7 @@ export function createIndexedDbDriver(
  * you. The returned driver owns the opened database handle and closes it when
  * the driver is disposed.
  */
-export async function openIndexedDbDriver(options: IndexedDbOpenOptionsType = {}): Promise<RecordDriverType> {
+export async function openIndexedDbDriver(options: IndexedDbOpenOptionsType = {}): Promise<RecordDriver> {
   const name = options.name ?? "okikio-opfs";
   const version = options.version ?? 1;
   const storeName = options.store ?? "entries";

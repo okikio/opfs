@@ -4,8 +4,8 @@ import { decodeBase64 } from "@std/encoding/base64";
 import native from "./fixtures/binhex/independent.json" with { type: "json" };
 import negatives from "./fixtures/binhex/negative.json" with { type: "json" };
 import { openZip } from "../src/archive/zip/mod.ts";
-import { ArchiveError, createArchiveLedger, openBinHex } from "../src/archive/binhex.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import { createFormatLedger, FormatError, openBinHex } from "../src/archive/binhex.ts";
+import type { ByteSource } from "../src/source.ts";
 
 // Authored controls use a table recurrence independent of the production bit loop.
 function crc(bytes: Uint8Array): number {
@@ -68,7 +68,7 @@ function fixture(data = text("123456789"), resource = text("fork"), name = "test
 function source(
   bytes: Uint8Array,
   action?: (offset: number, length: number, signal?: AbortSignal) => void,
-): ByteSourceType {
+): ByteSource {
   return {
     size: bytes.length,
     stability: "caller",
@@ -91,7 +91,7 @@ describe("bounded BinHex fork previews", () => {
     for (const fixture of native.fixtures) {
       const bytes = decodeBase64(fixture.archive.base64);
       if (fixture.producer === "macutils") {
-        await expect(openBinHex(source(bytes))).rejects.toBeInstanceOf(ArchiveError);
+        await expect(openBinHex(source(bytes))).rejects.toBeInstanceOf(FormatError);
       }
       const archive = await openBinHex(source(bytes), { preamble: "rfc1741-or-macutils" });
       expect(archive.name).toBe(fixture.name);
@@ -201,7 +201,7 @@ describe("bounded BinHex fork previews", () => {
     const f = fixture(Uint8Array.of(0x90, 0, 1, 0x90, 255), text("abc"));
     for (let size = 1; size <= f.bytes.length; size++) {
       const scratch = new Uint8Array(size);
-      const input: ByteSourceType = {
+      const input: ByteSource = {
         size: f.bytes.length,
         stability: "caller",
         async read(offset, length) {
@@ -314,7 +314,7 @@ describe("bounded BinHex fork previews", () => {
     }
   });
   it("retains opening source/options/ledger authority and deduplicates the same nested owner", async () => {
-    const f = fixture(), ledger = createArchiveLedger({ maxSourceBytes: 100000, maxDecodedBytes: 100000 });
+    const f = fixture(), ledger = createFormatLedger({ maxSourceBytes: 100000, maxDecodedBytes: 100000 });
     const input = source(f.bytes), opts = { ledger, inputChunkBytes: 7, maxSourceBytes: 100000 };
     const pending = openBinHex(input, opts);
     input.read = async () => {
@@ -412,7 +412,7 @@ describe("bounded BinHex fork previews", () => {
   it("assigns active work before a reentrant source cancel and retains independent failure", async () => {
     const f = fixture(), sentinel = new Error("provider after cancel");
     const callbacks: { cancel?: () => Promise<void>; cancelling?: Promise<void> } = {};
-    const input: ByteSourceType = {
+    const input: ByteSource = {
       size: f.bytes.length,
       stability: "caller",
       async read(offset, length) {

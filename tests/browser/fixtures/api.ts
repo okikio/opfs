@@ -43,9 +43,9 @@ export interface BenchmarkResultType {
   readonly rawMs: number;
   /** Elapsed milliseconds for the direct file or record driver path. */
   readonly driverMs: number;
-  /** Elapsed milliseconds for the direct `AdapterType` path. */
+  /** Elapsed milliseconds for the direct `Adapter` path. */
   readonly adapterMs: number;
-  /** Elapsed milliseconds for the complete `FileSystemType` path. */
+  /** Elapsed milliseconds for the complete `FileSystem` path. */
   readonly facadeMs: number;
   /** Elapsed milliseconds for the facade with basic metrics enabled. */
   readonly measuredMs: number;

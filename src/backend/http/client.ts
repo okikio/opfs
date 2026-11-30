@@ -1,11 +1,11 @@
 /** One HTTP resource as an exact revision-bound source; arbitrary URLs do not imply a directory. @module */
-import { sendRequest } from "../../request.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
-import { resolveETag } from "../../publication.ts";
+import { sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
+import { resolveETag } from "../../client/etag.ts";
 import { openObjectSource } from "../../source.ts";
-import type { ByteSourceType, ObjectSourceBackendType, ObjectSourceOptionsType } from "../../source.ts";
+import type { ByteSource, ObjectSourceBackendType, ObjectSourceOptionsType } from "../../source.ts";
 
 /** HTTP failure retains status and operation without retaining a credential-bearing URL. */
 export class HttpError extends Error {
@@ -39,7 +39,7 @@ export interface HttpSourceOptionsType extends Omit<ObjectSourceOptionsType, "na
 export async function openHttpSource(
   input: string | URL,
   options: HttpSourceOptionsType = {},
-): Promise<ByteSourceType> {
+): Promise<ByteSource> {
   const url = new URL(input);
   if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.hash) {
     throw new TypeError("An HTTP source requires an HTTP(S) URL without embedded credentials or a fragment.");

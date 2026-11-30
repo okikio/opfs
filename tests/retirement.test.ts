@@ -7,14 +7,14 @@ import { setImmediate } from "node:timers/promises";
 
 import { createFileSystem, FileSystemError, toFileSystemError } from "../mod.ts";
 import { aggregate } from "../src/close.ts";
-import { RequestMetrics, sendRequest } from "../src/request.ts";
+import { RequestMetrics, sendRequest } from "../src/client/request.ts";
 import { defineAdapter } from "../src/adapter/definition.ts";
-import type { AdapterType } from "../src/adapter/definition.ts";
+import type { Adapter } from "../src/adapter/definition.ts";
 import { createNodeAdapter } from "../src/backend/node/adapter.ts";
 import { createNodeDriver } from "../src/backend/node/driver.ts";
 import { createMemoryAdapter } from "../src/backend/memory/adapter.ts";
 import { createRecordAdapter } from "../src/adapter/record.ts";
-import { defineRecordDriver, type RecordBackendType } from "../src/driver/record.ts";
+import { defineRecordDriver, type RecordBackend } from "../src/driver/record.ts";
 import { withReleases } from "./close.ts";
 import { within } from "./gate.ts";
 
@@ -46,7 +46,7 @@ function failures(reason: unknown, code: string): readonly unknown[] {
  * Bind delegated methods to the acquired adapter so each test reaches its real
  * storage behavior, while explicit overrides keep their independent fault gates.
  */
-function wrap(adapter: AdapterType, overrides: Partial<AdapterType>): AdapterType {
+function wrap(adapter: Adapter, overrides: Partial<Adapter>): Adapter {
   return defineAdapter(
     new Proxy(adapter, {
       get(target, name, receiver) {
@@ -157,7 +157,7 @@ describe("filesystem retirement", () => {
       it(`awaits rejected ${route} input retirement and preserves ${String(cleanup)}`, async () => {
         await withReleases(async (releases) => {
           let calls = 0;
-          const backend: RecordBackendType = {
+          const backend: RecordBackend = {
             async get() {
               calls++;
               return null;

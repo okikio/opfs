@@ -10,17 +10,17 @@
  *
  * @module
  */
-import type { ByteSourceType } from "../../source.ts";
-import { ArchiveBudget, assertAtMost, assertInteger } from "../budget.ts";
-import { ArchiveError, invalid, unsupported } from "../error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "../budget.ts";
+import type { ByteSource } from "../../source.ts";
+import { assertAtMost, assertInteger, FormatBudget } from "../../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../../format/error.ts";
+import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 import { base32, type HeaderLimitsType, type HeaderType, isSeparator, parseHeader } from "./header.ts";
 import type { WarcFieldType } from "./header.ts";
 import { inflate, isGzip, scanMember } from "./gzip.ts";
-export { ArchiveError } from "../error.ts";
-export { createArchiveLedger } from "../budget.ts";
-export type { ArchiveErrorCodeType } from "../error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../budget.ts";
+export { FormatError } from "../../format/error.ts";
+export { createFormatLedger } from "../../format/budget.ts";
+export type { FormatErrorCodeType } from "../../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 export type { WarcFieldType } from "./header.ts";
 
 /** How the records are stored in the source. */
@@ -53,7 +53,7 @@ export interface WarcEntryType {
 }
 
 /** Finite metadata admission, independent of stored payload size. */
-export interface WarcOpenOptionsType extends ArchiveLimitsType {
+export interface WarcOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly allowUnverifiedSource?: boolean;
   /** Maximum physical records. Default 10,000. */
@@ -69,14 +69,14 @@ export interface WarcOpenOptionsType extends ArchiveLimitsType {
 }
 
 /** A range of the stored block, which can include an entire embedded HTTP message. */
-export interface WarcReadOptionsType extends ArchiveLimitsType {
+export interface WarcReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly offset?: number;
   readonly length?: number;
 }
 
 /** Digesting is an explicit whole-block operation with no implicit global crypto acquisition. */
-export interface WarcVerifyOptionsType extends ArchiveLimitsType {
+export interface WarcVerifyOptionsType extends FormatLimitsType {
   readonly subtle: Pick<SubtleCrypto, "digest">;
   readonly signal?: AbortSignal;
   /** Whole-block materialization ceiling, default 1 MiB, hard maximum 16 MiB. */
@@ -91,22 +91,22 @@ export interface WarcReadType {
    * CRC-32 was checked while decoding, which detects accidental corruption.
    */
   readonly integrity: "none" | "gzip-member";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 
 /** A matching stored-block digest detects corruption; it does not authenticate its author. */
 export interface WarcVerificationType {
   readonly integrity: "stored-block-digest";
   readonly algorithm: "SHA-1" | "SHA-256";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 
 /** A borrowed immutable/provider/caller-stable source and a bounded eager physical index. */
-export interface WarcArchiveType {
+export interface WarcArchive {
   readonly entries: readonly WarcEntryType[];
   /** `gzip` for a `.warc.gz` file with one record per member. */
   readonly compression: WarcCompressionType;
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
@@ -161,9 +161,9 @@ interface LimitsType extends HeaderLimitsType {
  * }
  * ```
  */
-export async function openWarc(input: ByteSourceType, options: WarcOpenOptionsType = {}): Promise<WarcArchiveType> {
+export async function openWarc(input: ByteSource, options: WarcOpenOptionsType = {}): Promise<WarcArchive> {
   // Retain the admitted source contract, not a caller's mutable descriptor object.
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size: input.size,
     ...(input.identity === undefined ? {} : { identity: input.identity }),
     ...(input.stability === undefined ? {} : { stability: input.stability }),
@@ -172,7 +172,7 @@ export async function openWarc(input: ByteSourceType, options: WarcOpenOptionsTy
   if (!source.stability && !options.allowUnverifiedSource) {
     throw unsupported("WARC indexing requires declared source stability or explicit unverified-source acceptance.");
   }
-  const budget = new ArchiveBudget(source, options, options.signal);
+  const budget = new FormatBudget(source, options, options.signal);
   const limits: LimitsType = {
     maxEntries: options.maxEntries ?? 10_000,
     maxHeaderBytes: options.maxHeaderBytes ?? 64 * 1024,
@@ -265,7 +265,7 @@ export async function openWarc(input: ByteSourceType, options: WarcOpenOptionsTy
   }
   /** Reads `length` block bytes at `start` through one budget. */
   async function readBlock(
-    work: ArchiveBudget,
+    work: FormatBudget,
     entry: WarcEntryType,
     start: number,
     length: number,
@@ -296,7 +296,7 @@ export async function openWarc(input: ByteSourceType, options: WarcOpenOptionsTy
       if (start > entry.size || length > entry.size - start) {
         throw new RangeError("Requested range exceeds WARC block.");
       }
-      const work = new ArchiveBudget(source, readOptions, readOptions.signal);
+      const work = new FormatBudget(source, readOptions, readOptions.signal);
       work.output(length);
       // A plain read decodes only the requested bytes. A gzip read decodes the
       // member, which `inflate` charges as it goes.
@@ -320,14 +320,14 @@ export async function openWarc(input: ByteSourceType, options: WarcOpenOptionsTy
         throw unsupported("Block verification requires uppercase Base32 SHA1 or SHA256.");
       }
       const algorithm = match[1] === "sha1" ? "SHA-1" : "SHA-256";
-      const work = new ArchiveBudget(source, verifyOptions, verifyOptions.signal);
+      const work = new FormatBudget(source, verifyOptions, verifyOptions.signal);
       // No payload is returned: verifier allocation belongs to decoded work, not output.
       if (compression === "none") work.decoded(entry.size);
       const bytes = await readBlock(work, entry, 0, entry.size);
       const digest = new Uint8Array(await verifyOptions.subtle.digest(algorithm, new Uint8Array(bytes).buffer));
       verifyOptions.signal?.throwIfAborted();
       if (base32(digest) !== match[2]) {
-        throw new ArchiveError("checksum-mismatch", "WARC stored-block digest mismatch.");
+        throw new FormatError("checksum-mismatch", "WARC stored-block digest mismatch.");
       }
       return { integrity: "stored-block-digest", algorithm, work: work.inspect() };
     },

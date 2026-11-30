@@ -1,12 +1,12 @@
 /** Bounded CDF-1/CDF-2 metadata and selected raw numeric ranges. @module */
-import { ArchiveBudget, assertInteger, createArchiveLedger, resolveLimits, toSafeInteger } from "../archive/budget.ts";
-import type { ByteSourceType } from "../source.ts";
-import { ArchiveError, invalid, unsupported } from "../archive/error.ts";
-import { createView } from "../archive/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
-export { ArchiveError } from "../archive/error.ts";
-export { createArchiveLedger } from "../archive/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
+import { assertInteger, createFormatLedger, FormatBudget, resolveLimits, toSafeInteger } from "../format/budget.ts";
+import type { ByteSource } from "../source.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
+import { createView } from "../format/field.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Classic external types; CDF-2 extends offsets, not these value types. */
 export type NetcdfStorageType = "byte" | "char" | "short" | "int" | "float" | "double";
@@ -40,7 +40,7 @@ export interface NetcdfVariableType {
   readonly recordElements: number;
 }
 /** Index and selection limits supplement the byte/work ledger, which persists for the dataset lifetime. */
-export interface NetcdfOpenOptionsType extends ArchiveLimitsType {
+export interface NetcdfOpenOptionsType extends FormatLimitsType {
   /** Parsed header bytes, excluding bounded readahead. Default 8 MiB. */
   readonly maxHeaderBytes?: number;
   /** Number of declared dimensions retained. Default 4096. */
@@ -67,7 +67,7 @@ export interface NetcdfOpenOptionsType extends ArchiveLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Flat element selection; missing-value interpretation is explicit and never replaces stored values. */
-export interface NetcdfReadOptionsType extends ArchiveLimitsType {
+export interface NetcdfReadOptionsType extends FormatLimitsType {
   readonly offset?: number;
   readonly count?: number;
   readonly scale?: "raw" | "physical";
@@ -82,10 +82,10 @@ export interface NetcdfReadType {
   readonly scale: "raw" | "physical";
   readonly missing: "none" | "attributes" | "fill";
   readonly integrity: "not-provided";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** Borrowed stable snapshot with no extraction or host resources. */
-export interface NetcdfDatasetType {
+export interface NetcdfDataset {
   readonly version: 1 | 2;
   readonly records: number;
   readonly recordStride: number;
@@ -99,7 +99,7 @@ export interface NetcdfDatasetType {
   readonly dimensions: readonly NetcdfDimensionType[];
   readonly attributes: readonly NetcdfAttributeType[];
   readonly variables: readonly NetcdfVariableType[];
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /**
    * Reads the values of variable `id`.
    * @param id Variable index from the header.
@@ -155,10 +155,10 @@ class Header {
   at = 0;
   #buffer: Uint8Array = new Uint8Array();
   #start = 0;
-  readonly budget: ArchiveBudget;
+  readonly budget: FormatBudget;
   readonly size: number;
   readonly maximum: number;
-  constructor(budget: ArchiveBudget, size: number, maximum: number) {
+  constructor(budget: FormatBudget, size: number, maximum: number) {
     this.budget = budget;
     this.size = size;
     this.maximum = maximum;
@@ -166,7 +166,7 @@ class Header {
   async take(length: number): Promise<Uint8Array> {
     assertInteger(length, "netCDF header field bytes");
     if (length > this.maximum - this.at) {
-      throw new ArchiveError("budget-exceeded", "netCDF header byte limit exceeded.");
+      throw new FormatError("budget-exceeded", "netCDF header byte limit exceeded.");
     }
     this.budget.decoded(length);
     if (length > this.size - this.at) throw invalid("Truncated netCDF header.");
@@ -222,7 +222,7 @@ class Header {
     const actual = await this.uint(), count = await this.count();
     if (actual === 0 && count === 0) return 0;
     if (actual !== tag) throw invalid("Invalid netCDF list tag.");
-    if (count > maximum) throw new ArchiveError("budget-exceeded", "netCDF list count limit exceeded.");
+    if (count > maximum) throw new FormatError("budget-exceeded", "netCDF list count limit exceeded.");
     return count;
   }
 }
@@ -230,9 +230,9 @@ class Header {
 /** Opens ordinary finite CDF-1/CDF-2 layouts. Streaming record counts and overflow
  * vsize declarations are unsupported; HDF5/netCDF-4 and CDF-5 are separate formats. */
 export async function openNetcdf(
-  input: ByteSourceType,
+  input: ByteSource,
   options: NetcdfOpenOptionsType = {},
-): Promise<NetcdfDatasetType> {
+): Promise<NetcdfDataset> {
   options = { ...options };
   const size = input.size, identity = input.identity, stability = input.stability;
   assertInteger(size, "netCDF source size");
@@ -245,14 +245,14 @@ export async function openNetcdf(
   if (!stability && options.allowUnverifiedSource !== true) {
     throw unsupported("netCDF requires stable source evidence or allowUnverifiedSource: true.");
   }
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size,
     ...(identity === undefined ? {} : { identity }),
     ...(stability ? { stability } : {}),
     read: input.read.bind(input),
   };
-  const local = createArchiveLedger(options), opening = options.ledger;
-  const lifetime: ArchiveLedgerType = {
+  const local = createFormatLedger(options), opening = options.ledger;
+  const lifetime: FormatLedger = {
     reserve(kind, count) {
       local.reserve(kind, count);
       opening?.reserve(kind, count);
@@ -272,7 +272,7 @@ export async function openNetcdf(
   if (recordVsize !== "validate" && recordVsize !== "allow-unpadded") {
     throw new TypeError("Invalid netCDF record vsize policy.");
   }
-  const work = new ArchiveBudget(source, { ...options, ledger: lifetime }, options.signal),
+  const work = new FormatBudget(source, { ...options, ledger: lifetime }, options.signal),
     header = new Header(work, size, maxHeader);
   const magic = await header.take(4);
   if (magic[0] !== 67 || magic[1] !== 68 || magic[2] !== 70) throw unsupported("Not a classic netCDF CDF file.");
@@ -304,7 +304,7 @@ export async function openNetcdf(
       names.add(name);
       const type = typeOf(await header.uint()), count = await header.count();
       if (count > maxValues - attributeValues) {
-        throw new ArchiveError("budget-exceeded", "netCDF aggregate attribute value limit exceeded.");
+        throw new FormatError("budget-exceeded", "netCDF aggregate attribute value limit exceeded.");
       }
       attributeValues += count;
       const length = toSafeInteger(BigInt(count) * BigInt(widthOf(type)), "netCDF extent"),
@@ -326,7 +326,7 @@ export async function openNetcdf(
     if (names.has(name)) throw invalid("Duplicate netCDF variable name.");
     names.add(name);
     const rank = await header.count();
-    if (rank > maxRank) throw new ArchiveError("budget-exceeded", "netCDF variable rank limit exceeded.");
+    if (rank > maxRank) throw new FormatError("budget-exceeded", "netCDF variable rank limit exceeded.");
     const ids: number[] = [], shape: number[] = [];
     let record = false, elementCount = 1n, slabCount = 1n;
     for (let axis = 0; axis < rank; axis++) {
@@ -427,7 +427,7 @@ export async function openNetcdf(
       if (offset > variable.elements || count > variable.elements - offset) {
         throw new RangeError("netCDF selection exceeds variable.");
       }
-      if (count > maxElements) throw new ArchiveError("budget-exceeded", "netCDF selected element limit exceeded.");
+      if (count > maxElements) throw new FormatError("budget-exceeded", "netCDF selected element limit exceeded.");
       if (scale !== "raw" && scale !== "physical") throw new TypeError("Invalid netCDF scaling policy.");
       if (missing !== "none" && missing !== "attributes" && missing !== "fill") {
         throw new TypeError("Invalid netCDF missing-value policy.");
@@ -470,14 +470,14 @@ export async function openNetcdf(
             throw unsupported(`netCDF ${name} requires stored-type ${name === "_FillValue" ? "scalar" : "values"}.`);
           }
           if (attribute.values.length > maxMissingValues - sentinelCount) {
-            throw new ArchiveError("budget-exceeded", "netCDF interpreted missing-value count limit exceeded.");
+            throw new FormatError("budget-exceeded", "netCDF interpreted missing-value count limit exceeded.");
           }
           sentinelCount += attribute.values.length;
           sentinelArrays.push(attribute.values);
         }
         if (missing === "fill" && !get("_FillValue")) {
           if (sentinelCount >= maxMissingValues) {
-            throw new ArchiveError("budget-exceeded", "netCDF interpreted missing-value count limit exceeded.");
+            throw new FormatError("budget-exceeded", "netCDF interpreted missing-value count limit exceeded.");
           }
           sentinelCount++;
           sentinelArrays.push([
@@ -496,7 +496,7 @@ export async function openNetcdf(
       let remaining = count, element = offset;
       while (remaining) {
         if (segments.length >= maxSegments) {
-          throw new ArchiveError("budget-exceeded", "netCDF selected segment limit exceeded.");
+          throw new FormatError("budget-exceeded", "netCDF selected segment limit exceeded.");
         }
         const slab = variable.record ? Math.floor(element / variable.recordElements) : 0,
           inner = variable.record ? element % variable.recordElements : element;
@@ -517,17 +517,17 @@ export async function openNetcdf(
       }
       const limits = resolveLimits(opts);
       if (bytes > limits.maxSourceBytes || segments.length > limits.maxRequests) {
-        throw new ArchiveError("budget-exceeded", "netCDF known source cost exceeds operation policy.");
+        throw new FormatError("budget-exceeded", "netCDF known source cost exceeds operation policy.");
       }
       const extra = opts.ledger;
-      const reserve = (kind: keyof ArchiveWorkType, count: number): void => {
+      const reserve = (kind: keyof FormatWorkType, count: number): void => {
         lifetime.reserve(kind, count);
         if (extra && extra !== opening) extra.reserve(kind, count);
       };
       reserve("sourceBytes", bytes);
       reserve("requests", segments.length);
       let sourceCredit = bytes, requestCredit = segments.length;
-      const ledger: ArchiveLedgerType = {
+      const ledger: FormatLedger = {
         reserve(kind, count) {
           if (kind === "sourceBytes") {
             if (count > sourceCredit) throw new Error("netCDF source credit invariant.");
@@ -539,7 +539,7 @@ export async function openNetcdf(
         },
         inspect: local.inspect,
       };
-      const budget = new ArchiveBudget(source, { ...opts, ledger }, signal);
+      const budget = new FormatBudget(source, { ...opts, ledger }, signal);
       budget.decoded(toSafeInteger(BigInt(bytes) + BigInt(sentinelCount) * 8n, "netCDF extent"));
       budget.output(toSafeInteger(BigInt(count) * BigInt((scale === "physical" ? 8 : width) + 1), "netCDF extent"));
       signal?.throwIfAborted();

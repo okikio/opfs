@@ -12,7 +12,7 @@ different promises about where the next bytes come from.
 | Input                               | What the consumer can ask for                    | What survives a restart                                                                           |
 | ----------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
 | `ReadableStream<Uint8Array>`        | The next chunk, until EOF or cancellation        | Nothing by itself; consumed chunks are gone                                                       |
-| `ByteSourceType`                    | An exact `(offset, length)` within a known size  | Only what its stable identity and reopening implementation guarantee                              |
+| `ByteSource`                        | An exact `(offset, length)` within a known size  | Only what its stable identity and reopening implementation guarantee                              |
 | `Blob` through `createBlobSource()` | Ranges from one immutable Blob                   | The application must retain or reopen the same Blob contents                                      |
 | Object through `openObjectSource()` | Provider-bound ranges from the captured revision | The provider must still retain that revision and the application must retain authority to read it |
 
@@ -41,7 +41,7 @@ extent can expand into much more data.
 
 ```ts
 import { createGcsClient } from "@okikio/opfs/gcs";
-import type { FetchType } from "@okikio/opfs/request";
+import type { FetchType } from "@okikio/opfs/client/request";
 import { createSourceBudget, limitSource, openObjectSource } from "@okikio/opfs/source";
 import { openZip } from "@okikio/opfs/archive/zip";
 
@@ -112,9 +112,9 @@ additional identities, acknowledgments and saved state needed to resume after pr
 
 ## Keep source guarantees visible
 
-`ByteSourceType` has a safe-integer `size` and an exact `read(offset, length, { signal })` operation. Short reads
-reject. Empty reads need no provider request. `StreamSourceType` describes a one-shot Web Stream and optional length
-separately. Do not invent size, range or reopen capabilities for an unknown-length stream.
+`ByteSource` has a safe-integer `size` and an exact `read(offset, length, { signal })` operation. Short reads reject.
+Empty reads need no provider request. `StreamSourceType` describes a one-shot Web Stream and optional length separately.
+Do not invent size, range or reopen capabilities for an unknown-length stream.
 
 `createByteSource()` snapshots bytes; later input mutations cannot change the source. `createBlobSource()` borrows an
 immutable Blob. Each read returns an owned array. A caller-supplied identity can support restart comparison, but it is

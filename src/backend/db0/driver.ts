@@ -1,9 +1,4 @@
-import {
-  defineRecordDriver,
-  type RecordBackendType,
-  type RecordDriverType,
-  type RecordListType,
-} from "../../driver/record.ts";
+import { defineRecordDriver, type RecordBackend, type RecordDriver, type RecordListType } from "../../driver/record.ts";
 import {
   Db0DialectSchema,
   type Db0DialectType,
@@ -16,7 +11,7 @@ import {
 export type Db0PrimitiveType = string | number | boolean | undefined | null;
 
 /** Prepared statement subset required from db0. */
-export interface Db0StatementType {
+export interface Db0Statement {
   /** Executes a query and returns every row. */
   all(...params: Db0PrimitiveType[]): Promise<unknown[]>;
   /** Executes a query and returns the first row. */
@@ -33,11 +28,11 @@ export interface Db0StatementType {
  * LibSQL, PGlite, PostgreSQL/Hyperdrive, MySQL/Hyperdrive, PlanetScale, and the
  * other current connectors through four dialect implementations.
  */
-export interface Db0DatabaseType {
+export interface Db0Database {
   /** SQL dialect selected by the active connector. */
   readonly dialect: Db0DialectType;
   /** Compiles one SQL string into a reusable statement. */
-  prepare(sql: string): Db0StatementType;
+  prepare(sql: string): Db0Statement;
   /** Releases the database when ownership is explicitly transferred. */
   dispose?(): Promise<void>;
 }
@@ -232,27 +227,27 @@ export function getUpsertSql(table: string, dialect: Db0DialectType): string {
  * record behavior separate and makes connector-specific parameter translation
  * remain db0's responsibility.
  */
-export class Db0Backend implements RecordBackendType {
+export class Db0Backend implements RecordBackend {
   /** Connected database borrowed or transferred by the caller. */
-  readonly #database: Db0DatabaseType;
+  readonly #database: Db0Database;
   /** Prepared exact-path selection. */
-  readonly #selectById: Db0StatementType;
+  readonly #selectById: Db0Statement;
   /** Prepared direct-parent selection. */
-  readonly #selectChildren: Db0StatementType;
+  readonly #selectChildren: Db0Statement;
   /** Prepared dialect-specific atomic upsert. */
-  readonly #upsert: Db0StatementType;
+  readonly #upsert: Db0Statement;
   /** Prepared exact-path deletion. */
-  readonly #remove: Db0StatementType;
+  readonly #remove: Db0Statement;
   /** Whether store disposal also disposes the injected db0 database. */
   readonly #disposeDatabase: boolean;
 
   /** Retains prepared statements and explicit resource ownership. */
   constructor(
-    database: Db0DatabaseType,
-    selectById: Db0StatementType,
-    selectChildren: Db0StatementType,
-    upsert: Db0StatementType,
-    remove: Db0StatementType,
+    database: Db0Database,
+    selectById: Db0Statement,
+    selectChildren: Db0Statement,
+    upsert: Db0Statement,
+    remove: Db0Statement,
     disposeDatabase: boolean,
   ) {
     this.#database = database;
@@ -264,7 +259,7 @@ export class Db0Backend implements RecordBackendType {
   }
 
   /** Selects one fixed-width path identity and converts the connector row. */
-  async get(path: Parameters<RecordBackendType["get"]>[0]): Promise<RecordType | null> {
+  async get(path: Parameters<RecordBackend["get"]>[0]): Promise<RecordType | null> {
     const row = await this.#selectById.get(await getPathId(path));
     return row == null ? null : parseRow(row);
   }
@@ -298,13 +293,13 @@ export class Db0Backend implements RecordBackendType {
   }
 
   /** Deletes one path identity and requires connector mutation confirmation. */
-  async delete(path: Parameters<RecordBackendType["delete"]>[0]): Promise<void> {
+  async delete(path: Parameters<RecordBackend["delete"]>[0]): Promise<void> {
     const result = await this.#remove.run(await getPathId(path));
     if (!result.success) throw new Error(`db0 did not confirm removal for '${path}'.`);
   }
 
   /** Selects and validates direct children through `parent_path`. */
-  async *list(parent: Parameters<RecordBackendType["list"]>[0]): AsyncIterableIterator<RecordListType> {
+  async *list(parent: Parameters<RecordBackend["list"]>[0]): AsyncIterableIterator<RecordListType> {
     const rows = await this.#selectChildren.all(parent);
     for (const row of rows) yield parseRow(row);
   }
@@ -317,9 +312,9 @@ export class Db0Backend implements RecordBackendType {
 
 /** Opens a db0-backed record driver and optionally creates its table. */
 export async function createDb0Driver(
-  database: Db0DatabaseType,
+  database: Db0Database,
   options: Db0DriverOptionsType = {},
-): Promise<RecordDriverType> {
+): Promise<RecordDriver> {
   const dialect = Db0DialectSchema.parse(database.dialect);
   const table = SqlIdentifierSchema.parse(options.table ?? "opfs_entries");
   const quotedTable = quoteIdentifier(table, dialect);

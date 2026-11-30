@@ -3,8 +3,8 @@ import { runInNewContext } from "node:vm";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import native from "./fixtures/qcow2/independent.json" with { type: "json" };
-import { ArchiveError, createArchiveLedger, openQcow2 } from "../src/image/qcow2.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import { createFormatLedger, FormatError, openQcow2 } from "../src/image/qcow2.ts";
+import type { ByteSource } from "../src/source.ts";
 
 // Authored specification controls, not a native interoperability claim. Each
 // table has one fixed physical cluster, independent of the candidate's parser.
@@ -39,7 +39,7 @@ function fixture(version: 2 | 3 = 3) {
 function source(
   bytes: Uint8Array,
   action?: (offset: number, length: number, signal?: AbortSignal) => void,
-): ByteSourceType {
+): ByteSource {
   return {
     size: bytes.length,
     stability: "caller",
@@ -53,8 +53,8 @@ async function refusal(run: () => unknown | Promise<unknown>, code: string): Pro
   try {
     await run();
   } catch (error) {
-    expect(error).toBeInstanceOf(ArchiveError);
-    expect((error as ArchiveError).code).toBe(code);
+    expect(error).toBeInstanceOf(FormatError);
+    expect((error as FormatError).code).toBe(code);
     return;
   }
   throw new Error(`Expected ${code} refusal.`);
@@ -186,7 +186,7 @@ describe("QCOW2 standalone guest bytes", () => {
     expect(image.source().identity).toContain("original");
   });
   it("retains opening aggregate limits and deduplicates the same nested ledger owner", async () => {
-    const item = fixture(), ledger = createArchiveLedger({ maxSourceBytes: 1623 });
+    const item = fixture(), ledger = createFormatLedger({ maxSourceBytes: 1623 });
     const image = await openQcow2(source(item.bytes), { ledger });
     expect(image.work.sourceBytes).toBe(1616);
     const nested = image.source({ ledger });
@@ -196,7 +196,7 @@ describe("QCOW2 standalone guest bytes", () => {
   });
   it("retains nested local and additional ledger caps without replacing the opening owner", async () => {
     const item = fixture(), image = await openQcow2(source(item.bytes));
-    const extra = createArchiveLedger({ maxOutputBytes: 7 });
+    const extra = createFormatLedger({ maxOutputBytes: 7 });
     const nested = image.source({ ledger: extra, maxDecodedBytes: 7 });
     expect(await nested.read(0, 7)).toEqual(item.original.slice(0, 7));
     await refusal(() => nested.read(0, 1), "budget-exceeded");
@@ -213,8 +213,8 @@ describe("QCOW2 standalone guest bytes", () => {
         { maxRequests: 0 },
         { maxOutputBytes: 6 },
         { maxDecodedBytes: 6 },
-        { ledger: createArchiveLedger({ maxSourceBytes: 6 }) },
-        { ledger: createArchiveLedger({ maxRequests: 0 }) },
+        { ledger: createFormatLedger({ maxSourceBytes: 6 }) },
+        { ledger: createFormatLedger({ maxRequests: 0 }) },
       ]
     ) await refusal(() => image.read({ length: 7, ...options }), "budget-exceeded");
     expect(calls).toBe(0);
@@ -441,7 +441,7 @@ describe("QCOW2 standalone guest bytes", () => {
   it("requires truthful stability and bounded source identity", async () => {
     const item = fixture(), input = source(item.bytes);
     await refusal(() => openQcow2({ size: input.size, read: input.read }), "unsupported-profile");
-    await expect(openQcow2({ ...input, stability: "invalid" } as unknown as ByteSourceType)).rejects.toBeInstanceOf(
+    await expect(openQcow2({ ...input, stability: "invalid" } as unknown as ByteSource)).rejects.toBeInstanceOf(
       TypeError,
     );
     await expect(openQcow2({ ...input, identity: "x".repeat(8193) })).rejects.toBeInstanceOf(TypeError);

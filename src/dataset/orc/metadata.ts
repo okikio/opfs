@@ -5,7 +5,7 @@
  */
 import { limit, Wire } from "./wire.ts";
 import type { OrcStripeType } from "./types.ts";
-import { unsupported } from "../../archive/error.ts";
+import { unsupported } from "../../format/error.ts";
 
 export interface TypeType {
   kind: number;

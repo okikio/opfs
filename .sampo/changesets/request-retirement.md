@@ -15,7 +15,7 @@ reason. This records what happened without claiming two independently caused fai
 injected-transport example performs no network work:
 
 ```ts
-import { sendRequest } from "@okikio/opfs/request";
+import { sendRequest } from "@okikio/opfs/client/request";
 
 const caller = new AbortController();
 const reason = new Error("Stop this request");

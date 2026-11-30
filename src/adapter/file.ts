@@ -1,12 +1,12 @@
 import type { DriverPlanInputType } from "../driver/definition.ts";
-import type { AdapterType } from "./definition.ts";
+import type { Adapter } from "./definition.ts";
 import { defineAdapter } from "./definition.ts";
 import type {
+  FileDriver,
   FileDriverCopyOptionsType,
   FileDriverMoveOptionsType,
   FileDriverReadOptionsType,
   FileDriverSignalOptionsType,
-  FileDriverType,
   FileDriverWriteOptionsType,
   WritableOptionsType,
 } from "../driver/file.ts";
@@ -27,19 +27,19 @@ export interface FileAdapterOptionsType {
  * capability names into the facade's adapter capability contract and forwards
  * the primitive filesystem calls.
  */
-class FileAdapter implements AdapterType {
-  readonly driver: FileDriverType;
+class FileAdapter implements Adapter {
+  readonly driver: FileDriver;
   readonly name: string;
-  readonly capabilities: AdapterType["capabilities"];
-  readonly publication?: NonNullable<AdapterType["publication"]>;
-  readonly hostProfile?: NonNullable<AdapterType["hostProfile"]>;
-  readonly admit?: NonNullable<AdapterType["admit"]>;
-  readonly reserve?: NonNullable<AdapterType["reserve"]>;
-  readonly entry?: NonNullable<AdapterType["entry"]>;
-  readonly entries?: NonNullable<AdapterType["entries"]>;
+  readonly capabilities: Adapter["capabilities"];
+  readonly publication?: NonNullable<Adapter["publication"]>;
+  readonly hostProfile?: NonNullable<Adapter["hostProfile"]>;
+  readonly admit?: NonNullable<Adapter["admit"]>;
+  readonly reserve?: NonNullable<Adapter["reserve"]>;
+  readonly entry?: NonNullable<Adapter["entry"]>;
+  readonly entries?: NonNullable<Adapter["entries"]>;
   readonly #disposeDriver: boolean;
 
-  constructor(driver: FileDriverType, options: FileAdapterOptionsType) {
+  constructor(driver: FileDriver, options: FileAdapterOptionsType) {
     this.driver = driver;
     if (driver.hostProfile !== undefined) this.hostProfile = driver.hostProfile;
     if (driver.admit !== undefined) this.admit = driver.admit.bind(driver);
@@ -137,6 +137,6 @@ class FileAdapter implements AdapterType {
 }
 
 /** Creates the OPFS primitive translation over one file-shaped driver. */
-export function createFileAdapter(driver: FileDriverType, options: FileAdapterOptionsType = {}): AdapterType {
+export function createFileAdapter(driver: FileDriver, options: FileAdapterOptionsType = {}): Adapter {
   return defineAdapter(new FileAdapter(driver, options));
 }

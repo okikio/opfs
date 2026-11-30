@@ -18,21 +18,21 @@
  *
  * @module
  */
-import { readHttpHead } from "../warc/http.ts";
-import { checkBlockDigest, checkPayloadDigest, type DigestOptionsType, getDigest, getField } from "./digest.ts";
-import type { WarcArchiveType, WarcEntryType } from "../warc/mod.ts";
+import { parseHead } from "../warc/http.ts";
+import { checkBlockDigest, checkPayloadDigest, type DigestOptionsType, getField, normalizeDigest } from "./digest.ts";
+import type { WarcArchive, WarcEntryType } from "../warc/mod.ts";
 import type { CdxjRecordType } from "./cdxj.ts";
 import type { WaczPageType } from "./types.ts";
 import { getBlockDigest, getLineKey, gunzipBlock, parseZipnum, type ZipnumIndexType } from "./zipnum.ts";
 
 /** What {@link checkReplay} needs from an opened WACZ. */
-export interface ReplaySourceType {
+export interface ReplaySource {
   /** Every CDXJ record under `indexes/`. */
   readIndex(): Promise<CdxjRecordType[]>;
   /** The lines of `pages/pages.jsonl`. */
   readPages(): Promise<WaczPageType[]>;
   /** Opens `archive/<filename>` as a WARC. */
-  openWarc(filename: string): Promise<WarcArchiveType>;
+  openWarc(filename: string): Promise<WarcArchive>;
   /** The ZIP entry for `archive/<filename>`, or `undefined` when there is none. */
   getWarc(filename: string): { readonly method: number; readonly size: number } | undefined;
 }
@@ -79,7 +79,7 @@ function getMediaType(value: string): string {
  * HTTP head reads at most 64 KiB of the record's block.
  */
 export async function checkReplay(
-  source: ReplaySourceType,
+  source: ReplaySource,
   errors: string[],
   digests?: DigestOptionsType,
 ): Promise<ReplayResultType> {
@@ -90,7 +90,7 @@ export async function checkReplay(
     errors.push(`The CDXJ index could not be read: ${(cause as Error).message}`);
     return { records: 0, digests: 0 };
   }
-  const warcs = new Map<string, Promise<{ warc: WarcArchiveType; byOffset: Map<number, WarcEntryType> } | undefined>>();
+  const warcs = new Map<string, Promise<{ warc: WarcArchive; byOffset: Map<number, WarcEntryType> } | undefined>>();
   const openFile = (filename: string) => {
     let pending = warcs.get(filename);
     if (pending === undefined) {
@@ -147,7 +147,7 @@ export async function checkReplay(
     }
     if (record.digest !== undefined) {
       const payload = getField(entry, "WARC-Payload-Digest");
-      if (payload !== undefined && getDigest(payload) !== getDigest(record.digest)) {
+      if (payload !== undefined && normalizeDigest(payload) !== normalizeDigest(record.digest)) {
         errors.push(`CDXJ digest for ${record.url} does not match WARC-Payload-Digest at ${at}.`);
       }
     }
@@ -157,7 +157,7 @@ export async function checkReplay(
       if (entry.type === "response") {
         try {
           const head = await opened.warc.read(entry.id, { length: Math.min(entry.size, HEAD_BYTES) });
-          const parsed = readHttpHead(head.bytes, HEAD_BYTES);
+          const parsed = parseHead(head.bytes, HEAD_BYTES);
           status = parsed?.status;
           mime = parsed?.mime;
         } catch (cause) {
@@ -207,7 +207,7 @@ export async function checkReplay(
 }
 
 /** What {@link checkZipnum} needs from an opened WACZ. */
-export interface ZipnumSourceType {
+export interface ZipnumSource {
   /** Path of the `.idx` file, for messages, such as `indexes/index.idx`. */
   readonly name: string;
   /** Text of the `.idx` file. */
@@ -235,7 +235,7 @@ export interface ZipnumSourceType {
  *
  * It reads every block once, so its cost is one pass over the data file.
  */
-export async function checkZipnum(source: ZipnumSourceType, errors: string[]): Promise<number> {
+export async function checkZipnum(source: ZipnumSource, errors: string[]): Promise<number> {
   let parsed: ZipnumIndexType;
   try {
     parsed = parseZipnum(source.text);

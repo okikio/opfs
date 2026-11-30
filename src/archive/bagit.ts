@@ -1,16 +1,16 @@
 /** Bounded BagIt 1.0 metadata and selected-file fixity over an explicit inventory. @module */
-import { ArchiveBudget, assertAtMost, assertInteger, createChildLedger } from "./budget.ts";
-import type { ByteSourceType } from "../source.ts";
+import { assertAtMost, assertInteger, createChildLedger, FormatBudget } from "../format/budget.ts";
+import type { ByteSource } from "../source.ts";
 import { assertExtent } from "../source.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
+import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Literal decoded inventory names, not host paths. Directories make an empty data/ explicit. */
-export type BagitInputType = { readonly kind: "file"; readonly path: string; readonly source: ByteSourceType } | {
+export type BagitInputType = { readonly kind: "file"; readonly path: string; readonly source: ByteSource } | {
   readonly kind: "directory";
   readonly path: string;
 };
@@ -63,7 +63,7 @@ export interface BagitCoverageType {
   }[];
 }
 /** All values are implementation/policy ceilings, not limits imposed by BagIt. */
-export interface BagitOpenOptionsType extends ArchiveLimitsType {
+export interface BagitOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly allowUnverifiedSource?: boolean;
   /** Default 10000 inventory records, including directories. */
@@ -89,16 +89,16 @@ export interface BagitOpenOptionsType extends ArchiveLimitsType {
 export interface BagitReadType {
   readonly bytes: Uint8Array;
   readonly integrity: "none";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** Limits and cancellation for reading one payload file from a bag. */
-export interface BagitReadOptionsType extends ArchiveLimitsType {
+export interface BagitReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly offset?: number;
   readonly length?: number;
 }
 /** Explicit whole-file hashing, independent of raw preview reads. */
-export interface BagitVerifyOptionsType extends ArchiveLimitsType {
+export interface BagitVerifyOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly subtle: Pick<SubtleCrypto, "digest">;
   /** Default 1 MiB, hard maximum 16 MiB. WebCrypto may allocate additional internal copies. */
@@ -112,10 +112,10 @@ export interface BagitVerificationType {
   readonly file: BagitFileType;
   readonly algorithm: "SHA-256" | "SHA-512";
   readonly checksum: string;
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** A frozen metadata view backed by captured, borrowed file capabilities. */
-export interface BagitArchiveType {
+export interface BagitArchive {
   readonly version: "1.0";
   readonly encoding: "UTF-8";
   readonly files: readonly BagitFileType[];
@@ -123,7 +123,7 @@ export interface BagitArchiveType {
   readonly info: readonly BagitFieldType[];
   readonly fetch: readonly BagitFetchType[];
   readonly coverage: BagitCoverageType;
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /**
    * Reads the payload file at `path` into memory, within the archive limits.
    * @param path Payload path as the bag lists it, such as `data/report.csv`.
@@ -131,7 +131,7 @@ export interface BagitArchiveType {
    */
   read(path: string, options?: BagitReadOptionsType): Promise<BagitReadType>;
   /** Cumulative limits cover all reads through this wrapper; no disposal ownership transfers. */
-  source(path: string, options?: ArchiveLimitsType & { readonly signal?: AbortSignal }): ByteSourceType;
+  source(path: string, options?: FormatLimitsType & { readonly signal?: AbortSignal }): ByteSource;
   /**
    * Checks the payload file at `path` against one manifest's checksum.
    * @param manifestId Index of the manifest in the bag's manifest list.
@@ -169,17 +169,17 @@ function admitPath(value: string, maximum: number): void {
 
 /** Exact buffered reads admit the full allocation and physical request count before starting. */
 async function bytesOf(
-  source: ByteSourceType,
+  source: ByteSource,
   offset: number,
   length: number,
-  options: ArchiveLimitsType & { readonly signal?: AbortSignal },
+  options: FormatLimitsType & { readonly signal?: AbortSignal },
   chunk: number,
   decoded: boolean,
-): Promise<{ bytes: Uint8Array; work: ArchiveWorkType }> {
+): Promise<{ bytes: Uint8Array; work: FormatWorkType }> {
   assertExtent(source.size, offset, length);
   options.signal?.throwIfAborted();
   const outer = options.ledger;
-  const work = new ArchiveBudget(source, {
+  const work = new FormatBudget(source, {
     ...options,
     ...(outer
       ? {
@@ -214,7 +214,7 @@ async function bytesOf(
 export async function openBagit(
   input: readonly BagitInputType[],
   options: BagitOpenOptionsType = {},
-): Promise<BagitArchiveType> {
+): Promise<BagitArchive> {
   options = { ...options };
   const policy = {
     files: options.maxFiles ?? 10000,
@@ -231,7 +231,7 @@ export async function openBagit(
   if (policy.chunk < 1 || policy.chunk > 65536) throw new RangeError("maxChunkBytes must be 1..65536.");
   if (!Array.isArray(input)) throw new TypeError("BagIt requires an explicit inventory array.");
   assertAtMost(input.length, policy.files, "BagIt inventory records");
-  const sources = new Map<string, ByteSourceType>();
+  const sources = new Map<string, ByteSource>();
   const paths = new Map<string, "file" | "directory">();
   const files: BagitFileType[] = [];
   let retained = 0;
@@ -256,7 +256,7 @@ export async function openBagit(
       if (!stability && !options.allowUnverifiedSource) {
         throw unsupported("BagIt needs stable file sources or explicit unverified-source acceptance.");
       }
-      const captured: ByteSourceType = {
+      const captured: ByteSource = {
         size,
         read: entry.source.read.bind(entry.source),
         ...(identity === undefined ? {} : { identity }),
@@ -463,7 +463,7 @@ export async function openBagit(
     }
   }
   const frozenFiles = Object.freeze(files);
-  function at(path: string): ByteSourceType {
+  function at(path: string): ByteSource {
     const source = sources.get(path);
     if (!source) throw new RangeError("BagIt file is absent from the supplied inventory.");
     return source;
@@ -538,7 +538,7 @@ export async function openBagit(
       verifyOptions.signal?.throwIfAborted();
       const checksum = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
       if (checksum !== row.checksum) {
-        throw new ArchiveError("checksum-mismatch", "Selected BagIt file checksum does not match its manifest row.");
+        throw new FormatError("checksum-mismatch", "Selected BagIt file checksum does not match its manifest row.");
       }
       return {
         scope: "selected-file",

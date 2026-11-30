@@ -1,14 +1,14 @@
 /** Native unencrypted Seafile library files, with API tokens isolated from capability URLs. @module */
-import { toInteger } from "../../check.ts";
-import { exactLength } from "../../body.ts";
-import { type JsonLimitsType, parseJson } from "../../json.ts";
+import { checkInteger } from "../../integer.ts";
+import { exactLength } from "../../client/body.ts";
+import { type JsonLimitsType, parseJson } from "../../client/json.ts";
 import { z } from "zod";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestMetricsType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import { collectBytes } from "../../stream/mod.ts";
 
 /** Finite copied-upload/materialization policy ceiling, separate from server quotas. */
@@ -213,9 +213,9 @@ export class SeafileClient {
     this.#fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
     const policy = options.policy;
     this.#policy = policy === undefined ? undefined : { ...policy };
-    this.#max = toInteger(options.maxBytes ?? 8 * 1024 * 1024, "Seafile value", SEAFILE_BUFFER_BYTES);
-    this.#entries = toInteger(options.maxEntries ?? 10000, "Seafile value", 100000);
-    this.#redirects = toInteger(options.maxRedirects ?? 3, "Seafile value", 8);
+    this.#max = checkInteger(options.maxBytes ?? 8 * 1024 * 1024, "Seafile value", SEAFILE_BUFFER_BYTES);
+    this.#entries = checkInteger(options.maxEntries ?? 10000, "Seafile value", 100000);
+    this.#redirects = checkInteger(options.maxRedirects ?? 3, "Seafile value", 8);
     const grants = (
       values: readonly SeafileGrantType[] | undefined,
     ): readonly Readonly<{ origin: string; prefix: string }>[] => {
@@ -453,7 +453,7 @@ export class SeafileClient {
         if (raw === null || !/^(0|[1-9][0-9]{0,15})$/u.test(raw)) {
           throw new TypeError("Seafile data requires safe Content-Length.");
         }
-        size = toInteger(Number(raw), "Seafile value");
+        size = checkInteger(Number(raw), "Seafile value");
         if (response.body === null && size !== 0) throw new TypeError("Seafile data response omitted bytes.");
       } catch (reason) {
         await close([() => response.body?.cancel(reason)], [reason]);
@@ -503,7 +503,7 @@ export class SeafileClient {
     if (typeof replace !== "boolean") throw new TypeError("Seafile replace must be a boolean.");
     if (!isBytes(bytes)) throw new TypeError("Seafile upload requires native bytes.");
     const view = toView(bytes);
-    toInteger(view.byteLength, "Seafile value", this.#max);
+    checkInteger(view.byteLength, "Seafile value", this.#max);
     signal?.throwIfAborted();
     const body = toRequestBytes(view.slice());
     const api = this.#url(`api2/repos/${this.#library}/upload-link/`, { p: directory, replace: replace ? "1" : "0" });

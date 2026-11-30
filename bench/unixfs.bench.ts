@@ -1,7 +1,7 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
-import { openUnixfs } from "../src/content/unixfs.ts";
-import type { UnixfsBlockReaderType, UnixfsFileType, UnixfsWorkType } from "../src/content/unixfs.ts";
+import { openUnixfs } from "../src/content/unixfs/mod.ts";
+import type { UnixfsBlockReaderType, UnixfsFile, UnixfsWorkType } from "../src/content/unixfs/mod.ts";
 import { parseCid } from "../src/content/cid.ts";
 import hamt from "../tests/fixtures/unixfs/hamt/independent.json" with { type: "json" };
 import fixture from "../tests/fixtures/unixfs/independent.json" with { type: "json" };
@@ -27,7 +27,7 @@ for (const profile of fixture.profiles) {
     if (!bytes || bytes.length > options.maxBytes) throw new Error("Benchmark block absent or over cap");
     return bytes;
   };
-  const selected = async (name: string, cache = 4194304): Promise<UnixfsFileType> => {
+  const selected = async (name: string, cache = 4194304): Promise<UnixfsFile> => {
     const root = await openUnixfs(profile.cid, reader, { ...allowance, subtle, maxCacheBytes: cache });
     if (root.kind !== "directory") throw new Error("Expected native directory");
     const parent = name.includes("/") ? await root.open("nested", allowance) : root;

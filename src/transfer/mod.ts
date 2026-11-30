@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { isBytes, toView } from "../bytes.ts";
 
 /** Cancellation for one destination operation; it never implies remote deletion. */
@@ -23,7 +23,7 @@ export interface UploadStatusType {
  * write() resolves only after the destination acknowledges the exact bytes.
  * status() must distinguish committed offsets from in-flight client progress.
  */
-export interface UploadDestinationType {
+export interface UploadDestination {
   readonly protocol: string;
   readonly url: string;
   /**
@@ -77,8 +77,8 @@ export type TransferCheckpointType = z.infer<typeof TransferCheckpointSchema>;
 
 /** Source, destination and checkpoint ownership for one explicit continuation. */
 export interface TransferOptionsType {
-  readonly source: ByteSourceType;
-  readonly destination: UploadDestinationType;
+  readonly source: ByteSource;
+  readonly destination: UploadDestination;
   readonly checkpoint: TransferCheckpointType;
   /** Atomically persists a detached checkpoint. Rejection stops before any further source read or write. */
   readonly save: (checkpoint: TransferCheckpointType) => Promise<void>;
@@ -109,8 +109,8 @@ export class TransferError extends Error {
 
 /** Creates initial data after session creation; the caller must save it before uploading. */
 export function createTransferCheckpoint(
-  source: ByteSourceType,
-  destination: UploadDestinationType,
+  source: ByteSource,
+  destination: UploadDestination,
 ): TransferCheckpointType {
   if (!source.identity) {
     throw new TransferError("identity", "Resumable transfers require an explicit stable source identity.");
@@ -233,7 +233,7 @@ export async function resumeTransfer(options: TransferOptionsType): Promise<Tran
  * remains borrowed. See the [recovery guide](../docs/transfer.md).
  */
 export async function cancelTransfer(
-  destination: UploadDestinationType,
+  destination: UploadDestination,
   checkpoint: TransferCheckpointType,
   save: (checkpoint: TransferCheckpointType) => Promise<void>,
   options: UploadRequestOptionsType = {},

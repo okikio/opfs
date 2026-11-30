@@ -17,18 +17,18 @@ import { createDrizzleAdapter } from "../../src/backend/drizzle/adapter.ts";
 import { createRxDbAdapter, RxDbRecordJsonSchema } from "../../src/backend/rxdb/adapter.ts";
 import { expectBytes, fixtureBytes, verifyBytes } from "../reliability.ts";
 
-import type { UnstorageStorageType } from "../../src/backend/unstorage/driver.ts";
-import type { Db0DatabaseType } from "../../src/backend/db0/driver.ts";
-import type { RxDbCollectionType, RxDbRecordJsonSchemaType } from "../../src/backend/rxdb/driver.ts";
+import type { UnstorageStorage } from "../../src/backend/unstorage/driver.ts";
+import type { Db0Database } from "../../src/backend/db0/driver.ts";
+import type { RxDbCollection, RxDbRecordJsonSchemaType } from "../../src/backend/rxdb/driver.ts";
 
 /** The native test exercises these public methods; this is not an SDK substitute. */
-interface StorageType extends UnstorageStorageType {
+interface StorageType extends UnstorageStorage {
   dispose(): Promise<void>;
   setItemRaw(key: string, value: Uint8Array): Promise<void>;
   getItemRaw(key: string): Promise<Uint8Array>;
   clear(base?: string): Promise<void>;
 }
-interface DatabaseType extends Db0DatabaseType {
+interface DatabaseType extends Db0Database {
   dispose(): Promise<void>;
 }
 /** Only installed public entrypoints are admitted by the fixture's resolver. */
@@ -45,7 +45,7 @@ interface ModulesType {
       remove(): Promise<void>;
       addCollections(
         input: { entries: { schema: RxDbRecordJsonSchemaType } },
-      ): Promise<{ entries: RxDbCollectionType }>;
+      ): Promise<{ entries: RxDbCollection }>;
     }>;
   };
   "rxdb/plugins/storage-memory": { getRxStorageMemory(): unknown };

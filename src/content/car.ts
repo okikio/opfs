@@ -1,7 +1,7 @@
 /** CAR v1 block locations and independently verified block reads; no DAG traversal. @module */
-import { toInteger } from "../check.ts";
+import { checkInteger } from "../integer.ts";
 import { createSourceBudget, limitSource } from "../source.ts";
-import type { ByteSourceType, SourceBudgetType, SourceReadOptionsType } from "../source.ts";
+import type { ByteSource, SourceBudget, SourceReadOptionsType } from "../source.ts";
 import { MAX_CID_BYTES, parseCid, readCid, readUnsigned, verifyBlock } from "./cid.ts";
 
 /** An unchecked location is not evidence that its declared CID matches its bytes. */
@@ -27,14 +27,14 @@ export interface CarOptionsType extends SourceReadOptionsType {
   readonly maxBlocks?: number;
   readonly maxRoots?: number;
   /** Shared physical read ledger; includes index requests and every later block read. */
-  readonly budget?: SourceBudgetType;
+  readonly budget?: SourceBudget;
 }
 
 /** The injected source remains borrowed. Roots are untrusted declarations, not proof of a complete DAG. */
-export interface CarReaderType {
+export interface CarReader {
   readonly roots: readonly string[];
   readonly entries: readonly CarEntryType[];
-  readonly budget: SourceBudgetType;
+  readonly budget: SourceBudget;
   /**
    * Reads one block by CID and checks its bytes against the CID.
    * @param cid The block's CID, as text or bytes.
@@ -99,14 +99,14 @@ function header(bytes: Uint8Array, maxRoots: number): readonly string[] {
  * Duplicate CIDs and zero-length sections are rejected by this reader profile.
  * Empty/missing declared roots are preserved, so this operation never asserts DAG completeness.
  */
-export async function openCar(source: ByteSourceType, options: CarOptionsType = {}): Promise<CarReaderType> {
+export async function openCar(source: ByteSource, options: CarOptionsType = {}): Promise<CarReader> {
   const { signal } = options;
   signal?.throwIfAborted();
-  const maxArchiveBytes = toInteger(options.maxArchiveBytes ?? 1024 * 1024 * 1024, `CAR ${"archive bytes"} limit`);
-  const maxHeaderBytes = toInteger(options.maxHeaderBytes ?? 65536, `CAR ${"header bytes"} limit`);
-  const maxBlockBytes = toInteger(options.maxBlockBytes ?? 8 * 1024 * 1024, `CAR ${"block bytes"} limit`);
-  const maxBlocks = toInteger(options.maxBlocks ?? 100000, `CAR ${"block count"} limit`);
-  const maxRoots = toInteger(options.maxRoots ?? 1024, `CAR ${"root count"} limit`);
+  const maxArchiveBytes = checkInteger(options.maxArchiveBytes ?? 1024 * 1024 * 1024, `CAR ${"archive bytes"} limit`);
+  const maxHeaderBytes = checkInteger(options.maxHeaderBytes ?? 65536, `CAR ${"header bytes"} limit`);
+  const maxBlockBytes = checkInteger(options.maxBlockBytes ?? 8 * 1024 * 1024, `CAR ${"block bytes"} limit`);
+  const maxBlocks = checkInteger(options.maxBlocks ?? 100000, `CAR ${"block count"} limit`);
+  const maxRoots = checkInteger(options.maxRoots ?? 1024, `CAR ${"root count"} limit`);
   if (!Number.isSafeInteger(source.size) || source.size < 1 || source.size > maxArchiveBytes) {
     throw new RangeError("CAR source size exceeds its archive limit or is empty.");
   }

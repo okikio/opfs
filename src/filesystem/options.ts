@@ -10,6 +10,7 @@ import type { FileSystemOptionsType } from "../adapter/definition.ts";
 import type { FileDriverSignalOptionsType } from "../driver/file.ts";
 import { OptimizationSchema } from "../schema/mod.ts";
 import type { OptimizationType, WriteModeType } from "../schema/types.ts";
+import { parseOption } from "../schema/option.ts";
 
 /** Default lock namespace used when the caller does not provide one. */
 export const DEFAULT_LOCK_PREFIX = "@okikio/opfs";
@@ -31,7 +32,7 @@ const DEFAULT_OPTIMIZATIONS: OptimizationType = {
 };
 
 /** Resolves and validates bounded copy/removal concurrency. */
-export function getConcurrency(value: number | undefined): number {
+export function checkConcurrency(value: number | undefined): number {
   const concurrency = value ?? DEFAULT_COPY_CONCURRENCY;
   if (!Number.isSafeInteger(concurrency) || concurrency < 1) {
     throw new RangeError("concurrency must be a positive safe integer.");
@@ -40,7 +41,7 @@ export function getConcurrency(value: number | undefined): number {
 }
 
 /** Resolves the maximum safe materialization for value-oriented storage adapters. */
-export function getBufferLimit(value: number | undefined): number {
+export function checkBufferLimit(value: number | undefined): number {
   const limit = value ?? DEFAULT_BUFFER_LIMIT;
   if (!Number.isSafeInteger(limit) || limit < 1) {
     throw new RangeError("maxBufferedWriteBytes must be a positive safe integer.");
@@ -48,18 +49,9 @@ export function getBufferLimit(value: number | undefined): number {
   return limit;
 }
 
-/** Parses one facade option and reports invalid caller configuration as `TypeError`. */
-export function parseOption<T>(schema: { parse(value: unknown): T }, value: unknown, name: string): T {
-  try {
-    return schema.parse(value);
-  } catch (cause) {
-    throw new TypeError(`Invalid filesystem ${name}.`, { cause });
-  }
-}
-
 /** Resolves a partial optimization policy to the strict public shape. */
-export function getOptimizations(value: FileSystemOptionsType["optimizations"]): OptimizationType {
-  return parseOption(OptimizationSchema, { ...DEFAULT_OPTIMIZATIONS, ...value }, "optimizations");
+export function parseOptimizations(value: FileSystemOptionsType["optimizations"]): OptimizationType {
+  return parseOption(OptimizationSchema, { ...DEFAULT_OPTIMIZATIONS, ...value }, "filesystem optimizations");
 }
 
 /** Computes the logical file size produced by one materialized write. */
@@ -77,6 +69,6 @@ export function getWriteSize(
 }
 
 /** Projects a facade cancellation signal into the adapter operation contract. */
-export function getAdapterSignalOptions(signal: AbortSignal | undefined): FileDriverSignalOptionsType {
+export function signalOptions(signal: AbortSignal | undefined): FileDriverSignalOptionsType {
   return signal === undefined ? {} : { signal };
 }

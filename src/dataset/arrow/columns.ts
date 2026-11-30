@@ -1,5 +1,5 @@
 /** Pure six-type IPC column decoding; source acquisition belongs to its caller. @module */
-import { ArchiveError } from "../../archive/error.ts";
+import { FormatError } from "../../format/error.ts";
 import { requireEligibleSchema, validateBatch } from "./schema.ts";
 import type { ArrowBatchType, ArrowSchemaType } from "./schema.ts";
 
@@ -99,11 +99,11 @@ export interface ArrowColumnsType extends ArrowColumnsAdmissionType {
   readonly scope: "selected-columns";
 }
 /** Creates the `invalid-archive` error with an "Arrow" prefix; call as `throw invalid("...")`. */
-function invalid(message: string): ArchiveError {
-  return new ArchiveError("invalid-archive", `Arrow ${message}`);
+function invalid(message: string): FormatError {
+  return new FormatError("invalid-archive", `Arrow ${message}`);
 }
 function budget(message: string): never {
-  throw new ArchiveError("budget-exceeded", `Arrow ${message}`);
+  throw new FormatError("budget-exceeded", `Arrow ${message}`);
 }
 function policy(options: ArrowColumnLimitsType) {
   const limits = {

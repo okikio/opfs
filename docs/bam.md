@@ -111,7 +111,7 @@ CIGAR operations and 256 auxiliary entries per record. These are separate policy
 configured header/record extents at 8 MiB, reference names at 65,536 bytes and compressed source extent at 48 bits for
 virtual offsets. Output storage uses conservative admission rather than measuring the JavaScript heap.
 
-An exhausted safety limit throws `ArchiveError` with `code: "budget-exceeded"`. Malformed grammar, unsupported profiles
+An exhausted safety limit throws `FormatError` with `code: "budget-exceeded"`. Malformed grammar, unsupported profiles
 and checksum mismatches use the corresponding archive error category. Original source failures retain their exact
 reason. No automatic retry occurs. Increase a policy only after checking the failed location and work counters; a new
 stable source and dataset start a new lifetime.

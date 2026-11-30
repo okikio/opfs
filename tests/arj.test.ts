@@ -2,8 +2,8 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import native from "./fixtures/arj/independent.json" with { type: "json" };
-import { ArchiveError, createArchiveLedger, openArj } from "../src/archive/arj.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import { createFormatLedger, FormatError, openArj } from "../src/archive/arj.ts";
+import type { ByteSource } from "../src/source.ts";
 
 // Authored grammar controls use a table-driven CRC independent of the production
 // bit recurrence. Genuine native interoperability is a separate fixture proof.
@@ -45,7 +45,7 @@ function fixture(payload = Uint8Array.of(49, 50, 51, 52, 53, 54, 55, 56, 57), na
   const bytes = join(main, file, Uint8Array.of(0x60, 0xea, 0, 0));
   return { bytes, payload, headerOffset: main.length, offset: main.length + file.length - payload.length };
 }
-function source(bytes: Uint8Array, action?: (offset: number, length: number) => void): ByteSourceType {
+function source(bytes: Uint8Array, action?: (offset: number, length: number) => void): ByteSource {
   return {
     size: bytes.length,
     stability: "caller",
@@ -143,7 +143,7 @@ describe("bounded ARJ STORED preview", () => {
     broken[5] = 0;
     await expect(openArj(source(broken))).rejects.toMatchObject({ code: "checksum-mismatch" });
     for (let length = 0; length < value.bytes.length; length++) {
-      await expect(openArj(source(value.bytes.slice(0, length)))).rejects.toBeInstanceOf(ArchiveError);
+      await expect(openArj(source(value.bytes.slice(0, length)))).rejects.toBeInstanceOf(FormatError);
     }
   });
   it("refuses extensions and unsupported flags, kinds, layouts, methods and trailing data", async () => {
@@ -189,7 +189,7 @@ describe("bounded ARJ STORED preview", () => {
     const archive = await openArj(source(compressed));
     expect(archive.entries[0]?.readable).toBe(false);
     await expect(archive.read(0)).rejects.toMatchObject({ code: "unsupported-profile" });
-    expect(() => archive.member(0)).toThrow(ArchiveError);
+    expect(() => archive.member(0)).toThrow(FormatError);
   });
   it("refuses size mismatches, malformed terminators and non-ASCII default names", async () => {
     const value = fixture();
@@ -209,7 +209,7 @@ describe("bounded ARJ STORED preview", () => {
     const backing = source(value.bytes, () => {
       calls++;
     });
-    const ledger = createArchiveLedger();
+    const ledger = createFormatLedger();
     const options = { ledger, decodeName: (bytes: Uint8Array) => new TextDecoder().decode(bytes), maxNameBytes: 100 };
     const opened = openArj(backing, options);
     backing.read = async () => {
@@ -232,7 +232,7 @@ describe("bounded ARJ STORED preview", () => {
   });
   it("copies borrowed header scratch before subsequent reads and reentrant decoders", async () => {
     const value = fixture(), scratch = new Uint8Array(65536);
-    const borrowed: ByteSourceType = {
+    const borrowed: ByteSource = {
       size: value.bytes.length,
       stability: "caller",
       async read(offset, length) {
@@ -254,7 +254,7 @@ describe("bounded ARJ STORED preview", () => {
   });
   it("retains opening ledger and deduplicates it through nested source reads", async () => {
     const value = fixture();
-    const ledger = createArchiveLedger();
+    const ledger = createFormatLedger();
     const archive = await openArj(source(value.bytes), { ledger });
     const before = ledger.inspect();
     const nested = archive.member(0, { ledger });
@@ -272,7 +272,7 @@ describe("bounded ARJ STORED preview", () => {
     }));
     payloadReads = 0;
     for (const limits of [{ maxSourceBytes: 0 }, { maxRequests: 0 }, { maxOutputBytes: 0 }]) {
-      await expect(archive.read(0, { ledger: createArchiveLedger(limits) })).rejects.toMatchObject({
+      await expect(archive.read(0, { ledger: createFormatLedger(limits) })).rejects.toMatchObject({
         code: "budget-exceeded",
       });
       expect(payloadReads).toBe(0);
@@ -290,12 +290,12 @@ describe("bounded ARJ STORED preview", () => {
   it("retains an exhausted external opening ledger through read and member", async () => {
     const value = fixture();
     const measured = await openArj(source(value.bytes));
-    const owner = createArchiveLedger({ maxSourceBytes: measured.work.sourceBytes });
+    const owner = createFormatLedger({ maxSourceBytes: measured.work.sourceBytes });
     const archive = await openArj(source(value.bytes), { ledger: owner });
-    await expect(archive.read(0, { length: 1, verify: false, ledger: createArchiveLedger() })).rejects.toMatchObject({
+    await expect(archive.read(0, { length: 1, verify: false, ledger: createFormatLedger() })).rejects.toMatchObject({
       code: "budget-exceeded",
     });
-    await expect(archive.member(0, { ledger: createArchiveLedger() }).read(0, 1)).rejects.toMatchObject({
+    await expect(archive.member(0, { ledger: createFormatLedger() }).read(0, 1)).rejects.toMatchObject({
       code: "budget-exceeded",
     });
   });
@@ -312,7 +312,7 @@ describe("bounded ARJ STORED preview", () => {
       reads++;
     }));
     reads = 0;
-    const owner = createArchiveLedger();
+    const owner = createFormatLedger();
     await expect(active.read(0, {
       signal: another.signal,
       ledger: {

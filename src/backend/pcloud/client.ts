@@ -1,14 +1,14 @@
 /** pCloud ID-based native HTTP operations with explicit account and download authority. @module */
-import { toInteger } from "../../check.ts";
-import { exactLength } from "../../body.ts";
-import { type JsonLimitsType, parseJson } from "../../json.ts";
+import { checkInteger } from "../../integer.ts";
+import { exactLength } from "../../client/body.ts";
+import { type JsonLimitsType, parseJson } from "../../client/json.ts";
 import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import { collectBytes } from "../../stream/mod.ts";
 
 /** Local materialization ceiling, not a pCloud file-size limit. */
@@ -113,7 +113,7 @@ function id(value: unknown): string {
 }
 function size(value: unknown): number {
   const exact = id(value);
-  return toInteger(Number(exact), "pCloud byte size");
+  return checkInteger(Number(exact), "pCloud byte size");
 }
 /** pCloud names are shorter than 1024 UTF-8 bytes; paths and names are distinct. */
 function name(value: string): string {
@@ -207,8 +207,8 @@ export class PcloudClient {
     this.#token = options.token;
     this.#fetch = options.fetch ?? globalThis.fetch;
     this.#request = options.request === undefined ? undefined : { ...options.request };
-    this.#bytes = toInteger(options.maxBytes ?? 8 * 1024 * 1024, "pCloud byte budget", PCLOUD_BUFFER_BYTES);
-    this.#entries = toInteger(options.maxEntries ?? 10000, "pCloud entry budget", 100000);
+    this.#bytes = checkInteger(options.maxBytes ?? 8 * 1024 * 1024, "pCloud byte budget", PCLOUD_BUFFER_BYTES);
+    this.#entries = checkInteger(options.maxEntries ?? 10000, "pCloud entry budget", 100000);
   }
   /** Each API operation reauthenticates the connection; credentials never enter its URL. */
   async #call<Value>(

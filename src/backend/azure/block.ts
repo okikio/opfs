@@ -7,7 +7,7 @@
  * @module
  */
 import { AZURE_LIMITS } from "./limits.ts";
-import type { AzureBlockSourceType, AzureCopyBlockType } from "./types.ts";
+import type { AzureBlockSource, AzureCopyBlockType } from "./types.ts";
 import { encodeBase64 } from "@std/encoding/base64";
 import { open } from "../../chunk.ts";
 import { toByteStream } from "../../stream/mod.ts";
@@ -38,11 +38,11 @@ export function getByteStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
 }
 
 /** Assigns stable ordered IDs while owning the byte reader and its cleanup. */
-export function getBlocks(
+export function readBlocks(
   source: ReadableStream<Uint8Array>,
   size: number,
   signal?: AbortSignal,
-): AzureBlockSourceType {
+): AzureBlockSource {
   const session = crypto.getRandomValues(new Uint8Array(16));
   const chunks = open(source, size, signal);
   let number = 0;
@@ -68,7 +68,7 @@ export function getBlocks(
 }
 
 /** Generates server-side source ranges without allocating the source object. */
-export function* getCopyBlocks(size: number, blockSize: number): IterableIterator<AzureCopyBlockType> {
+export function* planCopyBlocks(size: number, blockSize: number): IterableIterator<AzureCopyBlockType> {
   const session = crypto.getRandomValues(new Uint8Array(16));
   let number = 0;
   for (let start = 0; start < size; start += blockSize) {

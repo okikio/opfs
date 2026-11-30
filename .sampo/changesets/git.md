@@ -6,10 +6,10 @@ Verify bounded Git SHA-1/SHA-256 loose objects before exposing copied payload ra
 
 ```ts
 import { openGitObject } from "@okikio/opfs/content/git";
-import type { ByteSourceType } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
 async function previewBlob(
-  source: ByteSourceType,
+  source: ByteSource,
   oid: string,
   subtle: Pick<SubtleCrypto, "digest">,
 ): Promise<Uint8Array> {

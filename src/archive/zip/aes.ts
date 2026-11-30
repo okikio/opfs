@@ -8,12 +8,12 @@
  */
 import { close } from "../../close.ts";
 import { isBytes, toView } from "../../bytes.ts";
-import { ArchiveBudget, assertInteger } from "../budget.ts";
-import { ArchiveError, invalid, unsupported } from "../error.ts";
-import { createView } from "../field.ts";
+import { assertInteger, FormatBudget } from "../../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../../format/error.ts";
+import { createView } from "../../format/field.ts";
 import { crc32 } from "../../hash.ts";
 import { openZipAes } from "./cipher.ts";
-import type { ZipAesStateType } from "./cipher.ts";
+import type { ZipAesState } from "./cipher.ts";
 import { readAesExtra, zip64 } from "./directory.ts";
 import type { DirectoryRecordType, ZipEntryType, ZipPlanType, ZipReadOptionsType, ZipReadType } from "./types.ts";
 
@@ -23,7 +23,7 @@ export async function readAesMember(
   boundary: number,
   options: ZipReadOptionsType,
   plan: ZipPlanType,
-  budget: ArchiveBudget,
+  budget: FormatBudget,
 ): Promise<ZipReadType> {
   const metadata = record.entry.aes!;
   const capability = options.aes!;
@@ -33,7 +33,7 @@ export async function readAesMember(
   if (!isBytes(options.password)) throw new TypeError("ZIP password must be explicit byte data.");
   const caller = toView(options.password);
   if (caller.length > passwordLimit) {
-    throw new ArchiveError("budget-exceeded", "ZIP password exceeds maxPasswordBytes.");
+    throw new FormatError("budget-exceeded", "ZIP password exceeds maxPasswordBytes.");
   }
   // Snapshot before the first source await, so caller mutation cannot change the admitted password.
   const password = new Uint8Array(caller);
@@ -42,7 +42,7 @@ export async function readAesMember(
   const length = plan.outputBytes;
   const complete = plan.verification === "full-member-crc";
   const signal = options.signal;
-  let cipher: ZipAesStateType | undefined;
+  let cipher: ZipAesState | undefined;
   let owned: Uint8Array<ArrayBuffer> | undefined;
   try {
     // The local fixed fields remain evidence after subsequent borrowed reads.
@@ -126,7 +126,7 @@ export async function readAesMember(
       }
     }
     if (complete && ((state ^ 0xffffffff) >>> 0) !== entry.crc32) {
-      throw new ArchiveError("checksum-mismatch", "WinZip AE-1 plaintext CRC32 failed.");
+      throw new FormatError("checksum-mismatch", "WinZip AE-1 plaintext CRC32 failed.");
     }
     return {
       bytes: selected,
@@ -150,8 +150,8 @@ async function readAesDeflate(
   entry: ZipEntryType,
   options: ZipReadOptionsType,
   plan: ZipPlanType,
-  budget: ArchiveBudget,
-  cipher: ZipAesStateType,
+  budget: FormatBudget,
+  cipher: ZipAesState,
   ciphertext: Uint8Array<ArrayBuffer>,
 ): Promise<ZipReadType> {
   const offset = options.offset ?? 0;
@@ -276,7 +276,7 @@ async function readAesDeflate(
       ], failures);
     }
     if (crc && ((state ^ 0xffffffff) >>> 0) !== entry.crc32) {
-      throw new ArchiveError("checksum-mismatch", "WinZip AE-1 plaintext CRC32 failed.");
+      throw new FormatError("checksum-mismatch", "WinZip AE-1 plaintext CRC32 failed.");
     }
     return {
       bytes: selected,

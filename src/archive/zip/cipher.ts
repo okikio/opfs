@@ -1,5 +1,5 @@
 /** WinZip AES native primitives used by the ZIP reader. Format framing and resource admission remain in the ZIP reader. @module */
-import { ArchiveError } from "../error.ts";
+import { FormatError } from "../../format/error.ts";
 
 /** Native cryptography is explicitly supplied; no import-time global capability is acquired. */
 export interface ZipAesOptionsType {
@@ -12,7 +12,7 @@ export interface ZipAesOptionsType {
 }
 
 /** Authenticated ciphertext with one owned native key; retirement stops further operations but cannot erase native memory. */
-export interface ZipAesStateType {
+export interface ZipAesState {
   /** Decrypts one AES-CTR block of at most 16 bytes that starts at ciphertext byte `offset`, a multiple of 16. */
   decryptBlock(offset: number, bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>>;
   /** Drops the key reference. Later calls throw. Native key memory cannot be erased from JavaScript. */
@@ -33,7 +33,7 @@ export async function openZipAes(
   tag: Uint8Array<ArrayBuffer>,
   options: ZipAesOptionsType,
   signal?: AbortSignal,
-): Promise<ZipAesStateType> {
+): Promise<ZipAesState> {
   const subtle = options.subtle;
   const keySize = salt.length * 2;
   let material: Uint8Array<ArrayBuffer> | undefined;
@@ -51,7 +51,7 @@ export async function openZipAes(
     );
     signal?.throwIfAborted();
     if (material[keySize * 2] !== verifier[0] || material[keySize * 2 + 1] !== verifier[1]) {
-      throw new ArchiveError(
+      throw new FormatError(
         "checksum-mismatch",
         "WinZip AES password verifier failed; wrong password or corrupt data.",
       );
@@ -70,7 +70,7 @@ export async function openZipAes(
     const verified = await subtle.verify("HMAC", authentication, expected, ciphertext);
     signal?.throwIfAborted();
     expected.fill(0);
-    if (!verified) throw new ArchiveError("checksum-mismatch", "WinZip AES ciphertext authentication failed.");
+    if (!verified) throw new FormatError("checksum-mismatch", "WinZip AES ciphertext authentication failed.");
     key = await subtle.importKey("raw", material.subarray(0, keySize), "AES-CTR", false, ["decrypt"]);
     signal?.throwIfAborted();
   } finally {

@@ -2,10 +2,10 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
 import { assertExtent, createByteSource, createSourceBudget, limitSource, openObjectSource } from "../src/source.ts";
-import type { ObjectBackendType, ObjectGetOptionsType } from "../src/driver/object.ts";
+import type { ObjectBackend, ObjectGetOptionsType } from "../src/driver/object.ts";
 
 /** Unused mutations deliberately fail so a source test cannot accidentally publish data. */
-function backend(get: ObjectBackendType["get"], etag = '"one"'): ObjectBackendType {
+function backend(get: ObjectBackend["get"], etag = '"one"'): ObjectBackend {
   return {
     name: "source-fixture",
     identity: "https://fixture.example/bucket",

@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { createConnection } from "node:net";
 import type { Socket } from "node:net";
 import { close } from "../../src/close.ts";
-import type { NatsChannelType } from "../../src/backend/nats/client.ts";
+import type { NatsChannel } from "../../src/backend/nats/client.ts";
 import type { StartedTestContainer } from "testcontainers";
 
 export const NATS_IMAGE = "nats:2.15.2@sha256:991242c32d2738ffd358fd6614dd96c735017b4b3b34bfdb2c52a072d66db211";
@@ -26,7 +26,7 @@ function retire(socket: Socket): Promise<void> {
   });
 }
 /** Test-only socket transport bounds chunks without changing any native command/reply bytes. It makes no TLS proof. */
-function wrap(socket: Socket, retired: () => void): NatsChannelType {
+function wrap(socket: Socket, retired: () => void): NatsChannel {
   let closing: Promise<void> | undefined;
   return {
     security: "plaintext",
@@ -98,7 +98,7 @@ export class NatsFixture implements AsyncDisposable {
     this.#oracle = oracle;
     this.#resources = [...resources];
   }
-  async openChannel({ signal }: { readonly signal: AbortSignal }): Promise<NatsChannelType> {
+  async openChannel({ signal }: { readonly signal: AbortSignal }): Promise<NatsChannel> {
     signal.throwIfAborted();
     const socket = createConnection({ host: this.#server.getHost(), port: this.#server.getMappedPort(4222) });
     socket.on("error", () => {});

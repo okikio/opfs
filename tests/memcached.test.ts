@@ -7,7 +7,7 @@ import {
   MemcachedPublicationError,
   openMemcachedClient,
 } from "../src/backend/memcached/client.ts";
-import type { MemcachedChannelType, MemcachedOptionsType, MemcachedPutType } from "../src/backend/memcached/client.ts";
+import type { MemcachedChannel, MemcachedOptionsType, MemcachedPutType } from "../src/backend/memcached/client.ts";
 const encode = (value: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(value);
 function join(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const result = new Uint8Array(parts.reduce((size, bytes) => size + bytes.length, 0));
@@ -36,7 +36,7 @@ function peer(
     if (options.fragment) { for (const byte of bytes) controller.enqueue(new Uint8Array([byte])); }
     else controller.enqueue(bytes);
   };
-  const channel: MemcachedChannelType = {
+  const channel: MemcachedChannel = {
     readable: new ReadableStream({
       start(c) {
         controller = c;

@@ -19,13 +19,13 @@
  *
  * @module
  */
-import type { AdapterType } from "../adapter/definition.ts";
+import type { Adapter } from "../adapter/definition.ts";
 import { defineReadAdapter } from "../adapter/read.ts";
 import { defineDriver } from "../driver/definition.ts";
 import { FileSystemError } from "../error.ts";
 import type { PathType } from "../path.ts";
 import type { FileDriverDirectoryEntryType, FileDriverReadOptionsType, FileDriverStatType } from "../driver/file.ts";
-import { ArchiveError } from "../archive/error.ts";
+import { FormatError } from "../format/error.ts";
 
 /** Literal identity and regular-file size; links stay visible to admission and are refused. */
 export interface EntryType {
@@ -65,7 +65,7 @@ export function createArchiveAdapter<T extends EntryType>(
   entries: readonly T[],
   read: (entry: T, options: ReadType) => Promise<Uint8Array>,
   maxOutputBytes = 16 * 1024 * 1024,
-): AdapterType {
+): Adapter {
   if (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 0) {
     throw new RangeError("Invalid preview output limit.");
   }
@@ -122,7 +122,7 @@ export function createArchiveAdapter<T extends EntryType>(
           ...(options.signal === undefined ? {} : { signal: options.signal }),
         });
       } catch (cause) {
-        if (cause instanceof ArchiveError) {
+        if (cause instanceof FormatError) {
           throw new FileSystemError(
             cause.code === "unsupported-profile"
               ? "not-supported"

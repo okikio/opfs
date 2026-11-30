@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { AmqpClient, AmqpCompletionError, AmqpError, AmqpOutcomeError } from "../../src/backend/amqp/client.ts";
-import type { AmqpChannelType, AmqpOptionsType } from "../../src/backend/amqp/client.ts";
+import type { AmqpChannel, AmqpOptionsType } from "../../src/backend/amqp/client.ts";
 
 /** Authored peer encoder, separate from candidate frame/property code. Native qualification is a separate fixture. */
 const utf = (value: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(value);
@@ -70,7 +70,7 @@ function peer(options: PeerType = {}) {
     const value = typeof options.reply === "function" ? options.reply() : options.reply;
     if (value) send(value);
   }
-  const channel: AmqpChannelType = {
+  const channel: AmqpChannel = {
     security: options.security ?? "plaintext",
     readable: new ReadableStream<Uint8Array>({
       start(value) {

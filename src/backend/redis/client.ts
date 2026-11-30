@@ -1,7 +1,7 @@
 /** Bounded Redis/Valkey RESP2 commands over an explicitly acquired byte channel. @module */
-import { raceAbort } from "../../abort.ts";
+import { raceAbort } from "../../cancellation.ts";
 import { encodeText, isBytes, toView } from "../../bytes.ts";
-import { resolveLimit } from "../../check.ts";
+import { resolveLimit } from "../../integer.ts";
 import { z } from "zod";
 import { close } from "../../close.ts";
 
@@ -12,7 +12,7 @@ import { close } from "../../close.ts";
  * close must be idempotent and retire pending IO. Acquisition must honor abort
  * and retire partial or late connections rather than return them after cancellation.
  */
-export interface RedisChannelType {
+export interface RedisChannel {
   readonly readable: ReadableStream<Uint8Array>;
   readonly writable: WritableStream<Uint8Array>;
   /** Closes the connection. */
@@ -77,7 +77,7 @@ export interface RedisAuthType {
 }
 /** Local policy limits do not change the provider's own key, value, memory or database configuration. */
 export interface RedisOptionsType {
-  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<RedisChannelType>;
+  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<RedisChannel>;
   readonly signal?: AbortSignal;
   readonly auth?: RedisAuthType;
   /** Explicit SELECT database index, 0 to 65535; omitted leaves the new connection's native database 0. */

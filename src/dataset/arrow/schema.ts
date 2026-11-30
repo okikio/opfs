@@ -4,7 +4,7 @@
  * Slots follow the pinned Arrow 21 Schema.fbs, Message.fbs and File.fbs schemas.
  * @module
  */
-import { ArchiveError } from "../../archive/error.ts";
+import { FormatError } from "../../format/error.ts";
 import { FlatBuffers } from "./flatbuffers.ts";
 import type { FlatBufferLimitsType, FlatBufferVectorType } from "./flatbuffers.ts";
 
@@ -136,15 +136,15 @@ type PolicyType = {
   readonly body: bigint;
 };
 /** Creates the `invalid-archive` error with an "Arrow" prefix; call as `throw invalid("...")`. */
-function invalid(message: string): ArchiveError {
-  return new ArchiveError("invalid-archive", `Arrow ${message}`);
+function invalid(message: string): FormatError {
+  return new FormatError("invalid-archive", `Arrow ${message}`);
 }
 /** Creates the `unsupported-profile` error with an "Arrow" prefix; call as `throw unsupported("...")`. */
-function unsupported(message: string): ArchiveError {
-  return new ArchiveError("unsupported-profile", `Arrow ${message}`);
+function unsupported(message: string): FormatError {
+  return new FormatError("unsupported-profile", `Arrow ${message}`);
 }
 function budget(message: string): never {
-  throw new ArchiveError("budget-exceeded", `Arrow ${message}`);
+  throw new FormatError("budget-exceeded", `Arrow ${message}`);
 }
 function policy(options: ArrowMetadataLimitsType): PolicyType {
   const values = {

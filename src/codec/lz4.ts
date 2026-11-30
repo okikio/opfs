@@ -1,15 +1,15 @@
 /** Bounded single-frame LZ4 decoding; checksum evidence becomes complete only at successful EOF. @module */
 import { isBytes, toView } from "../bytes.ts";
 import { close } from "../close.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import { assertInteger, createArchiveLedger } from "./budget.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
+import { assertInteger, createFormatLedger } from "../format/budget.ts";
+import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Finite input, block, output and work admission. A whole archive is never buffered. */
-export interface Lz4OptionsType extends ArchiveLimitsType {
+export interface Lz4OptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** Maximum acquired upstream chunk before making an owned snapshot. Default 64 KiB. */
   readonly maxInputChunkBytes?: number;
@@ -37,7 +37,7 @@ export interface Lz4ResultType {
   readonly integrity: "checksum-verified" | "checksum-pending" | "not-provided";
   readonly verifiedBlocks: number;
   readonly blocks: number;
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 
 /** Consume the stream to EOF to receive complete footer evidence; always observe finished for terminal failures. */
@@ -66,8 +66,8 @@ export function createLz4Decoder(source: ReadableStream<Uint8Array>, options: Lz
       "LZ4 input/block/output chunk limits must be positive; block ceiling is 4 MiB and output ceiling 64 KiB.",
     );
   }
-  const ledger = createArchiveLedger({ ...options, maxOutputBytes: options.maxOutputBytes ?? 64 * 1024 * 1024 });
-  const reserve = (kind: keyof ArchiveWorkType, count: number): void => {
+  const ledger = createFormatLedger({ ...options, maxOutputBytes: options.maxOutputBytes ?? 64 * 1024 * 1024 });
+  const reserve = (kind: keyof FormatWorkType, count: number): void => {
     ledger.reserve(kind, count);
     options.ledger?.reserve(kind, count);
   };
@@ -158,7 +158,7 @@ export function createLz4Decoder(source: ReadableStream<Uint8Array>, options: Lz
       if (!isBytes(next.value)) throw invalid("LZ4 source returned a non-byte chunk.");
       const bytes = toView(next.value);
       if (bytes.length > inputMaximum) {
-        throw new ArchiveError("budget-exceeded", "LZ4 source chunk exceeds maxInputChunkBytes.");
+        throw new FormatError("budget-exceeded", "LZ4 source chunk exceeds maxInputChunkBytes.");
       }
       reserve("sourceBytes", bytes.length);
       input = new Uint8Array(bytes);
@@ -172,7 +172,7 @@ export function createLz4Decoder(source: ReadableStream<Uint8Array>, options: Lz
     const additional = Math.max(0, length - (input.length - inputOffset));
     const remaining = (options.maxSourceBytes ?? 64 * 1024 * 1024) - ledger.inspect().sourceBytes;
     if (additional > remaining) {
-      throw new ArchiveError("budget-exceeded", "LZ4 extent exceeds remaining source byte policy.");
+      throw new FormatError("budget-exceeded", "LZ4 extent exceeds remaining source byte policy.");
     }
     const bytes = new Uint8Array(length);
     let position = 0;
@@ -198,13 +198,13 @@ export function createLz4Decoder(source: ReadableStream<Uint8Array>, options: Lz
     const code = bd >>> 4;
     if (code < 4 || code > 7) throw invalid("LZ4 block-size code is invalid.");
     const blockBytes = [65536, 262144, 1048576, 4194304][code - 4]!;
-    if (blockBytes > blockMaximum) throw new ArchiveError("budget-exceeded", "LZ4 frame block maximum exceeds policy.");
+    if (blockBytes > blockMaximum) throw new FormatError("budget-exceeded", "LZ4 frame block maximum exceeds policy.");
     const optional = await read((flg & 8 ? 8 : 0) + (flg & 1 ? 4 : 0));
     const descriptor = new Uint8Array(2 + optional.length);
     descriptor.set(flags);
     descriptor.set(optional, 2);
     if ((await read(1))[0] !== ((hash32(descriptor) >>> 8) & 255)) {
-      throw new ArchiveError("checksum-mismatch", "LZ4 frame header checksum failed.");
+      throw new FormatError("checksum-mismatch", "LZ4 frame header checksum failed.");
     }
     if (flg & 1) throw unsupported("LZ4 dictionary IDs require an unsupported external dictionary profile.");
     let contentSize: number | undefined;
@@ -214,7 +214,7 @@ export function createLz4Decoder(source: ReadableStream<Uint8Array>, options: Lz
       contentSize = Number(size);
       const maximum = options.maxDecodedBytes ?? 64 * 1024 * 1024;
       if (contentSize > maximum) {
-        throw new ArchiveError("budget-exceeded", "LZ4 declared content size exceeds decoded policy.");
+        throw new FormatError("budget-exceeded", "LZ4 declared content size exceeds decoded policy.");
       }
     }
     header = Object.freeze({
@@ -229,7 +229,7 @@ export function createLz4Decoder(source: ReadableStream<Uint8Array>, options: Lz
     const encoded = await word();
     if (encoded === 0) {
       if (header!.contentChecksum && await word() !== content.digest()) {
-        throw new ArchiveError("checksum-mismatch", "LZ4 complete content checksum failed.");
+        throw new FormatError("checksum-mismatch", "LZ4 complete content checksum failed.");
       }
       if (header!.contentSize !== undefined && decodedBytes !== header!.contentSize) {
         throw invalid("LZ4 decoded content size disagrees with header.");
@@ -237,14 +237,14 @@ export function createLz4Decoder(source: ReadableStream<Uint8Array>, options: Lz
       if (await more()) throw unsupported("LZ4 concatenated frames and trailing bytes are unsupported.");
       return false;
     }
-    if (blocks >= blockCount) throw new ArchiveError("budget-exceeded", "LZ4 block count exceeds maxBlocks.");
+    if (blocks >= blockCount) throw new FormatError("budget-exceeded", "LZ4 block count exceeds maxBlocks.");
     const raw = Boolean(encoded & 0x80000000);
     const size = encoded & 0x7fffffff;
     if (size > header!.blockBytes) throw invalid("LZ4 encoded block exceeds declared block maximum.");
     const bytes = await read(size);
     if (header!.blockChecksum) {
       if (await word() !== hash32(bytes)) {
-        throw new ArchiveError("checksum-mismatch", "LZ4 encoded block checksum failed.");
+        throw new FormatError("checksum-mismatch", "LZ4 encoded block checksum failed.");
       }
       verifiedBlocks++;
     }

@@ -7,7 +7,7 @@ import { env } from "node:process";
 import { createHash } from "node:crypto";
 import { withAmqpFixture } from "../../provider/amqp.ts";
 import { close } from "../../../src/close.ts";
-import type { AmqpChannelType } from "../../../src/backend/amqp/client.ts";
+import type { AmqpChannel } from "../../../src/backend/amqp/client.ts";
 
 const hash = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 const utf = (value: string): Buffer => Buffer.from(value, "utf8");
@@ -164,7 +164,7 @@ const outputPath = env.OPFS_AMQP_CAPTURE_OUTPUT;
 if (!outputPath) throw new Error("Set an explicit new capture output path.");
 await withAmqpFixture(async (fixture) => {
   async function capture(operation: "take" | "publish") {
-    const signal = AbortSignal.timeout(30000), channel: AmqpChannelType = await fixture.openChannel({ signal });
+    const signal = AbortSignal.timeout(30000), channel: AmqpChannel = await fixture.openChannel({ signal });
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined,
       writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
     const failures: unknown[] = [];

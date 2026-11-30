@@ -1,13 +1,13 @@
 /** Bounded physical RAR5 indexing and STORED member preview without extraction. @module */
-import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "./budget.ts";
-import type { ByteSourceType } from "../source.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import { createView } from "./field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { assertInteger, createFormatLedger, FormatBudget, toSafeInteger } from "../format/budget.ts";
+import type { ByteSource } from "../source.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
+import { createView } from "../format/field.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 import { crc32 } from "../hash.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Physical file header identity. Names remain inert archive strings, including separators. */
 export interface RarEntryType {
@@ -31,7 +31,7 @@ export interface RarEntryType {
   readonly restrictions: readonly string[];
 }
 /** These index limits supplement the ordinary byte/request ledger. */
-export interface RarOpenOptionsType extends ArchiveLimitsType {
+export interface RarOpenOptionsType extends FormatLimitsType {
   /** All physical headers, including main, services and end. Default 100,000. */
   readonly maxHeaders?: number;
   /** Aggregate encoded header bytes, including CRC and size fields. Default 8 MiB. */
@@ -42,7 +42,7 @@ export interface RarOpenOptionsType extends ArchiveLimitsType {
   readonly signal?: AbortSignal;
 }
 /** CRC-present members are fully scanned by default, even for a small selected interval. */
-export interface RarReadOptionsType extends ArchiveLimitsType {
+export interface RarReadOptionsType extends FormatLimitsType {
   readonly offset?: number;
   readonly length?: number;
   readonly verify?: boolean;
@@ -52,14 +52,14 @@ export interface RarReadOptionsType extends ArchiveLimitsType {
 export interface RarReadType {
   readonly bytes: Uint8Array;
   readonly integrity: "crc32-verified" | "pending" | "not-provided";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** Original-header index. Quick-open caches and service bodies are never authoritative here. */
-export interface RarArchiveType {
+export interface RarArchive {
   readonly entries: readonly RarEntryType[];
   readonly services: number;
   readonly metadata: "header-crc32-verified";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
@@ -104,7 +104,7 @@ class Cursor {
 }
 /** Parse every record envelope, even after finding an encryption/redirection marker.
  * Optional record bodies are opaque; their presence never grants decoding authority. */
-function extras(bytes: Uint8Array, budget: ArchiveBudget): readonly number[] {
+function extras(bytes: Uint8Array, budget: FormatBudget): readonly number[] {
   const cursor = new Cursor(bytes);
   const types: number[] = [];
   const seen = new Set<number>();
@@ -123,7 +123,7 @@ function signalOf(left: AbortSignal | undefined, right: AbortSignal | undefined)
 }
 
 /** Index a single physical RAR5 archive. The borrowed source is never closed or cancelled. */
-export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsType = {}): Promise<RarArchiveType> {
+export async function openRar(input: ByteSource, supplied: RarOpenOptionsType = {}): Promise<RarArchive> {
   const options = { ...supplied };
   const { size, identity, stability } = input;
   assertInteger(size, "RAR source size");
@@ -136,7 +136,7 @@ export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsTyp
   if (stability === undefined && !options.allowUnverifiedSource) {
     throw unsupported("RAR requires stable source evidence.");
   }
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size,
     read: input.read.bind(input),
     ...(identity === undefined ? {} : { identity }),
@@ -148,16 +148,16 @@ export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsTyp
     names: options.maxNamesBytes ?? 1024 * 1024,
   };
   for (const [label, value] of Object.entries(maximum)) assertInteger(value, `RAR maximum ${label}`);
-  const local = createArchiveLedger(options);
+  const local = createFormatLedger(options);
   const opening = options.ledger;
-  const lifetime: ArchiveLedgerType = {
+  const lifetime: FormatLedger = {
     reserve(kind, count) {
       local.reserve(kind, count);
       opening?.reserve(kind, count);
     },
     inspect: () => local.inspect(),
   };
-  const budget = new ArchiveBudget(source, { ...options, ledger: lifetime }, options.signal);
+  const budget = new FormatBudget(source, { ...options, ledger: lifetime }, options.signal);
   const signature = await budget.read(0, 8);
   if (![82, 97, 114, 33, 26, 7, 1, 0].every((value, at) => signature[at] === value)) {
     throw unsupported("Only RAR5 signatures at offset zero are supported.");
@@ -173,7 +173,7 @@ export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsTyp
   let ended = false;
   let services = 0;
   while (offset < size) {
-    if (++headers > maximum.headers) throw new ArchiveError("budget-exceeded", "RAR header count exceeds policy.");
+    if (++headers > maximum.headers) throw new FormatError("budget-exceeded", "RAR header count exceeds policy.");
     const prefix = await budget.read(offset, 5);
     const expectedCrc = createView(prefix).getUint32(0, true);
     const encoded = [prefix[4]!];
@@ -184,7 +184,7 @@ export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsTyp
     const bodySize = new Cursor(Uint8Array.from(encoded)).vint();
     const fullSize = 4 + encoded.length + bodySize;
     if (fullSize > maximum.bytes - headerBytes) {
-      throw new ArchiveError("budget-exceeded", "RAR header bytes exceed policy.");
+      throw new FormatError("budget-exceeded", "RAR header bytes exceed policy.");
     }
     headerBytes += fullSize;
     budget.decoded(fullSize);
@@ -192,7 +192,7 @@ export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsTyp
     const body = await budget.read(bodyOffset, bodySize);
     const state = crc32(body, crc32(Uint8Array.from(encoded)));
     if (((state ^ 0xffffffff) >>> 0) !== expectedCrc) {
-      throw new ArchiveError("checksum-mismatch", "RAR physical header CRC32 mismatch.");
+      throw new FormatError("checksum-mismatch", "RAR physical header CRC32 mismatch.");
     }
     const cursor = new Cursor(body);
     const type = cursor.vint();
@@ -228,7 +228,7 @@ export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsTyp
       const nameBytes = fields.take(fields.vint());
       fields.end();
       if (type === 2 && nameBytes.length > maximum.names - names) {
-        throw new ArchiveError("budget-exceeded", "RAR retained names exceed policy.");
+        throw new FormatError("budget-exceeded", "RAR retained names exceed policy.");
       }
       const name = new TextDecoder("utf-8", { fatal: true }).decode(nameBytes);
       if (!name.length || name.includes("\0")) throw invalid("RAR name is empty or contains NUL.");
@@ -299,7 +299,7 @@ export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsTyp
     if (ended) break;
   }
   if (!main || !ended) throw invalid("RAR main or end header is missing.");
-  const archive: RarArchiveType = {
+  const archive: RarArchive = {
     entries: Object.freeze(entries),
     services,
     metadata: "header-crc32-verified",
@@ -318,7 +318,7 @@ export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsTyp
       if (start > entry.size || length > entry.size - start) throw new RangeError("RAR selection exceeds member.");
       const signal = signalOf(options.signal, opts.signal);
       const extra = opts.ledger;
-      const target: ArchiveLedgerType = {
+      const target: FormatLedger = {
         reserve(kind, count) {
           lifetime.reserve(kind, count);
           if (extra && extra !== opening) extra.reserve(kind, count);
@@ -329,10 +329,10 @@ export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsTyp
       const total = verify ? entry.size : length;
       const requests = total ? verify ? Math.ceil(total / 65536) : 1 : 0;
       // Known physical costs are admitted before selected allocation. Credits prevent
-      // ArchiveBudget's actual reads from charging the same ledger a second time.
+      // FormatBudget's actual reads from charging the same ledger a second time.
       let sourceCredit = total;
       let requestCredit = requests;
-      const ledger: ArchiveLedgerType = {
+      const ledger: FormatLedger = {
         reserve(kind, count) {
           if (kind === "sourceBytes" && count <= sourceCredit) sourceCredit -= count;
           else if (kind === "requests" && count <= requestCredit) requestCredit -= count;
@@ -340,10 +340,10 @@ export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsTyp
         },
         inspect: () => target.inspect(),
       };
-      const work = new ArchiveBudget(source, { ...opts, ledger }, signal);
+      const work = new FormatBudget(source, { ...opts, ledger }, signal);
       signal?.throwIfAborted();
       if (total > work.limits.maxSourceBytes || requests > work.limits.maxRequests) {
-        throw new ArchiveError("budget-exceeded", "RAR selected source work exceeds policy.");
+        throw new FormatError("budget-exceeded", "RAR selected source work exceeds policy.");
       }
       work.decoded(total);
       work.output(length);
@@ -361,7 +361,7 @@ export async function openRar(input: ByteSourceType, supplied: RarOpenOptionsTyp
           at += chunk.length;
         }
         if (((state ^ 0xffffffff) >>> 0) !== entry.crc32) {
-          throw new ArchiveError("checksum-mismatch", "RAR member CRC32 mismatch.");
+          throw new FormatError("checksum-mismatch", "RAR member CRC32 mismatch.");
         }
       } else if (length) bytes.set(await work.read(entry.offset + start, length));
       signal?.throwIfAborted();

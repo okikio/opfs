@@ -1,39 +1,39 @@
 /** OCFL 1.1 inventory inspection and selected-content fixity over caller-supplied files. @module */
-import { ArchiveBudget, assertAtMost, assertInteger, createArchiveLedger, createChildLedger } from "./budget.ts";
+import { assertAtMost, assertInteger, createChildLedger, createFormatLedger, FormatBudget } from "../format/budget.ts";
 import { z } from "zod";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { assertExtent } from "../source.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export { ArchiveError } from "./error.ts";
-export { createArchiveLedger } from "./budget.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
+import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 // Schemas enforce only the serialized shape. Cross-record path and digest invariants follow below.
-const userSchema: z.ZodObject<{ name: z.ZodString; address: z.ZodOptional<z.ZodString> }> = z.strictObject({
+const UserSchema: z.ZodObject<{ name: z.ZodString; address: z.ZodOptional<z.ZodString> }> = z.strictObject({
   name: z.string(),
   address: z.string().optional(),
 });
-const versionSchema: z.ZodObject<{
+const VersionSchema: z.ZodObject<{
   created: z.ZodString;
   state: z.ZodRecord<z.ZodString, z.ZodArray<z.ZodString>>;
   message: z.ZodOptional<z.ZodString>;
-  user: z.ZodOptional<typeof userSchema>;
+  user: z.ZodOptional<typeof UserSchema>;
 }> = z.strictObject({
   created: z.string(),
   state: z.record(z.string(), z.array(z.string())),
   message: z.string().optional(),
-  user: userSchema.optional(),
+  user: UserSchema.optional(),
 });
-const inventorySchema: z.ZodObject<{
+const InventorySchema: z.ZodObject<{
   id: z.ZodString;
   type: z.ZodLiteral<"https://ocfl.io/1.1/spec/#inventory">;
   digestAlgorithm: z.ZodEnum<{ sha256: "sha256"; sha512: "sha512" }>;
   head: z.ZodString;
   contentDirectory: z.ZodOptional<z.ZodString>;
   manifest: z.ZodRecord<z.ZodString, z.ZodArray<z.ZodString>>;
-  versions: z.ZodRecord<z.ZodString, typeof versionSchema>;
+  versions: z.ZodRecord<z.ZodString, typeof VersionSchema>;
   fixity: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodRecord<z.ZodString, z.ZodArray<z.ZodString>>>>;
 }> = z.strictObject({
   id: z.string().min(1),
@@ -42,15 +42,15 @@ const inventorySchema: z.ZodObject<{
   head: z.string(),
   contentDirectory: z.string().optional(),
   manifest: z.record(z.string(), z.array(z.string())),
-  versions: z.record(z.string(), versionSchema),
+  versions: z.record(z.string(), VersionSchema),
   fixity: z.record(z.string(), z.record(z.string(), z.array(z.string()))).optional(),
 });
 /** Validated metadata keeps unsupported fixity algorithm labels inert. */
-export type OcflInventoryType = z.infer<typeof inventorySchema>;
+export type OcflInventoryType = z.infer<typeof InventorySchema>;
 /** Literal object-relative paths; the reader never discovers files or follows links. */
 export interface OcflInputType {
   readonly path: string;
-  readonly source: ByteSourceType;
+  readonly source: ByteSource;
 }
 /** Source evidence applies to one physical file, not an atomic snapshot of the object. */
 export interface OcflFileType {
@@ -85,7 +85,7 @@ export interface OcflCoverageType {
   readonly historicalInventories: "unexamined";
 }
 /** Ceilings are reader policy, not OCFL format limits. All counts are finite safe integers. */
-export interface OcflOpenOptionsType extends ArchiveLimitsType {
+export interface OcflOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly allowUnverifiedSource?: boolean;
   /** Default 10000. */ readonly maxFiles?: number;
@@ -101,7 +101,7 @@ export interface OcflOpenOptionsType extends ArchiveLimitsType {
   /** Physical read chunk default 4096, maximum 65536. */ readonly maxChunkBytes?: number;
 }
 /** An explicit copy is required when a digest has more than one manifest path. */
-export interface OcflSelectOptionsType extends ArchiveLimitsType {
+export interface OcflSelectOptionsType extends FormatLimitsType {
   readonly contentPath?: string;
   readonly signal?: AbortSignal;
 }
@@ -119,14 +119,14 @@ export interface OcflVerificationType {
   readonly file: OcflFileType;
   readonly version?: string;
   readonly logicalPath?: string;
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** No resource ownership transfers. Sources stay valid only as long as caller-owned resources do. */
-export interface OcflArchiveType {
+export interface OcflArchive {
   readonly inventory: OcflInventoryType;
   readonly files: readonly OcflFileType[];
   readonly coverage: OcflCoverageType;
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /**
    * Lists the files in one version of the object.
    * @param version Version name, such as `v1`.
@@ -138,7 +138,7 @@ export interface OcflArchiveType {
    * @param path Logical path of the file in that version.
    * @param options Limits and cancellation for reads through the source.
    */
-  source(version: string, path: string, options?: OcflSelectOptionsType): ByteSourceType;
+  source(version: string, path: string, options?: OcflSelectOptionsType): ByteSource;
   /**
    * Reads one file in one version into memory. The bytes are not checked against the inventory; use `verifyContent` for that.
    * @param version Version name, such as `v1`.
@@ -149,7 +149,7 @@ export interface OcflArchiveType {
     version: string,
     path: string,
     options?: OcflSelectOptionsType,
-  ): Promise<{ readonly bytes: Uint8Array; readonly integrity: "none"; readonly work: ArchiveWorkType }>;
+  ): Promise<{ readonly bytes: Uint8Array; readonly integrity: "none"; readonly work: FormatWorkType }>;
   /**
    * Checks the inventory file against its sidecar digest.
    * @param options Limits, cancellation and the hash functions to use.
@@ -200,7 +200,7 @@ function hex(value: string, length?: number): string {
   return value.toLowerCase();
 }
 /** Parse duplicate-aware JSON before JSON.parse discards overwritten keys, including escaped duplicates. */
-function jsonOf(text: string, depth: number, tokens: number, stringBytes: number): unknown {
+function parseInventory(text: string, depth: number, tokens: number, stringBytes: number): unknown {
   let at = 0;
   let count = 0;
   const whitespace = (): void => {
@@ -318,17 +318,17 @@ function timestamp(value: string): void {
 }
 /** Reserve whole-buffer and physical acquisition before allocation; internal reads do not double-charge the outer ledger. */
 async function bytesOf(
-  source: ByteSourceType,
+  source: ByteSource,
   offset: number,
   length: number,
   options: OcflSelectOptionsType,
   chunk: number,
   decoded: boolean,
-): Promise<{ bytes: Uint8Array; work: ArchiveWorkType }> {
+): Promise<{ bytes: Uint8Array; work: FormatWorkType }> {
   assertExtent(source.size, offset, length);
   options.signal?.throwIfAborted();
   const outer = options.ledger;
-  const work = new ArchiveBudget(source, {
+  const work = new FormatBudget(source, {
     ...options,
     ...(outer
       ? {
@@ -360,7 +360,7 @@ async function bytesOf(
 export async function openOcfl(
   input: readonly OcflInputType[],
   options: OcflOpenOptionsType = {},
-): Promise<OcflArchiveType> {
+): Promise<OcflArchive> {
   options = { ...options };
   const policy = {
     files: options.maxFiles ?? 10000,
@@ -380,7 +380,7 @@ export async function openOcfl(
   }
   if (!Array.isArray(input)) throw new TypeError("OCFL requires an explicit file inventory array.");
   assertAtMost(input.length, policy.files, "OCFL files");
-  const sources = new Map<string, ByteSourceType>();
+  const sources = new Map<string, ByteSource>();
   const provenance = new Map<string, OcflFileType>();
   let retained = 0;
   let references = 0;
@@ -438,8 +438,8 @@ export async function openOcfl(
   } catch {
     throw invalid("OCFL inventory is not UTF8.");
   }
-  const candidate: unknown = jsonOf(text, policy.depth, policy.tokens, policy.string);
-  const parsed = inventorySchema.safeParse(candidate);
+  const candidate: unknown = parseInventory(text, policy.depth, policy.tokens, policy.string);
+  const parsed = InventorySchema.safeParse(candidate);
   if (!parsed.success) throw invalid("OCFL inventory shape or version is outside the strict 1.1 profile.");
   const inventory = parsed.data;
   // Preserve an inert algorithm named __proto__ without giving it object-prototype authority.
@@ -614,7 +614,7 @@ export async function openOcfl(
     version: string,
     path: string,
     selected?: string,
-  ): { entry: OcflEntryType; source: ByteSourceType; file: OcflFileType } {
+  ): { entry: OcflEntryType; source: ByteSource; file: OcflFileType } {
     const state = states.get(version);
     if (!state) throw new RangeError("Unknown OCFL version.");
     const entry = state.get(path);
@@ -632,7 +632,7 @@ export async function openOcfl(
     return { entry, source, file };
   }
   function operation(call: OcflSelectOptionsType): OcflSelectOptionsType {
-    const local = createArchiveLedger(call);
+    const local = createFormatLedger(call);
     const extra = call.ledger;
     return {
       ...call,
@@ -655,7 +655,7 @@ export async function openOcfl(
     call.signal?.throwIfAborted();
     const actual = Array.from(new Uint8Array(result), (byte) => byte.toString(16).padStart(2, "0")).join("");
     if (actual !== checksum) {
-      throw new ArchiveError("checksum-mismatch", "OCFL digest does not match exact selected bytes.");
+      throw new FormatError("checksum-mismatch", "OCFL digest does not match exact selected bytes.");
     }
   }
   function verifyLimit(length: number, call: OcflVerifyOptionsType): void {
@@ -674,7 +674,7 @@ export async function openOcfl(
       if (!state) throw new RangeError("Unknown OCFL version.");
       return Object.freeze([...state.values()]);
     },
-    source(version: string, path: string, call: OcflSelectOptionsType = {}): ByteSourceType {
+    source(version: string, path: string, call: OcflSelectOptionsType = {}): ByteSource {
       const chosen = selection(version, path, call.contentPath);
       const captured = operation({ ...call });
       return Object.freeze({
@@ -725,7 +725,7 @@ export async function openOcfl(
       verifyLimit(raw.length, call);
       const resolved = operation(call);
       resolved.signal?.throwIfAborted();
-      const work = new ArchiveBudget(
+      const work = new FormatBudget(
         {
           size: 0,
           async read() {

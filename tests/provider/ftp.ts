@@ -4,7 +4,7 @@ import type { Socket } from "node:net";
 import { connect as secureConnection, TLSSocket } from "node:tls";
 import { fileURLToPath } from "node:url";
 import type { StartedTestContainer } from "testcontainers";
-import type { FtpOptionsType, FtpSocketType, FtpTransportType } from "../../src/backend/ftp/client.ts";
+import type { FtpOptionsType, FtpSocket, FtpTransport } from "../../src/backend/ftp/client.ts";
 import { close } from "../close.ts";
 
 export const FTP_BYTES = "independent native libcurl bytes";
@@ -47,7 +47,7 @@ function event(socket: Socket, success: "connect" | "secureConnect" | "finish", 
  * This is essential at AUTH TLS: an idle plaintext stream cannot consume bytes
  * meant for the TLS layer after the client releases its reader lock.
  */
-function wrap(socket: Socket, peerAddress: string): FtpSocketType {
+function wrap(socket: Socket, peerAddress: string): FtpSocket {
   socket.on("error", () => {});
   return {
     peerAddress,
@@ -140,8 +140,8 @@ export class FtpFixture implements AsyncDisposable {
   options(mode: "plain" | "explicit-tls", trust = true): FtpOptionsType {
     const container = this.#container;
     const host = container.getHost();
-    const sockets = new WeakMap<FtpSocketType, Socket>();
-    const transport: FtpTransportType = {
+    const sockets = new WeakMap<FtpSocket, Socket>();
+    const transport: FtpTransport = {
       connect: async ({ host: requested, port, signal }) => {
         const target = port === PASSIVE || port === PASSIVE + 1 ? container.getMappedPort(port) : port;
         const raw = createConnection({ host: requested, port: target });

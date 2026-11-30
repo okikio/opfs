@@ -3,10 +3,10 @@
  *
  * @module
  */
-import type { ArchiveLimitsType, ArchiveWorkType } from "../../archive/budget.ts";
+import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 
 /** Opening limits remain aggregate authority for all later reads; no source ownership transfers. */
-export interface OrcOpenOptionsType extends ArchiveLimitsType {
+export interface OrcOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** Default: 8 MiB of owned serialized file footer bytes. */
   readonly maxFooterBytes?: number;
@@ -35,7 +35,7 @@ export interface OrcOpenOptionsType extends ArchiveLimitsType {
 }
 
 /** Row ranges are zero-based. The opening signal always remains authoritative. */
-export interface OrcReadOptionsType extends ArchiveLimitsType {
+export interface OrcReadOptionsType extends FormatLimitsType {
   readonly offset?: number;
   readonly length?: number;
   readonly signal?: AbortSignal;
@@ -89,11 +89,11 @@ export interface OrcReadType {
   readonly stripes: readonly OrcStripeReadType[];
   readonly integrity: "none";
   readonly scope: "selected-column-stripes";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 
 /** Borrowed range reader. No query engine, mount, worker or disposal operation is created. */
-export interface OrcDatasetType {
+export interface OrcDataset {
   readonly rows: number;
   readonly columns: readonly OrcColumnType[];
   readonly stripes: readonly OrcStripeType[];
@@ -102,7 +102,7 @@ export interface OrcDatasetType {
   readonly contentLengthBasis: "body" | "header-and-body";
   readonly integrity: "none";
   /** Frozen work from opening only, not later lifetime counters. */
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /**
    * Reads one column into typed arrays.
    * @param columnId Column ID from the file's type list.

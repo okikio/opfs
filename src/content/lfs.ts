@@ -1,17 +1,17 @@
 /** Bounded Git LFS pointers, Batch API and basic object transfer, without Git discovery. @module */
-import { toInteger } from "../check.ts";
-import { exactLength } from "../body.ts";
-import { type JsonLimitsType, parseJson } from "../json.ts";
+import { checkInteger } from "../integer.ts";
+import { exactLength } from "../client/body.ts";
+import { type JsonLimitsType, parseJson } from "../client/json.ts";
 import { z } from "zod";
 import { encodeHex } from "@std/encoding/hex";
 import { isBytes, toView } from "../bytes.ts";
 import { close } from "../close.ts";
-import { readResponse } from "../response.ts";
-import { RequestMetrics, sendRequest } from "../request.ts";
-import type { FetchType, RequestPolicyType } from "../request.ts";
+import { readResponse } from "../client/response.ts";
+import { RequestMetrics, sendRequest } from "../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../client/request.ts";
 import { collectBytes } from "../stream/mod.ts";
 import { assertExtent } from "../source.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 
 /** Implementation ceiling for whole-object SHA-256 verification and copied uploads. */
 export const LFS_BUFFER_BYTES = 64 * 1024 * 1024;
@@ -124,7 +124,7 @@ function object(value: LfsObjectType): LfsObjectType {
   if (typeof oid !== "string" || !/^[a-f0-9]{64}$/.test(oid)) {
     throw new TypeError("Git LFS requires a complete SHA-256 object ID.");
   }
-  return { oid, size: toInteger(size, "Git LFS object size") };
+  return { oid, size: checkInteger(size, "Git LFS object size") };
 }
 /** Pure canonical pointer parser; historical aliases/noncanonical encodings are intentionally refused. */
 export function decodeLfsPointer(bytes: Uint8Array): LfsPointerType {
@@ -335,8 +335,8 @@ export class LfsClient {
     this.#request = options.request === undefined ? undefined : { ...options.request };
     this.#digest = options.subtle?.digest.bind(options.subtle);
     this.#now = options.now ?? (() => Date.now());
-    this.#bytes = toInteger(options.maxBytes ?? 8 * 1024 * 1024, "Git LFS byte budget", LFS_BUFFER_BYTES);
-    this.#batch = toInteger(options.maxBatch ?? 100, "Git LFS batch budget", 1000);
+    this.#bytes = checkInteger(options.maxBytes ?? 8 * 1024 * 1024, "Git LFS byte budget", LFS_BUFFER_BYTES);
+    this.#batch = checkInteger(options.maxBatch ?? 100, "Git LFS batch budget", 1000);
   }
   #time(): number {
     const time = this.#now();
@@ -597,7 +597,7 @@ export class LfsClient {
   /** Inherited immutable-source construction cannot accidentally bypass the actual digest proof via an override. */
   async #readVerified(value: LfsObjectType, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
     const selected = object(value);
-    toInteger(selected.size, "Git LFS verified byte budget", this.#bytes);
+    checkInteger(selected.size, "Git LFS verified byte budget", this.#bytes);
     if (this.#digest === undefined) throw new TypeError("Git LFS verification requires injected Web Crypto.");
     const response = await this.download(selected, { ...(signal === undefined ? {} : { signal }) });
     const bytes = new Uint8Array(
@@ -610,7 +610,7 @@ export class LfsClient {
     return bytes;
   }
   /** Private fully verified bytes provide immutable exact reads; later caller mutations cannot change this source. */
-  async openVerified(value: LfsObjectType, signal?: AbortSignal): Promise<ByteSourceType> {
+  async openVerified(value: LfsObjectType, signal?: AbortSignal): Promise<ByteSource> {
     const selected = object(value), bytes = await this.#readVerified(selected, signal), size = bytes.length;
     return Object.freeze({
       size,
@@ -637,7 +637,7 @@ export class LfsClient {
     signal?.throwIfAborted();
     if (!isBytes(bytes)) throw new TypeError("Git LFS upload requires bytes.");
     const view = toView(bytes);
-    toInteger(view.length, "Git LFS upload byte budget", this.#bytes);
+    checkInteger(view.length, "Git LFS upload byte budget", this.#bytes);
     if (view.length !== selected.size) throw new TypeError("Git LFS upload size differs.");
     const copied = new Uint8Array(view);
     if (await this.#hash(copied) !== selected.oid) throw new TypeError("Git LFS upload digest differs.");

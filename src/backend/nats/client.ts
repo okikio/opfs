@@ -1,8 +1,8 @@
 /** Bounded native NATS request/reply for JetStream publication and sequence reads. @module */
-import { raceAbort } from "../../abort.ts";
+import { raceAbort } from "../../cancellation.ts";
 import { encodeText, isBytes, toView } from "../../bytes.ts";
-import { resolveLimit } from "../../check.ts";
-import { type JsonLimitsType, parseJson } from "../../json.ts";
+import { resolveLimit } from "../../integer.ts";
+import { type JsonLimitsType, parseJson } from "../../client/json.ts";
 import { z } from "zod";
 import { decodeBase64, encodeBase64 } from "@std/encoding/base64";
 import { close } from "../../close.ts";
@@ -14,7 +14,7 @@ import { close } from "../../close.ts";
  * A negotiated TLS adapter must preserve the initial INFO for this client.
  * close is idempotent and retires pending IO. No runtime socket is discovered.
  */
-export interface NatsChannelType {
+export interface NatsChannel {
   readonly readable: ReadableStream<Uint8Array>;
   readonly writable: WritableStream<Uint8Array>;
   readonly security: "plaintext" | "tls";
@@ -27,7 +27,7 @@ export type NatsAuthType =
   | { readonly user: string; readonly password: string };
 /** One operation owns one channel; there is no pooled subscription, reconnect or hidden retry. */
 export interface NatsOptionsType {
-  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<NatsChannelType>;
+  readonly openChannel: (options: { readonly signal: AbortSignal }) => Promise<NatsChannel>;
   readonly auth?: NatsAuthType;
   readonly signal?: AbortSignal;
   /** Whole acquisition, authentication and request deadline; default 30 seconds, maximum one day. */
@@ -270,7 +270,7 @@ class Session {
     if (line.startsWith("-ERR '") && line.endsWith("'")) throw new NatsError("protocol-refusal");
     return false;
   }
-  async initialize(connect: Uint8Array, security: NatsChannelType["security"]): Promise<number> {
+  async handshake(connect: Uint8Array, security: NatsChannel["security"]): Promise<number> {
     const first = await this.line();
     if (!first.startsWith("INFO ")) return fail();
     const info = InfoSchema.parse(parseJson(first.slice(5), jsonLimits)), maximum = Number(info.max_payload);
@@ -327,7 +327,7 @@ class Session {
 /** Pure policy and credential capture. Each method acquires and closes its own exclusive channel. */
 export class NatsClient {
   readonly #acquire: NatsOptionsType["openChannel"];
-  readonly #connect: (security: NatsChannelType["security"]) => Uint8Array<ArrayBuffer>;
+  readonly #connect: (security: NatsChannel["security"]) => Uint8Array<ArrayBuffer>;
   readonly #signal: AbortSignal | undefined;
   readonly #timeout: number;
   readonly #cleanup: number;
@@ -401,7 +401,7 @@ export class NatsClient {
       writer = channel.writable.getWriter();
       combined.throwIfAborted();
       const session = new Session(reader, writer, combined),
-        maximum = await session.initialize(this.#connect(security), security);
+        maximum = await session.handshake(this.#connect(security), security);
       const payloadSize = body.length + (headers?.length ?? 0);
       if (payloadSize > maximum) throw new RangeError("NATS request exceeds advertised max_payload.");
       const prefix = encodeText(

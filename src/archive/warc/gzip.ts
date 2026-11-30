@@ -18,7 +18,7 @@
  *
  * @module
  */
-import type { ArchiveBudget } from "../budget.ts";
+import type { FormatBudget } from "../../format/budget.ts";
 
 /** Bytes read per source request while scanning or decoding. */
 const CHUNK = 64 * 1024;
@@ -37,7 +37,7 @@ export function isGzip(bytes: Uint8Array): boolean {
  *
  * Reads overlap by 2 bytes so a magic split across two requests is found.
  */
-export async function findMember(budget: ArchiveBudget, size: number, from: number): Promise<number> {
+export async function findMember(budget: FormatBudget, size: number, from: number): Promise<number> {
   let offset = from;
   while (offset + 3 <= size) {
     const bytes = await budget.read(offset, Math.min(CHUNK, size - offset));
@@ -73,7 +73,7 @@ export interface InflateType {
  * the budget, including bytes outside the requested range.
  */
 export async function inflate(
-  budget: ArchiveBudget,
+  budget: FormatBudget,
   start: number,
   end: number,
   from: number,
@@ -146,7 +146,7 @@ export async function inflate(
  * `undefined` when no extent up to `size` is a complete member.
  */
 export async function scanMember(
-  budget: ArchiveBudget,
+  budget: FormatBudget,
   size: number,
   start: number,
   take: number,

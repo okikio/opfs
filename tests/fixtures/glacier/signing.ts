@@ -44,7 +44,7 @@ type SignatureModuleType = {
   }) => Signer;
   getCanonicalHeaders(request: RequestType): Record<string, string>;
   getCanonicalQuery(request: RequestType): string;
-  getPayloadHash(request: RequestType, hash: HashConstructorType): Promise<string>;
+  hashPayload(request: RequestType, hash: HashConstructorType): Promise<string>;
   clearCredentialCache(): void;
 };
 type VectorType = Omit<RequestType, "body"> & {
@@ -86,7 +86,7 @@ for (const admitted of provenance.selectedClosure) {
     }
   }
 }
-const { SignatureV4, getCanonicalHeaders, getCanonicalQuery, getPayloadHash, clearCredentialCache } = sdkRequire(
+const { SignatureV4, getCanonicalHeaders, getCanonicalQuery, hashPayload, clearCredentialCache } = sdkRequire(
   "@smithy/signature-v4",
 ) as SignatureModuleType;
 const { Hash } = sdkRequire("@smithy/core/serde") as { Hash: new (algorithm: string, secret?: SourceType) => HashType };
@@ -150,7 +150,7 @@ try {
     const names = Object.keys(canonicalHeaders).sort();
     const canonicalHeaderBytes = names.map((name) => `${name}:${canonicalHeaders[name]}`).join("\n");
     const canonicalQuery = getCanonicalQuery(signed);
-    const payloadHash = await getPayloadHash(signed, Sha256);
+    const payloadHash = await hashPayload(signed, Sha256);
     if (payloadHash !== actualBodyHash) throw new Error("Signer did not hash the complete supplied body");
     // Fixed canonicalPath literals were reviewed against the pinned signer path
     // policy; canonical headers/query come from its public independent helpers.

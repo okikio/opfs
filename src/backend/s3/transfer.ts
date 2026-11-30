@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
 import { S3_LIMITS, S3Error } from "./client.ts";
-import type { S3ClientType, S3StoredPartType } from "./client.ts";
-import type { UploadDestinationType, UploadRequestOptionsType, UploadStatusType } from "../../transfer/mod.ts";
+import type { S3Client, S3StoredPartType } from "./client.ts";
+import type { UploadDestination, UploadRequestOptionsType, UploadStatusType } from "../../transfer/mod.ts";
 
 /** Refuse replacement encoding, so a persisted key cannot alias a different UTF-8 object name. */
 function name(value: string): boolean {
@@ -48,7 +48,7 @@ export interface S3SessionOptionsType {
 }
 
 /** Creates an exclusively owned multipart session; a lost creation receipt requires caller cleanup. */
-export async function createS3Session(client: S3ClientType, options: S3SessionOptionsType): Promise<S3SessionType> {
+export async function createS3Session(client: S3Client, options: S3SessionOptionsType): Promise<S3SessionType> {
   const session = S3SessionSchema.parse({
     version: 1,
     backend: client.identity,
@@ -78,7 +78,7 @@ export async function createS3Session(client: S3ClientType, options: S3SessionOp
  * continuation's progress. No ETag is interpreted as a content hash. Closing a
  * source or aborting a request does not remove the upload; terminate() does.
  */
-export function createS3UploadDestination(client: S3ClientType, value: S3SessionType): UploadDestinationType {
+export function createS3UploadDestination(client: S3Client, value: S3SessionType): UploadDestination {
   const session = S3SessionSchema.parse(value);
   if (client.identity !== session.backend) throw new TypeError("S3 session belongs to a different backend.");
   const upload = { key: session.key, id: session.id };

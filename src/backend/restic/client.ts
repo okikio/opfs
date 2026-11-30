@@ -1,13 +1,13 @@
 /** Opaque restic REST repository objects, without backup decryption, locking or restore semantics. @module */
-import { toInteger } from "../../check.ts";
-import { exactLength } from "../../body.ts";
+import { checkInteger } from "../../integer.ts";
+import { exactLength } from "../../client/body.ts";
 import { z } from "zod";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
-import { assertRangeResponse, resolveRange } from "../../range.ts";
-import { RequestMetrics, sendRequest } from "../../request.ts";
-import type { FetchType, RequestPolicyType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { assertRangeResponse, resolveRange } from "../../client/range.ts";
+import { RequestMetrics, sendRequest } from "../../client/request.ts";
+import type { FetchType, RequestPolicyType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import { collectBytes } from "../../stream/mod.ts";
 
 /** Local per-operation ceiling, independent of the server's repository quota or pack-size policy. */
@@ -101,7 +101,7 @@ function length(response: Response): number {
   if (raw === null || !/^(0|[1-9][0-9]{0,15})$/u.test(raw)) {
     throw new TypeError("Restic REST requires a safe Content-Length.");
   }
-  return toInteger(Number(raw), "Restic REST size");
+  return checkInteger(Number(raw), "Restic REST size");
 }
 /** A narrow V2 grammar rejects duplicate keys and oversized numeric lexemes before conversion, without a general JSON tree. */
 function listing(text: string, maximum: number): readonly ResticEntryType[] {
@@ -139,7 +139,7 @@ function listing(text: string, maximum: number): readonly ResticEntryType[] {
         keys.add(selected);
         character(":");
         if (selected === "name") id = token(name)[1]!;
-        else bytes = toInteger(Number(token(size)[0]), "Restic REST size");
+        else bytes = checkInteger(Number(token(size)[0]), "Restic REST size");
         if (field === 0) character(",");
       }
       character("}");
@@ -206,8 +206,8 @@ export class ResticClient {
     }
     this.#digest = digest === undefined ? undefined : digest.bind(subtle);
     this.#policy = options.policy === undefined ? undefined : { ...options.policy };
-    this.#max = toInteger(options.maxBytes ?? 8 * 1024 * 1024, "Restic REST size", RESTIC_BUFFER_BYTES);
-    this.#entries = toInteger(options.maxEntries ?? 10000, "Restic REST size", 100000);
+    this.#max = checkInteger(options.maxBytes ?? 8 * 1024 * 1024, "Restic REST size", RESTIC_BUFFER_BYTES);
+    this.#entries = checkInteger(options.maxEntries ?? 10000, "Restic REST size", 100000);
   }
   /** Construct only native typed routes; no remote action URL or redirect is admitted. */
   #url(object: ResticObjectType): URL {
@@ -436,7 +436,7 @@ export class ResticClient {
     if (!parsed.success) throw new TypeError("Invalid restic REST object kind.");
     if (!isBytes(bytes)) throw new TypeError("Restic REST save requires a Uint8Array.");
     const view = toView(bytes);
-    toInteger(view.length, "Restic REST size", this.#max);
+    checkInteger(view.length, "Restic REST size", this.#max);
     const owned = new Uint8Array(view), id = await this.#hash(owned, signal);
     const object = locator({ kind: parsed.data, id });
     await this.#mutate(this.#url(object), "POST", "save object", object, signal, owned);

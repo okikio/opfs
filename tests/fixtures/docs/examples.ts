@@ -6,11 +6,11 @@ import { fileURLToPath } from "node:url";
 import { createFileSystem } from "../../../mod.ts";
 import { createRecordAdapter } from "../../../src/adapter/record.ts";
 import { defineRecordDriver } from "../../../src/driver/record.ts";
-import type { RecordBackendType } from "../../../src/driver/record.ts";
-import type { ByteSourceType } from "../../../src/source.ts";
+import type { RecordBackend } from "../../../src/driver/record.ts";
+import type { ByteSource } from "../../../src/source.ts";
 import { createByteSource } from "../../../src/source.ts";
 import { createNativeTink } from "../../../src/crypto/tink.ts";
-import type { FetchType } from "../../../src/request.ts";
+import type { FetchType } from "../../../src/client/request.ts";
 import type { TusClientOptionsType } from "../../../src/transfer/tus.ts";
 import type { TransferCheckpointType } from "../../../src/transfer/mod.ts";
 
@@ -99,7 +99,7 @@ export async function encrypted(
   deepStrictEqual(aad, new Uint8Array([2, 3, 5]));
 }
 
-export async function records(create: () => RecordBackendType) {
+export async function records(create: () => RecordBackend) {
   const backend = create();
   const driver = defineRecordDriver(backend, { name: "docs-check", disposeBackend: true });
   const files = createFileSystem(createRecordAdapter(driver, { disposeDriver: true }), {
@@ -127,7 +127,7 @@ export async function records(create: () => RecordBackendType) {
   deepStrictEqual(remaining, []);
 }
 
-export async function extension(create: (input: Uint8Array, identity: string) => ByteSourceType) {
+export async function extension(create: (input: Uint8Array, identity: string) => ByteSource) {
   const input = new Uint8Array([2, 3, 5, 7]), source = create(input, "primes-v1");
   input.fill(0);
   const result = await source.read(1, 2);
@@ -145,14 +145,14 @@ interface StorageType {
   replace(value: string): Promise<void>;
 }
 type StartType = (
-  source: ByteSourceType,
+  source: ByteSource,
   connection: TusClientOptionsType,
   storage: StorageType,
   signal?: AbortSignal,
   pause?: () => boolean,
 ) => Promise<TransferCheckpointType>;
 type ContinueType = (
-  source: ByteSourceType,
+  source: ByteSource,
   connection: TusClientOptionsType,
   storage: StorageType,
   signal?: AbortSignal,

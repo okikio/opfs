@@ -4,7 +4,7 @@ Use the decoder when an LZ4-compressed file is larger than the preview or output
 block without retaining the entire file. Blocks can reach the caller before the complete frame checksum is known.
 
 ```ts
-import { createLz4Decoder } from "@okikio/opfs/archive/lz4";
+import { createLz4Decoder } from "@okikio/opfs/codec/lz4";
 
 export async function decode(
   input: ReadableStream<Uint8Array>,

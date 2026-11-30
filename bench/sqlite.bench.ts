@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { createFileSystem } from "../mod.ts";
 import { createSqliteAdapter } from "../src/backend/sqlite/adapter.ts";
-import type { SqliteDatabaseType } from "../src/backend/sqlite/driver.ts";
+import type { SqliteDatabase } from "../src/backend/sqlite/driver.ts";
 
 /** Fixed 64 KiB payload shared by raw SQLite, adapter, and facade measurements. */
 const payload = createPayload(64 * 1024);
@@ -34,9 +34,9 @@ try {
    * Node type surface is wider than the small structural subset documented by the
    * driver, so the benchmark narrows it locally.
    */
-  const adapterSqlite = adapterDatabase as unknown as SqliteDatabaseType;
+  const adapterSqlite = adapterDatabase as unknown as SqliteDatabase;
   /** Narrowed SQLite contract used by the facade benchmark path. */
-  const facadeSqlite = facadeDatabase as unknown as SqliteDatabaseType;
+  const facadeSqlite = facadeDatabase as unknown as SqliteDatabase;
   /** Direct SQLite adapter measured without facade semantics. */
   const adapter = await createSqliteAdapter(adapterSqlite);
   /** Filesystem facade backed by SQLite with coordination disabled. */

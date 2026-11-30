@@ -1,8 +1,8 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import type { ByteSourceType } from "../src/source.ts";
-import { createArchiveLedger, openLha } from "../src/archive/lha.ts";
+import type { ByteSource } from "../src/source.ts";
+import { createFormatLedger, openLha } from "../src/archive/lha.ts";
 import fixtures from "./fixtures/lha/independent.json" with { type: "json" };
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -75,7 +75,7 @@ function wire(
   return join([header, body, new Uint8Array(1)]);
 }
 /** A provider may reuse one scratch buffer without changing its immutable physical bytes. */
-function source(bytes: Uint8Array, calls: { offset: number; length: number }[] = []): ByteSourceType {
+function source(bytes: Uint8Array, calls: { offset: number; length: number }[] = []): ByteSource {
   const scratch = new Uint8Array(bytes.length);
   return {
     size: bytes.length,
@@ -265,7 +265,7 @@ describe("bounded LHA stored member inspection", () => {
   it("retains opening/additional/member limits, admits known physical work before I/O, and deduplicates shared ledgers", async () => {
     const bytes = wire(0);
     const calls: { offset: number; length: number }[] = [];
-    const ledger = createArchiveLedger({ maxSourceBytes: bytes.length + 100, maxOutputBytes: 100 });
+    const ledger = createFormatLedger({ maxSourceBytes: bytes.length + 100, maxOutputBytes: 100 });
     const archive = await openLha(source(bytes, calls), { ledger });
     const before = ledger.inspect();
     const result = await archive.read(0, { length: 2, verify: false, ledger });
@@ -277,7 +277,7 @@ describe("bounded LHA stored member inspection", () => {
     expect(ledger.inspect().sourceBytes - memberBefore.sourceBytes).toBe(2);
     await expect(nested.read(0, 2)).rejects.toMatchObject({ code: "budget-exceeded" });
     const callCount = calls.length;
-    await expect(archive.read(0, { ledger: createArchiveLedger({ maxSourceBytes: 0 }), length: 1 })).rejects
+    await expect(archive.read(0, { ledger: createFormatLedger({ maxSourceBytes: 0 }), length: 1 })).rejects
       .toMatchObject({ code: "budget-exceeded" });
     await expect(archive.read(0, { maxRequests: 0, length: 1 })).rejects.toMatchObject({ code: "budget-exceeded" });
     await expect(archive.read(0, { maxOutputBytes: 0, length: 1 })).rejects.toMatchObject({ code: "budget-exceeded" });

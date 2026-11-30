@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { FtpError, FtpPublicationError, openFtpClient } from "../src/backend/ftp/client.ts";
-import type { FtpOptionsType, FtpSocketType, FtpTransportType } from "../src/backend/ftp/client.ts";
+import type { FtpOptionsType, FtpSocket, FtpTransport } from "../src/backend/ftp/client.ts";
 
 const encoder = new TextEncoder();
 /** Scripted wire peer; its replies are independent protocol bytes, not client helpers. */
@@ -28,7 +28,7 @@ function peer(options: {
     if (options.fragment) { for (const byte of encoder.encode(text)) control.enqueue(new Uint8Array([byte])); }
     else control.enqueue(encoder.encode(text));
   }
-  const socket: FtpSocketType = {
+  const socket: FtpSocket = {
     peerAddress: "192.0.2.9",
     readable: new ReadableStream({
       start(value) {
@@ -77,7 +77,7 @@ function peer(options: {
       return Promise.resolve();
     },
   };
-  const transport: FtpTransportType = {
+  const transport: FtpTransport = {
     connect({ host, port }) {
       connects.push({ host, port });
       if (connects.length === 1) return Promise.resolve(socket);
@@ -309,7 +309,7 @@ describe("FTP protocol session", () => {
     });
     let finish!: () => void;
     let retired = 0;
-    const transport: FtpTransportType = {
+    const transport: FtpTransport = {
       connect: wire.config.transport.connect,
       secure: (_socket, { signal }) =>
         new Promise((resolve, reject) => {
@@ -338,7 +338,7 @@ describe("FTP protocol session", () => {
   });
   it("observes terminal failure concurrently with a stalled FTPS data handshake", async () => {
     const wire = peer({ dataStalls: true, terminal: "426 no data\r\n" });
-    const transport: FtpTransportType = {
+    const transport: FtpTransport = {
       connect: wire.config.transport.connect,
       secure: (socket, { role, signal }) => {
         if (role === "control") return Promise.resolve({ socket, context: undefined });

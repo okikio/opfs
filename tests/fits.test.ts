@@ -2,8 +2,8 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
-import { createArchiveLedger, openFits } from "../src/dataset/fits.ts";
+import type { ByteSource } from "../src/source.ts";
+import { createFormatLedger, openFits } from "../src/dataset/fits.ts";
 import fixture from "./fixtures/fits/independent.json" with { type: "json" };
 
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
@@ -189,19 +189,19 @@ describe("bounded FITS numeric preview", () => {
       },
     };
     for (const dimension of ["maxSourceBytes", "maxRequests"] as const) {
-      const ledger = createArchiveLedger({ [dimension]: dimension === "maxSourceBytes" ? 2880 : 1 });
+      const ledger = createFormatLedger({ [dimension]: dimension === "maxSourceBytes" ? 2880 : 1 });
       const dataset = await openFits(tracked, { ledger });
       calls.length = 0;
       await expect(dataset.read(0, { count: 1 })).rejects.toMatchObject({ code: "budget-exceeded" });
       expect(calls.length).toBe(0);
     }
-    const ledger = createArchiveLedger({ maxSourceBytes: 2882, maxRequests: 2 });
+    const ledger = createFormatLedger({ maxSourceBytes: 2882, maxRequests: 2 });
     const dataset = await openFits(tracked, { ledger });
     calls.length = 0;
     const result = await dataset.read(0, { count: 1, ledger });
     expect(result.work.sourceBytes).toBe(2);
     expect(ledger.inspect().sourceBytes).toBe(2882);
-    const additional = createArchiveLedger({ maxSourceBytes: 0 });
+    const additional = createFormatLedger({ maxSourceBytes: 0 });
     await expect((await openFits(tracked)).read(0, { count: 1, ledger: additional })).rejects.toMatchObject({
       code: "budget-exceeded",
     });
@@ -232,7 +232,7 @@ describe("bounded FITS numeric preview", () => {
     parent.abort(reason);
     for (const count of [0, 1]) await expect(dataset.read(0, { count })).rejects.toBe(reason);
     await expect(dataset.verify(0)).rejects.toBe(reason);
-    const invalidSource = { ...base, stability: "invented" } as unknown as ByteSourceType;
+    const invalidSource = { ...base, stability: "invented" } as unknown as ByteSource;
     await expect(openFits(invalidSource)).rejects.toBeInstanceOf(TypeError);
     const unverified = { size: base.size, read: base.read };
     await expect(openFits(unverified)).rejects.toMatchObject({ code: "unsupported-profile" });
@@ -261,7 +261,7 @@ describe("bounded FITS numeric preview", () => {
     const another = new AbortController();
     mode = "reject";
     await expect(dataset.read(0, { count: 1, signal: another.signal })).rejects.toBe(failure);
-    const terminal = new AbortController(), ledger = createArchiveLedger();
+    const terminal = new AbortController(), ledger = createFormatLedger();
     const observed = await openFits(base, { signal: terminal.signal });
     const late = {
       inspect: ledger.inspect,

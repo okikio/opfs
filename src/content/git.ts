@@ -1,11 +1,11 @@
 /** Verified bounded Git loose objects and raw tree-entry codecs, without repository discovery. @module */
-import { toInteger } from "../check.ts";
-import { isBytes, toView } from "../bytes.ts";
+import { checkInteger } from "../integer.ts";
+import { hex, isBytes, toView } from "../bytes.ts";
 import { close } from "../close.ts";
-import { decompressStream } from "../archive/compress.ts";
-import type { ArchiveLedgerType } from "../archive/budget.ts";
+import { decompressStream } from "../codec/native.ts";
+import type { FormatLedger } from "../format/budget.ts";
 import { assertExtent, createSourceBudget, limitSource } from "../source.ts";
-import type { ByteSourceType, SourceBudgetType, SourceReadOptionsType } from "../source.ts";
+import type { ByteSource, SourceBudget, SourceReadOptionsType } from "../source.ts";
 import { openBytes } from "../stream/mod.ts";
 
 /** Repository object format is explicit; reference widths must never be guessed from payloads. */
@@ -40,19 +40,19 @@ export interface GitOptionsType extends GitTreeOptionsType, SourceReadOptionsTyp
   readonly subtle: Pick<SubtleCrypto, "digest">;
   readonly maxCompressedBytes?: number;
   /** Physical source reservations survive failures and are never refunded. */
-  readonly budget?: SourceBudgetType;
+  readonly budget?: SourceBudget;
   /** Optional shared native codec work ledger; separate from physical source accounting. */
-  readonly ledger?: ArchiveLedgerType;
+  readonly ledger?: FormatLedger;
 }
 /** Payload reads copy a private verified snapshot. A tree does not prove its referenced objects exist. */
-export interface GitObjectType {
+export interface GitObject {
   readonly algorithm: GitAlgorithmType;
   readonly oid: string;
   readonly kind: "blob" | "tree" | "commit" | "tag";
   readonly size: number;
   readonly integrity: "sha1" | "sha256";
-  readonly source: ByteSourceType;
-  readonly budget: SourceBudgetType;
+  readonly source: ByteSource;
+  readonly budget: SourceBudget;
   /**
    * Reads the object's content into memory.
    * @param options Limits and cancellation for this read.
@@ -75,9 +75,6 @@ function objectId(value: string, algorithm: GitAlgorithmType): string {
     throw new TypeError("Git object ID differs from its algorithm or full lowercase format.");
   }
   return value;
-}
-function hex(bytes: Uint8Array): string {
-  return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
 }
 /** Canonical modes retain symlinks and gitlinks without following them. */
 function kind(mode: GitModeType): GitTreeEntryType["kind"] {
@@ -177,9 +174,9 @@ export function encodeGitTree(
   options: GitTreeOptionsType,
 ): Uint8Array<ArrayBuffer> {
   const algorithm = options.algorithm, oidBytes = width(algorithm);
-  const maxEntries = toInteger(options.maxEntries ?? 100000, "Git tree entry budget", 1000000);
-  const maxName = toInteger(options.maxNameBytes ?? 4096, "Git tree name budget", 1024 * 1024);
-  const maximum = toInteger(options.maxObjectBytes ?? 8 * 1024 * 1024, "Git tree byte budget", ceiling);
+  const maxEntries = checkInteger(options.maxEntries ?? 100000, "Git tree entry budget", 1000000);
+  const maxName = checkInteger(options.maxNameBytes ?? 4096, "Git tree name budget", 1024 * 1024);
+  const maximum = checkInteger(options.maxObjectBytes ?? 8 * 1024 * 1024, "Git tree byte budget", ceiling);
   if (entries.length > maxEntries) throw new RangeError("Git tree exceeds its entry budget.");
   let size = 0;
   const captured = entries.map((entry) => {
@@ -215,14 +212,18 @@ export function encodeGitTree(
  * is read in <=64KiB extents. A complete private decoded copy plus native hash/
  * codec allocations is required; this is not random-access decompression.
  */
-export async function openGitObject(source: ByteSourceType, options: GitOptionsType): Promise<GitObjectType> {
+export async function openGitObject(source: ByteSource, options: GitOptionsType): Promise<GitObject> {
   const algorithm = options.algorithm, expected = objectId(options.oid, algorithm), signal = options.signal;
   const digest = options.subtle.digest.bind(options.subtle);
-  const compressed = toInteger(options.maxCompressedBytes ?? 16 * 1024 * 1024, "Git compressed byte budget", ceiling);
-  const maximum = toInteger(options.maxObjectBytes ?? 8 * 1024 * 1024, "Git decoded object byte budget", ceiling);
-  const maxEntries = toInteger(options.maxEntries ?? 100000, "Git tree entry budget", 1000000);
-  const maxName = toInteger(options.maxNameBytes ?? 4096, "Git tree name budget", 1024 * 1024);
-  const size = toInteger(source.size, "Git compressed source size", ceiling);
+  const compressed = checkInteger(
+    options.maxCompressedBytes ?? 16 * 1024 * 1024,
+    "Git compressed byte budget",
+    ceiling,
+  );
+  const maximum = checkInteger(options.maxObjectBytes ?? 8 * 1024 * 1024, "Git decoded object byte budget", ceiling);
+  const maxEntries = checkInteger(options.maxEntries ?? 100000, "Git tree entry budget", 1000000);
+  const maxName = checkInteger(options.maxNameBytes ?? 4096, "Git tree name budget", 1024 * 1024);
+  const size = checkInteger(source.size, "Git compressed source size", ceiling);
   if (size > compressed) throw new RangeError("Git compressed source exceeds its byte budget.");
   const read = source.read.bind(source);
   const budget = options.budget ?? createSourceBudget({ maxBytes: compressed, maxRequests: 1024 });
@@ -258,7 +259,7 @@ export async function openGitObject(source: ByteSourceType, options: GitOptionsT
   const reader = openBytes(decoded), prefix = new Uint8Array(64);
   let headerBytes = 0, written = 0, terminal = false;
   let bytes: Uint8Array<ArrayBuffer> | undefined;
-  let objectKind: GitObjectType["kind"] | undefined;
+  let objectKind: GitObject["kind"] | undefined;
   let failure: readonly unknown[] = [];
   try {
     while (true) {
@@ -285,11 +286,11 @@ export async function openGitObject(source: ByteSourceType, options: GitOptionsT
             for (let index = 0; index < headerBytes - 1; index++) header += String.fromCharCode(prefix[index]!);
             const match = /^(blob|tree|commit|tag) (0|[1-9][0-9]*)$/.exec(header);
             if (match === null) throw new TypeError("Malformed Git loose object header.");
-            const payloadSize = toInteger(Number(match[2]), "Git declared payload size", ceiling);
+            const payloadSize = checkInteger(Number(match[2]), "Git declared payload size", ceiling);
             if (payloadSize > maximum - headerBytes) {
               throw new RangeError("Git declared object exceeds its decoded byte budget.");
             }
-            objectKind = match[1] as GitObjectType["kind"];
+            objectKind = match[1] as GitObject["kind"];
             bytes = new Uint8Array(headerBytes + payloadSize);
             bytes.set(prefix.subarray(0, headerBytes));
             written = headerBytes;
@@ -319,7 +320,7 @@ export async function openGitObject(source: ByteSourceType, options: GitOptionsT
   const payload = bytes.subarray(headerBytes);
   const entries = objectKind === "tree" ? tree(payload, algorithm, maxEntries, maxName) : undefined;
   const identity = JSON.stringify(["git-object", algorithm, expected, objectKind, "payload"]);
-  const ownedSource: ByteSourceType = Object.freeze({
+  const ownedSource: ByteSource = Object.freeze({
     size: payload.length,
     identity,
     stability: "immutable" as const,

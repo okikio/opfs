@@ -8,12 +8,12 @@
  */
 import { add } from "./cursor.ts";
 import type { SevenCoderType, SevenLzmaOptionsType, SevenPackType } from "./types.ts";
-import { ArchiveBudget } from "../budget.ts";
-import { createLzmaDecoder } from "../lzma.ts";
-import type { LzmaFormatType } from "../lzma.ts";
-import type { ByteSourceType } from "../../source.ts";
-import { invalid, unsupported } from "../error.ts";
-import type { ArchiveLedgerType } from "../budget.ts";
+import { FormatBudget } from "../../format/budget.ts";
+import { createLzmaDecoder } from "../../codec/lzma.ts";
+import type { LzmaFormatType } from "../../codec/lzma.ts";
+import type { ByteSource } from "../../source.ts";
+import { invalid, unsupported } from "../../format/error.ts";
+import type { FormatLedger } from "../../format/budget.ts";
 import { crc32 } from "../../hash.ts";
 
 /** Select a frozen codec from exact method properties; no registry or caller-supplied decoder runs. */
@@ -62,14 +62,14 @@ export function codecPolicy(options: SevenLzmaOptionsType = {}): SevenLzmaOption
  * The container charges source operations and selected output; the codec charges decoded work through the relay.
  * Decoder output is bounded scan work, not a second charge against returned archive bytes. */
 export async function decode(
-  snapshot: ByteSourceType,
+  snapshot: ByteSource,
   pack: SevenPackType,
   coder: SevenCoderType,
   size: number,
   offset: number,
   length: number,
   verify: boolean,
-  budget: ArchiveBudget,
+  budget: FormatBudget,
   policy: SevenLzmaOptionsType,
   signal?: AbortSignal,
   selectedOutput = true,
@@ -84,7 +84,7 @@ export async function decode(
   let packedState = 0xffffffff;
   let plainState = 0xffffffff;
   let packedRead = 0;
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size: pack.size,
     stability: snapshot.stability ?? "caller",
     async read(at, count) {
@@ -95,7 +95,7 @@ export async function decode(
       return bytes;
     },
   };
-  const relay: ArchiveLedgerType = {
+  const relay: FormatLedger = {
     reserve(kind, count) {
       if (kind === "decodedBytes") {
         const credit = Math.min(decodedCredit, count);

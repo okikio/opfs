@@ -1,12 +1,12 @@
 /** ZIP method-12 relay: codec work and caller output have separate accounting owners. @module */
-import { createBzipDecoder } from "../bzip.ts";
-import type { BzipOptionsType, BzipResultType } from "../bzip.ts";
-import type { ArchiveBudget, ArchiveLimitsType } from "../budget.ts";
-import type { ByteSourceType } from "../../source.ts";
+import { createBzipDecoder } from "../../codec/bzip.ts";
+import type { BzipOptionsType, BzipResultType } from "../../codec/bzip.ts";
+import type { FormatBudget, FormatLimitsType } from "../../format/budget.ts";
+import type { ByteSource } from "../../source.ts";
 import { close } from "../../close.ts";
 
 /**
- * Optional BZip2 kernel policy; defaults and implementation ceilings match archive/bzip.
+ * Optional BZip2 kernel policy; defaults and implementation ceilings match codec/bzip.
  * These bound transformed blocks, typed scratch, CPU steps, scheduling and chunk sizes.
  * ZIP's opening/read byte ledgers and signals remain authoritative and cannot be replaced here.
  */
@@ -28,11 +28,11 @@ export type ZipBzipOptionsType = Pick<
  * caller output. Terminal settlement joins borrowed reads/yields even after prefix cancellation.
  */
 export async function readZipBzip(
-  source: ByteSourceType,
+  source: ByteSource,
   offset: number,
   size: number,
-  limits: ArchiveLimitsType & { readonly signal?: AbortSignal; readonly bzip?: ZipBzipOptionsType },
-  budget: ArchiveBudget,
+  limits: FormatLimitsType & { readonly signal?: AbortSignal; readonly bzip?: ZipBzipOptionsType },
+  budget: FormatBudget,
   complete: boolean,
   wanted: number,
   consume: (bytes: Uint8Array) => void,

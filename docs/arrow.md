@@ -68,8 +68,8 @@ flowchart TD
   D --> P[Return owned column batch]
 ```
 
-`openArrow(source)` borrows a stable `ByteSourceType`. Opening validates the initial and trailing magic, index extents
-and embedded/footer schema agreement. It does not inspect every indexed message, gap or body.
+`openArrow(source)` borrows a stable `ByteSource`. Opening validates the initial and trailing magic, index extents and
+embedded/footer schema agreement. It does not inspect every indexed message, gap or body.
 `dataset.read(batch,
 ordinals)` then reads that batch's metadata and selected column buffers. It does not read preceding
 batch payloads just to reach the last batch. There is no dataset `close()` method: the caller still owns any connection

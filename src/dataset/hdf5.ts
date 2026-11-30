@@ -1,15 +1,15 @@
 /** Bounded classic HDF5 root links and selected contiguous numeric values. @module */
-import { resolveLimit } from "../check.ts";
-import { assertAtMost, assertInteger, createArchiveLedger, toSafeInteger } from "../archive/budget.ts";
+import { resolveLimit } from "../integer.ts";
+import { assertAtMost, assertInteger, createFormatLedger, toSafeInteger } from "../format/budget.ts";
 import { isBytes, toView } from "../bytes.ts";
-import type { ByteSourceType } from "../source.ts";
+import type { ByteSource } from "../source.ts";
 import { assertExtent } from "../source.ts";
-import { invalid, unsupported } from "../archive/error.ts";
-import { createView } from "../archive/field.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
-export { ArchiveError } from "../archive/error.ts";
-export { createArchiveLedger } from "../archive/budget.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
+import { invalid, unsupported } from "../format/error.ts";
+import { createView } from "../format/field.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Stored numeric values. Integer64 stays BigInt rather than losing precision in Number. */
 export type Hdf5ValuesType =
@@ -38,14 +38,14 @@ export interface Hdf5LinkType {
   readonly target?: string;
 }
 /** Counts reserved work, including failed attempts. Metadata visits count replayed work, not unique objects. */
-export interface Hdf5WorkType extends ArchiveWorkType {
+export interface Hdf5WorkType extends FormatWorkType {
   readonly metadataBytes: number;
   readonly nodes: number;
   readonly messages: number;
   readonly links: number;
 }
 /** Generic byte owners and ancestor cancellation remain authoritative for all derived views. */
-export interface Hdf5CallOptionsType extends ArchiveLimitsType {
+export interface Hdf5CallOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
 }
 /** A deliberately selected legacy writer grammar, not complete HDF5/netCDF-4 support. */
@@ -76,7 +76,7 @@ export interface Hdf5ReadType {
   readonly work: Hdf5WorkType;
 }
 /** One allocated numeric extent. Source views retain the borrowed source's evidence and ownership. */
-export interface Hdf5DatasetType {
+export interface Hdf5Dataset {
   readonly name: string;
   readonly objectAddress: number;
   readonly shape: readonly number[];
@@ -92,10 +92,10 @@ export interface Hdf5DatasetType {
    */
   read(options?: Hdf5ReadOptionsType): Promise<Hdf5ReadType>;
   /** Raw stored bytes retain file byte order; no value conversion, checksum or ownership transfer occurs. */
-  source(options?: Hdf5CallOptionsType): ByteSourceType;
+  source(options?: Hdf5CallOptionsType): ByteSource;
 }
 /** Complete direct root links only within the admitted classic tree profile; no recursive graph claim. */
-export interface Hdf5FileType {
+export interface Hdf5File {
   readonly profile: "classic-contiguous";
   readonly scope: "root-links";
   readonly integrity: "not-provided";
@@ -110,15 +110,15 @@ export interface Hdf5FileType {
    * @param name Link name in the root group.
    * @param options Limits and cancellation.
    */
-  dataset(name: string, options?: Hdf5CallOptionsType): Promise<Hdf5DatasetType>;
+  dataset(name: string, options?: Hdf5CallOptionsType): Promise<Hdf5Dataset>;
 }
 function combined(...items: readonly (AbortSignal | undefined)[]): AbortSignal | undefined {
   const list = [...new Set(items.filter((s): s is AbortSignal => s !== undefined))];
   return list.length === 0 ? undefined : list.length === 1 ? list[0] : AbortSignal.any(list);
 }
 interface OwnerType {
-  readonly identity: ArchiveLedgerType;
-  readonly reserve: ArchiveLedgerType["reserve"];
+  readonly identity: FormatLedger;
+  readonly reserve: FormatLedger["reserve"];
 }
 interface AuthorityType {
   readonly owners: readonly OwnerType[];
@@ -127,7 +127,7 @@ interface AuthorityType {
 /** Bind each newly admitted capability once while deduplicating its actual identity across ancestors. */
 function authority(options: Hdf5CallOptionsType, parent?: AuthorityType): AuthorityType {
   const owners = [...(parent?.owners ?? [])];
-  for (const ledger of [createArchiveLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
+  for (const ledger of [createFormatLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
     if (!owners.some((owner) => owner.identity === ledger)) {
       const reserve = ledger.reserve, inspect = ledger.inspect;
       if (typeof reserve !== "function" || typeof inspect !== "function") {
@@ -161,7 +161,7 @@ function fresh(): WorkType {
     links: 0,
   };
 }
-function charge(auth: AuthorityType, work: WorkType, kind: keyof ArchiveWorkType, count: number): void {
+function charge(auth: AuthorityType, work: WorkType, kind: keyof FormatWorkType, count: number): void {
   assertInteger(count, "HDF5 work");
   for (const owner of auth.owners) owner.reserve(kind, count);
   work[kind] += count;
@@ -189,7 +189,7 @@ function compare(a: Uint8Array, b: Uint8Array): number {
 }
 
 /** Open finite legacy metadata without following links or acquiring host resources. */
-export async function openHdf5(input: ByteSourceType, inputOptions: Hdf5OpenOptionsType): Promise<Hdf5FileType> {
+export async function openHdf5(input: ByteSource, inputOptions: Hdf5OpenOptionsType): Promise<Hdf5File> {
   const options = { ...inputOptions };
   if (options.profile !== "classic-contiguous") {
     throw new TypeError("Select the classic-contiguous HDF5 profile explicitly.");
@@ -230,7 +230,7 @@ export async function openHdf5(input: ByteSourceType, inputOptions: Hdf5OpenOpti
     lifetime[key] += n;
     if (work !== lifetime) work[key] += n;
   }
-  function reserve(auth: AuthorityType, work: WorkType, kind: keyof ArchiveWorkType, n: number): void {
+  function reserve(auth: AuthorityType, work: WorkType, kind: keyof FormatWorkType, n: number): void {
     charge(auth, work, kind, n);
     if (work !== lifetime) lifetime[kind] += n;
   }
@@ -517,7 +517,7 @@ export async function openHdf5(input: ByteSourceType, inputOptions: Hdf5OpenOpti
       ? new Uint32Array(length)
       : new BigUint64Array(length);
   }
-  async function dataset(name: string, call: Hdf5CallOptionsType = {}): Promise<Hdf5DatasetType> {
+  async function dataset(name: string, call: Hdf5CallOptionsType = {}): Promise<Hdf5Dataset> {
     const auth = authority({ ...call }, opening), work = fresh();
     auth.signal?.throwIfAborted();
     if (typeof name !== "string" || name.length > policy.name) throw new TypeError("HDF5 dataset name exceeds policy.");
@@ -627,7 +627,7 @@ export async function openHdf5(input: ByteSourceType, inputOptions: Hdf5OpenOpti
         a.signal?.throwIfAborted();
         return { values: out, integrity: "not-provided", work: Object.freeze({ ...w }) };
       },
-      source(input: Hdf5CallOptionsType = {}): ByteSourceType {
+      source(input: Hdf5CallOptionsType = {}): ByteSource {
         const a = authority({ ...input }, auth);
         a.signal?.throwIfAborted();
         return Object.freeze({

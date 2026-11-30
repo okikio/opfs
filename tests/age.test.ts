@@ -6,10 +6,10 @@ import { expect } from "@std/expect";
 import { decodeBase64, encodeBase64 } from "@std/encoding/base64";
 import { openZip } from "../src/archive/zip/mod.ts";
 import zipFixture from "./fixtures/arfs/zip.json" with { type: "json" };
-import { AgeError, createArchiveLedger, openAge } from "../src/crypto/age/mod.ts";
-import type { AgeAeadType, AgeOpenedType, AgeOpenOptionsType } from "../src/crypto/age/mod.ts";
+import { AgeError, createFormatLedger, openAge } from "../src/crypto/age/mod.ts";
+import type { AgeAead, AgeOpened, AgeOpenOptionsType } from "../src/crypto/age/mod.ts";
 import { createNodeAgeAead } from "../src/crypto/age/node.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import native from "./fixtures/age/independent.json" with { type: "json" };
 import cctv from "./fixtures/age/cctv.json" with { type: "json" };
 
@@ -20,11 +20,11 @@ const nativeAead = createNodeAgeAead({ createDecipheriv });
 // This is explicit test injection, not a production capability fallback. The
 // Bun CI job declares Deno through Mise; an absent/wrong executable fails tests.
 const oracle = versions.bun === undefined ? undefined : createDenoAgeOracle(env.OPFS_AGE_TEST_DENO ?? "deno");
-const aead: AgeAeadType = oracle ?? nativeAead;
+const aead: AgeAead = oracle ?? nativeAead;
 function options(extra: Partial<AgeOpenOptionsType> = {}): AgeOpenOptionsType {
   return { profile: "age-v1-file-key", fileKey: fileKey(), subtle, aead, ...extra };
 }
-function source(wire: Uint8Array, read?: ByteSourceType["read"]): ByteSourceType {
+function source(wire: Uint8Array, read?: ByteSource["read"]): ByteSource {
   return {
     size: wire.length,
     stability: "caller",
@@ -149,7 +149,7 @@ describe("age caller-unlocked payload preview", () => {
     const many = await envelope(original(1), "-> test " + Array.from({ length: 1000 }, () => "x").join(" ") + "\n\n");
     const long = await envelope(original(1), "-> " + "x".repeat(1025) + "\n\n");
     let calls = 0;
-    const provider: AgeAeadType = {
+    const provider: AgeAead = {
       async decrypt(...args) {
         calls++;
         return await aead.decrypt(...args);
@@ -187,7 +187,7 @@ describe("age caller-unlocked payload preview", () => {
   it("does not publish the crypto provider's retained plaintext storage", async () => {
     const { wire } = await envelope(original(19));
     let retained: Uint8Array | undefined;
-    const provider: AgeAeadType = {
+    const provider: AgeAead = {
       async decrypt(...args) {
         retained = await aead.decrypt(...args);
         return retained;
@@ -211,7 +211,7 @@ describe("age caller-unlocked payload preview", () => {
     });
     await expect(openAge(input, options({ maxDecodedBytes: 0 }))).rejects.toThrow();
     expect(reads).toBe(0);
-    const ledger = createArchiveLedger({ maxRequests: 100 });
+    const ledger = createFormatLedger({ maxRequests: 100 });
     const owner = await openAge(input, options({ ledger }));
     try {
       ledger.reserve("requests", 100 - ledger.inspect().requests);
@@ -234,7 +234,7 @@ describe("age caller-unlocked payload preview", () => {
     const { wire } = await envelope(original(10));
     const controller = new AbortController();
     let reads = 0, armed = false;
-    const local = createArchiveLedger({ maxRequests: 100 });
+    const local = createFormatLedger({ maxRequests: 100 });
     const ledger = {
       inspect: () => local.inspect(),
       reserve(kind: Parameters<typeof local.reserve>[0], count: number) {
@@ -282,7 +282,7 @@ describe("age caller-unlocked payload preview", () => {
     const gate = Promise.withResolvers<Uint8Array>();
     const entered = Promise.withResolvers<void>();
     let gated = false;
-    const provider: AgeAeadType = {
+    const provider: AgeAead = {
       async decrypt(...args) {
         if (!gated) return await aead.decrypt(...args);
         entered.resolve();
@@ -303,7 +303,7 @@ describe("age caller-unlocked payload preview", () => {
   it("permits a borrowed callback to cancel promptly without publishing bytes", async () => {
     const { wire } = await envelope(original(5));
     const hook: { cancel?: () => void } = {};
-    const provider: AgeAeadType = {
+    const provider: AgeAead = {
       async decrypt(...args) {
         const result = await aead.decrypt(...args);
         hook.cancel?.();
@@ -329,7 +329,7 @@ describe("age caller-unlocked payload preview", () => {
     const { wire } = await envelope(original(1));
     for (const reason of [undefined, new Error("provider unavailable"), Object.freeze({ code: "provider-fault" })]) {
       const failures: unknown[] = [];
-      const provider: AgeAeadType = {
+      const provider: AgeAead = {
         async decrypt() {
           throw reason;
         },
@@ -465,7 +465,7 @@ describe("age native and immutable CCTV evidence", () => {
   for (const item of cctv.vectors.filter((item) => item.expected !== "success")) {
     it(`refuses CCTV ${item.name}: ${item.expected}`, async () => {
       const key = Uint8Array.from(item.fileKeyHex.match(/../g)!, (byte) => Number.parseInt(byte, 16));
-      let owner: AgeOpenedType | undefined;
+      let owner: AgeOpened | undefined;
       const failures: unknown[] = [];
       try {
         owner = await openAge(source(decodeBase64(item.wireBase64)), options({ fileKey: key }));

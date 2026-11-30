@@ -2,9 +2,9 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
 import { createByteSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
+import type { ByteSource } from "../src/source.ts";
 import nativeFixture from "./fixtures/mcap/independent.json" with { type: "json" };
-import { createArchiveLedger, openMcap } from "../src/dataset/mcap.ts";
+import { createFormatLedger, openMcap } from "../src/dataset/mcap.ts";
 import type { McapOpenOptionsType } from "../src/dataset/mcap.ts";
 const utf8 = new TextEncoder();
 const join = (...parts: Uint8Array[]): Uint8Array => {
@@ -207,7 +207,7 @@ describe("MCAP major0 bounded uncompressed view", () => {
   it("keeps opening lifetime and external operation ledgers authoritative before payload callbacks", async () => {
     let calls = 0;
     const b = plain();
-    const source: ByteSourceType = {
+    const source: ByteSource = {
       size: b.length,
       stability: "caller",
       async read(o, n) {
@@ -215,14 +215,14 @@ describe("MCAP major0 bounded uncompressed view", () => {
         return b.slice(o, o + n);
       },
     };
-    const ledger = createArchiveLedger({ maxSourceBytes: 1 << 20 });
+    const ledger = createFormatLedger({ maxSourceBytes: 1 << 20 });
     const recording = await openMcap(source, { ...options, ledger });
     ledger.reserve("sourceBytes", (1 << 20) - ledger.inspect().sourceBytes);
     const before = calls;
     await expect(recording.read(0, { length: 1 })).rejects.toThrow("limit");
     expect(calls).toBe(before);
     const second = await open();
-    const external = createArchiveLedger({ maxSourceBytes: 0 });
+    const external = createFormatLedger({ maxSourceBytes: 0 });
     await expect(second.read(0, { length: 1, ledger: external })).rejects.toThrow("limit");
   });
   it("observes synchronous abort from the final foreign request reservation before source I/O", async () => {
@@ -238,7 +238,7 @@ describe("MCAP major0 bounded uncompressed view", () => {
         return { sourceBytes: 0, requests: 0, decodedBytes: 0, outputBytes: 0 };
       },
     };
-    const source: ByteSourceType = {
+    const source: ByteSource = {
       size: bytes.length,
       stability: "caller",
       async read(o, n) {
@@ -268,7 +268,7 @@ describe("MCAP major0 bounded uncompressed view", () => {
   it("admits all materialized stored bytes through decoded budgets before callbacks", async () => {
     let calls = 0;
     const bytes = plain(),
-      source: ByteSourceType = {
+      source: ByteSource = {
         size: bytes.length,
         stability: "caller",
         async read(o, n) {
@@ -289,7 +289,7 @@ describe("MCAP major0 bounded uncompressed view", () => {
     expect(read.work.decodedBytes).toBe(1);
   });
   it("does not double-charge an identical external ledger passed again by a child", async () => {
-    const ledger = createArchiveLedger({ maxSourceBytes: 1 << 20 });
+    const ledger = createFormatLedger({ maxSourceBytes: 1 << 20 });
     const recording = await open(plain(), { ledger });
     const before = ledger.inspect().sourceBytes;
     await recording.read(0, { length: 1, ledger });
@@ -335,7 +335,7 @@ describe("MCAP major0 bounded uncompressed view", () => {
   });
   it("uses native byte extents across realms and refuses shadowed short extents", async () => {
     const b = plain();
-    const source: ByteSourceType = {
+    const source: ByteSource = {
       size: b.length,
       stability: "caller",
       async read(o, n) {
@@ -343,7 +343,7 @@ describe("MCAP major0 bounded uncompressed view", () => {
       },
     };
     expect((await openMcap(source, options)).messageCount).toBe(1);
-    const bad: ByteSourceType = {
+    const bad: ByteSource = {
       size: b.length,
       stability: "caller",
       async read(_o, n) {

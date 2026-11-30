@@ -18,8 +18,8 @@ import type {
 } from "./types.ts";
 import { decodeBase64, encodeBase64 } from "@std/encoding/base64";
 import { isBytes, toView } from "../../bytes.ts";
-import type { FetchType } from "../../request.ts";
-export type { FetchType } from "../../request.ts";
+import type { FetchType } from "../../client/request.ts";
+export type { FetchType } from "../../client/request.ts";
 
 /** Observed SDK wire compatibility, not a stable provider REST specification. */
 export const NETLIFY_PROFILE = "netlify-blobs-11.1.7-api-v1";

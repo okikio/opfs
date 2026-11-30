@@ -1,8 +1,8 @@
 import { isBytes, toView } from "../../bytes.ts";
 import { aggregate, close } from "../../close.ts";
 import { openBytes } from "../../stream/mod.ts";
-import type { ByteReaderType } from "../../stream/mod.ts";
-import { assertInteger } from "../budget.ts";
+import type { ByteReader } from "../../stream/mod.ts";
+import { assertInteger } from "../../format/budget.ts";
 import { crc32 } from "../../hash.ts";
 
 /** A source is consumed only after its name and limits are admitted. No link entries are accepted. */
@@ -75,7 +75,7 @@ interface DirectoryType {
 }
 /** One acquired stream reader, with exactly one cancellation/release attempt. */
 interface SourceOwnerType {
-  readonly reader: ByteReaderType;
+  readonly reader: ByteReader;
   complete: boolean;
   retirement?: Promise<void>;
 }

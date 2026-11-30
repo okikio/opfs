@@ -3,8 +3,8 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { openCar } from "../src/content/car.ts";
 import { createBlobSource } from "../src/source.ts";
-import { createArchiveLedger, openUnixfs } from "../src/content/unixfs.ts";
-import type { UnixfsBlockReaderType, UnixfsNodeType } from "../src/content/unixfs.ts";
+import { createFormatLedger, openUnixfs } from "../src/content/unixfs/mod.ts";
+import type { UnixfsBlockReaderType, UnixfsNodeType } from "../src/content/unixfs/mod.ts";
 import { parseCid } from "../src/content/cid.ts";
 import adapted from "./fixtures/unixfs/authored.json" with { type: "json" };
 import inlineFailure from "./fixtures/unixfs/inline-failure.json" with { type: "json" };
@@ -417,7 +417,7 @@ describe("UnixFS composed block sources and aggregate owners", () => {
   });
 
   it("charges the same external ledger once and refuses exhausted request owners before acquisition", async () => {
-    const data = await graph(), ledger = createArchiveLedger();
+    const data = await graph(), ledger = createFormatLedger();
     const value = await openUnixfs(data.root.cid, data.read, { subtle: crypto.subtle, ledger });
     if (value.kind !== "file") throw new Error("Expected file");
     const before = ledger.inspect(),
@@ -426,7 +426,7 @@ describe("UnixFS composed block sources and aggregate owners", () => {
     for (const key of ["requests", "sourceBytes", "decodedBytes", "outputBytes"] as const) {
       expect(after[key] - before[key]).toBe(result.work[key]);
     }
-    const exhausted = createArchiveLedger({ maxRequests: 0 }), calls = data.calls();
+    const exhausted = createFormatLedger({ maxRequests: 0 }), calls = data.calls();
     await expect(value.read({ offset: 1, length: 1, ledger: exhausted })).rejects.toMatchObject({
       code: "budget-exceeded",
     });

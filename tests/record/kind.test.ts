@@ -5,10 +5,10 @@ import { drizzle } from "drizzle-orm/sqlite-proxy";
 
 import { createFileSystem } from "../../mod.ts";
 import { createRecordAdapter } from "../../src/adapter/record.ts";
-import { Db0Backend, type Db0DatabaseType, type Db0StatementType } from "../../src/backend/db0/driver.ts";
+import { Db0Backend, type Db0Database, type Db0Statement } from "../../src/backend/db0/driver.ts";
 import { createDrizzleDriver } from "../../src/backend/drizzle/driver.ts";
 import { defineRecordDriver } from "../../src/driver/record.ts";
-import type { RecordDriverType } from "../../src/driver/record.ts";
+import type { RecordDriver } from "../../src/driver/record.ts";
 import { withReleases } from "../close.ts";
 
 /** Real column objects define the selection order returned by SQLite proxy's documented row API. */
@@ -39,7 +39,7 @@ function row(overrides: Readonly<Record<string, unknown>>): Record<string, unkno
 }
 
 /** Adapter's common row conversion, isolated from SQL grammar tests. */
-function driver(lane: "db0" | "drizzle", value: Record<string, unknown>): RecordDriverType {
+function driver(lane: "db0" | "drizzle", value: Record<string, unknown>): RecordDriver {
   if (lane === "db0") {
     const converted = {
       ...value,
@@ -47,12 +47,12 @@ function driver(lane: "db0" | "drizzle", value: Record<string, unknown>): Record
       last_modified: value.lastModified,
       media_type: value.mediaType,
     };
-    const statement: Db0StatementType = {
+    const statement: Db0Statement = {
       get: () => Promise.resolve(converted),
       all: () => Promise.resolve([converted]),
       run: () => Promise.resolve({ success: true }),
     };
-    const database: Db0DatabaseType = { dialect: "sqlite", prepare: () => statement };
+    const database: Db0Database = { dialect: "sqlite", prepare: () => statement };
     return defineRecordDriver(new Db0Backend(database, statement, statement, statement, statement, false), {
       name: "db0-admission",
     });

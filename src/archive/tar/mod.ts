@@ -1,12 +1,12 @@
-import type { ByteSourceType } from "../../source.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger } from "../budget.ts";
-import { ArchiveError, invalid, unsupported } from "../error.ts";
-import type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../budget.ts";
+import type { ByteSource } from "../../source.ts";
+import { assertInteger, createFormatLedger, FormatBudget } from "../../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../../format/error.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 import { padding } from "./block.ts";
-export { ArchiveError } from "../error.ts";
-export { createArchiveLedger } from "../budget.ts";
-export type { ArchiveErrorCodeType } from "../error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../budget.ts";
+export { FormatError } from "../../format/error.ts";
+export { createFormatLedger } from "../../format/budget.ts";
+export type { FormatErrorCodeType } from "../../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 
 /** One TAR entry. Names and links are metadata, never automatically host paths. */
 export interface TarEntryType {
@@ -30,7 +30,7 @@ export interface TarSparseType {
 
 /** Header scanning is sequential; a random-access source can skip padded payload extents.
  * Opening byte/request limits also bound aggregate work across subsequent indexed reads. */
-export interface TarOpenOptionsType extends ArchiveLimitsType {
+export interface TarOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** Total nonzero headers, including extensions. Default 100,000. */
   readonly maxEntries?: number;
@@ -45,7 +45,7 @@ export interface TarOpenOptionsType extends ArchiveLimitsType {
 }
 
 /** Limits and cancellation for reading one tar member. */
-export interface TarReadOptionsType extends ArchiveLimitsType {
+export interface TarReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly offset?: number;
   readonly length?: number;
@@ -55,13 +55,13 @@ export interface TarReadOptionsType extends ArchiveLimitsType {
 export interface TarReadType {
   readonly bytes: Uint8Array;
   readonly integrity: "header-checksum-only";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 
 /** The source remains borrowed; opening eagerly retains only bounded entry metadata. */
-export interface TarArchiveType {
+export interface TarArchive {
   readonly entries: readonly TarEntryType[];
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
@@ -75,7 +75,7 @@ export interface TarArchiveType {
 }
 
 /** Open uncompressed ustar/PAX, GNU long metadata, and indexed GNU PAX sparse 1.0 without following links. */
-export async function openTar(input: ByteSourceType, supplied: TarOpenOptionsType = {}): Promise<TarArchiveType> {
+export async function openTar(input: ByteSource, supplied: TarOpenOptionsType = {}): Promise<TarArchive> {
   const options = { ...supplied };
   const { size, identity, stability } = input;
   assertInteger(size, "TAR source size");
@@ -88,22 +88,22 @@ export async function openTar(input: ByteSourceType, supplied: TarOpenOptionsTyp
   if (!stability && !options.allowUnverifiedSource) {
     throw unsupported("TAR index reads require declared source stability or explicit unverified-source acceptance.");
   }
-  const source: ByteSourceType = {
+  const source: ByteSource = {
     size,
     read: input.read.bind(input),
     ...(identity === undefined ? {} : { identity }),
     ...(stability === undefined ? {} : { stability }),
   };
-  const local = createArchiveLedger(options);
+  const local = createFormatLedger(options);
   const opening = options.ledger;
-  const lifetime: ArchiveLedgerType = {
+  const lifetime: FormatLedger = {
     reserve(kind, count) {
       local.reserve(kind, count);
       opening?.reserve(kind, count);
     },
     inspect: () => local.inspect(),
   };
-  const budget = new ArchiveBudget(source, { ...options, ledger: lifetime }, options.signal);
+  const budget = new FormatBudget(source, { ...options, ledger: lifetime }, options.signal);
   const parser = new TarHeaders(options, true);
   const entries: TarEntryType[] = [];
   const offsets: number[] = [];
@@ -152,7 +152,7 @@ export async function openTar(input: ByteSourceType, supplied: TarOpenOptionsTyp
         : options.signal ?? readOptions.signal;
       signal?.throwIfAborted();
       const additional = readOptions.ledger;
-      const target: ArchiveLedgerType = {
+      const target: FormatLedger = {
         reserve(kind, count) {
           lifetime.reserve(kind, count);
           if (additional && additional !== opening) additional.reserve(kind, count);
@@ -173,7 +173,7 @@ export async function openTar(input: ByteSourceType, supplied: TarOpenOptionsTyp
       // credits record actual work without charging the same aggregate owner twice.
       let sourceCredit = sourceBytes;
       let requestCredit = requests;
-      const ledger: ArchiveLedgerType = {
+      const ledger: FormatLedger = {
         reserve(kind, count) {
           if (kind === "sourceBytes" && count <= sourceCredit) sourceCredit -= count;
           else if (kind === "requests" && count <= requestCredit) requestCredit -= count;
@@ -181,9 +181,9 @@ export async function openTar(input: ByteSourceType, supplied: TarOpenOptionsTyp
         },
         inspect: () => target.inspect(),
       };
-      const readBudget = new ArchiveBudget(source, { ...readOptions, ledger }, signal);
+      const readBudget = new FormatBudget(source, { ...readOptions, ledger }, signal);
       if (sourceBytes > readBudget.limits.maxSourceBytes || requests > readBudget.limits.maxRequests) {
-        throw new ArchiveError("budget-exceeded", "TAR selected physical work exceeds policy.");
+        throw new FormatError("budget-exceeded", "TAR selected physical work exceeds policy.");
       }
       readBudget.output(length);
       readBudget.decoded(length);
@@ -253,11 +253,11 @@ export class TarHeaders {
         if (this.#pending) throw invalid("TAR extension has no following member.");
         return null;
       }
-      if (this.#headers++ >= this.#maximum) throw new ArchiveError("budget-exceeded", "TAR header limit exceeded.");
+      if (this.#headers++ >= this.#maximum) throw new FormatError("budget-exceeded", "TAR header limit exceeded.");
       let checksum = 0;
       for (let index = 0; index < 512; index++) checksum += index >= 148 && index < 156 ? 32 : header[index]!;
       if (octal(header.subarray(148, 156)) !== checksum) {
-        throw new ArchiveError("checksum-mismatch", "TAR header checksum failed.");
+        throw new FormatError("checksum-mismatch", "TAR header checksum failed.");
       }
       const magic = header.subarray(257, 265);
       const posix = magic.every((byte, index) => byte === [117, 115, 116, 97, 114, 0, 48, 48][index]);
@@ -267,7 +267,7 @@ export class TarHeaders {
       if (type === 120 || type === 103 || type === 76 || type === 75) {
         const rawSize = octal(header.subarray(124, 136));
         if (rawSize > this.#metadataMaximum - this.#metadata) {
-          throw new ArchiveError("budget-exceeded", "TAR metadata byte limit exceeded.");
+          throw new FormatError("budget-exceeded", "TAR metadata byte limit exceeded.");
         }
         this.#metadata += rawSize;
         decoded(rawSize);
@@ -342,7 +342,7 @@ export class TarHeaders {
         if (!sparseName || sparseName.includes("\0")) throw invalid("GNU sparse name is empty or contains NUL.");
         const logical = decimal(values.get("GNU.sparse.realsize")!);
         if (logical > this.#logicalMaximum - this.#logical) {
-          throw new ArchiveError("budget-exceeded", "Sparse logical bytes exceed policy.");
+          throw new FormatError("budget-exceeded", "Sparse logical bytes exceed policy.");
         }
         this.#logical += logical;
         const sparse = await this.#map(read, decoded, size, logical);
@@ -370,7 +370,7 @@ export class TarHeaders {
     while (true) {
       if (512 > storedSize - mapBytes) throw invalid("GNU sparse map exceeds its declared physical payload.");
       if (512 > this.#metadataMaximum - this.#metadata) {
-        throw new ArchiveError("budget-exceeded", "Sparse map metadata exceeds policy.");
+        throw new FormatError("budget-exceeded", "Sparse map metadata exceeds policy.");
       }
       this.#metadata += 512;
       decoded(512);
@@ -390,7 +390,7 @@ export class TarHeaders {
         if (count === undefined) {
           count = number;
           if (count > this.#extentMaximum - this.#extents) {
-            throw new ArchiveError("budget-exceeded", "Sparse extent count exceeds policy.");
+            throw new FormatError("budget-exceeded", "Sparse extent count exceeds policy.");
           }
           this.#extents += count;
         } else if (offset === undefined) offset = number;

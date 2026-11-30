@@ -2,9 +2,9 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import type { ByteSourceType } from "../src/source.ts";
-import { createArchiveLedger, createBzipDecoder } from "../src/archive/bzip.ts";
-import type { BzipOptionsType } from "../src/archive/bzip.ts";
+import type { ByteSource } from "../src/source.ts";
+import { createBzipDecoder, createFormatLedger } from "../src/codec/bzip.ts";
+import type { BzipOptionsType } from "../src/codec/bzip.ts";
 import fixture from "./fixtures/bzip/independent.json" with { type: "json" };
 
 function source(bytes: Uint8Array) {
@@ -85,7 +85,7 @@ describe("BZip2 evidence and admission", () => {
     expect(counters).toEqual({ size: 1, identity: 1, stability: 1, read: 1 });
     for (const overrides of [{ stability: "truthy" }, { identity: 42 }, { identity: "x".repeat(8193) }]) {
       expect(() =>
-        createBzipDecoder({ ...source(packed), ...overrides } as unknown as ByteSourceType, {
+        createBzipDecoder({ ...source(packed), ...overrides } as unknown as ByteSource, {
           allowUnverifiedSource: true,
         })
       ).toThrow();
@@ -325,7 +325,7 @@ describe("BZip2 evidence and admission", () => {
     ) {
       await expect(decode(packed, options)).rejects.toMatchObject({ code: "budget-exceeded" });
     }
-    const ledger = createArchiveLedger({ maxOutputBytes: 0 });
+    const ledger = createFormatLedger({ maxOutputBytes: 0 });
     await expect(decode(packed, { ledger })).rejects.toMatchObject({ code: "budget-exceeded" });
     expect(() => createBzipDecoder(source(packed), { maxMemoryBytes: 0 })).toThrow();
     for (

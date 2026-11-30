@@ -1,8 +1,8 @@
-import { resolveLimit } from "./check.ts";
+import { resolveLimit } from "../integer.ts";
 import { retry, RetryError } from "@std/async/retry";
-import { aggregate, close } from "./close.ts";
-import { createCancellation, retainCancellation } from "./abort.ts";
-import type { CancellationPrimaryType, CancellationType } from "./abort.ts";
+import { aggregate, close } from "../close.ts";
+import { createCancellation, retainCancellation } from "../cancellation.ts";
+import type { CancellationPrimaryType, CancellationType } from "../cancellation.ts";
 import { readResponse } from "./response.ts";
 import { z } from "zod";
 
@@ -28,7 +28,7 @@ export const RequestPolicySchema: z.ZodType<RequestPolicyType, RequestPolicyType
 }).strict();
 
 /** A validated direct-client request policy. */
-export type RequestPolicyType = import("./schema/types.ts").RequestPolicyType;
+export type RequestPolicyType = import("../schema/types.ts").RequestPolicyType;
 
 /**
  * Callable Web Fetch contract used by storage clients.
@@ -140,7 +140,7 @@ interface RequestAttemptType {
 }
 
 /** Resolves and validates the shared request policy. */
-export function getRequestPolicy(
+export function parseRequestPolicy(
   policy: RequestPolicyType | undefined,
 ): Required<Omit<RequestPolicyType, "timeoutMs">> & {
   readonly timeoutMs?: number | false;
@@ -405,7 +405,7 @@ export async function sendRequest(
     readonly metrics?: RequestMetrics;
   },
 ): Promise<Response> {
-  const policy = getRequestPolicy(options.policy);
+  const policy = parseRequestPolicy(options.policy);
   const attempts = options.replayable === false ? 1 : policy.retries! + 1;
   let attempt = 0;
   let fetches = 0;

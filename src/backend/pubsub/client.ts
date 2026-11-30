@@ -1,12 +1,12 @@
 /** Native Google Cloud Pub/Sub unary REST messages and explicit delivery settlement. @module */
-import { toInteger } from "../../check.ts";
-import { type JsonLimitsType, parseJson } from "../../json.ts";
+import { checkInteger } from "../../integer.ts";
+import { type JsonLimitsType, parseJson } from "../../client/json.ts";
 import { z } from "zod";
 import { decodeBase64, encodeBase64 } from "@std/encoding/base64";
 import { isBytes, toView } from "../../bytes.ts";
-import { sendRequest } from "../../request.ts";
-import type { FetchType } from "../../request.ts";
-import { readResponse } from "../../response.ts";
+import { sendRequest } from "../../client/request.ts";
+import type { FetchType } from "../../client/request.ts";
+import { readResponse } from "../../client/response.ts";
 import { openBytes } from "../../stream/mod.ts";
 import { close } from "../../close.ts";
 
@@ -323,8 +323,8 @@ export class PubsubClient {
     this.#project = project;
     this.#fetch = suppliedFetch.bind(options);
     this.#credentials = credentials?.bind(options);
-    this.#timeout = toInteger(options.timeoutMs ?? 60000, "Pub/Sub integer", 300000, 1);
-    this.#maximum = toInteger(options.maxMessages ?? 100, "Pub/Sub integer", 1000, 1);
+    this.#timeout = checkInteger(options.timeoutMs ?? 60000, "Pub/Sub integer", 300000, 1);
+    this.#maximum = checkInteger(options.maxMessages ?? 100, "Pub/Sub integer", 1000, 1);
   }
   /** Every exposed operation is nonreplayable. Classify a known refusal before unused-body cleanup so its independent failure cannot invent uncertainty. */
   async #request<T>(
@@ -404,7 +404,7 @@ export class PubsubClient {
     signal?.throwIfAborted();
     topic = resourceId(topic);
     if (!Array.isArray(messages)) throw new TypeError("Pub/Sub publish requires a finite message array.");
-    const count = toInteger(messages.length, "Pub/Sub integer", this.#maximum, 1),
+    const count = checkInteger(messages.length, "Pub/Sub integer", this.#maximum, 1),
       wire: { data?: string; attributes?: Readonly<Record<string, string>> }[] = [];
     let total = 0, wireBytes = 15;
     for (let index = 0; index < count; index++) {
@@ -418,7 +418,7 @@ export class PubsubClient {
         throw new TypeError("Pub/Sub message data requires bytes.");
       }
       const view = suppliedBytes === undefined ? new Uint8Array(0) : toView(suppliedBytes);
-      toInteger(view.length, "Pub/Sub integer", PUBSUB_MESSAGE_BYTES);
+      checkInteger(view.length, "Pub/Sub integer", PUBSUB_MESSAGE_BYTES);
       // Take byte ownership before another caller getter can mutate the borrowed view.
       const bytes = new Uint8Array(view), attrs = attributes(message.attributes);
       if (!bytes.length && !Object.keys(attrs).length) {
@@ -447,7 +447,7 @@ export class PubsubClient {
     const signal = options.signal, count = options.maxMessages;
     signal?.throwIfAborted();
     subscription = resourceId(subscription);
-    toInteger(count, "Pub/Sub integer", this.#maximum, 1);
+    checkInteger(count, "Pub/Sub integer", this.#maximum, 1);
     return await this.#request("subscriptions", subscription, "pull", { maxMessages: count }, (value) => {
       const deliveries = parse(PullSchema, value).receivedMessages ?? [];
       if (deliveries.length > count) throw new RangeError("Pub/Sub returned more messages than requested.");
@@ -496,7 +496,7 @@ export class PubsubClient {
     const signal = options.signal;
     signal?.throwIfAborted();
     subscription = resourceId(subscription);
-    const ids = this.#ackIds(ackIds), deadline = toInteger(seconds, "Pub/Sub integer", 600);
+    const ids = this.#ackIds(ackIds), deadline = checkInteger(seconds, "Pub/Sub integer", 600);
     await this.#request("subscriptions", subscription, "modifyAckDeadline", {
       ackIds: ids,
       ackDeadlineSeconds: deadline,
@@ -506,7 +506,7 @@ export class PubsubClient {
   }
   #ackIds(input: readonly string[]): readonly string[] {
     if (!Array.isArray(input)) throw new TypeError("Pub/Sub acknowledgement requires a finite token array.");
-    const count = toInteger(input.length, "Pub/Sub integer", this.#maximum, 1), ids: string[] = [];
+    const count = checkInteger(input.length, "Pub/Sub integer", this.#maximum, 1), ids: string[] = [];
     for (let index = 0; index < count; index++) ids.push(token(input[index], 8192));
     if (new Set(ids).size !== count) throw new TypeError("Duplicate Pub/Sub acknowledgement tokens.");
     return ids;

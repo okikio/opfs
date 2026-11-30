@@ -32,7 +32,7 @@ export async function preview(bytes: ArrayBuffer) {
 }
 ```
 
-`createByteSource` owns its input snapshot. A custom `ByteSourceType` remains borrowed: the reader captures its size,
+`createByteSource` owns its input snapshot. A custom `ByteSource` remains borrowed: the reader captures its size,
 identity, stability and read method, but never closes it. Provider or caller stability must keep every subsequent range
 in the same physical snapshot. An identity alone does not establish that contract. `allowUnverifiedSource: true` is an
 explicit escape hatch, without a consistency or authentication guarantee.

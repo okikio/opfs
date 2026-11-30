@@ -2,7 +2,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { FlatBuffers } from "../src/dataset/arrow/flatbuffers.ts";
-import { ArchiveError } from "../src/archive/error.ts";
+import { FormatError } from "../src/format/error.ts";
 
 /** Fixed physical table grammar: root@0, vtable@8, object@16, scalar fields@20/24. */
 function table(): Uint8Array {
@@ -25,8 +25,8 @@ function failure(operation: () => unknown, code: "invalid-archive" | "budget-exc
   } catch (error) {
     caught = error;
   }
-  expect(caught).toBeInstanceOf(ArchiveError);
-  if (!(caught instanceof ArchiveError)) throw new Error("Expected categorized FlatBuffers refusal.");
+  expect(caught).toBeInstanceOf(FormatError);
+  if (!(caught instanceof FormatError)) throw new Error("Expected categorized FlatBuffers refusal.");
   expect(caught.code).toBe(code);
 }
 

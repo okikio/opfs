@@ -5,12 +5,12 @@
  */
 import { AzureError } from "./error.ts";
 import type { ObjectReceiptType, ObjectStatType } from "../../driver/object.ts";
-import type { ResponseTextType } from "../../response.ts";
-import { readResponse } from "../../response.ts";
+import type { ResponseTextType } from "../../client/response.ts";
+import { readResponse } from "../../client/response.ts";
 import { getXmlElements, getXmlText, getXmlValue, parseXmlRoot } from "../../xml.ts";
 
 /** Converts Azure response headers to provider-neutral object metadata. */
-export function getStat(headers: Headers): ObjectStatType {
+export function parseStat(headers: Headers): ObjectStatType {
   const metadata: Record<string, string> = {};
   for (const [name, value] of headers) {
     if (name.toLowerCase().startsWith("x-ms-meta-")) metadata[name.slice("x-ms-meta-".length)] = value;
@@ -72,12 +72,12 @@ export function getName(node: Parameters<typeof getXmlText>[0]): string | undefi
 }
 
 /** Returns this publication's acknowledgement, never a later writer's properties. */
-export function getReceipt(
+export function createReceipt(
   response: Response,
   size: number,
   properties: Pick<ObjectStatType, "mediaType" | "metadata">,
 ): ObjectReceiptType {
-  const stat = getStat(response.headers);
+  const stat = parseStat(response.headers);
   return {
     size,
     ...(properties.mediaType === undefined ? {} : { mediaType: properties.mediaType }),

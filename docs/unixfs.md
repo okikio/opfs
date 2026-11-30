@@ -34,10 +34,10 @@ response. Request admission happens before the callback; serialized byte admissi
 known, before this module copies or hashes it. A CAR reader can supply the callback with this adapter:
 
 ```ts
-import type { CarReaderType } from "@okikio/opfs/content/car";
+import type { CarReader } from "@okikio/opfs/content/car";
 import type { UnixfsBlockReaderType } from "@okikio/opfs/content/unixfs";
 
-export function carBlocks(car: CarReaderType): UnixfsBlockReaderType {
+export function carBlocks(car: CarReader): UnixfsBlockReaderType {
   return async (cid, options) => {
     const block = await car.read(cid, options);
     return block.bytes;
@@ -64,10 +64,10 @@ child, so it does not claim complete-file availability. An empty range performs 
 new about unexamined children.
 
 ```ts
-import type { ByteSourceType } from "@okikio/opfs/source";
-import type { UnixfsFileType } from "@okikio/opfs/content/unixfs";
+import type { ByteSource } from "@okikio/opfs/source";
+import type { UnixfsFile } from "@okikio/opfs/content/unixfs";
 
-export async function verifiedUnixfsSource(file: UnixfsFileType): Promise<ByteSourceType> {
+export async function verifiedUnixfsSource(file: UnixfsFile): Promise<ByteSource> {
   const result = await file.verify({ maxSourceBytes: 8 * 1024 * 1024, maxRequests: 2048 });
   console.log(result.scope, result.work);
   return file.source({ maxSourceBytes: 8 * 1024 * 1024, maxOutputBytes: 1024 * 1024 });
