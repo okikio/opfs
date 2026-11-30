@@ -1,4 +1,11 @@
-/** Checks the selected Git range with the existing pinned Conventional Commits tool. @module */
+/**
+ * Checks the selected Git range with commitlint's Conventional Commits rules.
+ *
+ * commitlint is a pinned dependency of the tools package (`tools/package.json`), so `deno ci` installs it from
+ * `deno.lock` and the check never fetches a tool at run time.
+ *
+ * @module
+ */
 const head = Deno.env.get("HEAD_SHA");
 if (!head) throw new Error("HEAD_SHA is required.");
 let base = Deno.env.get("BASE_SHA");
@@ -11,11 +18,8 @@ if (!base || /^0+$/u.test(base)) {
   if (!result.success) throw new Error("Cannot select the first commit.");
   base = new TextDecoder().decode(result.stdout).trim();
 }
-const status = await new Deno.Command("npx", {
+const status = await new Deno.Command("node_modules/.bin/commitlint", {
   args: [
-    "--yes",
-    "--package=@commitlint/cli@21.2.1",
-    "commitlint",
     "--default-config",
     "--from",
     base,

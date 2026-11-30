@@ -37,7 +37,7 @@ jobs:
         with:
           version: 2026.12.8
           cache: true
-      - uses: $/.github/actions/dependency-cache
+      - uses: $/.github/actions/cache/dependency
       - run: mise run prepare:deps
       - name: Write versions and changelog from the pending changesets
         env:
