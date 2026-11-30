@@ -6,17 +6,10 @@
  * built the addon and library into `.tmp/native` (or `OPFS_NATIVE_DIR`); `bench:local` measures the portable lanes.
  * `BENCH_LARGE=1` adds 64 MiB inputs. Every lane checks its result against the TypeScript oracle before timing.
  */
-import { existsSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { join } from "node:path";
 import process from "node:process";
 import { bench, do_not_optimize } from "mitata";
 import { crc32, crc32Bitwise, Crc64, Sha256 } from "../../src/hash.ts";
-import { pure } from "../../src/native/mod.ts";
-import type { Native } from "../../src/native/types.ts";
-import { createWasmNative } from "../../src/native/wasm.ts";
-import { createNodeNative, type NodeAddon } from "../../src/native/node.ts";
-import { createFfiNative, type FfiHostType } from "../../src/native/ffi.ts";
+import { backends } from "./backends.ts";
 import { report } from "../harness/result.ts";
 
 /** Deterministic bytes, so every lane hashes the same input. */
@@ -30,34 +23,6 @@ function input(length: number): Uint8Array {
     out[at] = state & 255;
   }
   return out;
-}
-
-const folder = process.env.OPFS_NATIVE_DIR ?? join(process.cwd(), ".tmp", "native");
-const library = join(
-  folder,
-  process.platform === "win32" ? "opfs.dll" : process.platform === "darwin" ? "libopfs.dylib" : "libopfs.so",
-);
-
-/** The backends this run can load. */
-async function backends(): Promise<Native[]> {
-  const result: Native[] = [
-    pure,
-    await createWasmNative(readFileSync(new URL("../../src/native/opfs.wasm", import.meta.url))),
-  ];
-  if (process.env.BENCH_NATIVE !== "1") return result;
-  if (existsSync(join(folder, "opfs.node"))) {
-    result.push(createNodeNative(createRequire(import.meta.url)(join(folder, "opfs.node")) as NodeAddon));
-  }
-  if (existsSync(library)) {
-    const deno = (globalThis as { Deno?: unknown }).Deno;
-    const host = deno
-      ? { deno }
-      : (globalThis as { Bun?: unknown }).Bun
-      ? { bun: await import("bun:ffi" as string) }
-      : { node: process.getBuiltinModule("node:ffi") };
-    result.push(createFfiNative(library, host as FfiHostType));
-  }
-  return result;
 }
 
 const sizes = [4096, 1024 * 1024, ...(process.env.BENCH_LARGE === "1" ? [64 * 1024 * 1024] : [])];

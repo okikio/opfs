@@ -2328,13 +2328,15 @@
     "reference Crc64Check",
     "function inspectNative",
     "reference KernelsType",
+    "reference Lz4Kernel",
     "reference Native",
     "reference NativeBackendType",
     "reference NativeOptionsType",
     "variable pure",
     "function resolveKernels",
     "reference Sha256Digest",
-    "function toHex"
+    "function toHex",
+    "reference Xxh32Hash"
   ],
   "./native/ffi": [
     "function createFfiNative",
@@ -2369,18 +2371,24 @@
     "function opfs_crc64_open",
     "function opfs_finish",
     "function opfs_free",
+    "function opfs_lz4_decode",
+    "function opfs_lz4_measure",
     "function opfs_reset",
     "function opfs_sha256_open",
-    "function opfs_update"
+    "function opfs_update",
+    "function opfs_xxh32_open"
   ],
   "./native/types": [
     "interface Checksum",
     "interface Crc64Check",
     "interface KernelsType",
+    "variable LZ4_STATUS_BASE",
+    "interface Lz4Kernel",
     "interface Native",
     "typeAlias NativeBackendType",
     "interface NativeOptionsType",
-    "interface Sha256Digest"
+    "interface Sha256Digest",
+    "interface Xxh32Hash"
   ],
   "./native/wasm": [
     "function createWasmNative",
