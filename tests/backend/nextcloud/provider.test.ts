@@ -6,7 +6,7 @@ import {
   NextcloudPublicationError,
 } from "../../../src/backend/nextcloud/client.ts";
 import { createWebdavClient } from "../../../src/backend/webdav/client.ts";
-import { NEXTCLOUD_ORACLE_BYTES, startNextcloud } from "./container.ts";
+import { NEXTCLOUD_ORACLE_BYTES, openNextcloud } from "./container.ts";
 import { withReleases } from "../../harness/close.ts";
 
 describe("native Nextcloud local-backend chunk wire interoperability", () => {
@@ -15,7 +15,7 @@ describe("native Nextcloud local-backend chunk wire interoperability", () => {
     { timeout: 300_000 },
     async () => {
       await withReleases(async (release) => {
-        const fixture = await startNextcloud();
+        const fixture = await openNextcloud();
         release.push(() => fixture.close());
         const client = new NextcloudClient({
           endpoint: fixture.endpoint,

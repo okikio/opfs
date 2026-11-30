@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { SeafileClient, SeafileError } from "../../../src/backend/seafile/client.ts";
 import { close } from "../../../src/close.ts";
-import { startSeafile } from "./container.ts";
+import { openSeafile } from "./container.ts";
 
 function id(value: unknown): string {
   if (typeof value !== "object" || value === null || !("id" in value) || typeof value.id !== "string") {
@@ -23,7 +23,7 @@ describe("Seafile CE14 and native curl interoperability", () => {
     "preserves complete bytes, actual collision names, replacement and library permissions",
     { timeout: 600_000 },
     async () => {
-      const fixture = await startSeafile();
+      const fixture = await openSeafile();
       let primary: readonly unknown[] = [];
       try {
         const info = await fetch(new URL("api2/server-info/", fixture.endpoint));

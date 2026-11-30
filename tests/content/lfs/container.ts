@@ -92,7 +92,7 @@ base64 /tmp/candidate.bytes
   }
 }
 /** Testcontainers owns native server and CLI; primary release bytes are hash-checked before building the fixture. */
-export async function openLfsFixture(): Promise<LfsFixture> {
+export async function openLfs(): Promise<LfsFixture> {
   const { GenericContainer, Wait } = await import("testcontainers");
   const hashes: Record<string, string> = {
     arm64: "67895dd77b63329796bc5efdd47b57f218e1f7b98717ebaf936a8238dbcaec0f",

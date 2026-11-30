@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { close } from "../../../src/close.ts";
 import { openRedisClient, RedisError } from "../../../src/backend/redis/client.ts";
-import { expectBytes } from "../../harness/facade.ts";
+import { expectBytes } from "../../harness/bytes.ts";
 import { openRedis } from "./container.ts";
 
 describe("separate native Redis and Valkey RESP2 qualification", () => {

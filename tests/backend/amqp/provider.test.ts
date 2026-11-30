@@ -2,14 +2,14 @@ import { it } from "node:test";
 import { Buffer } from "node:buffer";
 import { expect } from "@std/expect";
 import { AmqpClient, AmqpError, AmqpOutcomeError } from "../../../src/backend/amqp/client.ts";
-import { expectBytes } from "../../harness/facade.ts";
-import { withAmqpFixture } from "./container.ts";
+import { expectBytes } from "../../harness/bytes.ts";
+import { withAmqp } from "./container.ts";
 
 it(
   "qualifies the selected native AMQP profile with independent rabbitmq-c full bytes",
   { timeout: 240000 },
   async () => {
-    await withAmqpFixture(async (fixture) => {
+    await withAmqp(async (fixture) => {
       // Client construction is inside the fixture's owned callback, so any
       // constructor failure still releases sockets, containers and network.
       const client = new AmqpClient({

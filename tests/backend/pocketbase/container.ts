@@ -41,7 +41,7 @@ export class PocketbaseFixture implements AsyncDisposable {
   }
 }
 /** Testcontainers owns genuine server startup, ephemeral port readiness and complete cleanup after partial failure. */
-export async function openPocketbaseFixture(): Promise<PocketbaseFixture> {
+export async function openPocketbase(): Promise<PocketbaseFixture> {
   const { GenericContainer, Wait } = await import("testcontainers");
   const directory = await mkdtemp(join(tmpdir(), "opfs-pocketbase-"));
   let container: StartedTestContainer | undefined;

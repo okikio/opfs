@@ -67,7 +67,7 @@ export class ResticFixture implements AsyncDisposable {
 }
 
 /** All partially acquired resources retire in reverse order, including failures during native user creation or CLI readiness. */
-export async function startRestic(): Promise<ResticFixture> {
+export async function openRestic(): Promise<ResticFixture> {
   const { GenericContainer, Network, Wait } = await import("testcontainers");
   const releases: Array<() => Promise<unknown>> = [];
   try {

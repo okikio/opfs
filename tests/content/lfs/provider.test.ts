@@ -4,20 +4,20 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { decodeLfsPointer, encodeLfsPointer, LfsClient } from "../../../src/content/lfs.ts";
-import { LFS_BYTES, openLfsFixture } from "./container.ts";
+import { LFS_BYTES, openLfs } from "./container.ts";
 import { withReleases } from "../../harness/close.ts";
 describe("native Gitea and official Git LFS CLI", () => {
   it("matches byte-exact pointer and empty-pass-through native CLI fixtures", async () => {
     for (const file of ["hello", "empty"]) {
       const bytes = new Uint8Array(
-        await readFile(fileURLToPath(new URL(`./fixtures/lfs/${file}.pointer`, import.meta.url).href)),
+        await readFile(fileURLToPath(new URL(`../../fixtures/lfs/${file}.pointer`, import.meta.url).href)),
       );
       expect(encodeLfsPointer(decodeLfsPointer(bytes))).toEqual(bytes);
     }
   });
   it("cross-reads complete object bytes with native clean/pre-push and smudge", { timeout: 600_000 }, async () => {
     await withReleases(async (releases) => {
-      const fixture = await openLfsFixture();
+      const fixture = await openLfs();
       releases.push(() => fixture.close());
       const selected = await fixture.seed();
       const client = new LfsClient({
