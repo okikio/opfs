@@ -84,7 +84,7 @@ async function runSharedWorker(url: URL, path: string, value: string): Promise<R
 async function runServiceWorker(path: string, value: string): Promise<RealmResultType> {
   if (!("serviceWorker" in navigator)) return { supported: false };
   const registration = await navigator.serviceWorker.register(
-    new URL("./worker/service.ts", import.meta.url),
+    new URL("./service.ts", import.meta.url),
     { type: "module", scope: "/tests/browser/fixtures/" },
   );
   const channel = new MessageChannel();
