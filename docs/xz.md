@@ -163,7 +163,7 @@ checksum-scope evidence without deriving expected values from the candidate's tw
 
 ## Read costs and benchmarks
 
-`mise run bench:local -- bench/xz.bench.ts` runs 21 workloads after comparing complete decoded bytes with the
+`mise run bench:local -- bench/archive/xz.bench.ts` runs 21 workloads after comparing complete decoded bytes with the
 independent originals. It separates cold metadata opening, whole-stream verification, early and late selected-block
 reads, and unchecked prefixes for CRC32, CRC64 and no-check fixtures. The CRC32/CRC64 workloads include multiple blocks;
 the small no-check fixture is single-block. Labels retain observed source, decoded and selected-output work. A decoded

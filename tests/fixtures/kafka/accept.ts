@@ -13,8 +13,8 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { KafkaClient, KafkaCompletionError } from "../../../src/backend/kafka/client.ts";
 import type { KafkaRecordType } from "../../../src/backend/kafka/client.ts";
-import { openKafka } from "../../provider/kafka.ts";
-import type { KafkaFixture } from "../../provider/kafka.ts";
+import { openKafka } from "../../backend/kafka/container.ts";
+import type { KafkaFixture } from "../../backend/kafka/container.ts";
 import { decode, input, originals } from "./manifest.ts";
 import type { TerminalType } from "./manifest.ts";
 

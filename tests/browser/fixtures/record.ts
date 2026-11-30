@@ -5,7 +5,7 @@ import { createLocalStorageDriver } from "../../../src/backend/localstorage/driv
 import type { RecordDriver } from "../../../src/driver/record.ts";
 import { FileSystemError } from "../../../src/error.ts";
 import type { FileRecordType } from "../../../src/schema/mod.ts";
-import { withReleases } from "../../close.ts";
+import { withReleases } from "../../harness/close.ts";
 
 /** Independently authored data and record identities used in actual browser persistence. */
 function value(path: string): FileRecordType {

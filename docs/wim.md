@@ -234,10 +234,10 @@ including `header.h`, `resource.h`, `blob_table.c`, `dentry.c`, `metadata_resour
 hashes and producer/package identity limits are recorded with the fixture. No upstream implementation code was copied
 and no native tool is a production dependency.
 
-`bench/wim.bench.ts` measures cold stored/XPRESS/LZX image indexing, complete resource SHA1 verification and pending
-early or late ranges, including genuine E8 data and separately authored native-accepted raw blocks. Every complete
-authored file is checked before timing; selected ranges are also compared with their original bytes. Labels show source
-bytes, requests, decoded work, returned bytes, codec steps, LZX block counts and hash scope. Warm index reuse has an
-explicit finite 64 GiB/10-million-request sampling lifetime allowance; per-read limits stay unchanged. The predecoded
-Blob baseline only copies existing plaintext and supplies a lower bound. Different fixtures, output sizes and integrity
-scopes do not establish a general codec or checksum speed ranking.
+`bench/archive/wim.bench.ts` measures cold stored/XPRESS/LZX image indexing, complete resource SHA1 verification and
+pending early or late ranges, including genuine E8 data and separately authored native-accepted raw blocks. Every
+complete authored file is checked before timing; selected ranges are also compared with their original bytes. Labels
+show source bytes, requests, decoded work, returned bytes, codec steps, LZX block counts and hash scope. Warm index
+reuse has an explicit finite 64 GiB/10-million-request sampling lifetime allowance; per-read limits stay unchanged. The
+predecoded Blob baseline only copies existing plaintext and supplies a lower bound. Different fixtures, output sizes and
+integrity scopes do not establish a general codec or checksum speed ranking.

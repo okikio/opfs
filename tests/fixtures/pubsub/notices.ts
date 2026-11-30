@@ -2,8 +2,8 @@
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { close } from "../../close.ts";
-import { PUBSUB_ORACLE_IMAGE } from "../../provider/pubsub.ts";
+import { close } from "../../harness/close.ts";
+import { PUBSUB_ORACLE_IMAGE } from "../../backend/pubsub/container.ts";
 import { GenericContainer, getContainerRuntimeClient, Network, Wait } from "testcontainers";
 const packageBytes = await readFile("tests/fixtures/pubsub/sdk-package.json");
 const lockBytes = await readFile("tests/fixtures/pubsub/sdk-lock.json");

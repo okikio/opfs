@@ -4,8 +4,8 @@ import { createServer, request } from "node:http";
 import type { Server } from "node:http";
 import { once } from "node:events";
 import { observeProvider } from "../../bench/provider/contract.ts";
-import { within } from "../gate.ts";
-import { withReleases } from "../close.ts";
+import { within } from "../harness/gate.ts";
+import { withReleases } from "../harness/close.ts";
 
 /** Opens one explicitly owned loopback authority and always closes its connections. */
 async function fixture<Value>(

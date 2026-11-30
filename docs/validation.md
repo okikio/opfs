@@ -45,23 +45,23 @@ run on Deno, Node and Bun. Each test retains its own clients, request captures, 
 cleanup. Shared `fixture.ts` modules supply independent XML readers and reusable inputs; they do not register tests or
 retain request state.
 
-| Contract                                      | S3 owner                       | Azure owner                       |
-| --------------------------------------------- | ------------------------------ | --------------------------------- |
-| Authorization and canonical request bytes     | `tests/s3/signing.test.ts`     | `tests/azure/signing.test.ts`     |
-| Object metadata, errors and borrowed clients  | `tests/s3/objects.test.ts`     | `tests/azure/objects.test.ts`     |
-| Retry, replay and credential refresh          | `tests/s3/policy.test.ts`      | `tests/azure/policy.test.ts`      |
-| Response acknowledgement and retirement       | `tests/s3/response.test.ts`    | `tests/azure/response.test.ts`    |
-| Publication identity and failure disposition  | `tests/s3/publication.test.ts` | `tests/azure/publication.test.ts` |
-| Upload order, limits and cancellation         | `tests/s3/multipart.test.ts`   | `tests/azure/blocks.test.ts`      |
-| Server-side copy conditions and failures      | `tests/s3/copy.test.ts`        | `tests/azure/copy.test.ts`        |
-| Stream admission and source ownership         | `tests/s3/body.test.ts`        | `tests/azure/body.test.ts`        |
-| Materialized byte extents and backing changes | `tests/s3/bytes.test.ts`       | `tests/azure/bytes.test.ts`       |
-| Raw Fetch bodies and native backing metadata  | `tests/s3/buffers.test.ts`     | `tests/azure/buffers.test.ts`     |
-| Multipart allocation and joined cleanup       | `tests/s3/allocation.test.ts`  | No separate allocation request    |
-| Independent completion XML readers            | `tests/s3/fixture.test.ts`     | `tests/azure/fixture.test.ts`     |
+| Contract                                      | S3 owner                               | Azure owner                               |
+| --------------------------------------------- | -------------------------------------- | ----------------------------------------- |
+| Authorization and canonical request bytes     | `tests/backend/s3/signing.test.ts`     | `tests/backend/azure/signing.test.ts`     |
+| Object metadata, errors and borrowed clients  | `tests/backend/s3/objects.test.ts`     | `tests/backend/azure/objects.test.ts`     |
+| Retry, replay and credential refresh          | `tests/backend/s3/policy.test.ts`      | `tests/backend/azure/policy.test.ts`      |
+| Response acknowledgement and retirement       | `tests/backend/s3/response.test.ts`    | `tests/backend/azure/response.test.ts`    |
+| Publication identity and failure disposition  | `tests/backend/s3/publication.test.ts` | `tests/backend/azure/publication.test.ts` |
+| Upload order, limits and cancellation         | `tests/backend/s3/multipart.test.ts`   | `tests/backend/azure/blocks.test.ts`      |
+| Server-side copy conditions and failures      | `tests/backend/s3/copy.test.ts`        | `tests/backend/azure/copy.test.ts`        |
+| Stream admission and source ownership         | `tests/backend/s3/body.test.ts`        | `tests/backend/azure/body.test.ts`        |
+| Materialized byte extents and backing changes | `tests/backend/s3/bytes.test.ts`       | `tests/backend/azure/bytes.test.ts`       |
+| Raw Fetch bodies and native backing metadata  | `tests/backend/s3/buffers.test.ts`     | `tests/backend/azure/buffers.test.ts`     |
+| Multipart allocation and joined cleanup       | `tests/backend/s3/allocation.test.ts`  | No separate allocation request            |
+| Independent completion XML readers            | `tests/backend/s3/fixture.test.ts`     | `tests/backend/azure/fixture.test.ts`     |
 
-For example, `mise run test:node --family portable tests/s3 tests/azure` selects these owners and the existing
-deterministic transfer tests. The provider family separately owns the suites that acquire actual services.
+For example, `mise run test:node --family portable tests/backend/s3 tests/backend/azure` selects these owners and the
+existing deterministic transfer tests. The provider family separately owns the suites that acquire actual services.
 
 Maintained task runners and fixture recipes use `.ts` source. Files ending in `.py.snapshot`, `.mjs.snapshot` or
 `.cjs.snapshot` retain the exact old executable bytes as inert evidence. They are not commands to run. A source map
@@ -176,21 +176,21 @@ Important portable suites:
 tests/path.test.ts
     canonical path parsing / root escape / names
 
-tests/driver.test.ts
+tests/driver/definition.test.ts
     driver definition validation
     requirement/limit provenance
     behavior-changing optimization disableability
     direct third-party driver planning
 
-tests/memory.test.ts
+tests/backend/memory.test.ts
     deterministic record driver/adapter/facade behavior
 
-tests/filesystem.test.ts
+tests/filesystem/mod.test.ts
     locks / staged writes / copy / move / cancellation / lifecycle
     queued Web Locks abort normalization / cross-realm package errors
     authoritative stream failure when reader cleanup also rejects
 
-tests/request.test.ts
+tests/client/request.test.ts
     shared HTTP retry / zero-delay policy / single-attempt bypass
     deterministic preparation failures / transport retry / attempt timeout
 
@@ -198,36 +198,36 @@ tests/chunk.test.ts
     exact byte chunking / early consumer return / stalled-source cancellation
     admitted provider work drains before source failure; independent rejection values remain intact
 
-tests/benchmark.test.ts
+tests/bench/harness/result.test.ts
     native sample/statistic validity / complete declared lifecycle observations
     all owned releases run; cleanup preserves primary and independent failures
 
-tests/ecosystems.test.ts
+tests/ecosystems/adapters.test.ts
     unstorage / RxDB / db0 / Drizzle
     integration direction metadata
     real reverse unstorage bridge
     real Drizzle SQLite-proxy query builder over a deterministic test transport
 
-tests/object.test.ts
+tests/adapter/object/mod.test.ts
     generic object driver -> object adapter -> facade contract
     provider-safe private directory-marker metadata
 
-tests/s3/*.test.ts
+tests/backend/s3/*.test.ts
     deterministic S3 REST/SigV4/multipart/copy/retry behavior
 
-tests/azure/*.test.ts
+tests/backend/azure/*.test.ts
     deterministic Azure REST/auth/block/copy/retry behavior
     metadata contract validation before provider I/O
 
-tests/deno-kv/partition.test.ts
+tests/backend/deno-kv/partition.test.ts
     partition layout using an in-memory Deno KV contract double
     in-flight generation reads / optimistic stale-writer rejection / bounded collection
 
-tests/host.ts
+tests/driver/host/stream.ts
     shared Deno / Node / Bun range and directory-mutation conformance scenario
     real host APIs rather than memory-record behavior
 
-tests/sqlite.test.ts
+tests/backend/sqlite.test.ts
     direct SQLite row-driver behavior
 ```
 
@@ -238,18 +238,18 @@ fields. Prefer those fields over human-readable error prose. Generated annotatio
 completion order should not decide whether a consumer behavior works.
 
 Register cleanup as soon as the fixture acquires a resource. Native host, process and KV fixtures use `withReleases()`
-from `tests/close.ts`: every acquisition registers its release before the next fallible setup step, and the awaited
-scope attempts every release in reverse order while retaining primary and independent cleanup failures. Real root
-deletion and closed native file/database controls test this contract after setup, body and release faults. Deno2.9.7
-does not execute a suite test's `t.after()` registration, so cleanup cannot depend on that hook. Its
+from `tests/harness/close.ts`: every acquisition registers its release before the next fallible setup step, and the
+awaited scope attempts every release in reverse order while retaining primary and independent cleanup failures. Real
+root deletion and closed native file/database controls test this contract after setup, body and release faults.
+Deno2.9.7 does not execute a suite test's `t.after()` registration, so cleanup cannot depend on that hook. Its
 [pinned test bridge](https://github.com/denoland/deno/blob/0c071246a412575e07423263404a5d13e7ed6aa2/ext/node/polyfills/testing.ts#L1754-L1867)
 also disables suite-step sanitizers. Use explicit scopes across runtimes rather than treating a passing runner summary
 as cleanup proof. Test-scoped mocks restore their patched methods where the runtime implements that contract; shared
 global trackers require explicit reset. Use explicit source pull/open signals to coordinate active cancellation, rather
 than guessing that one microtask or a short sleep reached the desired state.
 
-Portable filesystem fixtures use `withFileSystem()` from `tests/reliability.ts` to await public `close()` after the test
-body. It preserves an original rejection, including `undefined`, beside any independent close failure.
+Portable filesystem fixtures use `withFileSystem()` from `tests/harness/facade.ts` to await public `close()` after the
+test body. It preserves an original rejection, including `undefined`, beside any independent close failure.
 
 The [Node test documentation](https://nodejs.org/api/test.html) and
 [standard-library expectations](https://jsr.io/@std/expect/doc) describe the available lifecycle and structural
@@ -258,16 +258,16 @@ bytes are the independent oracle across runtimes.
 
 ## Permanent fixtures and local evidence
 
-| Input                                     | Owner and repeatable lane                                                                                                    |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `tests/reliability.ts`, `tests/host.ts`   | Shared behavioral scenarios imported by the memory and native filesystem suites.                                             |
-| `tests/browser/fixtures/`                 | Actual realms and storage operations driven by Playwright specs through `mise run prepare:browser && mise run test:browser`. |
-| `tests/ecosystem/live.ts`                 | Pinned upstream database/unstorage consumers through `mise run test:ecosystems`.                                             |
-| `tests/provider/fixture.ts`               | Testcontainers resources borrowed by provider tests and benchmarks.                                                          |
-| `tests/provider/fuse*`, `Dockerfile.fuse` | Mountpoint/BlobFuse correctness and measurement through `mise run test:clients`, in isolated Linux containers.               |
-| `tests/package/`                          | Archive admission, independent fixture projections and real installed consumers through `mise run check:package`.            |
-| `tools/test/linux.ts`                     | Named, bounded containers for `mise run test:linux`; failed lanes retain diagnostics and clean up independently.             |
-| `bench/`                                  | Durable workload definitions; each result needs its semantic oracle and measurement conditions.                              |
+| Input                                                    | Owner and repeatable lane                                                                                                    |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `tests/harness/facade.ts`, `tests/driver/host/stream.ts` | Shared behavioral scenarios imported by the memory and native filesystem suites.                                             |
+| `tests/browser/fixtures/`                                | Actual realms and storage operations driven by Playwright specs through `mise run prepare:browser && mise run test:browser`. |
+| `tests/ecosystems/live.ts`                               | Pinned upstream database/unstorage consumers through `mise run test:ecosystems`.                                             |
+| `tests/provider/fixture.ts`                              | Testcontainers resources borrowed by provider tests and benchmarks.                                                          |
+| `tests/provider/fuse*`, `Dockerfile.fuse`                | Mountpoint/BlobFuse correctness and measurement through `mise run test:clients`, in isolated Linux containers.               |
+| `tests/package/`                                         | Archive admission, independent fixture projections and real installed consumers through `mise run check:package`.            |
+| `tools/test/linux.ts`                                    | Named, bounded containers for `mise run test:linux`; failed lanes retain diagnostics and clean up independently.             |
+| `bench/`                                                 | Durable workload definitions; each result needs its semantic oracle and measurement conditions.                              |
 
 Slower provider, browser, ecosystem, FUSE, package, and Linux lanes remain reusable tests even though they are not run
 by every portable-suite invocation. Keep their definitions visible. Generated configurations, reports, timings, and
@@ -558,10 +558,10 @@ can locate primitive costs, while composed replace/read, query, and cancellation
 
 The Node and Deno benchmark tasks expose the collector so Mitata's requested GC policy is effective on each runtime.
 Retain raw distributions, sample counts, runtime and dependency identities, fixture sizes, concurrency, GC policy and
-cache conditions. Shared-host measurements are observations, not hard performance gates. `bench/report.ts` saves running
-and failed results under ignored `.tmp/reports/bench/` and rejects empty or invalid samples. Native, provider, browser
-and FUSE collectors use the same before/after input policy in `bench/input.ts`. A changed, missing or unreadable
-required input invalidates collection; raw samples and failed evidence remain available.
+cache conditions. Shared-host measurements are observations, not hard performance gates. `bench/harness/report.ts` saves
+running and failed results under ignored `.tmp/reports/bench/` and rejects empty or invalid samples. Native, provider,
+browser and FUSE collectors use the same before/after input policy in `bench/harness/input.ts`. A changed, missing or
+unreadable required input invalidates collection; raw samples and failed evidence remain available.
 
 This is a conservative maintained catalog, not a parsed complete import graph. It hashes regular files in `src/`,
 `bench/` and `tests/` support, including browser helpers, provider configuration and inert upstream provenance. It also
@@ -625,7 +625,7 @@ See [provider publication workloads](./provider-benchmarks.md) for the acknowled
 oracles, and the extra namespace admission provided by adapters and the facade. Primitive and projected publication
 lanes have different guarantees; their latency difference is not pure wrapper overhead.
 
-`bench/provider/mod.bench.ts` uses the Testcontainers provider fixture and compares:
+`bench/provider/object.bench.ts` uses the Testcontainers provider fixture and compares:
 
 S3:
 
@@ -649,7 +649,7 @@ facade metrics:none
 facade metrics:basic
 ```
 
-`bench/bun-provider.bench.ts` also compares Bun's native S3 client against the same project layers when Bun is
+`bench/provider/bun.bench.ts` also compares Bun's native S3 client against the same project layers when Bun is
 available.
 
 Provider container startup/readiness happens before measured samples. Container pull/start time is not benchmark data.
@@ -659,7 +659,7 @@ layer costs; cloud network latency and service policy require their own workload
 
 ## Filesystem-client baselines
 
-`bench/filesystem-provider.bench.ts` compares already-mounted provider filesystem clients through the same local-file
+`bench/provider/mount.bench.ts` compares already-mounted provider filesystem clients through the same local-file
 staircase:
 
 ```text
@@ -741,13 +741,13 @@ OPFS uses structural source types so Node, Deno, and Bun do not need browser Fil
 the package. That makes browser type conformance an explicit validation responsibility rather than an ambient compiler
 assumption.
 
-`tests/browser/opfs-types.ts` is checked with the Window browser graph. It proves TypeScript's native
+`tests/browser/types/window.ts` is checked with the Window browser graph. It proves TypeScript's native
 `FileSystemDirectoryHandle`, `FileSystemFileHandle`, `FileSystemWritableFileStream`, and the return type of
 `StorageManager.getDirectory()` satisfy the package contracts. It also proves `nativeRoot` preserves the caller's exact
 native handle type.
 
-`tests/browser/fixtures/opfs-worker-types.ts` performs the worker-side proof. It covers the worker-only
-`createSyncAccessHandle()` route and the synchronous access-handle contract.
+`tests/browser/types/worker.ts` performs the worker-side proof. It covers the worker-only `createSyncAccessHandle()`
+route and the synchronous access-handle contract.
 
 `mise run check:types` runs both files through the project's installed `typescript` package. The DOM proof belongs to
 the one `tsconfig.json` program. The worker proof declares its environment with `/// <reference lib="webworker" />`, so
@@ -824,17 +824,17 @@ complete command flow.
 
 ## Storage ownership regressions
 
-`tests/architecture.test.ts` covers actual Node/Deno host replacement and no-follow removal, Deno cursor ordering, EOF
-cursor state, bounded accepted byte/operation admission, one winning terminal action, WritableStream convenience
+`tests/driver/host/mod.test.ts` covers actual Node/Deno host replacement and no-follow removal, Deno cursor ordering,
+EOF cursor state, bounded accepted byte/operation admission, one winning terminal action, WritableStream convenience
 terminal behavior, exact JS-string bridge codec and dedicated clear ownership, and Web Storage index shifts. Native host
 cases run under Node/Deno/Bun using Node temporary-directory APIs; Deno-only cases skip when that runtime is absent.
 
-`tests/generation.test.ts` runs with `--unstable-kv` against a real local KV engine and a faulting transport wrapper. It
-covers active zero-grace writers, publication suspended between validation and commit with/without a collection claim,
-applied-then-thrown create/renew/release/prune, retained unknown acquisition tokens, concurrent immutable-part
-accounting, capacity rejection, bounded continuation progress, reader expiry and exact transactional pruning. The
-wrapper changes receipts and dispatch timing, not the engine's version check semantics. Remote KV service availability
-and indefinitely paused read retention are not claimed. The ordinary partition suite keeps independent
+`tests/backend/deno-kv/generation.kv.test.ts` runs with `--unstable-kv` against a real local KV engine and a faulting
+transport wrapper. It covers active zero-grace writers, publication suspended between validation and commit with/without
+a collection claim, applied-then-thrown create/renew/release/prune, retained unknown acquisition tokens, concurrent
+immutable-part accounting, capacity rejection, bounded continuation progress, reader expiry and exact transactional
+pruning. The wrapper changes receipts and dispatch timing, not the engine's version check semantics. Remote KV service
+availability and indefinitely paused read retention are not claimed. The ordinary partition suite keeps independent
 whole-body/range/stream byte oracles and verifies migration layout metadata.
 
 The KV benchmark includes reclamation and zero reclaimed-state retention in its repeatable partition samples. Both
@@ -892,8 +892,8 @@ alias limits, exact receipts, ordinary Linux runtime users and cleanup boundarie
 
 Permission fixtures distinguish an observed preservation contract from a deliberately established mode. A directory
 created with a requested `0755` mode can actually have `0700` permissions under the private Linux supervisor's `077`
-umask. `tests/container.test.ts` records the actual native device, inode, owner, full mode, link count and size before
-refused cleanup, then compares those observations and independently authored binary bytes afterward. The compound
+umask. `tools/test/container/mod.test.ts` records the actual native device, inode, owner, full mode, link count and size
+before refused cleanup, then compares those observations and independently authored binary bytes afterward. The compound
 admission-failure scenario also retains the exact primary reason and the separate cleanup failure's original and
 replacement identities. It does not use the candidate cleanup implementation to calculate expected metadata.
 

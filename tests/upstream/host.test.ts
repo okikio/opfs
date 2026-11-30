@@ -8,7 +8,7 @@ import { createMemoryAdapter } from "../../src/backend/memory/adapter.ts";
 import { createNodeAdapter } from "../../src/backend/node/adapter.ts";
 import { createDenoAdapter } from "../../src/backend/deno/adapter.ts";
 import { createBunAdapter } from "../../src/backend/bun/adapter.ts";
-import { withReleases } from "../close.ts";
+import { withReleases } from "../harness/close.ts";
 import { directoryCases, runDirectoryCase, syncCases } from "./wpt.ts";
 import { runtimeCases } from "./runtime.ts";
 
@@ -30,7 +30,7 @@ async function temporary(): Promise<string> {
 }
 
 /** Each case receives a new backend; acquired descriptors join the same owned lifetime. */
-async function withFileSystem(
+async function withBackend(
   backend: "memory" | "host",
   action: (
     fileSystem: FileSystem,
@@ -54,19 +54,19 @@ for (const backend of ["memory", "host"] as const) {
   describe(`Copied upstream behavior / ${backend}`, () => {
     for (const test of directoryCases) {
       it(`WPT: ${test.name}`, async () => {
-        await withFileSystem(backend, async (fileSystem) => await runDirectoryCase(test, fileSystem.root));
+        await withBackend(backend, async (fileSystem) => await runDirectoryCase(test, fileSystem.root));
       });
     }
     for (const test of runtimeCases) {
       if (test.sync && backend === "memory") continue; // Memory does not expose synchronous descriptors.
       it(`${test.project}: ${test.name}`, async () => {
-        await withFileSystem(backend, async (fileSystem) => await test.run(fileSystem));
+        await withBackend(backend, async (fileSystem) => await test.run(fileSystem));
       });
     }
     if (backend === "host") {
       for (const test of syncCases) {
         it(`WPT sync: ${test.name}`, async () => {
-          await withFileSystem(backend, async (fileSystem, releases) => {
+          await withBackend(backend, async (fileSystem, releases) => {
             await fileSystem.writeFile("/sync.bin", new Uint8Array());
             const file = await fileSystem.openSyncFile("/sync.bin");
             releases.push(() => file.close());

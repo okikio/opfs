@@ -17,7 +17,7 @@ support in these maintained roots rather than linking it from an excluded or ext
 Use the canonical collectors from the repository root:
 
 ```sh
-node bench/report.ts
+node bench/harness/report.ts
 OPFS_PROVIDER_VERIFY=1 mise run bench:providers
 mise run bench:browser
 mise run test:clients

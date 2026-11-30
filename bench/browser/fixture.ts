@@ -12,8 +12,8 @@ import { createFileSystem } from "../../src/filesystem/mod.ts";
 import type { Adapter } from "../../src/adapter/definition.ts";
 import type { RecordDriver } from "../../src/driver/record.ts";
 import type { BenchmarkResultType, BrowserAdapterType } from "../../tests/browser/fixtures/api.ts";
-import { close as closeFixture } from "../../tests/close.ts";
-import { within } from "../../tests/gate.ts";
+import { close as closeFixture } from "../../tests/harness/close.ts";
+import { within } from "../../tests/harness/gate.ts";
 
 /** Every measured layer performs the same byte replacement and fully consumed read. */
 type LaneType = () => Promise<Uint8Array>;

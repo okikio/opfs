@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { env, execPath } from "node:process";
 
 import { openProviders } from "../../tests/provider/fixture.ts";
-import { finish } from "../result.ts";
-import { runProgram } from "../process.ts";
-import { openInputGuard } from "../input.ts";
+import { finish } from "../harness/result.ts";
+import { runProgram } from "../harness/process.ts";
+import { openInputGuard } from "../harness/input.ts";
 
 /** Environment names consumed by the provider benchmark programs. */
 interface ProviderEnvType extends NodeJS.ProcessEnv {
@@ -68,13 +68,13 @@ try {
 
   await run(
     execPath,
-    ["--expose-gc", "bench/provider/mod.bench.ts"],
+    ["--expose-gc", "bench/provider/object.bench.ts"],
     providerEnv,
     reportRoot === undefined ? undefined : join(reportRoot, "provider-node.json"),
   );
   await run(
     "bun",
-    ["run", "bench/bun-provider.bench.ts"],
+    ["run", "bench/provider/bun.bench.ts"],
     providerEnv,
     reportRoot === undefined ? undefined : join(reportRoot, "provider-bun.json"),
   );

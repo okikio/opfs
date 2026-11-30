@@ -127,9 +127,9 @@ page. A native page cannot establish complete current directory membership. Fail
 
 ## Evidence and limits
 
-`tests/r2.test.ts` and `tests/cloudflare-kv.test.ts` use authored structural binding fixtures. They check admission,
-actual documented receipt shapes, cancellation, rejected conditions, byte extent checks, reserved-layout collisions,
-empty-page cursor continuation, TTL forwarding, directory metadata and unknown publication classification. These tests
-are protocol-contract evidence, not independent Workers execution, deployed service conformance or latency observations.
-No Cloudflare package, remote account or production credentials are needed for them. Real Worker/binding execution and
-live concurrent-writer behavior remain unverified by this slice.
+`tests/backend/r2.test.ts` and `tests/backend/cloudflare-kv.test.ts` use authored structural binding fixtures. They
+check admission, actual documented receipt shapes, cancellation, rejected conditions, byte extent checks,
+reserved-layout collisions, empty-page cursor continuation, TTL forwarding, directory metadata and unknown publication
+classification. These tests are protocol-contract evidence, not independent Workers execution, deployed service
+conformance or latency observations. No Cloudflare package, remote account or production credentials are needed for
+them. Real Worker/binding execution and live concurrent-writer behavior remain unverified by this slice.

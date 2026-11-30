@@ -5,9 +5,9 @@
  *
  * Every `bench/**\/*.bench.ts` file is a benchmark, except under `bench/browser/`, which Playwright runs. Each one
  * checks its result bytes before timing (see
- * `bench/result.ts`), so a run that finishes proves the measured code produced the expected output on that
+ * `bench/harness/result.ts`), so a run that finishes proves the measured code produced the expected output on that
  * runtime. With `BENCH_JSON=1` (set here) each file writes Mitata's JSON report to stdout, which this tool saves
- * under `.tmp/reports/bench/<name>.json`, where a folder becomes a dash prefix (`bench/zip/bzip.bench.ts` writes
+ * under `.tmp/reports/bench/<name>.json`, where a folder becomes a dash prefix (`bench/archive/zip/bzip.bench.ts` writes
  * `zip-bzip.json`). CI keeps those reports; it does not compare timings, because shared
  * runners are too noisy for a pass/fail threshold.
  *
@@ -27,9 +27,9 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 
 /** Benchmarks that start provider or FUSE containers. `bench/provider/run.ts` owns them. */
 const containers = new Set([
-  "bench/provider/mod.bench.ts",
-  "bench/filesystem-provider.bench.ts",
-  "bench/bun-provider.bench.ts",
+  "bench/provider/object.bench.ts",
+  "bench/provider/mount.bench.ts",
+  "bench/provider/bun.bench.ts",
 ]);
 
 /** A discovered benchmark and the command that runs it once. */

@@ -556,7 +556,7 @@ AWS Mountpoint and Azure BlobFuse can expose object storage through the native N
 container. The task uses SeaweedFS and Azurite with development credentials, creates no host mounts, and releases its
 containers and network. It requires a Docker engine that permits FUSE in a privileged container. The fixture uses
 Mountpoint 1.24.0, BlobFuse 2.5.5, and Node 24.21.0; the vendor download URLs are pinned in
-`tests/provider/Dockerfile.fuse`.
+`tests/provider/fuse/Dockerfile`.
 
 The fixture and mounted-client benchmark select the same explicit [host profile](host.md) for the configured mount mode.
 Strong copy/move is a documented negative contract on these modes, checked before parents or staging effects. Explicit

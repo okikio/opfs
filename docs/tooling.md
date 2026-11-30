@@ -110,17 +110,23 @@ existing `--allow-all` contract.
 
 ## Tests are discovered
 
-A file named `*.test.ts` under `tests/` or `tools/` is a test. It runs on Deno, Node.js and Bun unless its name puts it
-in a family with other needs; `tools/test/discover.ts` holds those rules, each with its reason:
+A file named `*.test.ts` under `tests/` or `tools/` is a test. `tests/` mirrors `src/`: the test of
+`src/archive/zip/aes.ts` is `tests/archive/zip/aes.test.ts`, and shared test code is in `tests/harness/`. A test runs on
+Deno, Node.js and Bun unless its name puts it in a family with other needs. The last dotted word before `.test.ts`
+selects the family, for example `transfer.provider.test.ts` or `codec.node.test.ts`. The names `provider.test.ts`,
+`consumer.test.ts`, `node.test.ts`, `deno.test.ts` and `bun.test.ts` select their family on their own. An operating
+system word limits the platforms: `runner.linux.node.test.ts` runs on Node.js on Linux only. `tools/test/discover.ts`
+holds these rules, each with its reason. `tests/fixtures/` holds data only, so the walker never enters it.
 
-| Family                      | Files                                            | Runs on                             |
-| --------------------------- | ------------------------------------------------ | ----------------------------------- |
-| `provider`                  | `*-provider.test.ts`, `provider.test.ts`         | Node.js, with Docker                |
-| `interop`                   | `compress-process`, `tar-process`, `zip-process` | Deno, with native archive tools     |
-| `netlify`                   | `netlify-*.test.ts`                              | Deno, with the acquired SDK closure |
-| `process`                   | `fixture-group`, `process`                       | Deno and Node.js                    |
-| `sqlite`                    | `d1`                                             | Deno and Node.js (`node:sqlite`)    |
-| `deno`, `kv`, `node`, `bun` | the runtime's own driver tests                   | that runtime                        |
+| Family                | Name                                            | Runs on                             |
+| --------------------- | ----------------------------------------------- | ----------------------------------- |
+| `provider`            | `provider.test.ts`, `*.provider.test.ts`        | Node.js, with Docker                |
+| `interop`             | `consumer.test.ts`, `*.consumer.test.ts`        | Deno, with native archive tools     |
+| `netlify`             | `*.netlify.test.ts`                             | Deno, with the acquired SDK closure |
+| `process`             | `*.process.test.ts`                             | Deno and Node.js                    |
+| `sqlite`              | `*.sqlite.test.ts`                              | Deno and Node.js (`node:sqlite`)    |
+| `kv`                  | `*.kv.test.ts`                                  | Deno, with `--unstable-kv`          |
+| `deno`, `node`, `bun` | `deno.test.ts`, `*.node.test.ts` and the others | that runtime                        |
 
 A new test needs no other edit: name it for its family. `mise run test:deno -- --list` prints the inventory a run would
 use, with each file's family.
