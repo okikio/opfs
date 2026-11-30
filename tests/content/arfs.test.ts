@@ -123,6 +123,17 @@ describe("public ArFS supplied selected revisions", () => {
     expectShared(a, b, ["read", "source"]);
     expect(typeof a.parentId).toBe("string");
     expect(b.pinnedDataOwner).toBe(nativeFixture.payload.owner);
+    // Optional fields exist only when the metadata has them, as on the plain records this class replaced.
+    expect(a.pinnedDataOwner).toBeUndefined();
+    expect("pinnedDataOwner" in a).toBe(false);
+    expect(Object.keys(a)).not.toContain("pinnedDataOwner");
+    expect(JSON.parse(JSON.stringify(a))).not.toHaveProperty("pinnedDataOwner");
+    for (const [file, key] of [[a, "parentId"], [b, "pinnedDataOwner"]] as const) {
+      const field = Object.getOwnPropertyDescriptor(file, key);
+      expect(field?.enumerable).toBe(true);
+      expect(field?.writable).toBe(false);
+      expect(Object.keys(file)).toContain(key);
+    }
     const binding = {
       transactionId: nativeFixture.payload.transactionId,
       source: createByteSource(decode(nativeFixture.payload.bytesBase64), {
