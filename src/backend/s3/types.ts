@@ -12,7 +12,10 @@ import type {
   ObjectReceiptType,
 } from "../../driver/object.ts";
 
-/** Validated S3 URL addressing shape. */
+/**
+ * How the S3 client puts the bucket in the URL: `path` (`https://host/bucket/key`, the default, which most
+ * compatible providers accept) or `virtual` (`https://bucket.host/key`, which Amazon S3 prefers).
+ */
 export type S3AddressingType = import("../../schema/types.ts").S3AddressingType;
 
 /** Decoding policy for URL-encoded listing identities; percent is the Amazon S3 default. */
@@ -40,7 +43,13 @@ export interface S3LimitsType {
   readonly maxParts: number;
 }
 
-/** Options used to create one S3-compatible client. */
+/**
+ * Options for {@link createS3Client}: the endpoint, bucket, region and credentials, plus transfer tuning.
+ *
+ * Credentials can be a function; the client calls it again for each request attempt, so refreshed
+ * temporary credentials take effect. Uploads use multipart parts of `partSize` (default 8 MiB, from 5 MiB to 5 GiB), with at
+ * most `concurrency` requests at once (default 4). The client borrows `fetch`; it does not own it.
+ */
 export interface S3ClientOptionsType {
   /** S3-compatible endpoint, for example `https://s3.us-east-1.amazonaws.com`. */
   readonly endpoint: string | URL;
@@ -89,7 +98,11 @@ export interface S3ClientOptionsType {
   readonly metrics?: MetricsModeType;
 }
 
-/** One low-level signed S3 request. */
+/**
+ * One raw request for the S3 client's low-level `request()` call. The client signs it with Signature Version 4
+ * and applies the retry policy. Use it for an S3 operation the client has no method for. A stream body can be sent
+ * once, so a request with a stream body cannot be retried.
+ */
 export interface S3RequestOptionsType {
   /** HTTP method. */
   readonly method: string;
@@ -133,7 +146,11 @@ export interface S3CompleteOptionsType {
   readonly signal?: AbortSignal;
 }
 
-/** Multipart upload state returned by S3. */
+/**
+ * A multipart upload that S3 started: the object key and the upload ID. Pass it to `uploadPart`, `completeUpload` and
+ * `abortUpload`. An upload you do not complete or abort keeps its parts, and S3 bills for them until a lifecycle rule
+ * removes them.
+ */
 export interface S3UploadType {
   /** Object key being written. */
   readonly key: string;
@@ -141,7 +158,10 @@ export interface S3UploadType {
   readonly id: string;
 }
 
-/** One successfully uploaded multipart part. */
+/**
+ * One uploaded part: its number (from 1) and the ETag S3 returned. Complete the upload with the parts in number
+ * order.
+ */
 export interface S3PartType {
   /** One-based part number. */
   readonly number: number;
@@ -198,7 +218,9 @@ export interface S3Client extends ObjectBackend {
   abortUpload(upload: S3UploadType, signal?: AbortSignal): Promise<void>;
 }
 
-/** One indexed multipart chunk before it is uploaded. */
+/**
+ * One part's bytes and number, before upload. The chunk owns its bytes, so a retry can send them again.
+ */
 export interface S3ChunkType {
   /** One-based part number. */
   readonly number: number;

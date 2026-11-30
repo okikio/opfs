@@ -7,7 +7,10 @@ import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 /** The age recipient types and limits that a reader accepts. */
 export type AgeProfileType = z.infer<typeof AgeProfileSchema>;
 
-/** One recipient stanza from an age header. */
+/**
+ * One recipient stanza of an age header: its type, arguments and body. The reader keeps it as written and does
+ * not unwrap the file key; that needs the recipient's identity.
+ */
 export type AgeStanzaType = z.infer<typeof AgeStanzaSchema>;
 
 /**
@@ -139,7 +142,10 @@ export interface AgeReadType {
   readonly work: AgeWorkType;
 }
 
-/** The result of checking every payload chunk. */
+/**
+ * The result of verifying every payload chunk of an age file. It exists only when every chunk authenticated; a
+ * bad chunk throws instead.
+ */
 export interface AgeVerifyType {
   /** Every payload chunk was authenticated. */
   readonly integrity: "all-chunks-authenticated";
