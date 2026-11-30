@@ -38,9 +38,9 @@ so a later feature keeps its original row association. No signature, checksum or
 
 ## Current authored TypeScript controls
 
-Run `node tests/fixtures/shapefile/produce.ts --output /ABS/NEW-shapefile.json` with Node 26 or later. The output
-path must not exist. Stage this directory with `../iso/native.ts` and `../codec.ts` if copying it into an isolated
-runner. No package is acquired.
+Run `node tests/fixtures/shapefile/produce.ts --output /ABS/NEW-shapefile.json` with Node 26 or later. The output path
+must not exist. Stage this directory with `../iso/native.ts` and `../codec.ts` if copying it into an isolated runner. No
+package is acquired.
 
 `produce.ts` writes all five component profiles from authored geometry and attribute rows. It compares every SHP, SHX
 and DBF byte and every deletion variant with the frozen corpus. IEEE-754 negative zero is checked in packed geometry;

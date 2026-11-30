@@ -1,7 +1,6 @@
 /** Runtime admission, not candidate BAM proof: authored frames and independent Node zlib encode/decode. */
 import { describe, it } from "node:test";
 import { Buffer } from "node:buffer";
-import process from "node:process";
 import { constants, deflateRawSync, gunzipSync, inflateRawSync } from "node:zlib";
 import { expect } from "@std/expect";
 

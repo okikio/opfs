@@ -10,6 +10,7 @@ jobs = 4
 # does not cover, so a version bump here fails until `mise lock` records it. See docs/tooling.md#pinned-tools.
 lockfile = true
 locked = true
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64", "windows-x64"]
 
 [tools]
 bun = "1.4.5"
