@@ -1,5 +1,5 @@
 /** ID-based Google Drive stored-file operations. No filesystem namespace is implied. @module */
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import { z } from "zod";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
 import { assertRangeResponse, resolveRange } from "../../client/range.ts";
@@ -100,7 +100,7 @@ function file(value: unknown, expected?: string): DriveFileType {
   if (expected !== undefined && expected !== "root" && data.id !== expected) {
     throw new TypeError("Drive receipt names another file.");
   }
-  const size = data.size === undefined ? undefined : toInteger(Number(data.size), "Drive file size");
+  const size = data.size === undefined ? undefined : checkInteger(Number(data.size), "Drive file size");
   // Wire optionals can include explicit undefined. The public exact-optional
   // contract omits those properties instead of spreading the parsed wire shape.
   return {
@@ -151,8 +151,8 @@ export class DriveClient {
     this.#token = options.token;
     this.#fetch = options.fetch ?? globalThis.fetch;
     this.#policy = options.request;
-    this.#pages = toInteger(options.maxPages ?? 1000, "page budget");
-    this.#entries = toInteger(options.maxEntries ?? 100000, "entry budget");
+    this.#pages = checkInteger(options.maxPages ?? 1000, "page budget");
+    this.#entries = checkInteger(options.maxEntries ?? 100000, "entry budget");
   }
   /** Control responses are bounded by the shared 8 MiB control-body policy. */
   async #json(response: Response): Promise<unknown> {
@@ -205,7 +205,7 @@ export class DriveClient {
   /** One bounded native page; duplicate names are retained. */
   async listPage(options: DriveListOptionsType = {}): Promise<DrivePageType> {
     const { parent, sharedDriveId, pageToken, signal } = options;
-    const pageSize = toInteger(options.pageSize ?? 100, "page size", 1000);
+    const pageSize = checkInteger(options.pageSize ?? 100, "page size", 1000);
     if (pageSize === 0 || (pageToken !== undefined && (!pageToken || pageToken.length > 16384))) {
       throw new TypeError("Invalid Drive page request.");
     }
@@ -346,7 +346,7 @@ export class DriveClient {
     }
     return {
       url,
-      size: toInteger(size, "upload size"),
+      size: checkInteger(size, "upload size"),
       ...(fileId === undefined ? {} : { fileId }),
     };
   }
@@ -362,7 +362,7 @@ export class DriveClient {
     },
   ): Promise<DriveUploadType> {
     const { size, fileId, name, mimeType, parent, signal } = options;
-    toInteger(size, "upload size");
+    checkInteger(size, "upload size");
     stored(mimeType);
     if (fileId === undefined && (typeof name !== "string" || !name)) {
       throw new TypeError("New Drive files require a name.");
@@ -403,7 +403,7 @@ export class DriveClient {
         const value = response.headers.get("range");
         const match = value === null ? undefined : /^bytes=0-(\d+)$/.exec(value);
         if (value !== null && !match) throw new TypeError("Malformed Drive acknowledged range.");
-        const offset = match ? toInteger(Number(match[1]) + 1, "acknowledged offset", upload.size) : 0;
+        const offset = match ? checkInteger(Number(match[1]) + 1, "acknowledged offset", upload.size) : 0;
         return { complete: false, offset };
       }
       if (response.status !== 200 && response.status !== 201) throw new DriveError(response.status);
@@ -435,7 +435,7 @@ export class DriveClient {
     signal?: AbortSignal,
   ): Promise<DriveUploadStatusType> {
     const selected = this.#session(upload);
-    toInteger(offset, "upload offset", selected.size);
+    checkInteger(offset, "upload offset", selected.size);
     if (!isBytes(bytes)) throw new TypeError("Drive upload requires a Uint8Array.");
     const view = toView(bytes);
     const end = offset + view.byteLength;

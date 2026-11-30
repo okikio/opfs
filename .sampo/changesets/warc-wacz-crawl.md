@@ -30,7 +30,7 @@ ZIP64 on, and `warcs` may be an async iterable.
 records. For those blocks the WARC writer adds `WARC-Payload-Digest` and reports `status`, `mime` and `payloadDigest` to
 `onRecord`, which are the CDXJ `status`, `mime` and `digest` fields.
 
-**WARC segments.** `createWarcSegments(records, { maxSegmentBytes })` writes `segment-000001.warc.gz` and up, starting a
+**WARC segments.** `createSegments(records, { maxSegmentBytes })` writes `segment-000001.warc.gz` and up, starting a
 new file only between records. Each segment opens with a `warcinfo` record and goes straight into `createWaczStream()`.
 See `docs/wacz.md` for the crawl-to-WACZ example.
 

@@ -52,7 +52,7 @@ function normalizePrefix(prefix: string): string {
  * Escapes the entire canonical path into one leaf key. A hierarchical record
  * key cannot also contain children on filesystem-backed unstorage drivers.
  */
-function getKey(prefix: string, path: string): string {
+function encodeKey(prefix: string, path: string): string {
   return `${prefix}:record:${encodeSegment(path)}`;
 }
 
@@ -63,12 +63,12 @@ function getLegacyKey(prefix: string, path: string): string {
 }
 
 /** Maps a driver-owned unstorage key back to a canonical path, or null for foreign keys. */
-function getPath(prefix: string, key: string): PathType | null {
+function decodeKey(prefix: string, key: string): PathType | null {
   try {
     const flatBase = `${prefix}:record:`;
     if (key.startsWith(flatBase)) {
       const path = normalizePath(decodeSegment(key.slice(flatBase.length)));
-      return getKey(prefix, path) === key ? path : null;
+      return encodeKey(prefix, path) === key ? path : null;
     }
     const base = `${prefix}:entry`;
     if (key === base) return "/";
@@ -105,19 +105,19 @@ class UnstorageBackend implements RecordBackend {
 
   /** Reads and validates one exact unstorage record. */
   async get(path: PathType) {
-    const value = await this.#storage.getItem(getKey(this.#prefix, path)) ??
+    const value = await this.#storage.getItem(encodeKey(this.#prefix, path)) ??
       await this.#storage.getItem(getLegacyKey(this.#prefix, path));
     return value === null ? null : RecordSchema.parse(value);
   }
 
   /** Replaces one exact unstorage record. */
   async set(record: Parameters<RecordBackend["set"]>[0]): Promise<void> {
-    await this.#storage.setItem(getKey(this.#prefix, record.path), record);
+    await this.#storage.setItem(encodeKey(this.#prefix, record.path), record);
   }
 
   /** Removes one exact unstorage record. */
   async delete(path: PathType): Promise<void> {
-    await this.#storage.removeItem(getKey(this.#prefix, path));
+    await this.#storage.removeItem(encodeKey(this.#prefix, path));
     await this.#storage.removeItem(getLegacyKey(this.#prefix, path));
   }
 
@@ -133,7 +133,7 @@ class UnstorageBackend implements RecordBackend {
     ];
     const seen = new Set<PathType>();
     for (const storageKey of keys) {
-      const path = getPath(this.#prefix, storageKey);
+      const path = decodeKey(this.#prefix, storageKey);
       if (path === null || path === "/" || seen.has(path)) continue;
       const parts = splitPath(path);
       const actualParent = normalizePath(parts.slice(0, -1).join("/"));

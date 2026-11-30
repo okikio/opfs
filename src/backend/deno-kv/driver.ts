@@ -36,7 +36,7 @@ import type {
   DenoKvUsageType,
 } from "./types.ts";
 import { KvGeneration, type KvPin } from "./generation.ts";
-import { map as pooledMap } from "../../pool.ts";
+import { pooledMap } from "../../pool.ts";
 import { concat } from "@std/bytes";
 import { decodeBase64, encodeBase64 } from "@std/encoding/base64";
 import { z } from "zod";

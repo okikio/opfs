@@ -9,9 +9,9 @@
  *
  * @module
  */
-import { DEFAULT_BLOCK_SIZE, getBlockListBody, getBlocks, getByteStream, getCopyBlocks } from "./block.ts";
-import { assertResponse, getName, getReceipt, getStat } from "./response.ts";
-import { encodePath, getBearerToken, getBodyLength, getSharedKeyAuthorization } from "./sign.ts";
+import { DEFAULT_BLOCK_SIZE, getBlockListBody, getByteStream, planCopyBlocks, readBlocks } from "./block.ts";
+import { assertResponse, createReceipt, getName, parseStat } from "./response.ts";
+import { encodePath, getBodyLength, resolveToken, signSharedKey } from "./sign.ts";
 import {
   atLeast,
   AZURE_LIMITS,
@@ -36,7 +36,7 @@ import type {
 } from "./types.ts";
 import { assertRangeResponse, resolveRange } from "../../client/range.ts";
 import type { DriverPlanInputType, DriverPlanType } from "../../driver/definition.ts";
-import { map } from "../../pool.ts";
+import { pooledMap } from "../../pool.ts";
 
 import type {
   ObjectCopyOptionsType,
@@ -228,13 +228,13 @@ class Client implements AzureClient {
   /** Adds Shared Key, bearer, or caller-defined authorization after all signed headers exist. */
   async #authorize(method: string, url: URL, headers: Headers): Promise<void> {
     if (this.#credential.kind === "bearer") {
-      headers.set("authorization", `Bearer ${await getBearerToken(this.#credential.token)}`);
+      headers.set("authorization", `Bearer ${await resolveToken(this.#credential.token)}`);
       return;
     }
     if (this.#credential.kind === "shared-key") {
       headers.set(
         "authorization",
-        await getSharedKeyAuthorization(
+        await signSharedKey(
           method,
           url,
           headers,
@@ -425,7 +425,7 @@ class Client implements AzureClient {
     return await readResponse(response, async (text) => {
       if (response.status === 404) return null;
       await assertResponse(response, `Get Blob Properties ${key}`, text);
-      return getStat(response.headers);
+      return parseStat(response.headers);
     });
   }
 
@@ -515,7 +515,7 @@ class Client implements AzureClient {
       body: getBlockListBody(ids),
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     }, (response, text) => assertResponse(response, `Put Block List ${key}`, text));
-    return getReceipt(response, size, options);
+    return createReceipt(response, size, options);
   }
 
   /**
@@ -529,8 +529,8 @@ class Client implements AzureClient {
     options: ObjectPutOptionsType,
   ): Promise<ObjectReceiptType> {
     const blockSize = this.#getBlockSize(options.size);
-    const source = getBlocks(body, blockSize, options.signal);
-    const blocks = map(
+    const source = readBlocks(body, blockSize, options.signal);
+    const blocks = pooledMap(
       this.#concurrency,
       source,
       (block) => this.#putBlock(key, block, options.signal),
@@ -574,7 +574,7 @@ class Client implements AzureClient {
       body: body as Uint8Array<ArrayBuffer>,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     }, (response, text) => assertResponse(response, `Put Blob ${key}`, text));
-    return getReceipt(response, body.byteLength, options);
+    return createReceipt(response, body.byteLength, options);
   }
 
   /** Replaces one blob, using block upload when a single Put Blob is insufficient or the body streams. */
@@ -587,7 +587,7 @@ class Client implements AzureClient {
     const properties = new Headers(this.#headers);
     this.#getWriteHeaders(options).forEach((value, name) => properties.set(name, value));
     const mediaType = properties.get("x-ms-blob-content-type");
-    const metadata = getStat(properties).metadata;
+    const metadata = parseStat(properties).metadata;
     options = applyProperties(options, {
       ...(mediaType === null ? {} : { mediaType }),
       ...(metadata === undefined ? {} : { metadata }),
@@ -687,7 +687,7 @@ class Client implements AzureClient {
           new Response(null, { status: 400 }),
         );
       }
-      headers.set("x-ms-copy-source-authorization", `Bearer ${await getBearerToken(this.#credential.token)}`);
+      headers.set("x-ms-copy-source-authorization", `Bearer ${await resolveToken(this.#credential.token)}`);
     }
     return headers;
   }
@@ -741,7 +741,7 @@ class Client implements AzureClient {
       body: getBlockListBody(blocks.map((block) => block.id)),
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     }, (response, text) => assertResponse(response, `Put Block List ${destination}`, text));
-    return getReceipt(response, source.size, source);
+    return createReceipt(response, source.size, source);
   }
 
   /** Copies a source up to 256 MiB through synchronous Copy Blob From URL. */
@@ -766,7 +766,7 @@ class Client implements AzureClient {
       if (response.headers.get("x-ms-copy-status") !== "success") {
         throw new Error("Copy Blob From URL did not report synchronous success.");
       }
-      return getReceipt(response, sourceStat.size, sourceStat);
+      return createReceipt(response, sourceStat.size, sourceStat);
     });
   }
 
@@ -819,7 +819,7 @@ class Client implements AzureClient {
       async (text) =>
         sourceResponse.status === 404
           ? null
-          : getStat((await assertResponse(sourceResponse, "Read copy source properties", text)).headers),
+          : parseStat((await assertResponse(sourceResponse, "Read copy source properties", text)).headers),
     );
     if (sourceStat === null) {
       throw new AzureError(`Copy source '${source}' does not exist.`, new Response(null, { status: 404 }));
@@ -845,9 +845,9 @@ class Client implements AzureClient {
       );
     }
 
-    const copied = map(
+    const copied = pooledMap(
       this.#concurrency,
-      getCopyBlocks(sourceStat.size, copyBlockSize),
+      planCopyBlocks(sourceStat.size, copyBlockSize),
       (block) => this.#copyBlock(source, destination, block, options, sourceStat.version),
     );
     return await this.#commitCopy(destination, await Array.fromAsync(copied), sourceStat, options);

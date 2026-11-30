@@ -1,5 +1,5 @@
 /** Checked classic Kafka fields. Flexible versions and tagged fields are outside this profile. @module */
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import { isBytes, toView } from "../../bytes.ts";
 
 /** Local body ceiling, independent of advertised broker fetch/request policy. */
@@ -55,7 +55,7 @@ export class Reader {
   }
   /** Borrowed checked range; its lifetime must not escape the synchronous parser. */
   take(count: number): Uint8Array {
-    toInteger(count, "Kafka integer", this.remaining);
+    checkInteger(count, "Kafka integer", this.remaining);
     const bytes = this.#bytes.subarray(this.#at, this.#at + count);
     this.#at += count;
     return bytes;
@@ -99,7 +99,7 @@ export class Reader {
   text(nullable = false): string | null {
     const count = this.short();
     if (count === -1 && nullable) return null;
-    toInteger(count, "Kafka integer", 32767);
+    checkInteger(count, "Kafka integer", 32767);
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(this.take(count));
   }
   /**
@@ -110,11 +110,11 @@ export class Reader {
   /** Classic array count for a nullable array; -1 reads as null. */
   arrayLength(minimumBytes: number, nullable: true, maximum?: number): number | null;
   arrayLength(minimumBytes: number, nullable = false, maximum = 1024): number | null {
-    toInteger(minimumBytes, "Kafka integer", MAX_FRAME, 1);
-    toInteger(maximum, "Kafka integer", MAX_FRAME);
+    checkInteger(minimumBytes, "Kafka integer", MAX_FRAME, 1);
+    checkInteger(maximum, "Kafka integer", MAX_FRAME);
     const count = this.int();
     if (count === -1 && nullable) return null;
-    return toInteger(count, "Kafka integer", Math.min(maximum, Math.floor(this.remaining / minimumBytes)));
+    return checkInteger(count, "Kafka integer", Math.min(maximum, Math.floor(this.remaining / minimumBytes)));
   }
   /** Minimal signed zigzag int32, limited to five bytes and its exact final nibble. */
   varint(): number {
@@ -158,7 +158,7 @@ export class Writer {
   #length = 0;
   /** `maximum` bounds the total encoded bytes this writer retains. Defaults to and cannot exceed `MAX_FRAME`. */
   constructor(maximum = MAX_FRAME) {
-    this.#maximum = toInteger(maximum, "Kafka integer", MAX_FRAME);
+    this.#maximum = checkInteger(maximum, "Kafka integer", MAX_FRAME);
   }
   /** Encoded bytes currently retained, including scalar and length fields. */
   get length(): number {
@@ -168,35 +168,35 @@ export class Writer {
   raw(bytes: Uint8Array): this {
     if (!isBytes(bytes)) throw new TypeError("Kafka output must be bytes.");
     const view = toView(bytes);
-    toInteger(view.byteLength, "Kafka integer", this.#maximum - this.#length);
+    checkInteger(view.byteLength, "Kafka integer", this.#maximum - this.#length);
     if (view.byteLength > 0) this.#chunks.push(view);
     this.#length += view.byteLength;
     return this;
   }
   #scalar(size: number, write: (view: DataView) => void): this {
-    toInteger(size, "Kafka integer", this.#maximum - this.#length);
+    checkInteger(size, "Kafka integer", this.#maximum - this.#length);
     const bytes = new Uint8Array(size);
     write(new DataView(bytes.buffer));
     return this.raw(bytes);
   }
   /** Unsigned byte. */
   byte(value: number): this {
-    toInteger(value, "Kafka integer", 255);
+    checkInteger(value, "Kafka integer", 255);
     return this.#scalar(1, (view) => view.setUint8(0, value));
   }
   /** Signed network-order int16. */
   short(value: number): this {
-    toInteger(value, "Kafka integer", 32767, -32768);
+    checkInteger(value, "Kafka integer", 32767, -32768);
     return this.#scalar(2, (view) => view.setInt16(0, value));
   }
   /** Signed network-order int32. */
   int(value: number): this {
-    toInteger(value, "Kafka integer", 2147483647, -2147483648);
+    checkInteger(value, "Kafka integer", 2147483647, -2147483648);
     return this.#scalar(4, (view) => view.setInt32(0, value));
   }
   /** Unsigned network-order CRC field. */
   uint(value: number): this {
-    toInteger(value, "Kafka integer", 4294967295);
+    checkInteger(value, "Kafka integer", 4294967295);
     return this.#scalar(4, (view) => view.setUint32(0, value));
   }
   /** Signed network-order int64. */
@@ -211,8 +211,8 @@ export class Writer {
       throw new RangeError("Kafka text exceeds the admitted byte ceiling.");
     }
     const bytes = utf8(value);
-    toInteger(bytes.byteLength, "Kafka integer", 32767);
-    toInteger(bytes.byteLength + 2, "Kafka integer", this.#maximum - this.#length);
+    checkInteger(bytes.byteLength, "Kafka integer", 32767);
+    checkInteger(bytes.byteLength + 2, "Kafka integer", this.#maximum - this.#length);
     return this.short(bytes.byteLength).raw(bytes);
   }
   /** Classic nullable bytes, with a signed int32 byte length. */
@@ -220,12 +220,12 @@ export class Writer {
     if (value === null) return this.int(-1);
     if (!isBytes(value)) throw new TypeError("Kafka field must be nullable bytes.");
     const bytes = toView(value);
-    toInteger(bytes.byteLength + 4, "Kafka integer", this.#maximum - this.#length);
+    checkInteger(bytes.byteLength + 4, "Kafka integer", this.#maximum - this.#length);
     return this.int(bytes.byteLength).raw(bytes);
   }
   /** Minimal signed zigzag int32. */
   varint(value: number): this {
-    toInteger(value, "Kafka integer", 2147483647, -2147483648);
+    checkInteger(value, "Kafka integer", 2147483647, -2147483648);
     return this.#var(BigInt(value));
   }
   /** Minimal signed zigzag int64. */
@@ -258,7 +258,7 @@ export class Writer {
 export function frame(body: Uint8Array): Uint8Array<ArrayBuffer> {
   if (!isBytes(body)) throw new TypeError("Kafka frame body must be bytes.");
   const bytes = toView(body);
-  toInteger(bytes.byteLength, "Kafka integer", MAX_FRAME);
+  checkInteger(bytes.byteLength, "Kafka integer", MAX_FRAME);
   const output = new Uint8Array(bytes.byteLength + 4);
   new DataView(output.buffer).setInt32(0, bytes.byteLength);
   output.set(bytes, 4);
@@ -267,7 +267,7 @@ export function frame(body: Uint8Array): Uint8Array<ArrayBuffer> {
 /** Validates a complete classic frame and borrows only its exact body range. */
 export function unframe(bytes: Uint8Array): Uint8Array {
   const reader = new Reader(bytes), length = reader.int();
-  toInteger(length, "Kafka integer", MAX_FRAME);
+  checkInteger(length, "Kafka integer", MAX_FRAME);
   const body = reader.take(length);
   reader.done();
   return body;

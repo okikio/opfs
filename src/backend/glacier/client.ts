@@ -28,11 +28,11 @@ import {
   SizeSchema,
 } from "./schema.ts";
 import { z } from "zod";
-import { deriveSigningKey, hex, hmac, sha256 } from "../../client/sigv4.ts";
-import { isBytes, toView } from "../../bytes.ts";
+import { deriveSigningKey, hmac, sha256 } from "../../client/sigv4.ts";
+import { hex, isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
 import { readResponse } from "../../client/response.ts";
-import { getRequestPolicy, sendRequest } from "../../client/request.ts";
+import { parseRequestPolicy, sendRequest } from "../../client/request.ts";
 import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import { assertExtent } from "../../source.ts";
 
@@ -111,7 +111,7 @@ export class GlacierClient {
       : Object.freeze(GlacierCredentialsSchema.parse(options.credentials));
     const max = options.maxBodyBytes ?? 16 * GLACIER_MIB;
     SizeSchema.positive().parse(max);
-    const policy = Object.freeze(getRequestPolicy(options.requestPolicy));
+    const policy = Object.freeze(parseRequestPolicy(options.requestPolicy));
     this.#endpoint = endpoint;
     this.#prefix = `${endpoint.pathname.replace(/\/$/, "")}/${encode(options.account)}/vaults/${encode(options.vault)}`;
     this.#account = options.account;

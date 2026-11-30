@@ -1,5 +1,5 @@
 /** Dropbox native metadata, revision reads and sequential upload sessions. @module */
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import { exactLength } from "../../client/body.ts";
 import { z } from "zod";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
@@ -253,7 +253,7 @@ export async function contentHash(
   bytes: Uint8Array,
   options: { readonly subtle: Pick<SubtleCrypto, "digest">; readonly maxBytes?: number },
 ): Promise<string> {
-  const limit = toInteger(options.maxBytes ?? defaultBytes, "Dropbox hash byte budget", DROPBOX_REQUEST_BYTES);
+  const limit = checkInteger(options.maxBytes ?? defaultBytes, "Dropbox hash byte budget", DROPBOX_REQUEST_BYTES);
   if (!isBytes(bytes)) throw new TypeError("Dropbox hashing requires Uint8Array bytes.");
   const view = toView(bytes);
   if (view.byteLength > limit) throw new RangeError("Dropbox hash input exceeds its byte budget.");
@@ -295,9 +295,9 @@ export class DropboxClient {
     this.#token = options.token;
     this.#fetch = options.fetch ?? globalThis.fetch;
     this.#policy = options.request === undefined ? undefined : { ...options.request };
-    this.#pages = toInteger(options.maxPages ?? 1000, "Dropbox page budget", 100000);
-    this.#entries = toInteger(options.maxEntries ?? 100000, "Dropbox entry budget", 1000000);
-    this.#bytes = toInteger(options.maxBytes ?? defaultBytes, "Dropbox byte budget", DROPBOX_REQUEST_BYTES);
+    this.#pages = checkInteger(options.maxPages ?? 1000, "Dropbox page budget", 100000);
+    this.#entries = checkInteger(options.maxEntries ?? 100000, "Dropbox entry budget", 1000000);
+    this.#bytes = checkInteger(options.maxBytes ?? defaultBytes, "Dropbox byte budget", DROPBOX_REQUEST_BYTES);
     this.#context = new Headers();
     if (options.namespaceId !== undefined) {
       if (!/^\d{1,128}$/.test(options.namespaceId)) throw new TypeError("Invalid Dropbox namespace ID.");
@@ -596,7 +596,7 @@ export class DropboxClient {
     signal?: AbortSignal,
   ): Promise<DropboxSessionType> {
     const sessionId = text(session.sessionId, "session ID", 4096);
-    const offset = toInteger(session.offset, "Dropbox session offset", DROPBOX_FILE_BYTES);
+    const offset = checkInteger(session.offset, "Dropbox session offset", DROPBOX_FILE_BYTES);
     const owned = this.#owned(bytes);
     if (owned.length > DROPBOX_FILE_BYTES - offset) throw new RangeError("Dropbox session exceeds its file limit.");
     await this.#upload(
@@ -618,8 +618,8 @@ export class DropboxClient {
     options: DropboxFinishOptionsType,
   ): Promise<DropboxFileType> {
     const sessionId = text(session.sessionId, "session ID", 4096);
-    const offset = toInteger(session.offset, "Dropbox session offset", DROPBOX_FILE_BYTES);
-    const size = toInteger(options.size, "Dropbox file size", DROPBOX_FILE_BYTES);
+    const offset = checkInteger(session.offset, "Dropbox session offset", DROPBOX_FILE_BYTES);
+    const size = checkInteger(options.size, "Dropbox file size", DROPBOX_FILE_BYTES);
     const selected = commit(target);
     const expected = options.contentHash;
     const signal = options.signal;

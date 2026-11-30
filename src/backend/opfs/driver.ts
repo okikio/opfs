@@ -16,6 +16,7 @@ import { openBytes, toByteStream, withAbortSignal } from "../../stream/mod.ts";
 import { close } from "../../close.ts";
 import { isBytes, toRequestBytes } from "../../bytes.ts";
 import { QueuedWritableFile, validateWritableOptions, type WritableOptionsType } from "../../driver/writable.ts";
+import { hasSyncAccessHandle } from "../../browser/probe.ts";
 
 /**
  * Staged writable operations used by the OPFS driver.
@@ -260,16 +261,6 @@ async function writeToNative(
   }
 }
 
-/** Returns whether this realm exposes the worker-only sync access method. */
-function supportsSyncAccessHandle(): boolean {
-  const constructor = Reflect.get(globalThis, "FileSystemFileHandle");
-  if (typeof constructor !== "function") return false;
-  const prototype = Reflect.get(constructor, "prototype");
-  return typeof prototype === "object" &&
-    prototype !== null &&
-    typeof Reflect.get(prototype, "createSyncAccessHandle") === "function";
-}
-
 /** Long-lived native OPFS positional writable with explicit close/abort state. */
 class OpfsWritableFile implements DriverWritableFile {
   /** Canonical path used in post-close diagnostics. */
@@ -352,7 +343,7 @@ class OpfsBackend<RootType extends OpfsDirectoryHandle> implements FileBackend {
       copy: false,
       move: false,
       positionalWrite: true,
-      syncAccess: supportsSyncAccessHandle(),
+      syncAccess: hasSyncAccessHandle(),
     } as const;
   }
 

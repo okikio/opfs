@@ -1,5 +1,5 @@
 /** Bounded native etcd v3 JSON gateway operations. Byte keys and MVCC revisions are not filesystem paths. @module */
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import { type JsonLimitsType, parseJson } from "../../client/json.ts";
 import { z } from "zod";
 import { decodeBase64, encodeBase64 } from "@std/encoding/base64";
@@ -164,7 +164,7 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
 function key(value: Uint8Array, maximum = ETCD_KEY_BYTES): Uint8Array<ArrayBuffer> {
   if (!isBytes(value)) throw new TypeError("etcd keys require bytes.");
   const view = toView(value);
-  toInteger(view.length, "etcd value", maximum);
+  checkInteger(view.length, "etcd value", maximum);
   if (!view.length) throw new RangeError("etcd key must be nonempty.");
   return new Uint8Array(view);
 }
@@ -273,7 +273,7 @@ export class EtcdClient {
     this.#fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
     this.#credentials = options.credentials;
     this.#policy = options.policy === undefined ? undefined : { ...options.policy };
-    this.#max = toInteger(options.maxBytes ?? ETCD_VALUE_BYTES, "etcd value", ETCD_VALUE_BYTES);
+    this.#max = checkInteger(options.maxBytes ?? ETCD_VALUE_BYTES, "etcd value", ETCD_VALUE_BYTES);
   }
   /** Serialize private captured data before credentials; remote metadata/redirects never select a credential target. */
   async #send(
@@ -371,7 +371,7 @@ export class EtcdClient {
   async list(input: Uint8Array, options: EtcdListType = {}): Promise<EtcdPageType> {
     const signal = options.signal;
     signal?.throwIfAborted();
-    const prefix = key(input), limit = toInteger(options.limit ?? 100, "etcd value", 1000);
+    const prefix = key(input), limit = checkInteger(options.limit ?? 100, "etcd value", 1000);
     if (limit === 0) throw new RangeError("etcd list limit must be positive.");
     const supplied = options.cursor, cursor = supplied === undefined ? undefined : parse(EtcdCursorSchema, supplied);
     let first = prefix;
@@ -512,7 +512,7 @@ export class EtcdClient {
     const mod = raw === undefined ? undefined : parse(revision(true), raw);
     if (!isBytes(value)) throw new TypeError("etcd values require bytes.");
     const view = toView(value);
-    toInteger(view.length, "etcd value", this.#max);
+    checkInteger(view.length, "etcd value", this.#max);
     const encoded = encodeBase64(new Uint8Array(view)), encodedKey = encodeBase64(owned);
     return await this.#mutate(
       "put",

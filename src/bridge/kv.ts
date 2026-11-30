@@ -161,7 +161,7 @@ function missing(error: unknown): boolean {
  * The class borrows the filesystem unless `disposeFileSystem` explicitly
  * transfers ownership. It never configures storage, logging, or global state.
  */
-export class KeyValueBridgeImpl implements KeyValueBridge {
+export class FileSystemKeyValue implements KeyValueBridge {
   /** Filesystem that stores the encoded hierarchy and value leaves. */
   readonly #fileSystem: FileSystem;
   /** Canonical directory below which all key data is stored. */
@@ -398,5 +398,5 @@ export function createKeyValueBridge(
   fileSystem: FileSystem,
   options: KeyValueBridgeOptionsType = {},
 ): KeyValueBridge {
-  return new KeyValueBridgeImpl(fileSystem, options);
+  return new FileSystemKeyValue(fileSystem, options);
 }

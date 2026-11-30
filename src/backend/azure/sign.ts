@@ -151,7 +151,7 @@ export function getStringToSign(
 }
 
 /** Signs one Shared Key request with HMAC-SHA256 and Base64 output. */
-export async function getSharedKeyAuthorization(
+export async function signSharedKey(
   method: string,
   url: URL,
   headers: Headers,
@@ -175,6 +175,6 @@ export async function getSharedKeyAuthorization(
 }
 
 /** Resolves a static or refreshable Microsoft Entra bearer token. */
-export async function getBearerToken(value: string | (() => string | Promise<string>)): Promise<string> {
+export async function resolveToken(value: string | (() => string | Promise<string>)): Promise<string> {
   return typeof value === "function" ? await value() : value;
 }

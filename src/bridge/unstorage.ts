@@ -80,7 +80,7 @@ function normalizeKey(key: string): string {
  * encoding, prefix collisions, filesystem ownership, and value persistence
  * remain in {@link KeyValueBridge}.
  */
-class UnstorageBridgeImpl implements UnstorageBridge {
+class FileSystemStorage implements UnstorageBridge {
   /** Stable driver name reported to unstorage. */
   readonly name = "@okikio/opfs";
   /** Declares that this driver interprets unstorage's `maxDepth` option. */
@@ -189,7 +189,7 @@ export function createUnstorageBridge(
   fileSystem: FileSystem,
   options: UnstorageBridgeOptionsType = {},
 ): UnstorageBridge {
-  const bridge = new UnstorageBridgeImpl(fileSystem, options);
+  const bridge = new FileSystemStorage(fileSystem, options);
   // Upstream unstorage invokes driver callbacks as standalone functions.
   // Binding keeps private state available through that public calling contract.
   return {

@@ -4,11 +4,11 @@ import { createByteSource } from "../../src/source.ts";
 import { createZipStream } from "../../src/archive/zip/write.ts";
 import {
   createResponseRecord,
-  createWarcSegments,
+  createSegments,
   createWarcStream,
   type WarcWriteRecordType,
 } from "../../src/archive/warc/write.ts";
-import { type CdxjInputType, createCdxj, getSurt, openWacz, parseCdxj } from "../../src/archive/wacz/mod.ts";
+import { type CdxjInputType, createCdxj, openWacz, parseCdxj, surt } from "../../src/archive/wacz/mod.ts";
 import { createWaczStream } from "../../src/archive/wacz/write.ts";
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -53,9 +53,9 @@ async function getWarc(): Promise<{ bytes: Uint8Array; index: CdxjInputType[] }>
 
 describe("CDXJ", () => {
   it("builds SURT keys in the pywb form", () => {
-    expect(getSurt("https://www.Example.com:443/A/b?z=1&a=2")).toBe("com,example)/a/b?a=2&z=1");
-    expect(getSurt("http://example.com:8080")).toBe("com,example:8080)/");
-    expect(getSurt("urn:x:y")).toBe("urn:x:y");
+    expect(surt("https://www.Example.com:443/A/b?z=1&a=2")).toBe("com,example)/a/b?a=2&z=1");
+    expect(surt("http://example.com:8080")).toBe("com,example:8080)/");
+    expect(surt("urn:x:y")).toBe("urn:x:y");
   });
 
   it("sorts lines and parses pywb string numbers", () => {
@@ -222,7 +222,7 @@ describe("WACZ from a streamed crawl", () => {
   /** Streams segments into a WACZ with an index built from `onRecord`. */
   async function getWacz(maxSegmentBytes: number): Promise<{ bytes: Uint8Array; index: CdxjInputType[] }> {
     const index: CdxjInputType[] = [];
-    const warcs = createWarcSegments(captures(), {
+    const warcs = createSegments(captures(), {
       maxSegmentBytes,
       onRecord: (record) =>
         index.push({
@@ -287,7 +287,7 @@ describe("WACZ from a streamed crawl", () => {
   it("reports an index that points at the wrong place", async () => {
     // One WARC and its index from the same run: gzip member sizes vary with the random record IDs.
     const index: CdxjInputType[] = [];
-    const segment = (await createWarcSegments(captures(), {
+    const segment = (await createSegments(captures(), {
       maxSegmentBytes: 1024 * 1024,
       onRecord: (r) =>
         index.push({
@@ -329,7 +329,7 @@ describe("WACZ from a streamed crawl", () => {
         pages: [],
       })
     ).toThrow("STORED");
-    const segments = createWarcSegments(captures(), { maxSegmentBytes: 1 });
+    const segments = createSegments(captures(), { maxSegmentBytes: 1 });
     await segments.next();
     await expect(segments.next()).rejects.toThrow("before asking for the next WARC segment");
   });

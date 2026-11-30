@@ -1,14 +1,8 @@
 /** AWS Signature Version 4 cryptography; callers own canonical bytes, credentials, clocks, and transport. @module */
-import { encodeHex } from "@std/encoding/hex";
 
 /** Hashes supplied bytes with the explicitly borrowed authority. No input ownership transfers. */
 export async function sha256(subtle: SubtleCrypto, bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await subtle.digest("SHA-256", bytes));
-}
-
-/** Encodes a digest in the lowercase hexadecimal form required by AWS headers. */
-export function hex(bytes: Uint8Array): string {
-  return encodeHex(bytes).toLowerCase();
 }
 
 /** One HMAC step; the imported key is local and is never installed in a global cache. */

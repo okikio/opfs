@@ -1,5 +1,5 @@
 /** Native lakeFS repository/ref operations; staged uploads and commits have separate receipts. @module */
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import { exactLength } from "../../client/body.ts";
 import { type JsonLimitsType, parseJson } from "../../client/json.ts";
 import { z } from "zod";
@@ -171,7 +171,7 @@ function stat(value: unknown, expected?: string): LakefsStatType {
     kind: data.path_type,
     ...(data.size_bytes === undefined ? {} : { size: data.size_bytes }),
     ...(data.checksum === undefined ? {} : { checksum: data.checksum }),
-    ...(data.mtime === undefined ? {} : { modified: toInteger(data.mtime * 1000, "lakeFS size") }),
+    ...(data.mtime === undefined ? {} : { modified: checkInteger(data.mtime * 1000, "lakeFS size") }),
     ...(data.content_type === undefined ? {} : { mediaType: data.content_type }),
   });
 }
@@ -182,7 +182,7 @@ function commit(value: unknown): LakefsCommitType {
     parents: Object.freeze(data.parents),
     message: data.message,
     committer: data.committer,
-    created: toInteger(data.creation_date * 1000, "lakeFS size"),
+    created: checkInteger(data.creation_date * 1000, "lakeFS size"),
   });
 }
 /** Limits for this service's JSON responses; see `parseJson`. */
@@ -221,7 +221,7 @@ export class LakefsClient {
     this.#credentials = options.credentials;
     const policy = options.policy;
     this.#policy = policy === undefined ? undefined : { ...policy };
-    this.#max = toInteger(options.maxBytes ?? 8 * 1024 * 1024, "lakeFS size", LAKEFS_BUFFER_BYTES);
+    this.#max = checkInteger(options.maxBytes ?? 8 * 1024 * 1024, "lakeFS size", LAKEFS_BUFFER_BYTES);
   }
   /** Returns counts of requests, retries, failures and responses so far. */
   getMetrics(): import("../../client/request.ts").RequestMetricsType {
@@ -363,7 +363,7 @@ export class LakefsClient {
     options: LakefsOperationType & { readonly prefix?: string; readonly cursor?: string; readonly limit?: number } = {},
   ): Promise<LakefsPageType> {
     const { signal, prefix = "", cursor, limit = 1000 } = options;
-    if (!toInteger(limit, "lakeFS size", 1000)) throw new RangeError("lakeFS page limit must be positive.");
+    if (!checkInteger(limit, "lakeFS size", 1000)) throw new RangeError("lakeFS page limit must be positive.");
     const url = this.#url(`refs/${segment(ref)}/objects/ls`, {
       prefix: text(prefix, 4096, true),
       amount: String(limit),
@@ -434,7 +434,7 @@ export class LakefsClient {
       if (raw === null || !/^(0|[1-9][0-9]{0,15})$/u.test(raw)) {
         throw new TypeError("lakeFS requires a finite Content-Length.");
       }
-      size = toInteger(Number(raw), "lakeFS size");
+      size = checkInteger(Number(raw), "lakeFS size");
       if (response.body === null && size !== 0) throw new TypeError("lakeFS response omitted bytes.");
     } catch (reason) {
       await close([() => response.body?.cancel(reason)], [reason]);
@@ -491,7 +491,7 @@ export class LakefsClient {
     if (ifNoneMatch !== undefined) headers.set("if-none-match", ifNoneMatch);
     if (!isBytes(bytes)) throw new TypeError("lakeFS uploads require native bytes.");
     const admitted = toView(bytes);
-    toInteger(admitted.byteLength, "lakeFS size", this.#max);
+    checkInteger(admitted.byteLength, "lakeFS size", this.#max);
     signal?.throwIfAborted();
     const body = toRequestBytes(admitted.slice());
     return await this.#mutate(url, "stage", branch, path, body, headers, signal, (value) => {

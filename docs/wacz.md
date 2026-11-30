@@ -24,7 +24,7 @@ import { createBlobSource } from "@okikio/opfs/source";
 import { openWacz } from "@okikio/opfs/archive/wacz";
 
 const wacz = await openWacz(createBlobSource(file), { maxSourceBytes: 1024 * 1024 * 1024 });
-const [hit] = await wacz.getRecords("https://example.com/");
+const [hit] = await wacz.findRecords("https://example.com/");
 if (hit) {
   const warc = await wacz.openWarc(hit.filename);
   const entry = warc.entries.find((entry) => entry.offset === hit.offset)!;
@@ -40,7 +40,7 @@ if (hit) {
 | `wacz.warcs`         | file names under `archive/`                                               |
 | `readPages(name?)`   | `pages/pages.jsonl`, or another `pages/` file; the header line is skipped |
 | `readIndex()`        | every `.cdx`, `.cdxj`, `.cdx.gz` and `.cdxj.gz` under `indexes/`          |
-| `getRecords(url)`    | the records for one URL; with `index.idx`, only the blocks that hold it   |
+| `findRecords(url)`   | the records for one URL; with `index.idx`, only the blocks that hold it   |
 | `openWarc(filename)` | `archive/<filename>` as a WARC; see [WARC](warc.md)                       |
 | `verify(options?)`   | every listed file once, each indexed record's head, each index block      |
 | `wacz.zip`           | the ZIP reader, for files this API does not model                         |
@@ -51,7 +51,7 @@ so a record's range is too. A compressed or encrypted WARC member fails with `un
 Gzip indexes can be several concatenated gzip members, as ZipNum `.cdx.gz` files are. `readIndex()` decodes them all and
 parses the lines. ZipNum `.idx` secondary indexes are skipped; the records come from the `.cdx.gz` file itself.
 
-`getRecords(url)` is the lookup a replay tool does. It matches on the URL's SURT key, so `http://` and `https://`
+`findRecords(url)` is the lookup a replay tool does. It matches on the URL's SURT key, so `http://` and `https://`
 captures of one page both come back, oldest first. With a compressed index it reads `index.idx` once, binary-searches
 its block keys, and reads and inflates only the one or two gzip blocks that can hold the key; each block's `digest` is
 checked before it is used. Plain CDXJ files are read whole on the first call and kept for later calls.
@@ -180,18 +180,18 @@ the stream ends.
 
 ## Stream a crawl into a WACZ
 
-A long crawl should not build one huge WARC in memory. `createWarcSegments()` writes records across numbered WARC files,
+A long crawl should not build one huge WARC in memory. `createSegments()` writes records across numbered WARC files,
 starting a new one between records once a file reaches `maxSegmentBytes`. Each segment starts with a `warcinfo` record
 and is a complete WARC. Segments have `name` and `source`, so they go straight into `createWaczStream()`, and `onRecord`
 reports each record's file and range, so the index fills while the WARCs stream:
 
 ```ts
-import { createResponseRecord, createWarcSegments } from "@okikio/opfs/archive/warc/write";
+import { createResponseRecord, createSegments } from "@okikio/opfs/archive/warc/write";
 import { createWaczStream } from "@okikio/opfs/archive/wacz/write";
 import type { CdxjInputType } from "@okikio/opfs/archive/wacz";
 
 const index: CdxjInputType[] = [];
-const warcs = createWarcSegments(
+const warcs = createSegments(
   captures.map((capture) => createResponseRecord(capture)), // { url, status, headers, body }
   {
     maxSegmentBytes: 1024 ** 3,
@@ -214,8 +214,8 @@ await fs.writeFile(
 );
 ```
 
-The ZIP writer reads one segment to its end before it asks for the next, which is what `createWarcSegments()` needs:
-asking for a segment before the last one was read throws. `index` is complete by the time the writer reaches
+The ZIP writer reads one segment to its end before it asks for the next, which is what `createSegments()` needs: asking
+for a segment before the last one was read throws. `index` is complete by the time the writer reaches
 `indexes/index.cdxj`, because the index is written after every WARC.
 
 ## Large indexes
@@ -258,7 +258,7 @@ block has no body.
 
 ## CDXJ lines
 
-`createCdxj(records)` formats and sorts index lines. `parseCdxj(text)` reads them back. `getSurt(url)` returns the sort
+`createCdxj(records)` formats and sorts index lines. `parseCdxj(text)` reads them back. `surt(url)` returns the sort
 key.
 
 ```text
@@ -274,6 +274,6 @@ numbers such as `"offset": "512"`.
 - No WACZ signing, and signatures are not verified.
 - Interoperability is tested against this package's own reader, Python's `zipfile`, `zlib` and `hashlib`, and Info-ZIP
   `unzip`, not against ReplayWeb.page or py-wacz output files.
-- `readIndex()` returns every line. Use `getRecords(url)` for a lookup that reads only the blocks it needs.
+- `readIndex()` returns every line. Use `findRecords(url)` for a lookup that reads only the blocks it needs.
 - The compressed index follows Browsertrix Crawler's `cdxj-gzip-1.0` layout. Its output is not yet compared byte for
   byte with a ReplayWeb.page lookup.

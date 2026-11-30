@@ -1,7 +1,7 @@
 /**
  * The synchronous file object returned by `openSyncFile()` and `createSyncAccessHandle()`.
  *
- * `ManagedSyncFile` holds the adapter's native synchronous file and the facade's mutation lock for one lifetime.
+ * `LockedSyncFile` holds the adapter's native synchronous file and the facade's mutation lock for one lifetime.
  * Closing it releases both. The main entry exports `SyncFile`; this entry adds the class.
  *
  * @module
@@ -39,7 +39,7 @@ export interface SyncFile extends Disposable {
 }
 
 /** Owns one adapter synchronous file for the complete lock lifetime. */
-export class ManagedSyncFile implements SyncFile {
+export class LockedSyncFile implements SyncFile {
   /** Canonical virtual path whose mutation lock is owned by this resource. */
   readonly path: string;
   /** Native adapter resource. `undefined` is the sole closed-state marker. */

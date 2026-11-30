@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Adapter } from "../adapter/definition.ts";
 import type { FileSystem } from "../filesystem/types.ts";
 import { AdapterNameSchema } from "../schema/mod.ts";
+import { parseOption } from "../schema/option.ts";
 
 /**
  * Support declaration for one bridge direction.
@@ -70,20 +71,6 @@ export interface IntegrationType<Source = unknown, Target = unknown, ToOptions =
 }
 
 /**
- * Normalizes schema failures so extension-definition mistakes have one public error class.
- *
- * Third-party integrations usually validate during startup or test setup, where
- * a single predictable `TypeError` is easier to surface than raw schema details.
- */
-function parseIntegration<T>(label: string, schema: { parse(value: unknown): T }, value: unknown): T {
-  try {
-    return schema.parse(value);
-  } catch (cause) {
-    throw new TypeError(`Invalid integration ${label}.`, { cause });
-  }
-}
-
-/**
  * Validates one import-safe third-party integration definition.
  *
  * Direction flags and constructors must agree. This catches definitions that
@@ -108,8 +95,8 @@ function parseIntegration<T>(label: string, schema: { parse(value: unknown): T }
 export function defineIntegration<Source, Target, ToOptions, FromOptions>(
   bridge: IntegrationType<Source, Target, ToOptions, FromOptions>,
 ): IntegrationType<Source, Target, ToOptions, FromOptions> {
-  parseIntegration("name", AdapterNameSchema, bridge.name);
-  const directions = parseIntegration("directions", IntegrationDirectionsSchema, bridge.directions);
+  parseOption(AdapterNameSchema, bridge.name, "integration name");
+  const directions = parseOption(IntegrationDirectionsSchema, bridge.directions, "integration directions");
   if (directions.toOpfs.supported !== (bridge.toOpfs !== undefined)) {
     throw new TypeError(`Integration '${bridge.name}' toOpfs direction does not match its constructor.`);
   }

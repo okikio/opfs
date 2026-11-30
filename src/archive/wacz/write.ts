@@ -8,6 +8,7 @@ import { createZipStream, type ZipWriteEntryType, type ZipWriteOptionsType } fro
 import { type CdxjInputType, createCdxj } from "./cdxj.ts";
 import { createZipnum, ZIPNUM_MIN_BYTES } from "./zipnum.ts";
 import type { WaczPageType, WaczResourceType } from "./types.ts";
+import { hex } from "../../bytes.ts";
 
 /** One file to place in the WACZ. */
 export interface WaczFileType {
@@ -34,7 +35,7 @@ export interface WaczWriteInputType {
    * WARC files for `archive/`. Names must end in `.warc` or `.warc.gz`. At least one is required.
    *
    * An async iterable is read one file at a time, so the segments from
-   * `createWarcSegments` can stream straight in while a crawl runs.
+   * `createSegments` can stream straight in while a crawl runs.
    */
   readonly warcs: readonly WaczFileType[] | AsyncIterable<WaczFileType>;
   /** Pages for `pages/pages.jsonl`. At least one is required for replay tools to show a start page. */
@@ -80,11 +81,6 @@ export interface WaczWriteInputType {
 
 const encoder = new TextEncoder();
 
-/** Returns lowercase hex. */
-function toHex(bytes: Uint8Array): string {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 /**
  * Wraps a file so its size and sha256 are recorded as the ZIP writer reads it.
  *
@@ -104,7 +100,7 @@ function track(
     onDone({
       name: path.slice(path.lastIndexOf("/") + 1),
       path,
-      hash: `sha256:${toHex(hash.digest())}`,
+      hash: `sha256:${hex(hash.digest())}`,
       bytes: file.source.length,
     });
     return { name: path, source: file.source, size: file.source.length, compression };
@@ -118,7 +114,7 @@ function track(
         controller.enqueue(chunk);
       },
       flush() {
-        onDone({ name: path.slice(path.lastIndexOf("/") + 1), path, hash: `sha256:${toHex(hash.digest())}`, bytes });
+        onDone({ name: path.slice(path.lastIndexOf("/") + 1), path, hash: `sha256:${hex(hash.digest())}`, bytes });
       },
     }),
   );
@@ -156,12 +152,12 @@ function assertName(name: string, label: string): void {
  *
  * @example Stream a crawl into a WACZ, one WARC segment at a time.
  * ```ts
- * import { createResponseRecord, createWarcSegments } from "@okikio/opfs/archive/warc/write";
+ * import { createResponseRecord, createSegments } from "@okikio/opfs/archive/warc/write";
  * import { createWaczStream } from "@okikio/opfs/archive/wacz/write";
  * import type { CdxjInputType } from "@okikio/opfs/archive/wacz";
  *
  * const index: CdxjInputType[] = [];
- * const warcs = createWarcSegments(captures.map((c) => createResponseRecord(c)), {
+ * const warcs = createSegments(captures.map((c) => createResponseRecord(c)), {
  *   maxSegmentBytes: 1024 ** 3,
  *   onRecord: (r) =>
  *     r.targetUri && index.push({
@@ -260,7 +256,7 @@ export function createWaczStream(
     const hash = new Sha256();
     hash.update(manifestBytes);
     const digest = encoder.encode(
-      `${JSON.stringify({ path: "datapackage.json", hash: `sha256:${toHex(hash.digest())}` }, null, 2)}\n`,
+      `${JSON.stringify({ path: "datapackage.json", hash: `sha256:${hex(hash.digest())}` }, null, 2)}\n`,
     );
     yield { name: "datapackage-digest.json", source: digest, size: digest.length, compression: "deflate" };
   }

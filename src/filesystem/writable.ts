@@ -1,7 +1,7 @@
 /**
  * The writable file object returned by `openWritableFile()`.
  *
- * `ManagedWritableFile` holds one adapter writable file and the facade's mutation lock for the same lifetime. Closing or
+ * `LockedWritableFile` holds one adapter writable file and the facade's mutation lock for the same lifetime. Closing or
  * aborting it releases the lock. The main entry exports `WritableFile`; this entry adds the class.
  *
  * @module
@@ -42,7 +42,7 @@ export interface WritableFile {
 }
 
 /** Owns one adapter writable file for the same lifetime as one facade lock. */
-export class ManagedWritableFile implements WritableFile {
+export class LockedWritableFile implements WritableFile {
   /** Canonical virtual path whose exclusive mutation ownership lasts until settlement. */
   readonly path: string;
   /** Adapter positional file. `undefined` is the sole terminal-state marker. */

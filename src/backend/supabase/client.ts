@@ -1,5 +1,5 @@
 /** Native Supabase Storage files-bucket REST operations, separate from S3, Auth and tus. @module */
-import { toInteger } from "../../integer.ts";
+import { checkInteger } from "../../integer.ts";
 import { exactLength } from "../../client/body.ts";
 import { type JsonLimitsType, parseJson, readFiniteNumber } from "../../client/json.ts";
 import { z } from "zod";
@@ -221,7 +221,7 @@ export class SupabaseClient {
     this.#credentials = options.credentials;
     this.#fetch = options.fetch ?? globalThis.fetch;
     this.#request = options.request === undefined ? undefined : { ...options.request };
-    this.#max = toInteger(
+    this.#max = checkInteger(
       options.maxBytes ?? 8 * 1024 * 1024,
       "Supabase Storage budget or extent",
       SUPABASE_BUFFER_BYTES,
@@ -347,7 +347,7 @@ export class SupabaseClient {
         bucket: this.#bucket,
         key: selected,
         id: data.id,
-        size: toInteger(data.size, "Supabase Storage budget or extent"),
+        size: checkInteger(data.size, "Supabase Storage budget or extent"),
         ...(data.version == null ? {} : { version: data.version }),
         ...(data.etag == null ? {} : { etag: data.etag }),
         ...(data.content_type == null ? {} : { mediaType: data.content_type }),
@@ -363,8 +363,8 @@ export class SupabaseClient {
     if (typeof prefix !== "string") throw new TypeError("Supabase Storage prefix requires a string.");
     if (prefix) key(prefix.endsWith("/") ? prefix.slice(0, -1) : prefix);
     const captured = prefix,
-      offset = toInteger(options.offset ?? 0, "Supabase Storage budget or extent", 1_000_000),
-      limit = toInteger(options.limit ?? 100, "Supabase Storage budget or extent", 500),
+      offset = checkInteger(options.offset ?? 0, "Supabase Storage budget or extent", 1_000_000),
+      limit = checkInteger(options.limit ?? 100, "Supabase Storage budget or extent", 500),
       signal = options.signal;
     if (!limit) throw new RangeError("Supabase Storage page limit must be positive.");
     return await this.#control(
@@ -417,7 +417,7 @@ export class SupabaseClient {
     }
     if (!isBytes(bytes)) throw new TypeError("Supabase Storage upload requires bytes.");
     const view = toView(bytes);
-    toInteger(view.length, "Supabase Storage budget or extent", this.#max);
+    checkInteger(view.length, "Supabase Storage budget or extent", this.#max);
     const copied = new Uint8Array(view);
     return await this.#control(this.#object("", selected), "POST", copied, signal, true, (value) => {
       const data = z.object({ Key: z.string(), Id: z.string().optional() }).parse(value);
@@ -464,7 +464,7 @@ export class SupabaseClient {
     options: { readonly expiresIn: number; readonly signal?: AbortSignal },
   ): Promise<string> {
     const selected = key(value),
-      expiresIn = toInteger(options.expiresIn, "Supabase Storage budget or extent", 86400),
+      expiresIn = checkInteger(options.expiresIn, "Supabase Storage budget or extent", 86400),
       signal = options.signal;
     if (!expiresIn) throw new RangeError("Supabase signed expiry must be positive seconds.");
     return await this.#control(
@@ -525,7 +525,7 @@ export class SupabaseClient {
       let size: number | undefined;
       if (raw !== null) {
         if (!/^(0|[1-9][0-9]*)$/.test(raw)) throw new TypeError("Invalid Supabase Storage response length.");
-        size = toInteger(Number(raw), "Supabase Storage budget or extent");
+        size = checkInteger(Number(raw), "Supabase Storage budget or extent");
       }
       if (selected.header !== undefined) {
         const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get("content-range")!);

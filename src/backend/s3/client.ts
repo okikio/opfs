@@ -13,23 +13,30 @@ import { S3_LIMITS, S3AddressingSchema, S3CredentialsSchema, S3ListEncodingSchem
 import {
   DEFAULT_COPY_PART_SIZE,
   DEFAULT_PART_SIZE,
-  getChunks,
   getCompleteBody,
-  getCopyRanges,
   normalizeParts,
+  planCopyRanges,
+  readParts,
 } from "./upload.ts";
-import { assertResponse, decodeListIdentity, getListObject, getReceipt, getStat, getSuccessXml } from "./response.ts";
+import {
+  assertResponse,
+  createReceipt,
+  decodeListIdentity,
+  getListObject,
+  getSuccessXml,
+  parseStat,
+} from "./response.ts";
 import {
   compareText,
+  deriveKey,
   encode,
   encodePath,
-  getAmzDate,
-  getHeaderValue,
-  getHmac,
-  getPayloadHash,
+  formatAmzDate,
   getQueryString,
-  getSha256,
-  getSigningKey,
+  hashPayload,
+  normalizeHeaderValue,
+  sha256Hex,
+  signStep,
 } from "./sign.ts";
 import { S3CommitError, S3Error } from "./error.ts";
 import type {
@@ -54,7 +61,7 @@ import type {
 } from "./types.ts";
 import { assertRangeResponse, resolveRange } from "../../client/range.ts";
 import type { DriverPlanInputType, DriverPlanType } from "../../driver/definition.ts";
-import { map } from "../../pool.ts";
+import { pooledMap } from "../../pool.ts";
 import { encodeHex } from "@std/encoding/hex";
 
 import { isBuffer, isBytes, toRequestBuffer, toRequestBytes } from "../../bytes.ts";
@@ -89,7 +96,7 @@ import type {
 const DEFAULT_ABORT_TIMEOUT_MS = 30_000;
 
 /** Resolves static or refreshable credentials immediately before signing. */
-async function getCredentials(source: S3CredentialSourceType): Promise<S3CredentialsType> {
+async function resolveCredentials(source: S3CredentialSourceType): Promise<S3CredentialsType> {
   return S3CredentialsSchema.parse(typeof source === "function" ? await source() : source);
 }
 
@@ -225,14 +232,14 @@ class Client implements S3Client {
   }
 
   /** Returns the derived SigV4 key, reusing one safe per-client cache entry when enabled. */
-  async #getSigningKey(secret: string, date: string): Promise<Uint8Array> {
+  async #deriveKey(secret: string, date: string): Promise<Uint8Array> {
     if (this.optimizations.signingKeyCache) {
       const cached = this.#signingKey;
       if (cached !== undefined && cached.secret === secret && cached.date === date && cached.region === this.#region) {
         return cached.key;
       }
     }
-    const key = await getSigningKey(secret, date, this.#region);
+    const key = await deriveKey(secret, date, this.#region);
     if (this.optimizations.signingKeyCache) this.#signingKey = { secret, date, region: this.#region, key };
     return key;
   }
@@ -317,7 +324,7 @@ class Client implements S3Client {
       body: body as Uint8Array<ArrayBuffer>,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     }, (response, text) => assertResponse(response, `PutObject ${key}`, text));
-    return getReceipt(response, body.byteLength, options);
+    return createReceipt(response, body.byteLength, options);
   }
 
   /** Copies one source range into one destination multipart part. */
@@ -390,7 +397,7 @@ class Client implements S3Client {
       : isBuffer(source)
       ? toRequestBuffer(source)
       : source;
-    const payloadHash = options.payloadHash ?? await getPayloadHash(body);
+    const payloadHash = options.payloadHash ?? await hashPayload(body);
     // Body replayability and protocol idempotency are separate. A byte body can
     // be replayed mechanically while an operation such as CreateMultipartUpload
     // can still allocate a second server-side resource.
@@ -403,9 +410,9 @@ class Client implements S3Client {
       const canonicalQuery = getQueryString(options.query);
       url.search = canonicalQuery;
 
-      const timestamp = getAmzDate(this.#now());
+      const timestamp = formatAmzDate(this.#now());
       const shortDate = timestamp.slice(0, 8);
-      const credentials = await getCredentials(this.#credentials);
+      const credentials = await resolveCredentials(this.#credentials);
       const headers = new Headers(this.#headers);
       new Headers(options.headers).forEach((value, name) => headers.set(name, value));
       headers.delete("authorization");
@@ -421,7 +428,7 @@ class Client implements S3Client {
       signingHeaders.set("host", url.host);
       const signedNames = Array.from(signingHeaders.keys()).map((name) => name.toLowerCase()).sort(compareText);
       const canonicalHeaders = signedNames.map((name) =>
-        `${name}:${getHeaderValue(signingHeaders.get(name) ?? "")}`
+        `${name}:${normalizeHeaderValue(signingHeaders.get(name) ?? "")}`
       ).join("\n") + "\n";
       const signedHeaders = signedNames.join(";");
       const canonicalRequest = [
@@ -433,9 +440,9 @@ class Client implements S3Client {
         payloadHash,
       ].join("\n");
       const scope = `${shortDate}/${this.#region}/s3/aws4_request`;
-      const stringToSign = `AWS4-HMAC-SHA256\n${timestamp}\n${scope}\n${await getSha256(canonicalRequest)}`;
-      const signingKey = await this.#getSigningKey(credentials.secretAccessKey, shortDate);
-      const signature = encodeHex(await getHmac(signingKey as Uint8Array<ArrayBuffer>, stringToSign)).toLowerCase();
+      const stringToSign = `AWS4-HMAC-SHA256\n${timestamp}\n${scope}\n${await sha256Hex(canonicalRequest)}`;
+      const signingKey = await this.#deriveKey(credentials.secretAccessKey, shortDate);
+      const signature = encodeHex(await signStep(signingKey as Uint8Array<ArrayBuffer>, stringToSign)).toLowerCase();
       headers.set(
         "authorization",
         `AWS4-HMAC-SHA256 Credential=${credentials.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
@@ -553,7 +560,7 @@ class Client implements S3Client {
     return await readResponse(response, async (text) => {
       if (response.status === 404) return null;
       await assertResponse(response, `HeadObject ${key}`, text);
-      return getStat(response.headers);
+      return parseStat(response.headers);
     });
   }
 
@@ -797,7 +804,7 @@ class Client implements S3Client {
     options: ObjectPutOptionsType = {},
   ): Promise<ObjectReceiptType> {
     options = resolveETagPut(options);
-    const properties = getStat(this.#getPropertyHeaders(options));
+    const properties = parseStat(this.#getPropertyHeaders(options));
     options = applyProperties(options, properties);
     this.#address(key);
     // Intrinsic byte admission includes genuine foreign-realm views. A detached
@@ -807,7 +814,7 @@ class Client implements S3Client {
       throw new TypeError("An upload body must be readable Uint8Array bytes or a native ReadableStream.");
     }
 
-    const chunks = getChunks(body, this.#getPartSize(options.size), options.signal);
+    const chunks = readParts(body, this.#getPartSize(options.size), options.signal);
     const disposition: S3PublicationType = { phase: "not-dispatched" };
     let retired = false;
     let upload: S3UploadType | undefined;
@@ -861,7 +868,7 @@ class Client implements S3Client {
       let size = 0;
       const parts: S3PartType[] = [];
       for await (
-        const result of map(
+        const result of pooledMap(
           this.#concurrency,
           input,
           (chunk) => this.#uploadChunk(active, chunk, options.signal),
@@ -988,7 +995,7 @@ class Client implements S3Client {
       async (text) =>
         sourceResponse.status === 404
           ? null
-          : getStat((await assertResponse(sourceResponse, "Read copy source properties", text)).headers),
+          : parseStat((await assertResponse(sourceResponse, "Read copy source properties", text)).headers),
     );
     if (sourceStat === null) {
       throw new S3Error(`Copy source '${source}' does not exist.`, new Response(null, { status: 404 }));
@@ -1009,7 +1016,7 @@ class Client implements S3Client {
         const root = await getSuccessXml(response, `CopyObject ${source} -> ${destination}`, text, rejected);
         if (root.name.local !== "CopyObjectResult") throw new SyntaxError("Unexpected copy acknowledgement.");
         const etag = getXmlScalar(root, "ETag");
-        return getReceipt(
+        return createReceipt(
           response,
           sourceStat.size,
           sourceStat.version === undefined || sourceStat.version === "null" ? {} : sourceStat,
@@ -1035,9 +1042,9 @@ class Client implements S3Client {
       }, (acquired) => {
         upload = acquired;
       });
-      const copied = map(
+      const copied = pooledMap(
         this.#concurrency,
-        getCopyRanges(sourceStat.size, copyPartSize),
+        planCopyRanges(sourceStat.size, copyPartSize),
         (range) => this.#copyPart(source, active, range, options, sourceStat.version),
       );
       const parts = await Array.fromAsync(copied);

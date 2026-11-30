@@ -15,7 +15,7 @@ import { close } from "../close.ts";
 import { isBytes, toView } from "../bytes.ts";
 
 /** Underlying source that exposes one async iterable as a Web byte stream. */
-export class AsyncIterableByteSource implements UnderlyingDefaultSource<Uint8Array> {
+export class IterableStreamSource implements UnderlyingDefaultSource<Uint8Array> {
   /** Iterator whose lifetime follows the returned Web stream. */
   readonly #iterator: AsyncIterator<Uint8Array>;
   /** One return event shared by cancellation and a failed conversion. */
@@ -101,7 +101,7 @@ export class AsyncIterableByteSource implements UnderlyingDefaultSource<Uint8Arr
 }
 
 /** Underlying source that materializes one non-stream write value exactly once. */
-export class MaterializedByteSource implements UnderlyingDefaultSource<Uint8Array> {
+export class BytesStreamSource implements UnderlyingDefaultSource<Uint8Array> {
   /** Caller value converted only when the stream starts. */
   readonly #data: Exclude<WriteDataType, ReadableStream<Uint8Array> | AsyncIterable<Uint8Array>>;
 
@@ -120,8 +120,8 @@ export class MaterializedByteSource implements UnderlyingDefaultSource<Uint8Arra
 /** Converts any supported write value into a Web byte stream without eager copying. */
 export function toByteStream(data: WriteDataType): ReadableStream<Uint8Array> {
   if (isReadableStream(data)) return data;
-  if (isAsyncIterable(data)) return new ReadableStream(new AsyncIterableByteSource(data), { highWaterMark: 0 });
-  return new ReadableStream(new MaterializedByteSource(data));
+  if (isAsyncIterable(data)) return new ReadableStream(new IterableStreamSource(data), { highWaterMark: 0 });
+  return new ReadableStream(new BytesStreamSource(data));
 }
 
 /**

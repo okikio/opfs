@@ -4,7 +4,7 @@
  * A WARC `response` or `request` record holds the HTTP message as it went over
  * the wire: the start line, the header lines, an empty line, then the body.
  * {@link createResponseRecord} and {@link createRequestRecord} build that block and the record
- * around it. {@link readHttpHead} reads the start line and `Content-Type` back,
+ * around it. {@link parseHead} reads the start line and `Content-Type` back,
  * and finds where the body starts, so the writer can compute
  * `WARC-Payload-Digest` and report the status and media type for a CDXJ index.
  *
@@ -235,7 +235,7 @@ export function createRequestRecord(input: HttpRequestInputType): WarcWriteRecor
  * Returns `undefined` when `bytes` has no complete header block within
  * `maxBytes`. Only the head is decoded; the body is never copied.
  */
-export function readHttpHead(bytes: Uint8Array, maxBytes = 64 * 1024): HttpHeadType | undefined {
+export function parseHead(bytes: Uint8Array, maxBytes = 64 * 1024): HttpHeadType | undefined {
   const limit = Math.min(bytes.length, maxBytes);
   let end = -1;
   for (let at = 0; at + 3 < limit; at++) {
