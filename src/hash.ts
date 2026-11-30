@@ -21,14 +21,54 @@
  * @module
  */
 
+/** Eight 256-entry CRC-32 tables for slice-by-8, built on the first call. `undefined` until then. */
+let tables: Uint32Array | undefined;
+
+/** Builds the slice-by-8 tables: table 0 is the classic byte table, table k advances k more zero bytes. */
+function crc32Tables(): Uint32Array {
+  const table = new Uint32Array(8 * 256);
+  for (let value = 0; value < 256; value++) {
+    let state = value;
+    for (let bit = 0; bit < 8; bit++) state = (state >>> 1) ^ (0xedb88320 & -(state & 1));
+    table[value] = state >>> 0;
+  }
+  for (let value = 0; value < 256; value++) {
+    for (let slice = 1; slice < 8; slice++) {
+      const previous = table[(slice - 1) * 256 + value]!;
+      table[slice * 256 + value] = (previous >>> 8) ^ table[previous & 255]!;
+    }
+  }
+  return table;
+}
+
 /**
  * Advance a CRC-32 register over `bytes` and return the new register.
  *
  * The register starts at `0xffffffff` and the caller applies the final XOR, so one value can follow a member
- * across many chunks: `state = crc32(chunk, state)`, then `(state ^ 0xffffffff) >>> 0` at the end. No table is
- * kept, so importing this module allocates nothing.
+ * across many chunks: `state = crc32(chunk, state)`, then `(state ^ 0xffffffff) >>> 0` at the end.
+ *
+ * The first call builds 8 KiB of slice-by-8 tables, so importing this module allocates nothing. Each step then
+ * reads 8 input bytes and 8 table entries instead of running 64 bit steps. `src/native` can supply a Wasm or
+ * native kernel for the same register.
  */
 export function crc32(bytes: Uint8Array, state = 0xffffffff): number {
+  const table = tables ??= crc32Tables();
+  let crc = state >>> 0;
+  let at = 0;
+  const end = bytes.length - (bytes.length % 8);
+  for (; at < end; at += 8) {
+    const low = crc ^ (bytes[at]! | bytes[at + 1]! << 8 | bytes[at + 2]! << 16 | bytes[at + 3]! << 24);
+    crc = table[7 * 256 + (low & 255)]! ^ table[6 * 256 + ((low >>> 8) & 255)]! ^
+      table[5 * 256 + ((low >>> 16) & 255)]! ^ table[4 * 256 + (low >>> 24)]! ^
+      table[3 * 256 + bytes[at + 4]!]! ^ table[2 * 256 + bytes[at + 5]!]! ^
+      table[256 + bytes[at + 6]!]! ^ table[bytes[at + 7]!]!;
+  }
+  for (; at < bytes.length; at++) crc = (crc >>> 8) ^ table[(crc ^ bytes[at]!) & 255]!;
+  return crc >>> 0;
+}
+
+/** The bitwise CRC-32 that `crc32` replaced. Benchmarks and tests compare the two; readers use `crc32`. */
+export function crc32Bitwise(bytes: Uint8Array, state = 0xffffffff): number {
   for (const byte of bytes) {
     state ^= byte;
     for (let bit = 0; bit < 8; bit++) state = (state >>> 1) ^ (0xedb88320 & -(state & 1));
