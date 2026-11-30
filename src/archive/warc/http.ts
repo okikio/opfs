@@ -10,7 +10,9 @@
  *
  * @module
  */
-import type { WarcWriteRecordType } from "./write.ts";
+import { Sha256 } from "../../hash.ts";
+import { base32 } from "./header.ts";
+import type { WarcWriteRecordType, WarcWrittenType } from "./write.ts";
 
 /** Input for {@link createResponseRecord}. */
 export interface HttpResponseInputType {
@@ -116,6 +118,94 @@ export function createResponseRecord(input: HttpResponseInputType): WarcWriteRec
     contentType: "application/http; msgtype=response",
     // HTTP/1.1 keeps the space after the code even when the reason phrase is empty.
     block: getMessage(`${version} ${input.status} ${reason}`, input.headers, input.body),
+  };
+}
+
+/**
+ * Returns the `WARC-Payload-Digest` the writer computes for an HTTP body:
+ * `sha256:` and unpadded Base32 of the SHA-256.
+ *
+ * Use it to decide, before writing, whether a body repeats an earlier one.
+ */
+export function getPayloadDigest(body: Uint8Array): string {
+  const hash = new Sha256();
+  hash.update(body);
+  return `sha256:${base32(hash.digest())}`;
+}
+
+/** The WARC 1.1 profile URI for a revisit whose body matched an earlier capture's payload digest. */
+export const IDENTICAL_PAYLOAD_PROFILE = "http://netpreserve.org/warc/1.1/revisit/identical-payload-digest";
+
+/** Input for {@link createRevisitRecord}: the new response's head, and the record it repeats. */
+export interface HttpRevisitInputType extends Omit<HttpResponseInputType, "body"> {
+  /**
+   * The earlier record whose body this capture repeats, as `onRecord`
+   * reported it. Its `payloadDigest` becomes this record's
+   * `WARC-Payload-Digest`, so both share one CDXJ `digest`.
+   */
+  readonly original: Pick<WarcWrittenType, "recordId" | "targetUri" | "date" | "payloadDigest">;
+}
+
+/**
+ * Builds a WARC `revisit` record for a response whose body is identical to an
+ * earlier capture's.
+ *
+ * Crawls fetch the same bytes again and again: a logo on every page, the same
+ * script under several URLs, a page that did not change since the last crawl.
+ * A revisit record keeps the new status line and headers and leaves out the
+ * body, pointing at the record that holds it. The record uses the WARC 1.1
+ * `identical-payload-digest` profile with `WARC-Refers-To`,
+ * `WARC-Refers-To-Target-URI`, `WARC-Refers-To-Date` and
+ * `WARC-Truncated: length`, as the specification asks. Replay tools such as
+ * pywb and ReplayWeb.page serve the original body for it.
+ *
+ * Decide a duplicate by payload digest, which `onRecord` reports for every
+ * response the writer computed one for.
+ *
+ * @example Write repeated bodies once.
+ * ```ts
+ * import { createResponseRecord, createRevisitRecord, createWarcStream } from "@okikio/opfs/archive/warc/write";
+ * import type { WarcWrittenType } from "@okikio/opfs/archive/warc/write";
+ *
+ * const seen = new Map<string, WarcWrittenType>();
+ * async function* records() {
+ *   for await (const capture of captures) {
+ *     const digest = getPayloadDigest(capture.body ?? new Uint8Array());
+ *     const original = seen.get(digest);
+ *     yield original === undefined
+ *       ? createResponseRecord(capture)
+ *       : createRevisitRecord({ ...capture, original });
+ *   }
+ * }
+ * const warc = createWarcStream(records(), {
+ *   compression: "gzip",
+ *   onRecord: (written) => {
+ *     if (written.type === "response" && written.payloadDigest) seen.set(written.payloadDigest, written);
+ *   },
+ * });
+ * ```
+ *
+ * The writer reports `status` and `mime` for the revisit from its head, and its
+ * `payloadDigest` is the original's, so a CDXJ line built from `onRecord` is
+ * complete.
+ */
+export function createRevisitRecord(input: HttpRevisitInputType): WarcWriteRecordType {
+  const { original } = input;
+  if (original.payloadDigest === undefined) {
+    throw new TypeError("A revisit needs the original record's payload digest.");
+  }
+  const response = createResponseRecord({ ...input, body: new Uint8Array() });
+  return {
+    ...response,
+    type: "revisit",
+    payloadDigest: original.payloadDigest,
+    fields: [
+      { name: "WARC-Profile", value: IDENTICAL_PAYLOAD_PROFILE },
+      { name: "WARC-Refers-To", value: original.recordId },
+      ...(original.targetUri === undefined ? [] : [{ name: "WARC-Refers-To-Target-URI", value: original.targetUri }]),
+      { name: "WARC-Refers-To-Date", value: original.date },
+      { name: "WARC-Truncated", value: "length" },
+    ],
   };
 }
 

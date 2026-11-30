@@ -6,7 +6,8 @@
 import { Sha256 } from "../../hash.ts";
 import { createZipStream, type ZipWriteEntryType, type ZipWriteOptionsType } from "../zip/write.ts";
 import { type CdxjInputType, createCdxj } from "./cdxj.ts";
-import type { WaczPageType, WaczResourceType } from "./mod.ts";
+import { createZipnum, ZIPNUM_MIN_BYTES } from "./zipnum.ts";
+import type { WaczPageType, WaczResourceType } from "./types.ts";
 
 /** One file to place in the WACZ. */
 export interface WaczFileType {
@@ -46,11 +47,30 @@ export interface WaczWriteInputType {
    * `onRecord` callback fills while the WARCs stream is complete by then.
    */
   readonly index: string | Iterable<CdxjInputType>;
+  /**
+   * How the index is stored under `indexes/`.
+   *
+   * - `"cdxj"`: one plain `index.cdxj`, DEFLATED. A reader reads it whole.
+   * - `"zipnum"`: `index.cdx.gz`, the sorted lines in gzip blocks, STORED, and
+   *   `index.idx`, the first key of each block. A reader such as
+   *   ReplayWeb.page reads `index.idx`, then only the block for a URL. See
+   *   `./zipnum.ts`.
+   * - `"auto"` (default): `"zipnum"` once the CDXJ text reaches
+   *   `ZIPNUM_MIN_BYTES` (50,000 bytes), else `"cdxj"`, as Browsertrix Crawler
+   *   decides.
+   */
+  readonly indexFormat?: "cdxj" | "zipnum" | "auto";
+  /** CDXJ lines per gzip block in the `"zipnum"` form. Default 256. */
+  readonly indexBlockLines?: number;
   /** Extra files, listed in `datapackage.json`. They must not be under `archive/`, `indexes/` or `pages/`. */
   readonly files?: readonly WaczFileType[];
+  /** `title` in `datapackage.json`. */
   readonly title?: string;
+  /** `description` in `datapackage.json`. */
   readonly description?: string;
+  /** URL of the page a replay tool opens first. */
   readonly mainPageUrl?: string;
+  /** RFC 3339 capture time of `mainPageUrl`. */
   readonly mainPageDate?: string;
   /** Defaults to `@okikio/opfs`. */
   readonly software?: string;
@@ -131,7 +151,8 @@ function assertName(name: string, label: string): void {
  * and `datapackage-digest.json` holds the manifest's own sha256.
  *
  * Files are pulled in order: WARCs, extra files, index, pages, then the two
- * manifests. Stream sources are read once and never held whole.
+ * manifests. Stream sources are read once and never held whole. A large index
+ * is written in the compressed form; see `indexFormat`.
  *
  * @example Stream a crawl into a WACZ, one WARC segment at a time.
  * ```ts
@@ -166,6 +187,8 @@ export function createWaczStream(
   input: WaczWriteInputType,
   options: ZipWriteOptionsType = {},
 ): ReadableStream<Uint8Array> {
+  const format = input.indexFormat ?? "auto";
+  if (format !== "cdxj" && format !== "zipnum" && format !== "auto") throw new TypeError("Unknown WACZ index format.");
   const list = Array.isArray(input.warcs) ? input.warcs as readonly WaczFileType[] : undefined;
   if (list !== undefined) {
     if (list.length === 0) throw new TypeError("A WACZ needs at least one WARC file.");
@@ -195,7 +218,19 @@ export function createWaczStream(
     if (warcs === 0) throw new TypeError("A WACZ needs at least one WARC file.");
     for (const file of input.files ?? []) yield track(file.name, file, done, file.compression ?? "deflate");
     const index = typeof input.index === "string" ? input.index : createCdxj(input.index);
-    yield track("indexes/index.cdxj", { name: "index.cdxj", source: encoder.encode(index) }, done, "deflate");
+    const text = encoder.encode(index);
+    const format = input.indexFormat ?? "auto";
+    const compressed = format === "zipnum" || (format === "auto" && text.length >= ZIPNUM_MIN_BYTES);
+    if (compressed) {
+      const zipnum = await createZipnum(index, {
+        ...(input.indexBlockLines === undefined ? {} : { blockLines: input.indexBlockLines }),
+      });
+      // The blocks are gzip already; a second DEFLATE would also break their byte offsets.
+      yield track("indexes/index.cdx.gz", { name: "index.cdx.gz", source: zipnum.data }, done, "store");
+      yield track("indexes/index.idx", { name: "index.idx", source: encoder.encode(zipnum.index) }, done, "deflate");
+    } else {
+      yield track("indexes/index.cdxj", { name: "index.cdxj", source: text }, done, "deflate");
+    }
     const pages = [
       JSON.stringify({ format: "json-pages-1.0", id: "pages", title: "All Pages" }),
       ...input.pages.map((page) => JSON.stringify(page)),
@@ -206,7 +241,7 @@ export function createWaczStream(
       done,
       "deflate",
     );
-    const expected = warcs + (input.files?.length ?? 0) + 2;
+    const expected = warcs + (input.files?.length ?? 0) + (compressed ? 3 : 2);
     // The ZIP writer reads each entry to its end before asking for the next.
     if (resources.length !== expected) throw new Error("A WACZ file was not fully written before its manifest.");
     const manifest = {

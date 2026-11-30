@@ -1,5 +1,6 @@
 /**
  * Replay checks for a WACZ: does the index point at the records it claims?
+ * Also the compressed-index check, {@link checkZipnum}.
  *
  * Hashes prove the files did not change. They do not prove a replay tool will
  * find anything: a CDXJ line can name the wrong offset, a page can have no
@@ -10,15 +11,19 @@
  * CDXJ line ──► archive/<filename>  STORED? range inside the file? coordinates unique?
  *           └─► WARC record at offset  starts there? same length? response, resource or revisit?
  *                                      WARC-Target-URI = url? status, mime and digest agree?
- * pages.jsonl ──► every page url has a replayable CDXJ line
+ *                         (with digests) WARC-Block-Digest and WARC-Payload-Digest match the bytes?
+ * pages.jsonl ──► every page url has a replayable CDXJ line; page ids are unique
+ * index.idx ──► index.cdx.gz  STORED? blocks contiguous? digests? first keys? sorted?
  * ```
  *
  * @module
  */
 import { readHttpHead } from "../warc/http.ts";
+import { checkBlockDigest, checkPayloadDigest, type DigestOptionsType, getDigest, getField } from "./digest.ts";
 import type { WarcArchiveType, WarcEntryType } from "../warc/mod.ts";
 import type { CdxjRecordType } from "./cdxj.ts";
-import type { WaczPageType } from "./mod.ts";
+import type { WaczPageType } from "./types.ts";
+import { getBlockDigest, getLineKey, gunzipBlock, parseZipnum, type ZipnumIndexType } from "./zipnum.ts";
 
 /** What {@link checkReplay} needs from an opened WACZ. */
 export interface ReplaySourceType {
@@ -32,33 +37,23 @@ export interface ReplaySourceType {
   getWarc(filename: string): { readonly method: number; readonly size: number } | undefined;
 }
 
+/** What {@link checkReplay} counted. */
+export interface ReplayResultType {
+  /** CDXJ lines that passed every check. */
+  readonly records: number;
+  /** Records whose WARC digests were hashed and matched. Zero without `digests`. */
+  readonly digests: number;
+}
+
 /** Record types a replay tool can serve for a URL. */
 const replayable = new Set(["response", "resource", "revisit"]);
 
 /** Bytes read from the start of an HTTP block to find its status line and `Content-Type`. */
 const HEAD_BYTES = 64 * 1024;
 
-/** Returns a WARC header field's value, matching the name without case. */
-function getField(entry: WarcEntryType, name: string): string | undefined {
-  const lower = name.toLowerCase();
-  return entry.fields.find((field) => field.name.toLowerCase() === lower)?.value;
-}
-
 /** Drops parameters and case from a media type, so `text/html; charset=utf-8` matches `text/html`. */
 function getMediaType(value: string): string {
   return value.split(";")[0]!.trim().toLowerCase();
-}
-
-/**
- * Normalizes a digest for comparison. CDXJ files write `sha256:`, `sha-256:`
- * or a bare value; WARC writes `sha256:` or `sha1:`, and base32 values may or
- * may not carry `=` padding (warcio pads, this library does not). The label,
- * case and padding are normalized; the encoding (base32 or hex) must match.
- */
-function getDigest(value: string): string {
-  const colon = value.indexOf(":");
-  const body = value.slice(colon + 1).replace(/=+$/, "").toLowerCase();
-  return colon < 0 ? body : `${value.slice(0, colon).replace("-", "").toLowerCase()}:${body}`;
 }
 
 /**
@@ -76,16 +71,24 @@ function getDigest(value: string): string {
  * - the line's `digest`, when present, matches the record's `WARC-Payload-Digest`;
  * - every page in `pages/pages.jsonl` has a line for its `url`.
  *
+ * With `digests`, each record that passed those checks is also hashed: its
+ * `WARC-Block-Digest` and, for an HTTP `response`, its `WARC-Payload-Digest`
+ * must match its bytes. See `./digest.ts` for what is not hashed.
+ *
  * Each WARC file is indexed once, however many lines point into it. Reading an
  * HTTP head reads at most 64 KiB of the record's block.
  */
-export async function checkReplay(source: ReplaySourceType, errors: string[]): Promise<number> {
+export async function checkReplay(
+  source: ReplaySourceType,
+  errors: string[],
+  digests?: DigestOptionsType,
+): Promise<ReplayResultType> {
   let records: CdxjRecordType[];
   try {
     records = await source.readIndex();
   } catch (cause) {
     errors.push(`The CDXJ index could not be read: ${(cause as Error).message}`);
-    return 0;
+    return { records: 0, digests: 0 };
   }
   const warcs = new Map<string, Promise<{ warc: WarcArchiveType; byOffset: Map<number, WarcEntryType> } | undefined>>();
   const openFile = (filename: string) => {
@@ -105,6 +108,7 @@ export async function checkReplay(source: ReplaySourceType, errors: string[]): P
   const coordinates = new Set<string>();
   const urls = new Set<string>();
   let passed = 0;
+  let hashed = 0;
   for (const record of records) {
     const at = `${record.filename}:${record.offset}+${record.length}`;
     const before = errors.length;
@@ -171,6 +175,17 @@ export async function checkReplay(source: ReplaySourceType, errors: string[]): P
       }
     }
     if (replayable.has(entry.type)) urls.add(record.url);
+    if (digests !== undefined && errors.length === before && entry.readable) {
+      try {
+        const block = await checkBlockDigest(opened.warc, entry, digests);
+        const payload = await checkPayloadDigest(opened.warc, entry, digests);
+        if (block === "failed") errors.push(`WARC-Block-Digest at ${at} does not match the record's block.`);
+        if (payload === "failed") errors.push(`WARC-Payload-Digest at ${at} does not match the HTTP body.`);
+        if (block !== "failed" && payload !== "failed" && (block === "matched" || payload === "matched")) hashed++;
+      } catch (cause) {
+        errors.push(`The record at ${at} could not be hashed: ${(cause as Error).message}`);
+      }
+    }
     if (errors.length === before) passed++;
   }
   let pages: WaczPageType[] = [];
@@ -181,6 +196,112 @@ export async function checkReplay(source: ReplaySourceType, errors: string[]): P
   }
   for (const page of pages) {
     if (!urls.has(page.url)) errors.push(`Page ${page.url} has no replayable CDXJ line.`);
+  }
+  const ids = new Set<string>();
+  for (const page of pages) {
+    if (page.id === undefined) continue;
+    if (ids.has(page.id)) errors.push(`Two pages share the id ${page.id}.`);
+    ids.add(page.id);
+  }
+  return { records: passed, digests: hashed };
+}
+
+/** What {@link checkZipnum} needs from an opened WACZ. */
+export interface ZipnumSourceType {
+  /** Path of the `.idx` file, for messages, such as `indexes/index.idx`. */
+  readonly name: string;
+  /** Text of the `.idx` file. */
+  readonly text: string;
+  /** The ZIP entry for `indexes/<filename>`, or `undefined` when there is none. */
+  getData(filename: string): { readonly method: number; readonly size: number } | undefined;
+  /** Reads a byte range of `indexes/<filename>`. */
+  readData(filename: string, offset: number, length: number): Promise<Uint8Array>;
+  /** Largest inflated block, the WACZ text limit. */
+  readonly maxBytes: number;
+}
+
+/**
+ * Checks one compressed index against its data file.
+ *
+ * Each failure is one sentence in `errors`. Returns the number of blocks that
+ * passed every check. The checks are:
+ *
+ * - `index.idx` parses and names format `cdxj-gzip-1.0`;
+ * - the data file exists under `indexes/` and is STORED, so blocks are byte ranges of the WACZ;
+ * - the blocks follow each other with no gap or overlap and end at the end of the file;
+ * - each block's `digest`, when present, matches its compressed bytes;
+ * - each block inflates to sorted CDXJ lines whose first key is the block's key;
+ * - each block's last line sorts before the next block's key.
+ *
+ * It reads every block once, so its cost is one pass over the data file.
+ */
+export async function checkZipnum(source: ZipnumSourceType, errors: string[]): Promise<number> {
+  let parsed: ZipnumIndexType;
+  try {
+    parsed = parseZipnum(source.text);
+  } catch (cause) {
+    errors.push(`${source.name} could not be read: ${(cause as Error).message}`);
+    return 0;
+  }
+  const ends = new Map<string, number>();
+  let passed = 0;
+  let previous: string | undefined;
+  for (const [index, block] of parsed.blocks.entries()) {
+    const before = errors.length;
+    const at = `${source.name} block ${index + 1}`;
+    const data = source.getData(block.filename);
+    if (data === undefined) {
+      errors.push(`${at} names indexes/${block.filename}, which is not in the WACZ.`);
+      continue;
+    }
+    if (data.method !== 0) {
+      errors.push(`indexes/${block.filename} is compressed in the ZIP, so ${source.name} offsets are not byte ranges.`);
+      continue;
+    }
+    const expected = ends.get(block.filename) ?? 0;
+    if (block.offset !== expected) errors.push(`${at} starts at ${block.offset}, not ${expected}.`);
+    if (block.length === 0 || block.offset + block.length > data.size) {
+      errors.push(`${at} lies outside indexes/${block.filename}.`);
+      continue;
+    }
+    ends.set(block.filename, block.offset + block.length);
+    if (previous !== undefined && block.key < previous) errors.push(`${at} key sorts before the block above it.`);
+    let compressed: Uint8Array;
+    let lines: string[];
+    try {
+      compressed = await source.readData(block.filename, block.offset, block.length);
+      lines = new TextDecoder("utf-8", { fatal: true }).decode(await gunzipBlock(compressed, source.maxBytes)).split(
+        "\n",
+      )
+        .filter((line) => line.trim() !== "");
+    } catch (cause) {
+      errors.push(`${at} could not be inflated: ${(cause as Error).message}`);
+      continue;
+    }
+    if (block.digest !== undefined && getBlockDigest(compressed).toLowerCase() !== block.digest.toLowerCase()) {
+      errors.push(`${at} digest does not match its bytes.`);
+    }
+    if (lines.length === 0 || getLineKey(lines[0]!) !== block.key) {
+      errors.push(`${at} key is not the key of its first line.`);
+    }
+    for (let line = 1; line < lines.length; line++) {
+      if (lines[line]! < lines[line - 1]!) {
+        errors.push(`${at} lines are not sorted.`);
+        break;
+      }
+    }
+    const next = parsed.blocks[index + 1];
+    if (next !== undefined && lines.length > 0 && getLineKey(lines.at(-1)!) > next.key) {
+      errors.push(`${at} ends after the key of the next block.`);
+    }
+    previous = block.key;
+    if (errors.length === before) passed++;
+  }
+  for (const [filename, end] of ends) {
+    const size = source.getData(filename)?.size;
+    if (size !== undefined && end !== size) {
+      errors.push(`${source.name} blocks end at ${end}, but indexes/${filename} has ${size} bytes.`);
+    }
   }
   return passed;
 }

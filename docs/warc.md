@@ -136,6 +136,52 @@ over the body, and reports `status`, `mime` and `payloadDigest` to `onRecord`. T
 `digest` fields of a CDXJ line, so an index needs no second pass over the WARC. The payload is the body as recorded; a
 chunked body is hashed with its chunk framing.
 
+### Write repeated bodies once
+
+A crawl fetches the same bytes many times. `createRevisitRecord()` writes a WARC 1.1 `revisit` record with the
+`identical-payload-digest` profile: the new status line and headers, no body, and a pointer to the earlier record that
+holds the body. Keep the earlier records' `onRecord` reports by payload digest, and check each new body with
+`getPayloadDigest()`, which computes the same `sha256:<base32>` value the writer does:
+
+```ts
+import {
+  createResponseRecord,
+  createRevisitRecord,
+  createWarcStream,
+  getPayloadDigest,
+  type WarcWrittenType,
+} from "@okikio/opfs/archive/warc/write";
+
+const seen = new Map<string, WarcWrittenType>();
+async function* records() {
+  for await (const capture of captures) { // { url, status, headers, body, date }
+    const original = seen.get(getPayloadDigest(capture.body));
+    yield original === undefined ? createResponseRecord(capture) : createRevisitRecord({ ...capture, original });
+  }
+}
+const stream = createWarcStream(records(), {
+  compression: "gzip",
+  onRecord: (r) => {
+    if (r.type === "response" && r.payloadDigest) seen.set(r.payloadDigest, r);
+  },
+});
+```
+
+A revisit record carries these fields, as WARC 1.1 section 6.7.2 asks:
+
+| Field                       | Value                                                              |
+| --------------------------- | ------------------------------------------------------------------ |
+| `WARC-Profile`              | `http://netpreserve.org/warc/1.1/revisit/identical-payload-digest` |
+| `WARC-Refers-To`            | the original's `WARC-Record-ID`                                    |
+| `WARC-Refers-To-Target-URI` | the original's `WARC-Target-URI`                                   |
+| `WARC-Refers-To-Date`       | the original's `WARC-Date`                                         |
+| `WARC-Payload-Digest`       | the original's payload digest, not a digest of the empty body      |
+| `WARC-Truncated`            | `length`: the body was left out on purpose                         |
+
+`onRecord` reports the revisit's `status` and `mime` from its head, and the original's `payloadDigest`, so a CDXJ line
+for it is complete. A record option `payloadDigest` sets `WARC-Payload-Digest` directly; `createRevisitRecord()` uses
+it. The reader lists revisits but does not resolve them: `entry.readable` is `false`, and `read()` refuses them.
+
 ### Split a crawl across files
 
 `createWarcSegments(records, { maxSegmentBytes })` starts a new WARC file between records once the current one reaches
@@ -166,11 +212,12 @@ export async function verify(warcBytes: ArrayBuffer, subtle: Pick<SubtleCrypto, 
 ```
 
 This checks `WARC-Block-Digest` over the complete stored block only. The accepted verification profile is `sha1:` or
-`sha256:` followed by canonical uppercase, unpadded RFC 4648 Base32. Unsupported or missing digest representations fail
-verification without making the record unindexable. A payload digest is preserved but **never verified**: an HTTP
-entity, revisit reference or assembled logical payload may differ from the stored block. A matching hash detects
-corruption; it does not authenticate the archive or its author. SHA-1 support exists for archival interoperability, not
-security trust.
+`sha256:` followed by uppercase RFC 4648 Base32. `=` padding, which warcio writes, is accepted and ignored. Unsupported
+or missing digest representations fail verification without making the record unindexable. `verifyBlock` does not check
+`WARC-Payload-Digest`: an HTTP entity, revisit reference or assembled logical payload may differ from the stored block.
+A WACZ's `verify({ digests })` checks the payload digest of HTTP responses; see
+[WACZ record digests](wacz.md#record-digests). A matching hash detects corruption; it does not authenticate the archive
+or its author. SHA-1 support exists for archival interoperability, not security trust.
 
 WebCrypto's digest API is not a streaming hash. Verification materializes the entire block and makes a fixed local copy
 for crypto admission. `maxVerifyBytes` defaults to 1 MiB and cannot exceed 16 MiB. Temporary memory can include the
