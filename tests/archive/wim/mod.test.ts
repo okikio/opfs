@@ -46,6 +46,22 @@ describe("ordinary uncompressed WIM resource and image preview", () => {
       }
     }
   });
+  it("shares its methods between archives and image views and keeps them frozen", async () => {
+    const first = await open(bytesOf()), second = await open(bytesOf());
+    expect(first.read).toBe(second.read);
+    expect(first.image).toBe(second.image);
+    expect(Object.hasOwn(first, "read")).toBe(false);
+    expect(Object.isFrozen(first)).toBe(true);
+    const one = await first.image(1), two = await second.image(2);
+    expect(one.read).toBe(two.read);
+    expect(Object.isFrozen(one)).toBe(true);
+    const entry = one.entries.find((entry) => entry.path === "hello.txt")!;
+    // A detached method has no receiver; bind it to keep a function value.
+    const { read } = one;
+    await expect(Promise.resolve().then(() => read(entry.id))).rejects.toThrow(TypeError);
+    const bound = one.read.bind(one);
+    expect((await bound(entry.id)).integrity).toBe("resource-sha1-verified");
+  });
   it("shares deduplicated content without confusing filenames or image identity", async () => {
     const archive = await open(bytesOf()), first = await archive.image(1), second = await archive.image(2);
     const duplicate = first.entries.find((entry) => entry.path === "duplicate.bin")!;
