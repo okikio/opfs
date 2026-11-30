@@ -13,11 +13,11 @@ or a format is unsupported. No hidden full extraction or download is allowed.
 
 | Document                           | Task                                                                                                        |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| [PLAN.md](PLAN.md)                 | Follow the ten delivery waves, native GCS/Azure/S3/tus decisions, ownership and first vertical proof        |
-| [EXTENSIONS.md](EXTENSIONS.md)     | Design an independent driver, adapter, reverse bridge, codec or format package using public seams           |
-| [PREVIEW.md](PREVIEW.md)           | Understand listing, prefixes, selected ranges, authentication, recovery and shared budgets                  |
-| [ENGINEERING.md](ENGINEERING.md)   | Implement source layout, pure/effect boundaries, comments, examples, tests, benchmarks and release evidence |
-| [RESEARCH.md](RESEARCH.md)         | Check reuse decisions, primary sources, the Node loader finding and evidence limits                         |
+| [PLAN.md](plan.md)                 | Follow the ten delivery waves, native GCS/Azure/S3/tus decisions, ownership and first vertical proof        |
+| [EXTENSIONS.md](extensions.md)     | Design an independent driver, adapter, reverse bridge, codec or format package using public seams           |
+| [PREVIEW.md](preview.md)           | Understand listing, prefixes, selected ranges, authentication, recovery and shared budgets                  |
+| [ENGINEERING.md](engineering.md)   | Implement source layout, pure/effect boundaries, comments, examples, tests, benchmarks and release evidence |
+| [RESEARCH.md](sources.md)         | Check reuse decisions, primary sources, the Node loader finding and evidence limits                         |
 | [validation.json](validation.json) | Inspect the checks performed on this planning artifact                                                      |
 
 Start implementation with wave0: revision-bound byte sources, read-only admission, operation ownership/budgets, transfer
@@ -51,9 +51,9 @@ The new focused input [formats.json](formats.json) contains **136 archive/encryp
 trust, ownership and test routes. These counts must not be added together as unique supported backends. Routing is
 architectural triage, not an interoperability certification.
 
-The attached reviews are retained as [archive-research.md](archive-research.md),
-[catalog-research.md](catalog-research.md) and [protocol-research.md](protocol-research.md). Newly researched
-qualifications are in [preview-research.md](preview-research.md) and [bundlejs-research.md](bundlejs-research.md). Newer
+The attached reviews are retained as [archive-research.md](archive.md),
+[catalog-research.md](catalog.md) and [protocol-research.md](protocol.md). Newly researched
+qualifications are in [preview-research.md](preview-research.md) and [bundlejs-research.md](bundlejs.md). Newer
 qualifications in this edition govern the plan where supplied research is broader or older; source records themselves
 are unchanged.
 
@@ -61,8 +61,8 @@ are unchanged.
 
 The original handoff's source baseline is `14967334aee6b0f1815eecc1437fa9f174b97bb5` on `codex/release-2026-10-06`. The
 planning inputs are now tracked in this repository, so a clone contains the handoff. This baseline identifies the
-historical proposal; current source and capability guides establish implemented behavior. The TypeScript validator
-replaces the old Python command; its unchanged predecessor remains inert as `validate.py.snapshot` for provenance.
+historical proposal; current source and capability guides establish implemented behavior. `validate.ts` checks
+the planning records.
 
 The OPFS maintainer owns public contracts, conformance suites and first-party releases. Each extension publisher owns
 its dependencies, exact protocol/profile claims, fixtures and compatibility window. Applications own credentials, key

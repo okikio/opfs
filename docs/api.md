@@ -14,8 +14,8 @@ No public constructor requires a global registry.
 
 Optional capabilities use explicit subpaths. Choose a native provider client, byte source, upload continuation or
 archive reader through the [capability navigation](../README.md#select-a-native-client-or-preview). The
-[expansion status](development/expansion.md) records implemented profiles, proof levels and remaining work. Individual guides own
-complete examples, work limits and recovery behavior. The root remains the filesystem facade.
+[expansion status](development/expansion.md) records implemented profiles, proof levels and remaining work. Individual
+guides own complete examples, work limits and recovery behavior. The root remains the filesystem facade.
 
 ## Filesystem root
 

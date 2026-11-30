@@ -349,14 +349,14 @@ annotations that preserve the physical representation are accepted; other logica
 nested records remain separate. ORC adds selected uncompressed numeric stripe columns with explicit null masks. Arrow
 IPC adds indexed file and forward-stream batches for six flat uncompressed V5 little-endian types, including UTF8 and
 binary columns. Its selected-payload scope does not establish whole-file integrity; dictionary, nested and compressed
-Arrow profiles remain separate. See the [Arrow guide](../../docs/dataset/arrow.md) and [remaining profile plan](ARROW.md).
+Arrow profiles remain separate. See the [Arrow guide](../../docs/dataset/arrow.md) and [remaining profile plan](arrow.md).
 
 The first [BAM prefix reader](../../docs/dataset/bam.md) is implemented for bounded sequential previews with checked BGZF
 members and ordered scalar auxiliary values. Focused Deno/Node/Bun candidate tests passed in receipt
 `e1990cbe-7cea-4255-8b5d-4089c5f6aa33`; installed-package consumers passed in receipt
 `eb663979-e1bf-4c92-b91b-b10c3a770916`; all 42 CI checks passed on exact pushed commit `191d439`. Its four native
 Samtools/HTSlib originals passed full readback, including one crossing record. This does not close BAM regional indexes,
-CRAM, writing, long CIGAR or other auxiliary profiles; see the [BAM plan](BAM.md).
+CRAM, writing, long CIGAR or other auxiliary profiles; see the [BAM plan](bam.md).
 
 ### format-view
 

@@ -59,7 +59,7 @@ verified stable public REST standard. The implemented first-party client explici
 `netlify-blobs-11.1.7-api-v1` as its reviewed source-compatibility policy. The local qualification supports that narrow
 choice; it does not resolve production REST stability or imply complete SDK parity.
 
-The portable `src/netlify.ts` module takes injected Fetch and explicit site, store, API origin and authentication inputs. Construction
+The portable `src/backend/netlify/client.ts` module takes injected Fetch and explicit site, store, API origin and authentication inputs. Construction
 does not inspect environment variables, import an SDK, discover accounts or perform requests. A separately named host
 factory may acquire Fetch when called. Keep URL selection, bounded response admission and outcome parsing independently
 readable and testable.
@@ -212,7 +212,7 @@ The final delivery gate is **verify current-head CI for the locally qualified fi
 `netlify-blobs-11.1.7-api-v1` client**. The narrow HTTP profile is a deliberate compatibility choice, not a claim that
 the SDK's private HTTP exchange has become a public service standard. Remote range sources, resume, deploy namespace,
 generic filesystem projection and strong live-service claims each retain their own unresolved gate. Follow
-[GROUPS](GROUPS.md#object-native) without rewriting historical catalog records.
+[GROUPS](groups.md#object-native) without rewriting historical catalog records.
 
 The inert 46-package acquisition passed in run `1a62180a-cbeb-4346-9415-e805c4c14156`, with closure SHA256
 `1b975c457b7f2a0b890f28325f041cfc5b9f9573f33a4829dc615e13422c1ec9`. After separate offline test-only execution review,
