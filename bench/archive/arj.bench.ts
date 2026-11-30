@@ -1,6 +1,6 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
-import { openArj } from "../../src/archive/arj.ts";
+import { openArj } from "../../src/archive/arj/mod.ts";
 import { createBlobSource } from "../../src/source.ts";
 import { expectBytes, report } from "../harness/result.ts";
 import native from "../../tests/fixtures/arj/independent.json" with { type: "json" };
