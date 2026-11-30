@@ -1,7 +1,7 @@
 import { isBytes, toView } from "../../bytes.ts";
-import { ArchiveError, invalid } from "../../format/error.ts";
-import { assertInteger, createArchiveLedger } from "../../format/budget.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+import { FormatError, invalid } from "../../format/error.ts";
+import { assertInteger, createFormatLedger } from "../../format/budget.ts";
+import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 import { padding } from "./block.ts";
 import { TarHeaders } from "./mod.ts";
 import type { TarEntryType, TarOpenOptionsType } from "./mod.ts";
@@ -23,7 +23,7 @@ export interface TarScanType {
   /** TAR checks header checksums only. Payload bytes are not verified or authenticated. */
   readonly integrity: "header-checksum-only";
   /** Work charged by the scan, including drained payload bytes the visitor did not read. */
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 
 /** Each body is single-use and valid only until its visitor settles. Links have empty bodies and are never followed. */
@@ -127,8 +127,8 @@ export async function scanTar(
 /** One retained producer chunk plus bounded exact header/metadata copies; no hidden whole-archive buffer. */
 class TarCursor {
   readonly #reader: ReadableStreamDefaultReader<Uint8Array>;
-  readonly #ledger: ReturnType<typeof createArchiveLedger>;
-  readonly #shared: ArchiveLimitsType["ledger"];
+  readonly #ledger: ReturnType<typeof createFormatLedger>;
+  readonly #shared: FormatLimitsType["ledger"];
   readonly #signal: AbortSignal | undefined;
   readonly #maximum: number;
   readonly #abort: () => void;
@@ -137,7 +137,7 @@ class TarCursor {
   #cancelled: Promise<void> | undefined;
 
   constructor(source: ReadableStream<Uint8Array>, options: TarScanOptionsType) {
-    this.#ledger = createArchiveLedger(options);
+    this.#ledger = createFormatLedger(options);
     this.#shared = options.ledger;
     this.#maximum = options.maxChunkBytes ?? 64 * 1024;
     assertInteger(this.#maximum, "Producer chunk limit");
@@ -151,12 +151,12 @@ class TarCursor {
     this.#signal?.addEventListener("abort", this.#abort, { once: true });
   }
 
-  reserve(kind: keyof ArchiveWorkType, count: number): void {
+  reserve(kind: keyof FormatWorkType, count: number): void {
     this.#ledger.reserve(kind, count);
     this.#shared?.reserve(kind, count);
   }
 
-  inspect(): ArchiveWorkType {
+  inspect(): FormatWorkType {
     return this.#ledger.inspect();
   }
 
@@ -170,7 +170,7 @@ class TarCursor {
       if (!isBytes(result.value)) throw invalid("TAR stream returned a non-byte chunk.");
       const bytes = toView(result.value);
       this.reserve("sourceBytes", bytes.length);
-      if (bytes.length > this.#maximum) throw new ArchiveError("budget-exceeded", "TAR producer chunk limit exceeded.");
+      if (bytes.length > this.#maximum) throw new FormatError("budget-exceeded", "TAR producer chunk limit exceeded.");
       this.#chunk = bytes;
       this.#offset = 0;
     }
@@ -223,7 +223,7 @@ export interface TarWriteEntryType {
 }
 
 /** Limits for `createTarStream()`. */
-export interface TarWriteOptionsType extends ArchiveLimitsType {
+export interface TarWriteOptionsType extends FormatLimitsType {
   /** Cancels the output stream, the current body reader and the entry iterator. */
   readonly signal?: AbortSignal;
   /** Maximum entries written. Default 100,000. */
@@ -243,7 +243,7 @@ export function createTarStream(
   entries: AsyncIterable<TarWriteEntryType> | Iterable<TarWriteEntryType>,
   options: TarWriteOptionsType = {},
 ): ReadableStream<Uint8Array> {
-  const ledger = createArchiveLedger(options);
+  const ledger = createFormatLedger(options);
   const maximum = options.maxEntries ?? 100_000;
   const metadataMaximum = options.maxMetadataBytes ?? 1024 * 1024;
   const chunkMaximum = options.maxChunkBytes ?? 64 * 1024;
@@ -256,7 +256,7 @@ export function createTarStream(
   let cancelled = false;
   let metadata = 0;
   let count = 0;
-  const reserve = (kind: keyof ArchiveWorkType, length: number) => {
+  const reserve = (kind: keyof FormatWorkType, length: number) => {
     ledger.reserve(kind, length);
     options.ledger?.reserve(kind, length);
   };
@@ -268,7 +268,7 @@ export function createTarStream(
       for await (const entry of entries) {
         options.signal?.throwIfAborted();
         if (cancelled) return;
-        if (count++ >= maximum) throw new ArchiveError("budget-exceeded", "TAR writer entry limit exceeded.");
+        if (count++ >= maximum) throw new FormatError("budget-exceeded", "TAR writer entry limit exceeded.");
         assertInteger(entry.size, "Member size");
         const kind = entry.kind ?? "file";
         const type = { file: "0", directory: "5", "symbolic-link": "2", "hard-link": "1" }[kind];
@@ -280,7 +280,7 @@ export function createTarStream(
           entry.name.length > Math.max(100, metadataMaximum - metadata) ||
           (entry.link?.length ?? 0) > Math.max(100, metadataMaximum - metadata)
         ) {
-          throw new ArchiveError("budget-exceeded", "TAR writer metadata limit exceeded.");
+          throw new FormatError("budget-exceeded", "TAR writer metadata limit exceeded.");
         }
         const name = metadataText(entry.name, false);
         const link = metadataText(entry.link ?? "", true);
@@ -294,7 +294,7 @@ export function createTarStream(
         if (entry.size > 0o77777777777) records.push(paxRecord("size", String(entry.size)));
         const size = records.reduce((sum, record) => sum + record.length, 0);
         if (size > metadataMaximum - metadata) {
-          throw new ArchiveError("budget-exceeded", "TAR writer metadata limit exceeded.");
+          throw new FormatError("budget-exceeded", "TAR writer metadata limit exceeded.");
         }
         metadata += size;
         if (size > 0) {
@@ -324,7 +324,7 @@ export function createTarStream(
               const bytes = toView(result.value);
               reserve("sourceBytes", bytes.length);
               if (bytes.length > chunkMaximum) {
-                throw new ArchiveError("budget-exceeded", "TAR writer body chunk limit exceeded.");
+                throw new FormatError("budget-exceeded", "TAR writer body chunk limit exceeded.");
               }
               if (bytes.length > remaining) throw invalid("TAR writer body exceeds its declared size.");
               reserve("decodedBytes", bytes.length);

@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
 import type { ByteSource } from "../src/source.ts";
-import { createArchiveLedger } from "../src/format/budget.ts";
+import { createFormatLedger } from "../src/format/budget.ts";
 import { openMime } from "../src/archive/mime.ts";
 import fixture from "./fixtures/mime/independent.json" with { type: "json" };
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -246,7 +246,7 @@ describe("bounded EML and MIME inspection", () => {
     expect(text(result.bytes)).toBe("c");
     expect(result.work.decodedBytes).toBe(3);
     expect(result.work.outputBytes).toBe(1);
-    const ledger = createArchiveLedger({ maxOutputBytes: 1 });
+    const ledger = createFormatLedger({ maxOutputBytes: 1 });
     await archive.prefix(0, 1, { ledger });
     await expect(archive.prefix(0, 1, { ledger })).rejects.toMatchObject({ code: "budget-exceeded" });
   });

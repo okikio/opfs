@@ -1,12 +1,12 @@
 /** Verified UnixFS file ranges and literal directory links, without a transport or mutable filesystem. @module */
-import { assertAtMost, assertInteger, createArchiveLedger, toSafeInteger } from "../../format/budget.ts";
+import { assertAtMost, assertInteger, createFormatLedger, toSafeInteger } from "../../format/budget.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { parseCid } from "../cid.ts";
 import { murmur } from "./murmur.ts";
 import { assertExtent } from "../../source.ts";
 import type { ByteSource } from "../../source.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
-export { createArchiveLedger } from "../../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+export { createFormatLedger } from "../../format/budget.ts";
 
 /** Borrowed block acquisition. Honor maxBytes before collecting a response when the backing API permits it.
  * The returned native byte view is copied and independently hashed; a reader's verification label is never trusted.
@@ -17,7 +17,7 @@ export type UnixfsBlockReaderType = (
   options: { readonly maxBytes: number; readonly signal?: AbortSignal },
 ) => Promise<Uint8Array>;
 /** Finite local policies, not UnixFS format maxima. All parent ledgers survive child opens and source reads. */
-export interface UnixfsOptionsType extends ArchiveLimitsType {
+export interface UnixfsOptionsType extends FormatLimitsType {
   readonly subtle: Pick<SubtleCrypto, "digest">;
   readonly signal?: AbortSignal;
   /** Opt in to Kubo/Boxo's fanout-256 HAMT interpretation. Omission refuses HAMT nodes.
@@ -41,7 +41,7 @@ export interface UnixfsOptionsType extends ArchiveLimitsType {
     number;
 }
 /** A call narrows parent authority; it cannot replace opening cancellation or lifetime accounting. */
-export interface UnixfsCallOptionsType extends ArchiveLimitsType {
+export interface UnixfsCallOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Exact buffered logical range; default length is the remaining file. Hard returned allocation is 16 MiB. */
@@ -62,7 +62,7 @@ export interface UnixfsLinkType {
   readonly tsize?: string;
 }
 /** Acquired serialized bytes, hash/materialization work, returned bytes and bounded graph/parser work are separate. */
-export interface UnixfsWorkType extends ArchiveWorkType {
+export interface UnixfsWorkType extends FormatWorkType {
   readonly nodes: number;
   readonly edges: number;
   readonly links: number;
@@ -193,7 +193,7 @@ function signals(...values: readonly (AbortSignal | undefined)[]): AbortSignal |
 
 /** A work owner charges all distinct ancestor ledgers once. Failed reservations are never refunded. */
 class Work {
-  readonly ledgers: readonly ArchiveLedger[];
+  readonly ledgers: readonly FormatLedger[];
   readonly policy: PolicyType;
   readonly signal: AbortSignal | undefined;
   readonly cache = new Map<string, NodeType>();
@@ -214,12 +214,12 @@ class Work {
     hashBytes: 0,
     directoryEntries: 0,
   };
-  constructor(ledgers: readonly ArchiveLedger[], policy: PolicyType, signal: AbortSignal | undefined) {
+  constructor(ledgers: readonly FormatLedger[], policy: PolicyType, signal: AbortSignal | undefined) {
     this.ledgers = [...new Set(ledgers)];
     this.policy = policy;
     this.signal = signal;
   }
-  charge(kind: keyof ArchiveWorkType, count: number): void {
+  charge(kind: keyof FormatWorkType, count: number): void {
     this.signal?.throwIfAborted();
     for (const ledger of this.ledgers) ledger.reserve(kind, count);
     this.used[kind] += count;
@@ -532,15 +532,15 @@ export async function openUnixfs(
     assertInteger(value, `UnixFS ${key}`);
     if (value > ceilings[key as keyof PolicyType]) throw new RangeError("UnixFS implementation ceiling exceeded.");
   }
-  const lifetime = createArchiveLedger(options);
+  const lifetime = createFormatLedger(options);
   const parents = [lifetime, ...(options.ledger ? [options.ledger] : [])];
   const context = (
-    ancestors: readonly ArchiveLedger[],
+    ancestors: readonly FormatLedger[],
     call: UnixfsCallOptionsType,
     parentSignal: AbortSignal | undefined,
   ): Work =>
     new Work(
-      [...ancestors, createArchiveLedger(call), ...(call.ledger ? [call.ledger] : [])],
+      [...ancestors, createFormatLedger(call), ...(call.ledger ? [call.ledger] : [])],
       policy,
       signals(openingSignal, parentSignal, call.signal),
     );
@@ -638,7 +638,7 @@ export async function openUnixfs(
   async function read(
     current: NodeType,
     depth: number,
-    ancestors: readonly ArchiveLedger[],
+    ancestors: readonly FormatLedger[],
     parentSignal: AbortSignal | undefined,
     call: UnixfsReadOptionsType,
   ): Promise<UnixfsReadType> {
@@ -725,7 +725,7 @@ export async function openUnixfs(
   function view(
     current: NodeType,
     depth: number,
-    ancestors: readonly ArchiveLedger[],
+    ancestors: readonly FormatLedger[],
     signal: AbortSignal | undefined,
     opened: UnixfsWorkType,
   ): UnixfsNodeType {
@@ -758,7 +758,7 @@ export async function openUnixfs(
             nameBytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
           }
           assertAtMost(nameBytes + 2, policy.name, `UnixFS ${"HAMT lookup name bytes including prefix"}`);
-          const childParents = [...ancestors, createArchiveLedger(call), ...(call.ledger ? [call.ledger] : [])];
+          const childParents = [...ancestors, createFormatLedger(call), ...(call.ledger ? [call.ledger] : [])];
           const childSignal = signals(signal, call.signal), work = context(childParents, {}, childSignal);
           const child = await lookup(current, name, depth, work);
           return view(child.node, child.depth, childParents, childSignal, work.inspect());
@@ -787,7 +787,7 @@ export async function openUnixfs(
             throw new TypeError("UnixFS lookup requires a bounded well-formed literal name.");
           }
           assertAtMost(new TextEncoder().encode(name).length, policy.name, `UnixFS ${"lookup name bytes"}`);
-          const childParents = [...ancestors, createArchiveLedger(call), ...(call.ledger ? [call.ledger] : [])];
+          const childParents = [...ancestors, createFormatLedger(call), ...(call.ledger ? [call.ledger] : [])];
           const childSignal = signals(signal, call.signal), work = context(childParents, {}, childSignal);
           let entry: LinkType | undefined;
           for (const item of current.links) {
@@ -819,7 +819,7 @@ export async function openUnixfs(
       source(call: UnixfsCallOptionsType = {}): ByteSource {
         call = { ...call };
         const sourceSignal = signals(signal, call.signal);
-        const sourceParents = [...ancestors, createArchiveLedger(call), ...(call.ledger ? [call.ledger] : [])];
+        const sourceParents = [...ancestors, createFormatLedger(call), ...(call.ledger ? [call.ledger] : [])];
         return Object.freeze({
           size: current.size,
           stability: "immutable",

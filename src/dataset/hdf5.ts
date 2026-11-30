@@ -1,15 +1,15 @@
 /** Bounded classic HDF5 root links and selected contiguous numeric values. @module */
 import { resolveLimit } from "../integer.ts";
-import { assertAtMost, assertInteger, createArchiveLedger, toSafeInteger } from "../format/budget.ts";
+import { assertAtMost, assertInteger, createFormatLedger, toSafeInteger } from "../format/budget.ts";
 import { isBytes, toView } from "../bytes.ts";
 import type { ByteSource } from "../source.ts";
 import { assertExtent } from "../source.ts";
 import { invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Stored numeric values. Integer64 stays BigInt rather than losing precision in Number. */
 export type Hdf5ValuesType =
@@ -38,14 +38,14 @@ export interface Hdf5LinkType {
   readonly target?: string;
 }
 /** Counts reserved work, including failed attempts. Metadata visits count replayed work, not unique objects. */
-export interface Hdf5WorkType extends ArchiveWorkType {
+export interface Hdf5WorkType extends FormatWorkType {
   readonly metadataBytes: number;
   readonly nodes: number;
   readonly messages: number;
   readonly links: number;
 }
 /** Generic byte owners and ancestor cancellation remain authoritative for all derived views. */
-export interface Hdf5CallOptionsType extends ArchiveLimitsType {
+export interface Hdf5CallOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
 }
 /** A deliberately selected legacy writer grammar, not complete HDF5/netCDF-4 support. */
@@ -117,8 +117,8 @@ function combined(...items: readonly (AbortSignal | undefined)[]): AbortSignal |
   return list.length === 0 ? undefined : list.length === 1 ? list[0] : AbortSignal.any(list);
 }
 interface OwnerType {
-  readonly identity: ArchiveLedger;
-  readonly reserve: ArchiveLedger["reserve"];
+  readonly identity: FormatLedger;
+  readonly reserve: FormatLedger["reserve"];
 }
 interface AuthorityType {
   readonly owners: readonly OwnerType[];
@@ -127,7 +127,7 @@ interface AuthorityType {
 /** Bind each newly admitted capability once while deduplicating its actual identity across ancestors. */
 function authority(options: Hdf5CallOptionsType, parent?: AuthorityType): AuthorityType {
   const owners = [...(parent?.owners ?? [])];
-  for (const ledger of [createArchiveLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
+  for (const ledger of [createFormatLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
     if (!owners.some((owner) => owner.identity === ledger)) {
       const reserve = ledger.reserve, inspect = ledger.inspect;
       if (typeof reserve !== "function" || typeof inspect !== "function") {
@@ -161,7 +161,7 @@ function fresh(): WorkType {
     links: 0,
   };
 }
-function charge(auth: AuthorityType, work: WorkType, kind: keyof ArchiveWorkType, count: number): void {
+function charge(auth: AuthorityType, work: WorkType, kind: keyof FormatWorkType, count: number): void {
   assertInteger(count, "HDF5 work");
   for (const owner of auth.owners) owner.reserve(kind, count);
   work[kind] += count;
@@ -230,7 +230,7 @@ export async function openHdf5(input: ByteSource, inputOptions: Hdf5OpenOptionsT
     lifetime[key] += n;
     if (work !== lifetime) work[key] += n;
   }
-  function reserve(auth: AuthorityType, work: WorkType, kind: keyof ArchiveWorkType, n: number): void {
+  function reserve(auth: AuthorityType, work: WorkType, kind: keyof FormatWorkType, n: number): void {
     charge(auth, work, kind, n);
     if (work !== lifetime) lifetime[kind] += n;
   }

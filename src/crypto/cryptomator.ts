@@ -2,11 +2,11 @@
 import { isBytes, toView } from "../bytes.ts";
 import { assertExtent } from "../source.ts";
 import type { ByteSource, SourceReadOptionsType } from "../source.ts";
-import { assertInteger, createArchiveLedger, resolveLimits } from "../format/budget.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import { assertInteger, createFormatLedger, resolveLimits } from "../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Explicit key context and finite aggregate work policy. Native cryptography is a trusted capability. */
-export interface CryptomatorOptionsType extends ArchiveLimitsType, SourceReadOptionsType {
+export interface CryptomatorOptionsType extends FormatLimitsType, SourceReadOptionsType {
   readonly subtle: SubtleCrypto;
   /** Maximum compact configuration bytes. Default: 16 KiB; hard ceiling: 64 KiB. */
   readonly maxConfigurationBytes?: number;
@@ -23,7 +23,7 @@ export interface CryptomatorOptionsType extends ArchiveLimitsType, SourceReadOpt
 }
 
 /** Additional authority can narrow a read; it cannot remove the opening limits, ledger or signal. */
-export interface CryptomatorReadOptionsType extends ArchiveLimitsType, SourceReadOptionsType {}
+export interface CryptomatorReadOptionsType extends FormatLimitsType, SourceReadOptionsType {}
 
 /** A stable encrypted source remains borrowed. The caller can explicitly assert otherwise unverified stability. */
 export interface CryptomatorOpenOptionsType extends CryptomatorReadOptionsType {
@@ -36,7 +36,7 @@ export interface CryptomatorReadType {
   readonly scope: "covering-chunks-authenticated";
   readonly firstChunk: number;
   readonly chunks: number;
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 
 /** A plaintext source whose exact reads authenticate all complete covering chunks before returning. */
@@ -55,7 +55,7 @@ export interface CryptomatorSource extends ByteSource, AsyncDisposable {
   verify(options: CryptomatorReadOptionsType & { readonly maxCiphertextBytes: number }): Promise<{
     readonly scope: "all-present-chunks-authenticated";
     readonly chunks: number;
-    readonly work: ArchiveWorkType;
+    readonly work: FormatWorkType;
   }>;
 }
 
@@ -68,7 +68,7 @@ export interface CryptomatorVault extends AsyncDisposable {
   decryptName(name: string, parentDirectoryId: string, options?: CryptomatorReadOptionsType): Promise<{
     readonly name: string;
     readonly scope: "name-and-parent-authenticated";
-    readonly work: ArchiveWorkType;
+    readonly work: FormatWorkType;
   }>;
   /**
    * Opens one encrypted file of the vault and reads its header.
@@ -116,11 +116,11 @@ function signals(...values: (AbortSignal | undefined)[]): AbortSignal | undefine
   return present.length > 1 ? AbortSignal.any(present) : present[0];
 }
 /** Capturing dispatch prevents later method replacement from changing an admitted aggregate authority. */
-function owner(ledger: ArchiveLedger | undefined): ArchiveLedger | undefined {
+function owner(ledger: FormatLedger | undefined): FormatLedger | undefined {
   return ledger && { reserve: ledger.reserve.bind(ledger), inspect: ledger.inspect.bind(ledger) };
 }
 /** Intersect per-call limits while retaining opening lifetime ceilings separately. */
-function narrow(left: ArchiveLimitsType, right: ArchiveLimitsType): ArchiveLimitsType {
+function narrow(left: FormatLimitsType, right: FormatLimitsType): FormatLimitsType {
   const a = resolveLimits(left), b = resolveLimits(right);
   return {
     maxSourceBytes: Math.min(a.maxSourceBytes, b.maxSourceBytes),
@@ -130,11 +130,11 @@ function narrow(left: ArchiveLimitsType, right: ArchiveLimitsType): ArchiveLimit
   };
 }
 /** A local receipt plus distinct aggregate owners; refused reservations are never refunded. */
-function accounting(policy: ArchiveLimitsType, ledgers: readonly (ArchiveLedger | undefined)[]) {
-  const local = createArchiveLedger(policy);
-  const unique = [...new Set([local, ...ledgers].filter((value): value is ArchiveLedger => value !== undefined))];
+function accounting(policy: FormatLimitsType, ledgers: readonly (FormatLedger | undefined)[]) {
+  const local = createFormatLedger(policy);
+  const unique = [...new Set([local, ...ledgers].filter((value): value is FormatLedger => value !== undefined))];
   return {
-    reserve(kind: keyof ArchiveWorkType, count: number) {
+    reserve(kind: keyof FormatWorkType, count: number) {
       for (const ledger of unique) ledger.reserve(kind, count);
     },
     inspect: local.inspect,
@@ -265,11 +265,11 @@ export async function openCryptomator(
     verify: subtle.verify.bind(subtle),
     generateKey: subtle.generateKey.bind(subtle),
   };
-  const root = createArchiveLedger(options);
+  const root = createFormatLedger(options);
   // Original identities stay in the set; dispatch wrappers are captured independently.
-  const rootOwners = new Map<ArchiveLedger, ArchiveLedger>();
+  const rootOwners = new Map<FormatLedger, FormatLedger>();
   if (options.ledger) rootOwners.set(options.ledger, owner(options.ledger)!);
-  const inherited = (extra?: ArchiveLedger) => {
+  const inherited = (extra?: FormatLedger) => {
     const owners = new Map(rootOwners);
     if (extra && !owners.has(extra)) owners.set(extra, owner(extra)!);
     return [root, ...owners.values()];
@@ -529,10 +529,10 @@ export async function openCryptomator(
       const clearSize = whole * 32768 + (tail ? tail - 28 : 0);
       assertInteger(clearSize, "Plaintext size");
       const chunkCount = whole + (tail ? 1 : 0);
-      const policy = narrow(options, opts), fileLedger = createArchiveLedger(policy);
+      const policy = narrow(options, opts), fileLedger = createFormatLedger(policy);
       const fileOwners = new Map(rootOwners);
       if (opts.ledger && !fileOwners.has(opts.ledger)) fileOwners.set(opts.ledger, owner(opts.ledger)!);
-      const owners = (ledger?: ArchiveLedger) => {
+      const owners = (ledger?: FormatLedger) => {
         const list = new Map(fileOwners);
         if (ledger && !list.has(ledger)) list.set(ledger, owner(ledger)!);
         return [root, fileLedger, ...list.values()];

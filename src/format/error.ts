@@ -2,22 +2,22 @@
  * Archive refusals: one error class with a stable code, and two constructors that format readers throw.
  *
  * Every archive reader in this package reports format, profile, budget and integrity refusals with
- * `ArchiveError`. A failure from the byte source or a codec keeps its own error instead.
+ * `FormatError`. A failure from the byte source or a codec keeps its own error instead.
  *
  * @module
  */
 /** Stable failure categories for bounded archive inspection. */
-export type ArchiveErrorCodeType = "invalid-archive" | "unsupported-profile" | "budget-exceeded" | "checksum-mismatch";
+export type FormatErrorCodeType = "invalid-archive" | "unsupported-profile" | "budget-exceeded" | "checksum-mismatch";
 
 /** A format or policy failure; original source/codec failures retain their own errors. */
-export class ArchiveError extends Error {
+export class FormatError extends Error {
   /** Machine-readable refusal category, independent of explanatory message text. */
-  readonly code: ArchiveErrorCodeType;
+  readonly code: FormatErrorCodeType;
 
   /** Retain a format, profile, policy or integrity refusal without wrapping source failures. */
-  constructor(code: ArchiveErrorCodeType, message: string) {
+  constructor(code: FormatErrorCodeType, message: string) {
     super(message);
-    this.name = "ArchiveError";
+    this.name = "FormatError";
     this.code = code;
   }
 }
@@ -34,8 +34,8 @@ export class ArchiveError extends Error {
  *
  * Name the format and the broken rule in `message`; it reaches the caller unchanged.
  */
-export function invalid(message: string): ArchiveError {
-  return new ArchiveError("invalid-archive", message);
+export function invalid(message: string): FormatError {
+  return new FormatError("invalid-archive", message);
 }
 
 /**
@@ -46,6 +46,6 @@ export function invalid(message: string): ArchiveError {
  * distinction tells a caller that another tool may read the file, while `invalid-archive` means no correct
  * reader can.
  */
-export function unsupported(message: string): ArchiveError {
-  return new ArchiveError("unsupported-profile", message);
+export function unsupported(message: string): FormatError {
+  return new FormatError("unsupported-profile", message);
 }

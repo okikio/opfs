@@ -25,7 +25,7 @@ import { defineDriver } from "../driver/definition.ts";
 import { FileSystemError } from "../error.ts";
 import type { PathType } from "../path.ts";
 import type { FileDriverDirectoryEntryType, FileDriverReadOptionsType, FileDriverStatType } from "../driver/file.ts";
-import { ArchiveError } from "../format/error.ts";
+import { FormatError } from "../format/error.ts";
 
 /** Literal identity and regular-file size; links stay visible to admission and are refused. */
 export interface EntryType {
@@ -122,7 +122,7 @@ export function createArchiveAdapter<T extends EntryType>(
           ...(options.signal === undefined ? {} : { signal: options.signal }),
         });
       } catch (cause) {
-        if (cause instanceof ArchiveError) {
+        if (cause instanceof FormatError) {
           throw new FileSystemError(
             cause.code === "unsupported-profile"
               ? "not-supported"

@@ -145,7 +145,7 @@ preservation formats have separate readers and contracts.
 The metadata estimate includes string/parse retention allowance but is not a precise JavaScript heap bound. Physical
 sidecars are limited to 1024 bytes; the declaration is limited to 64. Archive source/request/decoded/output defaults are
 64 MiB/4096/64 MiB/16 MiB respectively. `work` records opening work; each `read`/verification result records its
-operation. Pass an explicit `createArchiveLedger()` to coordinate this view with other readers. Native source
+operation. Pass an explicit `createFormatLedger()` to coordinate this view with other readers. Native source
 implementations can perform extra hidden work; archive budgets count requested source extents rather than
 transport-internal allocations.
 

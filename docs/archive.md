@@ -22,12 +22,12 @@ keeps a single ledger across opening and reading so repeated previews cannot eac
 
 ```ts
 import { createBlobSource } from "@okikio/opfs/source";
-import { createArchiveLedger, openZip } from "@okikio/opfs/archive/zip";
+import { createFormatLedger, openZip } from "@okikio/opfs/archive/zip";
 
 // The application supplies the selected File/Blob. It remains application-owned.
 export async function preview(blob: Blob, signal?: AbortSignal) {
   const request = signal === undefined ? {} : { signal };
-  const ledger = createArchiveLedger({
+  const ledger = createFormatLedger({
     maxSourceBytes: 8 * 1024 * 1024,
     maxDecodedBytes: 32 * 1024 * 1024,
     maxOutputBytes: 64 * 1024,
@@ -119,11 +119,10 @@ provides no authentication. The optional [WinZip AES STORED/DEFLATE profile](aes
 ciphertext before decrypting selected blocks. Unencrypted BZip2 method 12 and EOS-marked LZMA1 method 14 have explicit
 bounded policies; see [ZIP BZip2](zip-bzip.md) and [ZIP LZMA](zip-lzma.md) for their work and integrity boundaries.
 These codecs do not extend password support to those methods. Other strong encryption profiles, split volumes, extra
-directory records/signatures and unsupported compression methods return `ArchiveError` with
-`code: "unsupported-profile"` when requested. ZIP64 values above `Number.MAX_SAFE_INTEGER` are refused instead of
-rounded. Data-descriptor members can be read using their central-directory sizes; descriptor bytes are not independently
-verified. Self-extracting or offset-rebased archives require an explicit supported profile rather than automatic offset
-guessing.
+directory records/signatures and unsupported compression methods return `FormatError` with `code: "unsupported-profile"`
+when requested. ZIP64 values above `Number.MAX_SAFE_INTEGER` are refused instead of rounded. Data-descriptor members can
+be read using their central-directory sizes; descriptor bytes are not independently verified. Self-extracting or
+offset-rebased archives require an explicit supported profile rather than automatic offset guessing.
 
 `maxDirectoryBytes` defaults to 16 MiB and `maxEntries` to 100,000. Opening limits default to 64 MiB source bytes, 4,096
 source requests, 64 MiB decoded bytes and 16 MiB returned bytes. These are cumulative allowances for directory parsing
@@ -137,7 +136,7 @@ deadlines.
 `result.work` counts one operation; `archive.work` is the directory-opening work, not a live lifetime counter. An
 opening `ledger` remains authoritative for later reads. A different per-read ledger adds another owner, while passing
 the same opening ledger again does not charge each event twice. `plan()` checks the remaining local opening allowance
-without reserving it; external ledgers may still refuse execution. Pass the same `createArchiveLedger()` value to every
+without reserving it; external ledgers may still refuse execution. Pass the same `createFormatLedger()` value to every
 nested reader and read to bound aggregate source requests, source extents, decoded bytes and returned bytes.
 Archive-level source extents can include memory rereads; they are not necessarily wire bytes. Share a `limitSource()`
 ledger at the actual transport boundary when physical requests must be bounded separately. Failed attempted work

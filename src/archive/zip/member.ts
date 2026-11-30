@@ -9,10 +9,10 @@
 import type { ByteSource } from "../../source.ts";
 import { close } from "../../close.ts";
 import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
-import { ArchiveBudget, createArchiveLedger } from "../../format/budget.ts";
-import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
+import { createFormatLedger, FormatBudget } from "../../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import { createView } from "../../format/field.ts";
-import type { ArchiveWorkType } from "../../format/budget.ts";
+import type { FormatWorkType } from "../../format/budget.ts";
 import { crc32 } from "../../hash.ts";
 import { createZipCrypto } from "./zipcrypto.ts";
 import { readZipBzip } from "./bzip.ts";
@@ -36,11 +36,11 @@ export async function readMember(
     ...(options.lzma ? { lzma: { ...options.lzma } } : {}),
   };
   const plan = planRead(record, options);
-  const aggregate = record.entry.encrypted ? createArchiveLedger(options) : undefined;
+  const aggregate = record.entry.encrypted ? createFormatLedger(options) : undefined;
   const callerLedger = options.ledger;
   const accounting = aggregate
     ? {
-      reserve(kind: keyof ArchiveWorkType, count: number): void {
+      reserve(kind: keyof FormatWorkType, count: number): void {
         aggregate.reserve(kind, count);
         callerLedger?.reserve(kind, count);
       },
@@ -48,10 +48,10 @@ export async function readMember(
     }
     : undefined;
   const effective = accounting ? { ...options, ledger: accounting } : options;
-  const budget = new ArchiveBudget(source, effective, options.signal);
+  const budget = new FormatBudget(source, effective, options.signal);
   if (!plan.supported) {
     if (plan.reason === "budget-exceeded") {
-      throw new ArchiveError("budget-exceeded", "ZIP member exceeds the admitted work/output limits.");
+      throw new FormatError("budget-exceeded", "ZIP member exceeds the admitted work/output limits.");
     }
     throw unsupported(
       plan.reason === "encrypted-member"
@@ -119,7 +119,7 @@ export async function readMember(
       const decodedHeader = cipher.decrypt(await budget.read(dataOffset, 12));
       const expected = record.flags & 8 ? record.time >>> 8 : entry.crc32 >>> 24;
       if (decodedHeader[11] !== expected) {
-        throw new ArchiveError("checksum-mismatch", "ZIP password verifier failed; wrong password or corrupt data.");
+        throw new FormatError("checksum-mismatch", "ZIP password verifier failed; wrong password or corrupt data.");
       }
     }
     const offset = options.offset ?? 0;
@@ -179,7 +179,7 @@ export async function readMember(
         throw invalid("ZIP LZMA EOS-required member did not reach its end marker.");
       }
       if (complete && ((state ^ 0xffffffff) >>> 0) !== entry.crc32) {
-        throw new ArchiveError("checksum-mismatch", "ZIP member CRC32 failed.");
+        throw new FormatError("checksum-mismatch", "ZIP member CRC32 failed.");
       }
       options.signal?.throwIfAborted();
       const work = budget.inspect();
@@ -219,7 +219,7 @@ export async function readMember(
       let position = 0;
       const abort = new AbortController();
       const signal = options.signal ? AbortSignal.any([options.signal, abort.signal]) : abort.signal;
-      const compressedBudget = new ArchiveBudget(source, {
+      const compressedBudget = new FormatBudget(source, {
         ...effective,
         maxSourceBytes: budget.limits.maxSourceBytes - budget.inspect().sourceBytes,
         maxRequests: budget.limits.maxRequests - budget.inspect().requests,
@@ -288,7 +288,7 @@ export async function readMember(
       const initial = budget.inspect();
       const result = join(chunks, length);
       if (complete && ((state ^ 0xffffffff) >>> 0) !== entry.crc32) {
-        throw new ArchiveError("checksum-mismatch", "ZIP member CRC32 failed.");
+        throw new FormatError("checksum-mismatch", "ZIP member CRC32 failed.");
       }
       return {
         bytes: result,
@@ -303,7 +303,7 @@ export async function readMember(
       };
     }
     if (complete && ((state ^ 0xffffffff) >>> 0) !== entry.crc32) {
-      throw new ArchiveError("checksum-mismatch", "ZIP member CRC32 failed.");
+      throw new FormatError("checksum-mismatch", "ZIP member CRC32 failed.");
     }
     return {
       bytes: join(chunks, length),

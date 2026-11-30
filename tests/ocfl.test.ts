@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
 import type { ByteSource } from "../src/source.ts";
-import { createArchiveLedger, openOcfl } from "../src/archive/ocfl.ts";
+import { createFormatLedger, openOcfl } from "../src/archive/ocfl.ts";
 import type { OcflInputType } from "../src/archive/ocfl.ts";
 import { openMime } from "../src/archive/mime.ts";
 import fixture from "./fixtures/ocfl/independent.json" with { type: "json" };
@@ -326,7 +326,7 @@ describe("OCFL1.1 selected-version inventory and content evidence", () => {
   });
   it("honors an additional per-operation ledger and cancellation of an in-flight source read", async () => {
     const view = await openOcfl(genuine());
-    const extra = createArchiveLedger({ maxOutputBytes: 1 });
+    const extra = createFormatLedger({ maxOutputBytes: 1 });
     await expect(view.read("v1", "a.txt", { ledger: extra })).rejects.toThrow("limit");
     const controller = new AbortController();
     const original = genuine();
@@ -370,7 +370,7 @@ describe("OCFL1.1 selected-version inventory and content evidence", () => {
     };
     await expect(openOcfl([{ path: "inventory.json", source: huge }])).rejects.toThrow("metadata file bytes");
     expect(reads).toBe(0);
-    const ledger = createArchiveLedger({ maxDecodedBytes: 1 });
+    const ledger = createFormatLedger({ maxDecodedBytes: 1 });
     await expect(openOcfl(genuine(), { ledger })).rejects.toThrow("limit");
     await expect(openOcfl(genuine(), { maxReferences: 1 })).rejects.toThrow("references");
     await expect(openOcfl(genuine(), { maxFiles: 1 })).rejects.toThrow("files");

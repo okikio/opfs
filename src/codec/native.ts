@@ -1,15 +1,15 @@
 import { isBytes, toRequestBytes, toView } from "../bytes.ts";
 import { close } from "../close.ts";
-import { ArchiveError, invalid, unsupported } from "../format/error.ts";
-import { assertInteger, createArchiveLedger } from "../format/budget.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
+import { assertInteger, createFormatLedger } from "../format/budget.ts";
+import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 import { crc32 } from "../hash.ts";
 
 /** Native Web codecs, selected explicitly. Unsupported host formats fail without a fallback dependency. */
 export type CompressionFormatType = "gzip" | "deflate" | "deflate-raw" | "brotli" | "zstd";
 
 /** Finite admission at the producer, native codec and consumer boundaries. */
-export interface CompressionOptionsType extends ArchiveLimitsType {
+export interface CompressionOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** Maximum acquired producer chunk, before splitting it into codec input. Default 64 KiB. */
   readonly maxChunkBytes?: number;
@@ -53,7 +53,7 @@ export function codecStream(
   mode: "compress" | "decompress",
   options: CompressionOptionsType,
 ): ReadableStream<Uint8Array> {
-  const ledger = createArchiveLedger(options);
+  const ledger = createFormatLedger(options);
   const shared = options.ledger;
   const signal = options.signal;
   const maximum = options.maxChunkBytes ?? 65536;
@@ -101,7 +101,7 @@ export function codecStream(
   let demand = false;
   let wake: (() => void) | undefined;
 
-  const reserve = (kind: keyof ArchiveWorkType, length: number): void => {
+  const reserve = (kind: keyof FormatWorkType, length: number): void => {
     ledger.reserve(kind, length);
     shared?.reserve(kind, length);
   };
@@ -204,7 +204,7 @@ export function codecStream(
             inputOffset = 0;
             reserve("sourceBytes", input.length);
             if (input.length > maximum) {
-              throw new ArchiveError("budget-exceeded", "Compression producer chunk limit exceeded.");
+              throw new FormatError("budget-exceeded", "Compression producer chunk limit exceeded.");
             }
             frame?.input(input);
           }
@@ -261,7 +261,7 @@ export function codecStream(
           outputOffset = 0;
           if (mode === "decompress") reserve("decodedBytes", output.length);
           if (output.length > codecMaximum) {
-            throw new ArchiveError("budget-exceeded", "Native codec output chunk limit exceeded.");
+            throw new FormatError("budget-exceeded", "Native codec output chunk limit exceeded.");
           }
           frame?.output(output);
         }
@@ -347,10 +347,10 @@ class CompressionFrame {
     const view = new DataView(ordered.buffer);
     if (this.#format === "gzip") {
       if (view.getUint32(0, true) !== ((this.#crc ^ 0xffffffff) >>> 0) || view.getUint32(4, true) !== this.#size) {
-        throw new ArchiveError("checksum-mismatch", "Gzip CRC32 or ISIZE differs from decoded content.");
+        throw new FormatError("checksum-mismatch", "Gzip CRC32 or ISIZE differs from decoded content.");
       }
     } else if (view.getUint32(0, false) !== ((this.#adlerB << 16 | this.#adlerA) >>> 0)) {
-      throw new ArchiveError("checksum-mismatch", "Zlib Adler32 differs from decoded content.");
+      throw new FormatError("checksum-mismatch", "Zlib Adler32 differs from decoded content.");
     }
   }
 }

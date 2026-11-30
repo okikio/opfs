@@ -1,15 +1,15 @@
 /** Pure bounded BZip2 decoding with verified-block output and separate whole-stream evidence. @module */
 import type { ByteSource } from "../source.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger } from "../format/budget.ts";
-import { ArchiveError, invalid, unsupported } from "../format/error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import { assertInteger, createFormatLedger, FormatBudget } from "../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
+import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Memory limits cover decoder-owned typed buffers, not borrowed source allocations or consumer-retained chunks. */
-export interface BzipOptionsType extends ArchiveLimitsType {
+export interface BzipOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly allowUnverifiedSource?: boolean;
   /** Advertised transformed block capacity, not expanded plaintext. Default/maximum 900000 bytes. */
@@ -37,7 +37,7 @@ export interface BzipResultType {
   readonly verifiedBlocks: number;
   readonly steps: number;
   readonly memoryBytes: number;
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 
 /** Observe finished for terminal failure and the in-flight-operation join, including after early cancellation. */
@@ -49,7 +49,7 @@ export interface BzipDecoderType {
 /** Refills preserve at most seven undecoded bytes; returned foreign source views are copied before reuse. */
 class Cursor {
   readonly bytes: Uint8Array;
-  readonly #budget: ArchiveBudget;
+  readonly #budget: FormatBudget;
   readonly #size: number;
   readonly #chunk: number;
   readonly #step: (count: number) => void;
@@ -57,7 +57,7 @@ class Cursor {
   end = 0;
   fetched = 0;
   consumed = 0;
-  constructor(budget: ArchiveBudget, size: number, chunk: number, step: (count: number) => void) {
+  constructor(budget: FormatBudget, size: number, chunk: number, step: (count: number) => void) {
     this.#budget = budget;
     this.#size = size;
     this.#chunk = chunk;
@@ -232,10 +232,10 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
   ) throw new RangeError("BZip2 implementation policy ceiling exceeded.");
   const fixedMemory = inputChunk + 8 + outputChunk + 65536;
   if (fixedMemory > maximumMemory) {
-    throw new ArchiveError("budget-exceeded", "BZip2 cursor/table/output scratch exceeds memory policy.");
+    throw new FormatError("budget-exceeded", "BZip2 cursor/table/output scratch exceeds memory policy.");
   }
-  const local = createArchiveLedger(options);
-  const budget = new ArchiveBudget(snapshot, {
+  const local = createFormatLedger(options);
+  const budget = new FormatBudget(snapshot, {
     ...options,
     ledger: {
       reserve(kind, count) {
@@ -248,7 +248,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
   const abort = new AbortController();
   const signal = options.signal ? AbortSignal.any([options.signal, abort.signal]) : abort.signal;
   // Input reads observe the same internal cancellation authority as the pure kernel.
-  const inputBudget = new ArchiveBudget(snapshot, {
+  const inputBudget = new FormatBudget(snapshot, {
     ...options,
     ledger: {
       reserve(kind, count) {
@@ -288,7 +288,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
   };
   const step = (count: number): void => {
     check();
-    if (count > maximumSteps - steps) throw new ArchiveError("budget-exceeded", "BZip2 CPU step limit exceeded.");
+    if (count > maximumSteps - steps) throw new FormatError("budget-exceeded", "BZip2 CPU step limit exceeded.");
     steps += count;
   };
   const pause = async (): Promise<void> => {
@@ -351,7 +351,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
     if (level < 49 || level > 57) throw invalid("BZip2 block level must be 1..9.");
     blockBytes = (level - 48) * 100000;
     if (blockBytes > maximumBlock) {
-      throw new ArchiveError("budget-exceeded", "BZip2 advertised transformed block exceeds policy.");
+      throw new FormatError("budget-exceeded", "BZip2 advertised transformed block exceeds policy.");
     }
   };
 
@@ -361,7 +361,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
     const last = await cursor.field(24);
     if (first === 0x177245 && last === 0x385090) {
       const expected = await cursor.field(32);
-      if (expected !== combined) throw new ArchiveError("checksum-mismatch", "BZip2 combined stream CRC mismatch.");
+      if (expected !== combined) throw new FormatError("checksum-mismatch", "BZip2 combined stream CRC mismatch.");
       const pad = (8 - cursor.consumed % 8) % 8;
       if (pad && await cursor.field(pad) !== 0) {
         throw unsupported("BZip2 selected profile requires zero final padding bits.");
@@ -371,7 +371,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
       return false;
     }
     if (first !== 0x314159 || last !== 0x265359) throw invalid("BZip2 block marker is invalid.");
-    if (blocks === maximumBlocks) throw new ArchiveError("budget-exceeded", "BZip2 block count limit exceeded.");
+    if (blocks === maximumBlocks) throw new FormatError("budget-exceeded", "BZip2 block count limit exceeded.");
     blocks++;
     const expectedCRC = await cursor.field(32);
     if (await cursor.field(1)) throw unsupported("Randomized legacy BZip2 blocks are not supported.");
@@ -380,7 +380,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
     if (!table.length) {
       memoryBytes = fixedMemory + blockBytes! * 4;
       if (memoryBytes > maximumMemory) {
-        throw new ArchiveError("budget-exceeded", "BZip2 transformed block exceeds memory policy.");
+        throw new FormatError("budget-exceeded", "BZip2 transformed block exceeds memory policy.");
       }
       table = new Uint32Array(blockBytes!);
     }
@@ -511,7 +511,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
       if (steps >= nextYield) await pause();
     }
     if (((checksum ^ 0xffffffff) >>> 0) !== expectedCRC) {
-      throw new ArchiveError("checksum-mismatch", "BZip2 block CRC mismatch.");
+      throw new FormatError("checksum-mismatch", "BZip2 block CRC mismatch.");
     }
     verifiedBlocks++;
     combined = (((combined << 1) | (combined >>> 31)) ^ expectedCRC) >>> 0;

@@ -5,9 +5,9 @@ import { isBytes, toView } from "../bytes.ts";
 import { assertExtent } from "../source.ts";
 import type { ByteSource } from "../source.ts";
 import type { ArfsMetadataInputType } from "./arfs.ts";
-import { assertInteger, createArchiveLedger } from "../format/budget.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
-export { createArchiveLedger } from "../format/budget.ts";
+import { assertInteger, createFormatLedger } from "../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { createFormatLedger } from "../format/budget.ts";
 
 /** Cryptographic checks do not establish network inclusion or trusted human identity. */
 export class ArweaveError extends Error {
@@ -30,14 +30,14 @@ export class ArweaveError extends Error {
   }
 }
 /** Local finite policies. Hash work and retained payload are distinct from returned range copies. */
-export interface ArweaveLimitsType extends ArchiveLimitsType {
+export interface ArweaveLimitsType extends FormatLimitsType {
   /** Hash input bytes: default 64 MiB, hard 256 MiB, cumulative across this transaction. */ readonly maxHashBytes?:
     number;
   /** Digest calls: default 4096, hard 16384, cumulative across this transaction. */ readonly maxDigestCalls?: number;
   /** Retained verified payload: default 8 MiB, hard 16 MiB; metadata has its separate header cap. */ readonly maxMaterializedBytes?:
     number;
   /** Advanced composition: at most 16 distinct explicit owners across the inherited operation chain. */ readonly ledgers?:
-    readonly ArchiveLedger[];
+    readonly FormatLedger[];
   readonly signal?: AbortSignal;
 }
 /** Explicit native crypto capability and selected historical writer profile; no global crypto acquisition. */
@@ -62,7 +62,7 @@ export interface ArweaveTagType {
   readonly value: string;
 }
 /** Counts reserved work, including failed attempts; materializedBytes is retained payload, not a heap estimate. */
-export interface ArweaveWorkType extends ArchiveWorkType {
+export interface ArweaveWorkType extends FormatWorkType {
   readonly hashBytes: number;
   readonly digestCalls: number;
   readonly keyImports: number;
@@ -215,8 +215,8 @@ interface GaugeType {
   readonly materializedMax: number;
 }
 interface AuthorityType {
-  readonly external: readonly ArchiveLedger[];
-  readonly ledgers: readonly ArchiveLedger[];
+  readonly external: readonly FormatLedger[];
+  readonly ledgers: readonly FormatLedger[];
   readonly gauges: readonly GaugeType[];
   readonly signal: AbortSignal | undefined;
 }
@@ -229,7 +229,7 @@ function authority(options: ArweaveLimitsType, parent?: AuthorityType): Authorit
     digestMax: policy(options.maxDigestCalls, 4096, 16384, "Arweave digest calls"),
     materializedMax: policy(options.maxMaterializedBytes, 8 * 1024 ** 2, 16 * 1024 ** 2, "Arweave retained payload"),
   };
-  const supplied: ArchiveLedger[] = [];
+  const supplied: FormatLedger[] = [];
   const list = options.ledgers;
   if (list !== undefined) {
     if (!Array.isArray(list)) throw new TypeError("Arweave ledgers must be a finite array.");
@@ -248,7 +248,7 @@ function authority(options: ArweaveLimitsType, parent?: AuthorityType): Authorit
   }
   return {
     external,
-    ledgers: [...new Set([...(parent?.ledgers ?? []), createArchiveLedger(options), ...external])],
+    ledgers: [...new Set([...(parent?.ledgers ?? []), createFormatLedger(options), ...external])],
     gauges: [...(parent?.gauges ?? []), gauge],
     signal: signalOf(parent?.signal, options.signal),
   };

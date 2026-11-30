@@ -99,7 +99,7 @@ changed unselected page body can remain undetected during a preview of a differe
 ## Bounds, cancellation, and failure
 
 Opening byte/request/output limits remain aggregate authority for the dataset's lifetime. Each read also has its own
-finite `ArchiveLimitsType` limits. Passing the same external `ledger` at opening and reading counts that owner once;
+finite `FormatLimitsType` limits. Passing the same external `ledger` at opening and reading counts that owner once;
 adding a different read ledger adds authority rather than replacing the opening owner. Reservations include admitted
 work that later fails and are not refunded.
 
@@ -125,7 +125,7 @@ I/O, and after awaited reads. An admitted provider read is awaited; the reader c
 ignores its signal. Provider failures retain their original identity. The borrowed source is never closed or replaced.
 Retry requires sufficient remaining aggregate allowance and a source that still represents the same stable snapshot.
 
-`ArchiveError.code` distinguishes `invalid-archive`, `unsupported-profile`, `budget-exceeded`, and `checksum-mismatch`.
+`FormatError.code` distinguishes `invalid-archive`, `unsupported-profile`, `budget-exceeded`, and `checksum-mismatch`.
 Invalid user ranges use `RangeError`. An unsupported file can still be stored as opaque bytes; this preview profile does
 not imply every Parquet reader would reject it.
 

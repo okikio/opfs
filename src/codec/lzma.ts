@@ -1,14 +1,14 @@
 /** Bounded pure LZMA1/LZMA2 decoding over borrowed exact-range sources. @module */
 import type { ByteSource } from "../source.ts";
 import { isBytes, toView } from "../bytes.ts";
-import { ArchiveBudget, assertInteger } from "../format/budget.ts";
-import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import { assertInteger, FormatBudget } from "../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Framing is explicit: raw properties belong to the enclosing format, not an inferred filename. */
 export type LzmaFormatType =
@@ -21,7 +21,7 @@ export type LzmaFormatType =
   }
   | { readonly format: "raw-lzma2"; readonly dictionary: number; readonly size?: number };
 /** Independent allocation, CPU and logical byte admission. No limit is an elapsed-time promise. */
-export interface LzmaLimitsType extends ArchiveLimitsType {
+export interface LzmaLimitsType extends FormatLimitsType {
   /** Default 8 MiB; implementation ceiling 64 MiB. */ readonly maxDictionaryBytes?: number;
   /** Dictionary, probability arrays, packed cursor and output quantum. Default 16 MiB; ceiling 65 MiB. */ readonly maxMemoryBytes?:
     number;
@@ -46,7 +46,7 @@ export interface LzmaResultType {
   readonly decisions: number;
   readonly steps: number;
   readonly chunks: number;
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** The caller owns stream consumption/cancellation. The source remains borrowed and is never closed. */
 export interface LzmaDecoderType {
@@ -57,13 +57,13 @@ export interface LzmaDecoderType {
 /** Refills compact unread packed bytes; foreign source buffers are copied, never retained. */
 class Cursor {
   readonly bytes = new Uint8Array(65536 + 64);
-  readonly #budget: ArchiveBudget;
+  readonly #budget: FormatBudget;
   readonly #size: number;
   readonly #chunk: number;
   start = 0;
   end = 0;
   fetched = 0;
-  constructor(budget: ArchiveBudget, size: number, chunk: number) {
+  constructor(budget: FormatBudget, size: number, chunk: number) {
     this.#budget = budget;
     this.#size = size;
     this.#chunk = chunk;
@@ -94,7 +94,7 @@ class Cursor {
 /** Hot state follows the authored range model; probability arrays and dictionary stay flat and operation-owned. */
 class Kernel {
   readonly cursor: Cursor;
-  readonly budget: ArchiveBudget;
+  readonly budget: FormatBudget;
   readonly options: LzmaOptionsType;
   readonly signal: AbortSignal;
   readonly dictionary: Uint8Array;
@@ -134,7 +134,7 @@ class Kernel {
   needState = true;
   constructor(
     cursor: Cursor,
-    budget: ArchiveBudget,
+    budget: FormatBudget,
     options: LzmaOptionsType,
     signal: AbortSignal,
     dictionary: number,
@@ -153,7 +153,7 @@ class Kernel {
     this.dictionary = new Uint8Array(dictionary);
   }
   limit(label: string): never {
-    throw new ArchiveError("budget-exceeded", `LZMA ${label} limit exceeded.`);
+    throw new FormatError("budget-exceeded", `LZMA ${label} limit exceeded.`);
   }
   step(count: number): void {
     if (count > this.maxSteps - this.steps) this.limit("work steps");
@@ -511,11 +511,11 @@ export function createLzmaDecoder(input: ByteSource, supplied: LzmaOptionsType):
   if (options.inputChunkBytes === 0) throw new RangeError("LZMA source request quantum must be positive.");
   const memory = options.maxMemoryBytes ?? 16 * 1024 * 1024;
   if (memory < 65536 + 64 + 16384) {
-    throw new ArchiveError("budget-exceeded", "LZMA fixed cursor/output memory exceeds policy.");
+    throw new FormatError("budget-exceeded", "LZMA fixed cursor/output memory exceeds policy.");
   }
   const abort = new AbortController();
   const signal = options.signal ? AbortSignal.any([abort.signal, options.signal]) : abort.signal;
-  const budget = new ArchiveBudget(source, options, signal);
+  const budget = new FormatBudget(source, options, signal);
   let kernel: Kernel | undefined;
   let active: Promise<void> | undefined;
   let settled = false;

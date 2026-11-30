@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64Url, encodeBase64Url } from "@std/encoding/base64url";
 import { decodeBase64 } from "@std/encoding/base64";
 import { runInNewContext } from "node:vm";
-import { createArchiveLedger, JweError, JweProfileSchema, JweProtectedSchema, openJwe } from "../src/crypto/jwe.ts";
+import { createFormatLedger, JweError, JweProfileSchema, JweProtectedSchema, openJwe } from "../src/crypto/jwe.ts";
 import type { JweOpenOptionsType } from "../src/crypto/jwe.ts";
 import type { ByteSource } from "../src/source.ts";
 import { openZip } from "../src/archive/zip/mod.ts";
@@ -365,7 +365,7 @@ describe("caller-pinned compact JWE snapshots", () => {
     expect(cryptoCalls).toBe(0);
   });
   it("deduplicates a shared inherited ledger while retaining its opening allowance", async () => {
-    const plain = encode("12345"), ledger = createArchiveLedger({ maxOutputBytes: plain.length + 1 });
+    const plain = encode("12345"), ledger = createFormatLedger({ maxOutputBytes: plain.length + 1 });
     const opened = await openJwe(source(await envelope(plain)), { ...options(), ledger });
     try {
       expect((await opened.read(0, 1, { ledger })).bytes).toEqual(plain.slice(0, 1));

@@ -1,14 +1,14 @@
 /** Bounded Microsoft Cabinet inspection and NONE/MSZIP folder previews. @module */
 import type { ByteSource } from "../source.ts";
 import { readMszip } from "../codec/mszip.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger } from "../format/budget.ts";
-import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import { assertInteger, createFormatLedger, FormatBudget } from "../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** One literal CFFILE record. A CAB folder is a compression unit, not a pathname directory. */
 export interface CabEntryType {
@@ -52,7 +52,7 @@ export interface CabFolderType {
 }
 
 /** Limits, cancellation and source details for opening a CAB archive. */
-export interface CabOpenOptionsType extends ArchiveLimitsType {
+export interface CabOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** Default 256; the on-disk count remains a 16-bit field. */
   readonly maxFolders?: number;
@@ -68,7 +68,7 @@ export interface CabOpenOptionsType extends ArchiveLimitsType {
 }
 
 /** Limits and cancellation for reading one CAB member. */
-export interface CabReadOptionsType extends ArchiveLimitsType {
+export interface CabReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly offset?: number;
   readonly length?: number;
@@ -93,14 +93,14 @@ export interface CabReadType {
   /** Verified only when every required block has a present, matching checksum; empty ranges have none. */
   readonly integrity: "block-checksum-verified" | "pending" | "none";
   readonly blocks: readonly CabBlockReadType[];
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 
 /** Immutable bounded metadata; the source stays borrowed and no host files are created. */
 export interface CabArchive {
   readonly entries: readonly CabEntryType[];
   readonly folders: readonly CabFolderType[];
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
@@ -155,20 +155,20 @@ export async function openCab(source: ByteSource, options: CabOpenOptionsType = 
     ...(stability === undefined ? {} : { stability }),
     read: source.read.bind(source),
   };
-  const localLedger = createArchiveLedger(options);
+  const localLedger = createFormatLedger(options);
   const openingLedger = options.ledger;
-  const lifetime: ArchiveLedger = {
+  const lifetime: FormatLedger = {
     reserve(kind, count) {
       localLedger.reserve(kind, count);
       openingLedger?.reserve(kind, count);
     },
     inspect: () => localLedger.inspect(),
   };
-  const budget = new ArchiveBudget(snapshot, { ...options, ledger: lifetime }, archiveSignal);
+  const budget = new FormatBudget(snapshot, { ...options, ledger: lifetime }, archiveSignal);
   let metadata = 0;
   // Reserve metadata before source allocation; bytes read ahead within the file table count too.
   const readMetadata = async (offset: number, length: number): Promise<Uint8Array> => {
-    if (length > maxMetadataBytes - metadata) throw new ArchiveError("budget-exceeded", "CAB metadata limit exceeded.");
+    if (length > maxMetadataBytes - metadata) throw new FormatError("budget-exceeded", "CAB metadata limit exceeded.");
     metadata += length;
     budget.decoded(length);
     return await budget.read(offset, length);
@@ -188,7 +188,7 @@ export async function openCab(source: ByteSource, options: CabOpenOptionsType = 
   if ((flags & ~7) !== 0) throw unsupported("CAB header has unsupported flags.");
   if ((flags & 3) !== 0 || h.getUint16(34, true) !== 0) throw unsupported("Multi-cabinet CAB sets are not supported.");
   if (folderCount > maxFolders || fileCount > maxEntries) {
-    throw new ArchiveError("budget-exceeded", "CAB directory count limit exceeded.");
+    throw new FormatError("budget-exceeded", "CAB directory count limit exceeded.");
   }
   if (folderCount === 0) throw unsupported("This CAB profile requires at least one folder.");
   let at = 36;
@@ -268,7 +268,7 @@ export async function openCab(source: ByteSource, options: CabOpenOptionsType = 
   for (let id = 0; id < descriptors.length; id++) {
     const descriptor = descriptors[id]!;
     if (descriptor.count > maxBlocks - blockCount) {
-      throw new ArchiveError("budget-exceeded", "CAB block count limit exceeded.");
+      throw new FormatError("budget-exceeded", "CAB block count limit exceeded.");
     }
     let position = descriptor.offset;
     if (position < directoryEnd || position > snapshot.size) {
@@ -379,7 +379,7 @@ export async function openCab(source: ByteSource, options: CabOpenOptionsType = 
       const signal = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
       signal?.throwIfAborted();
       const extra = readOptions.ledger;
-      const ledger: ArchiveLedger = {
+      const ledger: FormatLedger = {
         reserve(kind, count) {
           lifetime.reserve(kind, count);
           if (extra && extra !== openingLedger) extra.reserve(kind, count);
@@ -388,7 +388,7 @@ export async function openCab(source: ByteSource, options: CabOpenOptionsType = 
       };
       // The complete known source/request cost is reserved below before allocating output.
       // Actual reads consume that admission locally without charging external ledgers twice.
-      const readBudget = new ArchiveBudget(snapshot, {
+      const readBudget = new FormatBudget(snapshot, {
         ...readOptions,
         ledger: {
           reserve(kind, count) {
@@ -409,7 +409,7 @@ export async function openCab(source: ByteSource, options: CabOpenOptionsType = 
         sourceLength += compressed ? block.storedSize : decoded;
       }
       if (sourceLength > readBudget.limits.maxSourceBytes || required.length > readBudget.limits.maxRequests) {
-        throw new ArchiveError("budget-exceeded", "CAB selected block work exceeds source limits.");
+        throw new FormatError("budget-exceeded", "CAB selected block work exceeds source limits.");
       }
       ledger.reserve("sourceBytes", sourceLength);
       ledger.reserve("requests", required.length);
@@ -430,12 +430,12 @@ export async function openCab(source: ByteSource, options: CabOpenOptionsType = 
           compressed ? block.storedSize : check ? block.size : until - from,
         );
         if (check && parity(suffixes[block.id]!, parity(body)) !== block.checksum) {
-          throw new ArchiveError("checksum-mismatch", "CAB required block parity checksum mismatch.");
+          throw new FormatError("checksum-mismatch", "CAB required block parity checksum mismatch.");
         }
         const decoded = compressed
           ? readMszip(body, block.size, history, signal, () => {
             if (deflateBlocks === maxDeflateBlocks) {
-              throw new ArchiveError("budget-exceeded", "MSZIP cumulative DEFLATE block limit exceeded.");
+              throw new FormatError("budget-exceeded", "MSZIP cumulative DEFLATE block limit exceeded.");
             }
             deflateBlocks++;
           })

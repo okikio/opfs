@@ -25,7 +25,7 @@
  * @module
  */
 import { Sha256 } from "../../hash.ts";
-import { ArchiveError, invalid } from "../../format/error.ts";
+import { FormatError, invalid } from "../../format/error.ts";
 import { hex } from "../../bytes.ts";
 
 /** The `format` value of the `!meta` line. */
@@ -118,7 +118,7 @@ export async function gunzipBlock(bytes: Uint8Array, maxBytes: number): Promise<
       const next = await reader.read();
       if (next.done) break;
       total += next.value.length;
-      if (total > maxBytes) throw new ArchiveError("budget-exceeded", `A CDXJ block inflates past ${maxBytes} bytes.`);
+      if (total > maxBytes) throw new FormatError("budget-exceeded", `A CDXJ block inflates past ${maxBytes} bytes.`);
       parts.push(next.value);
     }
   } finally {

@@ -4,7 +4,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import native from "./fixtures/binhex/independent.json" with { type: "json" };
 import negatives from "./fixtures/binhex/negative.json" with { type: "json" };
 import { openZip } from "../src/archive/zip/mod.ts";
-import { ArchiveError, createArchiveLedger, openBinHex } from "../src/archive/binhex.ts";
+import { createFormatLedger, FormatError, openBinHex } from "../src/archive/binhex.ts";
 import type { ByteSource } from "../src/source.ts";
 
 // Authored controls use a table recurrence independent of the production bit loop.
@@ -91,7 +91,7 @@ describe("bounded BinHex fork previews", () => {
     for (const fixture of native.fixtures) {
       const bytes = decodeBase64(fixture.archive.base64);
       if (fixture.producer === "macutils") {
-        await expect(openBinHex(source(bytes))).rejects.toBeInstanceOf(ArchiveError);
+        await expect(openBinHex(source(bytes))).rejects.toBeInstanceOf(FormatError);
       }
       const archive = await openBinHex(source(bytes), { preamble: "rfc1741-or-macutils" });
       expect(archive.name).toBe(fixture.name);
@@ -314,7 +314,7 @@ describe("bounded BinHex fork previews", () => {
     }
   });
   it("retains opening source/options/ledger authority and deduplicates the same nested owner", async () => {
-    const f = fixture(), ledger = createArchiveLedger({ maxSourceBytes: 100000, maxDecodedBytes: 100000 });
+    const f = fixture(), ledger = createFormatLedger({ maxSourceBytes: 100000, maxDecodedBytes: 100000 });
     const input = source(f.bytes), opts = { ledger, inputChunkBytes: 7, maxSourceBytes: 100000 };
     const pending = openBinHex(input, opts);
     input.read = async () => {

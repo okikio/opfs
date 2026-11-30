@@ -1,7 +1,7 @@
 /** Compressed TAR: stream a TAR archive through a native Web codec, or scan one, with separate layer budgets. @module */
 import { close } from "../../close.ts";
-import { createArchiveLedger } from "../../format/budget.ts";
-import type { ArchiveLedger, ArchiveWorkType } from "../../format/budget.ts";
+import { createFormatLedger } from "../../format/budget.ts";
+import type { FormatLedger, FormatWorkType } from "../../format/budget.ts";
 import { codecStream, decompressStream } from "../../codec/native.ts";
 import type { CompressionFormatType, CompressionOptionsType } from "../../codec/native.ts";
 import { createTarStream, scanTar } from "./stream.ts";
@@ -36,7 +36,7 @@ export interface CompressedTarScanType extends TarScanType {
     /** Native EOF after TAR end; gzip/zlib checksums passed. Raw EOF does not independently prove DEFLATE completeness. */
     readonly complete: boolean;
     readonly integrity: "gzip-crc32" | "zlib-adler32" | "none" | "pending";
-    readonly work: ArchiveWorkType;
+    readonly work: FormatWorkType;
   };
 }
 
@@ -66,10 +66,10 @@ export async function scanCompressedTar(
   visit: TarVisitorType,
   options: CompressedTarOptionsType = {},
 ): Promise<CompressedTarScanType> {
-  const ledger = createArchiveLedger(options.compression);
+  const ledger = createFormatLedger(options.compression);
   const signal = joinedSignal(options.signal, options.tar?.signal, options.compression?.signal);
   const shared = options.compression?.ledger;
-  const accounting: ArchiveLedger = {
+  const accounting: FormatLedger = {
     reserve(kind, length) {
       ledger.reserve(kind, length);
       shared?.reserve(kind, length);

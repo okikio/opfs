@@ -1,7 +1,7 @@
 /** ZIP method-12 relay: codec work and caller output have separate accounting owners. @module */
 import { createBzipDecoder } from "../../codec/bzip.ts";
 import type { BzipOptionsType, BzipResultType } from "../../codec/bzip.ts";
-import type { ArchiveBudget, ArchiveLimitsType } from "../../format/budget.ts";
+import type { FormatBudget, FormatLimitsType } from "../../format/budget.ts";
 import type { ByteSource } from "../../source.ts";
 import { close } from "../../close.ts";
 
@@ -31,8 +31,8 @@ export async function readZipBzip(
   source: ByteSource,
   offset: number,
   size: number,
-  limits: ArchiveLimitsType & { readonly signal?: AbortSignal; readonly bzip?: ZipBzipOptionsType },
-  budget: ArchiveBudget,
+  limits: FormatLimitsType & { readonly signal?: AbortSignal; readonly bzip?: ZipBzipOptionsType },
+  budget: FormatBudget,
   complete: boolean,
   wanted: number,
   consume: (bytes: Uint8Array) => void,

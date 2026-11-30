@@ -51,9 +51,9 @@ format when adversarial content matters.
 
 ```ts
 import { compressStream, decompressStream } from "@okikio/opfs/codec/native";
-import { createArchiveLedger } from "@okikio/opfs/archive/tar";
+import { createFormatLedger } from "@okikio/opfs/archive/tar";
 
-const ledger = createArchiveLedger({
+const ledger = createFormatLedger({
   maxSourceBytes: 1024 * 1024,
   maxDecodedBytes: 4 * 1024 * 1024,
   maxOutputBytes: 4 * 1024 * 1024,
@@ -73,8 +73,8 @@ console.log(ledger.inspect());
 The format is explicit. `deflate` means an RFC1950 zlib header, DEFLATE payload and Adler32 footer; it is not raw
 DEFLATE. `deflate-raw` means the RFC1951 bitstream alone. No format sniffing, fallback dependency or runtime-specific
 import is used. Native codec availability is checked when the function is called, before acquiring a producer reader.
-Unsupported profiles use `ArchiveError` with `code: "unsupported-profile"`; byte-policy failures use
-`"budget-exceeded"`. Native codec failures retain their error. Independent footer mismatches use `"checksum-mismatch"`.
+Unsupported profiles use `FormatError` with `code: "unsupported-profile"`; byte-policy failures use `"budget-exceeded"`.
+Native codec failures retain their error. Independent footer mismatches use `"checksum-mismatch"`.
 
 The wrapper independently checks zlib header constraints, refuses preset dictionaries, and computes Adler32 as output
 arrives. It independently computes gzip CRC32/ISIZE too; the native codec owns gzip optional-header parsing and DEFLATE
@@ -92,7 +92,7 @@ share them.
 
 ## Budgets and ownership
 
-Each operation uses finite `ArchiveLimitsType` defaults: 64 MiB source bytes, 4096 producer reads, 64 MiB decoded bytes
+Each operation uses finite `FormatLimitsType` defaults: 64 MiB source bytes, 4096 producer reads, 64 MiB decoded bytes
 and 16 MiB output bytes. During compression, source/decoded work counts plain input and output counts encoded bytes.
 During decompression, source counts compressed input, decoded counts entire native output chunks and output counts
 delivered views. A small selected output can require more decoded work than it returns. Producer EOF attempts and empty

@@ -1,17 +1,17 @@
 /** Bounded classic GeoTIFF metadata and uncompressed raw raster windows. @module */
 import { resolveLimit } from "../integer.ts";
-import { assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
+import { assertAtMost, assertInteger, createFormatLedger } from "../format/budget.ts";
 import { isBytes, toView } from "../bytes.ts";
 import type { ByteSource } from "../source.ts";
 import { invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Opening limits remain lifetime owners through selected reads and derived block sources. */
-export interface GeotiffCallOptionsType extends ArchiveLimitsType {
+export interface GeotiffCallOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Local policy ceilings are separate from classic TIFF's unsigned 32-bit fields. */
@@ -82,13 +82,13 @@ export interface GeotiffWindowType {
   readonly height: number;
 }
 /** Exact planned work for the fixed row-span strategy; no I/O or ledger reservation occurs in plan(). */
-export interface GeotiffPlanType extends ArchiveWorkType {
+export interface GeotiffPlanType extends FormatWorkType {
   readonly pixels: number;
   readonly spans: number;
   readonly chunks: number;
 }
 /** Work a GeoTIFF read used, including tiles and strips. */
-export interface GeotiffWorkType extends ArchiveWorkType {
+export interface GeotiffWorkType extends FormatWorkType {
   readonly images: number;
   readonly entries: number;
   readonly chunks: number;
@@ -137,8 +137,8 @@ interface WorkType {
   metadataBytes: number;
 }
 interface OwnerType {
-  identity: ArchiveLedger;
-  reserve: ArchiveLedger["reserve"];
+  identity: FormatLedger;
+  reserve: FormatLedger["reserve"];
 }
 interface AuthorityType {
   owners: readonly OwnerType[];
@@ -192,7 +192,7 @@ function combined(a: AbortSignal | undefined, b: AbortSignal | undefined): Abort
 /** Bind each foreign callback once and retain every ancestor's finite budget. */
 function authority(options: GeotiffCallOptionsType, parent?: AuthorityType): AuthorityType {
   const owners = [...(parent?.owners ?? [])];
-  for (const ledger of [createArchiveLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
+  for (const ledger of [createFormatLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
     if (owners.some((o) => o.identity === ledger)) continue;
     const { reserve, inspect } = ledger;
     if (typeof reserve !== "function" || typeof inspect !== "function") {
@@ -203,7 +203,7 @@ function authority(options: GeotiffCallOptionsType, parent?: AuthorityType): Aut
   assertAtMost(owners.length, 16, "GeoTIFF inherited budget owners");
   return { owners, signal: combined(parent?.signal, options.signal) };
 }
-function charge(auth: AuthorityType, work: WorkType, key: keyof ArchiveWorkType, n: number): void {
+function charge(auth: AuthorityType, work: WorkType, key: keyof FormatWorkType, n: number): void {
   assertInteger(n, "GeoTIFF work");
   auth.signal?.throwIfAborted();
   for (const owner of auth.owners) {

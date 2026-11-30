@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { encodeHex } from "@std/encoding/hex";
 import { murmur } from "../src/content/unixfs/murmur.ts";
-import { createArchiveLedger, openUnixfs } from "../src/content/unixfs/mod.ts";
+import { createFormatLedger, openUnixfs } from "../src/content/unixfs/mod.ts";
 import type { UnixfsBlockReaderType, UnixfsHamt, UnixfsOptionsType } from "../src/content/unixfs/mod.ts";
 import { parseCid } from "../src/content/cid.ts";
 import boundary from "./fixtures/unixfs/hamt/authored.json" with { type: "json" };
@@ -162,7 +162,7 @@ describe("HAMT partial traversal and bounded authority", () => {
   });
   it("keeps lifetime, operation and identical external ledgers authoritative", async () => {
     const data = graph(),
-      ledger = createArchiveLedger({ maxSourceBytes: 1048576, maxRequests: 1000, maxDecodedBytes: 1048576 });
+      ledger = createFormatLedger({ maxSourceBytes: 1048576, maxRequests: 1000, maxDecodedBytes: 1048576 });
     const view = await root(data.read, { ledger });
     const before = ledger.inspect(), listed = await view.list({ ledger }), after = ledger.inspect();
     for (const key of ["sourceBytes", "requests", "decodedBytes", "outputBytes"] as const) {

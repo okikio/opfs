@@ -10,10 +10,10 @@ references are refused.
 
 ```ts
 import { createBlobSource } from "@okikio/opfs/source";
-import { createArchiveLedger, openAr } from "@okikio/opfs/archive/ar";
+import { createFormatLedger, openAr } from "@okikio/opfs/archive/ar";
 
 export async function preview(archiveBytes: ArrayBuffer): Promise<Uint8Array | undefined> {
-  const ledger = createArchiveLedger({
+  const ledger = createFormatLedger({
     maxSourceBytes: 4 * 1024 * 1024,
     maxRequests: 512,
     maxDecodedBytes: 4 * 1024 * 1024,

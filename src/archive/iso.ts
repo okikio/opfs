@@ -1,13 +1,13 @@
 /** Bounded selected-tree ISO 9660 and Joliet image inspection, without host mounting. @module */
 import type { ByteSource } from "../source.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger } from "../format/budget.ts";
-import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import { assertInteger, createFormatLedger, FormatBudget } from "../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** One physical directory record. Names remain literal components, including primary ;version suffixes. */
 export interface IsoEntryType {
@@ -27,7 +27,7 @@ export interface IsoParentMismatchType {
   readonly expectedExtent: number;
 }
 /** Finite index bounds, independent of file payload sizes. Directory extents are admitted before queuing. */
-export interface IsoOpenOptionsType extends ArchiveLimitsType {
+export interface IsoOpenOptionsType extends FormatLimitsType {
   /** Default primary. Joliet selects exactly one recognized supplementary tree. Rock Ridge is unsupported. */
   readonly namespace?: "primary" | "joliet" | "rock-ridge";
   /** Default validate. Joliet-only compatibility skips parent extent equality, never framing, range, or size checks. */
@@ -47,7 +47,7 @@ export interface IsoOpenOptionsType extends ArchiveLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Exact selected interval; the format supplies no payload checksum. */
-export interface IsoReadOptionsType extends ArchiveLimitsType {
+export interface IsoReadOptionsType extends FormatLimitsType {
   readonly offset?: number;
   readonly length?: number;
   readonly signal?: AbortSignal;
@@ -56,10 +56,10 @@ export interface IsoReadOptionsType extends ArchiveLimitsType {
 export interface IsoReadType {
   readonly bytes: Uint8Array;
   readonly integrity: "none";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** Limits shared by all reads from one nested member source. */
-export interface IsoMemberOptionsType extends ArchiveLimitsType {
+export interface IsoMemberOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Immutable index of one selected namespace. Payload aliases keep distinct physical record identities. */
@@ -72,7 +72,7 @@ export interface IsoArchive {
     readonly mismatches: readonly IsoParentMismatchType[];
   };
   readonly entries: readonly IsoEntryType[];
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
@@ -174,16 +174,16 @@ export async function openIso(source: ByteSource, options: IsoOpenOptionsType = 
     ...(stability === undefined ? {} : { stability }),
     read: source.read.bind(source),
   };
-  const localLedger = createArchiveLedger(options);
+  const localLedger = createFormatLedger(options);
   const openingLedger = options.ledger;
-  const lifetime: ArchiveLedger = {
+  const lifetime: FormatLedger = {
     reserve(kind, count) {
       localLedger.reserve(kind, count);
       openingLedger?.reserve(kind, count);
     },
     inspect: () => localLedger.inspect(),
   };
-  const budget = new ArchiveBudget(snapshot, { ...options, ledger: lifetime }, options.signal);
+  const budget = new FormatBudget(snapshot, { ...options, ledger: lifetime }, options.signal);
   const policy = {
     descriptors: options.maxDescriptors ?? 64,
     entries: options.maxEntries ?? 100000,
@@ -219,7 +219,7 @@ export async function openIso(source: ByteSource, options: IsoOpenOptionsType = 
       }
     } else if (type !== 0 && type !== 2 && type !== 3) throw invalid("ISO descriptor type is reserved.");
   }
-  if (!terminated) throw new ArchiveError("budget-exceeded", "ISO descriptor terminator not found within limit.");
+  if (!terminated) throw new FormatError("budget-exceeded", "ISO descriptor terminator not found within limit.");
   if (!primary) throw invalid("ISO primary volume descriptor is missing.");
   if (namespace === "primary") selected = primary;
   if (!selected) throw unsupported("Requested Joliet namespace is absent.");
@@ -262,7 +262,7 @@ export async function openIso(source: ByteSource, options: IsoOpenOptionsType = 
   let directoryBytes = 0;
   const admit = (directory: Directory): void => {
     if (directory.depth > policy.depth || directory.size > policy.directories - directoryBytes) {
-      throw new ArchiveError("budget-exceeded", "ISO directory traversal limit exceeded.");
+      throw new FormatError("budget-exceeded", "ISO directory traversal limit exceeded.");
     }
     if (!directory.size || directory.size % 2048) {
       throw invalid("ISO directory length must be a positive sector multiple.");
@@ -314,11 +314,11 @@ export async function openIso(source: ByteSource, options: IsoOpenOptionsType = 
           }
         } else {
           if (special) throw invalid("ISO self/parent record occurs outside its structural position.");
-          if (entries.length >= policy.entries) throw new ArchiveError("budget-exceeded", "ISO entry limit exceeded.");
+          if (entries.length >= policy.entries) throw new FormatError("budget-exceeded", "ISO entry limit exceeded.");
           const name = nameOf(record.identifier, namespace === "joliet");
           const nameBytes = new TextEncoder().encode(name).length;
           if (nameBytes > policy.names - retainedNames) {
-            throw new ArchiveError("budget-exceeded", "ISO retained name limit exceeded.");
+            throw new FormatError("budget-exceeded", "ISO retained name limit exceeded.");
           }
           retainedNames += nameBytes;
           const entry: IsoEntryType = Object.freeze({
@@ -361,7 +361,7 @@ export async function openIso(source: ByteSource, options: IsoOpenOptionsType = 
     const active = options.signal && supplied.signal
       ? AbortSignal.any([options.signal, supplied.signal])
       : options.signal ?? supplied.signal;
-    const ledger: ArchiveLedger = {
+    const ledger: FormatLedger = {
       reserve(kind, count) {
         lifetime.reserve(kind, count);
         if (extra && extra !== openingLedger) extra.reserve(kind, count);
@@ -377,7 +377,7 @@ export async function openIso(source: ByteSource, options: IsoOpenOptionsType = 
     if (offset > entry.size || length > entry.size - offset) throw new RangeError("ISO selected range exceeds member.");
     // Reserve the whole selected source/request workload before allocating output. The read loop charges
     // these dimensions locally but must not reserve the same aggregate admission a second time.
-    const work = new ArchiveBudget(snapshot, {
+    const work = new FormatBudget(snapshot, {
       ...opts,
       ledger: {
         reserve(kind, count) {
@@ -387,7 +387,7 @@ export async function openIso(source: ByteSource, options: IsoOpenOptionsType = 
       },
     }, opts.signal);
     if (length > work.limits.maxSourceBytes || Math.ceil(length / 65536) > work.limits.maxRequests) {
-      throw new ArchiveError("budget-exceeded", "ISO selected range exceeds source work limits.");
+      throw new FormatError("budget-exceeded", "ISO selected range exceeds source work limits.");
     }
     opts.signal?.throwIfAborted();
     ledger.reserve("sourceBytes", length);
@@ -411,9 +411,9 @@ export async function openIso(source: ByteSource, options: IsoOpenOptionsType = 
     member(id: number, supplied: IsoMemberOptionsType = {}): ByteSource {
       const entry = fileOf(id);
       const { signal, ...limits } = { ...supplied };
-      const memberLedger = createArchiveLedger(limits);
+      const memberLedger = createFormatLedger(limits);
       const extra = limits.ledger;
-      const ledger: ArchiveLedger = {
+      const ledger: FormatLedger = {
         reserve(kind, count) {
           memberLedger.reserve(kind, count);
           if (extra && extra !== openingLedger) extra.reserve(kind, count);

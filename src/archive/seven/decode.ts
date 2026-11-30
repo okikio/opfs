@@ -8,12 +8,12 @@
  */
 import { add } from "./cursor.ts";
 import type { SevenCoderType, SevenLzmaOptionsType, SevenPackType } from "./types.ts";
-import { ArchiveBudget } from "../../format/budget.ts";
+import { FormatBudget } from "../../format/budget.ts";
 import { createLzmaDecoder } from "../../codec/lzma.ts";
 import type { LzmaFormatType } from "../../codec/lzma.ts";
 import type { ByteSource } from "../../source.ts";
 import { invalid, unsupported } from "../../format/error.ts";
-import type { ArchiveLedger } from "../../format/budget.ts";
+import type { FormatLedger } from "../../format/budget.ts";
 import { crc32 } from "../../hash.ts";
 
 /** Select a frozen codec from exact method properties; no registry or caller-supplied decoder runs. */
@@ -69,7 +69,7 @@ export async function decode(
   offset: number,
   length: number,
   verify: boolean,
-  budget: ArchiveBudget,
+  budget: FormatBudget,
   policy: SevenLzmaOptionsType,
   signal?: AbortSignal,
   selectedOutput = true,
@@ -95,7 +95,7 @@ export async function decode(
       return bytes;
     },
   };
-  const relay: ArchiveLedger = {
+  const relay: FormatLedger = {
     reserve(kind, count) {
       if (kind === "decodedBytes") {
         const credit = Math.min(decodedCredit, count);

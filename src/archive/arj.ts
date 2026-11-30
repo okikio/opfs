@@ -1,14 +1,14 @@
 /** Bounded single-volume ARJ headers and STORED member previews. @module */
 import type { ByteSource } from "../source.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger } from "../format/budget.ts";
-import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import { assertInteger, createFormatLedger, FormatBudget } from "../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 import { crc32 } from "../hash.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** One physical file record. Names and comments are inert metadata, never host paths. */
 export interface ArjEntryType {
@@ -40,7 +40,7 @@ export interface ArjEntryType {
   readonly flags: number;
 }
 /** Captured opening authority persists across later reads and nested member sources. */
-export interface ArjOpenOptionsType extends ArchiveLimitsType {
+export interface ArjOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** Default: 100,000 physical member records, including directories. */
   readonly maxEntries?: number;
@@ -56,7 +56,7 @@ export interface ArjOpenOptionsType extends ArchiveLimitsType {
   readonly allowUnverifiedSource?: boolean;
 }
 /** Verification scans all bytes of the selected member, including an unselected suffix. */
-export interface ArjReadOptionsType extends ArchiveLimitsType {
+export interface ArjReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly offset?: number;
   readonly length?: number;
@@ -67,10 +67,10 @@ export interface ArjReadOptionsType extends ArchiveLimitsType {
 export interface ArjReadType {
   readonly bytes: Uint8Array;
   readonly integrity: "crc32-verified" | "pending";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** Additional lifetime limits and cancellation for a nested exact-range member source. */
-export interface ArjMemberOptionsType extends ArchiveLimitsType {
+export interface ArjMemberOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
 }
 /** The archive borrows its original source; it acquires no closeable resources. */
@@ -79,7 +79,7 @@ export interface ArjArchive {
   readonly name: string;
   readonly comment: string;
   readonly entries: readonly ArjEntryType[];
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /**
    * Reads entry `id` into memory, within the archive limits and `options`.
    * @param id Entry ID from the archive index.
@@ -112,7 +112,7 @@ export async function openArj(input: ByteSource, supplied: ArjOpenOptionsType = 
   const source: ByteSource = Object.freeze({
     size,
     read(offset: number, length: number, opts: { signal?: AbortSignal } = {}): Promise<Uint8Array> {
-      // A foreign ledger may abort synchronously after ArchiveBudget's first check.
+      // A foreign ledger may abort synchronously after FormatBudget's first check.
       opts.signal?.throwIfAborted();
       return sourceRead(offset, length, opts);
     },
@@ -128,8 +128,8 @@ export async function openArj(input: ByteSource, supplied: ArjOpenOptionsType = 
   for (const [key, value] of Object.entries(maximum)) assertInteger(value, `ARJ maximum ${key}`);
   // Bind foreign methods once while retaining their original object identity for
   // deduplication. Later mutation cannot replace admitted accounting authority.
-  const owners = new WeakMap<ArchiveLedger, ArchiveLedger>();
-  const capture = (owner: ArchiveLedger | undefined): ArchiveLedger | undefined => {
+  const owners = new WeakMap<FormatLedger, FormatLedger>();
+  const capture = (owner: FormatLedger | undefined): FormatLedger | undefined => {
     if (!owner) return undefined;
     let saved = owners.get(owner);
     if (!saved) {
@@ -138,10 +138,10 @@ export async function openArj(input: ByteSource, supplied: ArjOpenOptionsType = 
     }
     return saved;
   };
-  const local = createArchiveLedger(options);
+  const local = createFormatLedger(options);
   const opening = capture(options.ledger);
-  const together = (values: readonly (ArchiveLedger | undefined)[], signal?: AbortSignal): ArchiveLedger => {
-    const unique = [...new Set(values.filter((value): value is ArchiveLedger => value !== undefined))];
+  const together = (values: readonly (FormatLedger | undefined)[], signal?: AbortSignal): FormatLedger => {
+    const unique = [...new Set(values.filter((value): value is FormatLedger => value !== undefined))];
     return {
       reserve(kind, count) {
         for (const owner of unique) owner.reserve(kind, count);
@@ -150,7 +150,7 @@ export async function openArj(input: ByteSource, supplied: ArjOpenOptionsType = 
       inspect: () => local.inspect(),
     };
   };
-  const budget = new ArchiveBudget(
+  const budget = new FormatBudget(
     source,
     { ...options, ledger: together([local, opening], options.signal) },
     options.signal,
@@ -159,7 +159,7 @@ export async function openArj(input: ByteSource, supplied: ArjOpenOptionsType = 
   let inspected = 0;
   const entries: ArjEntryType[] = [];
   const text = (bytes: Uint8Array, role: "name" | "comment"): string => {
-    if (bytes.length > maximum.name) throw new ArchiveError("budget-exceeded", "ARJ encoded field exceeds policy.");
+    if (bytes.length > maximum.name) throw new FormatError("budget-exceeded", "ARJ encoded field exceeds policy.");
     let value: string;
     if (options.decodeName) value = options.decodeName(bytes.slice(), role);
     else {
@@ -170,7 +170,7 @@ export async function openArj(input: ByteSource, supplied: ArjOpenOptionsType = 
       throw new TypeError("ARJ decoder must return a NUL-free string.");
     }
     if (value.length > maximum.name || new TextEncoder().encode(value).length > maximum.name) {
-      throw new ArchiveError("budget-exceeded", "ARJ decoded field exceeds policy.");
+      throw new FormatError("budget-exceeded", "ARJ decoded field exceeds policy.");
     }
     options.signal?.throwIfAborted();
     return value;
@@ -178,7 +178,7 @@ export async function openArj(input: ByteSource, supplied: ArjOpenOptionsType = 
   /** Charge metadata before copying any borrowed source scratch into the index parser. */
   const header = async (offset: number, length: number): Promise<Uint8Array> => {
     if (length > maximum.headers - inspected) {
-      throw new ArchiveError("budget-exceeded", "ARJ header allowance exceeded.");
+      throw new FormatError("budget-exceeded", "ARJ header allowance exceeded.");
     }
     budget.decoded(length);
     const value = await budget.read(offset, length);
@@ -204,14 +204,14 @@ export async function openArj(input: ByteSource, supplied: ArjOpenOptionsType = 
       break;
     }
     if (!main && entries.length >= maximum.entries) {
-      throw new ArchiveError("budget-exceeded", "ARJ member count exceeded.");
+      throw new FormatError("budget-exceeded", "ARJ member count exceeded.");
     }
-    if (length > maximum.one) throw new ArchiveError("budget-exceeded", "ARJ basic header exceeds policy.");
+    if (length > maximum.one) throw new FormatError("budget-exceeded", "ARJ basic header exceeds policy.");
     if (length < 32) throw invalid("ARJ basic header cannot hold fixed fields and two terminators.");
     const body = await header(at, length);
     const expected = createView(await header(at + length, 4)).getUint32(0, true);
     if (((crc32(body) ^ 0xffffffff) >>> 0) !== expected) {
-      throw new ArchiveError("checksum-mismatch", "ARJ basic header CRC32 mismatch.");
+      throw new FormatError("checksum-mismatch", "ARJ basic header CRC32 mismatch.");
     }
     const fields = createView(body);
     const fixed = body[0]!;
@@ -252,7 +252,7 @@ export async function openArj(input: ByteSource, supplied: ArjOpenOptionsType = 
       throw invalid("ARJ name/comment termination or basic header tail is invalid.");
     }
     if (nameEnd - fixed > maximum.name || commentEnd - nameEnd - 1 > maximum.name) {
-      throw new ArchiveError("budget-exceeded", "ARJ encoded field exceeds policy.");
+      throw new FormatError("budget-exceeded", "ARJ encoded field exceeds policy.");
     }
     const rawName = body.slice(fixed, nameEnd), rawComment = body.slice(nameEnd + 1, commentEnd);
     // The entire basic header is owned before either foreign decoder can reenter.
@@ -331,7 +331,7 @@ export async function openArj(input: ByteSource, supplied: ArjOpenOptionsType = 
     const total = verify ? entry.size : length;
     const requests = total ? verify ? Math.ceil(total / 65536) : 1 : 0;
     let sourceCredit = total, requestCredit = requests;
-    const ledger: ArchiveLedger = {
+    const ledger: FormatLedger = {
       reserve(kind, count) {
         if (kind === "sourceBytes" && count <= sourceCredit) sourceCredit -= count;
         else if (kind === "requests" && count <= requestCredit) requestCredit -= count;
@@ -340,9 +340,9 @@ export async function openArj(input: ByteSource, supplied: ArjOpenOptionsType = 
       },
       inspect: () => target.inspect(),
     };
-    const work = new ArchiveBudget(source, { ...opts, ledger }, signal);
+    const work = new FormatBudget(source, { ...opts, ledger }, signal);
     if (total > work.limits.maxSourceBytes || requests > work.limits.maxRequests) {
-      throw new ArchiveError("budget-exceeded", "ARJ selected physical work exceeds policy.");
+      throw new FormatError("budget-exceeded", "ARJ selected physical work exceeds policy.");
     }
     work.decoded(total);
     work.output(length);
@@ -360,7 +360,7 @@ export async function openArj(input: ByteSource, supplied: ArjOpenOptionsType = 
         position += chunk.length;
       }
       if (((state ^ 0xffffffff) >>> 0) !== entry.crc32) {
-        throw new ArchiveError("checksum-mismatch", "ARJ member CRC32 mismatch.");
+        throw new FormatError("checksum-mismatch", "ARJ member CRC32 mismatch.");
       }
     } else if (length) bytes.set(await work.read(entry.offset + offset, length));
     signal?.throwIfAborted();
@@ -378,7 +378,7 @@ export async function openArj(input: ByteSource, supplied: ArjOpenOptionsType = 
       const extraOwner = capture(opts.ledger);
       const entry = entryOf(id), signal = combined(options.signal, opts.signal);
       signal?.throwIfAborted();
-      const ledger = together([createArchiveLedger(opts), extraOwner === opening ? undefined : extraOwner], signal);
+      const ledger = together([createFormatLedger(opts), extraOwner === opening ? undefined : extraOwner], signal);
       return Object.freeze({
         size: entry.size,
         ...(identity === undefined

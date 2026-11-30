@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
 import type { ByteSource } from "../src/source.ts";
-import { createArchiveLedger, openCpio } from "../src/archive/cpio.ts";
+import { createFormatLedger, openCpio } from "../src/archive/cpio.ts";
 import fixtures from "./fixtures/cpio/independent.json" with { type: "json" };
 import gnu from "./fixtures/cpio/gnu.json" with { type: "json" };
 
@@ -170,7 +170,7 @@ describe("bounded CPIO inspection", () => {
     ) await expect(openCpio(source(bytes), options)).rejects.toMatchObject({ code: "budget-exceeded" });
     const archive = await openCpio(source(bytes));
     const file = archive.entries.find((entry) => entry.name === "folder/data.bin")!;
-    const ledger = createArchiveLedger({ maxOutputBytes: 3 });
+    const ledger = createFormatLedger({ maxOutputBytes: 3 });
     await archive.read(file.id, { length: 2, ledger });
     await expect(archive.read(file.id, { length: 2, ledger })).rejects.toMatchObject({ code: "budget-exceeded" });
     await expect(archive.read(file.id, { length: 1, maxOutputBytes: 0 })).rejects.toMatchObject({

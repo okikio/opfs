@@ -1,16 +1,16 @@
 /** Private BGZF acquisition. Each member is fully decoded and checked before its bytes become visible. @module */
 import type { ByteSource } from "../../source.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 import { assertExtent } from "../../source.ts";
 import { isBytes, toView } from "../../bytes.ts";
-import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
-import { assertInteger, createArchiveLedger } from "../../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../../format/error.ts";
+import { assertInteger, createFormatLedger } from "../../format/budget.ts";
 import { createView } from "../../format/field.ts";
 import { readDeflate } from "../../codec/deflate.ts";
 import { crc32 } from "../../hash.ts";
 
 /** Separate format maxima and finite lifetime policy: failed reservations are never refunded. */
-export interface BamLimitsType extends ArchiveLimitsType {
+export interface BamLimitsType extends FormatLimitsType {
   /** Header text bytes. Default 1 MiB. */
   readonly maxHeaderBytes?: number;
   /** Header lines admitted before allocating per-line field arrays. Default 4096. */
@@ -33,7 +33,7 @@ export interface BamLimitsType extends ArchiveLimitsType {
   readonly maxAuxiliary?: number;
 }
 /** Cumulative observable work includes opening and all earlier iterations. */
-export interface BamWorkType extends ArchiveWorkType {
+export interface BamWorkType extends FormatWorkType {
   /** Complete-member admission attempts, including failures and empty blocks. */
   readonly blocks: number;
   /** RFC 1951 block admission attempts. */
@@ -62,8 +62,8 @@ export class Budget {
       | "maxAuxiliary"
     >
   >;
-  readonly #ledger: ArchiveLedger;
-  readonly #external: ArchiveLedger | undefined;
+  readonly #ledger: FormatLedger;
+  readonly #external: FormatLedger | undefined;
   #blocks = 0;
   #deflateBlocks = 0;
   #records = 0;
@@ -77,7 +77,7 @@ export class Budget {
       throw unsupported("BAM source exceeds the 48-bit compressed virtual-offset profile.");
     }
     this.source = source;
-    this.#ledger = createArchiveLedger({ ...options, maxOutputBytes: options.maxOutputBytes ?? 8 * 1024 * 1024 });
+    this.#ledger = createFormatLedger({ ...options, maxOutputBytes: options.maxOutputBytes ?? 8 * 1024 * 1024 });
     this.#external = options.ledger;
     this.limits = {
       maxHeaderBytes: options.maxHeaderBytes ?? 1024 * 1024,
@@ -102,7 +102,7 @@ export class Budget {
     }
   }
   /** Charges `count` units of one work dimension to the reader's ledger and the caller's ledger, if any. */
-  reserve(kind: keyof ArchiveWorkType, count: number): void {
+  reserve(kind: keyof FormatWorkType, count: number): void {
     this.#ledger.reserve(kind, count);
     this.#external?.reserve(kind, count);
   }
@@ -123,7 +123,7 @@ export class Budget {
   }
   /** Throws the `budget-exceeded` error for an exhausted lifetime limit named by `label`. */
   refuse(label: string): never {
-    throw new ArchiveError("budget-exceeded", `BAM ${label} lifetime policy exhausted.`);
+    throw new FormatError("budget-exceeded", `BAM ${label} lifetime policy exhausted.`);
   }
   /** Returns a detached snapshot of the work charged so far. */
   inspect(): BamWorkType {
@@ -249,7 +249,7 @@ export class Cursor {
       () => budget.deflate(),
     );
     if (((crc32(decoded) ^ 0xffffffff) >>> 0) !== trailer.getUint32(rest.length - 8, true)) {
-      throw new ArchiveError("checksum-mismatch", `BAM BGZF CRC32 mismatch at compressed offset ${start}.`);
+      throw new FormatError("checksum-mismatch", `BAM BGZF CRC32 mismatch at compressed offset ${start}.`);
     }
     this.#block = start;
     this.#next = start + size;

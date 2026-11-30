@@ -1,13 +1,13 @@
 /** Bounded read-only Zarr v2 uncompressed numeric arrays over a snapshot store. @module */
 import { resolveLimit } from "../integer.ts";
-import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../format/budget.ts";
+import { assertInteger, createFormatLedger, FormatBudget, toSafeInteger } from "../format/budget.ts";
 import type { ByteSource } from "../source.ts";
-import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Stability covers the whole namespace: object contents AND missing/present keys.
  * Object sources remain borrowed. An immutable per-object ETag is insufficient. */
@@ -34,14 +34,14 @@ export function createZarrLedger(maxObjects = 4096): ZarrObjectLedger {
   return {
     reserve(count) {
       assertInteger(count, "Zarr object count");
-      if (count > maxObjects - used) throw new ArchiveError("budget-exceeded", "Zarr object lookup limit exceeded.");
+      if (count > maxObjects - used) throw new FormatError("budget-exceeded", "Zarr object lookup limit exceeded.");
       used += count;
     },
     inspect: () => used,
   };
 }
 /** Successful operation byte work plus store lookups, which may have no byte source. */
-export interface ZarrWorkType extends ArchiveWorkType {
+export interface ZarrWorkType extends FormatWorkType {
   readonly objects: number;
 }
 /** Raw numeric storage values; boolean values are normalized Uint8Array 0 or 1. */
@@ -57,7 +57,7 @@ export type ZarrValuesType =
   | Float32Array
   | Float64Array;
 /** Finite selection policy; opening owners remain authorities for later reads. */
-export interface ZarrLimitsType extends ArchiveLimitsType {
+export interface ZarrLimitsType extends FormatLimitsType {
   /** Store lookups per operation, including missing keys. Default 4096. */
   readonly maxObjects?: number;
   /** Optional cross-reader lookup authority, separate from byte ledgers. */
@@ -209,7 +209,7 @@ function metadata(text: string): { value: unknown; fillToken: string | undefined
     if (at !== text.length) fail();
     return { value: JSON.parse(text), fillToken };
   } catch (error) {
-    if (error instanceof ArchiveError) throw error;
+    if (error instanceof FormatError) throw error;
     return fail();
   }
 }
@@ -255,23 +255,23 @@ export async function openZarr(store: ZarrStore, options: ZarrOpenOptionsType = 
     maxChunks = resolveLimit(options.maxChunks, 4096, Number.MAX_SAFE_INTEGER, "maxChunks"),
     maxSegments = resolveLimit(options.maxSegments, 4096, Number.MAX_SAFE_INTEGER, "maxSegments"),
     maxPlanSteps = resolveLimit(options.maxPlanSteps, 16 * 1024 * 1024, Number.MAX_SAFE_INTEGER, "maxPlanSteps");
-  const lifetime = createArchiveLedger(options),
+  const lifetime = createFormatLedger(options),
     external = options.ledger,
     lifetimeObjects = createZarrLedger(options.maxObjects),
     externalObjects = options.objectLedger;
   /** Known physical byte/request cost is reserved before output. Read credits ensure
-   * ArchiveBudget still checks exact extents without charging aggregate owners twice. */
+   * FormatBudget still checks exact extents without charging aggregate owners twice. */
   const operation = (opts: ZarrLimitsType) => {
     opts = { ...opts };
     const signal = options.signal && opts.signal
       ? AbortSignal.any([options.signal, opts.signal])
       : options.signal ?? opts.signal;
-    const own = createArchiveLedger(opts),
+    const own = createFormatLedger(opts),
       objects = createZarrLedger(opts.maxObjects),
       extra = opts.ledger,
       extraObjects = opts.objectLedger;
     let byteCredit = 0, requestCredit = 0;
-    const reserve = (kind: keyof ArchiveWorkType, count: number): void => {
+    const reserve = (kind: keyof FormatWorkType, count: number): void => {
       own.reserve(kind, count);
       lifetime.reserve(kind, count);
       external?.reserve(kind, count);
@@ -283,7 +283,7 @@ export async function openZarr(store: ZarrStore, options: ZarrOpenOptionsType = 
       byteCredit += bytes;
       requestCredit += requests;
     };
-    const relay: ArchiveLedger = {
+    const relay: FormatLedger = {
       reserve(kind, count) {
         if (kind === "sourceBytes") {
           if (count > byteCredit) throw new Error("Zarr source credit invariant.");
@@ -299,7 +299,7 @@ export async function openZarr(store: ZarrStore, options: ZarrOpenOptionsType = 
       signal,
       reserve,
       admit,
-      budget: (source: ByteSource) => new ArchiveBudget(source, { ...opts, ledger: relay }, signal),
+      budget: (source: ByteSource) => new FormatBudget(source, { ...opts, ledger: relay }, signal),
       inspect: (): ZarrWorkType => ({ ...own.inspect(), objects: objects.inspect() }),
       async lookup(key: string): Promise<ByteSource | undefined> {
         signal?.throwIfAborted();
@@ -315,7 +315,7 @@ export async function openZarr(store: ZarrStore, options: ZarrOpenOptionsType = 
   };
   const opening = operation(options), metaSource = await opening.lookup(prefix + ".zarray");
   if (!metaSource) throw invalid("Zarr .zarray metadata is missing; groups/v3 metadata are not interpreted.");
-  if (metaSource.size > maxMetadata) throw new ArchiveError("budget-exceeded", "Zarr metadata byte limit exceeded.");
+  if (metaSource.size > maxMetadata) throw new FormatError("budget-exceeded", "Zarr metadata byte limit exceeded.");
   opening.admit(metaSource.size, Math.ceil(metaSource.size / 65536));
   opening.reserve("decodedBytes", metaSource.size);
   opening.signal?.throwIfAborted();
@@ -341,7 +341,7 @@ export async function openZarr(store: ZarrStore, options: ZarrOpenOptionsType = 
   ) throw unsupported("Only uncompressed, unfiltered Zarr arrays are supported.");
   const dimensions = (input: unknown, chunks: boolean): number[] => {
     if (!Array.isArray(input) || input.length > maxRank) {
-      throw new ArchiveError("budget-exceeded", "Zarr shape/chunk rank limit exceeded.");
+      throw new FormatError("budget-exceeded", "Zarr shape/chunk rank limit exceeded.");
     }
     return input.map((value: unknown) => {
       if (typeof value !== "number") throw invalid("Zarr dimensions must be integers.");
@@ -364,7 +364,7 @@ export async function openZarr(store: ZarrStore, options: ZarrOpenOptionsType = 
     chunks.reduce((product, value) => product * BigInt(value), 1n) * BigInt(width),
     "Zarr extent",
   );
-  if (chunkBytes > maxChunkBytes) throw new ArchiveError("budget-exceeded", "Zarr declared raw chunk limit exceeded.");
+  if (chunkBytes > maxChunkBytes) throw new FormatError("budget-exceeded", "Zarr declared raw chunk limit exceeded.");
   const order = wire.order;
   if (order !== "C" && order !== "F") throw invalid("Zarr order must be C or F.");
   const separator = wire.dimension_separator ?? ".";
@@ -422,7 +422,7 @@ export async function openZarr(store: ZarrStore, options: ZarrOpenOptionsType = 
       assertInteger(count, "Zarr element count");
       if (offset > elements || count > elements - offset) throw new RangeError("Zarr selection exceeds array.");
       if (count > maxElements || BigInt(count) * BigInt(shape.length) > BigInt(maxPlanSteps)) {
-        throw new ArchiveError("budget-exceeded", "Zarr selection element/planning limit exceeded.");
+        throw new FormatError("budget-exceeded", "Zarr selection element/planning limit exceeded.");
       }
       const current = operation(opts);
       current.signal?.throwIfAborted();
@@ -448,7 +448,7 @@ export async function openZarr(store: ZarrStore, options: ZarrOpenOptionsType = 
         const key = prefix + (keyParts.length ? keyParts.join(separator) : "0"),
           position = toSafeInteger(stored * BigInt(width), "Zarr extent");
         if (!keys.has(key)) {
-          if (keys.size >= maxChunks) throw new ArchiveError("budget-exceeded", "Zarr selected chunk limit exceeded.");
+          if (keys.size >= maxChunks) throw new FormatError("budget-exceeded", "Zarr selected chunk limit exceeded.");
           keys.set(key, undefined);
         }
         const last = segments.at(-1);
@@ -456,7 +456,7 @@ export async function openZarr(store: ZarrStore, options: ZarrOpenOptionsType = 
           last.count++;
         } else {
           if (segments.length >= maxSegments) {
-            throw new ArchiveError("budget-exceeded", "Zarr selected segment limit exceeded.");
+            throw new FormatError("budget-exceeded", "Zarr selected segment limit exceeded.");
           }
           segments.push({ key, offset: position, count: 1, output: index });
         }
@@ -500,7 +500,7 @@ export async function openZarr(store: ZarrStore, options: ZarrOpenOptionsType = 
         : kind === "i"
         ? new Int32Array(count)
         : new Uint32Array(count);
-      const fillMask = new Uint8Array(count), budgets = new Map<string, ArchiveBudget>();
+      const fillMask = new Uint8Array(count), budgets = new Map<string, FormatBudget>();
       for (const segment of segments) {
         const source = keys.get(segment.key);
         let data: DataView | undefined;

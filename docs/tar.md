@@ -49,10 +49,10 @@ stability, as described in [byte sources](source.md). For example, a Blob source
 
 ```ts
 import { createBlobSource } from "@okikio/opfs/source";
-import { createArchiveLedger, openTar } from "@okikio/opfs/archive/tar";
+import { createFormatLedger, openTar } from "@okikio/opfs/archive/tar";
 
 export async function readNote(file: Blob): Promise<Uint8Array> {
-  const ledger = createArchiveLedger({ maxSourceBytes: 8 * 1024 * 1024, maxOutputBytes: 4096 });
+  const ledger = createFormatLedger({ maxSourceBytes: 8 * 1024 * 1024, maxOutputBytes: 4096 });
   const archive = await openTar(createBlobSource(file), { ledger, maxEntries: 10_000 });
   const entry = archive.entries.find((entry) => entry.name === "notes/hello.txt" && entry.kind === "file");
   if (!entry) throw new Error("notes/hello.txt is missing");

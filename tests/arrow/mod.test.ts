@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { openArrow, readArrow } from "../../src/dataset/arrow/mod.ts";
 import type { ArrowColumnType } from "../../src/dataset/arrow/mod.ts";
-import { ArchiveError } from "../../src/format/error.ts";
+import { FormatError } from "../../src/format/error.ts";
 import type { ByteSource } from "../../src/source.ts";
 
 interface BlobType {
@@ -137,15 +137,15 @@ function recordFrames(bytes: Buffer<ArrayBuffer>, file = true): FrameType[] {
   }
   return records;
 }
-async function failure(action: () => Promise<unknown>, code: ArchiveError["code"]): Promise<void> {
+async function failure(action: () => Promise<unknown>, code: FormatError["code"]): Promise<void> {
   let caught: unknown;
   try {
     await action();
   } catch (error) {
     caught = error;
   }
-  expect(caught).toBeInstanceOf(ArchiveError);
-  if (!(caught instanceof ArchiveError)) throw new Error("Expected categorized Arrow refusal.");
+  expect(caught).toBeInstanceOf(FormatError);
+  if (!(caught instanceof FormatError)) throw new Error("Expected categorized Arrow refusal.");
   expect(caught.code).toBe(code);
 }
 function nonemptyFile(): FixtureType {
@@ -350,8 +350,8 @@ describe("demand-driven Arrow IPC stream reads", () => {
       expect(actual).toBeInstanceOf(AggregateError);
       if (!(actual instanceof AggregateError)) throw new Error("Expected primary and cleanup observations.");
       expect(actual.errors.length).toBe(2);
-      expect(actual.errors[0]).toBeInstanceOf(ArchiveError);
-      expect((actual.errors[0] as ArchiveError).code).toBe("invalid-archive");
+      expect(actual.errors[0]).toBeInstanceOf(FormatError);
+      expect((actual.errors[0] as FormatError).code).toBe("invalid-archive");
       expect(actual.errors[1]).toBe(cleanup);
       expect(actual.cause).toBe(actual.errors[0]);
       expect(cancellationReason).toBe(actual.errors[0]);

@@ -4,10 +4,10 @@ import { decodeBase64Url } from "@std/encoding/base64url";
 import { isBuffer, isBytes, toView } from "../bytes.ts";
 import { assertExtent } from "../source.ts";
 import type { ByteSource } from "../source.ts";
-import { assertInteger, createArchiveLedger } from "../format/budget.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import { assertInteger, createFormatLedger } from "../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** The caller pins the algorithm independently of the untrusted protected header. */
 export const JweProfileSchema: z.ZodEnum<
@@ -34,7 +34,7 @@ export type JweProtectedType = z.infer<typeof JweProtectedSchema>;
 /** Only high-entropy direct AES keys; no password derivation or key resolution occurs. */
 export type JweKeyType = Uint8Array | CryptoKey;
 /** Limits and cancellation for reading plaintext from a JWE. */
-export interface JweReadOptionsType extends ArchiveLimitsType {
+export interface JweReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Cryptography and input remain borrowed; opening owns one bounded plaintext snapshot. */
@@ -54,7 +54,7 @@ export interface JweOpenOptionsType extends JweReadOptionsType {
   /** One returned interval: default 1 MiB; hard ceiling 32 MiB. */ readonly maxReadBytes?: number;
 }
 /** Authentication and retained plaintext are separate from returned range bytes. */
-export interface JweWorkType extends ArchiveWorkType {
+export interface JweWorkType extends FormatWorkType {
   readonly authenticatedBytes: number;
   readonly retainedPlaintextBytes: number;
   readonly nativeCalls: number;
@@ -64,7 +64,7 @@ export interface JweWorkType extends ArchiveWorkType {
 export interface JweReadType {
   readonly bytes: Uint8Array;
   readonly integrity: "whole-jwe-message-authenticated";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** Exact original encoded header is AAD; its serialization is never reconstructed. */
 export interface JweHeaderType {
@@ -125,8 +125,8 @@ function policy(value: number | undefined, fallback: number, hard: number, label
   return n;
 }
 interface OwnerType {
-  readonly identity: ArchiveLedger;
-  readonly reserve: ArchiveLedger["reserve"];
+  readonly identity: FormatLedger;
+  readonly reserve: FormatLedger["reserve"];
 }
 interface AuthorityType {
   readonly owners: readonly OwnerType[];
@@ -134,7 +134,7 @@ interface AuthorityType {
 }
 function authority(options: JweReadOptionsType, parent?: AuthorityType): AuthorityType {
   const owners = [...(parent?.owners ?? [])];
-  for (const ledger of [createArchiveLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
+  for (const ledger of [createFormatLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
     if (owners.some((owner) => owner.identity === ledger)) continue;
     const { reserve, inspect } = ledger;
     if (typeof reserve !== "function" || typeof inspect !== "function") {
@@ -150,7 +150,7 @@ function authority(options: JweReadOptionsType, parent?: AuthorityType): Authori
 function charge(
   auth: AuthorityType,
   work: { sourceBytes: number; requests: number; decodedBytes: number; outputBytes: number },
-  kind: keyof ArchiveWorkType,
+  kind: keyof FormatWorkType,
   n: number,
   alive: () => void,
 ): void {

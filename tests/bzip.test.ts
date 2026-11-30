@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
 import type { ByteSource } from "../src/source.ts";
-import { createArchiveLedger, createBzipDecoder } from "../src/codec/bzip.ts";
+import { createBzipDecoder, createFormatLedger } from "../src/codec/bzip.ts";
 import type { BzipOptionsType } from "../src/codec/bzip.ts";
 import fixture from "./fixtures/bzip/independent.json" with { type: "json" };
 
@@ -325,7 +325,7 @@ describe("BZip2 evidence and admission", () => {
     ) {
       await expect(decode(packed, options)).rejects.toMatchObject({ code: "budget-exceeded" });
     }
-    const ledger = createArchiveLedger({ maxOutputBytes: 0 });
+    const ledger = createFormatLedger({ maxOutputBytes: 0 });
     await expect(decode(packed, { ledger })).rejects.toMatchObject({ code: "budget-exceeded" });
     expect(() => createBzipDecoder(source(packed), { maxMemoryBytes: 0 })).toThrow();
     for (

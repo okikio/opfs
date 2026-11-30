@@ -26,8 +26,8 @@
  */
 import { z } from "zod";
 import { type ByteSource, createByteSource } from "../../source.ts";
-import { ArchiveBudget } from "../../format/budget.ts";
-import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
+import { FormatBudget } from "../../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import { openZip } from "../zip/mod.ts";
 import type { ZipArchive, ZipEntryType } from "../zip/types.ts";
 import { openWarc as openWarcFile, type WarcArchive, type WarcOpenOptionsType } from "../warc/mod.ts";
@@ -80,7 +80,7 @@ function toSource(zip: ZipArchive, entry: ZipEntryType): ByteSource {
 
 /** Decodes a gzip file that may hold several members, as ZipNum `.cdx.gz` files do. */
 async function gunzip(source: ByteSource, maximum: number): Promise<Uint8Array> {
-  const budget = new ArchiveBudget(source, { maxDecodedBytes: maximum * 2, maxSourceBytes: source.size * 4 + 1024 });
+  const budget = new FormatBudget(source, { maxDecodedBytes: maximum * 2, maxSourceBytes: source.size * 4 + 1024 });
   const parts: Uint8Array[] = [];
   let total = 0;
   let start = 0;
@@ -234,7 +234,7 @@ export async function openWacz(source: ByteSource, options: WaczOpenOptionsType 
           if (block.offset + block.length > entry.size) throw invalid(`An index.idx block lies outside ${entry.name}.`);
           const bytes = await readRange(entry, block.offset, block.length);
           if (block.digest !== undefined && getBlockDigest(bytes) !== block.digest.toLowerCase()) {
-            throw new ArchiveError("checksum-mismatch", `An index.idx block digest does not match ${entry.name}.`);
+            throw new FormatError("checksum-mismatch", `An index.idx block digest does not match ${entry.name}.`);
           }
           const text = new TextDecoder().decode(await gunzipBlock(bytes, maxText));
           for (const record of parseCdxj(text)) if (record.key === key) found.push(record);

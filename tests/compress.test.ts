@@ -3,7 +3,7 @@ import { runInNewContext } from "node:vm";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { toRequestBytes } from "../src/bytes.ts";
-import { createArchiveLedger } from "../src/format/budget.ts";
+import { createFormatLedger } from "../src/format/budget.ts";
 import { compressStream, decompressStream } from "../src/codec/native.ts";
 import { createCompressedTar, scanCompressedTar } from "../src/archive/tar/compress.ts";
 import fixtures from "./fixtures/compression/independent.json" with { type: "json" };
@@ -136,13 +136,13 @@ describe("native bounded compression", () => {
         code: "budget-exceeded",
       });
     }
-    const ledger = createArchiveLedger({ maxOutputBytes: 400 });
+    const ledger = createFormatLedger({ maxOutputBytes: 400 });
     const payload = decodeBase64(fixtures.formats.gzip.bytes);
     await collect(decompressStream(stream(payload), "gzip", { ledger }));
     await expect(collect(decompressStream(stream(payload), "gzip", { ledger }))).rejects.toMatchObject({
       code: "budget-exceeded",
     });
-    const encodedLedger = createArchiveLedger();
+    const encodedLedger = createFormatLedger();
     const plain = decodeBase64(fixtures.payload);
     await collect(compressStream(stream(plain), "gzip", { ledger: encodedLedger }));
     expect(encodedLedger.inspect()).toMatchObject({ sourceBytes: plain.length, decodedBytes: plain.length });

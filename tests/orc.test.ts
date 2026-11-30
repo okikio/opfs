@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import native from "./fixtures/orc/independent.json" with { type: "json" };
-import { createArchiveLedger, openOrc } from "../src/dataset/orc/mod.ts";
+import { createFormatLedger, openOrc } from "../src/dataset/orc/mod.ts";
 import type { OrcValuesType } from "../src/dataset/orc/mod.ts";
 import type { ByteSource } from "../src/source.ts";
 
@@ -166,12 +166,12 @@ describe("bounded ORC physical numeric preview", () => {
     await expect(extra.read(1)).rejects.toThrow(/excess/);
   });
   it("keeps opening and additional ledgers authoritative and deduplicates identical owners", async () => {
-    const ledger = createArchiveLedger({ maxOutputBytes: 20 });
+    const ledger = createFormatLedger({ maxOutputBytes: 20 });
     const dataset = await openOrc(source(fixture()), { ledger });
     await dataset.read(1, { ledger });
     expect(ledger.inspect().outputBytes).toBe(20);
     await expect(dataset.read(1, { length: 1 })).rejects.toMatchObject({ code: "budget-exceeded" });
-    const other = createArchiveLedger({ maxOutputBytes: 0 });
+    const other = createFormatLedger({ maxOutputBytes: 0 });
     await expect((await openOrc(source(fixture()))).read(1, { ledger: other })).rejects.toMatchObject({
       code: "budget-exceeded",
     });
@@ -186,7 +186,7 @@ describe("bounded ORC physical numeric preview", () => {
     expect(reads).toBe(before);
     const second = new AbortController();
     let effects = 0;
-    const backing = createArchiveLedger();
+    const backing = createFormatLedger();
     await expect(openOrc(source(fixture(), () => effects++), {
       signal: second.signal,
       ledger: {
@@ -238,7 +238,7 @@ describe("bounded ORC physical numeric preview", () => {
     expect(array(first.values)).toEqual([1, -2, 3, 4]);
   });
   it("stops later foreign owners when an opening reservation aborts a read", async () => {
-    const abort = new AbortController(), backing = createArchiveLedger();
+    const abort = new AbortController(), backing = createFormatLedger();
     let armed = false, later = 0, io = 0;
     const dataset = await openOrc(source(fixture(), () => io++), {
       signal: abort.signal,

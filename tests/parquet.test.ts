@@ -4,7 +4,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import native from "./fixtures/parquet/independent.json" with { type: "json" };
 import type { ParquetValuesType } from "../src/dataset/parquet/mod.ts";
 import { runInNewContext } from "node:vm";
-import { ArchiveError, createArchiveLedger, openParquet } from "../src/dataset/parquet/mod.ts";
+import { createFormatLedger, FormatError, openParquet } from "../src/dataset/parquet/mod.ts";
 import type { ByteSource } from "../src/source.ts";
 
 // Authored wire controls exercise the pinned grammar. They are not native
@@ -165,8 +165,8 @@ async function refusal(action: () => unknown | Promise<unknown>, code: string): 
   try {
     await action();
   } catch (error) {
-    expect(error).toBeInstanceOf(ArchiveError);
-    expect((error as ArchiveError).code).toBe(code);
+    expect(error).toBeInstanceOf(FormatError);
+    expect((error as FormatError).code).toBe(code);
     return;
   }
   throw new Error(`Expected ${code}`);
@@ -445,7 +445,7 @@ describe("Parquet physical numeric preview", () => {
       }), "invalid-archive");
   });
   it("retains and deduplicates the opening ledger across later reads", async () => {
-    const ledger = createArchiveLedger({ maxOutputBytes: 5 });
+    const ledger = createFormatLedger({ maxOutputBytes: 5 });
     const data = await openParquet(source(fixture().bytes), { ledger });
     await data.read(0, { length: 1, ledger });
     expect(ledger.inspect().outputBytes).toBe(5);
@@ -455,7 +455,7 @@ describe("Parquet physical numeric preview", () => {
     const controller = new AbortController(), sentinel = new Error("reserve abort"), bytes = fixture().bytes;
     let calls = 0;
     const next: string[] = [];
-    const first = createArchiveLedger(), later = createArchiveLedger();
+    const first = createFormatLedger(), later = createFormatLedger();
     const data = await openParquet(source(bytes, () => calls++), {
       signal: controller.signal,
       ledger: {

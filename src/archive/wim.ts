@@ -1,18 +1,18 @@
 /** Ordinary stored/XPRESS/LZX WIM resource and selected-image inspection; no Windows restoration. @module */
-import { ArchiveBudget, assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
+import { assertAtMost, assertInteger, createFormatLedger, FormatBudget } from "../format/budget.ts";
 import type { XmlElement } from "@std/xml/types";
 import type { ByteSource } from "../source.ts";
 import { assertExtent } from "../source.ts";
 import { parseXmlRoot } from "../xml.ts";
 import { decodeXpress } from "../codec/xpress.ts";
 import { decodeLzx } from "../codec/lzx.ts";
-import { ArchiveError, invalid, unsupported } from "../format/error.ts";
-import type { ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
+import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 import { hex } from "../bytes.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveErrorCodeType } from "../format/error.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Physical resource identity is independent of filenames and image indices. */
 export interface WimResourceType {
@@ -50,7 +50,7 @@ export interface WimEntryType {
   readonly streams: readonly WimStreamType[];
 }
 /** Source/crypto capabilities are borrowed and captured before the first asynchronous read. */
-export interface WimOpenOptionsType extends ArchiveLimitsType {
+export interface WimOpenOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly allowUnverifiedSource?: boolean;
   readonly subtle?: SubtleCrypto;
@@ -68,7 +68,7 @@ export interface WimOpenOptionsType extends ArchiveLimitsType {
   /** Whole-buffer SHA1 input: default 1 MiB, hard 16 MiB. */ readonly maxVerifyBytes?: number;
 }
 /** Full verification can read/hash the complete resource even when only a prefix is returned. */
-export interface WimReadOptionsType extends ArchiveLimitsType {
+export interface WimReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   readonly offset?: number;
   readonly length?: number;
@@ -78,13 +78,13 @@ export interface WimReadOptionsType extends ArchiveLimitsType {
 export interface WimReadType {
   readonly bytes: Uint8Array;
   readonly integrity: "resource-sha1-verified" | "pending" | "not-provided";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /** Cumulative XPRESS work in this operation; zero for other resource encodings. */ readonly xpressSteps: number;
   /** Cumulative LZX work, including E8 reversal; zero for other encodings. */ readonly lzxSteps: number;
   /** Internal LZX blocks parsed across selected chunks. */ readonly lzxBlocks: number;
 }
 /** The entire selected metadata resource is buffered; other image metadata is not parsed. */
-export interface WimImageOptionsType extends ArchiveLimitsType {
+export interface WimImageOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** Default true. Verify the selected metadata resource SHA1 before parsing. */ readonly verify?: boolean;
   /** Default 8 MiB, hard 16 MiB. */ readonly maxMetadataBytes?: number;
@@ -106,7 +106,7 @@ export interface WimImageView {
   readonly xpressSteps: number;
   /** LZX steps for this selected metadata resource, including E8 reversal. */ readonly lzxSteps: number;
   /** Internal LZX blocks for this selected metadata resource. */ readonly lzxBlocks: number;
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /**
    * Reads entry `id` into memory, within the archive limits and `options`.
    * @param id Entry ID from the archive index.
@@ -130,7 +130,7 @@ export interface WimArchive {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
   };
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   /**
    * Opens image `index` and reads its directory tree.
    * @param index Image number, starting at 1 as WIM numbers them.
@@ -191,18 +191,18 @@ function scalar(node: XmlElement, name: string): string | undefined {
 }
 /** Aggregate reservations precede collection buffers; local accounting consumes each credit exactly once. */
 class WimBudget {
-  readonly work: ArchiveBudget;
-  readonly #reserve: (kind: keyof ArchiveWorkType, count: number) => void;
+  readonly work: FormatBudget;
+  readonly #reserve: (kind: keyof FormatWorkType, count: number) => void;
   #bytes = 0;
   #requests = 0;
   constructor(
     source: ByteSource,
-    options: ArchiveLimitsType,
+    options: FormatLimitsType,
     signal: AbortSignal | undefined,
-    reserve: (kind: keyof ArchiveWorkType, count: number) => void,
+    reserve: (kind: keyof FormatWorkType, count: number) => void,
   ) {
     this.#reserve = reserve;
-    this.work = new ArchiveBudget(source, {
+    this.work = new FormatBudget(source, {
       ...options,
       ledger: {
         reserve: (kind, count) => {
@@ -282,13 +282,13 @@ export async function openWim(input: ByteSource, options: WimOpenOptionsType = {
   ) {
     throw new RangeError("WIM implementation ceiling exceeded.");
   }
-  const openingLedger = createArchiveLedger(options);
-  const reserve = (kind: keyof ArchiveWorkType, count: number): void => {
+  const openingLedger = createFormatLedger(options);
+  const reserve = (kind: keyof FormatWorkType, count: number): void => {
     openingLedger.reserve(kind, count);
     options.ledger?.reserve(kind, count);
   };
-  function operation(call: ArchiveLimitsType & { readonly signal?: AbortSignal }): WimBudget {
-    const local = createArchiveLedger(call);
+  function operation(call: FormatLimitsType & { readonly signal?: AbortSignal }): WimBudget {
+    const local = createFormatLedger(call);
     return new WimBudget(source, call, signals(options.signal, call.signal), (kind, count) => {
       local.reserve(kind, count);
       reserve(kind, count);
@@ -510,7 +510,7 @@ export async function openWim(input: ByteSource, options: WimOpenOptionsType = {
     if (verify) {
       const actual = new Uint8Array(await digest!("SHA-1", new Uint8Array(bytes).buffer));
       signal?.throwIfAborted();
-      if (hex(actual) !== item.sha1) throw new ArchiveError("checksum-mismatch", "WIM resource SHA1 mismatch.");
+      if (hex(actual) !== item.sha1) throw new FormatError("checksum-mismatch", "WIM resource SHA1 mismatch.");
     }
     signal?.throwIfAborted();
     return {
@@ -526,7 +526,7 @@ export async function openWim(input: ByteSource, options: WimOpenOptionsType = {
     call = { ...call };
     const item = resourceOf(id), offset = call.offset ?? 0, length = call.length ?? item.size - offset;
     assertExtent(item.size, offset, length);
-    const captured = call, signal = signals(options.signal, call.signal), local = createArchiveLedger(call);
+    const captured = call, signal = signals(options.signal, call.signal), local = createFormatLedger(call);
     signal?.throwIfAborted();
     return Object.freeze({
       size: length,
@@ -589,7 +589,7 @@ export async function openWim(input: ByteSource, options: WimOpenOptionsType = {
       const metadata = resourceOf(image.metadata);
       assertAtMost(metadata.size, limits.metadata, "WIM image metadata bytes");
       const viewPolicy = call, viewSignal = signals(options.signal, call.signal);
-      const viewLedger = createArchiveLedger(call);
+      const viewLedger = createFormatLedger(call);
       function viewCall(next: WimReadOptionsType): WimReadOptionsType {
         const signal = signals(viewSignal, next.signal);
         return {
@@ -763,7 +763,7 @@ export async function openWim(input: ByteSource, options: WimOpenOptionsType = {
       }
       /** Empty hashes denote absent streams, not a verified SHA1(empty) resource. */
       const empty = (call: WimReadOptionsType): WimReadType => {
-        createArchiveLedger(call);
+        createFormatLedger(call);
         assertExtent(0, call.offset ?? 0, call.length ?? 0);
         signals(viewSignal, call.signal)?.throwIfAborted();
         return {

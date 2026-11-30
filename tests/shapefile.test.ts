@@ -4,7 +4,7 @@ import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
 import { createByteSource } from "../src/source.ts";
 import type { ByteSource } from "../src/source.ts";
-import { createArchiveLedger, openShapefile } from "../src/dataset/shapefile.ts";
+import { createFormatLedger, openShapefile } from "../src/dataset/shapefile.ts";
 import type { ShapefileOpenOptionsType } from "../src/dataset/shapefile.ts";
 const encoder = new TextEncoder();
 function join(...parts: Uint8Array[]): Uint8Array {
@@ -255,7 +255,7 @@ describe("Shapefile2D supplied component view", () => {
     await expect(open(components(), { maxMetadataBytes: 0 })).rejects.toThrow("metadata");
   });
   it("keeps the opening lifetime ledger authoritative and deduplicates it on children", async () => {
-    const ledger = createArchiveLedger({ maxSourceBytes: 1 << 20 }), dataset = await open(components(), { ledger });
+    const ledger = createFormatLedger({ maxSourceBytes: 1 << 20 }), dataset = await open(components(), { ledger });
     const before = ledger.inspect().sourceBytes;
     await dataset.read(0, { ledger });
     expect(ledger.inspect().sourceBytes - before).toBe(20);

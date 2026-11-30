@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
-import { createArchiveLedger, openTar } from "../../src/archive/tar/mod.ts";
+import { createFormatLedger, openTar } from "../../src/archive/tar/mod.ts";
 import { createTarStream, scanTar } from "../../src/archive/tar/stream.ts";
 import type { TarEntryType } from "../../src/archive/tar/mod.ts";
 import fixtures from "../fixtures/tar/independent.json" with { type: "json" };
@@ -172,11 +172,11 @@ describe("one-shot TAR stream ownership", () => {
     const listed = await scanTar(stream(bytes), () => {});
     expect(listed.work.outputBytes).toBe(0);
     expect(listed.work.decodedBytes).toBeGreaterThanOrEqual(283);
-    const ledger = createArchiveLedger({ maxOutputBytes: 280 });
+    const ledger = createFormatLedger({ maxOutputBytes: 280 });
     await expect(scanTar(stream(bytes), async (_entry, body) => {
       await collect(body);
     }, { ledger })).rejects.toMatchObject({ code: "budget-exceeded" });
-    const metadataLedger = createArchiveLedger({ maxDecodedBytes: 10 });
+    const metadataLedger = createFormatLedger({ maxDecodedBytes: 10 });
     await expect(scanTar(stream(bytes), () => {}, { ledger: metadataLedger })).rejects.toMatchObject({
       code: "budget-exceeded",
     });

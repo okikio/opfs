@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import { createArchiveLedger, openNetcdf } from "../src/dataset/netcdf.ts";
+import { createFormatLedger, openNetcdf } from "../src/dataset/netcdf.ts";
 import type { ByteSource } from "../src/source.ts";
 import fixture from "./fixtures/netcdf/independent.json" with { type: "json" };
 
@@ -267,13 +267,13 @@ describe("netCDF classic selected numeric ranges", () => {
       },
     };
     for (const [dimension, maximum] of [["maxSourceBytes", bytes.length], ["maxRequests", 1]] as const) {
-      const ledger = createArchiveLedger({ [dimension]: maximum });
+      const ledger = createFormatLedger({ [dimension]: maximum });
       const dataset = await openNetcdf(tracked, { ledger });
       calls.length = 0;
       await expect(dataset.read(0, { count: 1 })).rejects.toMatchObject({ code: "budget-exceeded" });
       expect(calls).toEqual([]);
     }
-    const ledger = createArchiveLedger({ maxSourceBytes: bytes.length + 2, maxRequests: 2 });
+    const ledger = createFormatLedger({ maxSourceBytes: bytes.length + 2, maxRequests: 2 });
     const dataset = await openNetcdf(tracked, { ledger });
     await dataset.read(0, { count: 1, ledger });
     expect(ledger.inspect().sourceBytes).toBe(bytes.length + 2);
@@ -281,7 +281,7 @@ describe("netCDF classic selected numeric ranges", () => {
     calls.length = 0;
     for (
       const options of [{ maxSourceBytes: 0 }, { maxRequests: 0 }, { maxOutputBytes: 2 }, {
-        ledger: createArchiveLedger({ maxSourceBytes: 0 }),
+        ledger: createFormatLedger({ maxSourceBytes: 0 }),
       }]
     ) await expect(another.read(0, { count: 1, ...options })).rejects.toMatchObject({ code: "budget-exceeded" });
     expect(calls).toEqual([]);

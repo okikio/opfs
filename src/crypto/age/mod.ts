@@ -5,10 +5,10 @@ import { isBuffer, isBytes, toView } from "../../bytes.ts";
 import { aggregate } from "../../close.ts";
 import { assertExtent } from "../../source.ts";
 import type { ByteSource, SourceReadOptionsType } from "../../source.ts";
-import { assertInteger, createArchiveLedger } from "../../format/budget.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
-export { createArchiveLedger } from "../../format/budget.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../../format/budget.ts";
+import { assertInteger, createFormatLedger } from "../../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+export { createFormatLedger } from "../../format/budget.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 
 /** Recipient unlocking, ASCII armor and encryption are separate profiles. */
 export const AgeProfileSchema: z.ZodLiteral<"age-v1-file-key"> = z.literal("age-v1-file-key");
@@ -46,7 +46,7 @@ export interface AgeAead {
   ): Promise<Uint8Array>;
 }
 /** Limits and cancellation for reading plaintext from an age file. */
-export interface AgeReadOptionsType extends ArchiveLimitsType {
+export interface AgeReadOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
 }
 /** No globals, identity files, passwords, plugins or network endpoints are discovered. */
@@ -85,7 +85,7 @@ export interface AgeHeaderType {
   readonly mac: string;
 }
 /** Costs include reserved work, including failed requests. Provider-internal allocation is opaque. */
-export interface AgeWorkType extends ArchiveWorkType {
+export interface AgeWorkType extends FormatWorkType {
   readonly chunks: number;
   readonly authenticatedBytes: number;
   readonly nativeCalls: number;
@@ -211,8 +211,8 @@ function policy(value: number | undefined, fallback: number, hard: number, label
   return result;
 }
 interface OwnerType {
-  readonly ledger: ArchiveLedger;
-  readonly reserve: ArchiveLedger["reserve"];
+  readonly ledger: FormatLedger;
+  readonly reserve: FormatLedger["reserve"];
 }
 interface AuthorityType {
   readonly owners: readonly OwnerType[];
@@ -231,7 +231,7 @@ function readOptions(supplied: AgeReadOptionsType): AgeReadOptionsType {
 }
 function authority(options: AgeReadOptionsType, signal: AbortSignal, parent?: AuthorityType): AuthorityType {
   const owners = [...(parent?.owners ?? [])];
-  for (const ledger of [createArchiveLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
+  for (const ledger of [createFormatLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
     if (owners.some((owner) => owner.ledger === ledger)) continue;
     const { reserve, inspect } = ledger;
     if (typeof reserve !== "function" || typeof inspect !== "function") {
@@ -389,7 +389,7 @@ async function openOwned(
     auth.signal.throwIfAborted();
     if (stopped) fail("closed", "Age owner is closed.");
   }
-  function charge(auth: AuthorityType, work: WorkType, kind: keyof ArchiveWorkType, count: number): void {
+  function charge(auth: AuthorityType, work: WorkType, kind: keyof FormatWorkType, count: number): void {
     assertInteger(count, "Age work reservation");
     alive(auth);
     for (const owner of auth.owners) {

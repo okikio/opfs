@@ -1,14 +1,14 @@
 /** Bounded 2D Shapefile geometry and explicitly supplied raw DBF rows. @module */
 import { resolveLimit } from "../integer.ts";
-import { assertAtMost, assertInteger, createArchiveLedger } from "../format/budget.ts";
+import { assertAtMost, assertInteger, createFormatLedger } from "../format/budget.ts";
 import { isBytes, toView } from "../bytes.ts";
 import type { ByteSource } from "../source.ts";
 import { invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** Each supplied component is borrowed; names do not trigger sibling discovery. */
 export interface ShapefileSourcesType {
@@ -19,7 +19,7 @@ export interface ShapefileSourcesType {
 /** Literal stored geometry kinds; no coordinate projection or topology repair is implied. */
 export type ShapefileKindType = "null" | "point" | "polyline" | "polygon" | "multipoint";
 /** Generic quotas and parent cancellation remain authoritative through derived payload sources. */
-export interface ShapefileCallOptionsType extends ArchiveLimitsType {
+export interface ShapefileCallOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Local safety policies are independent of the format's signed 32-bit management fields. */
@@ -36,7 +36,7 @@ export interface ShapefileOpenOptionsType extends ShapefileCallOptionsType {
   /** One raw DBF row: default 16 KiB; hard 64 KiB. */ readonly maxRowBytes?: number;
 }
 /** Counts repeated materialization, not only distinct physical bytes. */
-export interface ShapefileWorkType extends ArchiveWorkType {
+export interface ShapefileWorkType extends FormatWorkType {
   readonly metadataBytes: number;
   readonly records: number;
   readonly points: number;
@@ -130,8 +130,8 @@ interface SourceType {
   stability: ByteSource["stability"];
 }
 interface OwnerType {
-  identity: ArchiveLedger;
-  reserve: ArchiveLedger["reserve"];
+  identity: FormatLedger;
+  reserve: FormatLedger["reserve"];
 }
 interface AuthorityType {
   owners: readonly OwnerType[];
@@ -191,7 +191,7 @@ function combined(a: AbortSignal | undefined, b: AbortSignal | undefined): Abort
 /** Each distinct borrowed ledger is bound once; local ancestor quotas cannot be reset by children. */
 function authority(options: ShapefileCallOptionsType, parent?: AuthorityType): AuthorityType {
   const owners = [...(parent?.owners ?? [])];
-  for (const ledger of [createArchiveLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
+  for (const ledger of [createFormatLedger(options), ...(options.ledger ? [options.ledger] : [])]) {
     if (owners.some((o) => o.identity === ledger)) continue;
     const { reserve, inspect } = ledger;
     if (typeof reserve !== "function" || typeof inspect !== "function") {
@@ -202,7 +202,7 @@ function authority(options: ShapefileCallOptionsType, parent?: AuthorityType): A
   assertAtMost(owners.length, 16, "Shapefile inherited budget owners");
   return { owners, signal: combined(parent?.signal, options.signal) };
 }
-function charge(auth: AuthorityType, work: WorkType, key: keyof ArchiveWorkType, n: number): void {
+function charge(auth: AuthorityType, work: WorkType, key: keyof FormatWorkType, n: number): void {
   assertInteger(n, "Shapefile work");
   auth.signal?.throwIfAborted();
   for (const owner of auth.owners) {

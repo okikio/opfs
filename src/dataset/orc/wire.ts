@@ -9,10 +9,10 @@
  */
 import type { PolicyType } from "./types.ts";
 import { toSafeInteger } from "../../format/budget.ts";
-import { ArchiveError, invalid, unsupported } from "../../format/error.ts";
+import { FormatError, invalid, unsupported } from "../../format/error.ts";
 
 export function limit(label: string): never {
-  throw new ArchiveError("budget-exceeded", `ORC ${label} limit exceeded.`);
+  throw new FormatError("budget-exceeded", `ORC ${label} limit exceeded.`);
 }
 
 /** Count wire and expanded work independently of returned bytes. No global parser or allocation state exists. */

@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../../src/source.ts";
 import type { ByteSource } from "../../src/source.ts";
-import { createArchiveLedger } from "../../src/format/budget.ts";
+import { createFormatLedger } from "../../src/format/budget.ts";
 import { openWarc } from "../../src/archive/warc/mod.ts";
 import fixtures from "../fixtures/warc/independent.json" with { type: "json" };
 
@@ -196,7 +196,7 @@ describe("bounded WARC stored-block preview", () => {
     ) {
       await expect(openWarc(source(record()), options)).rejects.toMatchObject({ code: "budget-exceeded" });
     }
-    const ledger = createArchiveLedger({ maxOutputBytes: 3 });
+    const ledger = createFormatLedger({ maxOutputBytes: 3 });
     const archive = await openWarc(source(record()), { ledger });
     expect(text((await archive.read(0, { offset: 1, length: 3, ledger })).bytes)).toBe("ody");
     await expect(archive.read(0, { length: 1, ledger })).rejects.toMatchObject({ code: "budget-exceeded" });

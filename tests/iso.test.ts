@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
-import { createArchiveLedger, openIso } from "../src/archive/iso.ts";
+import { createFormatLedger, openIso } from "../src/archive/iso.ts";
 import fixtures from "./fixtures/iso/independent.json" with { type: "json" };
 
 const source = (bytes: Uint8Array) => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
@@ -308,13 +308,13 @@ describe("bounded selected-tree ISO inspection", () => {
         return bytes.slice(offset, offset + length);
       },
     };
-    const ledger = createArchiveLedger({ maxSourceBytes: 6144 });
+    const ledger = createFormatLedger({ maxSourceBytes: 6144 });
     const archive = await openIso(captured, { ledger });
     expect(calls).toBe(3);
     await expect(archive.read(0)).rejects.toMatchObject({ code: "budget-exceeded" });
     await expect(archive.member(0).read(0, 1)).rejects.toMatchObject({ code: "budget-exceeded" });
     expect(calls).toBe(3);
-    const exact = createArchiveLedger({ maxSourceBytes: 6148 });
+    const exact = createFormatLedger({ maxSourceBytes: 6148 });
     const second = await openIso(source(bytes), { ledger: exact });
     await second.member(0, { ledger: exact }).read(0, 4);
     expect(exact.inspect().sourceBytes).toBe(6148);
@@ -350,7 +350,7 @@ describe("bounded selected-tree ISO inspection", () => {
     }
     const archive = await openIso(source(image()));
     await expect(archive.read(0, { maxOutputBytes: 3 })).rejects.toMatchObject({ code: "budget-exceeded" });
-    const ledger = createArchiveLedger({ maxOutputBytes: 3 });
+    const ledger = createFormatLedger({ maxOutputBytes: 3 });
     await archive.read(0, { length: 2, ledger });
     await expect(archive.read(0, { length: 2, ledger })).rejects.toMatchObject({ code: "budget-exceeded" });
     const controller = new AbortController();

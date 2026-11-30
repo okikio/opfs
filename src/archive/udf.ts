@@ -1,12 +1,12 @@
 /** Bounded UDF 1.02 physical-partition inspection without mounting an image. @module */
-import { ArchiveBudget, assertInteger, createArchiveLedger, toSafeInteger } from "../format/budget.ts";
+import { assertInteger, createFormatLedger, FormatBudget, toSafeInteger } from "../format/budget.ts";
 import type { ByteSource } from "../source.ts";
-import { ArchiveError, invalid, unsupported } from "../format/error.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
-export { ArchiveError } from "../format/error.ts";
-export { createArchiveLedger } from "../format/budget.ts";
-export type { ArchiveLedger, ArchiveLimitsType, ArchiveWorkType } from "../format/budget.ts";
+import type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export { FormatError } from "../format/error.ts";
+export { createFormatLedger } from "../format/budget.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** One recorded physical interval in the file's logical byte order. */
 export interface UdfExtentType {
@@ -27,7 +27,7 @@ export interface UdfEntryType {
   readonly extents: readonly UdfExtentType[];
 }
 /** Index bounds are independent of payload size. All counts include refused/deleted records already examined. */
-export interface UdfOpenOptionsType extends ArchiveLimitsType {
+export interface UdfOpenOptionsType extends FormatLimitsType {
   /** Volume/integrity descriptors, including recognition records. Default 256. */
   readonly maxDescriptors?: number;
   /** All directory identifiers, including parent and deleted identifiers. Default 100,000. */
@@ -44,7 +44,7 @@ export interface UdfOpenOptionsType extends ArchiveLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Exact selected interval; UDF descriptor CRCs supply no dedicated payload checksum. */
-export interface UdfReadOptionsType extends ArchiveLimitsType {
+export interface UdfReadOptionsType extends FormatLimitsType {
   readonly offset?: number;
   readonly length?: number;
   readonly signal?: AbortSignal;
@@ -53,10 +53,10 @@ export interface UdfReadOptionsType extends ArchiveLimitsType {
 export interface UdfReadType {
   readonly bytes: Uint8Array;
   readonly integrity: "none";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
 }
 /** Persistent additional limits across all reads through one borrowed member source. */
-export interface UdfMemberOptionsType extends ArchiveLimitsType {
+export interface UdfMemberOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
 }
 /** Strict single-volume 2048-byte-sector UDF 1.02 read-only image profile. */
@@ -65,7 +65,7 @@ export interface UdfArchive {
   readonly partition: { readonly number: number; readonly offset: number; readonly length: number };
   readonly entries: readonly UdfEntryType[];
   readonly metadata: "descriptor-crc16-verified";
-  readonly work: ArchiveWorkType;
+  readonly work: FormatWorkType;
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
@@ -94,10 +94,10 @@ interface FileType {
 }
 
 /** Source reservations precede selected-buffer allocation; actual reads consume local
- * credits while ArchiveBudget still records their real work and checks per-call limits.
+ * credits while FormatBudget still records their real work and checks per-call limits.
  * Credits belong to one serial operation and are never shared across concurrent reads. */
-function admission(target: ArchiveLedger): {
-  ledger: ArchiveLedger;
+function admission(target: FormatLedger): {
+  ledger: FormatLedger;
   reserve(sourceBytes: number, requests: number): void;
 } {
   const credit = { sourceBytes: 0, requests: 0 };
@@ -146,7 +146,7 @@ function tag(bytes: Uint8Array, location: number, minimum: number, expected?: nu
   const data = createView(bytes);
   let sum = 0;
   for (let at = 0; at < 16; at++) if (at !== 4) sum += bytes[at]!;
-  if ((sum & 255) !== bytes[4]) throw new ArchiveError("checksum-mismatch", "UDF descriptor tag checksum mismatch.");
+  if ((sum & 255) !== bytes[4]) throw new FormatError("checksum-mismatch", "UDF descriptor tag checksum mismatch.");
   if (data.getUint16(2, true) !== 2) throw unsupported("UDF descriptor version must be 2 in this 1.02 profile.");
   if (bytes[5] !== 0 || data.getUint32(12, true) !== location) {
     throw invalid("UDF reserved tag byte or tag location differs.");
@@ -156,7 +156,7 @@ function tag(bytes: Uint8Array, location: number, minimum: number, expected?: nu
     throw invalid("UDF descriptor CRC does not cover interpreted fields.");
   }
   if (crc16(bytes.subarray(16, 16 + length)) !== data.getUint16(8, true)) {
-    throw new ArchiveError("checksum-mismatch", "UDF descriptor body CRC16 mismatch.");
+    throw new FormatError("checksum-mismatch", "UDF descriptor body CRC16 mismatch.");
   }
   const id = data.getUint16(0, true);
   if (expected !== undefined && id !== expected) {
@@ -232,9 +232,9 @@ export async function openUdf(input: ByteSource, supplied: UdfOpenOptionsType = 
     extents: options.maxExtents ?? 100000,
   };
   for (const [label, count] of Object.entries(maximum)) assertInteger(count, `UDF maximum ${label}`);
-  const local = createArchiveLedger(options);
+  const local = createFormatLedger(options);
   const opening = options.ledger;
-  const lifetime: ArchiveLedger = {
+  const lifetime: FormatLedger = {
     reserve(kind, count) {
       local.reserve(kind, count);
       opening?.reserve(kind, count);
@@ -242,11 +242,11 @@ export async function openUdf(input: ByteSource, supplied: UdfOpenOptionsType = 
     inspect: () => local.inspect(),
   };
   const openingAdmission = admission(lifetime);
-  const work = new ArchiveBudget(snapshot, { ...options, ledger: openingAdmission.ledger }, options.signal);
+  const work = new FormatBudget(snapshot, { ...options, ledger: openingAdmission.ledger }, options.signal);
   let descriptors = 0;
   const system = async (block: number): Promise<Uint8Array> => {
     if (++descriptors > maximum.descriptors) {
-      throw new ArchiveError("budget-exceeded", "UDF system descriptors exceed policy.");
+      throw new FormatError("budget-exceeded", "UDF system descriptors exceed policy.");
     }
     const bytes = await work.read(bytesOf(block, 2048, size), 2048);
     work.decoded(bytes.length);
@@ -390,7 +390,7 @@ export async function openUdf(input: ByteSource, supplied: UdfOpenOptionsType = 
   let fsd: Uint8Array | undefined;
   for (let at = 0; at < Math.ceil(fileSet.length / 2048); at++) {
     if (++descriptors > maximum.descriptors) {
-      throw new ArchiveError("budget-exceeded", "UDF system descriptors exceed policy.");
+      throw new FormatError("budget-exceeded", "UDF system descriptors exceed policy.");
     }
     const length = Math.min(2048, fileSet.length - at * 2048);
     const bytes = await work.read(partitionRange(fileSet.block + at, length), length);
@@ -449,7 +449,7 @@ export async function openUdf(input: ByteSource, supplied: UdfOpenOptionsType = 
     const width = allocation === "short" ? 8 : 16;
     if (ads % width) throw invalid("UDF allocation array has a partial descriptor.");
     if (ads / width > maximum.extents - extentCount) {
-      throw new ArchiveError("budget-exceeded", "UDF extents exceed policy.");
+      throw new FormatError("budget-exceeded", "UDF extents exceed policy.");
     }
     extentCount += ads / width;
     work.output(ads / width * 24);
@@ -486,10 +486,10 @@ export async function openUdf(input: ByteSource, supplied: UdfOpenOptionsType = 
   const queue: { id: number; parentBlock: number; block: number; depth: number; file: typeof root }[] = [];
   const visited = new Set<number>();
   const enqueue = (id: number, parentBlock: number, block: number, depth: number, file: typeof root): void => {
-    if (depth > maximum.depth) throw new ArchiveError("budget-exceeded", "UDF directory depth exceeds policy.");
+    if (depth > maximum.depth) throw new FormatError("budget-exceeded", "UDF directory depth exceeds policy.");
     if (visited.has(block)) throw unsupported("UDF directory cycles and multiple parents are unsupported.");
     if (file.size > maximum.directories - directoryBytes) {
-      throw new ArchiveError("budget-exceeded", "UDF directory extents exceed policy.");
+      throw new FormatError("budget-exceeded", "UDF directory extents exceed policy.");
     }
     directoryBytes += file.size;
     visited.add(block);
@@ -501,7 +501,7 @@ export async function openUdf(input: ByteSource, supplied: UdfOpenOptionsType = 
     file: Pick<FileType, "extents">,
     offset: number,
     length: number,
-    budget: ArchiveBudget,
+    budget: FormatBudget,
     admitted: ReturnType<typeof admission>,
     signal: AbortSignal | undefined,
   ): Promise<Uint8Array> => {
@@ -521,7 +521,7 @@ export async function openUdf(input: ByteSource, supplied: UdfOpenOptionsType = 
       sourceBytes > budget.limits.maxSourceBytes - previous.sourceBytes ||
       requests > budget.limits.maxRequests - previous.requests
     ) {
-      throw new ArchiveError("budget-exceeded", "UDF selected source/request cost exceeds policy.");
+      throw new FormatError("budget-exceeded", "UDF selected source/request cost exceeds policy.");
     }
     signal?.throwIfAborted();
     admitted.reserve(sourceBytes, requests);
@@ -547,7 +547,7 @@ export async function openUdf(input: ByteSource, supplied: UdfOpenOptionsType = 
     let parents = 0;
     for (; at < bytes.length;) {
       if (++records > maximum.entries) {
-        throw new ArchiveError("budget-exceeded", "UDF directory identifiers exceed policy.");
+        throw new FormatError("budget-exceeded", "UDF directory identifiers exceed policy.");
       }
       if (bytes.length - at < 38) throw invalid("UDF directory identifier is truncated.");
       const data = createView(bytes.subarray(at));
@@ -584,7 +584,7 @@ export async function openUdf(input: ByteSource, supplied: UdfOpenOptionsType = 
         const name = nameOf(record.subarray(38 + implementation, unpadded));
         const size = encoder.encode(name).length;
         if (size > maximum.names - names) {
-          throw new ArchiveError("budget-exceeded", "UDF retained names exceed policy.");
+          throw new FormatError("budget-exceeded", "UDF retained names exceed policy.");
         }
         names += size;
         work.output(size + 64);
@@ -637,7 +637,7 @@ export async function openUdf(input: ByteSource, supplied: UdfOpenOptionsType = 
       }
       const signal = signals(options.signal, opts.signal);
       const extra = opts.ledger;
-      const ledger: ArchiveLedger = {
+      const ledger: FormatLedger = {
         reserve(kind, count) {
           lifetime.reserve(kind, count);
           if (extra && extra !== opening) extra.reserve(kind, count);
@@ -645,7 +645,7 @@ export async function openUdf(input: ByteSource, supplied: UdfOpenOptionsType = 
         inspect: () => lifetime.inspect(),
       };
       const admitted = admission(ledger);
-      const budget = new ArchiveBudget(snapshot, { ...opts, ledger: admitted.ledger }, signal);
+      const budget = new FormatBudget(snapshot, { ...opts, ledger: admitted.ledger }, signal);
       budget.output(length);
       signal?.throwIfAborted();
       const bytes = await copy(entry, offset, length, budget, admitted, signal);
@@ -657,9 +657,9 @@ export async function openUdf(input: ByteSource, supplied: UdfOpenOptionsType = 
       const opts = { ...supplied };
       const signal = signals(options.signal, opts.signal);
       signal?.throwIfAborted();
-      const local = createArchiveLedger(opts);
+      const local = createFormatLedger(opts);
       const extra = opts.ledger;
-      const ledger: ArchiveLedger = {
+      const ledger: FormatLedger = {
         reserve(kind, count) {
           local.reserve(kind, count);
           if (extra && extra !== opening) extra.reserve(kind, count);
