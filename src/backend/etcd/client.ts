@@ -7,6 +7,19 @@ import { isBytes, toView } from "../../bytes.ts";
 import { sendRequest } from "../../client/request.ts";
 import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import { readResponse } from "../../client/response.ts";
+import type {
+  EtcdClientOptionsType,
+  EtcdCursorType,
+  EtcdEntryType,
+  EtcdGetType,
+  EtcdListType,
+  EtcdPageType,
+  EtcdPutType,
+  EtcdReadType,
+  EtcdReceiptType,
+  EtcdRemoveType,
+} from "./types.ts";
+import { EtcdError } from "./error.ts";
 
 /** Implementation policies, independent of server request/quota limits. Values are materialized because the JSON gateway uses base64. */
 export const ETCD_VALUE_BYTES = 1024 * 1024;
@@ -40,8 +53,6 @@ export const EtcdHeaderSchema: z.ZodObject<{
   revision: revision(true),
   raft_term: unsigned(true),
 });
-/** Native header evidence is server-trusted and does not identify immutable retained content. */
-export type EtcdHeaderType = Readonly<z.infer<typeof EtcdHeaderSchema>>;
 /** One page's restart position; revision history can be compacted, so this is not durable availability evidence. */
 export const EtcdCursorSchema: z.ZodObject<{
   prefix: z.ZodString;
@@ -61,82 +72,6 @@ export const EtcdCursorSchema: z.ZodObject<{
     return false;
   }
 });
-/** Cursor prefix/start are standard base64 byte keys, revalidated against the caller's prefix before every request. */
-export type EtcdCursorType = Readonly<z.infer<typeof EtcdCursorSchema>>;
-/** Byte arrays are caller-owned copies; changing them does not change the retained cursor or native revision strings. */
-export interface EtcdEntryType {
-  readonly key: Uint8Array;
-  readonly value: Uint8Array;
-  readonly createRevision: string;
-  readonly modRevision: string;
-  readonly version: string;
-  readonly lease: string;
-}
-/** A range at one selected revision. No implicit unbounded iteration, watch or lease lifetime is acquired. */
-export interface EtcdPageType {
-  readonly header: EtcdHeaderType;
-  readonly revision: string;
-  readonly entries: readonly EtcdEntryType[];
-  readonly count: string;
-  readonly next?: EtcdCursorType;
-}
-/** A single exact-key lookup distinguishes absence from an existing empty value. */
-export interface EtcdGetType {
-  readonly header: EtcdHeaderType;
-  readonly entry: EtcdEntryType | null;
-}
-/** Condition failure is an acknowledged transaction outcome, not a transport failure or an automatic retry trigger. */
-export interface EtcdReceiptType {
-  readonly applied: boolean;
-  readonly header: EtcdHeaderType;
-}
-/** Cancellation does not transfer ownership of injected transport or credentials. */
-export interface EtcdOperationType {
-  readonly signal?: AbortSignal;
-}
-/** Explicit historical selection can fail after native compaction. */
-export interface EtcdReadType extends EtcdOperationType {
-  readonly revision?: string;
-}
-/** Continuation pins the first page's revision; concurrent current writes do not silently change later pages. */
-export interface EtcdListType extends EtcdOperationType {
-  readonly limit?: number;
-  readonly cursor?: EtcdCursorType;
-}
-/** Creation has no lease; replacement must explicitly preserve its current native lease or detach it. No lease is acquired/renewed. */
-export type EtcdPutType =
-  & EtcdOperationType
-  & (
-    | { readonly create: true; readonly modRevision?: never; readonly lease?: never }
-    | { readonly modRevision: string; readonly lease: "preserve" | "none"; readonly create?: never }
-  );
-/** Delete exactly one key if its native modification revision still matches. */
-export interface EtcdRemoveType extends EtcdOperationType {
-  readonly modRevision: string;
-}
-/** One exact caller-owned gateway base; no cluster membership, username/password login or token discovery. */
-export interface EtcdClientOptionsType {
-  readonly endpoint: string | URL;
-  readonly credentials?: (url: URL, signal?: AbortSignal) => string | undefined | Promise<string | undefined>;
-  readonly fetch?: FetchType;
-  readonly policy?: RequestPolicyType;
-  readonly allowHttp?: boolean;
-  /** Defaults to 1 MiB, capped by ETCD_VALUE_BYTES. Gateway JSON/control bodies are independently capped at8MiB. */
-  readonly maxBytes?: number;
-}
-/** Native HTTP refusal without echoing foreign error bodies, keys, values or tokens. */
-export class EtcdError extends Error {
-  readonly status: number;
-  /**
-   * Creates the error.
-   * @param status HTTP status the service returned.
-   */
-  constructor(status: number) {
-    super(`etcd gateway request failed with HTTP ${status}.`);
-    this.name = "EtcdError";
-    this.status = status;
-  }
-}
 /** Dispatched mutation has no complete native transaction receipt. Reconcile key/revision; do not blindly repeat. */
 export class EtcdPublicationError extends Error {
   readonly outcome = "unknown";
@@ -546,3 +481,20 @@ function decimalCompare(a: string, b: string): number {
 export function createEtcdClient(options: EtcdClientOptionsType): EtcdClient {
   return new EtcdClient(options);
 }
+
+export type {
+  EtcdClientOptionsType,
+  EtcdCursorType,
+  EtcdEntryType,
+  EtcdGetType,
+  EtcdHeaderType,
+  EtcdListType,
+  EtcdOperationType,
+  EtcdPageType,
+  EtcdPutType,
+  EtcdReadType,
+  EtcdReceiptType,
+  EtcdRemoveType,
+} from "./types.ts";
+
+export { EtcdError } from "./error.ts";

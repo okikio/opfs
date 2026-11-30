@@ -30,9 +30,9 @@ ZIP64 on, and `warcs` may be an async iterable.
 records. For those blocks the WARC writer adds `WARC-Payload-Digest` and reports `status`, `mime` and `payloadDigest` to
 `onRecord`, which are the CDXJ `status`, `mime` and `digest` fields.
 
-**WARC segments.** `createSegments(records, { maxSegmentBytes })` writes `segment-000001.warc.gz` and up, starting a
-new file only between records. Each segment opens with a `warcinfo` record and goes straight into `createWaczStream()`.
-See `docs/archive/wacz.md` for the crawl-to-WACZ example.
+**WARC segments.** `createSegments(records, { maxSegmentBytes })` writes `segment-000001.warc.gz` and up, starting a new
+file only between records. Each segment opens with a `warcinfo` record and goes straight into `createWaczStream()`. See
+`docs/archive/wacz.md` for the crawl-to-WACZ example.
 
 **Replay checks in `verify()`.** `openWacz(...).verify()` now follows every CDXJ line into its WARC: the file is STORED,
 the range fits, a record starts there with that length, it is a `response`, `resource` or `revisit` for that URL, and

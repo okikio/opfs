@@ -6,105 +6,22 @@ import { sendRequest } from "../../client/request.ts";
 import type { FetchType, RequestPolicyType } from "../../client/request.ts";
 import { readResponse } from "../../client/response.ts";
 import { collectBytes } from "../../stream/mod.ts";
+import type {
+  CmisClientOptionsType,
+  CmisCreateType,
+  CmisListType,
+  CmisObjectType,
+  CmisOperationType,
+  CmisPageType,
+  CmisPropertyType,
+  CmisReplaceType,
+  CmisRepositoryType,
+  CmisScalarType,
+} from "./types.ts";
+import { CmisError, CmisPublicationError } from "./error.ts";
 
 /** Finite materialized content policy; repository quotas are separate. */
 export const CMIS_BUFFER_BYTES = 64 * 1024 * 1024;
-/** Integer and decimal property values retain exact JSON numeric spelling as strings. Datetimes are safe epoch milliseconds. */
-export type CmisScalarType = string | boolean | number;
-/** Standard, non-succinct property. Null means unset; an empty multi-value list remains distinct. */
-export interface CmisPropertyType {
-  readonly id: string;
-  readonly type: "id" | "string" | "uri" | "html" | "boolean" | "integer" | "decimal" | "datetime";
-  readonly cardinality: "single" | "multi";
-  readonly values: readonly CmisScalarType[] | null;
-}
-/** Native properties retain versions, change tokens, filing and checked-out state without path projection. */
-export interface CmisObjectType {
-  readonly id: string;
-  readonly name: string;
-  readonly baseType: string;
-  readonly properties: Readonly<Record<string, CmisPropertyType>>;
-}
-/** Discovery URLs are inert data. They do not grant credential forwarding or replace configured endpoints. */
-export interface CmisRepositoryType {
-  readonly id: string;
-  readonly root: string;
-  readonly repositoryUrl: string;
-  readonly rootUrl: string;
-  readonly version: string;
-  readonly contentUpdates: "anytime" | "pwconly" | "none";
-}
-/** One bounded offset page. Mutable repository changes can reorder later pages. */
-export interface CmisPageType {
-  readonly objects: readonly CmisObjectType[];
-  readonly more: boolean;
-  readonly next?: number;
-  readonly total?: number;
-}
-/** Cancellation does not transfer ownership of Fetch or credential capabilities. */
-export interface CmisOperationType {
-  readonly signal?: AbortSignal;
-}
-/** Explicit paging prevents an unbounded repository traversal. */
-export interface CmisListType extends CmisOperationType {
-  readonly skip?: number;
-  readonly limit?: number;
-}
-/** Versioning is an explicit native choice; repositories can refuse unsupported choices or permissions. */
-export interface CmisCreateType extends CmisOperationType {
-  readonly versioningState: "none" | "major" | "minor" | "checkedout";
-  readonly mediaType?: string;
-}
-/** A native change token is an opaque mutation condition, not a content digest or read validator. */
-export interface CmisReplaceType extends CmisOperationType {
-  readonly changeToken: string;
-  readonly mediaType?: string;
-}
-/** Exact caller-granted API endpoints. No repository/account discovery or cookie session is acquired. */
-export interface CmisClientOptionsType {
-  readonly repository: string;
-  readonly repositoryUrl: string | URL;
-  readonly rootUrl: string | URL;
-  readonly credentials?: (url: URL, signal?: AbortSignal) => HeadersInit | undefined | Promise<HeadersInit | undefined>;
-  readonly fetch?: FetchType;
-  readonly policy?: RequestPolicyType;
-  readonly allowHttp?: boolean;
-  /** Defaults to 8 MiB, capped by CMIS_BUFFER_BYTES; applied before copying uploads and while reading payloads. */
-  readonly maxBytes?: number;
-}
-/** Native error status and a sanitized exception category. Foreign transport errors retain their original identity. */
-export class CmisError extends Error {
-  readonly status: number;
-  readonly exception: string | undefined;
-  /**
-   * Creates the error.
-   * @param status HTTP status the service returned.
-   */
-  constructor(status: number, exception?: string) {
-    super(`CMIS request failed with HTTP ${status}.`);
-    this.name = "CmisError";
-    this.status = status;
-    this.exception = exception;
-  }
-}
-/** A dispatched mutation lacks a complete validated receipt. Reconcile by object/folder ID; never blindly replay. */
-export class CmisPublicationError extends Error {
-  readonly outcome = "unknown";
-  readonly operation: "createDocument" | "setContent";
-  readonly target: string;
-  /**
-   * Creates the error.
-   * @param operation Operation that failed.
-   * @param target Path or ID the operation used.
-   * @param cause Failure that caused this error.
-   */
-  constructor(operation: "createDocument" | "setContent", target: string, cause: unknown) {
-    super("CMIS mutation has no complete success acknowledgement.", { cause });
-    this.name = "CmisPublicationError";
-    this.operation = operation;
-    this.target = target;
-  }
-}
 
 function text(value: unknown, maximum = 4096, empty = false): string {
   if (
@@ -551,3 +468,18 @@ export class CmisClient {
 export function createCmisClient(options: CmisClientOptionsType): CmisClient {
   return new CmisClient(options);
 }
+
+export type {
+  CmisClientOptionsType,
+  CmisCreateType,
+  CmisListType,
+  CmisObjectType,
+  CmisOperationType,
+  CmisPageType,
+  CmisPropertyType,
+  CmisReplaceType,
+  CmisRepositoryType,
+  CmisScalarType,
+} from "./types.ts";
+
+export { CmisError, CmisPublicationError } from "./error.ts";

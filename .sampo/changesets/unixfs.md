@@ -18,7 +18,8 @@ export async function firstBytes(cid: string, blocks: UnixfsBlockReaderType, sub
 Each acquired block is copied and independently checked against its SHA2-256 CID before interpretation. Selected reads
 can leave missing or inconsistent unselected descendants unexamined; `file.verify()` visits all file descendants,
 including zero-length children. Neither proves directory completeness or permanent availability. Literal directory
-lookup does not normalize paths or follow symlinks. The [guide](../docs/content/unixfs.md) explains graph, memory and lifetime
-limits, inert metadata and the explicit native compatibility difference for nodes with both inline data and child links.
-Genuine offline Kubo output and separately labeled native-accepted wire variants compare complete original bytes; HAMT
-shards and other hash profiles remain unsupported. No transport or crypto capability is discovered on import.
+lookup does not normalize paths or follow symlinks. The [guide](../docs/content/unixfs.md) explains graph, memory and
+lifetime limits, inert metadata and the explicit native compatibility difference for nodes with both inline data and
+child links. Genuine offline Kubo output and separately labeled native-accepted wire variants compare complete original
+bytes; HAMT shards and other hash profiles remain unsupported. No transport or crypto capability is discovered on
+import.

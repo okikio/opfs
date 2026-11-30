@@ -33,5 +33,5 @@ Native driver types now retain provider-specific signatures; portable filesystem
 
 The pinned official-SDK/emulator fixture compares reported metadata and complete bytes. Its emulator hardcodes
 metageneration "1" and does not enforce metadata guards; authored tests cover query construction and failures. Neither
-SDK metadata equality nor its disabled checksum validation proves content integrity. The [GCS guide](../docs/provider/gcs.md)
-explains precision, recovery, checksum and native-service verification limits.
+SDK metadata equality nor its disabled checksum validation proves content integrity. The
+[GCS guide](../docs/provider/gcs.md) explains precision, recovery, checksum and native-service verification limits.

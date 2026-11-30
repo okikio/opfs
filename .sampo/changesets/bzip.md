@@ -18,7 +18,7 @@ export async function decode(file: Blob): Promise<ArrayBuffer> {
 
 A block is fully decoded and CRC-checked before its output is replayed into bounded chunks. The header bounds
 transformed state, not expanded plaintext. Cancelling a verified prefix leaves whole-stream checksum evidence pending;
-`finished` joins active borrowed callbacks after prompt stream cancellation. The [BZip2 guide](../docs/codec/bzip.md) explains
-finite CPU, memory and byte policies, source read-ahead, terminal extent and deliberately unsupported
+`finished` joins active borrowed callbacks after prompt stream cancellation. The [BZip2 guide](../docs/codec/bzip.md)
+explains finite CPU, memory and byte policies, source read-ahead, terminal extent and deliberately unsupported
 randomized/concatenated profiles. Native bzip2, Python and 7-Zip check complete independent originals. Twelve benchmark
 workloads retain actual work and a labelled copy-only baseline without claiming universal throughput or authentication.

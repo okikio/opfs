@@ -47,6 +47,6 @@ accepts explicit EOS followed by EOF or clean message-boundary EOF; partial fram
 create durable resume checkpoints. Dictionary, nested, compressed, legacy, big-endian and other physical types remain
 explicitly unsupported.
 
-See the [Arrow guide](../docs/dataset/arrow.md) for complete file and stream examples, read-cost diagrams, validation scopes,
-ownership and recovery. Native evidence uses a pinned Arrow C++ writer/reader against authored original values; that
-does not imply two-engine interoperability or support for the full Arrow format.
+See the [Arrow guide](../docs/dataset/arrow.md) for complete file and stream examples, read-cost diagrams, validation
+scopes, ownership and recovery. Native evidence uses a pinned Arrow C++ writer/reader against authored original values;
+that does not imply two-engine interoperability or support for the full Arrow format.
