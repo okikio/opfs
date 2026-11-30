@@ -69,7 +69,10 @@ export type ResolvedPlanInputType =
  * because stream buffering and partitioning decisions depend on that difference.
  */
 export const WriteSourceSchema: z.ZodType<WriteSourceType, WriteSourceType> = z.enum(["bytes", "stream"]);
-/** Validated physical write-source form. */
+/**
+ * How write data arrives: `bytes` when it is already in memory, `stream` for a `ReadableStream` or async
+ * iterable. A stream may need buffering or a partitioned upload, so plans treat the two differently.
+ */
 export type WriteSourceType = "bytes" | "stream";
 /**
  * Filesystem operations supported by deterministic preflight planning.
@@ -83,7 +86,10 @@ export const PlanOperationSchema: z.ZodType<PlanOperationType, PlanOperationType
   "copy",
   "move",
 ]);
-/** Validated preflight operation name. */
+/**
+ * The operations {@link FileSystem.plan} can check: `read`, `write`, `copy` and `move`. These are the
+ * routes where size, buffering or a fallback most often changes what a caller should do.
+ */
 export type PlanOperationType = "read" | "write" | "copy" | "move";
 
 /** Preflight input for a read request before schema defaults are applied. */
@@ -114,7 +120,10 @@ export interface WritePlanInputType {
   readonly mode?: "replace" | "append" | "update" | undefined;
 }
 
-/** Preflight input for a copy request. */
+/**
+ * A copy request for {@link FileSystem.plan}. Give `size` when you know it, so size limits can be checked;
+ * `overwrite`, `preserve` and `exclusive` have the same meaning as in {@link CopyOptionsType}.
+ */
 export interface CopyPlanInputType {
   /** Selects a copy preflight request. */
   readonly operation: "copy";
@@ -132,7 +141,10 @@ export interface CopyPlanInputType {
   readonly exclusive?: boolean | undefined;
 }
 
-/** Preflight input for a move request. */
+/**
+ * A move request for {@link FileSystem.plan}. The plan shows whether the move is native or a non-atomic copy
+ * then remove; the other fields have the same meaning as in {@link CopyOptionsType}.
+ */
 export interface MovePlanInputType {
   /** Selects a move preflight request. */
   readonly operation: "move";
@@ -257,7 +269,23 @@ export const PlanSchema: z.ZodType<PlanType, PlanType> = z.object({
   /** Structured actions the caller can take next. */
   actions: z.array(ActionSchema).readonly(),
 }).strict();
-/** Validated complete-stack preflight result. */
+/**
+ * The combined plan of the facade, adapter and driver for one operation. Planning does no I/O.
+ *
+ * `supported` is false when the stack cannot perform the request safely, and `problems` name the layer and
+ * the reason. `bufferBytes` is the memory the facade must hold before the
+ * operation can proceed, for example to replace a file from a stream on a value-only adapter.
+ *
+ * @example Check a write before you start it.
+ * ```ts
+ * import { createFileSystem } from "@okikio/opfs";
+ * import { createMemoryAdapter } from "@okikio/opfs/adapter/memory";
+ *
+ * await using files = createFileSystem(createMemoryAdapter(), { disposeAdapter: true });
+ * const plan = files.plan({ operation: "write", path: "/big.bin", size: 1_000_000, source: "stream" });
+ * console.log(plan.supported, plan.support);
+ * ```
+ */
 export interface PlanType {
   /** Filesystem operation that was planned. */
   readonly operation: PlanOperationType;

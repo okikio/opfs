@@ -15,7 +15,11 @@ export interface FileDriverSignalOptionsType {
   readonly signal?: AbortSignal;
 }
 
-/** Byte-range options for a file-driver read. */
+/**
+ * Options for a file driver's `read`. `at` and `length` select a byte range; omit both to read the whole file.
+ *
+ * The facade checks that both are integers before it calls the driver.
+ */
 export interface FileDriverReadOptionsType extends FileDriverSignalOptionsType {
   /** Zero-based byte offset. */
   readonly at?: number;
@@ -43,7 +47,13 @@ export type RevisionType =
   | { readonly kind: "generation"; readonly value: string }
   | { readonly kind: "version"; readonly value: string };
 
-/** Write semantics that a file driver must preserve. */
+/**
+ * Options for a file driver's `write`.
+ *
+ * The facade checks and resolves these before it calls the driver, so a driver receives an explicit `mode`. The driver
+ * must keep the meaning of each field: `update` writes at `at`, `truncate` ends the file at the final cursor, and
+ * `ifRevision` replaces only that exact version or throws `locked`.
+ */
 export interface FileDriverWriteOptionsType extends FileDriverSignalOptionsType {
   /** Relationship between incoming bytes and any existing file body. */
   readonly mode: WriteModeType;
@@ -60,7 +70,13 @@ export interface FileDriverWriteOptionsType extends FileDriverSignalOptionsType 
   readonly ifRevision?: RevisionType;
 }
 
-/** Options for a file-driver native copy. */
+/**
+ * Options for a file driver's native `copy`.
+ *
+ * `overwrite` is always explicit at this layer. A host copy stages the bytes and renames them into place, so it keeps
+ * the old file on failure. `exclusive` asks for a no-replace guarantee across processes, which a host rename can only
+ * check cooperatively.
+ */
 export interface FileDriverCopyOptionsType extends FileDriverSignalOptionsType {
   /** Replaces an existing destination when true. */
   readonly overwrite: boolean;
@@ -70,7 +86,12 @@ export interface FileDriverCopyOptionsType extends FileDriverSignalOptionsType {
   readonly exclusive?: boolean;
 }
 
-/** Options for a file-driver native move. */
+/**
+ * Options for a file driver's native `move`.
+ *
+ * `overwrite` is always explicit at this layer. `preserve: false` allows a declared best-effort move. `exclusive` asks
+ * for a no-replace guarantee across processes, which a host rename can only check cooperatively.
+ */
 export interface FileDriverMoveOptionsType extends FileDriverSignalOptionsType {
   /** Replaces an existing destination when true. */
   readonly overwrite: boolean;
