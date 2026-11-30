@@ -98,6 +98,9 @@ export function getSteps(lane: LaneType, options: LaneOptionsType = {}): StepTyp
     case "native":
       // test:native builds the addon and library once (build:native), then each runtime loads them.
       return [step("test:native", "deno"), step("test:native", "node"), step("test:native", "bun")];
+    case "addon":
+      // Each runner builds its own platform package, then installs it with the loader and loads it on each runtime.
+      return [step("build:addon"), step("test:addon")];
   }
 }
 
