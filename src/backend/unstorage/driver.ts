@@ -23,7 +23,11 @@ export interface UnstorageStorage {
   dispose?(): Promise<void>;
 }
 
-/** Options for the unstorage-backed record driver. */
+/**
+ * Options for the unstorage record driver. Entries are stored under keys that start with `prefix` (default
+ * `opfs`), so other data in the same storage is left alone. Use `readOnly` with storages that cannot write, such as
+ * the HTTP or GitHub drivers. With `disposeStorage`, closing the filesystem also disposes the storage.
+ */
 export interface UnstorageDriverOptionsType {
   /** Key prefix reserved for filesystem records. Defaults to `opfs`. */
   readonly prefix?: string;

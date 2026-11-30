@@ -3,7 +3,9 @@ import { createObjectAdapter, type ObjectAdapterOptionsType } from "../../adapte
 import type { S3Client } from "./client.ts";
 import { createS3Driver } from "./driver.ts";
 
-/** S3 filesystem mapping options. */
+/**
+ * Options for the S3 adapter. They are the object adapter's options: see {@link ObjectAdapterOptionsType}.
+ */
 export type S3AdapterOptionsType = ObjectAdapterOptionsType;
 
 /**

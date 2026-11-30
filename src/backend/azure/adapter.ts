@@ -3,7 +3,9 @@ import { createObjectAdapter, type ObjectAdapterOptionsType } from "../../adapte
 import type { AzureClient } from "./client.ts";
 import { createAzureDriver } from "./driver.ts";
 
-/** Azure Blob filesystem mapping options. */
+/**
+ * Options for the Azure Blob adapter. They are the object adapter's options: see {@link ObjectAdapterOptionsType}.
+ */
 export type AzureAdapterOptionsType = ObjectAdapterOptionsType;
 
 /** Creates the OPFS translation over an injected Azure Blob protocol client. */
