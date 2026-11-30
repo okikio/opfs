@@ -31,6 +31,6 @@ both stages should share cancellation. Returned quality arrays own their bytes a
 sequence and missing quality are explicit null values. Ordered scalar auxiliary entries retain wire encodings;
 unsupported auxiliary values and long-CIGAR `CG` records fail before any part of that record escapes.
 
-See the [BAM guide](../docs/dataset/bam.md) for coordinates, page endings, limits, recovery and native proof boundaries.
+See the [BAM guide](docs/dataset/bam.md) for coordinates, page endings, limits, recovery and native proof boundaries.
 Regional BAI/CSI queries, CRAM, writing, checkpoint resume and remaining auxiliary profiles are not included. Focused
 candidate tests passed on Deno, Node and Bun; installed-package and exact-head CI gates remain separate delivery checks.

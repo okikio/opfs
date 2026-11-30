@@ -26,7 +26,7 @@ export async function upload(
 
 This example requires nonempty bytes and an exclusively caller-owned session name. Persisted descriptors contain intent;
 part acknowledgments do not prove current remote state. An uncertain final MOVE retains the descriptor and operation for
-explicit reconciliation. The [guide](../docs/provider/nextcloud.md) explains create-only publication, finite copied
+explicit reconciliation. The [guide](docs/provider/nextcloud.md) explains create-only publication, finite copied
 chunks, authentication ownership and recovery. Genuine Nextcloud and independent SabreDAV verify complete assembled
 bytes, contention and aborted/missing chunks. Local-backend wire evidence does not establish multipart offload or
 remotely verified resumability. Generic file access remains the separate WebDAV client.

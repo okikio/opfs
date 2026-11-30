@@ -36,4 +36,4 @@ export async function preview(
 }
 ```
 
-See the [aes guide](../docs/archive/zip/aes.md) for ownership, finite limits, unsupported profiles and recovery.
+See the [aes guide](docs/archive/zip/aes.md) for ownership, finite limits, unsupported profiles and recovery.

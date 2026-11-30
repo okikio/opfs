@@ -38,5 +38,5 @@ export async function preview(
 }
 ```
 
-See [the capability guide](../docs/provider/sftp.md) for work limits, resource ownership, evidence and unsupported
+See [the capability guide](docs/provider/sftp.md) for work limits, resource ownership, evidence and unsupported
 profiles.

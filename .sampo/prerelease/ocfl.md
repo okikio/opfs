@@ -47,4 +47,4 @@ export async function inspectObject(subtle: Pick<SubtleCrypto, "digest">) {
 }
 ```
 
-See the [ocfl guide](../docs/archive/ocfl.md) for ownership, finite limits, unsupported profiles and recovery.
+See the [ocfl guide](docs/archive/ocfl.md) for ownership, finite limits, unsupported profiles and recovery.

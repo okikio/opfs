@@ -19,4 +19,4 @@ source descriptors and callbacks before asynchronous work and retains opening au
 remaining allowance, and additional ledgers compose without charging the same owner twice. This applies to STORED,
 DEFLATE, ZipCrypto and WinZip AES reads. Repeated previews must set a finite opening allowance for their total intended
 work; per-read defaults remain unchanged. `archive.work` remains the opening snapshot, while each result reports its own
-work. The [guide](../docs/archive/README.md) explains cumulative budgets and transport accounting.
+work. The [guide](docs/archive/README.md) explains cumulative budgets and transport accounting.

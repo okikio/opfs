@@ -23,5 +23,5 @@ Method 12 uses the project-owned bounded BZip2 decoder. Before returning plainte
 prefix still leaves the complete BZip2 stream and ZIP CRC pending. A full or explicitly verified read checks both
 complete checksums. Small previews can require a whole block transform, so decoded work and returned bytes have separate
 limits. Native Python, 7-Zip and libarchive fixtures compare every original byte. Encryption with method 12, randomized
-blocks and concatenated streams remain unsupported. The [guide](../docs/archive/zip/bzip.md) explains work, cancellation
+blocks and concatenated streams remain unsupported. The [guide](docs/archive/zip/bzip.md) explains work, cancellation
 and checksum scopes.
