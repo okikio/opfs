@@ -19,6 +19,7 @@
 import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
 import {
+  type BzipKernel,
   type Checksum,
   type Crc64Check,
   LZ4_STATUS_BASE,
@@ -46,6 +47,12 @@ export interface NodeAddon {
   lz4Measure(block: Uint8Array, history: number, maximum: number): number;
   /** Decodes one LZ4 block. Throws an error whose message is the status `LZ4_STATUS_BASE - e`. */
   lz4Decode(block: Uint8Array, history: Uint8Array, length: number): Uint8Array;
+  /** A BZip2 block state class; see `crates/node/src/lib.rs`. */
+  readonly Bzip: new (blockBytes: number) => {
+    start(alphabet: Uint8Array, selectors: Uint8Array, lengths: Uint8Array, trees: number, origin: number): boolean;
+    run(op: number, window: Uint8Array, bit: number, numbers: Float64Array, outLength: number): Float64Array;
+    output(): Uint8Array;
+  };
 }
 
 /** Kernels in a loaded Node-API addon. */
@@ -60,6 +67,8 @@ export interface NodeNative extends Native {
   readonly createSha256: () => Sha256Digest;
   /** The LZ4 block decoder and XXH32. */
   readonly lz4: Lz4Kernel;
+  /** The BZip2 block phases. */
+  readonly bzip: BzipKernel;
 }
 
 /** Throws the TypeScript kernel's error for an addon status. */
@@ -103,6 +112,26 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
         return hash.digest();
       },
       createXxh32: () => new addon.Xxh32(),
+    },
+    bzip: {
+      open(blockBytes) {
+        const state = new addon.Bzip(blockBytes);
+        return {
+          start(alphabet, selectors, lengths, trees, origin) {
+            if (!state.start(alphabet, selectors, lengths, trees, origin)) {
+              throw new TypeError("The BZip2 block shapes disagree.");
+            }
+          },
+          run(op, window, bit, numbers, out) {
+            const result = state.run(op, window, bit, numbers, out?.length ?? 0);
+            numbers.set(result.subarray(0, 9));
+            const code = result[9]!;
+            // The addon keeps an emit in its own buffer across yields and copies it out once it is complete.
+            if (code === 0 && op === 3 && out) out.set(state.output());
+            return code;
+          },
+        };
+      },
     },
   };
 }

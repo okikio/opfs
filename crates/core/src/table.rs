@@ -5,8 +5,10 @@
 //! state bumps the generation, so a stale or repeated handle finds nothing instead of another caller's state.
 //! Handle `0` is never issued.
 
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 
+use crate::bzip::Bzip;
 use crate::lz4::XxHash32;
 use crate::{Crc64, Sha256};
 
@@ -19,6 +21,8 @@ pub enum State {
     Sha256(Sha256),
     /// An XXH32 hash, for LZ4 frames.
     Xxh32(XxHash32),
+    /// A BZip2 block decoder.
+    Bzip(Box<Bzip>),
 }
 
 #[derive(Debug)]

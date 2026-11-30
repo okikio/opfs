@@ -3,6 +3,39 @@ import type { ByteSource } from "../../source.ts";
 import { assertInteger, createFormatLedger, FormatBudget } from "../../format/budget.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import type { BzipDecoderType, BzipOptionsType, BzipResultType } from "./types.ts";
+import { resolveKernels } from "../../native/mod.ts";
+import { BZIP_STATUS_BASE, type BzipState } from "../../native/types.ts";
+
+/**
+ * The messages of the native kernel's block errors, indexed by the error number in `crates/core/src/bzip.rs`. Each
+ * is the message of the TypeScript loop that fails at the same point, so both paths throw the same `FormatError`.
+ */
+const BZIP_ERRORS: readonly string[] = [
+  "BZip2 RUNA/RUNB expansion exceeds transformed block.",
+  "BZip2 MTF symbol exceeds transformed block.",
+  "BZip2 Huffman selectors ended before EOB.",
+  "BZip2 Huffman symbol is absent from its tree.",
+  "BZip2 packed bit extent is incomplete.",
+  "BZip2 RLE count byte is missing.",
+  "BZip2 inverse BWT pointer exceeds its block.",
+  "BZip2 verified replay ended early.",
+];
+
+/** The `FormatError` for a native kernel status below `BZIP_STATUS_BASE`. */
+function kernelError(code: number): FormatError {
+  const error = BZIP_STATUS_BASE - code;
+  if (error === 8) return new FormatError("budget-exceeded", "BZip2 CPU step limit exceeded.");
+  if (error === 9) return new FormatError("budget-exceeded", "Decoded byte limit exceeded.");
+  const message = BZIP_ERRORS[error];
+  if (message === undefined) throw new TypeError(`The BZip2 kernel returned an unknown status ${code}.`);
+  return invalid(message);
+}
+
+/** The phases of the native kernel, as `crates/core/src/bzip.rs` numbers them. */
+const SYMBOLS = 0;
+const INVERT = 1;
+const VERIFY = 2;
+const EMIT = 3;
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatErrorCodeType } from "../../format/error.ts";
@@ -263,6 +296,42 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
     }
   };
   const cursor = new Cursor(inputBudget, size, inputChunk, step);
+  // The native kernel, when one is supplied, runs the four hot loops of each block. It charges the same steps and
+  // decoded bytes at the same points and stops where these loops await, so the counters, the yields and the first
+  // error do not depend on the backend. The state is opened with the first block, where the TypeScript table is.
+  const kernel = resolveKernels(options.native).bzip;
+  let state: BzipState | undefined;
+  const numbers = new Float64Array(9);
+  const none = new Uint8Array(0);
+  /** Runs native phase `op` to its end, doing the refills, yields and charges that it stops for. */
+  const drive = async (op: number, out?: Uint8Array): Promise<void> => {
+    while (true) {
+      check();
+      const from = cursor.bit >>> 3;
+      // With a yield callback, a phase returns every 4096 steps, so a short window keeps the Wasm copy small.
+      const to = options.yield ? Math.min(cursor.end, from + 1024) : cursor.end;
+      const window = op === SYMBOLS ? cursor.bytes.subarray(from, to) : none;
+      numbers[0] = steps;
+      numbers[1] = nextYield;
+      numbers[2] = maximumSteps;
+      numbers[3] = budget.limits.maxDecodedBytes - budget.inspect().decodedBytes;
+      numbers[4] = options.yield ? 1 : 0;
+      numbers[5] = 0;
+      numbers[6] = 0;
+      const code = state!.run(op, window, cursor.bit & 7, numbers, out);
+      steps = numbers[0]!;
+      nextYield = numbers[1]!;
+      cursor.bit += numbers[6]!;
+      cursor.consumed += numbers[6]!;
+      // A decoded-byte failure includes the amount that did not fit, so this charge throws the budget's own error.
+      if (numbers[5]) budget.decoded(numbers[5]);
+      if (code === 0) return;
+      if (code === 1) {
+        if (cursor.available < 20) await cursor.ensure(20);
+      } else if (code === 2) await pause();
+      else throw kernelError(code);
+    }
+  };
   // The polynomial defines BZip2's non-reflected CRC, not ZIP's reflected CRC32.
   const crcTable = new Uint32Array(256);
   for (let i = 0; i < 256; i++) {
@@ -286,6 +355,8 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
     options.signal?.removeEventListener("abort", onAbort);
     table = new Uint32Array(0);
     walker = undefined;
+    state?.[Symbol.dispose]?.();
+    state = undefined;
   };
   const complete = (status: "complete" | "cancelled"): void => {
     if (settled) return;
@@ -341,12 +412,13 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
     if (await cursor.field(1)) throw unsupported("Randomized legacy BZip2 blocks are not supported.");
     const origin = await cursor.field(24);
     if (origin >= blockBytes!) throw invalid("BZip2 origin exceeds transformed block capacity.");
-    if (!table.length) {
+    if (!table.length && !state) {
       memoryBytes = fixedMemory + blockBytes! * 4;
       if (memoryBytes > maximumMemory) {
         throw new FormatError("budget-exceeded", "BZip2 transformed block exceeds memory policy.");
       }
-      table = new Uint32Array(blockBytes!);
+      if (kernel) state = kernel.open(blockBytes!);
+      else table = new Uint32Array(blockBytes!);
     }
     const groups = await cursor.field(16);
     const alphabet = new Uint8Array(256);
@@ -377,9 +449,10 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
     }
     const trees: TreeType[] = [];
     const symbolCount = alphabetSize + 2;
+    const codeLengths = new Uint8Array(treeCount * symbolCount);
     for (let i = 0; i < treeCount; i++) {
       let current = await cursor.field(5);
-      const lengths = new Uint8Array(symbolCount);
+      const lengths = codeLengths.subarray(i * symbolCount, (i + 1) * symbolCount);
       for (let j = 0; j < symbolCount; j++) {
         while (true) {
           if (current < 1 || current > 20) throw invalid("BZip2 Huffman code length exceeds 1..20.");
@@ -391,6 +464,9 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
       }
       trees.push(tree(lengths, step));
       if (steps >= nextYield) await pause();
+    }
+    if (state) {
+      return await native(alphabet.subarray(0, alphabetSize), selectors, codeLengths, treeCount, origin, expectedCRC);
     }
     let selector = -1;
     let selected = 0;
@@ -486,12 +562,42 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
     return true;
   };
 
+  /** The rest of `block()` on the native kernel, from the code lengths to the verified block. */
+  const native = async (
+    alphabet: Uint8Array,
+    selectors: Uint8Array,
+    lengths: Uint8Array,
+    treeCount: number,
+    origin: number,
+    expectedCRC: number,
+  ): Promise<boolean> => {
+    state!.start(alphabet, selectors, lengths, treeCount, origin);
+    await drive(SYMBOLS);
+    const position = numbers[7]!;
+    if (!position || origin >= position) throw invalid("BZip2 origin exceeds actual transformed block.");
+    await drive(INVERT);
+    await drive(VERIFY);
+    if (numbers[7] !== expectedCRC) throw new FormatError("checksum-mismatch", "BZip2 block CRC mismatch.");
+    verifiedBlocks++;
+    combined = (((combined << 1) | (combined >>> 31)) ^ expectedCRC) >>> 0;
+    remaining = numbers[8]!;
+    pending = 0;
+    check();
+    return true;
+  };
+
   const emit = async (): Promise<Uint8Array> => {
     const count = Math.min(outputChunk, remaining);
     budget.output(count);
     budget.decoded(count);
     step(count);
     const bytes = new Uint8Array(count);
+    if (state) {
+      await drive(EMIT, bytes);
+      remaining -= count;
+      check();
+      return bytes;
+    }
     let at = 0;
     while (at < count) {
       if (!pending) {

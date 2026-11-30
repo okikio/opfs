@@ -66,6 +66,41 @@ export interface Lz4Kernel {
  */
 export const LZ4_STATUS_BASE: number = -16;
 
+/**
+ * One BZip2 stream's block kernel, from {@link BzipKernel.open}. The decoder keeps the headers, the source reads,
+ * the yields and the work ledger, and calls {@link BzipState.run} for the four hot phases of each block. Each phase
+ * charges steps and decoded bytes in the same order as the TypeScript loop and returns where that loop awaits, so
+ * the counters and the first error are the same on every backend. See `crates/core/src/bzip.rs`.
+ */
+export interface BzipState {
+  /**
+   * Starts a block: the used byte values, the selectors, `trees` tables of `alphabet.length + 2` code lengths, and
+   * the BWT origin. Throws a `TypeError` when the shapes disagree.
+   */
+  start(alphabet: Uint8Array, selectors: Uint8Array, lengths: Uint8Array, trees: number, origin: number): void;
+  /**
+   * Runs phase `op` (0 symbols, 1 invert, 2 verify, 3 emit) and returns its status: 0 done, 1 need input, 2 yield,
+   * or `BZIP_STATUS_BASE - e` for error `e`. `numbers` holds the nine counters of `Bzip::call` and is updated in
+   * place. `window` holds the packed bits from bit `bit` of its first byte. An emit fills `out`; pass the same array
+   * again after a yield. `out` is complete only when the status is 0.
+   */
+  run(op: number, window: Uint8Array, bit: number, numbers: Float64Array, out?: Uint8Array): number;
+  /** Closes a Wasm or native state now. */
+  readonly [Symbol.dispose]?: () => void;
+}
+
+/** The BZip2 block kernel that `createBzipDecoder` uses when a {@link Native} value supplies one. */
+export interface BzipKernel {
+  /** Opens a state for blocks of at most `blockBytes` (1..900,000) transformed bytes. */
+  open(blockBytes: number): BzipState;
+}
+
+/**
+ * The status base of the BZip2 kernel: error `e` is reported as `BZIP_STATUS_BASE - e`. It matches `ERROR_BASE` in
+ * `crates/core/src/bzip.rs`.
+ */
+export const BZIP_STATUS_BASE: number = -16;
+
 /** Where a set of kernels runs. */
 export type NativeBackendType = "pure" | "wasm" | "node" | "ffi";
 
@@ -84,6 +119,8 @@ export interface Native {
   readonly createSha256?: () => Sha256Digest;
   /** The LZ4 block decoder and XXH32. */
   readonly lz4?: Lz4Kernel;
+  /** The BZip2 block phases. Without it, `createBzipDecoder` runs its TypeScript loops. */
+  readonly bzip?: BzipKernel;
 }
 
 /** A complete set of kernels: a {@link Native} value with the TypeScript kernels in place of any missing one. */
@@ -94,6 +131,7 @@ export interface KernelsType {
     readonly crc64: NativeBackendType;
     readonly sha256: NativeBackendType;
     readonly lz4: NativeBackendType;
+    readonly bzip: NativeBackendType;
   };
   /** The CRC-32 kernel to use. */
   readonly crc32: (bytes: Uint8Array, state?: number) => number;
@@ -103,6 +141,8 @@ export interface KernelsType {
   readonly createSha256: () => Sha256Digest;
   /** The LZ4 kernels to use. */
   readonly lz4: Lz4Kernel;
+  /** The BZip2 block kernel, or `undefined` for the TypeScript loops in `src/codec/bzip/mod.ts`. */
+  readonly bzip: BzipKernel | undefined;
 }
 
 /** Options for a reader that can use native kernels. */

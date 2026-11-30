@@ -1,8 +1,9 @@
 /** The data and contract types of `mod.ts`, which re-exports the public ones. @module */
 import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+import type { NativeOptionsType } from "../../native/types.ts";
 
 /** Memory limits cover decoder-owned typed buffers, not borrowed source allocations or consumer-retained chunks. */
-export interface BzipOptionsType extends FormatLimitsType {
+export interface BzipOptionsType extends FormatLimitsType, NativeOptionsType {
   /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** Allow a source that cannot prove that its bytes stay the same between reads. Default `false`. */
