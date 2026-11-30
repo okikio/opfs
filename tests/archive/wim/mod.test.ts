@@ -5,6 +5,7 @@ import { createBlobSource } from "../../../src/source.ts";
 import type { ByteSource } from "../../../src/source.ts";
 import { createFormatLedger, openWim } from "../../../src/archive/wim/mod.ts";
 import type { WimOpenOptionsType } from "../../../src/archive/wim/mod.ts";
+import { expectDetached, expectShared } from "../../harness/prototype.ts";
 import fixture from "../../fixtures/wim/independent.json" with { type: "json" };
 const source = (bytes: Uint8Array): ByteSource => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
 const bytesOf = (): Uint8Array => decodeBase64(fixture.base64);
@@ -45,6 +46,17 @@ describe("ordinary uncompressed WIM resource and image preview", () => {
           .toBe(true);
       }
     }
+  });
+  it("shares its methods between archives and image views and keeps them frozen", async () => {
+    const first = await open(bytesOf()), second = await open(bytesOf());
+    expectShared(first, second, ["read", "source", "image"]);
+    const one = await first.image(1), two = await second.image(2);
+    expectShared(one, two, ["read", "source"]);
+    const entry = one.entries.find((entry) => entry.path === "hello.txt")!;
+    // A detached method has no receiver; bind it to keep a function value.
+    await expectDetached(one.read, entry.id);
+    const bound = one.read.bind(one);
+    expect((await bound(entry.id)).integrity).toBe("resource-sha1-verified");
   });
   it("shares deduplicated content without confusing filenames or image identity", async () => {
     const archive = await open(bytesOf()), first = await archive.image(1), second = await archive.image(2);
