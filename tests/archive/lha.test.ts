@@ -4,6 +4,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import type { ByteSource } from "../../src/source.ts";
 import { createFormatLedger, openLha } from "../../src/archive/lha/mod.ts";
 import fixtures from "../fixtures/lha/independent.json" with { type: "json" };
+import { expectDetached, expectShared } from "../harness/prototype.ts";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 /** Independent polynomial-long-division oracle, using a forward polynomial and reversed input bits. */
@@ -124,6 +125,13 @@ describe("bounded LHA stored member inspection", () => {
     }
   });
 
+  it("shares its methods between archives through the prototype", async () => {
+    const first = await openLha(source(wire(0))), second = await openLha(source(wire(0)));
+    expectShared(first, second, ["read", "member"]);
+    const id = first.entries.findIndex((entry) => entry.readable);
+    await expectDetached(first.read, id);
+    expect((await first.read.bind(first)(id)).integrity).toBe("crc16-verified");
+  });
   it("separates header evidence, full file CRC and unverified selected suffixes", async () => {
     expect(checksum(encode("123456789"))).toBe(0xbb3d);
     for (const level of [0, 1, 2] as const) {
