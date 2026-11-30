@@ -70,6 +70,26 @@ const profiles: readonly BzipOptionsType[] = [
   { outputChunkBytes: 4096, inputChunkBytes: 4093 },
 ];
 
+/**
+ * How many corrupt and cut copies each stream gets. The large `multiblock` stream takes about 40 times as long to
+ * decode as the others, so it gets fewer copies. The counts keep the Wasm suite inside the 10-minute limit of the
+ * shuffled, repeated coverage run in CI, which runs every case three times and once more under coverage.
+ */
+const copies: Record<string, number> = {
+  binary: 24,
+  "run-boundaries": 24,
+  "level-3": 24,
+  "long-run": 24,
+  multiblock: 6,
+};
+
+/** The fractions of a full decode's work at which the limit cases stop. */
+const fractions: Record<string, readonly number[]> = {
+  binary: [0.001, 0.1, 0.37, 0.5, 0.9, 0.999, 1],
+  "long-run": [0.001, 0.1, 0.37, 0.5, 0.9, 0.999, 1],
+  multiblock: [0.1, 0.5, 0.999],
+};
+
 /** Registers the BZip2 cases for one backend. */
 export function bzipEquivalence(open: () => Native | Promise<Native>): void {
   it("decodes every BZip2 fixture with the same bytes, result, work and yields", async () => {
@@ -91,15 +111,16 @@ export function bzipEquivalence(open: () => Native | Promise<Native>): void {
 
   it("fails on corrupt and cut BZip2 streams with the same error, bytes and work", async () => {
     const native = await open();
-    for (const name of ["binary", "run-boundaries", "level-3", "long-run", "multiblock"]) {
+    for (const [name, count] of Object.entries(copies)) {
       const input = decodeBase64(fixture.fixtures.find((vector) => vector.name === name)!.packed);
       // Flip one bit at evenly spaced positions after the stream header, so the corruption lands in selectors, code
-      // lengths, Huffman codes, runs, the origin and the CRCs. Then cut the stream short at evenly spaced lengths.
-      const step = Math.max(1, Math.floor((input.length - 4) / 48));
-      for (let at = 4; at < input.length; at += step) {
+      // lengths, Huffman codes, runs, the origin and the CRCs. Every fourth flip also runs with small reads and a yield
+      // callback. Then cut the stream short at evenly spaced lengths.
+      const step = Math.max(1, Math.floor((input.length - 4) / count));
+      for (let at = 4, flip = 0; at < input.length; at += step, flip++) {
         const corrupt = new Uint8Array(input);
         corrupt[at] = corrupt[at]! ^ (1 << (at % 8));
-        for (const options of [profiles[0]!, profiles[1]!]) {
+        for (const options of flip % 4 ? [profiles[0]!] : [profiles[0]!, profiles[1]!]) {
           expect({ name, at, ...await outcome(corrupt, options, native) }).toEqual({
             name,
             at,
@@ -107,7 +128,11 @@ export function bzipEquivalence(open: () => Native | Promise<Native>): void {
           });
         }
       }
-      for (let length = 4; length < input.length; length += step) {
+      for (
+        let length = 4;
+        length < input.length;
+        length += Math.max(1, Math.floor((input.length - 4) / Math.ceil(count * 2 / 3)))
+      ) {
         const cut = input.slice(0, length);
         expect({ name, cut: length, ...await outcome(cut, {}, native) }).toEqual({
           name,
@@ -120,12 +145,12 @@ export function bzipEquivalence(open: () => Native | Promise<Native>): void {
 
   it("stops at the same step and decoded-byte limits as the TypeScript loops", async () => {
     const native = await open();
-    for (const name of ["binary", "long-run", "multiblock"]) {
+    for (const [name, shares] of Object.entries(fractions)) {
       const input = decodeBase64(fixture.fixtures.find((vector) => vector.name === name)!.packed);
       const full = await outcome(input, {});
       const steps = full.result!.steps;
       const decoded = full.result!.work.decodedBytes;
-      for (const fraction of [0.001, 0.1, 0.37, 0.5, 0.9, 0.999, 1]) {
+      for (const fraction of shares) {
         const limits: BzipOptionsType[] = [
           { maxSteps: Math.max(1, Math.floor(steps * fraction)) },
           { maxDecodedBytes: Math.max(1, Math.floor(decoded * fraction)) },
