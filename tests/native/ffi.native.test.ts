@@ -14,10 +14,10 @@ const library = join(
 
 /** This runtime's FFI, or `undefined` where it has none. */
 async function host(): Promise<FfiHostType> {
-  const deno = (globalThis as { Deno?: { dlopen: never } }).Deno;
+  const deno = (globalThis as unknown as { Deno?: { dlopen: never } }).Deno;
   if (deno) return { deno } as FfiHostType;
   if ((globalThis as { Bun?: unknown }).Bun) return { bun: await import("bun:ffi" as string) } as FfiHostType;
-  return { node: process.getBuiltinModule("node:ffi") } as FfiHostType;
+  return { node: process.getBuiltinModule("node:ffi") } as unknown as FfiHostType;
 }
 
 describe("C ABI kernels through this runtime's FFI", () => {

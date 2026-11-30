@@ -111,14 +111,15 @@ export function equivalence(open: () => Native | Promise<Native>): void {
   it("closes a state when it is disposed, so a loop can open more states than a module holds at once", async () => {
     const native = await open();
     const first = native.createSha256!();
-    if (first[Symbol.dispose] === undefined) return; // The TypeScript kernels hold no outside state.
-    first[Symbol.dispose]();
-    first[Symbol.dispose]();
+    const close = first[Symbol.dispose];
+    if (close === undefined) return; // The TypeScript kernels hold no outside state.
+    close();
+    close();
     expect(() => first.update(Uint8Array.of(1))).toThrow(TypeError);
     for (let round = 0; round < 70_000; round++) {
       const check = native.createCrc64!();
       check.update(Uint8Array.of(round & 255));
-      check[Symbol.dispose]!();
+      check[Symbol.dispose]?.();
     }
   });
 }
