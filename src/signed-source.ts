@@ -31,8 +31,13 @@ export interface SignedSourceOptionsType extends SourceReadOptionsType {
 /** Keep each provider's authentication and response rules separate from HTTP range validation. */
 interface SignedSourceProfile {
   readonly name: string;
+  readonly versionParam?: "version_id";
   readonly auth: readonly string[];
-  readonly check: (headers: Headers, version: string | undefined) => string | undefined;
+  readonly check: (
+    headers: Headers,
+    version: string | undefined,
+    method: SignedReadRequestType["method"],
+  ) => string | undefined;
 }
 
 /** Finalize and sign the exact wire inputs before dispatch, then validate provider metadata before exposing the body. */
@@ -45,12 +50,13 @@ export async function openSignedSource(
   if (url.protocol !== "https:" || url.username || url.password || url.hash || url.pathname === "/") {
     throw new TypeError(`${profile.name} requires an HTTPS object URL without embedded credentials or a fragment.`);
   }
-  const versions = url.searchParams.getAll("versionId");
+  const selector = profile.versionParam ?? "versionId";
+  const versions = url.searchParams.getAll(selector);
   if (
-    [...url.searchParams.keys()].some((key) => key !== "versionId") ||
+    [...url.searchParams.keys()].some((key) => key !== selector) ||
     versions.length > 1 || versions[0] === ""
   ) {
-    throw new TypeError(`${profile.name} only accepts one optional versionId query value.`);
+    throw new TypeError(`${profile.name} only accepts one optional ${selector} query value.`);
   }
   const { fetch, sign, signal, maxReadBytes, identity } = options;
   return await openHttpSource(url, {
@@ -86,7 +92,7 @@ export async function openSignedSource(
         });
       }
       if (response.ok) {
-        const problem = profile.check(response.headers, versions[0]);
+        const problem = profile.check(response.headers, versions[0], method);
         if (problem !== undefined) {
           return await readResponse(response, () => {
             throw new TypeError(problem);
