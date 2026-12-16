@@ -180,7 +180,8 @@
     "./vercel": "./src/vercel.ts",
     "./oss": "./src/oss.ts",
     "./cos": "./src/cos.ts",
-    "./obs": "./src/obs.ts"
+    "./obs": "./src/obs.ts",
+    "./qingstor": "./src/qingstor.ts"
   },
   "imports": {
     "zod": "npm:zod@^4.6.7",
