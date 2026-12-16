@@ -441,6 +441,19 @@ Mise tasks in `.mise/tasks/` own checks, runtime suites, package builds and benc
 runtimes and tools they use. GitHub Actions owns triggers, permissions, matrices, outputs and secrets, then calls those
 same tasks. See [repository tooling](docs/tooling.md).
 
+## Contributor guidance
+
+Install the repository tools and shared engineering guidance from the lockfile.
+
+```sh
+mise install --locked
+mise skills sync
+```
+
+Start with [AGENTS.md](AGENTS.md) for project rules. Mise links the shared skills and bundled guides into
+`.agents/skills/`. To review a skill update, run `MISE_LOCKED=false mise skills upgrade engineering --dry-run`. Commit
+the updated `mise.lock` after reviewing and applying an upgrade.
+
 ## Read next
 
 - [Public API](./docs/api.md) explains filesystem, inspection, planning, driver, adapter, and bridge entrypoints.
@@ -460,15 +473,9 @@ same tasks. See [repository tooling](docs/tooling.md).
 Use the [Sampo release workflow](docs/releasing.md) to author explanatory release notes, synchronize package versions,
 inspect exact artifacts, and publish with independent JSR/npm receipts and fresh public-consumer checks.
 
-## Contributor guidance
-
-Install the repository tools and shared engineering guidance from the lockfile.
-
-```sh
-mise install --locked
-mise skills sync
-```
-
-Start with [AGENTS.md](AGENTS.md) for project rules. Mise links the shared skills and bundled guides into
-`.agents/skills/`. To review a skill update, run `MISE_LOCKED=false mise skills upgrade engineering --dry-run`. Commit
-the updated `mise.lock` after reviewing and applying an upgrade.
+[CPIO previews](docs/cpio.md) index uncompressed newc/CRC archives and expose regular members through a read-only view.
+[TAR views](docs/tar.md#browse-an-indexed-tar-as-a-read-only-filesystem) add the same strict namespace admission while
+retaining TAR's header-only checksum scope. Both borrow their sources and refuse ambiguous paths before member reads.
+[Google Drive](docs/drive.md) operates on native IDs and resumable sessions without pretending duplicate names form a
+filesystem. [D1 bindings](docs/d1.md) store small files in a versioned SQL layout with bounded metadata-only directory
+pages. The guides distinguish protocol/SQL fixture evidence from deployed-service verification.
