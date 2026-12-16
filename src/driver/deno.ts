@@ -10,7 +10,6 @@ import {
 } from "./host.ts";
 import type { DriverPlanInputType, DriverPlanType } from "./definition.ts";
 import { QueuedWritableFile, validateWritableOptions, type WritableOptionsType } from "./writable.ts";
-/// <reference types="deno" />
 import type { FileBackendType, FileDriverType } from "./file.ts";
 import { defineFileDriver } from "./file.ts";
 import type {

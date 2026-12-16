@@ -13,7 +13,6 @@ import {
 } from "node:fs/promises";
 import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
-/// <reference types="deno" />
 import { describe, it } from "node:test";
 import { withReleases } from "./close.ts";
 import { within } from "./gate.ts";

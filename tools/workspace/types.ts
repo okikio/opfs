@@ -4,7 +4,7 @@
  * Deno checks the repository with `deno.json`'s compiler options, which include the DOM and Deno namespaces.
  * Files that load Bun's type definitions are checked in a second `deno check` call: Bun's globals redeclare
  * `URL`, `fetch` and others, and checking them together with everything else reports false errors in files
- * that never run on Bun. A file joins the Bun group by importing `bun-types` or a `bun:` module, so a new
+ * that never run on Bun. A file joins the Bun group by importing `@types/bun` or a `bun:` module, so a new
  * Bun benchmark needs no edit here.
  *
  * Workspace members share the root lockfile. Standalone configurations own separate compiler groups.
@@ -25,7 +25,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const inert = [/^tests\/upstream\/original\//u, /\.d\.ts$/u];
 
 /** Matches a file that loads Bun's type definitions. */
-const bun = /["'](?:bun-types|bun:[a-z]+)["']/u;
+const bun = /["'](?:@types\/bun|bun:[a-z]+)["']/u;
 
 /** Files to check together, and the Deno configuration they use (`undefined` means the root `deno.json`). */
 export interface GroupType {

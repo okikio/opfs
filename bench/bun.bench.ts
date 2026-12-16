@@ -1,4 +1,4 @@
-/// <reference types="bun-types" />
+/// <reference types="@types/bun" />
 import { bench, do_not_optimize } from "mitata";
 import { expectBytes, finish, payload as createPayload, report } from "./result.ts";
 import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
