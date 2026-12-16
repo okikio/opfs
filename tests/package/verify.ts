@@ -96,17 +96,24 @@ try {
   if (manifest.name !== "@okikio/opfs") {
     throw new Error(`Unexpected npm package name: ${manifest.name}`);
   }
+  const sourceManifest: { exports: Record<string, string> } = JSON.parse(
+    await readFile(new URL("../../deno.json", import.meta.url), "utf8"),
+  );
+  const npmSource: { exports: Record<string, string>; devDependencies?: Record<string, string> } = JSON.parse(
+    await readFile(new URL("../../package.json", import.meta.url), "utf8"),
+  );
+  const expectedExports = Object.keys(sourceManifest.exports).sort();
+  const packedExports = Object.keys(manifest.exports ?? {}).sort();
   if (
-    Object.keys(manifest.exports ?? {}).length !== 172 || !("./glacier" in (manifest.exports ?? {})) ||
-    !("./netlify" in (manifest.exports ?? {})) ||
-    !("./kafka" in (manifest.exports ?? {})) || !("./dataset/arrow" in (manifest.exports ?? {})) ||
-    !("./dataset/bam" in (manifest.exports ?? {})) ||
-    "./aws" in (manifest.exports ?? {})
+    JSON.stringify(Object.keys(npmSource.exports).sort()) !== JSON.stringify(expectedExports) ||
+    JSON.stringify(packedExports) !== JSON.stringify(expectedExports)
   ) {
-    throw new Error(
-      "Packed public surface must contain 172 explicit entries, including BAM, Netlify, Arrow, Kafka and Glacier and excluding internal AWS signing.",
-    );
+    throw new Error("The npm source, Deno source and packed export maps must expose the same subpaths.");
   }
+  const leaked = Object.keys(npmSource.devDependencies ?? {}).filter((name) =>
+    Object.hasOwn(manifest.dependencies ?? {}, name)
+  );
+  if (leaked.length) throw new Error("Development dependencies in the packed runtime graph: " + leaked.join(", "));
   if (manifest.dependencies?.["drizzle-orm"]) {
     throw new Error("drizzle-orm must not be a normal npm dependency.");
   }
@@ -1438,6 +1445,15 @@ try {
     for(const fixture of parquetNative.fixtures){
       const dataset=await openParquet(createByteSource(fromBase64(fixture.file.base64)));
       if(dataset.rows!==fixture.rows||dataset.rowGroups.length!==fixture.rowGroups.length||dataset.integrity!=='metadata-unverified')throw new Error('Packed Parquet metadata changed');
+      // The producer inventory records the original profile. Snappy now has a decoder.
+      if(fixture.case==='snappy'){
+        const column=fixture.columns[0],descriptor=dataset.columns[0];
+        if(!descriptor.readable)throw new Error('Packed Parquet Snappy column is unreadable');
+        const expected=parquetExpected(column.name,fromBase64(column.physicalLittleEndian.base64)),mask=fromBase64(column.validity.base64);
+        parquetCompare(await dataset.read(descriptor.id),expected,mask);
+        parquetCompare(await dataset.read(descriptor.id,{offset:5,length:3}),expected.slice(5,8),mask.slice(5,8));
+        continue;
+      }
       if(!fixture.supported){
         if(dataset.columns[0].readable)throw new Error('Packed Parquet unsupported column became readable');
         let refused=false;try{await dataset.read(0);}catch(error){if(error?.code!=='unsupported-profile')throw error;refused=true;}
@@ -3013,7 +3029,6 @@ try {
   const specs = Object.keys(manifest.exports ?? {}).map((key) =>
     key === "." ? "@okikio/opfs" : `@okikio/opfs/${key.slice(2)}`
   );
-  if (specs.length !== 172) throw new Error("Expected all 172 public packed entrypoints.");
   if (Object.keys(manifest.exports ?? {}).some((key) => key === "./aws" || key.includes("*"))) {
     throw new Error("Internal AWS signing must remain outside the explicit public export map.");
   }

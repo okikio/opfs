@@ -137,6 +137,10 @@
     "./adapter/d1": "./src/adapter/d1.ts",
     "./archive/cab": "./src/archive/cab.ts",
     "./archive/warc": "./src/archive/warc.ts",
+    "./archive/warc/gzip": "./src/archive/warc/gzip.ts",
+    "./archive/wacz": "./src/archive/wacz.ts",
+
+    "./archive/wacz/cdxj": "./src/archive/wacz/cdxj.ts",
     "./onedrive": "./src/onedrive.ts",
     "./oci": "./src/oci.ts",
     "./archive/mime": "./src/archive/mime.ts",
@@ -202,9 +206,19 @@
     "./dataset/orc": "./src/dataset/orc.ts",
     "./dataset/arrow": "./src/dataset/arrow.ts",
     "./dataset/bam": "./src/dataset/bam.ts",
+    "./dataset/bam-index": "./src/dataset/bam-index.ts",
     "./amqp": "./src/amqp.ts",
     "./kafka": "./src/kafka.ts",
-    "./netlify": "./src/netlify.ts"
+    "./netlify": "./src/netlify.ts",
+    "./archive/snappy": "./src/archive/snappy.ts",
+    "./archive/lzip": "./src/archive/lzip.ts",
+    "./tos": "./src/tos.ts",
+    "./vercel": "./src/vercel.ts",
+    "./oss": "./src/oss.ts",
+    "./cos": "./src/cos.ts",
+    "./obs": "./src/obs.ts",
+    "./qingstor": "./src/qingstor.ts",
+    "./upyun": "./src/upyun.ts"
   },
   "dependencies": {
     "@std/async": "npm:@jsr/std__async@^1.5.0",

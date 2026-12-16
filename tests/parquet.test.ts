@@ -70,6 +70,7 @@ function fixture(options: {
   pageRows?: number;
   trailing?: Uint8Array;
   codec?: number;
+  snappyV2?: boolean;
   type?: number;
   name?: string;
   unknown?: FieldType[];
@@ -84,7 +85,9 @@ function fixture(options: {
     const level = optional ? Uint8Array.of(3, 0b10101010) : new Uint8Array();
     const length = new Uint8Array(4);
     new DataView(length.buffer).setUint32(0, level.length, true);
-    const body = cat(optional && version === 1 ? length : new Uint8Array(), level, data);
+    const decoded = cat(optional && version === 1 ? length : new Uint8Array(), level, data);
+    // A raw Snappy literal follows its decoded-size preamble. V2 leaves levels outside that block.
+    const body = options.snappyV2 ? cat(level, Uint8Array.of(data.length, (data.length - 1) << 2), data) : decoded;
     const subheader = version === 1
       ? fields([1, 5, signed(options.pageRows ?? 8)], [2, 5, signed(0)], [3, 5, signed(3)], [4, 5, signed(3)])
       : fields(
@@ -94,12 +97,12 @@ function fixture(options: {
         [4, 5, signed(0)],
         [5, 5, signed(level.length)],
         [6, 5, signed(0)],
-        [7, 2, new Uint8Array()],
+        [7, options.snappyV2 ? 1 : 2, new Uint8Array()],
       );
     const checksum: FieldType[] = options.checksum ? [[4, 5, signed(BigInt.asIntN(32, BigInt(crc(body))))]] : [];
     const header = fields(
       [1, 5, signed(version === 1 ? 0 : 3)],
-      [2, 5, signed(body.length)],
+      [2, 5, signed(decoded.length)],
       [3, 5, signed(body.length)],
       ...checksum,
       [version === 1 ? 5 : 8, 12, subheader],
@@ -118,13 +121,14 @@ function fixture(options: {
       ...(options.annotations ?? []),
     ),
   ]);
+  const uncompressedSize = options.decodedSize ?? allPages.length - (options.snappyV2 ? 2 * pageCount : 0);
   const metadata = fields(
     [1, 5, signed(options.type ?? 1)],
     [2, 9, list(5, [signed(0), signed(3)])],
     [3, 9, list(8, [string(name)])],
     [4, 5, signed(options.codec ?? 0)],
     [5, 6, signed(options.metadataValues ?? pageCount * 8)],
-    [6, 6, signed(options.decodedSize ?? allPages.length)],
+    [6, 6, signed(uncompressedSize)],
     [7, 6, signed(allPages.length)],
     [9, 6, signed(options.dataOffset ?? (options.empty ? 0 : 4))],
     ...(options.dictionary === undefined ? [] : [[11, 6, signed(options.dictionary)] as FieldType]),
@@ -132,7 +136,7 @@ function fixture(options: {
   const group = fields([1, 9, list(12, [fields([2, 6, signed(0)], [3, 12, metadata])])], [
     2,
     6,
-    signed(options.decodedSize ?? allPages.length),
+    signed(uncompressedSize),
   ], [3, 6, signed(pageCount * 8)]);
   const footerFields: FieldType[] = [
     [1, 5, signed(1)],
@@ -253,14 +257,33 @@ describe("Parquet physical numeric preview", () => {
       }
     }
   });
-  it("keeps both genuine dictionary and Snappy files indexed but refuses value decoding", async () => {
-    const controls = native.fixtures.filter((item) => !item.supported);
-    expect(controls.length).toBe(2);
-    for (const item of controls) {
-      const dataset = await openParquet(source(decodeBase64(item.file.base64)));
-      expect(dataset.columns[0]!.readable).toBe(false);
-      await refusal(() => dataset.read(0), "unsupported-profile");
-    }
+  it("decodes the genuine Snappy page and still refuses a dictionary page", async () => {
+    const compressed = native.fixtures.find((item) => item.case === "snappy")!;
+    const dictionary = native.fixtures.find((item) => item.case === "dictionary")!;
+    const dataset = await openParquet(source(decodeBase64(compressed.file.base64)));
+    expect(dataset.columns[0]!.readable).toBe(true);
+    const column = compressed.columns[0]!;
+    const original = originalValues(column.name, decodeBase64(column.physicalLittleEndian.base64));
+    const mask = decodeBase64(column.validity.base64);
+    const result = await dataset.read(0);
+    sameValues(result.values, original);
+    expect(result.validity).toEqual(mask);
+    const selected = await dataset.read(0, { offset: 5, length: 3 });
+    sameValues(selected.values, original.slice(5));
+    expect(selected.validity).toEqual(mask.slice(5));
+    const malformed = await openParquet(source(fixture({ codec: 1 }).bytes));
+    await refusal(() => malformed.read(0), "invalid-archive");
+    const unsupported = await openParquet(source(decodeBase64(dictionary.file.base64)));
+    expect(unsupported.columns[0]!.readable).toBe(false);
+    await refusal(() => unsupported.read(0), "unsupported-profile");
+  });
+  it("leaves v2 levels outside Snappy and verifies the stored page CRC", async () => {
+    const input = fixture({ version: 2, optional: true, codec: 1, snappyV2: true, checksum: true });
+    const dataset = await openParquet(source(input.bytes));
+    const result = await dataset.read(0, { offset: 0, length: 8 });
+    expect([...result.validity]).toEqual([0, 1, 0, 1, 0, 1, 0, 1]);
+    expect([...result.values]).toEqual([0, 0, 0, 1, 0, 2, 0, 3]);
+    expect(result.pages[0]!.checksum).toBe("crc32-verified");
   });
   it("admits only exact signed identity annotations and validates their typed grammar", async () => {
     const integer = (
@@ -397,7 +420,7 @@ describe("Parquet physical numeric preview", () => {
   it("refuses inconsistent declared rows and preserves indexed unsupported codecs/types", async () => {
     const bad = await openParquet(source(fixture({ pageRows: 9 }).bytes));
     await refusal(() => bad.read(0), "invalid-archive");
-    for (const options of [{ codec: 1 }, { type: 3 }]) {
+    for (const options of [{ codec: 2 }, { type: 3 }]) {
       const indexed = await openParquet(source(fixture(options).bytes));
       expect(indexed.columns[0]!.readable).toBe(false);
       await refusal(() => indexed.read(0), "unsupported-profile");

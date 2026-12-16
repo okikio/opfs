@@ -6,18 +6,27 @@ export type { ArchiveErrorCodeType, ArchiveLedgerType, ArchiveLimitsType, Archiv
 
 /** An ordered field with its original name and unfolded, whitespace-trimmed value. */
 export interface WarcFieldType {
+  /** Original spelling of the header name. */
   readonly name: string;
+  /** Unfolded field value. */
   readonly value: string;
 }
 
 /** Physical stored record identity is its ordinal, never its potentially duplicate WARC ID. */
 export interface WarcEntryType {
+  /** Zero-based physical record ordinal. */
   readonly id: number;
+  /** WARC framing version. */
   readonly version: "1.0" | "1.1";
+  /** Record ID declared by the capture. */
   readonly recordId: string;
+  /** Native WARC record type. */
   readonly type: string;
+  /** Capture timestamp as declared on the wire. */
   readonly date: string;
+  /** Declared byte length of the stored block. */
   readonly size: number;
+  /** Header fields in physical order. */
   readonly fields: readonly WarcFieldType[];
   /** Revisit, segmented and unknown types remain inspectable but cannot be read. */
   readonly readable: boolean;
@@ -27,6 +36,7 @@ export interface WarcEntryType {
 
 /** Finite metadata admission, independent of stored payload size. */
 export interface WarcOpenOptionsType extends ArchiveLimitsType {
+  /** Cancels the operation while keeping the byte source borrowed. */
   readonly signal?: AbortSignal;
   readonly allowUnverifiedSource?: boolean;
   /** Maximum physical records. Default 10,000. */
@@ -43,14 +53,19 @@ export interface WarcOpenOptionsType extends ArchiveLimitsType {
 
 /** A range of the stored block, which can include an entire embedded HTTP message. */
 export interface WarcReadOptionsType extends ArchiveLimitsType {
+  /** Cancels the operation while keeping the byte source borrowed. */
   readonly signal?: AbortSignal;
+  /** First byte within the stored block. */
   readonly offset?: number;
+  /** Number of bytes to return. */
   readonly length?: number;
 }
 
 /** Digesting is an explicit whole-block operation with no implicit global crypto acquisition. */
 export interface WarcVerifyOptionsType extends ArchiveLimitsType {
+  /** Digest implementation supplied by the application. */
   readonly subtle: Pick<SubtleCrypto, "digest">;
+  /** Cancels the operation while keeping the byte source borrowed. */
   readonly signal?: AbortSignal;
   /** Whole-block materialization ceiling, default 1 MiB, hard maximum 16 MiB. */
   readonly maxVerifyBytes?: number;
@@ -58,27 +73,38 @@ export interface WarcVerifyOptionsType extends ArchiveLimitsType {
 
 /** Stored bytes carry no content integrity evidence from framing alone. */
 export interface WarcReadType {
+  /** Owned bytes from the selected range. */
   readonly bytes: Uint8Array;
+  /** Evidence established by this operation. */
   readonly integrity: "none";
+  /** Admission counters for the operation. */
   readonly work: ArchiveWorkType;
 }
 
 /** A matching stored-block digest detects corruption; it does not authenticate its author. */
 export interface WarcVerificationType {
+  /** Evidence established by this operation. */
   readonly integrity: "stored-block-digest";
+  /** Digest algorithm declared by the archive. */
   readonly algorithm: "SHA-1" | "SHA-256";
+  /** Admission counters for the operation. */
   readonly work: ArchiveWorkType;
 }
 
 /** A borrowed immutable/provider/caller-stable source and a bounded eager physical index. */
 export interface WarcArchiveType {
+  /** Record metadata in physical order. */
   readonly entries: readonly WarcEntryType[];
+  /** Admission counters for the operation. */
   readonly work: ArchiveWorkType;
+  /** Identity and stability evidence retained when opening. */
   readonly source: {
     readonly identity?: string;
     readonly stability: "immutable" | "provider" | "caller" | "unverified";
   };
+  /** Read a selected range of a stored record block. */
   read(id: number, options?: WarcReadOptionsType): Promise<WarcReadType>;
+  /** Verify the complete stored block against its declared digest. */
   verifyBlock(id: number, options: WarcVerifyOptionsType): Promise<WarcVerificationType>;
 }
 
