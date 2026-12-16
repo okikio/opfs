@@ -100,7 +100,7 @@ supplying:
 export OPFS_VERCEL_ARTIFACTS=/absolute/path/to/reviewed/vercel-inert
 export OPFS_VERCEL_CLOSURE_SHA256=EXACT_REVIEWED_CLOSURE_JSON_SHA256
 export OPFS_VERCEL_EXECUTION_REVIEWED=2.8.2+0.13.0-test-only
-deno test --no-check --allow-all tests/vercel-provider.test.ts
+deno test --no-check --allow-all tests/fixtures/vercel/provider.test.ts
 ```
 
 This focused invocation belongs in the isolated runner. It does not replace strict checks or claim an existing CI task.
