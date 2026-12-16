@@ -1,4 +1,5 @@
 /** Pure uncompressed magic-2 batches, admitted as complete pages before filtering. @module */
+import { checksum32c } from "../crc32c.ts";
 import { isBytes, toView } from "../bytes.ts";
 import { long, MAX_FRAME, MAX_LONG, Reader, Writer } from "./wire.ts";
 
@@ -146,12 +147,7 @@ export function crc32c(bytes: Uint8Array): number {
   require(isBytes(bytes), "Kafka CRC input must be bytes.");
   const view = toView(bytes);
   require(view.byteLength <= MAX_FRAME, "Kafka CRC input exceeds the frame ceiling.");
-  let register = 0xffffffff;
-  for (const byte of view) {
-    register ^= byte;
-    for (let bit = 0; bit < 8; bit++) register = (register >>> 1) ^ ((register & 1) ? 0x82f63b78 : 0);
-  }
-  return (register ^ 0xffffffff) >>> 0;
+  return checksum32c(view);
 }
 /** Nullable record bytes use zigzag int32 lengths, unlike classic request bytes. */
 function field(writer: Writer, bytes: Uint8Array | null): void {
