@@ -106,7 +106,8 @@ if (import.meta.main) {
             console.log(`The tested @okikio/opfs@${version} archive is already on npm.`);
             continue;
           }
-          run("npm", ["publish", archive, "--provenance", "--access", "public"]);
+          const tag = version.split("+")[0]?.includes("-") ? "beta" : "latest";
+          run("npm", ["publish", archive, "--provenance", "--access", "public", "--tag", tag]);
         } else {
           run("deno", ["publish", "--frozen"]);
         }

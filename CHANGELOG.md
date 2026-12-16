@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-beta — 2026-12-16
+
+This beta packages the current OPFS library for testing on npm and JSR. The Node, Bun, Deno, and browser adapters
+share the same filesystem contract. Use the `beta` npm tag or request the exact JSR version to try it.
+
 ## 0.2.0 — 2026-12-16
 
 ### Minor changes
