@@ -20,3 +20,8 @@ tests/fixtures/ipc/native/** -text
 
 # Native BAM corpus envelopes retain their exact reviewed bytes on every platform.
 tests/fixtures/bam/native/** -text
+
+# Kafka native receipts are checked against immutable byte hashes.
+tests/fixtures/kafka/native-metadata/** -text
+tests/fixtures/kafka/native-second/** -text
+tests/fixtures/kafka/native-client/** -text
