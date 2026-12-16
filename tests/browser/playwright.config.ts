@@ -25,12 +25,12 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "deno run -A npm:vite@8.2.1 ../.. --host 127.0.0.1 --port 4173 --strictPort",
+      command: "deno run --frozen -A npm:vite@^8.3.8 ../.. --host 127.0.0.1 --port 4173 --strictPort",
       url: firstReady,
       reuseExistingServer: !ci,
     },
     {
-      command: "deno run -A npm:vite@8.2.1 ../.. --host 127.0.0.1 --port 4174 --strictPort",
+      command: "deno run --frozen -A npm:vite@^8.3.8 ../.. --host 127.0.0.1 --port 4174 --strictPort",
       url: secondReady,
       reuseExistingServer: !ci,
     },
