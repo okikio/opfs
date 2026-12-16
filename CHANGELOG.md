@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 — 2026-12-16
+
+### Patch changes
+
+- Keep npm and JSR on the same OPFS source revision. The release includes the reviewed S3 continuation and response
+  handling fixes.
+
 ## 0.1.0
 
 2026-10-06

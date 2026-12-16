@@ -415,3 +415,17 @@ same tasks. See [repository tooling](docs/tooling.md).
 
 Use the [Sampo release workflow](docs/releasing.md) to author explanatory release notes, synchronize package versions,
 inspect exact artifacts, and publish with independent JSR/npm receipts and fresh public-consumer checks.
+
+## Contributor guidance
+
+Install the repository tools and shared engineering guidance from the lockfile.
+
+```sh
+mise install --locked
+mise skills sync
+```
+
+Start with [AGENTS.md](AGENTS.md) for project rules. Mise links the shared skills
+and bundled guides into `.agents/skills/`. To review a skill update, run
+`MISE_LOCKED=false mise skills upgrade engineering --dry-run`. Commit the
+updated `mise.lock` after reviewing and applying an upgrade.

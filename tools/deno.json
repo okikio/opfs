@@ -1,0 +1,6 @@
+{
+  "publish": false,
+  "imports": {
+    "@deno/dnt": "jsr:@deno/dnt@0.43.2"
+  }
+}

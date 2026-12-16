@@ -1,0 +1,9 @@
+{
+  "name": "@okikio/opfs-tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "sampo": "0.24.1"
+  }
+}

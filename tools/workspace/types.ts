@@ -7,8 +7,7 @@
  * that never run on Bun. A file joins the Bun group by importing `bun-types` or a `bun:` module, so a new
  * Bun benchmark needs no edit here.
  *
- * A folder with its own `deno.json` (the npm build tool, for example) is checked with that configuration, since
- * its import map is not the package's.
+ * Workspace members share the root lockfile. Standalone configurations own separate compiler groups.
  *
  * TypeScript itself then checks the browser and worker projects (`tsconfig.opfs-dom.json` and
  * `tsconfig.opfs-worker.json`), which pin the exact DOM and worker library sets the OPFS driver supports.
@@ -41,7 +40,11 @@ const list = (base: string, ...patterns: string[]) =>
 
 /** Tracked TypeScript files, grouped by Deno configuration and by whether they load Bun's types. */
 export function groups(base = root): GroupType[] {
-  const configs = list(base, "*/deno.json", "*/deno.jsonc").map((file) => file.slice(0, file.lastIndexOf("/") + 1));
+  const config: { workspace?: string[] } = JSON.parse(readFileSync(`${base}/deno.json`, "utf8"));
+  const members = (config.workspace ?? []).map((member) => `${member.replace(/^\.\//u, "").replace(/\/$/u, "")}/`);
+  const configs = list(base, "*/deno.json", "*/deno.jsonc")
+    .map((file) => file.slice(0, file.lastIndexOf("/") + 1))
+    .filter((folder) => !members.includes(folder));
   const result = new Map<string, GroupType>();
   for (const file of list(base, "*.ts", "*.mts")) {
     if (inert.some((pattern) => pattern.test(file))) continue;

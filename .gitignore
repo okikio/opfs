@@ -283,3 +283,6 @@ $RECYCLE.BIN/
 # Playwright output
 test-results/
 playwright-report/
+
+# Local symlinks created by mise skills sync
+/.agents/skills/
