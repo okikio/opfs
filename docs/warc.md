@@ -96,3 +96,14 @@ The framing and field policy follows the primary
 [WARC 1.1 specification](https://iipc.github.io/warc-specifications/specifications/warc-format/warc-1.1/). Fixture
 provenance and reproduction instructions live in `tests/fixtures/warc/README.md`. Independent producer evidence covers
 the saved fixtures; authored corruptions exercise refusal and budget behavior rather than full WARC conformance.
+
+## Open a gzip record by compressed extent
+
+Use `openWarcGzipRecord()` from `@okikio/opfs/archive/warc/gzip` when a CDXJ index or capture system gives the
+compressed offset and length of one record. Pass those coordinates against the same stable source used to build the
+index. The reader fetches only that extent, checks the gzip footer, and opens one bounded decoded WARC record. The
+returned record can use the existing metadata, block preview, and digest operations.
+
+An incorrect length, a corrupt gzip footer, or multiple records in the extent cause the open to fail. The decoded record
+is retained in memory, with the normal archive output limit of 16 MiB by default. To find a record without scanning
+earlier compressed members, obtain its coordinates from the index first.

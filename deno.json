@@ -106,6 +106,7 @@
     "./adapter/d1": "./src/adapter/d1.ts",
     "./archive/cab": "./src/archive/cab.ts",
     "./archive/warc": "./src/archive/warc.ts",
+    "./archive/warc/gzip": "./src/archive/warc/gzip.ts",
     "./onedrive": "./src/onedrive.ts",
     "./oci": "./src/oci.ts",
     "./archive/mime": "./src/archive/mime.ts",

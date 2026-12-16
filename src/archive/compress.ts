@@ -16,6 +16,7 @@ export type CompressionFormatType = "gzip" | "deflate" | "deflate-raw" | "brotli
 
 /** Finite admission at the producer, native codec and consumer boundaries. */
 export interface CompressionOptionsType extends ArchiveLimitsType {
+  /** Stops the producer and native codec together. */
   readonly signal?: AbortSignal;
   /** Maximum acquired producer chunk, before splitting it into codec input. Default 64 KiB. */
   readonly maxChunkBytes?: number;
