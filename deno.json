@@ -175,7 +175,8 @@
     "./kafka": "./src/kafka.ts",
     "./netlify": "./src/netlify.ts",
     "./archive/snappy": "./src/archive/snappy.ts",
-    "./archive/lzip": "./src/archive/lzip.ts"
+    "./archive/lzip": "./src/archive/lzip.ts",
+    "./tos": "./src/tos.ts"
   },
   "imports": {
     "drizzle-orm": "npm:drizzle-orm@^0.45.2",
