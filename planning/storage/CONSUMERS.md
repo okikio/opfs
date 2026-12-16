@@ -74,3 +74,10 @@ object type. OPFS requires a regular object because a version of a
 its target. The [OSS GetObject](https://www.alibabacloud.com/help/en/oss/developer-reference/getobject) API can also
 send the full object when a range is invalid. The client refuses that response for an exact range read. Local Fetch
 tests cover both cases. OSS credentials and live SDK interoperability still need provider qualification.
+
+Tencent COS now has a first-party range reader. It accepts an object URL and an application-provided signer that sees
+the exact `versionId`, `Range`, and `If-Match` values. The client refuses redirects, including redirects to an origin
+configured in COS. The exact extent and version checks apply to the selected bytes. COS can return an object-wide CRC64
+field, which does not establish the integrity of a partial response. See
+[COS HEAD](https://intl.cloud.tencent.com/document/api/436/7745) and
+[COS GET](https://cloud.tencent.com/document/api/436/7753).
