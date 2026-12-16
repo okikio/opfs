@@ -1,11 +1,13 @@
 import { it } from "node:test";
 import { deepEqual, equal, rejects } from "node:assert/strict";
 import { createVercelClient, VERCEL_PROFILE, VercelCompletionError, VercelPublicationError } from "../src/vercel.ts";
+import type { VercelOptionsType } from "../src/vercel.ts";
+
 
 const api = "https://api.example/api/blob";
 const url = "https://content.example/path/item";
 const metadata = { pathname: "path/item", url, downloadUrl: url };
-const options = {
+const options: Omit<VercelOptionsType, "fetch"> = {
   profile: VERCEL_PROFILE,
   api,
   store: "store",
