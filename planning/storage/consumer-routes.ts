@@ -81,14 +81,49 @@ const exact = new Map<string, Route>([
     "OpenDAL services-qingstor (S3 endpoint)",
     "Qualify native signing separately",
   ]],
+  ["akamai-netstorage", [
+    "ts-netstorageapi-akamai or NetStorageKit-Node",
+    "Custom Usage API transport with reqwest",
+    "Sign the Usage API action and literal path; a Configuration API client cannot read files",
+  ]],
+  ["rados", [
+    "node-librados native Node addon",
+    "librados or rados-rs",
+    "Keep the cluster and pool lifetime with the native caller",
+  ]],
+  ["rackspace-cloud-files", [
+    "Existing OPFS Swift client; pkgcloud Rackspace provider as comparison",
+    "OpenDAL services-swift",
+    "Qualify the supplied Rackspace endpoint and token separately",
+  ]],
+  ["ibm-classic-swift", [
+    "Existing OPFS Swift client for retained Swift endpoints",
+    "OpenDAL services-swift",
+    "Confirm account access and Swift endpoint; current IBM COS S3 is a separate API",
+  ]],
+  ["memset-memstore", [
+    "Existing OPFS Swift client for an available account",
+    "OpenDAL services-swift",
+    "Verify current service availability and endpoint authentication",
+  ]],
+  ["swift-api", [
+    "Existing OPFS Swift client or pkgcloud OpenStack provider",
+    "OpenDAL services-swift",
+    "Keep the storage endpoint separate from Identity service authorization",
+  ]],
+  ["netlify-blobs", [
+    "Existing OPFS Netlify client or @netlify/blobs",
+    "Custom HTTP transport; no dedicated Rust implementation verified",
+    "Compare consistency modes and conditional receipts with the official SDK",
+  ]],
   ["upyun", [
-    "Official UPYUN JavaScript SDK",
+    "Official upyun JavaScript SDK or OPFS native metadata and download",
     "OpenDAL services-upyun",
     "Retain native file/directory and multipart distinctions",
   ]],
   ["vercel-blob", [
     "Existing scoped OPFS API13 client or Vercel SDK",
-    "Evaluate a first-party Rust HTTP client if native semantics are needed",
+    "OpenDAL services-vercel-blob or vercel-blob crate",
     "Public URL authority differs from account API authority",
   ]],
 ]);
