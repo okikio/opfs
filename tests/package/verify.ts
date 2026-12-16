@@ -96,11 +96,24 @@ try {
   if (manifest.name !== "@okikio/opfs") {
     throw new Error(`Unexpected npm package name: ${manifest.name}`);
   }
+  const sourceManifest: { exports: Record<string, string> } = JSON.parse(
+    await readFile(new URL("../../deno.jsonc", import.meta.url), "utf8"),
+  );
+  const npmSource: { exports: Record<string, string>; devDependencies?: Record<string, string> } = JSON.parse(
+    await readFile(new URL("../../package.json", import.meta.url), "utf8"),
+  );
+  const expectedExports = Object.keys(sourceManifest.exports).sort();
+  const packedExports = Object.keys(manifest.exports ?? {}).sort();
   if (
-    !("./glacier" in (manifest.exports ?? {})) || "./aws" in (manifest.exports ?? {})
+    JSON.stringify(Object.keys(npmSource.exports).sort()) !== JSON.stringify(expectedExports) ||
+    JSON.stringify(packedExports) !== JSON.stringify(expectedExports)
   ) {
-    throw new Error("Packed public surface must expose Glacier and keep internal AWS signing private.");
+    throw new Error("The npm source, Deno source and packed export maps must expose the same subpaths.");
   }
+  const leaked = Object.keys(npmSource.devDependencies ?? {}).filter((name) =>
+    Object.hasOwn(manifest.dependencies ?? {}, name)
+  );
+  if (leaked.length) throw new Error("Development dependencies in the packed runtime graph: " + leaked.join(", "));
   if (
     manifest.dependencies?.["drizzle-orm"] || manifest.peerDependencies?.["drizzle-orm"] ||
     manifest.exports?.["./driver/drizzle"] || manifest.exports?.["./adapter/drizzle"]
@@ -2976,14 +2989,6 @@ try {
   const sourceManifest: { exports: Record<string, string> } = JSON.parse(
     await readFile(new URL("../../deno.jsonc", import.meta.url), "utf8"),
   );
-  const sourceKeys = Object.keys(sourceManifest.exports).sort();
-  const packedKeys = Object.keys(manifest.exports ?? {}).sort();
-  if (JSON.stringify(packedKeys) !== JSON.stringify(sourceKeys)) {
-    const missing = sourceKeys.filter((key) => !packedKeys.includes(key));
-    const extra = packedKeys.filter((key) => !sourceKeys.includes(key));
-    throw new Error(`Packed exports differ from deno.jsonc. Missing: ${missing}. Extra: ${extra}.`);
-  }
-  const specs = packedKeys.map((key) => key === "." ? "@okikio/opfs" : `@okikio/opfs/${key.slice(2)}`);
   if (Object.keys(manifest.exports ?? {}).some((key) => key === "./aws" || key.includes("*"))) {
     throw new Error("Internal AWS signing must remain outside the explicit public export map.");
   }
