@@ -4,8 +4,8 @@ import { expect } from "@std/expect";
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import process from "node:process";
-import { withReleases } from "./close.ts";
-import { openVercel } from "./fixtures/vercel/create.ts";
+import { withReleases } from "../../close.ts";
+import { openVercel } from "./create.ts";
 
 function object(value: unknown): Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {

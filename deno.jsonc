@@ -176,7 +176,8 @@
     "./netlify": "./src/netlify.ts",
     "./archive/snappy": "./src/archive/snappy.ts",
     "./archive/lzip": "./src/archive/lzip.ts",
-    "./tos": "./src/tos.ts"
+    "./tos": "./src/tos.ts",
+    "./vercel": "./src/vercel.ts"
   },
   "imports": {
     "zod": "npm:zod@^4.6.7",
