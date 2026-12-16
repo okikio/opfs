@@ -28,7 +28,9 @@ export interface LzmaLimitsType extends ArchiveLimitsType {
   /** Exact source request quantum, default 65,536, range 1..65,536. */ readonly inputChunkBytes?: number;
   /** Optional caller-owned task scheduling boundary, awaited after every output quantum. */ readonly yield?: () =>
     Promise<void>;
+  /** Stop input reads or decoding without closing the borrowed source. */
   readonly signal?: AbortSignal;
+  /** Allow input without an explicit stability claim. Defaults to false. */
   readonly allowUnverifiedSource?: boolean;
 }
 /** Format options are copied synchronously, including the raw LZMA1 property bytes. */
