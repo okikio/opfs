@@ -161,6 +161,20 @@ export class Cursor {
       this.#at = previous.#at;
     }
   }
+  /** Seek into a checked block. The index caller supplies the record boundary assertion. */
+  async seek(position: bigint): Promise<void> {
+    this.#next = Number(position >> 16n);
+    const offset = Number(position & 65535n);
+    await this.#load();
+    if (offset >= this.#bytes.length) invalid("BAM index points outside a decoded block.");
+    this.#at = offset;
+  }
+  /** Read one checked member for a bounded index envelope. */
+  async member(): Promise<Uint8Array | null> {
+    if (this.#next === this.#budget.source.size) return null;
+    await this.#load();
+    return this.#bytes;
+  }
   /** Skip empty interior members; only the known physical source boundary is EOF. */
   async location(): Promise<bigint | null> {
     this.#signal?.throwIfAborted();

@@ -25,3 +25,6 @@ tests/fixtures/bam/native/** -text
 tests/fixtures/kafka/native-metadata/** -text
 tests/fixtures/kafka/native-second/** -text
 tests/fixtures/kafka/native-client/** -text
+
+# Regional BAM corpus bytes are hash-pinned.
+tests/fixtures/bai/native/** -text
