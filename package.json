@@ -203,6 +203,7 @@
     "./dataset/orc": "./src/dataset/orc.ts",
     "./dataset/arrow": "./src/dataset/arrow.ts",
     "./dataset/bam": "./src/dataset/bam.ts",
+    "./dataset/bam-index": "./src/dataset/bam-index.ts",
     "./amqp": "./src/amqp.ts",
     "./kafka": "./src/kafka.ts",
     "./netlify": "./src/netlify.ts",
