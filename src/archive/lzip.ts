@@ -1,4 +1,4 @@
-/** Verified single-member Lzip version 1 reads over a borrowed byte source. @module */
+/** Indexed and verified Lzip version 1 reads over a borrowed byte source. @module */
 import { createLzmaDecoder } from "./lzma.ts";
 import type { LzmaLimitsType } from "./lzma.ts";
 import { ArchiveBudget, ArchiveError, crc32, invalid, unsupported, view } from "./record.ts";
@@ -20,13 +20,7 @@ export async function readLzip(source: ByteSourceType, options: LzmaLimitsType =
   if (!stability && !policy.allowUnverifiedSource) unsupported("Lzip requires stable source evidence.");
   if (size < 36) invalid("Truncated Lzip member.");
   const envelope = new ArchiveBudget(source, policy, policy.signal);
-  const header = await envelope.read(0, 6);
-  if (String.fromCharCode(...header.subarray(0, 4)) !== "LZIP") invalid("Missing Lzip member signature.");
-  if (header[4] !== 1) unsupported("Only Lzip member version 1 is supported.");
-  const code = header[5]!, exponent = code & 31;
-  const base = 2 ** exponent;
-  const dictionary = base - base / 16 * (code >>> 5);
-  if (dictionary < 4096 || dictionary > 512 * 1048576) invalid("Invalid Lzip dictionary size.");
+  const dictionary = dictionarySize(await envelope.read(0, 6));
   const trailer = view(await envelope.read(size - 20, 20));
   const expected = trailer.getUint32(0, true);
   const decodedSize = trailer.getBigUint64(4, true);
@@ -67,4 +61,81 @@ export async function readLzip(source: ByteSourceType, options: LzmaLimitsType =
   if (result.termination !== "end-marker" || written !== output.length) invalid("Incomplete Lzip member.");
   if (((crc ^ 0xffffffff) >>> 0) !== expected) throw new ArchiveError("checksum-mismatch", "Lzip CRC32 mismatch.");
   return output;
+}
+
+/** Validate the member framing and return the exact LZMA dictionary size. */
+function dictionarySize(header: Uint8Array): number {
+  if (String.fromCharCode(...header.subarray(0, 4)) !== "LZIP") invalid("Missing Lzip member signature.");
+  if (header[4] !== 1) unsupported("Only Lzip member version 1 is supported.");
+  const code = header[5]!, exponent = code & 31;
+  const base = 2 ** exponent;
+  const dictionary = base - base / 16 * (code >>> 5);
+  if (dictionary < 4096 || dictionary > 512 * 1048576) invalid("Invalid Lzip dictionary size.");
+  return dictionary;
+}
+
+/** A member's declared location and size. Its payload is checked only when read. */
+export interface LzipMemberType {
+  /** First compressed byte in the source, including the member header. */
+  readonly offset: number;
+  /** Complete compressed extent, including header and trailer. */
+  readonly packedBytes: number;
+  /** Unverified decoded size declared in the member trailer. */
+  readonly decodedBytes: bigint;
+}
+
+/** Index a strict sequence of version 1 members and verify selected members independently. */
+export interface LzipIndexType {
+  /** Structural member locations in on-disk order. */
+  readonly members: readonly LzipMemberType[];
+  /** Decode and check the member at its zero-based index. */
+  read(index: number): Promise<Uint8Array>;
+}
+
+/**
+ * Walk Lzip member trailers from the end and return their locations in file order.
+ *
+ * Opening reads each fixed header and trailer. The trailer declares the compressed
+ * extent and decoded size. Reading one member verifies its end marker, length, and
+ * CRC32 without decoding preceding members. The output and decoder limits apply to
+ * each selected read. To cap work across opening and multiple reads, pass a shared
+ * archive ledger. The caller retains the source.
+ *
+ * The input must contain only complete version 1 members, without trailing data.
+ */
+export async function openLzip(source: ByteSourceType, options: LzmaLimitsType = {}): Promise<LzipIndexType> {
+  const policy = { ...options };
+  const { size, stability } = source;
+  if (!stability && !policy.allowUnverifiedSource) unsupported("Lzip requires stable source evidence.");
+  const budget = new ArchiveBudget(source, policy, policy.signal);
+  if (size < 36) invalid("Truncated Lzip member.");
+  const members: LzipMemberType[] = [];
+  let end = size;
+  while (end > 0) {
+    if (end < 36) invalid("Truncated Lzip member.");
+    const trailer = view(await budget.read(end - 20, 20));
+    const extent = trailer.getBigUint64(12, true);
+    if (extent < 36n || extent > BigInt(end)) invalid("Invalid Lzip member extent.");
+    const packedBytes = Number(extent);
+    const offset = end - packedBytes;
+    const decodedBytes = trailer.getBigUint64(4, true);
+    dictionarySize(await budget.read(offset, 6));
+    members.push(Object.freeze({ offset, packedBytes, decodedBytes }));
+    end = offset;
+  }
+  members.reverse();
+  return {
+    members: Object.freeze(members),
+    async read(index) {
+      if (!Number.isSafeInteger(index) || index < 0 || index >= members.length) {
+        throw new RangeError("Lzip member index is out of range.");
+      }
+      const { offset, packedBytes } = members[index]!;
+      return await readLzip({
+        size: packedBytes,
+        ...(stability === undefined ? {} : { stability }),
+        read: (start, length, request) => source.read(offset + start, length, request),
+      }, policy);
+    },
+  };
 }
