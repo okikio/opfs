@@ -20,6 +20,56 @@ const unstorage = "https://github.com/unjs/unstorage";
 
 type Route = readonly [typescript: string, rust: string, boundary: string];
 const exact = new Map<string, Route>([
+  ["minio", [
+    "MinIO minio JavaScript SDK or OPFS S3",
+    "MinIO minio crate or OpenDAL Minio preset",
+    "Validate path and host addressing against the selected MinIO release",
+  ]],
+  ["wasabi", [
+    "AWS SDK for JavaScript v3 configured for Wasabi or OPFS S3",
+    "OpenDAL Wasabi preset",
+    "Qualify region, retention and conditional operations against the account",
+  ]],
+  ["digitalocean-spaces", [
+    "AWS SDK for JavaScript v3 configured for Spaces or OPFS S3",
+    "OpenDAL Spaces preset",
+    "Use the Spaces API endpoint; a CDN URL has separate read behavior",
+  ]],
+  ["hdfs-native", [
+    "Caller-owned native service bridge; OPFS WebHDFS is a separate protocol",
+    "hdfs-native or hdrs",
+    "Separate transport, authentication and JVM/native requirements",
+  ]],
+  ["webhdfs", [
+    "OPFS webhdfs client and adapter",
+    "OpenDAL services-webhdfs",
+    "Qualify NameNode redirects or the HttpFS gateway configuration",
+  ]],
+  ["ftp", [
+    "OPFS FTP over injected sockets or basic-ftp for Node",
+    "suppaftp",
+    "Preserve reply order and separate control from data sockets",
+  ]],
+  ["ftps", [
+    "OPFS FTP with a caller-owned TLS upgrade or basic-ftp",
+    "suppaftp with explicit TLS feature",
+    "Qualify peer trust on both connections",
+  ]],
+  ["sftp", [
+    "OPFS SFTP over an injected channel or ssh2-sftp-client",
+    "openssh-sftp-client or russh-sftp",
+    "The SSH owner verifies the host key and negotiates the subsystem",
+  ]],
+  ["webdav", [
+    "OPFS WebDAV or webdav for Node and browsers",
+    "reqwest_dav",
+    "Qualify conditions, locks and server extensions separately",
+  ]],
+  ["webdav-search", [
+    "Custom Fetch SEARCH request with an explicit XML query",
+    "Custom reqwest SEARCH request and bounded XML parser",
+    "Discover supported search grammars before sending queries",
+  ]],
   ["amazon-s3", [
     "Existing OPFS S3 client",
     "AWS SDK for Rust or object_store",
