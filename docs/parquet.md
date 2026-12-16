@@ -140,12 +140,12 @@ filtering, bloom filters, SQL, GeoParquet and lakehouse table protocols are sepa
 The implementation grammar is pinned to Apache Parquet format 2.10.0 at `b9c4fa81c3be13dc98760c92b037fa4dd465cef8` and
 Thrift 0.22.0 at `af9ac170f4de895266de4b6f9f3e68a58f113760`. The test-only native producer wrote 22 genuine files and
 compared all original values and null masks through PyArrow 20.0.0 and DuckDB 1.3.2. Twenty files cover the supported
-physical profiles; two genuine dictionary/Snappy controls remain unsupported by this reader. Empty files do not
-establish page version or checksum evidence. A required zero page offset is accepted only for a column with zero values,
-zero stored and decoded bytes, and no dictionary; this sentinel never authorizes a payload read. Independent native
-success establishes those fixture bytes; candidate runtime tests, static compilation, benchmarks and installed-package
-checks are separate verification stages. The reproducible recipe and original notice files are in
-[the source fixture directory](https://github.com/okikio/opfs/tree/main/tests/fixtures/parquet).
+physical profiles. An independent Snappy fixture also checks decoded values and nulls. Dictionary pages remain
+unsupported. Empty files do not establish page version or checksum evidence. A required zero page offset is accepted
+only for a column with zero values, zero stored and decoded bytes, and no dictionary; this sentinel never authorizes a
+payload read. Independent native success establishes those fixture bytes; candidate runtime tests, static compilation,
+benchmarks and installed-package checks are separate verification stages. The reproducible recipe and original notice
+files are in [the source fixture directory](https://github.com/okikio/opfs/tree/main/tests/fixtures/parquet).
 
 The fixture recipe also documents a separate TypeScript/native C++ workflow. It admits the same Arrow wheel as an inert
 archive and substitutes the official DuckDB CLI for the Python binding. All 22 intended profiles retain two-engine
