@@ -173,7 +173,8 @@
     "./amqp": "./src/amqp.ts",
     "./kafka": "./src/kafka.ts",
     "./netlify": "./src/netlify.ts",
-    "./archive/snappy": "./src/archive/snappy.ts"
+    "./archive/snappy": "./src/archive/snappy.ts",
+    "./archive/lzip": "./src/archive/lzip.ts"
   },
   "imports": {
     "zod": "npm:zod@^4.6.7",
