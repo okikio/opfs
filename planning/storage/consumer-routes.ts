@@ -61,7 +61,7 @@ const exact = new Map<string, Route>([
     "Refuse symlinks and verify the returned version for exact reads",
   ]],
   ["tencent-cos", [
-    "cos-nodejs-sdk-v5 or cos-js-sdk-v5",
+    "cos-nodejs-sdk-v5 or cos-js-sdk-v5; OPFS native read source",
     "OpenDAL services-cos",
     "Qualify COS XML signing and CRC64 independently",
   ]],
