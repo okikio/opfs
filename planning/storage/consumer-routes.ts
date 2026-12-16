@@ -1,0 +1,126 @@
+/** Generate a review queue from the frozen catalog without modifying catalog records. */
+import { readFileSync } from "node:fs";
+import process from "node:process";
+
+interface Entry {
+  readonly id: string;
+  readonly name: string;
+  readonly source_role: string;
+  readonly selectable_backend: boolean;
+  readonly proposed_owner: string;
+}
+
+const { entries } = JSON.parse(
+  readFileSync(new URL("./research/routing.json", import.meta.url), "utf8"),
+) as { entries: Entry[] };
+
+const openDal = "https://opendal.apache.org/docs/rust/opendal/services/index.html";
+const objectStore = "https://docs.rs/object_store/latest/object_store/";
+const unstorage = "https://github.com/unjs/unstorage";
+
+type Route = readonly [typescript: string, rust: string, boundary: string];
+const exact = new Map<string, Route>([
+  ["amazon-s3", [
+    "Existing OPFS S3 client",
+    "AWS SDK for Rust or object_store",
+    "Native server or delegated browser signing",
+  ]],
+  ["google-cloud-storage", [
+    "Existing OPFS GCS JSON client",
+    "OpenDAL GCS or object_store",
+    "Verify generation and resumable session semantics separately",
+  ]],
+  ["azure-blob", [
+    "Existing OPFS Azure Blob client",
+    "OpenDAL Azblob or object_store",
+    "Qualify block commits, conditions and credential scope",
+  ]],
+  ["db-sqlite", [
+    "Existing host SQLite route; node:sqlite on Node",
+    "rusqlite",
+    "Database ownership and transactions stay with the caller",
+  ]],
+  ["db-redis", [
+    "Existing OPFS RESP client over injected transport",
+    "redis crate",
+    "Native sockets or an explicit gateway",
+  ]],
+  ["browser-opfs", [
+    "Browser FileSystem APIs",
+    "Wasm using caller-owned browser handles",
+    "Browser permission and worker constraints remain in force",
+  ]],
+  ["browser-indexeddb", [
+    "Browser IndexedDB API",
+    "Wasm through a caller-supplied IndexedDB binding",
+    "Preserve database transaction lifetime",
+  ]],
+  ["vercel-blob", [
+    "Existing scoped OPFS API13 client or Vercel SDK",
+    "Evaluate a first-party Rust HTTP client if native semantics are needed",
+    "Public URL authority differs from account API authority",
+  ]],
+]);
+const families = new Map<string, Route>([
+  ["s3-profile", [
+    "Probe the existing TypeScript S3 client against this provider",
+    "Probe OpenDAL S3 or object_store",
+    "Verify provider signing, errors, conditions and multipart behavior",
+  ]],
+  ["object-native", [
+    "Inspect the exact SDK or design a Fetch client",
+    "Search OpenDAL for this exact API and inspect its crate feature",
+    "A branded service and its S3 endpoint are separate identities",
+  ]],
+  ["cloud-drive", [
+    "Inspect the official SDK or build a first-party Fetch client",
+    "Search OpenDAL for the exact drive, then assess a custom client",
+    "Keep IDs, revisions and upload sessions visible",
+  ]],
+  ["host-profile", [
+    "Evaluate the runtime filesystem API over a configured mount",
+    "Evaluate Rust filesystem operations over the same mount",
+    "Host owns the mount, permissions and filesystem semantics",
+  ]],
+  ["runtime-binding", [
+    "Use an injected binding from the intended runtime",
+    "Investigate a runtime binding or a separate server interface",
+    "A binding has its own runtime and resource ownership",
+  ]],
+  ["record-store", [
+    "Look for the database's TypeScript client or an unstorage driver",
+    "Look for the database's Rust client or an OpenDAL service",
+    "Qualify transactions, expiry, revisions and consistency independently",
+  ]],
+]);
+
+const quote = (value: string): string => value.replaceAll("\t", " ").replaceAll("\n", " ");
+const output = [[
+  "id",
+  "name",
+  "catalog role",
+  "selectable",
+  "group",
+  "research status",
+  "TypeScript lead",
+  "Rust lead",
+  "boundary",
+]];
+for (const row of entries) {
+  const direct = exact.get(row.id);
+  const route = direct ?? families.get(row.proposed_owner);
+  const status = direct ? "identified candidate" : route ? "family lead only" : "individual research required";
+  output.push([
+    row.id,
+    row.name,
+    row.source_role,
+    String(row.selectable_backend),
+    row.proposed_owner,
+    status,
+    route?.[0] ?? "Find exact vendor APIs, SDKs or native host support",
+    route?.[1] ?? "Look for a maintained exact crate, then assess a first-party implementation",
+    route?.[2] ?? "Determine operation, host, authority and independent verification before selection",
+  ]);
+}
+process.stdout.write(output.map((row) => row.map(quote).join("\t")).join("\n") + "\n");
+if (process.stderr.isTTY) process.stderr.write(`Primary discovery indexes: ${openDal}, ${objectStore}, ${unstorage}\n`);
