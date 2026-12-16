@@ -184,7 +184,9 @@
     "./crypto/cryptomator": "./src/crypto/cryptomator.ts",
     "./etcd": "./src/etcd.ts",
     "./upload": "./src/upload.ts",
-    "./archive/arj": "./src/archive/arj.ts"
+    "./archive/arj": "./src/archive/arj.ts",
+    "./memcached": "./src/memcached.ts",
+    "./dataset/mcap": "./src/dataset/mcap.ts"
   },
   "dependencies": {
     "@std/async": "npm:@jsr/std__async@^1.5.0",
