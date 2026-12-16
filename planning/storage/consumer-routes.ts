@@ -55,6 +55,21 @@ const exact = new Map<string, Route>([
     "Wasm through a caller-supplied IndexedDB binding",
     "Preserve database transaction lifetime",
   ]],
+  ["volcengine-tos", [
+    "Official @volcengine/tos-sdk; OPFS native read source",
+    "OpenDAL services-tos or services-tos-s3",
+    "Native TOS and AWS-signed endpoints need separate proof",
+  ]],
+  ["qingstor", [
+    "Official qingstor-sdk with a signing-server route",
+    "OpenDAL services-qingstor (S3 endpoint)",
+    "Qualify native signing separately",
+  ]],
+  ["upyun", [
+    "Official UPYUN JavaScript SDK",
+    "OpenDAL services-upyun",
+    "Retain native file/directory and multipart distinctions",
+  ]],
   ["vercel-blob", [
     "Existing scoped OPFS API13 client or Vercel SDK",
     "Evaluate a first-party Rust HTTP client if native semantics are needed",

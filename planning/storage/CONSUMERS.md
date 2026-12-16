@@ -36,3 +36,26 @@ and architecture checks. Users can also inject their own client or use a Rust se
 Keep test SDKs and benchmark tools in development dependencies. An optional integration may borrow an installed library
 or ship through its own entrypoint once the user approves its runtime dependency. For a first-party client, qualify
 reads and writes against independent producer or provider evidence, then document where its behavior differs.
+
+## Native object services examined
+
+| Catalog record | JavaScript or TypeScript choice                                                                              | Rust choice                                                                               | First-party decision                                                                                                           |
+| -------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Volcengine TOS | Official `@volcengine/tos-sdk` for Node and a separately documented browser SDK.                             | OpenDAL `services-tos` for native TOS and `services-tos-s3` for the AWS-signing endpoint. | Start with a native byte source using caller-supplied signing. Qualify versioned reads before writes or filesystem projection. |
+| QingStor       | Official `qingstor-sdk` JavaScript client. Its browser guide uses a separate signing server.                 | OpenDAL `services-qingstor` targets the S3-compatible endpoint.                           | Compare the native endpoint and SDK signatures separately. A native Rust client is still a candidate for custom work.          |
+| UPYUN          | Official JavaScript SDK supports Node and browser. The native REST API distinguishes files from directories. | OpenDAL `services-upyun` exposes the native service.                                      | Start with native metadata and exact file I/O. Preserve deletion and multipart distinctions before any filesystem projection.  |
+
+Sources: [TOS SDK list](https://docs.volcengine.com/docs/torch-object-storage/sdk-overview?lang=en),
+[OpenDAL native TOS](https://opendal.apache.org/docs/rust/opendal/services/struct.Tos.html),
+[TOS S3 endpoint](https://opendal.apache.org/docs/rust/opendal_service_s3/struct.TosS3.html),
+[QingStor SDK](https://github.com/qingstor/qingstor-sdk-js),
+[OpenDAL QingStor](https://opendal.apache.org/docs/rust/opendal/services/struct.Qingstor.html),
+[UPYUN SDK](https://github.com/upyun/node-sdk), [UPYUN REST API](https://docs.upyun.com/api/rest_api/), and
+[OpenDAL UPYUN](https://opendal.apache.org/docs/rust/opendal/services/struct.Upyun.html).
+
+The TOS byte source signs each finalized HEAD or GET request through an application callback. The optional native
+`versionId` selector must match the response version header, and each range must satisfy the strong ETag and exact
+extent checks. This preserves the wire inputs needed by independent signers without installing either SDK. Local Fetch
+tests exercise authorization ordering and refusal paths. Native provider and SDK interoperability remain pending. See
+[TOS HeadObject](https://docs.volcengine.com/docs/torch-object-storage/head-object?lang=en) and
+[TOS GetObject](https://docs.volcengine.com/docs/torch-object-storage/get-object?lang=en).
