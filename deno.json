@@ -107,6 +107,8 @@
     "./archive/cab": "./src/archive/cab.ts",
     "./archive/warc": "./src/archive/warc.ts",
     "./archive/warc/gzip": "./src/archive/warc/gzip.ts",
+    "./archive/wacz": "./src/archive/wacz.ts",
+
     "./archive/wacz/cdxj": "./src/archive/wacz/cdxj.ts",
     "./onedrive": "./src/onedrive.ts",
     "./oci": "./src/oci.ts",
