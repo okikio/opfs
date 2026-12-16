@@ -18,5 +18,5 @@ export async function preview(source: ByteSourceType) {
 ```
 
 The reader matches the index and WARC member to their manifest paths and sizes. It checks archive framing and the
-selected gzip record. Manifest hashes and captured URLs remain declarations. This profile covers preview, with package
-verification, writing, compressed indexes, and replay left open.
+selected gzip record. Call `verifyResource()` to check one complete resource against its manifest SHA-256. Package
+authentication, writing, compressed indexes, and replay remain open.
