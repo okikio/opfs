@@ -15,9 +15,8 @@ mise run test           # the discovered suite on Deno, Node.js and Bun
 Task files live in `.mise/tasks/<family>/<kind>.sh`. Each one only selects a program; the programs live in `tools/`.
 `mise tasks` lists them with their descriptions.
 
-The private `tools/` workspace member owns dnt and Sampo. It shares the root
-`deno.lock`, and `mise run check:package` exercises the resulting tarball in a
-clean project. The root package manifests describe the published library.
+The private `tools/` workspace member owns dnt and Sampo. It shares the root `deno.lock`, and `mise run check:package`
+exercises the resulting tarball in a clean project. The root package manifests describe the published library.
 
 ## Tasks
 
