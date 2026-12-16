@@ -179,7 +179,8 @@
     "./tos": "./src/tos.ts",
     "./vercel": "./src/vercel.ts",
     "./oss": "./src/oss.ts",
-    "./cos": "./src/cos.ts"
+    "./cos": "./src/cos.ts",
+    "./obs": "./src/obs.ts"
   },
   "imports": {
     "zod": "npm:zod@^4.6.7",
