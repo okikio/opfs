@@ -7,7 +7,7 @@ Publication is a separate, manual step that only runs for a commit whose main-pu
 ```text
 changeset in a PR ─► merge to main ─► Release: prepare ─► release/versions PR ─► merge
                                                                                    │
-                   verify on registries ◄─ npm + JSR publish ◄─ Release: publish ◄─┘
+                   verify on registries ◄─ npm + JSR publish ◄─ Publish Registries: publish ◄─┘
                                                  (needs passing main CI on this exact commit)
 ```
 
@@ -45,7 +45,7 @@ opens a pull request. A pull request opened by the workflow token does not start
 
 ## Publish
 
-Dispatch **Release** on `main` with `operation: publish`. Three conditions gate both registry jobs:
+Dispatch **Publish Registries** on `main` with `operation: publish`. Three conditions gate both registry jobs:
 
 - **Recorded evidence.** The latest CI run for a push to `main` on this exact commit must have succeeded
   (`tools/workspace/evidence.ts release`). An older pass does not count when a newer run on the same commit failed.
@@ -53,12 +53,14 @@ Dispatch **Release** on `main` with `operation: publish`. Three conditions gate 
   their steps through the result cache.
 - **No pending changesets.** The version must already be prepared and merged.
 
-The npm job builds the tarball at the release version, checks that exact tarball from a clean consumer
-(`tests/package/verify.mjs`), and publishes it with provenance through npm trusted publishing. The JSR job runs
-`deno publish`. Both authenticate with the workflow's OIDC token; no registry token is stored. Each job then installs
-the published version in a fresh consumer (`tools/releases/consumer.ts`). A registry that already has the version is
-skipped, so a partial failure can be retried with `target: npm` or `target: jsr` at the same commit. After both succeed,
-the workflow tags the commit `v<version>` and creates a GitHub release from the changelog section.
+Quality builds the npm tarball at the manifest version, tests it in a clean consumer and retains it as
+`opfs-npm-candidate`. The npm job downloads those exact bytes and publishes them with provenance. The JSR job publishes
+the TypeScript source from the same commit. Both jobs authenticate through GitHub OIDC in `publish.yml`.
+
+After a partial failure, retry the failed registry on the same commit using `target: npm` or `target: jsr`. If npm
+already has the requested version, its public integrity must match the tested archive. Before tagging the commit or
+creating the GitHub release, the workflow installs the exact version from npm, JSR and JSR's npm compatibility registry
+in clean consumers and retains their logs.
 
 `operation: validate` runs the evidence and Quality checks without publishing.
 

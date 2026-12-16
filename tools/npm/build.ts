@@ -1,5 +1,5 @@
 import { build, emptyDir } from "@deno/dnt";
-import { fromFileUrl, join, resolve } from "jsr:@std/path@1.1.6";
+import { fromFileUrl, join, resolve } from "@std/path";
 
 interface DenoConfigType {
   readonly exports: Readonly<Record<string, string>>;

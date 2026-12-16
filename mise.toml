@@ -1,9 +1,19 @@
-min_version = "2026.11.12"
+min_version = "2026.12.8"
 
 # Mise is the command authority: `mise run <family>:<kind>` runs the same command locally and in CI.
 # Task files live under .mise/tasks/; their programs live under tools/. GitHub Actions owns triggers,
 # permissions and matrices, and calls these tasks.
 [settings]
+experimental = true
+lockfile = true
+locked = true
+lockfile_platforms = [
+  "linux-x64",
+  "linux-arm64",
+  "macos-arm64",
+  "macos-x64",
+  "windows-x64",
+]
 task.output = "keep-order"
 jobs = 4
 
@@ -23,9 +33,19 @@ pinact = { version = "5.0.2", lazy = true }
 shellcheck = { version = "0.11.0", lazy = true }
 zizmor = { version = "1.32.0", lazy = true }
 
+[settings.skills]
+dir = ".agents/skills"
+prune = true
+
+[skills.engineering]
+# The install branch carries reviewed skill bundles and their references.
+source = "git::https://github.com/okikio/skills.git"
+path = "plugins/okikio-guidance/skills/*"
+ref = "install"
+
 [tasks."check"]
 description = "Run every repository check, or name one: mise run check:<kind>"
-run = "mise run 'check:**'"
+depends = ["check:**"]
 
 [tasks."test"]
 description = "Run the discovered suite on Deno, Node.js and Bun"

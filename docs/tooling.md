@@ -5,7 +5,8 @@ failure in a pull request can be reproduced with the command shown in its log. M
 and Bun from `mise.toml`; check tools such as `gitleaks` download the first time their task runs.
 
 ```sh
-mise install            # the pinned runtimes
+mise install --locked   # the pinned runtimes and skills
+mise skills sync        # link the shared guidance for this checkout
 mise run prepare:deps   # the frozen dependency graph from deno.lock (`deno ci`)
 mise run check          # every check
 mise run test           # the discovered suite on Deno, Node.js and Bun
@@ -13,6 +14,10 @@ mise run test           # the discovered suite on Deno, Node.js and Bun
 
 Task files live in `.mise/tasks/<family>/<kind>.sh`. Each one only selects a program; the programs live in `tools/`.
 `mise tasks` lists them with their descriptions.
+
+The private `tools/` workspace member owns dnt and Sampo. It shares the root
+`deno.lock`, and `mise run check:package` exercises the resulting tarball in a
+clean project. The root package manifests describe the published library.
 
 ## Tasks
 

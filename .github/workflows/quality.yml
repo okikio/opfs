@@ -3,6 +3,10 @@ name: Quality
 on:
   workflow_call:
     inputs:
+      release_candidate:
+        description: Retain the verified npm archive at the manifest version
+        type: boolean
+        default: false
       full:
         type: boolean
         default: false
@@ -48,7 +52,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          version: 2026.11.12
+          version: 2026.12.8
           install_args: node
           cache: true
       - name: Select the combined native stack candidate
@@ -103,7 +107,7 @@ jobs:
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         if: steps.passed.outputs.hit != 'true'
         with:
-          version: 2026.11.12
+          version: 2026.12.8
           cache: true
       - uses: $/.github/actions/dependency-cache
         if: steps.passed.outputs.hit != 'true'
@@ -189,7 +193,7 @@ jobs:
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         if: steps.passed.outputs.hit != 'true'
         with:
-          version: 2026.11.12
+          version: 2026.12.8
           cache: true
       - uses: $/.github/actions/dependency-cache
         if: steps.passed.outputs.hit != 'true'
@@ -273,7 +277,7 @@ jobs:
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         if: steps.passed.outputs.hit != 'true'
         with:
-          version: 2026.11.12
+          version: 2026.12.8
           cache: true
       - uses: $/.github/actions/dependency-cache
         if: steps.passed.outputs.hit != 'true'
@@ -333,7 +337,7 @@ jobs:
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         if: steps.passed.outputs.hit != 'true'
         with:
-          version: 2026.11.12
+          version: 2026.12.8
           cache: true
       - uses: $/.github/actions/dependency-cache
         if: steps.passed.outputs.hit != 'true'
@@ -402,7 +406,7 @@ jobs:
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         if: steps.passed.outputs.hit != 'true'
         with:
-          version: 2026.11.12
+          version: 2026.12.8
           cache: true
       - uses: $/.github/actions/dependency-cache
         if: steps.passed.outputs.hit != 'true'
@@ -467,7 +471,7 @@ jobs:
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         if: steps.passed.outputs.hit != 'true'
         with:
-          version: 2026.11.12
+          version: 2026.12.8
           cache: true
       - uses: $/.github/actions/dependency-cache
         if: steps.passed.outputs.hit != 'true'
@@ -524,7 +528,7 @@ jobs:
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         if: steps.passed.outputs.hit != 'true'
         with:
-          version: 2026.11.12
+          version: 2026.12.8
           cache: true
       - uses: $/.github/actions/dependency-cache
         if: steps.passed.outputs.hit != 'true'
@@ -574,11 +578,11 @@ jobs:
           mode: check
           lane: package
           selection: ''
-          bypass: ${{ inputs.fresh }}
+          bypass: ${{ inputs.fresh || inputs.release_candidate }}
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         if: steps.passed.outputs.hit != 'true'
         with:
-          version: 2026.11.12
+          version: 2026.12.8
           cache: true
       - uses: $/.github/actions/dependency-cache
         if: steps.passed.outputs.hit != 'true'
@@ -593,8 +597,25 @@ jobs:
           key: opfs-fixtures-v1-${{ hashFiles('tests/fixtures/store.json') }}
       - run: mise run prepare:fixtures
         if: steps.passed.outputs.hit != 'true'
-      - run: mise run ci:run -- --lane package
+      - name: Test the npm artifact and ecosystem consumers
         if: steps.passed.outputs.hit != 'true'
+        env:
+          RELEASE_CANDIDATE: ${{ inputs.release_candidate }}
+        run: |
+          if [[ "$RELEASE_CANDIDATE" == true ]]; then
+            RELEASE_VERSION=$(node -p 'require("./package.json").version')
+            export RELEASE_VERSION
+          fi
+          mise run ci:run -- --lane package
+      - name: Retain the tested npm tarball
+        if: inputs.release_candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opfs-npm-candidate
+          path: .tmp/npm/okikio-opfs-*.tgz
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
       - name: Retain reports
         if: steps.passed.outputs.hit != 'true' && always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -616,7 +637,7 @@ jobs:
           mode: record
           lane: package
           selection: ''
-          bypass: ${{ inputs.fresh }}
+          bypass: ${{ inputs.fresh || inputs.release_candidate }}
 
   bench:
     needs: plan
@@ -656,7 +677,7 @@ jobs:
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         if: steps.passed.outputs.hit != 'true'
         with:
-          version: 2026.11.12
+          version: 2026.12.8
           cache: true
       - uses: $/.github/actions/dependency-cache
         if: steps.passed.outputs.hit != 'true'
@@ -719,7 +740,7 @@ jobs:
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         if: steps.passed.outputs.hit != 'true'
         with:
-          version: 2026.11.12
+          version: 2026.12.8
           cache: true
       - uses: $/.github/actions/dependency-cache
         if: steps.passed.outputs.hit != 'true'
@@ -773,7 +794,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          version: 2026.11.12
+          version: 2026.12.8
           cache: true
       - uses: $/.github/actions/dependency-cache
       - run: mise run check:security
@@ -791,7 +812,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          version: 2026.11.12
+          version: 2026.12.8
           install_args: node
           cache: true
       - name: Report selected checks

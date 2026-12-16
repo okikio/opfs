@@ -20,7 +20,8 @@
  * @module
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -35,13 +36,27 @@ function run(program: string, args: readonly string[], env: NodeJS.ProcessEnv = 
   if (result.status !== 0) throw new Error(`${program} exited with ${result.status}.`);
 }
 
-/** True when `npm view` finds this exact version on the public registry. */
-function published(name: string, version: string): boolean {
-  const result = spawnSync("npm", ["view", `${name}@${version}`, "version", "--registry=https://registry.npmjs.org/"], {
-    cwd: root,
-    encoding: "utf8",
+/** An existing npm version is reusable only when its public integrity matches the admitted archive. */
+async function npmPublished(version: string, archive: string): Promise<boolean> {
+  const name = encodeURIComponent("@okikio/opfs");
+  const response = await fetch(`https://registry.npmjs.org/${name}/${version}`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(30_000),
   });
-  return result.status === 0 && result.stdout.trim() === version;
+  if (response.status === 404) {
+    await response.body?.cancel();
+    return false;
+  }
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`npm metadata request failed with HTTP ${response.status}.`);
+  }
+  const metadata = await response.json() as { dist?: { integrity?: string } };
+  const integrity = "sha512-" + createHash("sha512").update(readFileSync(archive)).digest("base64");
+  if (metadata.dist?.integrity !== integrity) {
+    throw new Error(`The public npm archive for @okikio/opfs@${version} differs from the tested archive.`);
+  }
+  return true;
 }
 
 const pending = () =>
@@ -52,7 +67,11 @@ const sampo = `${root}/node_modules/.bin/sampo`;
 
 if (import.meta.main) {
   const { values } = parseArgs({
-    options: { operation: { type: "string", default: "plan" }, target: { type: "string", default: "both" } },
+    options: {
+      operation: { type: "string", default: "plan" },
+      target: { type: "string", default: "both" },
+      archive: { type: "string" },
+    },
   });
   const targets = values.target === "both" ? ["npm", "jsr"] : [values.target];
   if (!targets.every((target) => target === "npm" || target === "jsr")) {
@@ -72,28 +91,22 @@ if (import.meta.main) {
       }
       run(sampo, ["release"]);
       versions(root, true);
+      run("deno", ["fmt", "CHANGELOG.md"]);
       break;
     case "publish": {
       if (pending()) throw new Error("Prepare and merge the release version before publishing pending changesets.");
       const version = versions(root);
       for (const target of targets) {
         if (target === "npm") {
-          if (published("@okikio/opfs", version)) {
-            console.log(`@okikio/opfs@${version} is already on npm.`);
+          const archive = values.archive;
+          if (!archive || !existsSync(archive)) {
+            throw new Error("Pass the npm archive retained by Quality with --archive.");
+          }
+          if (await npmPublished(version, archive)) {
+            console.log(`The tested @okikio/opfs@${version} archive is already on npm.`);
             continue;
           }
-          // Build at the real version, check that exact tarball from a clean consumer, then publish it.
-          const built = spawnSync("deno", ["run", "--config", "deno.json", "--frozen", "-A", "tools/npm/pack.ts"], {
-            cwd: root,
-            encoding: "utf8",
-            stdio: ["ignore", "pipe", "inherit"],
-          });
-          const tarball = built.stdout.trim().split("\n").at(-1);
-          if (built.status !== 0 || !tarball?.endsWith(".tgz")) {
-            throw new Error("tools/npm/pack.ts did not build a tarball.");
-          }
-          run("node", ["tests/package/verify.mjs", tarball]);
-          run("npm", ["publish", tarball, "--provenance", "--access", "public"]);
+          run("npm", ["publish", archive, "--provenance", "--access", "public"]);
         } else {
           run("deno", ["publish", "--frozen"]);
         }
@@ -101,7 +114,7 @@ if (import.meta.main) {
       break;
     }
     case "verify":
-      for (const target of targets) run("deno", ["run", "-A", "tools/releases/consumer.ts", target]);
+      run("deno", ["run", "-A", "tools/releases/consumer.ts", values.target]);
       break;
     default:
       throw new TypeError("--operation is plan, version, publish or verify.");

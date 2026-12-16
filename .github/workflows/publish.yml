@@ -1,0 +1,170 @@
+name: Publish Registries
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Validate without writing to registries, or publish the current main revision
+        type: choice
+        options: [validate, publish]
+        default: validate
+      target:
+        description: Registry to publish, or to retry after a partial failure
+        type: choice
+        options: [both, npm, jsr]
+        default: both
+      fresh:
+        description: Run every selected lane even if the same inputs passed, and rebuild Deno compiler state
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Publishing needs a recorded pass, not only this run's checks: the latest CI run for a push to
+  # main on this exact commit must have succeeded.
+  evidence:
+    name: Require passing main CI for this commit
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.operation == 'validate' || inputs.operation == 'publish')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: 2026.12.8
+          install_args: node
+          cache: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: node tools/workspace/evidence.ts release --sha "$SHA"
+
+  tested:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.operation == 'validate' || inputs.operation == 'publish')
+    uses: $/.github/workflows/quality.yml
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    with:
+      full: true
+      release_candidate: ${{ inputs.operation == 'publish' && inputs.target != 'jsr' }}
+      fresh: ${{ inputs.fresh || false }}
+
+  npm:
+    if: inputs.operation == 'publish' && inputs.target != 'jsr'
+    needs: [evidence, tested]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # npm trusted publishing exchanges this OIDC token; no registry token is stored.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: 2026.12.8
+          cache: true
+      - uses: $/.github/actions/dependency-cache
+      - run: mise run prepare:deps
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: opfs-npm-candidate
+          path: .tmp/release-candidate
+      - name: Publish the verified npm tarball
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          mise run release -- --operation publish --target npm --archive ".tmp/release-candidate/okikio-opfs-$version.tgz"
+
+  jsr:
+    if: inputs.operation == 'publish' && inputs.target != 'npm'
+    needs: [evidence, tested]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # JSR accepts this repository's GitHub Actions OIDC token for the linked package.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: 2026.12.8
+          cache: true
+      - uses: $/.github/actions/dependency-cache
+      - run: mise run prepare:deps
+      - name: Publish the source package for this revision
+        run: mise run release -- --operation publish --target jsr
+
+  verify:
+    name: Verify exact public registry packages
+    needs: [npm, jsr]
+    if: always() && (needs.npm.result == 'success' || needs.jsr.result == 'success') && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: 2026.12.8
+      - run: mise run prepare:deps
+      - run: mise run release -- --operation verify --target both
+      - name: Retain public consumer evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-registry-consumers
+          path: .tmp/releases/consumers
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+  tags:
+    name: Tag the published revision
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Create the version tag and GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./package.json").version')
+          tag="v$version"
+          if gh release view "$tag" --repo "$REPOSITORY" >/dev/null 2>&1; then exit 0; fi
+          notes=$(node -e 'const t=require("fs").readFileSync("CHANGELOG.md","utf8");const v=process.argv[1];const m=t.split(/^## /m).find(s=>s.startsWith(v));process.stdout.write(m?m.slice(v.length).trim():"")' "$version")
+          gh release create "$tag" --repo "$REPOSITORY" --target "$SHA" --title "$tag" --notes "${notes:-Release $tag}"
