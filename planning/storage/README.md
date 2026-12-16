@@ -4,7 +4,9 @@ This directory preserves the planning inputs for maintainers implementing the re
 Start with [current implementation status](../../docs/expansion.md), then use the [research plan](research/PLAN.md),
 [extension contracts](research/EXTENSIONS.md) and [preview routing](research/PREVIEW.md) to find a proposed capability.
 The [group index](GROUPS.md) shows all 45 proposed owners and their remaining boundaries without changing historical
-catalog records or treating one implementation as completion of a whole family.
+catalog records or treating one implementation as completion of a whole family. The
+[TypeScript and Rust route guide](CONSUMERS.md) generates a per-record queue for comparing direct clients, optional
+bindings and first-party implementations.
 
 The catalog, routing records and focused inventories are retained byte-for-byte from the local
 `storage-expansion-20261105` handoff. They describe proposals at that checkpoint, not current support. The catalog has
