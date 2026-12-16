@@ -176,7 +176,8 @@
     "./seafile": "./src/seafile.ts",
     "./content/arfs": "./src/content/arfs.ts",
     "./arweave": "./src/arweave.ts",
-    "./content/arweave": "./src/content/arweave.ts"
+    "./content/arweave": "./src/content/arweave.ts",
+    "./cmis": "./src/cmis.ts"
   },
   "dependencies": {
     "@std/async": "npm:@jsr/std__async@^1.5.0",
