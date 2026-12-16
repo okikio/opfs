@@ -61,10 +61,8 @@
     "./request": "./src/request.ts"
   },
   "imports": {
-    "@okikio/undent": "jsr:@okikio/undent@^0.3.3",
     "drizzle-orm": "npm:drizzle-orm@^0.45.2",
     "zod": "npm:zod@^4.6.7",
-    "deno": "npm:@types/deno@latest",
     "@std/async": "jsr:@std/async@^1.5.0",
     "@std/bytes": "jsr:@std/bytes@^1.0.6",
     "@std/path": "jsr:@std/path@^1.1.6",

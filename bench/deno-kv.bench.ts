@@ -1,4 +1,4 @@
-/// <reference types="deno" />
+/// <reference types="@types/deno" />
 import { bench, do_not_optimize, group } from "mitata";
 import { expectBytes, finish, payload as createPayload, report } from "./result.ts";
 

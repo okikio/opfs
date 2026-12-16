@@ -1,4 +1,4 @@
-/// <reference types="deno" />
+/// <reference types="@types/deno" />
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 

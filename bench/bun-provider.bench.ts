@@ -1,4 +1,4 @@
-/// <reference types="bun-types" />
+/// <reference types="@types/bun" />
 import { equal } from "node:assert/strict";
 import { expectReceipt, observeProvider } from "./provider-contract.ts";
 import { phase } from "./provider-phase.ts";
