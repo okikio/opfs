@@ -1,5 +1,6 @@
 /** Bounded physical numeric Parquet previews over a borrowed stable byte source. @module */
 import type { ByteSourceType } from "../source.ts";
+import { unpackSnappy } from "../archive/snappy-block.ts";
 import {
   ArchiveBudget,
   ArchiveError,
@@ -540,6 +541,7 @@ interface PageType {
   definition: number;
   repetition: number;
   nulls?: number;
+  compressed?: boolean;
   crc?: number;
 }
 
@@ -596,6 +598,7 @@ function page(cursor: Compact, offset: number): PageType {
       cursor.type(t, 12);
       let count: number | undefined, rows: number | undefined, nulls: number | undefined, encoding: number | undefined;
       let definition: number | undefined, repetition: number | undefined;
+      let compressed = true;
       cursor.fields({
         1: (t) => {
           count = cursor.number(t);
@@ -616,7 +619,7 @@ function page(cursor: Compact, offset: number): PageType {
           repetition = cursor.number(t);
         },
         7: (t) => {
-          cursor.bool(t);
+          compressed = cursor.bool(t);
         },
       });
       const size = required(rows, "v2 page rows");
@@ -628,6 +631,7 @@ function page(cursor: Compact, offset: number): PageType {
         nulls: required(nulls, "v2 null count"),
         definition: required(definition, "v2 definition length"),
         repetition: required(repetition, "v2 repetition length"),
+        compressed,
       };
       if (v2.nulls! > size) invalid("Parquet v2 null count exceeds rows.");
     },
@@ -853,7 +857,7 @@ export async function openParquet(
         !chunk || chunk.physical !== field.physical || chunk.path.length !== 1 || chunk.path[0] !== field.name ||
         chunk.values !== group.rows
       ) invalid("Parquet column chunk disagrees with the flat schema or row count.");
-      if (chunk.codec !== 0) reason ??= "Compression is unsupported.";
+      if (chunk.codec !== 0 && chunk.codec !== 1) reason ??= "Compression is unsupported.";
       if (chunk.dictionary !== undefined || chunk.encodings.some((encoding) => encoding !== 0 && encoding !== 3)) {
         reason ??= "Value encoding/dictionaries are unsupported.";
       }
@@ -937,7 +941,7 @@ export async function openParquet(
         },
       }, signal);
       const readMeter = new Meter(policy, signal);
-      const plans: { page: PageType; group: number; row: number; selected: boolean }[] = [];
+      const plans: { page: PageType; snappy: boolean; group: number; row: number; selected: boolean }[] = [];
       for (let g = 0; g < groupList.length; g++) {
         const group = groupList[g]!, base = rowGroups[g]!.offset;
         if (length === 0 || base >= offset + length || base + group.rows <= offset) continue;
@@ -968,8 +972,9 @@ export async function openParquet(
           if (p.version === 1 && (![3, 4].includes(p.definition) || ![3, 4].includes(p.repetition))) {
             invalid("Parquet v1 level encoding is invalid.");
           }
-          if (p.stored !== p.decoded || p.stored > chunk.end - at - p.header) {
-            invalid("Parquet uncompressed page size exceeds its chunk or differs from stored size.");
+          const snappy = chunk.codec === 1 && p.compressed !== false;
+          if ((!snappy && p.stored !== p.decoded) || p.stored > chunk.end - at - p.header) {
+            invalid("Parquet page extent exceeds its chunk or contradicts its compression.");
           }
           if (p.version === 1 && column.optional && p.definition !== 3) {
             unsupported("Parquet optional levels require RLE/bit-packed encoding.");
@@ -980,6 +985,7 @@ export async function openParquet(
           readMeter.retain(160);
           plans.push({
             page: p,
+            snappy,
             group: g,
             row: base + count,
             selected: base + count < offset + length && base + count + p.rows > offset,
@@ -995,7 +1001,8 @@ export async function openParquet(
       let bodyBytes = 0, bodyRequests = 0;
       for (const plan of plans) {
         if (plan.selected) {
-          if (plan.page.stored > policy.page) limit("Page byte");
+          if (Math.max(plan.page.stored, plan.page.decoded) > policy.page) limit("Page byte");
+          if (plan.snappy) operation.decoded(plan.page.decoded);
           bodyBytes = exact(BigInt(bodyBytes) + BigInt(plan.page.stored), "selected page bytes");
           if (plan.page.stored !== 0) bodyRequests++;
         }
@@ -1030,9 +1037,15 @@ export async function openParquet(
           );
           continue;
         }
-        const body = (await operation.read(p.offset + p.header, p.stored)).slice();
-        if (p.crc !== undefined && ((crc32(body) ^ 0xffffffff) >>> 0) !== p.crc) {
+        const stored = (await operation.read(p.offset + p.header, p.stored)).slice();
+        if (p.crc !== undefined && ((crc32(stored) ^ 0xffffffff) >>> 0) !== p.crc) {
           throw new ArchiveError("checksum-mismatch", "Parquet selected page CRC32 mismatch.");
+        }
+        let body = stored;
+        if (plan.snappy && p.version === 1) {
+          body = unpackSnappy(stored, p.decoded, (size) => {
+            if (size !== p.decoded) invalid("Parquet Snappy size disagrees with its page header.");
+          });
         }
         let start = 0, levelBytes = new Uint8Array();
         if (column.optional) {
@@ -1050,7 +1063,15 @@ export async function openParquet(
             levelBytes = body.subarray(0, start);
           }
         }
-        const payload = body.subarray(start), data = view(payload);
+        let payload = body.subarray(start);
+        if (plan.snappy && p.version === 2) {
+          const expected = p.decoded - start;
+          if (expected < 0) invalid("Parquet v2 level bytes exceed the decoded page extent.");
+          payload = unpackSnappy(payload, expected, (size) => {
+            if (size !== expected) invalid("Parquet Snappy size disagrees with its v2 values extent.");
+          });
+        }
+        const data = view(payload);
         let present = 0;
         const emit = (row: number, valid: boolean): void => {
           readMeter.step();
