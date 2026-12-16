@@ -141,7 +141,9 @@ export function steps(lane: LaneType, options: { runtime?: string; shard?: strin
     case "bench":
       // Provider and browser benchmarks start their own containers or browsers; the rest share one runner.
       if (options.kind === "providers") return [() => task("bench:providers")];
-      if (options.kind === "browser") return [() => task("prepare:browser", "chromium"), () => task("bench:browser")];
+      if (options.kind === "browser") {
+        return [() => task("prepare:browser", "chromium"), () => task("bench:browser", "--project", "chromium")];
+      }
       return [() => task("bench:run", ...shard)];
     case "stress":
       return [() => task("test:stress", ...shard), () => task("test:coverage")];
