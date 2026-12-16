@@ -1452,6 +1452,16 @@ try {
     for(const fixture of parquetNative.fixtures){
       const dataset=await openParquet(createByteSource(fromBase64(fixture.file.base64)));
       if(dataset.rows!==fixture.rows||dataset.rowGroups.length!==fixture.rowGroups.length||dataset.integrity!=='metadata-unverified')throw new Error('Packed Parquet metadata changed');
+      if(fixture.case==='snappy'){
+        if(!dataset.columns[0].readable)throw new Error('Packed Parquet Snappy column is unreadable');
+        const column=fixture.columns[0];
+        const expected=parquetExpected(column.name,fromBase64(column.physicalLittleEndian.base64));
+        const mask=fromBase64(column.validity.base64);
+        parquetCompare(await dataset.read(0),expected,mask);
+        const offset=5,length=3;
+        parquetCompare(await dataset.read(0,{offset,length}),expected.slice(offset,offset+length),mask.slice(offset,offset+length));
+        continue;
+      }
       if(!fixture.supported){
         if(dataset.columns[0].readable)throw new Error('Packed Parquet unsupported column became readable');
         let refused=false;try{await dataset.read(0);}catch(error){if(error?.code!=='unsupported-profile')throw error;refused=true;}
