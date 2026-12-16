@@ -1058,7 +1058,7 @@ export async function openParquet(
         let body = stored;
         if (plan.snappy && p.version === 1) {
           body = unpackSnappy(stored, p.decoded, (size) => {
-            if (size !== p.decoded) invalid("Parquet Snappy size disagrees with its page header.");
+            if (size !== p.decoded) throw invalid("Parquet Snappy size disagrees with its page header.");
           });
         }
         let start = 0, levelBytes = new Uint8Array();

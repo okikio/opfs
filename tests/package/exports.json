@@ -623,6 +623,17 @@
     "interface Lz4OptionsType",
     "interface Lz4ResultType"
   ],
+  "./archive/lzip": [
+    "reference ArchiveError",
+    "reference ArchiveErrorCodeType",
+    "reference ArchiveLedgerType",
+    "reference ArchiveLimitsType",
+    "reference ArchiveWorkType",
+    "reference ByteSourceType",
+    "reference LzmaLimitsType",
+    "function readLzip",
+    "reference SourceReadOptionsType"
+  ],
   "./archive/lzma": [
     "reference ArchiveError",
     "reference ArchiveErrorCodeType",
