@@ -531,9 +531,9 @@ function typed(registry: RegistryType): string {
   const owned = (name: string): string => {
     const pkg = packages.find((pkg) => name === pkg.name || name.startsWith(pkg.name + "/"));
     if (!pkg) throw new Error(`Undeclared typed fixture package ${name}`);
-    return JSON.stringify(
-      spec(pkg, name === pkg.name ? "." : "../../.mise/tasks/" + name.slice(pkg.name.length + 1)),
-    );
+    const key = name === pkg.name ? "." : "." + name.slice(pkg.name.length);
+    if (!pkg.keys.includes(key)) throw new Error(`Undeclared typed fixture export ${name}`);
+    return JSON.stringify(spec(pkg, key));
   };
   if (packages.some((pkg) => pkg.name === "@okikio/opfs")) {
     return `${header}
