@@ -3,7 +3,6 @@ import { deepEqual, equal, rejects } from "node:assert/strict";
 import { createVercelClient, VERCEL_PROFILE, VercelCompletionError, VercelPublicationError } from "../src/vercel.ts";
 import type { VercelOptionsType } from "../src/vercel.ts";
 
-
 const api = "https://api.example/api/blob";
 const url = "https://content.example/path/item";
 const metadata = { pathname: "path/item", url, downloadUrl: url };
