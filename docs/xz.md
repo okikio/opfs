@@ -42,10 +42,10 @@ range. Each selected block decodes from its own beginning; preceding blocks need
 inside one block still costs decoding that block's preceding bytes. The reader copies only selected bytes into its
 returned array and discards other decoded output. It does not buffer an entire decoded block.
 
-With `verify: true`, each selected block is drained through its exact end and its CRC32 or CRC64 is verified before the
-method returns. `checks` identifies those blocks. No statement about unrelated payload blocks follows from that result.
-A complete range over the whole declared stream verifies every block, including declared zero-length blocks. A stream
-with no blocks has no payload checks to report.
+With `verify: true`, each selected block is drained through its exact end and its configured block check is verified
+before the method returns. `checks` identifies those blocks. No statement about unrelated payload blocks follows from
+that result. A complete range over the whole declared stream verifies every block, including declared zero-length
+blocks. A stream with no blocks has no payload checks to report.
 
 With `verify: false`, the reader may cancel a block after the selected prefix. `decoding: "prefix"` means complete
 structural termination is unverified; `"complete"` means the codec reached its terminal state. The codec's output
@@ -54,8 +54,8 @@ bytes than its returned length. CRC32 and CRC64 checks report `pending` whenever
 codec happened to reach the block's end. The `none` profile reports `not-provided` rather than inventing checksum
 evidence.
 
-Payload CRC32 or CRC64 covers the original decoded block bytes. It is not a checksum of the compressed extent and there
-is no extra whole-stream payload CRC. Neither CRC authenticates a file or establishes who published it. Errors keep
+The payload check covers the original decoded block bytes. It is not a checksum of the compressed extent and there is no
+extra whole-stream payload CRC. A block check does not authenticate a file or establish who published it. Errors keep
 archive categories (`invalid-archive`, `unsupported-profile`, `budget-exceeded`, `checksum-mismatch`) or preserve the
 original provider/abort failure.
 
