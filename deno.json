@@ -179,7 +179,8 @@
     "./archive/lzip": "./src/archive/lzip.ts",
     "./tos": "./src/tos.ts",
     "./vercel": "./src/vercel.ts",
-    "./oss": "./src/oss.ts"
+    "./oss": "./src/oss.ts",
+    "./cos": "./src/cos.ts"
   },
   "imports": {
     "drizzle-orm": "npm:drizzle-orm@^0.45.2",
