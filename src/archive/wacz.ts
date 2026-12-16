@@ -1,6 +1,7 @@
 /** Open a plain CDXJ index and its stored gzip records inside one WACZ package. @module */
 import { z } from "zod";
 import { ArchiveError, integer, invalid, unsupported } from "./record.ts";
+import { Sha256 } from "./sha256.ts";
 import { openZip } from "./zip.ts";
 import { parseCdxj } from "./wacz/cdxj.ts";
 import type { CdxjRecordType } from "./wacz/cdxj.ts";
@@ -52,6 +53,8 @@ export interface WaczIndexType {
   readonly captures: readonly CdxjRecordType[];
   /** Open the gzip record at the zero-based capture index. */
   openRecord(index: number): Promise<WarcArchiveType>;
+  /** Check one complete resource against the SHA-256 declaration in the manifest. */
+  verifyResource(path: string): Promise<void>;
 }
 
 /**
@@ -60,8 +63,8 @@ export interface WaczIndexType {
  * The manifest must name the index and each referenced WARC file at its exact ZIP
  * path and size. Read a capture by ordinal. Its stored ZIP member is accessed by
  * range and the selected gzip record is verified before it is returned.
- * Manifest hashes are declarations. This operation does not authenticate the
- * package, read pages, or resolve compressed CDXJ indexes or revisit records.
+ * Call verifyResource to check a complete manifest resource. The manifest itself
+ * is not authenticated. Pages, compressed indexes, and revisit records are separate profiles.
  */
 export async function openWacz(
   source: ByteSourceType,
@@ -92,18 +95,40 @@ export async function openWacz(
   }
   const manifest = ManifestSchema.safeParse(JSON.parse(await readText("datapackage.json")));
   if (!manifest.success) invalid("Invalid WACZ 1.1.1 manifest resource declarations.");
-  const sizes = new Map<string, number>();
+  const resources = new Map<string, (typeof manifest.data.resources)[number]>();
   for (const resource of manifest.data.resources) {
-    if (sizes.has(resource.path)) invalid("WACZ manifest contains duplicate resource paths.");
-    sizes.set(resource.path, resource.bytes);
+    if (resources.has(resource.path)) invalid("WACZ manifest contains duplicate resource paths.");
+    resources.set(resource.path, resource);
   }
   const index = files.get(indexPath);
-  if (index === undefined || sizes.get(indexPath) !== index.size) {
+  if (index === undefined || resources.get(indexPath)?.bytes !== index.size) {
     invalid("WACZ manifest does not bind the selected index.");
   }
   const captures = Object.freeze(parseCdxj(await readText(indexPath), { maxCharacters: maxTextBytes, maxRecords }));
   return {
     captures,
+    async verifyResource(path) {
+      const file = files.get(path);
+      const resource = resources.get(path);
+      if (!file || !resource || file.size !== resource.bytes) invalid("WACZ resource is missing or its size differs.");
+      if (file.encrypted || file.kind !== "file") unsupported("WACZ resource cannot be verified as a file.");
+      const hash = new Sha256();
+      if (file.method === 0 && file.size !== 0) {
+        // A stored member supports direct ranges, so verification holds one chunk at a time.
+        for (let offset = 0; offset < file.size; offset += 65536) {
+          const length = Math.min(file.size - offset, 65536);
+          hash.update((await zip.read(file.id, { offset, length, verify: false })).bytes);
+        }
+      } else {
+        // Decoding every compressed prefix would multiply work. The text ceiling
+        // bounds the one complete read for non-STORED resources.
+        hash.update((await zip.read(file.id, { verify: true, maxOutputBytes: maxTextBytes })).bytes);
+      }
+      signal?.throwIfAborted();
+      if ("sha256:" + hash.hex() !== resource.hash.toLowerCase()) {
+        throw new ArchiveError("checksum-mismatch", "WACZ resource SHA-256 differs from its manifest.");
+      }
+    },
     async openRecord(ordinal) {
       integer(ordinal, "WACZ capture ordinal");
       const capture = captures[ordinal];
@@ -113,7 +138,9 @@ export async function openWacz(
       }
       const path = `archive/${capture.filename}`;
       const file = files.get(path);
-      if (!file || sizes.get(path) !== file.size) invalid("WACZ capture does not resolve to a manifest resource.");
+      if (!file || resources.get(path)?.bytes !== file.size) {
+        invalid("WACZ capture does not resolve to a manifest resource.");
+      }
       if (file.encrypted || file.kind !== "file" || file.method !== 0) {
         unsupported("Indexed WACZ capture reads require an unencrypted STORED WARC member.");
       }

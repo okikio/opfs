@@ -130,5 +130,5 @@ For WARC interoperability, [`warcio.js`](https://github.com/webrecorder/warcio.j
 [`warcat`](https://docs.rs/warcat/latest/warcat/) crate are independent reader/writer candidates. The
 [WACZ 1.1.1 format](https://specs.webrecorder.net/wacz/1.1.1/) composes a ZIP directory, WARC files, CDXJ index lines,
 and a package manifest. OPFS can open a selected gzip record once an index provides its extent. The WACZ preview binds
-plain index rows to manifest-declared ZIP members by path and size. Manifest hash verification, compressed indexes and
-replay remain open.
+plain index rows to manifest-declared ZIP members by path and size. The separate resource verification operation checks
+the complete resource against its declared SHA-256. Package authentication, compressed indexes and replay remain open.
