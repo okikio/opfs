@@ -23,14 +23,15 @@ export default defineConfig({
     baseURL: first,
     trace: "retain-on-failure",
   },
+  // Both loopback origins deliberately serve the same Vite project. Playwright owns their lifetimes.
   webServer: [
     {
-      command: "deno run --frozen -A npm:vite@^8.3.8 ../.. --host 127.0.0.1 --port 4173 --strictPort",
+      command: "deno run --frozen -A npm:vite@^8.3.8 ../.. --host 127.0.0.1 --port 4173 --strictPort --bypass-lock",
       url: firstReady,
       reuseExistingServer: !ci,
     },
     {
-      command: "deno run --frozen -A npm:vite@^8.3.8 ../.. --host 127.0.0.1 --port 4174 --strictPort",
+      command: "deno run --frozen -A npm:vite@^8.3.8 ../.. --host 127.0.0.1 --port 4174 --strictPort --bypass-lock",
       url: secondReady,
       reuseExistingServer: !ci,
     },

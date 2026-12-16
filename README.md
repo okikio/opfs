@@ -425,7 +425,6 @@ mise install --locked
 mise skills sync
 ```
 
-Start with [AGENTS.md](AGENTS.md) for project rules. Mise links the shared skills
-and bundled guides into `.agents/skills/`. To review a skill update, run
-`MISE_LOCKED=false mise skills upgrade engineering --dry-run`. Commit the
-updated `mise.lock` after reviewing and applying an upgrade.
+Start with [AGENTS.md](AGENTS.md) for project rules. Mise links the shared skills and bundled guides into
+`.agents/skills/`. To review a skill update, run `MISE_LOCKED=false mise skills upgrade engineering --dry-run`. Commit
+the updated `mise.lock` after reviewing and applying an upgrade.
