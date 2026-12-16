@@ -93,7 +93,6 @@ if (Deno.args.includes("--verify")) {
     stdin: "null",
     stdout: "inherit",
     stderr: "inherit",
-  })
-    .output();
+  }).spawn().status;
   if (!verified.success) throw new Error(`The npm artifact check exited ${verified.code}.`);
 }
