@@ -59,3 +59,18 @@ extent checks. This preserves the wire inputs needed by independent signers with
 tests exercise authorization ordering and refusal paths. Native provider and SDK interoperability remain pending. See
 [TOS HeadObject](https://docs.volcengine.com/docs/torch-object-storage/head-object?lang=en) and
 [TOS GetObject](https://docs.volcengine.com/docs/torch-object-storage/get-object?lang=en).
+
+### Alibaba OSS, Tencent COS and Huawei OBS
+
+| Catalog ID    | TypeScript or JavaScript                                                                                                                                                                          | Rust                                                                                                                                                                              | Decision                                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `alibaba-oss` | [ali-oss](https://github.com/ali-sdk/ali-oss) for browser and Node.js. [Official TypeScript V2](https://help.aliyun.com/en/oss/developer-reference/oss-typescript-sdk-v2-preview/) is in preview. | [OpenDAL `services-oss`](https://opendal.apache.org/docs/rust/opendal/services/struct.Oss.html) or [Alibaba OSS Rust V2](https://github.com/aliyun/alibabacloud-oss-rust-sdk-v2). | OPFS reads ranges of regular objects with a caller-owned signer. Use the SDKs as comparison implementations. |
+| `tencent-cos` | [Node.js SDK](https://github.com/tencentyun/cos-nodejs-sdk-v5) or [browser SDK](https://github.com/tencentyun/cos-js-sdk-v5).                                                                     | [OpenDAL `services-cos`](https://opendal.apache.org/docs/rust/opendal/services/struct.Cos.html).                                                                                  | Test native COS request signing, versioning and CRC64 before adopting the object contract.                   |
+| `huawei-obs`  | Separate [Node.js and BrowserJS SDKs](https://support.huaweicloud.com/intl/en-us/sdkreference-obs/obs_02_0001.html).                                                                              | [OpenDAL `services-obs`](https://opendal.apache.org/docs/rust/opendal/services/struct.Obs.html).                                                                                  | Qualify native endpoint addressing and versioned reads before exposing an OBS profile.                       |
+
+The [OSS HeadObject](https://www.alibabacloud.com/help/en/oss/developer-reference/headobject) response identifies the
+object type. OPFS requires a regular object because a version of a
+[symlink](https://www.alibabacloud.com/help/en/oss/developer-reference/putsymlink) can point to the latest version of
+its target. The [OSS GetObject](https://www.alibabacloud.com/help/en/oss/developer-reference/getobject) API can also
+send the full object when a range is invalid. The client refuses that response for an exact range read. Local Fetch
+tests cover both cases. OSS credentials and live SDK interoperability still need provider qualification.
