@@ -173,7 +173,8 @@
     "./dataset/bam": "./src/dataset/bam.ts",
     "./amqp": "./src/amqp.ts",
     "./kafka": "./src/kafka.ts",
-    "./netlify": "./src/netlify.ts"
+    "./netlify": "./src/netlify.ts",
+    "./archive/snappy": "./src/archive/snappy.ts"
   },
   "imports": {
     "@okikio/undent": "jsr:@okikio/undent@^0.3.3",
