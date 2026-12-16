@@ -1,7 +1,7 @@
 import { it } from "node:test";
-import { deepEqual, rejects } from "node:assert/strict";
+import { deepEqual, equal, rejects } from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { readLzip } from "../src/archive/lzip.ts";
+import { openLzip, readLzip } from "../src/archive/lzip.ts";
 import { createByteSource } from "../src/source.ts";
 
 // Raw LZMA from XZ Utils 5.8.4. The authored envelope was decoded by xz --format=lzip.
@@ -21,4 +21,28 @@ it("rejects corrupt trailers and bytes beyond the member extent", async () => {
   corrupt[corrupt.length - 20]! ^= 1;
   await rejects(readLzip(createByteSource(corrupt)), /CRC32 mismatch/u);
   await rejects(readLzip(createByteSource(Buffer.concat([member, member]))), /member extent/u);
+});
+
+it("indexes native-accepted concatenated members and reads only the selected payload", async () => {
+  // XZ Utils 5.8.4 reads the two concatenated envelopes as two identical plaintexts.
+  const source = createByteSource(Buffer.concat([member, member]));
+  const reads: number[] = [];
+  const archive = await openLzip({
+    ...source,
+    read(offset, length, options) {
+      reads.push(offset);
+      return source.read(offset, length, options);
+    },
+  });
+  deepEqual(archive.members, [
+    { offset: 0, packedBytes: member.length, decodedBytes: 25n },
+    { offset: member.length, packedBytes: member.length, decodedBytes: 25n },
+  ]);
+  deepEqual(reads, [member.length * 2 - 20, member.length, member.length - 20, 0]);
+  const opened = reads.length;
+  deepEqual(await archive.read(1), new TextEncoder().encode("Lzip independent fixture\n"));
+  equal(reads.slice(opened).every((offset) => offset >= member.length), true);
+  await rejects(archive.read(2), /out of range/u);
+  await rejects(openLzip(source, { maxRequests: 3 }), /Request limit/u);
+  await rejects(openLzip(createByteSource(Buffer.concat([member, member, Buffer.of(1)]))), /extent/u);
 });
