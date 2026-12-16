@@ -87,3 +87,13 @@ response against a requested version and refuses the native `Symlink` object typ
 headers exposed by CORS. Customer-provided server-side encryption keys and website redirects are outside this read
 profile. See [OBS object metadata](https://support.huaweicloud.com/intl/en-us/api-obs/obs_04_0084.html) and
 [OBS object download](https://support.huaweicloud.com/intl/en-us/api-obs/obs_04_0083.html).
+
+### QingStor native reads
+
+`openQingStorSource` uses the native `version_id` query key and QingStor's own header signing. The caller can sign for a
+browser with `x-qs-date` if the bucket's CORS policy allows the request. The source requires a strong HEAD validator and
+checks the GET version receipt when a version was requested. Rust consumers can use OpenDAL's QingStor S3 endpoint for
+S3 operations. A consumer needing native QingStor signing can supply its own transport and signer. See
+[QingStor versions](https://docsv4.qingcloud.com/user_guide/development_docs/api/api_list/storage/object_storage/bucket/version/),
+[Get Object](https://docsv4.qingcloud.com/user_guide/development_docs/api/api_list/storage/object_storage/object/basic_opt/get/),
+and [browser signing](https://docsv4.qingcloud.com/user_guide/storage/object_storage/beat_practices/app_integration/).
