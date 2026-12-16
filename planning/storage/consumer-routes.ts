@@ -55,6 +55,22 @@ const exact = new Map<string, Route>([
     "Wasm through a caller-supplied IndexedDB binding",
     "Preserve database transaction lifetime",
   ]],
+  ["alibaba-oss", [
+    "ali-oss or official OSS TypeScript V2 preview; OPFS native read source",
+    "OpenDAL services-oss or official Alibaba OSS Rust V2",
+    "Refuse symlinks and verify the returned version for exact reads",
+  ]],
+  ["tencent-cos", [
+    "cos-nodejs-sdk-v5 or cos-js-sdk-v5",
+    "OpenDAL services-cos",
+    "Qualify COS XML signing and CRC64 independently",
+  ]],
+  ["huawei-obs", [
+    "Huawei OBS SDK for Node.js or BrowserJS",
+    "OpenDAL services-obs",
+    "Qualify the native version header and endpoint addressing",
+  ]],
+
   ["volcengine-tos", [
     "Official @volcengine/tos-sdk; OPFS native read source",
     "OpenDAL services-tos or services-tos-s3",
