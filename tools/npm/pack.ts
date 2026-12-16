@@ -90,7 +90,11 @@ async function run(args: string[], capture = false): Promise<Deno.CommandOutput>
 const tarball = await pack();
 console.log(tarball);
 if (Deno.args.includes("--verify")) {
-  const verified = await new Deno.Command("node", { args: ["tests/package/verify.ts", tarball], stdin: "null" })
-    .output();
+  const verified = await new Deno.Command("node", {
+    args: ["tests/package/verify.mjs", tarball],
+    stdin: "null",
+    stdout: "inherit",
+    stderr: "inherit",
+  }).spawn().status;
   if (!verified.success) throw new Error(`The npm artifact check exited ${verified.code}.`);
 }
