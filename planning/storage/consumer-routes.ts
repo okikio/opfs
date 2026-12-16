@@ -66,7 +66,7 @@ const exact = new Map<string, Route>([
     "Qualify COS XML signing and CRC64 independently",
   ]],
   ["huawei-obs", [
-    "Huawei OBS SDK for Node.js or BrowserJS",
+    "Huawei OBS SDK for Node.js or BrowserJS; OPFS native read source",
     "OpenDAL services-obs",
     "Qualify the native version header and endpoint addressing",
   ]],
