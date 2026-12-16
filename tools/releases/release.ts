@@ -83,7 +83,7 @@ if (import.meta.main) {
             continue;
           }
           // Build at the real version, check that exact tarball from a clean consumer, then publish it.
-          const built = spawnSync("deno", ["run", "--frozen", "-A", "tools/npm/pack.ts"], {
+          const built = spawnSync("deno", ["run", "--config", "deno.json", "--frozen", "-A", "tools/npm/pack.ts"], {
             cwd: root,
             encoding: "utf8",
             stdio: ["ignore", "pipe", "inherit"],
