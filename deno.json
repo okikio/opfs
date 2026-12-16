@@ -178,7 +178,8 @@
     "./archive/snappy": "./src/archive/snappy.ts",
     "./archive/lzip": "./src/archive/lzip.ts",
     "./tos": "./src/tos.ts",
-    "./vercel": "./src/vercel.ts"
+    "./vercel": "./src/vercel.ts",
+    "./oss": "./src/oss.ts"
   },
   "imports": {
     "drizzle-orm": "npm:drizzle-orm@^0.45.2",

@@ -209,7 +209,8 @@
     "./archive/snappy": "./src/archive/snappy.ts",
     "./archive/lzip": "./src/archive/lzip.ts",
     "./tos": "./src/tos.ts",
-    "./vercel": "./src/vercel.ts"
+    "./vercel": "./src/vercel.ts",
+    "./oss": "./src/oss.ts"
   },
   "dependencies": {
     "@std/async": "npm:@jsr/std__async@^1.5.0",
