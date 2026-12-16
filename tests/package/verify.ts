@@ -97,14 +97,14 @@ try {
     throw new Error(`Unexpected npm package name: ${manifest.name}`);
   }
   if (
-    Object.keys(manifest.exports ?? {}).length !== 172 || !("./glacier" in (manifest.exports ?? {})) ||
-    !("./netlify" in (manifest.exports ?? {})) ||
+    Object.keys(manifest.exports ?? {}).length !== 173 || !("./glacier" in (manifest.exports ?? {})) ||
+    !("./netlify" in (manifest.exports ?? {})) || !("./archive/snappy" in (manifest.exports ?? {})) ||
     !("./kafka" in (manifest.exports ?? {})) || !("./dataset/arrow" in (manifest.exports ?? {})) ||
     !("./dataset/bam" in (manifest.exports ?? {})) ||
     "./aws" in (manifest.exports ?? {})
   ) {
     throw new Error(
-      "Packed public surface must contain 172 explicit entries, including BAM, Netlify, Arrow, Kafka and Glacier and excluding internal AWS signing.",
+      "Packed public surface must contain 173 explicit entries, including Snappy, BAM, Netlify, Arrow, Kafka and Glacier and excluding internal AWS signing.",
     );
   }
   if (manifest.dependencies?.["drizzle-orm"]) {
@@ -3013,7 +3013,7 @@ try {
   const specs = Object.keys(manifest.exports ?? {}).map((key) =>
     key === "." ? "@okikio/opfs" : `@okikio/opfs/${key.slice(2)}`
   );
-  if (specs.length !== 172) throw new Error("Expected all 172 public packed entrypoints.");
+  if (specs.length !== 173) throw new Error("Expected all 173 public packed entrypoints.");
   if (Object.keys(manifest.exports ?? {}).some((key) => key === "./aws" || key.includes("*"))) {
     throw new Error("Internal AWS signing must remain outside the explicit public export map.");
   }
