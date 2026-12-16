@@ -181,7 +181,8 @@
     "./vercel": "./src/vercel.ts",
     "./oss": "./src/oss.ts",
     "./cos": "./src/cos.ts",
-    "./obs": "./src/obs.ts"
+    "./obs": "./src/obs.ts",
+    "./qingstor": "./src/qingstor.ts"
   },
   "imports": {
     "drizzle-orm": "npm:drizzle-orm@^0.45.2",

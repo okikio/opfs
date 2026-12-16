@@ -77,7 +77,7 @@ const exact = new Map<string, Route>([
     "Native TOS and AWS-signed endpoints need separate proof",
   ]],
   ["qingstor", [
-    "Official qingstor-sdk with a signing-server route",
+    "Official qingstor-sdk or OPFS native read source with caller signing",
     "OpenDAL services-qingstor (S3 endpoint)",
     "Qualify native signing separately",
   ]],
