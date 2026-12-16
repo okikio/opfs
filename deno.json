@@ -134,7 +134,9 @@
     "./archive/udf": "./src/archive/udf.ts",
     "./supabase": "./src/supabase.ts",
     "./archive/rar": "./src/archive/rar.ts",
-    "./nextcloud": "./src/nextcloud.ts"
+    "./nextcloud": "./src/nextcloud.ts",
+    "./restic": "./src/restic.ts",
+    "./dataset/fits": "./src/dataset/fits.ts"
   },
   "imports": {
     "drizzle-orm": "npm:drizzle-orm@^0.45.2",
