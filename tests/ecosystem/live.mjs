@@ -18,7 +18,7 @@ import { expectBytes, fixtureBytes, verifyBytes } from "../reliability.ts";
 // The task installs pinned upstream libraries into a disposable consumer directory.
 const upstreamRoot = process.env.OPFS_ECOSYSTEM_ROOT;
 if (!upstreamRoot) {
-  throw new Error("Run mise run test-ecosystems to install the pinned upstream fixture and set OPFS_ECOSYSTEM_ROOT.");
+  throw new Error("Run mise run test:ecosystems to install the pinned upstream fixture and set OPFS_ECOSYSTEM_ROOT.");
 }
 const upstreamRequire = createRequire(join(upstreamRoot, "package.json"));
 const upstream = (specifier) => import(pathToFileURL(upstreamRequire.resolve(specifier)).href);

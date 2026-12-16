@@ -12,7 +12,7 @@ export default defineConfig({
   reporter: "line",
   use: { baseURL },
   webServer: {
-    command: "deno run -A npm:vite@8.2.1 ../.. --host 127.0.0.1 --port 4173 --strictPort",
+    command: "deno run --frozen -A npm:vite@^8.3.8 ../.. --host 127.0.0.1 --port 4173 --strictPort",
     url: readyURL,
     reuseExistingServer: true,
   },
