@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
+import { expectBytes } from "./bytes.ts";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
 import { createArchiveLedger, openIso } from "../src/archive/iso.ts";
@@ -90,7 +91,7 @@ describe("bounded selected-tree ISO inspection", () => {
           const entry = archive.entries.find((entry) => pathOf(archive.entries, entry.id) === oracle.name)!;
           expect(entry).toBeDefined();
           const payload = decodeBase64(oracle.body);
-          expect((await archive.read(entry.id)).bytes).toEqual(payload);
+          expectBytes((await archive.read(entry.id)).bytes, payload, entry.name);
           if (payload.length) {
             expect((await archive.read(entry.id, { offset: payload.length - 1, length: 1 })).bytes).toEqual(
               payload.slice(-1),

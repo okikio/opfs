@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
+import { expectBytes } from "./bytes.ts";
 import { decodeBase64 } from "@std/encoding/base64";
 import type { ByteSourceType } from "../src/source.ts";
 import { createArchiveLedger, openLha } from "../src/archive/lha.ts";
@@ -107,7 +108,7 @@ describe("bounded LHA stored member inspection", () => {
           ),
         ).toBe(false);
         const result = await archive.read(entry.id);
-        expect(result.bytes).toEqual(expected);
+        expectBytes(result.bytes, expected, entry.name);
         expect(result.integrity).toBe("crc16-verified");
         expect(result.work.sourceBytes).toBe(expected.length);
         if (expected.length > 37) {
