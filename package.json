@@ -37,6 +37,7 @@
     "./adapter": "./src/adapter/definition.ts",
     "./adapter/file": "./src/adapter/file.ts",
     "./adapter/opfs": "./src/adapter/opfs.ts",
+    "./worker": "./src/worker.ts",
     "./adapter/memory": "./src/adapter/memory.ts",
     "./adapter/deno": "./src/adapter/deno.ts",
     "./adapter/deno-kv": "./src/adapter/deno-kv.ts",
