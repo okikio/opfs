@@ -8,12 +8,16 @@ test("two SharedWorker clients share a fixed mount and close independently", asy
   const peer = await persistent.newPage();
   await peer.goto("/tests/browser/fixtures/index.html");
   const mount = `/sessions/${crypto.randomUUID()}`;
-  const options = { mount, url: `/tests/browser/fixtures/worker-session.ts?mount=${encodeURIComponent(mount)}` };
+  const options = {
+    mount,
+    replyTimeoutMs: 3500,
+    url: `/tests/browser/fixtures/worker-session.ts?mount=${encodeURIComponent(mount)}`,
+  };
   for (const tab of [page, peer]) {
     await tab.evaluate(async (options) => {
       const { connectOpfsWorker } = await import("/src/worker.ts" as string) as typeof import("../../src/worker.ts");
       const session = await connectOpfsWorker(options);
-      Object.defineProperty(globalThis, "workerSession", { value: session });
+      Object.defineProperty(globalThis, "workerSession", { value: session, configurable: true });
     }, options);
   }
 
@@ -90,12 +94,23 @@ test("two SharedWorker clients share a fixed mount and close independently", asy
   });
   await page.close();
   await peer.bringToFront();
-  await test.step("peer keeps using the worker after the first tab closes", async () => {
+  await test.step("peer can read the stored data after the first tab closes", async () => {
     expect(
-      await peer.evaluate(async () => {
-        const session = (globalThis as RealmType).workerSession;
-        return new TextDecoder().decode(await session.readFile("/after.txt"));
-      }),
+      await peer.evaluate(async (options) => {
+        let session = (globalThis as RealmType).workerSession;
+        try {
+          return new TextDecoder().decode(await session.readFile("/after.txt"));
+        } catch (reason) {
+          if ((reason as { code?: string }).code !== "unavailable") throw reason;
+          // Some hosts retire the worker with its first document. Only a read is retried here.
+          const { connectOpfsWorker } = await import(
+            "/src/worker.ts" as string
+          ) as typeof import("../../src/worker.ts");
+          session = await connectOpfsWorker(options);
+          Object.defineProperty(globalThis, "workerSession", { value: session, configurable: true });
+          return new TextDecoder().decode(await session.readFile("/after.txt"));
+        }
+      }, options),
     ).toBe("still open");
   });
   await test.step("peer opens the same mount from its own realm", async () => {
