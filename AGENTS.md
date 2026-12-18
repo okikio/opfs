@@ -44,6 +44,8 @@ Read `README.md` and `docs/design.md` before changing architecture or public API
   programs in `tools/`. GitHub Actions owns triggers, permissions, matrices, outputs, and secrets, then calls the same
   mise tasks. Tests and benchmarks are discovered from file names; do not list files in manifests or workflows. See
   `docs/tooling.md`.
+- Keep one root config per tool. Put a package-specific config in that package only when it owns a distinct build
+  contract. Use triple-slash `lib` references for host-specific TypeScript entrypoints.
 - Run Deno runtime tests with `--no-check`; `mise run test:deno` already supplies it. Type checking is a separate gate.
 - Do not run `deno check`, aggregate quality/release gates, or compiler-cost benchmarks on a workstation where checking
   has caused memory spikes. Run those gates serially in CI or an isolated runner with a memory budget. Do not run type
@@ -77,7 +79,7 @@ subjects. Group by consumer behavior. State supported standards and limitations 
 units, and evidence to any performance claim. Verify examples against the exact release artifacts.
 
 Deno owns the source implementation. Sampo owns release intent, versions and changelog rendering.
-`mise run release -- --operation version` writes the version and copies it into `deno.json`; `mise run check:versions`
+`mise run release -- --operation version` writes the version and copies it into `deno.jsonc`; `mise run check:versions`
 rejects mismatched metadata before packing or publishing. Keep local release receipts under ignored `.tmp/`.
 
 ## Readability and ownership

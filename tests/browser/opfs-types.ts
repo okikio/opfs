@@ -1,3 +1,6 @@
+/// <reference lib="dom" />
+/// <reference lib="dom.iterable" />
+/// <reference lib="dom.asynciterable" />
 import type { OpfsAdapterType } from "../../src/adapter/opfs.ts";
 import type {
   OpfsDirectoryHandleType,

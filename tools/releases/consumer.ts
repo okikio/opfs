@@ -285,7 +285,7 @@ console.log(`Exact public ${target} consumers passed`);
 
 /** Discovers current declared package identities without resolving workspace aliases in consumers. */
 async function members(): Promise<PackageType[]> {
-  const manifest = record(JSON.parse(await Deno.readTextFile("deno.json")), "Root manifest");
+  const manifest = record(JSON.parse(await Deno.readTextFile("deno.jsonc")), "Root manifest");
   const directories: string[] = [];
   if (typeof manifest.name === "string") directories.push(".");
   else {
@@ -305,7 +305,7 @@ async function members(): Promise<PackageType[]> {
   const values: PackageType[] = [];
   for (const directory of directories.sort()) {
     const deno = record(
-      JSON.parse(await Deno.readTextFile(join(directory, "deno.json"))),
+      JSON.parse(await Deno.readTextFile(join(directory, "deno.jsonc"))),
       "Deno manifest",
     );
     const npm = record(

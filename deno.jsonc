@@ -157,7 +157,7 @@
       "docs/",
       "README.md",
       "AGENTS.md",
-      "deno.json",
+      "deno.jsonc",
       "package.json",
       "tools/"
     ],
@@ -193,7 +193,7 @@
       "CHANGELOG.md",
       "LICENSE",
       "docs/",
-      "deno.json"
+      "deno.jsonc"
     ]
   },
   "allowScripts": {

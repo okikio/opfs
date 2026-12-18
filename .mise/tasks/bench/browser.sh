@@ -3,5 +3,6 @@
 #MISE depends=["prepare:deps"]
 set -euo pipefail
 # Older revisions in the stack predate this tool; the task is a no-op there rather than a failure.
-[[ -e bench/browser/playwright.config.ts ]] || { echo "bench/browser/playwright.config.ts does not exist at this revision; nothing to run."; exit 0; }
-exec node node_modules/@playwright/test/cli.js test --config bench/browser/playwright.config.ts "$@"
+[[ -e tests/browser/playwright.config.ts ]] || { echo "tests/browser/playwright.config.ts does not exist at this revision; nothing to run."; exit 0; }
+export OPFS_BROWSER_MODE=benchmark
+exec node node_modules/@playwright/test/cli.js test --config tests/browser/playwright.config.ts "$@"

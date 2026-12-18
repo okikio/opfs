@@ -8,7 +8,7 @@
  *
  * - `plan` previews the next version and changelog without writing anything. Pull requests run it.
  * - `version` consumes the changesets into `package.json` and `CHANGELOG.md`, then copies the version into
- *   `deno.json`. The Release workflow commits the result to a `release/versions` pull request.
+ *   `deno.jsonc`. The Release workflow commits the result to a `release/versions` pull request.
  * - `publish` publishes the current revision to one registry. npm receives the tarball that `tools/npm/pack.ts`
  *   builds at the release version, after `tests/package/verify.mjs` checks it from a clean consumer; JSR
  *   receives the source. A registry that already has this

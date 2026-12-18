@@ -52,11 +52,11 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch -C release/versions
-          git add .sampo package.json deno.json CHANGELOG.md
+          git add .sampo package.json deno.jsonc CHANGELOG.md
           if git diff --cached --quiet; then exit 0; fi
           git commit -m 'chore(release): prepare the next version'
           git push --force "https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}.git" release/versions
           if ! gh pr view release/versions --repo "$REPOSITORY" --json url >/dev/null 2>&1; then
             gh pr create --repo "$REPOSITORY" --base main --head release/versions --title 'chore(release): prepare the next version' \
-              --body 'Sampo consumed the pending changesets and wrote the version and CHANGELOG.md. deno.json carries the same version. Review the changelog, dispatch CI on this branch, then merge. Publication is a separate manual Release operation.'
+              --body 'Sampo consumed the pending changesets and wrote the version and CHANGELOG.md. deno.jsonc carries the same version. Review the changelog, dispatch CI on this branch, then merge. Publication is a separate manual Release operation.'
           fi

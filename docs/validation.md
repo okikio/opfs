@@ -697,9 +697,9 @@ native handle type.
 `tests/browser/fixtures/opfs-worker-types.ts` performs the worker-side proof. It covers the worker-only
 `createSyncAccessHandle()` route and the synchronous access-handle contract.
 
-`mise run check:types` runs both files through the project's installed `typescript` package with separate DOM and
-WebWorker `tsconfig` files. The normal `deno check` browser graphs still run as well. This intentionally gives the
-project two independent declaration checks: Deno's runtime checker and the TypeScript version pinned in `deno.lock`.
+`mise run check:types` runs the Window and Worker checks separately with the TypeScript version pinned in `deno.lock`.
+Both use the strict options from the root `tsconfig.json`. Triple-slash references select the host libraries at the
+check entrypoint so a Window global cannot satisfy a Worker check. The normal `deno check` browser graphs also run.
 
 These files are compile-only checks. Playwright remains responsible for proving the corresponding APIs behave correctly
 in real Chromium, Firefox, and WebKit environments.
