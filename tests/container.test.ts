@@ -72,6 +72,48 @@ describe("container copy admission", () => {
       });
     });
   });
+  it("admits a restored fixture only when it matches the source store manifest", async () => {
+    await fixture(async (root) => {
+      const repository = join(root, "repository");
+      await mkdir(join(repository, "node_modules"), { recursive: true });
+      await mkdir(join(repository, "tests/fixtures"), { recursive: true });
+      await mkdir(join(repository, "tools/testing"), { recursive: true });
+      const manifest = "tests/fixtures/store.json";
+      const stored = "tests/fixtures/restored.json";
+      const unlisted = "tests/fixtures/unlisted.json";
+      const bytes = new Uint8Array([0, 255, 128]);
+      const tracked = [
+        "mod.ts",
+        "deno.json",
+        "deno.lock",
+        "package.json",
+        "tools/testing/container-worker.ts",
+        "tools/testing/attest.sh",
+        "tools/testing/attest.ts",
+        manifest,
+      ];
+      for (const name of tracked) await writeFile(join(repository, name), "");
+      await writeFile(
+        join(repository, manifest),
+        JSON.stringify({
+          version: 1,
+          files: { [stored]: { size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") } },
+        }),
+      );
+      await writeFile(join(repository, stored), bytes);
+      await writeFile(join(repository, unlisted), bytes);
+      const options = { temporary: root, run: async () => tracked.join("\0") };
+      const admitted = await open(repository, options);
+      try {
+        expect(Object.keys(admitted.manifest.entries)).toContain(`source/${stored}`);
+        expect(Object.keys(admitted.manifest.entries)).not.toContain(`source/${unlisted}`);
+      } finally {
+        await admitted.close();
+      }
+      await writeFile(join(repository, stored), new Uint8Array([1, 255, 128]));
+      await expect(open(repository, options)).rejects.toThrow("Stored container fixture is missing or does not match");
+    });
+  });
   it("classifies real catalog differences with full digests and finite retained entries", () => {
     const value: EntryType = { kind: "file", mode: 0o600, links: 1, bytes: 1, sha256: "a" };
     const before = {

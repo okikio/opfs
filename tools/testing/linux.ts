@@ -1,10 +1,12 @@
 /** Runs each Linux test lane with a named container and bounded CLI/cleanup lifetimes. */
 import { randomUUID } from "node:crypto";
 import process from "node:process";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { open, own } from "./container.ts";
 import { capture, diagnostic, observation, retain } from "./command.ts";
 import type { DiagnosticType } from "./command.ts";
+import { discover, type FamilyType, runtimes, type RuntimeType, select } from "./discover.ts";
+import { command as testCommand, external } from "./run.ts";
 
 /** Each lane retains transport, authority and command observations independently. */
 type LaneType = {
@@ -48,7 +50,6 @@ try {
   // durable command-evidence claim and never starts a diagnostic child.
   reportOwner = await own(report);
   report = reportOwner.directory;
-  const config: { tasks: Record<string, string> } = JSON.parse(await readFile("deno.json", "utf8"));
   const cache = JSON.parse(await invoke("deno", ["info", "--json"], 30_000)).denoDir;
   const setupStarted = Date.now();
   source = await open(root, { cache, run: invoke, signal: cancellation.signal });
@@ -68,27 +69,16 @@ try {
       fileBytes: source.receipt.fileBytes,
     }),
   );
-  // These repository-owned commands contain plain filenames, without shell quoting or expansion.
-  const task = (name: string): string => {
-    const value = config.tasks[name];
-    if (typeof value !== "string" || !value.trim()) throw new Error(`Required repository task is absent: ${name}`);
-    return value;
+  // Mise's test tasks and the offline container lanes use the same discovery and command builder.
+  const inventory = await discover(root);
+  const families = (Object.keys(runtimes) as FamilyType[]).filter((family) => !external.includes(family));
+  const laneCommand = (runtime: RuntimeType, selected = families) => {
+    const files = select(inventory, runtime, selected);
+    if (files.length === 0) throw new Error(`No ${runtime} tests were selected for the Linux lane.`);
+    const args = testCommand(runtime, files.map((file) => file.path), new Set(files.map((file) => file.family)));
+    if (runtime === "deno") args.splice(2, 0, "--node-modules-dir=manual", "--cached-only");
+    return args;
   };
-  const nodeArgs = task("test:node").trim().split(/\s+/u).slice(1);
-  const denoTasks = ["test:portable", "test:upstream", "test:deno"];
-  const denoTests = [
-    ...new Set(
-      denoTasks.flatMap((name) => task(name).trim().split(/\s+/u).filter((value) => value.startsWith("tests/"))),
-    ),
-  ];
-  const denoPermissions = [
-    ...new Set(
-      denoTasks.flatMap((name) => task(name).trim().split(/\s+/u).filter((value) => value.startsWith("--allow-"))),
-    ),
-  ];
-  const kvTests = task("test:deno-kv").trim().split(/\s+/u)
-    .filter((value) => value.startsWith("tests/"));
-  const bunArgs = task("test:bun").trim().split(/\s+/u).slice(1);
   const native = [
     "--network",
     "none",
@@ -124,50 +114,21 @@ try {
     "--env",
     "DENO_DISABLE_NODE_SHIM=1",
   ];
+  const denoBootstrap = [
+    "deno",
+    "run",
+    "--node-modules-dir=manual",
+    "--cached-only",
+    "--allow-read",
+    "--allow-run",
+    "--allow-env",
+  ];
   const cases: [string, string[], string[], string[]][] = [
-    ["node:22.18.0-bookworm-slim", native, ["node"], ["node", ...nodeArgs]],
-    ["node:24.21.0-slim", native, ["node"], ["node", ...nodeArgs]],
-    ["denoland/deno:2.9.7", deno, [
-      "deno",
-      "run",
-      "--node-modules-dir=manual",
-      "--cached-only",
-      "--allow-read",
-      "--allow-run",
-      "--allow-env",
-    ], [
-      "deno",
-      "test",
-      "--node-modules-dir=manual",
-      "--cached-only",
-      "--no-check",
-      "--sanitize-ops",
-      "--sanitize-resources",
-      ...denoPermissions,
-      ...denoTests,
-    ]],
-    ["denoland/deno:2.9.7", deno, [
-      "deno",
-      "run",
-      "--node-modules-dir=manual",
-      "--cached-only",
-      "--allow-read",
-      "--allow-run",
-      "--allow-env",
-    ], [
-      "deno",
-      "test",
-      "--node-modules-dir=manual",
-      "--cached-only",
-      "--no-check",
-      "--unstable-kv",
-      "--sanitize-ops",
-      "--sanitize-resources",
-      "--allow-read",
-      "--allow-write",
-      ...kvTests,
-    ]],
-    ["oven/bun:1.3.14", native, ["bun"], ["bun", ...bunArgs]],
+    ["node:22.18.0-bookworm-slim", native, ["node"], laneCommand("node")],
+    ["node:24.21.0-slim", native, ["node"], laneCommand("node")],
+    ["denoland/deno:2.9.8", deno, denoBootstrap, laneCommand("deno", families.filter((family) => family !== "kv"))],
+    ["denoland/deno:2.9.8", deno, denoBootstrap, laneCommand("deno", ["kv"])],
+    ["oven/bun:1.4.5", native, ["bun"], laneCommand("bun")],
   ];
   for (const [image, options, bootstrap, command] of cases) {
     if (cancellation.signal.aborted) {
