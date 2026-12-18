@@ -48,7 +48,7 @@ export interface StoreType {
   readonly files: Readonly<Record<string, EntryType>>;
 }
 
-const root = fileURLToPath(new URL("../../", import.meta.url));
+const root = fileURLToPath(new URL("../../", import.meta.url).href);
 const manifest = "tests/fixtures/store.json";
 const ignore = "tests/fixtures/.gitignore";
 const cache = ".tmp/fixtures";
