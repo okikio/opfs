@@ -1,18 +1,22 @@
-/** Opt-in browser client for an application-hosted OPFS SharedWorker. @module */
+/** Opt-in browser sessions over a dedicated MessagePort. @module */
 import { FileSystemError, toFileSystemError } from "./error.ts";
 import type { StatType } from "./filesystem.ts";
 import { normalizePath } from "./path.ts";
 import { maxBytes, maxPending, type OperationType, ReplySchema, type ReplyValueType } from "./worker/protocol.ts";
 
-export { serveOpfsWorker, type ServeOpfsWorkerOptionsType } from "./worker/server.ts";
+export { serveOpfsPort, serveOpfsWorker, type ServeOpfsWorkerOptionsType } from "./worker/server.ts";
 
-/** Selects a worker instance and verifies the mount already chosen by its host. */
-export interface ConnectOpfsWorkerOptionsType {
-  readonly url: string | URL;
+/** Verifies the mount already chosen by the host of a transferred port. */
+export interface ConnectOpfsPortOptionsType {
   readonly mount: string;
-  readonly name?: string;
   /** Time to wait for one reply before retiring the session. Defaults to 30 seconds. */
   readonly replyTimeoutMs?: number;
+}
+
+/** Selects a SharedWorker instance and verifies its mount. */
+export interface ConnectOpfsWorkerOptionsType extends ConnectOpfsPortOptionsType {
+  readonly url: string | URL;
+  readonly name?: string;
 }
 
 /** One tab's buffered operations. Each session owns its port and has an independent close. */
@@ -33,10 +37,6 @@ type CallType = OperationType extends infer Type ? Type extends OperationType ? 
 /** Connects a port after the worker verifies the protocol version and exact fixed mount. */
 export async function connectOpfsWorker(options: ConnectOpfsWorkerOptionsType): Promise<OpfsWorkerSessionType> {
   const mount = normalizePath(options.mount);
-  const replyTimeoutMs = options.replyTimeoutMs ?? 30_000;
-  if (!Number.isSafeInteger(replyTimeoutMs) || replyTimeoutMs < 1 || replyTimeoutMs > 2_147_483_647) {
-    throw new RangeError("replyTimeoutMs must be between 1 and 2,147,483,647 milliseconds.");
-  }
   if (typeof SharedWorker !== "function") {
     throw new FileSystemError("not-supported", "connect", mount, "SharedWorker is unavailable in this realm.");
   }
@@ -49,7 +49,32 @@ export async function connectOpfsWorker(options: ConnectOpfsWorkerOptionsType): 
   } catch (error) {
     throw toFileSystemError(error, "connect", mount);
   }
-  const port = worker.port;
+  return await connectPort(worker.port, mount, options, worker);
+}
+
+/**
+ * Transfers ownership of one authenticated port to this session.
+ * The application admits the peer before handing off the other endpoint.
+ */
+export async function connectOpfsPort(
+  port: MessagePort,
+  options: ConnectOpfsPortOptionsType,
+): Promise<OpfsWorkerSessionType> {
+  return await connectPort(port, normalizePath(options.mount), options);
+}
+
+/** Starts one protocol session. SharedWorker can also report startup errors outside its port. */
+async function connectPort(
+  port: MessagePort,
+  mount: string,
+  options: ConnectOpfsPortOptionsType,
+  worker?: SharedWorker,
+): Promise<OpfsWorkerSessionType> {
+  const replyTimeoutMs = options.replyTimeoutMs ?? 30_000;
+  if (!Number.isSafeInteger(replyTimeoutMs) || replyTimeoutMs < 1 || replyTimeoutMs > 2_147_483_647) {
+    port.close();
+    throw new RangeError("replyTimeoutMs must be between 1 and 2,147,483,647 milliseconds.");
+  }
   const pending = new Map<number, {
     readonly settle: PromiseWithResolvers<ReplyValueType>;
     readonly timer: ReturnType<typeof setTimeout>;
@@ -64,7 +89,7 @@ export async function connectOpfsWorker(options: ConnectOpfsWorkerOptionsType): 
     if (closed) return;
     closed = true;
     clearInterval(heart);
-    worker.removeEventListener("error", failed);
+    worker?.removeEventListener("error", failed);
     port.removeEventListener("message", receive);
     port.removeEventListener("messageerror", failed);
     globalThis.removeEventListener("pagehide", pageHide);
@@ -142,7 +167,7 @@ export async function connectOpfsWorker(options: ConnectOpfsWorkerOptionsType): 
     if (!event.persisted) void close().catch(() => {});
   }
 
-  worker.addEventListener("error", failed);
+  worker?.addEventListener("error", failed);
   port.addEventListener("message", receive);
   port.addEventListener("messageerror", failed);
   port.start();
