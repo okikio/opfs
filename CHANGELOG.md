@@ -1,9 +1,967 @@
 # Changelog
 
+## 0.2.0-beta — 2026-12-18
+
+### Minor changes
+
+- [1e2bfa97](https://github.com/okikio/opfs/commit/1e2bfa97c255182da951b5a4c5376f898ce67221) ### Access OneDrive files
+  through native IDs and upload capabilities
+
+  The optional onedrive subpath addresses an explicitly selected drive through Microsoft Graph IDs. It keeps Graph OAuth
+  separate from preauthenticated download and upload URLs.
+
+  ```ts
+  import { OnedriveClient } from "@okikio/opfs/onedrive";
+
+  const files = new OnedriveClient({
+    driveId: "replace-with-your-drive-id",
+    token: () => "replace-with-your-Graph-OAuth-token",
+    // Exact deployment origins, obtained from your trusted tenant configuration.
+    // These are examples; do not copy them as a general Microsoft host allowlist.
+    downloadOrigins: ["https://contoso.sharepoint.com"],
+    uploadOrigins: ["https://contoso.sharepoint.com"],
+  });
+  const bytes = new TextEncoder().encode("hello");
+  const upload = await files.createUpload({
+    size: bytes.length,
+    target: { kind: "create", parentId: "replace-with-a-parent-item-id", name: "hello.txt", conflict: "fail" },
+  });
+  const result = await files.writeUpload(upload, 0, bytes);
+  if (!result.complete) throw new Error("Upload is staged; inspect its missing ranges before continuing.");
+  const stream = await files.download(result.item.id, { at: 0, length: 5 });
+  console.log(await new Response(stream).text()); // hello
+  await files.trash(result.item.id); // Graph DELETE recycles this item; it does not permanently erase it.
+  ```
+
+  Exact origin allowlists and manual redirects guard capability requests. Native upload status retains partial and
+  possibly sparse missing ranges; it is not a contiguous transfer checkpoint. Lost final receipts remain unknown.
+  Authored protocol fixtures do not establish live Graph behavior; filesystem projection and immutable sources are not
+  claimed.
+
+  See [the complete profile and limits guide](docs/onedrive.md).
+- [4d889fc9](https://github.com/okikio/opfs/commit/4d889fc9803e96a32192d69e95391fd72bb6b7ae) ### Resume acknowledged
+  uploads through explicit checkpoints
+
+  New optional `gcs`, `driver/gcs` and `adapter/gcs` subpaths implement Google Cloud Storage JSON operations and
+  generation-aware filesystem access. `tus` implements core known-length tus 1.0 uploads. `transfer` reconciles a
+  durable checkpoint with provider state, copies bounded source chunks and reports completion only after final
+  publication is confirmed. The application owns authentication, exclusive session use and atomic checkpoint
+  persistence.
+
+  See the GCS and transfer guides for complete examples, server requirements and recovery limits. Encrypted-write
+  restart and durable S3 multipart/Azure block recovery are not added by these exports. GCS emulator tests do not
+  establish production credentials, IAM, CORS or durability behavior.
+- [b8e39f28](https://github.com/okikio/opfs/commit/b8e39f28c9d6ae9f29b616eff678a55e8e9a96c5) Read and write native SFTP
+  v3 handles over explicit subsystem channels
+
+  The native packet client uses an explicitly acquired SSH subsystem channel. Applications own SSH host-key validation
+  and authentication, while the client owns bounded requests and server handles; acknowledged writes do not imply atomic
+  or durable publication.
+
+  ```ts
+  import { openSftpClient } from "@okikio/opfs/sftp";
+  import type { SftpOptionsType, SftpReadType } from "@okikio/opfs/sftp";
+
+  export async function preview(
+    openChannel: SftpOptionsType["openChannel"],
+    path: string,
+    signal: AbortSignal,
+  ): Promise<SftpReadType> {
+    const files = await openSftpClient({ openChannel, signal, timeoutMs: 15_000 });
+    const primary: unknown[] = [];
+    try {
+      const file = await files.openFile(path);
+      const result = await file.read(0, 4096);
+      await file.close();
+      return result;
+    } catch (reason) {
+      primary.push(reason);
+      throw reason;
+    } finally {
+      try {
+        await files.close();
+      } catch (cleanup) {
+        if (primary.length) throw new AggregateError([...primary, cleanup], "Preview and channel cleanup failed.");
+        throw cleanup;
+      }
+    }
+  }
+  ```
+
+  See [the capability guide](../docs/sftp.md) for work limits, resource ownership, evidence and unsupported profiles.
+- [4c48cccc](https://github.com/okikio/opfs/commit/4c48cccc9f7135ce48e51fcc05010077a61dfd58) ### Stream compressed TAR
+  members without collecting an archive
+
+  The optional `archive/compress` subpath exposes native Web compression/decompression streams with explicit producer,
+  decoded-byte and delivered-output budgets. `createCompressedTar()` connects the TAR/PAX writer directly to a codec;
+  `readCompressedTar()` visits members sequentially and drains past TAR end blocks to validate the compression footer.
+  See [the complete streaming example](docs/compression.md) for separate TAR/codec policies and early preview.
+
+  ```ts
+  import { createCompressedTar, readCompressedTar } from "@okikio/opfs/archive/compress";
+
+  const gzip = createCompressedTar([
+    { name: "hello.txt", size: 5, body: new Blob(["hello"]).stream() },
+  ], "gzip");
+  const result = await readCompressedTar(gzip, "gzip", async (entry, body) => {
+    const decoder = new TextDecoder();
+    for await (const bytes of body) console.log(entry.name, decoder.decode(bytes, { stream: true }));
+    console.log(decoder.decode());
+  });
+  console.log(result.compression.integrity); // gzip-crc32
+  ```
+
+  An early visitor stop cancels the stream and leaves the checksum pending. Successful gzip/zlib traversal checks CRC32
+  and size, or Adler32, independently of the native decoder. These are checksums, not authentication. Raw DEFLATE has no
+  checksum, and Deno 2.9.8's decoder can accept a truncated final block; raw EOF therefore reports integrity `none`.
+  Callers needing complete raw data must verify a trusted expected length/hash. Native codec allocation and CPU remain
+  opaque even though the wrapper bounds admitted work and output. This adds no random access or compression restart
+  state.
+
+  Independent Python gzip/zlib and tarfile consumers exercise the writer output. Native Node, Deno and Bun tests cover
+  malformed/truncated input, cancellation, slow consumers and owned reader release. The benchmark compares a native
+  codec baseline with the wrapper's policy/checksum costs; timings are workload observations, not a general speed claim.
+- [7f726701](https://github.com/okikio/opfs/commit/7f72670114d0bfb3bef156c81e4bda6c56b4f048) ### Read content-addressed
+  blocks with an explicit trust choice
+
+  The optional `content/cid`, `content/car` and `ipfs` subpaths parse bounded content identifiers, index CAR v1 blocks
+  and verify complete SHA2-256 blocks before exposing verified byte snapshots. A gateway-trusted UnixFS representation
+  stays explicitly distinct from a verified raw block. Listing CAR sections leaves their integrity unchecked until they
+  are read and hashed; declared roots do not establish that the complete DAG is present.
+
+  ```ts
+  import { parseCid, verifyBlock } from "@okikio/opfs/content/cid";
+
+  const cid = parseCid("f015512202cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824");
+  await verifyBlock(cid.id, new TextEncoder().encode("hello"));
+  console.log(cid.id); // Canonical CIDv1 base32; mismatched block bytes reject.
+  ```
+
+  See [the complete IPFS example](docs/ipfs.md) for trust choices, cancellation and byte budgets. An unchanged official
+  IPLD producer fixture establishes the exercised CAR interoperability; HTTP fixtures establish message handling. These
+  exports do not add UnixFS reconstruction, mutable-name resolution, pinning, payment or a filesystem projection.
+- [109502ac](https://github.com/okikio/opfs/commit/109502ac5fa09fb6677b8921ad86640ed14a3d91) ### Upload and read Google
+  Drive stored files by ID
+
+  The optional drive subpath borrows per-request OAuth acquisition and exposes bounded pages, stored-file ranges and
+  fixed-size resumable sessions. Duplicate names retain distinct native IDs.
+
+  ```ts
+  import { DriveClient } from "@okikio/opfs/drive";
+
+  // Your application obtains and refreshes this OAuth token. No ambient credentials are read.
+  const accessToken = "replace-with-an-OAuth-access-token";
+  const drive = new DriveClient({ token: () => accessToken });
+  const bytes = new TextEncoder().encode("hello");
+  const upload = await drive.createUpload({ name: "hello.txt", mimeType: "text/plain", size: bytes.length });
+  const result = await drive.writeUpload(upload, 0, bytes);
+  if (!result.complete) throw new Error("Upload is incomplete; query its session before continuing.");
+
+  // The receipt's ID identifies this creation even if another hello.txt already exists.
+  const stream = await drive.download(result.file.id, { at: 0, length: 5 });
+  console.log(await new Response(stream).text()); // hello
+  await drive.trash(result.file.id); // Reversible: drive.update(id, { trashed: false }).
+  // drive.remove(id) is a separate permanent deletion, including native folder deletion semantics.
+  ```
+
+  Session receipts distinguish acknowledged bytes from validated final publication. Workspace export, filesystem path
+  projection and immutable-source identity remain unsupported. Authored protocol fixtures establish message handling,
+  not live Drive conformance.
+
+  See [the complete usage and limits guide](docs/drive.md).
+- [a7781228](https://github.com/okikio/opfs/commit/a7781228b1a79a05edf446b0dba7fcb3bfc9648e) ### Continue a multipart S3
+  upload after process loss
+
+  The optional `transfer/s3` subpath creates and reopens explicit persisted sessions for the existing native S3 client.
+  `ListParts` reconciles retained part extents before another write. Completion remains separate from staging every
+  byte: a lost final acknowledgment can be attributed through a unique caller-owned metadata marker and exact object
+  size. The application must serialize all writers to the key, keep its replay source immutable, never reuse/copy the
+  marker and publish session/checkpoint records atomically.
+
+  See [the complete start/restart example](docs/s3-transfer.md) for persistence ownership, cancellation, remote cleanup
+  and unknown creation receipts. Parts default to 8 MiB, with a 5–64 MiB implementation range and 10,000-part ceiling.
+  Empty objects continue to use ordinary `put()`. A checkpoint identity is not a URL to fetch. Native client
+  `listParts()` remains independently useful for explicit provider inspection.
+
+  ```ts
+  import type { S3ClientType } from "@okikio/opfs/s3";
+  import type { ByteSourceType } from "@okikio/opfs/source";
+  import { createS3Session, createS3UploadDestination } from "@okikio/opfs/transfer/s3";
+  import { createTransferCheckpoint, resumeTransfer } from "@okikio/opfs/transfer";
+
+  export async function copy(client: S3ClientType, source: ByteSourceType, token: string) {
+    const session = await createS3Session(client, { key: "report.bin", size: source.size, token });
+    const destination = createS3UploadDestination(client, session);
+    let checkpoint = createTransferCheckpoint(source, destination);
+    // In-memory illustration only: durably save session and checkpoint before promising process recovery.
+    return await resumeTransfer({
+      source,
+      destination,
+      checkpoint,
+      chunkBytes: session.partBytes,
+      save: async (value) => {
+        checkpoint = value;
+      },
+    });
+  }
+  ```
+
+  Tests kill separate Node processes after acknowledged part and final publication, reopen saved state and compare the
+  published bytes with the AWS SDK against disposable SeaweedFS. This is compatible-server recovery evidence, not proof
+  of AWS IAM, production durability, encryption policy or competing writer safety. The client and source remain
+  borrowed.
+- [7fb6b03f](https://github.com/okikio/opfs/commit/7fb6b03f57eabc140eca8c3e6de8712180b4f233) Read logical version states
+  from an explicit OCFL1.1 object inventory and verify exact selected content. Inventory and content fixity remain
+  separate from supplied-file coverage and authenticity.
+
+  ```ts
+  import { openOcfl } from "@okikio/opfs/archive/ocfl";
+  import { createBlobSource } from "@okikio/opfs/source";
+
+  export async function inspectObject(subtle: Pick<SubtleCrypto, "digest">) {
+    const encoder = new TextEncoder();
+    const content = encoder.encode("preserved\n");
+    const digest = async (bytes: Uint8Array) =>
+      Array.from(
+        new Uint8Array(await subtle.digest("SHA-256", new Uint8Array(bytes).buffer)),
+        (byte) => byte.toString(16).padStart(2, "0"),
+      ).join("");
+    const checksum = await digest(content);
+    const inventory = encoder.encode(JSON.stringify({
+      id: "urn:example:preserved",
+      type: "https://ocfl.io/1.1/spec/#inventory",
+      digestAlgorithm: "sha256",
+      head: "v1",
+      manifest: { [checksum]: ["v1/content/note.txt"] },
+      versions: {
+        v1: { created: "2026-01-01T00:00:00Z", state: { [checksum]: ["notes/readme.txt"] } },
+      },
+    }));
+    const file = (path: string, bytes: Uint8Array) => ({
+      path,
+      source: createBlobSource(new Blob([new Uint8Array(bytes).buffer])),
+    });
+    const view = await openOcfl([
+      file("0=ocfl_object_1.1", encoder.encode("ocfl_object_1.1\n")),
+      file("inventory.json", inventory),
+      file("inventory.json.sha256", encoder.encode(`${await digest(inventory)} inventory.json\n`)),
+      file("v1/inventory.json", inventory),
+      file("v1/content/note.txt", content),
+    ]);
+    const entry = view.entries("v1")[0]!;
+    const inventoryEvidence = await view.verifyInventory({ subtle });
+    const contentEvidence = await view.verifyContent("v1", entry.path, { subtle });
+    const preview = await view.read("v1", entry.path);
+    return { entry, inventoryEvidence, contentEvidence, preview, coverage: view.coverage };
+  }
+  ```
+
+  See the [ocfl guide](../docs/ocfl.md) for ownership, finite limits, unsupported profiles and recovery.
+- [3cab2fdc](https://github.com/okikio/opfs/commit/3cab2fdcef92d4fe683a7b342392ae66cdcce8e4) Preview explicitly selected
+  LF-native mailbox dialects
+
+  MBOX indexing keeps raw trailing bytes and requires a chosen dialect. Selected message sources expose bounded
+  LF-to-CRLF preview conversion and explicit quote/trailing policies; they never claim recovery of original signed
+  bytes.
+
+  ```ts
+  import { createBlobSource } from "@okikio/opfs/source";
+  import { openMbox } from "@okikio/opfs/archive/mbox";
+  import { openMime } from "@okikio/opfs/archive/mime";
+
+  export async function previewAttachment(mailbox: Blob) {
+    const box = await openMbox(createBlobSource(mailbox), { dialect: "mboxrd" });
+    // This producer is known to append exactly one mailbox-owned blank line.
+    const message = await box.openMessage(0, { trailing: "remove-one" });
+    const mime = await openMime(message.source);
+    const attachment = mime.entries.find((entry) => entry.filename !== undefined);
+    if (!attachment) return undefined;
+    return { filename: attachment.filename, preview: await mime.prefix(attachment.id, 4096) };
+  }
+  ```
+
+  See [the capability guide](../docs/mbox.md) for ownership, work limits, recovery and independent interoperability
+  evidence.
+- [75361b17](https://github.com/okikio/opfs/commit/75361b1739fa688880850aa64d44eab635017e5e) ### Preview stored WARC
+  blocks with explicit digest scope
+
+  The optional archive/warc subpath indexes physical uncompressed WARC 1.0/1.1 records and reads selected stored-block
+  ranges. Ordinal IDs retain duplicate record IDs without overwriting entries.
+
+  ```ts
+  import { createBlobSource } from "@okikio/opfs/source";
+  import { openWarc } from "@okikio/opfs/archive/warc";
+
+  export async function preview(warcBytes: ArrayBuffer): Promise<void> {
+    const archive = await openWarc(createBlobSource(new Blob([warcBytes])));
+    const record = archive.entries.find((entry) => entry.type === "response" && entry.readable);
+    if (record) {
+      const preview = await archive.read(record.id, { length: Math.min(record.size, 1024) });
+      console.log(record.recordId, record.fields, preview.bytes, preview.integrity); // integrity: "none"
+    }
+  }
+  ```
+
+  A normal read has no integrity claim. Explicit whole-block SHA1/SHA256 verification uses injected WebCrypto, defaults
+  to a 1 MiB materialization ceiling and never verifies HTTP entity digests. ARC, gzip, revisit and segmentation
+  reconstruction remain unsupported. Independent warcio fixtures verify the recorded profile.
+
+  See [the complete profile and limits guide](docs/warc.md).
+- [a4a1abeb](https://github.com/okikio/opfs/commit/a4a1abeb24c0b669b3bb2224709881406c5ca640) ### Access HDFS files with
+  explicit NameNode and DataNode credentials
+
+  Optional `webhdfs`, `driver/webhdfs` and `adapter/webhdfs` subpaths implement a bounded native HTTP profile. File data
+  follows one admitted DataNode redirect; NameNode headers and delegation tokens are not automatically forwarded.
+  Applications provide separate per-target authentication and exact allowed origins. No cluster discovery or Kerberos
+  negotiation runs on import.
+
+  ```ts
+  import { createFileSystem } from "@okikio/opfs";
+  import { createWebhdfsClient } from "@okikio/opfs/webhdfs";
+  import { createWebhdfsAdapter } from "@okikio/opfs/adapter/webhdfs";
+
+  const client = createWebhdfsClient({
+    endpoint: "https://namenode.example:9871/webhdfs/v1",
+    root: "/user/app",
+    dataOrigins: ["https://datanode.example:9865"],
+    // Supply your cluster's independently authorized credentials for each target.
+    auth: (_url, _target) => ({ query: { "user.name": "app" } }),
+  });
+  const files = createFileSystem(createWebhdfsAdapter(client));
+  try {
+    // The parent directory must already exist in this conservative file projection.
+    await files.writeFile("/hello.txt", "hello");
+    console.log(await files.readText("/hello.txt"));
+  } finally {
+    await files[Symbol.asyncDispose]();
+  }
+  ```
+
+  The driver supports materialized replacement/native append and bounded file reads. It refuses canonical mkdir, rename,
+  copy, positional update and streaming writes where native semantics do not establish the required primitive. Native
+  mkdir and rename remain direct client operations. Nonrecursive DELETE cannot silently remove a nonempty directory. An
+  append with a lost receipt is an unknown publication outcome, never an instruction to append again automatically.
+
+  See [the complete protocol and authentication guide](docs/webhdfs.md) for redirect restrictions, LISTSTATUS_BATCH
+  server requirements, bounds and recovery. Two-origin HTTP fixtures prove the exercised message/credential behavior;
+  they do not establish real HDFS, Kerberos, encryption-zone or HA conformance. Reads remain server-trusted, with no
+  immutable snapshot or replay identity inferred from a path or modification time.
+- [f4100f71](https://github.com/okikio/opfs/commit/f4100f71ede41e43966c3261edc18dab2f9b32be) ### Preview selected
+  archive members under explicit budgets
+
+  New optional `archive/zip`, `archive/tar` and `view/zip` subpaths let applications list supported archives and read
+  selected members under explicit source, request, decoding and output budgets. ZIP views expose read-only filesystem
+  capabilities and refuse ambiguous paths. A prefix can remain checksum-pending; complete CRC verification requires
+  consuming the whole member, and CRC does not authenticate its sender.
+
+  See the archive guide for complete examples, ZIP/ZIP64 stored and DEFLATE profiles, the TAR profiles and exact
+  unsupported cases. Partial DEFLATE access decodes from the member's start; range access does not imply cheap random
+  access within compressed data. Encrypted ZIP members remain unsupported. Streaming archive creation is described in
+  the separate writer guides.
+- [ad617b6a](https://github.com/okikio/opfs/commit/ad617b6a5fd195146374c968974cf45fd80991cc) Download through explicit
+  FTP or certificate-validated FTPS transports
+
+  An explicit socket capability now supports native metadata, suffix downloads and bounded STOR uploads. FTPS requires
+  certificate-validating, control-bound TLS from the injected transport; early download cancellation retires the session
+  and uncertain publication is never retried automatically.
+
+  ```ts
+  import { openFtpClient } from "@okikio/opfs/ftp";
+  import type { FtpReceiptType, FtpTransportType } from "@okikio/opfs/ftp";
+
+  export async function download(
+    transport: FtpTransportType,
+    credentials: { host: string; username: string; password: string },
+    path: string,
+    destination: WritableStream<Uint8Array>,
+    signal: AbortSignal,
+  ): Promise<FtpReceiptType> {
+    const files = await openFtpClient({
+      ...credentials,
+      transport,
+      mode: "explicit-tls",
+      timeoutMs: 60_000,
+      signal,
+    });
+    const primary: unknown[] = [];
+    try {
+      const transfer = await files.openRead(path);
+      await transfer.stream.pipeTo(destination, { signal });
+      return await transfer.done;
+    } catch (reason) {
+      primary.push(reason);
+      throw reason;
+    } finally {
+      try {
+        await files.close();
+      } catch (cleanup) {
+        if (primary.length) throw new AggregateError([...primary, cleanup], "Download and connection cleanup failed.");
+        throw cleanup;
+      }
+    }
+  }
+  ```
+
+  See [the capability guide](../docs/ftp.md) for ownership, work limits, recovery and independent interoperability
+  evidence.
+- [a45594d6](https://github.com/okikio/opfs/commit/a45594d6837e9e300c5042dd80991b5dcf2bd5b8) Inspect preservation
+  inventories and verify selected BagIt files
+
+  BagIt 1.0 inspection now compares an explicit caller-owned inventory with manifests and supplies bounded selected-file
+  SHA256/SHA512 verification. Coverage, fixity and author authentication remain distinct; no filesystem discovery or
+  fetch URL execution occurs.
+
+  ```ts
+  import { createBlobSource } from "@okikio/opfs/source";
+  import { openBagit } from "@okikio/opfs/archive/bagit";
+
+  export async function inspectBag(
+    files: readonly { path: string; blob: Blob }[],
+    subtle: Pick<SubtleCrypto, "digest">,
+  ) {
+    const bag = await openBagit([
+      { kind: "directory", path: "data" },
+      ...files.map(({ path, blob }) => ({ kind: "file" as const, path, source: createBlobSource(blob) })),
+    ]);
+    const manifest = bag.manifests.find((entry) => entry.algorithm === "sha512" && entry.kind === "payload");
+    const row = manifest?.rows[0];
+    const selected = manifest && row
+      ? await bag.verify(manifest.id, row.path, { subtle, maxVerifyBytes: 1024 * 1024 })
+      : undefined;
+    return { coverage: bag.coverage, info: bag.info, selected };
+  }
+  ```
+
+  See [the capability guide](../docs/bagit.md) for work limits, resource ownership, evidence and unsupported profiles.
+- [a3a9297b](https://github.com/okikio/opfs/commit/a3a9297b3cb86db3272f191828fe12c100a700c9) Read native Dropbox file
+  metadata and content, and use explicit upload-session offset evidence. Caller credentials and account context remain
+  explicit; unknown publication is not retried automatically.
+
+  ```ts
+  import { DropboxClient } from "@okikio/opfs/dropbox";
+
+  export async function preview(
+    token: string,
+    fileId: string,
+    fetch: typeof globalThis.fetch,
+    signal: AbortSignal,
+  ): Promise<string> {
+    const files = new DropboxClient({ token: () => token, fetch });
+    const metadata = await files.stat(fileId, signal);
+    if (metadata.kind !== "file" || metadata.rev === undefined) {
+      throw new TypeError("Select a stored file.");
+    }
+    // The native revision route avoids switching to a newly edited file between
+    // separate preview reads. Dropbox still controls revision retention/access.
+    const bytes = await files.read(`rev:${metadata.rev}`, {
+      at: 0,
+      length: 1024,
+      signal,
+    });
+    return new TextDecoder().decode(bytes);
+  }
+  ```
+
+  See the [dropbox guide](../docs/dropbox.md) for ownership, finite limits, unsupported profiles and recovery.
+- [c7c2bd09](https://github.com/okikio/opfs/commit/c7c2bd0915a009545d38e3ebe9fa4cfa556d7eba) Preview legacy ZipCrypto
+  members with explicit password bytes
+
+  Traditional ZipCrypto reads now support bounded STORED and DEFLATE previews with explicit password bytes. This
+  obsolete cipher provides no authentication; short unverified prefixes can be wrong even when the weak password-header
+  check passes.
+
+  ```ts
+  import { createBlobSource } from "@okikio/opfs/source";
+  import { openZip } from "@okikio/opfs/archive/zip";
+
+  export async function preview(archiveBytes: ArrayBuffer, password: Uint8Array): Promise<Uint8Array | undefined> {
+    const archive = await openZip(createBlobSource(new Blob([archiveBytes])));
+    const entry = archive.entries.find((entry) => entry.kind === "file" && entry.encryption === "zipcrypto");
+    if (!entry) return undefined;
+    const result = await archive.read(entry.id, {
+      password,
+      maxPasswordBytes: 1024,
+      offset: 0,
+      length: Math.min(entry.size, 4096),
+      verify: true,
+      maxSourceBytes: 32 * 1024 * 1024,
+      maxDecodedBytes: 64 * 1024 * 1024,
+      maxOutputBytes: 4096,
+      maxRequests: 1024,
+    });
+    console.log(result.integrity, result.encryption); // CRC evidence; authentication is always "none".
+    return result.bytes;
+  }
+  ```
+
+  See [the capability guide](../docs/password.md) for work limits, resource ownership, evidence and unsupported
+  profiles.
+- [af50941e](https://github.com/okikio/opfs/commit/af50941e5937ec82bbd2ba4ca0f4ff1b0d982aa0) ### Bind exact byte reads
+  to one object revision
+
+  The optional `source` subpath opens immutable byte snapshots or remote objects pinned to a strong ETag or native
+  generation. Shared byte/request budgets reject excessive work before another read. S3 and Azure refuse incompatible
+  revision kinds and invalid range responses rather than returning bytes from an unintended extent.
+
+  `adapter/read` exposes an explicitly read-only namespace and rejects writes before source consumption. Independent
+  extensions can use `testing/source` to check exact reads, invalid extents, cancellation and fixture cleanup without
+  loading a test runner or service on import. See the source and extension guides for ownership and capability limits.
+
+  `openObjectSource()` now accepts the read-only `ObjectSourceBackendType` contract: metadata, ranged reads and optional
+  namespace identity. Object clients and drivers can both supply it despite their different limit metadata; custom
+  read-only providers do not need unused write, delete or list methods. Opaque immutable version IDs use a separate
+  `version` kind, so they cannot be mistaken for an HTTP entity tag or decimal GCS generation.
+- [7dff2fa3](https://github.com/okikio/opfs/commit/7dff2fa3030e8478b66bd1bc1e9bbb68d4a2dcd6) ### Reconcile Azure staged
+  blocks across process loss
+
+  The optional `transfer/azure` subpath captures a blob's initial ETag or absence and persists a fixed block layout with
+  a caller-owned unique token. Restart reads the uncommitted block list instead of trusting process memory. Final
+  publication applies the captured condition and session metadata atomically; a matching marker and extent distinguish
+  an acknowledged publication from fully staged bytes after a lost final receipt.
+
+  See [the complete continuation example](docs/azure-transfer.md) for application-owned atomic persistence, immutable
+  source identity and exclusive writer ownership. The first profile admits at most 10,000 blocks of 4 MiB each; these
+  implementation bounds are narrower than modern Azure service limits. Cancellation retains staged blocks. No terminate
+  operation is invented because deleting a blob cannot safely stand in for aborting only its uncommitted blocks.
+
+  ```ts
+  import type { AzureClientType } from "@okikio/opfs/azure";
+  import type { ByteSourceType } from "@okikio/opfs/source";
+  import { createAzureSession, createAzureUploadDestination } from "@okikio/opfs/transfer/azure";
+  import { createTransferCheckpoint, resumeTransfer } from "@okikio/opfs/transfer";
+
+  export async function copy(client: AzureClientType, source: ByteSourceType, token: string) {
+    const session = await createAzureSession(client, { key: "report.bin", size: source.size, token });
+    const destination = createAzureUploadDestination(client, session);
+    let checkpoint = createTransferCheckpoint(source, destination);
+    // In-memory illustration only: durably save both records before promising process recovery.
+    return await resumeTransfer({
+      source,
+      destination,
+      checkpoint,
+      chunkBytes: session.blockBytes,
+      save: async (value) => {
+        checkpoint = value;
+      },
+    });
+  }
+  ```
+
+  Disposable Azurite tests kill fresh Node processes after block and publication acknowledgments, reopen the saved state
+  and compare final bytes and metadata through the Azure SDK. This establishes the exercised emulator behavior, not
+  production Azure authorization, durability or concurrent session safety. Borrowed clients and sources remain
+  caller-owned.
+- [1cdcd3b0](https://github.com/okikio/opfs/commit/1cdcd3b0ed4b639208e023b300a00956daa69e13) ### Read HTTP resources and
+  use native WebDAV, B2 and Swift storage
+
+  Optional `http`, `webdav`, `b2` and `swift` subpaths add explicit caller-owned authentication without ambient
+  credential discovery. WebDAV uses file drivers/adapters; B2 and Swift use object drivers/adapters. HTTP opens one
+  resource rather than inventing a directory listing:
+
+  ```ts
+  import { openHttpSource } from "@okikio/opfs/http";
+
+  export async function preview(url: URL, token: string): Promise<Uint8Array> {
+    const source = await openHttpSource(url, {
+      headers: { authorization: `Bearer ${token}` },
+      maxReadBytes: 4096,
+    });
+    return await source.read(0, Math.min(4096, source.size));
+  }
+  ```
+
+  HEAD must provide a known length and strong validator. Redirects do not forward credentials. Exact range reads fail on
+  ignored ranges or changed revisions. B2 preserves immutable opaque file IDs separately from ETags and GCS generations;
+  filesystem removal creates a hide marker so deleting a current version cannot accidentally reveal an older one.
+
+  See the HTTP, WebDAV, B2 and Swift guides for complete filesystem examples, concurrency restrictions and recovery.
+  WebDAV and Swift have disposable real-server fixtures. B2 has deterministic protocol-fixture evidence only, and its
+  bounded uploads are not resumable. The WebDAV file driver refuses removal because native collection DELETE is
+  recursive and cannot atomically require a regular-file resource type. Native DELETE remains an explicit client
+  operation. None of these additions imply certification for every deployment or middleware.
+- [2fb3dbe4](https://github.com/okikio/opfs/commit/2fb3dbe4ce528fccb6ba10ab7317081c0aa4017f) ### Scan one-shot TAR
+  streams and create bounded TAR/PAX or STORED ZIP32 archives
+
+  TAR inspection now understands bounded PAX metadata and GNU long names/links. The new `archive/stream` subpath scans
+  one-shot streams with single-use entry bodies and writes deterministic ustar/PAX output. The `archive/write` subpath
+  writes STORED ZIP32 streams, including entries with unknown sizes through data descriptors:
+
+  ```ts
+  import { createTarStream, readTarStream } from "@okikio/opfs/archive/stream";
+  import { createZipStream } from "@okikio/opfs/archive/write";
+
+  const tar = createTarStream([{ name: "hello.txt", size: 5, body: new Blob(["hello"]).stream() }]);
+  await readTarStream(tar, async (entry, body) => {
+    if (entry.kind === "file") {
+      for await (const bytes of body) console.log(new TextDecoder().decode(bytes));
+    }
+  });
+  const zip = createZipStream([{ name: "hello.txt", source: new TextEncoder().encode("hello") }]);
+  console.log((await new Response(zip).arrayBuffer()).byteLength);
+  ```
+
+  Unconsumed TAR bodies drain under the same budget before the next entry; returning `false` stops and cancels the
+  source. Writers acquire sources lazily and retire active readers and iterators on cancellation. The TAR guide explains
+  metadata precedence and link handling; ZIP creation enforces a portable relative-name policy. Neither writer extracts
+  host files. Independent Python archive consumers check payloads, and the system TAR consumer checks PAX output.
+
+  These are explicit profiles: no sparse TAR, encrypted ZIP output, ZIP64 output or DEFLATE writing. Reader support does
+  not imply equivalent writer support. TAR header checksums do not authenticate payloads; ZIP CRC detects corruption
+  without authenticating the sender. See the archive guides for finite metadata, source, decoded and output budgets.
+- [e3d84582](https://github.com/okikio/opfs/commit/e3d84582e606cedd58b76e3c1d0fd8abf08f315d) Inspect unencoded 7z
+  headers and preview stored COPY members
+
+  A strict bounded 7z reader now separates directory/header CRC evidence from payload CRC evidence. Unencoded headers
+  can expose compressed or encrypted member metadata; payload reads support single COPY streams only and can scan the
+  complete selected file to verify a short preview.
+
+  ```ts
+  import { createBlobSource } from "@okikio/opfs/source";
+  import { createArchiveLedger, openSeven } from "@okikio/opfs/archive/seven";
+
+  export async function preview(archiveBytes: ArrayBuffer): Promise<Uint8Array | undefined> {
+    const ledger = createArchiveLedger({
+      maxSourceBytes: 16 * 1024 * 1024,
+      maxRequests: 512,
+      maxDecodedBytes: 16 * 1024 * 1024,
+      maxOutputBytes: 4096,
+    });
+    const archive = await openSeven(createBlobSource(new Blob([archiveBytes])), { ledger });
+    console.table(archive.entries);
+    const file = archive.entries.find((entry) => entry.kind === "file" && entry.readable);
+    if (!file) return undefined;
+    const result = await archive.read(file.id, { length: Math.min(file.size, 4096), ledger });
+    console.log(result.integrity, result.checks, result.work);
+    return result.bytes;
+  }
+  ```
+
+  See [the capability guide](../docs/seven.md) for finite budgets, source ownership, exact unsupported profiles and
+  independent fixture evidence.
+- [d6fd1ee4](https://github.com/okikio/opfs/commit/d6fd1ee4d7e0607c7cde9ac25694ed856952e2cd) Preview WinZip AES STORED
+  members through explicitly supplied native cryptography. Full ciphertext authentication precedes plaintext, while
+  headers and filenames remain unauthenticated.
+
+  ```ts
+  import { createBlobSource } from "@okikio/opfs/source";
+  import { openZip } from "@okikio/opfs/archive/zip";
+
+  export async function preview(
+    archiveBytes: ArrayBuffer,
+    password: Uint8Array,
+    subtle: SubtleCrypto,
+  ): Promise<Uint8Array | undefined> {
+    const archive = await openZip(createBlobSource(new Blob([archiveBytes])));
+    const entry = archive.entries.find((entry) => entry.kind === "file" && entry.encryption === "winzip-aes");
+    if (!entry) return undefined;
+    const options = {
+      password,
+      aes: { subtle, maxCiphertextBytes: 8 * 1024 * 1024, maxBlocks: 8192 },
+      offset: 0,
+      length: Math.min(entry.size, 4096),
+      verify: false,
+      maxSourceBytes: 9 * 1024 * 1024,
+      maxDecodedBytes: 17 * 1024 * 1024,
+      maxOutputBytes: 4096,
+      maxRequests: 16,
+    };
+    const plan = archive.plan(entry.id, options);
+    if (!plan.supported) throw new Error(`Preview exceeds policy: ${plan.reason}`);
+    const result = await archive.read(entry.id, options);
+    console.log(result.encryption, result.integrity, result.work);
+    return result.bytes;
+  }
+  ```
+
+  See the [aes guide](../docs/aes.md) for ownership, finite limits, unsupported profiles and recovery.
+- [c26694de](https://github.com/okikio/opfs/commit/c26694decb327c4373f36991eb07b2c1830cf084) Read native Brotli and
+  optional Zstandard streams through the existing bounded compression API. Select the format explicitly; unavailable
+  native codecs refuse before acquiring the input, without a fallback dependency.
+
+  ```ts
+  import { decompressStream } from "@okikio/opfs/archive/compress";
+
+  export function preview(input: ReadableStream<Uint8Array>, signal: AbortSignal) {
+    return decompressStream(input, "brotli", {
+      signal,
+      maxSourceBytes: 1024 * 1024,
+      maxDecodedBytes: 4 * 1024 * 1024,
+      maxOutputBytes: 4 * 1024 * 1024,
+    });
+  }
+  ```
+
+  Consume or cancel the returned stream to retire its acquired input reader. Brotli is a standard Web compression
+  format; `zstd` requires a host extension. Native frame/window behavior remains runtime-owned, and neither format gains
+  an independent checksum or authentication claim here. TAR composition reports integrity `none` at complete native EOF;
+  early previews remain pending. See [compression ownership and limits](../docs/compression.md).
+- [76c99fea](https://github.com/okikio/opfs/commit/76c99fea8716e325fd9e54db72369106232d76c7) Preview normal GNU and BSD
+  ar members without extracting packages
+
+  The normal physical archive reader validates GNU tables and BSD inline names, then returns exact selected payload
+  extents. Member sources compose with compressed TAR preview without materializing a whole package; thin external
+  references are refused.
+
+  ```ts
+  import { createBlobSource } from "@okikio/opfs/source";
+  import { createArchiveLedger, openAr } from "@okikio/opfs/archive/ar";
+
+  export async function preview(archiveBytes: ArrayBuffer): Promise<Uint8Array | undefined> {
+    const ledger = createArchiveLedger({
+      maxSourceBytes: 4 * 1024 * 1024,
+      maxRequests: 512,
+      maxDecodedBytes: 4 * 1024 * 1024,
+      maxOutputBytes: 4096,
+    });
+    const archive = await openAr(createBlobSource(new Blob([archiveBytes])), { ledger });
+    console.table(archive.entries);
+    const file = archive.entries.find((entry) => entry.kind === "file");
+    if (!file) return undefined;
+    const result = await archive.read(file.id, { offset: 0, length: Math.min(4096, file.size), ledger });
+    console.log(result.integrity); // "none": ar has no payload checksum.
+    return result.bytes;
+  }
+  ```
+
+  See [the capability guide](../docs/ar.md) for ownership, work limits, recovery and independent interoperability
+  evidence.
+- [973e77b1](https://github.com/okikio/opfs/commit/973e77b1752997cf91c997659f8d1091d3209f57) ### Browse selected TAR
+  files through a read-only filesystem
+
+  The optional view/tar subpath exposes indexed regular members after strict namespace validation. ZIP and CPIO use the
+  same private path admission without converting their integrity contracts.
+
+  ```ts
+  import { createFileSystem } from "@okikio/opfs";
+  import { createBlobSource } from "@okikio/opfs/source";
+  import { openTar } from "@okikio/opfs/archive/tar";
+  import { createTarAdapter } from "@okikio/opfs/view/tar";
+
+  export async function preview(file: Blob): Promise<Uint8Array> {
+    const archive = await openTar(createBlobSource(file), { maxEntries: 10_000 });
+    const fs = createFileSystem(createTarAdapter(archive, {
+      maxSourceBytes: 4096,
+      maxDecodedBytes: 4096,
+      maxOutputBytes: 4096,
+    }));
+    try {
+      return await fs.readFile("/notes/hello.txt", { at: 0, length: 4096 });
+    } finally {
+      await fs[Symbol.asyncDispose]();
+    }
+  }
+  ```
+
+  Links, duplicate paths, traversal and file/directory collisions reject before payload reads. Only requested TAR
+  payload extents are fetched; header checksums never verify payload content. Closing a view leaves its source borrowed
+  and usable.
+
+  See [the complete usage and limits guide](docs/tar.md).
+- [396914c6](https://github.com/okikio/opfs/commit/396914c695352703a6a8e7b6cfd50f63a59fa44a) ### Verify registry content
+  before composing an archive source
+
+  The optional oci subpath reads manifests, blobs and tag pages from an explicit registry/repository. Exact manifest
+  bytes are SHA256-verified before parsing. A blob becomes an immutable byte source only after a bounded full download
+  and hash check; partial streamed ranges remain explicitly server-trusted.
+
+  ```ts
+  import { OciClient } from "@okikio/opfs/oci";
+
+  const registry = new OciClient({
+    registry: "https://registry.example/",
+    repository: "team/artifact",
+    headers: () => ({ authorization: "Bearer replace-with-your-registry-token" }),
+  });
+  const manifest = await registry.getManifest("release");
+  console.log(manifest.digest); // SHA-256 of this response's exact bytes; release can move later.
+  if (manifest.kind !== "manifest" || manifest.layers?.[0] === undefined) {
+    throw new Error("Select a manifest with an appropriate blob descriptor first.");
+  }
+  const descriptor = manifest.layers[0];
+  const source = await registry.openBlobSource(descriptor.digest, {
+    size: descriptor.size,
+    maxBytes: 16 * 1024 * 1024,
+  });
+  console.log(source.stability); // immutable: the complete blob has already been fetched and verified.
+  console.log(await source.read(0, Math.min(source.size, 64)));
+  ```
+
+  Registry credentials are caller-owned and are never forwarded through blob redirects. Optional exact-origin redirect
+  allowlists admit credential-free followups. No Docker credential discovery, token challenge negotiation, image
+  filesystem extraction, signature verification, pushes or referrers API is claimed. A pinned real Distribution registry
+  verifies the pull profile, while authored fixtures test corrupt receipts and credential isolation. Native WebCrypto
+  hashes whole bounded materialized values; it does not supply streaming digest verification.
+
+  See [the complete ownership and protocol guide](docs/oci.md).
+- [e1d2aa68](https://github.com/okikio/opfs/commit/e1d2aa68f1408e4193413156eafa9e2830eeb1c3) Preview MIME bodies and
+  attachments with explicit encoding examination
+
+  MIME multipart indexing scans bounded wire bytes; decoded previews return buffered bytes and never render HTML,
+  authenticate senders or decrypt opaque bodies. Complete reads examine the entire transfer encoding, while prefixes
+  report whether a suffix remains unexamined.
+
+  ```ts
+  import { createBlobSource } from "@okikio/opfs/source";
+  import { openMime } from "@okikio/opfs/archive/mime";
+
+  async function previewAttachment(eml: Blob): Promise<Uint8Array | undefined> {
+    const mail = await openMime(createBlobSource(eml));
+    const attachment = mail.entries.find((part) => part.filenameStatus === "decoded");
+    if (!attachment) return undefined;
+    const result = await mail.prefix(attachment.id, 1024);
+    console.log(attachment.filename, result.complete, result.work);
+    return result.bytes;
+  }
+  ```
+
+  See [the capability guide](../docs/mime.md) for finite budgets, source ownership, exact unsupported profiles and
+  independent fixture evidence.
+- [d8a22255](https://github.com/okikio/opfs/commit/d8a2225529b33cb423b5cd836deb5fa988d39271) ### Authenticate covering
+  segments before returning encrypted previews
+
+  The optional `crypto/tink` subpath implements one raw AES-GCM-HKDF SHA256 streaming payload profile through injected
+  WebCrypto. Opening authenticates the final segment before trusting plaintext length; selected reads authenticate all
+  covering segments before returning bytes. Explicit whole-envelope verification has its own admission budget.
+
+  The application owns keys, associated data, exact profile parameters and ciphertext identity. This profile composes
+  with archive byte sources but does not add password ZIP support, encrypted-write restart or a security-audit claim.
+  See the encryption guide and independently produced Tink fixtures for the supported boundaries and interoperability
+  evidence.
+- [14208e8e](https://github.com/okikio/opfs/commit/14208e8efb116413bbf15898150a57608199981d) ### Use injected Cloudflare
+  R2 and Workers KV storage
+
+  Optional `r2`, `driver/r2`, `adapter/r2`, `driver/cloudflare-kv` and `adapter/cloudflare-kv` subpaths compose
+  caller-owned Worker bindings without discovering global services or importing a provider SDK. R2 preserves its HTTP
+  ETag conditions, exact ranges and upload version as separate facts. KV uses a reserved binary-value layout and bounded
+  whole-value reads; its metadata, listing and absence remain eventually consistent. Neither binding profile adds
+  multipart upload.
+
+  See [complete binding examples and limits](docs/bindings.md). Focused tests exercise the documented structural binding
+  contract, not a deployed Cloudflare account. Unknown native mutation outcomes require caller reconciliation.
+
+  ```ts
+  import { createR2Client } from "@okikio/opfs/r2";
+  import type { R2BindingType } from "@okikio/opfs/r2";
+
+  export async function save(bucket: R2BindingType): Promise<number> {
+    const client = createR2Client(bucket, { maxUploadBytes: 1024 });
+    const receipt = await client.put("hello.txt", new TextEncoder().encode("hello"));
+    return receipt.size;
+  }
+  ```
+- [00e8596e](https://github.com/okikio/opfs/commit/00e8596eda10dc8950abb5326304ac019edd1df5) ### Preview CPIO members
+  without extracting the archive
+
+  Optional archive/cpio and view/cpio subpaths index SVR4 newc/CRC records, resolve archived regular-file hard links,
+  and read selected payload extents.
+
+  ```ts
+  import { createBlobSource } from "@okikio/opfs/source";
+  import { openCpio } from "@okikio/opfs/archive/cpio";
+
+  export async function preview(archiveBytes: ArrayBuffer): Promise<void> {
+    const archive = await openCpio(createBlobSource(new Blob([archiveBytes])), {
+      maxSourceBytes: 4 * 1024 * 1024,
+      maxRequests: 4096,
+      maxDecodedBytes: 4 * 1024 * 1024,
+      maxEntries: 10000,
+      maxNameBytes: 65536,
+      maxMetadataBytes: 1024 * 1024,
+    });
+    const entry = archive.entries.find((entry) => entry.name === "report.txt");
+    if (entry?.kind === "file") {
+      const preview = await archive.read(entry.id, {
+        length: Math.min(4096, entry.size),
+        maxSourceBytes: 16 * 1024 * 1024,
+        maxDecodedBytes: 16 * 1024 * 1024,
+        maxOutputBytes: 4096,
+      });
+      console.log(preview.bytes, preview.integrity, preview.dataEntryId, preview.work);
+    }
+  }
+  ```
+
+  CRC prefixes verify the entire physical data-owner payload by default; this additive checksum is not authentication.
+  newc has no payload checksum. Genuine GNU/BSD producer fixtures verify the supported profile; concatenated archives,
+  compressed input and host extraction remain unsupported.
+
+  See [the complete usage and limits guide](docs/cpio.md).
+- [30aa381a](https://github.com/okikio/opfs/commit/30aa381a41a91bb20ae5d2c18ad085c63e13676e) ### Store small files
+  through a caller-owned D1 binding
+
+  Optional driver/d1 and adapter/d1 subpaths use a versioned row layout, atomic single-row replacement and bounded
+  indexed metadata-only directory pages.
+
+  ```ts
+  import { createFileSystem } from "@okikio/opfs";
+  import { createD1Adapter } from "@okikio/opfs/adapter/d1";
+  import type { D1BindingType } from "@okikio/opfs/driver/d1";
+
+  export async function note(database: D1BindingType): Promise<Uint8Array> {
+    const adapter = await createD1Adapter(database, {
+      table: "application_files_v1",
+      maxFileBytes: 256 * 1024,
+      pageSize: 32,
+      maxListEntries: 10_000,
+    });
+    const fs = createFileSystem(adapter, { coordination: "local" });
+    try {
+      await fs.writeFile("/notes/a.txt", "hello", { parents: true });
+      return await fs.readFile("/notes/a.txt");
+    } finally {
+      await fs[Symbol.asyncDispose]();
+    }
+  }
+  ```
+
+  The implementation admits at most 1 MiB decoded files and whole-value reads; it supplies no compare-and-swap or
+  multi-page snapshot. Native SQLite plus authored D1 envelopes verify SQL and uncertain acknowledgements, not deployed
+  Cloudflare behavior. The application owns table migration and binding lifetime.
+
+  See [the complete usage and limits guide](docs/d1.md).
+- [9966e887](https://github.com/okikio/opfs/commit/9966e887bd13fc749e3d09d17d131ea0e649a90e) ### Inspect cabinet
+  directories and read uncompressed members
+
+  The optional archive/cab subpath indexes standalone CAB v1.3 metadata and reads exact NONE folder ranges. A verified
+  preview can read complete covering blocks shared with neighboring files.
+
+  ```ts
+  import { createBlobSource } from "@okikio/opfs/source";
+  import { openCab } from "@okikio/opfs/archive/cab";
+
+  export async function preview(archiveBytes: ArrayBuffer): Promise<void> {
+    const archive = await openCab(createBlobSource(new Blob([archiveBytes])), {
+      maxSourceBytes: 4 * 1024 * 1024,
+      maxRequests: 4096,
+      maxDecodedBytes: 4 * 1024 * 1024,
+      maxFolders: 256,
+      maxEntries: 10000,
+      maxBlocks: 10000,
+      maxNameBytes: 256,
+      maxMetadataBytes: 1024 * 1024,
+    });
+    const entry = archive.entries.find((entry) => entry.name === "report.txt");
+    if (!entry || !archive.folders[entry.folderId]?.readable) return;
+    const result = await archive.read(entry.id, {
+      length: Math.min(4096, entry.size),
+      maxSourceBytes: 65536,
+      maxDecodedBytes: 65536,
+      maxOutputBytes: 4096,
+    });
+    console.log(result.bytes, result.integrity, result.blocks, result.work);
+  }
+  ```
+
+  MSZIP/LZX/Quantum payload decoding, cabinet sets and nonzero CFDATA reserved-area payloads remain unsupported.
+  Independent gcab/cabextract fixtures and accepted mathematical vectors verify the narrow profile; reserved-byte
+  diagnostics explain its explicit refusal.
+
+  See [the complete profile and limits guide](docs/cab.md).
+
 ## 0.1.0-beta — 2026-12-16
 
-This beta packages the current OPFS library for testing on npm and JSR. The Node, Bun, Deno, and browser adapters
-share the same filesystem contract. Use the `beta` npm tag or request the exact JSR version to try it.
+This beta packages the current OPFS library for testing on npm and JSR. The Node, Bun, Deno, and browser adapters share
+the same filesystem contract. Use the `beta` npm tag or request the exact JSR version to try it.
 
 ## 0.2.0 — 2026-12-16
 
