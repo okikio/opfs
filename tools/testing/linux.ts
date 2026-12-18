@@ -73,7 +73,11 @@ try {
   const inventory = await discover(root);
   const families = (Object.keys(runtimes) as FamilyType[]).filter((family) => !external.includes(family));
   const laneCommand = (runtime: RuntimeType, selected = families) => {
-    const files = select(inventory, runtime, selected);
+    const files = select(inventory, runtime, selected).filter(({ path }) =>
+      // Each sealed image supplies one runtime. Hosted Mise tests still run the cross-runtime cases.
+      !(runtime === "deno" && /(?:^|\/)(?:fixture-group|process|transfer-process)\.test\.ts$/u.test(path)) &&
+      !(runtime === "bun" && path === "tests/age.test.ts")
+    );
     if (files.length === 0) throw new Error(`No ${runtime} tests were selected for the Linux lane.`);
     const args = testCommand(runtime, files.map((file) => file.path), new Set(files.map((file) => file.family)));
     if (runtime === "deno") args.splice(2, 0, "--node-modules-dir=manual", "--cached-only");
@@ -221,6 +225,7 @@ try {
         "--admit",
       ], 180_000);
       // Attestation reads the actual runtime child externally; Deno never receives protected proc or allow-all rights.
+      // The full Mise inventory runs on a single CPU. Keep the workload bounded separately from setup.
       const gate = `/tmp/library-attest-${randomUUID()}`;
       const output = await invoke("docker", [
         "exec",
@@ -239,7 +244,7 @@ try {
         worker,
         directory,
         ...command,
-      ], 180_000);
+      ], 480_000);
       await reportOwner.verify();
       await writeFile(`${report}/${name}.log`, output, { flag: "wx" });
       console.log(output);
