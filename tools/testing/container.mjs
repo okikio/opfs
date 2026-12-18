@@ -21,6 +21,7 @@ import { finished, pipeline } from "node:stream/promises";
 import { tmpdir } from "node:os";
 import { constants } from "node:fs";
 import { catalog, locate } from "./container-worker.mjs";
+import { parse as parseFixtureStore } from "../fixtures/store.ts";
 
 /** Outputs and repository administration are never admitted, even if tracked accidentally. */
 export const omitted = new Set([
@@ -375,8 +376,16 @@ async function sourcePaths(root, run) {
     "--others",
     "--exclude-standard",
   ], 30_000);
+  const names = output.split("\0").filter(Boolean);
+  const manifest = "tests/fixtures/store.json";
+  let fixtures = {};
+  if (names.includes(manifest)) {
+    const path = resolve(root, manifest);
+    if (!(await lstat(path)).isFile()) throw new Error("The fixture store manifest must be a regular file.");
+    fixtures = parseFixtureStore(await readFile(path, "utf8")).files;
+  }
   const paths = new Set([root]);
-  for (const name of output.split("\0").filter(Boolean)) {
+  for (const name of [...names, ...Object.keys(fixtures)]) {
     if (isAbsolute(name) || name.split(/[\\/]/u).includes("..")) {
       throw new Error(`Invalid canonical source path: ${name}`);
     }
@@ -404,7 +413,7 @@ async function sourcePaths(root, run) {
       throw new Error(`Required container source is not a regular file: ${name}`);
     }
   }
-  return paths;
+  return { paths, fixtures };
 }
 
 /**
@@ -440,12 +449,12 @@ export async function open(root = process.cwd(), { cache, run = command, signal,
   try {
     await ownership.verify();
     await mkdir(tree, { mode: 0o700 });
-    const selected = await sourcePaths(root, run);
+    const { paths: selected } = await sourcePaths(root, run);
     const mappings = [[root, join(tree, "source")], [dependency, join(tree, "source/node_modules")]];
     if (cache) mappings.push([cache, join(tree, "deno-cache")]);
     const roots = ["source", ...(cache ? ["deno-cache"] : [])];
     const host = async () => {
-      const current = await sourcePaths(root, run);
+      const { paths: current, fixtures } = await sourcePaths(root, run);
       const result = await catalog(root, {
         selected: current,
         omit: [...omitted],
@@ -453,6 +462,13 @@ export async function open(root = process.cwd(), { cache, run = command, signal,
         originalModes: true,
         ownership: true,
       });
+      // Only materialized store entries matching the archived catalog belong in the sealed source.
+      for (const [path, fixture] of Object.entries(fixtures)) {
+        const entry = result[`source/${path}`];
+        if (entry?.kind !== "file" || entry.bytes !== fixture.size || entry.sha256 !== fixture.sha256) {
+          throw new Error(`Stored container fixture is missing or does not match its manifest: ${path}`);
+        }
+      }
       Object.assign(
         result,
         await catalog(dependency, {
