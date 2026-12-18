@@ -43,7 +43,35 @@ access in that realm. The library probes the method rather than inferring suppor
 
 ### SharedWorker
 
-Use the same capability-driven approach. A SharedWorker does not automatically imply synchronous access.
+Pages can opt into one mounted filesystem in a SharedWorker. Put the server initialization in a same-origin module
+worker. The application chooses the worker URL and mount.
+
+```ts
+// opfs.worker.ts
+import { serveOpfsWorker } from "@okikio/opfs/worker";
+
+self.addEventListener("connect", serveOpfsWorker({ mount: "/notes" }));
+```
+
+```ts
+// Page module
+import { connectOpfsWorker } from "@okikio/opfs/worker";
+
+await using notes = await connectOpfsWorker({
+  url: new URL("./opfs.worker.ts", import.meta.url),
+  name: "notes",
+  mount: "/notes",
+});
+
+await notes.writeFile("/draft.txt", "edited here");
+const draft = new TextDecoder().decode(await notes.readFile("/draft.txt"));
+```
+
+Each tab owns its port. Closing it cancels its pending calls and waits for the worker to drain them. Other tabs stay
+connected. A silent port expires after two minutes by default. A suspended tab can lose its lease and needs to
+reconnect. If a write loses its reply, inspect the stored file before retrying. Reads and writes are buffered up to 8
+MiB per call. Use the direct filesystem API for large streamed transfers. SharedWorkers expose asynchronous OPFS.
+Dedicated Workers own native synchronous access handles.
 
 ### ServiceWorker
 
