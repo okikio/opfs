@@ -9,9 +9,9 @@ STORED method, UTF-8/data-descriptor flags, DOS epoch timestamps, exact central/
 CRC32 and signed descriptor fields. This is an authored workload checker, not another independently supplied ZIP parser.
 The native 7-Zip acceptance and extraction remain distinct evidence.
 
-Run `deno task test:archive:interop` on the configured Node/Deno Linux runner with 7zz installed. The process test first
-captures and checks the producer's exit, then supplies its bytes to the verifier. It does not use a shell pipe that
-could hide a producer failure. To check an already captured output separately:
+Run `mise run test:interop` on the configured Node/Deno Linux runner with `7zz` or `7z` installed. The process test
+first captures and checks the producer's exit, then supplies its bytes to the verifier. It does not use a shell pipe
+that could hide a producer failure. To check an already captured output separately:
 
 ```sh
 node tests/fixtures/zip-write/verify.ts --seven /usr/bin/7zz < /tmp/opfs-writer.zip

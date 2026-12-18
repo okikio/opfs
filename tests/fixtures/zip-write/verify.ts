@@ -133,7 +133,10 @@ function run(command: readonly string[]): Buffer {
   return child.stdout;
 }
 
-const { values: args } = parseArgs({ options: { seven: { type: "string", default: "7zz" } } });
+const { values: args } = parseArgs({ options: { seven: { type: "string" } } });
+// Standalone releases use 7zz. Some distributions install the same consumer as 7z.
+const seven = args.seven ??
+  (spawnSync("7zz", ["i"], { stdio: "ignore", timeout: 10_000 }).error?.code === "ENOENT" ? "7z" : "7zz");
 const archive = await archiveInput();
 const expected: Readonly<Record<string, Buffer>> = {
   "folder/": Buffer.alloc(0),
@@ -147,12 +150,12 @@ let version: string;
 try {
   const path = join(owned, "fixture.zip");
   writeFileSync(path, archive, { flag: "wx" });
-  version = run([args.seven, "i"]).toString();
-  run([args.seven, "t", "-tzip", path]);
+  version = run([seven, "i"]).toString();
+  run([seven, "t", "-tzip", path]);
   for (const [name, body] of Object.entries(expected)) {
     if (name.endsWith("/")) continue;
     deepStrictEqual(
-      run([args.seven, "x", "-tzip", "-so", "-spd", path, name]),
+      run([seven, "x", "-tzip", "-so", "-spd", path, name]),
       body,
       `Native ZIP payload differs: ${name}`,
     );
