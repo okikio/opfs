@@ -73,6 +73,53 @@ same mount if a suspended tab loses its lease or the browser retires the worker.
 stored file before retrying. Reads and writes are buffered up to 8 MiB per call. Use the direct filesystem API for large
 streamed transfers. SharedWorkers expose asynchronous OPFS. Dedicated Workers own native synchronous access handles.
 
+### Sessions over MessagePort
+
+Use `serveOpfsPort({ mount })` once in the realm that owns OPFS. For each authorized client, transfer one end of a new
+`MessageChannel` to that realm and give the other end to `connectOpfsPort(port, { mount })`. The host opens the same
+mount for every admitted port. Each session owns its port and follows the same close and expiry rules as a SharedWorker
+session. The SharedWorker convenience API already receives its port from the browser.
+
+For a dedicated worker, send the port with `worker.postMessage(message, [port])`. In a service worker, check the sending
+client against your application policy before attaching its port. The browser can stop or replace a service worker
+between operations. Reconnect after a lost reply and inspect the stored file before retrying a write.
+
+For an iframe, put the host in a document with OPFS access. Send the port with an exact target origin and verify the
+sender's origin and window before accepting it. For example, a same-origin iframe can admit only its direct parent:
+
+```ts
+// Frame module
+import { serveOpfsPort } from "@okikio/opfs/worker";
+
+const serve = serveOpfsPort({ mount: "/notes" });
+window.addEventListener("message", (event) => {
+  if (
+    event.source === window.parent && event.origin === window.location.origin &&
+    event.data === "opfs-session" && event.ports.length === 1
+  ) {
+    serve(event.ports[0]!);
+  }
+});
+```
+
+```ts
+// Parent module, after the frame has loaded and installed its listener.
+import { connectOpfsPort } from "@okikio/opfs/worker";
+
+const frame = document.querySelector("iframe")?.contentWindow;
+if (!frame) throw new Error("The storage frame is missing.");
+const { port1, port2 } = new MessageChannel();
+frame.postMessage("opfs-session", window.location.origin, [port2]);
+
+await using notes = await connectOpfsPort(port1, { mount: "/notes" });
+await notes.writeFile("/draft.txt", "edited here");
+```
+
+One iframe can serve multiple clients whose ports reach that frame. The application owns that routing, and removing the
+frame ends its service. Browser storage partitioning and sandbox settings determine what OPFS the frame can access. An
+admitted port grants access to the fixed mount, so hand it only to an authorized peer. BroadcastChannel uses a named
+audience within a storage partition. OPFS session requests and replies travel on their dedicated ports.
+
 ### ServiceWorker
 
 Use asynchronous methods and keep the event lifetime explicit:

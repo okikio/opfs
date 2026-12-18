@@ -19,14 +19,15 @@ export interface ServeOpfsWorkerOptionsType {
   readonly idleTimeoutMs?: number;
 }
 
-/** Creates an explicit listener for the SharedWorker's connect event. Mounts lazily on a valid handshake. */
-export function serveOpfsWorker(options: ServeOpfsWorkerOptionsType): (event: MessageEvent) => void {
+/** Creates one fixed mount and accepts dedicated ports admitted by the application. */
+export function serveOpfsPort(options: ServeOpfsWorkerOptionsType): (port: MessagePort) => void {
   const mount = normalizePath(options.mount);
   const idleTimeoutMs = options.idleTimeoutMs ?? 120_000;
   if (!Number.isSafeInteger(idleTimeoutMs) || idleTimeoutMs < 300 || idleTimeoutMs > 2_147_483_647) {
     throw new RangeError("idleTimeoutMs must be between 300 and 2,147,483,647 milliseconds.");
   }
   let fileSystem: Promise<FileSystemType> | undefined;
+  const admitted = new WeakSet<MessagePort>();
   async function open(): Promise<FileSystemType> {
     let root = await navigator.storage.getDirectory();
     for (const part of splitPath(mount)) root = await root.getDirectoryHandle(part, { create: true });
@@ -34,7 +35,9 @@ export function serveOpfsWorker(options: ServeOpfsWorkerOptionsType): (event: Me
   }
 
   /** One port owns one cancellation signal and a finite set of admitted operations. */
-  function attach(port: MessagePort): void {
+  return (port) => {
+    if (admitted.has(port)) throw new TypeError("This OPFS host already owns the port.");
+    admitted.add(port);
     const owner = new AbortController();
     const active = new Map<number, Promise<void>>();
     let connected = false;
@@ -158,8 +161,12 @@ export function serveOpfsWorker(options: ServeOpfsWorkerOptionsType): (event: Me
     port.addEventListener("message", receive);
     port.start();
     reset();
-  }
+  };
+}
 
+/** Creates a SharedWorker connect listener backed by one fixed mount. */
+export function serveOpfsWorker(options: ServeOpfsWorkerOptionsType): (event: MessageEvent) => void {
+  const attach = serveOpfsPort(options);
   return (event) => {
     for (const port of event.ports) attach(port);
   };
