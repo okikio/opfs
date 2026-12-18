@@ -1,6 +1,6 @@
 {
   "name": "@okikio/opfs",
-  "version": "0.2.0-beta",
+  "version": "0.2.0-beta.1",
   "exports": {
     ".": "./mod.ts",
     "./adapter": "./src/adapter/definition.ts",
