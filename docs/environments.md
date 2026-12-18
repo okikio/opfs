@@ -68,10 +68,10 @@ const draft = new TextDecoder().decode(await notes.readFile("/draft.txt"));
 ```
 
 Each tab owns its port. Closing it cancels its pending calls and waits for the worker to drain them. Other tabs stay
-connected. A silent port expires after two minutes by default. A suspended tab can lose its lease and needs to
-reconnect. If a write loses its reply, inspect the stored file before retrying. Reads and writes are buffered up to 8
-MiB per call. Use the direct filesystem API for large streamed transfers. SharedWorkers expose asynchronous OPFS.
-Dedicated Workers own native synchronous access handles.
+connected while the browser keeps the worker alive. A silent port expires after two minutes by default. Reconnect to the
+same mount if a suspended tab loses its lease or the browser retires the worker. If a write loses its reply, inspect the
+stored file before retrying. Reads and writes are buffered up to 8 MiB per call. Use the direct filesystem API for large
+streamed transfers. SharedWorkers expose asynchronous OPFS. Dedicated Workers own native synchronous access handles.
 
 ### ServiceWorker
 
