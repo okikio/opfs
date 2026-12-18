@@ -78,7 +78,7 @@ function catalog() {
     const pieces = path.split("/");
     for (let index = 1; index < pieces.length; index++) directories.add(pieces.slice(0, index).join("/"));
   };
-  for (const path of ["mod.ts", "deno.json", "deno.lock", "package.json"]) set(path, `input:${path}`);
+  for (const path of ["mod.ts", "deno.jsonc", "deno.lock", "package.json"]) set(path, `input:${path}`);
   for (
     const path of [
       "src/storage.ts",
@@ -217,7 +217,7 @@ describe("benchmark evidence contracts", () => {
         ".mise",
         ".mise/tasks",
         "mod.ts",
-        "deno.json",
+        "deno.jsonc",
         "deno.lock",
         "package.json",
       ]

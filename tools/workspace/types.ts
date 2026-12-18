@@ -1,7 +1,7 @@
 /**
- * Type-check every tracked TypeScript file, in the two environments the source targets.
+ * Type-check tracked TypeScript files and prove browser and worker OPFS contracts.
  *
- * Deno checks the repository with `deno.json`'s compiler options, which include the DOM and Deno namespaces.
+ * Deno checks the repository with `deno.jsonc`'s compiler options, which include the DOM and Deno namespaces.
  * Files that load Bun's type definitions are checked in a second `deno check` call: Bun's globals redeclare
  * `URL`, `fetch` and others, and checking them together with everything else reports false errors in files
  * that never run on Bun. A file joins the Bun group by importing `@types/bun` or a `bun:` module, so a new
@@ -27,38 +27,27 @@ const inert = [/^tests\/upstream\/original\//u, /\.d\.ts$/u];
 /** Matches a file that loads Bun's type definitions. */
 const bun = /["'](?:@types\/bun|bun:[a-z]+)["']/u;
 
-/** Files to check together, and the Deno configuration they use (`undefined` means the root `deno.json`). */
-export interface GroupType {
-  readonly config?: string;
-  readonly bun: boolean;
-  readonly files: string[];
+/** Tracked TypeScript files grouped by whether they load Bun's conflicting globals. */
+function groups(): string[][] {
+  const files = execFileSync("git", ["-C", root, "ls-files", "-z", "--", "*.ts", "*.mts"], { encoding: "utf8" })
+    .split("\0").filter(Boolean);
+  const standard: string[] = [];
+  const bunFiles: string[] = [];
+  for (const file of files) {
+    if (inert.some((pattern) => pattern.test(file))) continue;
+    (bun.test(readFileSync(`${root}/${file}`, "utf8")) ? bunFiles : standard).push(file);
+  }
+  return [standard, bunFiles].filter((files) => files.length > 0);
 }
 
-const list = (base: string, ...patterns: string[]) =>
-  execFileSync("git", ["-C", base, "ls-files", "-z", "--", ...patterns], { encoding: "utf8" }).split("\0")
-    .filter(Boolean);
-
-/** Tracked TypeScript files, grouped by Deno configuration and by whether they load Bun's types. */
-export function groups(base = root): GroupType[] {
-  const config: { workspace?: string[] } = JSON.parse(readFileSync(`${base}/deno.json`, "utf8"));
-  const members = (config.workspace ?? []).map((member) => `${member.replace(/^\.\//u, "").replace(/\/$/u, "")}/`);
-  const configs = list(base, "*/deno.json", "*/deno.jsonc")
-    .map((file) => file.slice(0, file.lastIndexOf("/") + 1))
-    .filter((folder) => !members.includes(folder));
-  const result = new Map<string, GroupType>();
-  for (const file of list(base, "*.ts", "*.mts")) {
-    if (inert.some((pattern) => pattern.test(file))) continue;
-    const folder = configs.find((prefix) => file.startsWith(prefix));
-    const config = folder && list(base, `${folder}deno.json`).length
-      ? `${folder}deno.json`
-      : folder && `${folder}deno.jsonc`;
-    const usesBun = bun.test(readFileSync(`${base}/${file}`, "utf8"));
-    const key = `${config ?? ""}|${usesBun}`;
-    const group = result.get(key) ?? { ...(config ? { config } : {}), bun: usesBun, files: [] };
-    group.files.push(file);
-    result.set(key, group);
-  }
-  return [...result.values()];
+/** Share compiler options while keeping Node, Window and Worker ambient types out of each other's checks. */
+function browser(...files: string[]): boolean {
+  const { compilerOptions }: { compilerOptions: Record<string, string | boolean | string[]> } = JSON.parse(
+    readFileSync(`${root}/tsconfig.json`, "utf8"),
+  );
+  const options = Object.entries({ ...compilerOptions, lib: ["esnext"], types: [] })
+    .flatMap(([name, value]) => [`--${name}`, Array.isArray(value) ? value.join(",") : String(value)]);
+  return run("node", ["node_modules/typescript/bin/tsc", "--ignoreConfig", ...options, ...files]);
 }
 
 /** Run one checker; return whether it passed. */
@@ -71,17 +60,9 @@ function run(program: string, args: readonly string[]): boolean {
 
 if (import.meta.main) {
   const results = [
-    ...groups().map((group) =>
-      run("deno", [
-        "check",
-        "--quiet",
-        // A nested configuration has no lockfile of its own; `--no-lock` keeps the check from writing one.
-        ...(group.config ? ["--config", group.config, "--no-lock"] : ["--frozen", "--unstable-kv"]),
-        ...group.files,
-      ])
-    ),
-    run("node", ["node_modules/typescript/bin/tsc", "-p", "tsconfig.opfs-dom.json"]),
-    run("node", ["node_modules/typescript/bin/tsc", "-p", "tsconfig.opfs-worker.json"]),
+    ...groups().map((files) => run("deno", ["check", "--quiet", "--frozen", "--unstable-kv", ...files])),
+    browser("tests/browser/opfs-types.ts", "tests/browser/fixtures/app.ts"),
+    browser("tests/browser/fixtures/opfs-worker-types.ts"),
   ];
   process.exitCode = results.every(Boolean) ? 0 : 1;
 }

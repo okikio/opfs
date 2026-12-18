@@ -391,7 +391,7 @@ async function sourcePaths(root, run) {
   for (
     const name of [
       "mod.ts",
-      "deno.json",
+      "deno.jsonc",
       "deno.lock",
       "package.json",
       "tools/testing/container-worker.mjs",

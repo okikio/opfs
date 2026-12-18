@@ -134,11 +134,11 @@ policy by browser brand.
 
 ## Supporting files and repository output
 
-Mise tasks in `.mise/tasks/`, `deno.json`, `package.json`, `mise.toml`, TypeScript realm configurations, lockfiles and
-the GitHub workflows were inspected as command and ownership guidance. pnpm is not used: Deno installs the npm
-dependencies from `deno.lock`, so the pnpm lockfile, workspace settings and `.npmrc` were removed. Release consumer
-probes live under `tools/releases/consumer.ts`. Packaging, schema and release implementations remain build support, not
-alternate production imports or test frameworks.
+Mise tasks in `.mise/tasks/`, `deno.jsonc`, `package.json`, `mise.toml`, the root `tsconfig.json`, lockfiles and the
+GitHub workflows were inspected as command and ownership guidance. pnpm is not used: Deno installs the npm dependencies
+from `deno.lock`, so the pnpm lockfile, workspace settings and `.npmrc` were removed. Release consumer probes live under
+`tools/releases/consumer.ts`. Packaging, schema and release implementations remain build support, not alternate
+production imports or test frameworks.
 
 The ignore file now names this repository's actual dependencies, outputs, local credentials, editor files and OS
 metadata. Removed obsolete Rails/Ruby/Astro/NextJS and unrelated Polar/frontend-template rules. Existing local archives,

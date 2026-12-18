@@ -39,7 +39,7 @@ next version and changelog; pull requests run it too.
 
 A push to `main` that adds changesets starts the **Release** workflow's `prepare` job. It runs
 `mise run release -- --operation version`: Sampo consumes the changesets into `package.json` and `CHANGELOG.md`, and
-`tools/releases/versions.ts` copies the version into `deno.json`. The job pushes the result to `release/versions` and
+`tools/releases/versions.ts` copies the version into `deno.jsonc`. The job pushes the result to `release/versions` and
 opens a pull request. A pull request opened by the workflow token does not start CI by itself; dispatch **CI** on
 `release/versions`, review the changelog, then merge.
 

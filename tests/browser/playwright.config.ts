@@ -14,46 +14,43 @@ const secondReady = `${second}/tests/browser/fixtures/frame.html`;
 /** Whether Playwright should enable CI-only retries and strict focused-test checks. */
 const ci = Boolean(env.CI);
 
+/** Benchmarks keep a single origin, one worker and their own report files. */
+const benchmark = env.OPFS_BROWSER_MODE === "benchmark";
+const report = benchmark ? "browser-bench" : "browser";
+const root = fileURLToPath(new URL("../..", import.meta.url));
+
+/** Serve the fixtures from a separate Vite process for each required origin. */
+function server(port: number, url: string) {
+  const command =
+    `deno run --frozen -A npm:vite@^8.3.8 --configLoader native --config tests/browser/vite.config.ts --host 127.0.0.1 --port ${port} --strictPort`;
+  return { command: benchmark ? command : `${command} --bypass-lock`, cwd: root, url, reuseExistingServer: false };
+}
+
 export default defineConfig({
-  globalSetup: fileURLToPath(new URL("./setup.ts", import.meta.url)),
+  globalSetup: fileURLToPath(new URL(benchmark ? "../../bench/browser/input.ts" : "./setup.ts", import.meta.url)),
   // Cleanup and artifact recreation stay inside the writable task-owned namespace.
-  outputDir: fileURLToPath(new URL("../../.tmp/reports/browser/artifacts", import.meta.url)),
-  testDir: ".",
+  outputDir: fileURLToPath(new URL(`../../.tmp/reports/${report}/artifacts`, import.meta.url)),
+  testDir: benchmark ? "../../bench/browser" : ".",
   testMatch: "*.spec.ts",
-  fullyParallel: true,
+  fullyParallel: !benchmark,
   // Bound browser processes independently from host CPU count and container CPU quotas.
   workers: 1,
-  forbidOnly: ci,
+  forbidOnly: !benchmark && ci,
   // Retries collect diagnostics; a flaky capability must still fail the gate.
   failOnFlakyTests: true,
-  retries: ci ? 2 : 0,
-  reporter: ci
-    ? [["github"], ["json", {
-      outputFile: fileURLToPath(new URL("../../.tmp/reports/browser/results.json", import.meta.url)),
+  retries: !benchmark && ci ? 2 : 0,
+  reporter: benchmark || ci
+    ? [[benchmark ? "line" : "github"], ["json", {
+      outputFile: fileURLToPath(new URL(`../../.tmp/reports/${report}/results.json`, import.meta.url)),
     }]]
     : "line",
   use: {
     baseURL: first,
-    trace: "retain-on-failure",
+    ...(benchmark ? {} : { trace: "retain-on-failure" }),
     launchOptions: { env: create() },
   },
-  // Both loopback origins serve this fixture project for the cross-origin tests.
-  webServer: [
-    {
-      command:
-        "deno run --frozen -A npm:vite@^8.3.8 --configLoader native --config tests/browser/vite.config.ts --host 127.0.0.1 --port 4173 --strictPort --bypass-lock",
-      cwd: fileURLToPath(new URL("../..", import.meta.url)),
-      url: firstReady,
-      reuseExistingServer: false,
-    },
-    {
-      command:
-        "deno run --frozen -A npm:vite@^8.3.8 --configLoader native --config tests/browser/vite.config.ts --host 127.0.0.1 --port 4174 --strictPort --bypass-lock",
-      cwd: fileURLToPath(new URL("../..", import.meta.url)),
-      url: secondReady,
-      reuseExistingServer: false,
-    },
-  ],
+  // Cross-origin test cases also need the iframe server.
+  webServer: benchmark ? server(4173, firstReady) : [server(4173, firstReady), server(4174, secondReady)],
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     { name: "firefox", use: { ...devices["Desktop Firefox"] } },

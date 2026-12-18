@@ -2,12 +2,12 @@ import { basename, dirname, relative, resolve } from "@std/path";
 
 /** Builds one task-owned npm directory; registry publication is a separate operation. */
 async function pack(): Promise<string> {
-  const manifest: unknown = JSON.parse(await Deno.readTextFile("deno.json"));
+  const manifest: unknown = JSON.parse(await Deno.readTextFile("deno.jsonc"));
   if (
     typeof manifest !== "object" || manifest === null || !("version" in manifest) ||
     typeof manifest.version !== "string"
   ) {
-    throw new Error("deno.json must contain a package version.");
+    throw new Error("deno.jsonc must contain a package version.");
   }
   const version = Deno.env.get("RELEASE_VERSION") || (Deno.args.includes("--verify") ? "0.0.0-test" : manifest.version);
   const output = resolve(Deno.env.get("RELEASE_DIR") || ".tmp/npm");

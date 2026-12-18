@@ -36,7 +36,7 @@ const excluded: ReadonlySet<string> = new Set([
   "blob-report",
 ]);
 /** These current collector roots and manifests are required, not optional best-effort discoveries. */
-const requiredFiles: readonly string[] = ["mod.ts", "deno.json", "deno.lock", "package.json"];
+const requiredFiles: readonly string[] = ["mod.ts", "deno.jsonc", "deno.lock", "package.json"];
 const requiredDirectories: readonly string[] = ["src", "bench", "tests", ".mise", ".mise/tasks"];
 
 /** Native catalog adapter never calls stat, which would follow a symbolic link. */

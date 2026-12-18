@@ -23,7 +23,7 @@ try {
   // durable command-evidence claim and never starts a diagnostic child.
   reportOwner = await own(report);
   report = reportOwner.directory;
-  const config = JSON.parse(await readFile("deno.json", "utf8"));
+  const config = JSON.parse(await readFile("deno.jsonc", "utf8"));
   const cache = JSON.parse(await invoke("deno", ["info", "--json"], 30_000)).denoDir;
   const setupStarted = Date.now();
   source = await open(root, { cache, run: invoke, signal: cancellation.signal });

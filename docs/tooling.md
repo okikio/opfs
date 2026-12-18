@@ -18,6 +18,10 @@ Task files live in `.mise/tasks/<family>/<kind>.sh`. Each one only selects a pro
 The private `tools/` workspace member owns dnt and Sampo. It shares the root `deno.lock`, and `mise run check:package`
 exercises the resulting tarball in a clean project. The root package manifests describe the published library.
 
+The root `tsconfig.json` supplies TypeScript compiler options. The root `deno.jsonc` is kept in strict JSON syntax
+because the Node and Deno release and packaging scripts both read it. Browser tests and benchmarks use
+`tests/browser/playwright.config.ts`. The Mise tasks select the suite and preserve separate report directories.
+
 ## Tasks
 
 | Task                                       | What it runs                                                                                  |
@@ -31,7 +35,7 @@ exercises the resulting tarball in a clean project. The root package manifests d
 | `check:schema`                             | JSON Schemas match their Zod sources (`build:schema` rewrites them)                           |
 | `check:fixtures`                           | No tracked fixture is over 256 KiB, and the fixture manifest is consistent                    |
 | `check:jsr`, `check:package`               | JSR dry run; npm tarball built and tested from a clean consumer                               |
-| `check:versions`                           | `package.json` and `deno.json` carry the same version                                         |
+| `check:versions`                           | `package.json` and `deno.jsonc` carry the same version                                        |
 | `check:actions`                            | Workflows and local actions: jactionlint, zizmor and pinact                                   |
 | `check:shell`, `check:tasks`               | shellcheck on shell scripts; `mise tasks validate`                                            |
 | `check:secrets`                            | gitleaks on the Git history, with exact reviewed exceptions in `.gitleaksignore`              |

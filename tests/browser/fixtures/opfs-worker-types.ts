@@ -1,4 +1,6 @@
 /// <reference lib="webworker" />
+/// <reference lib="webworker.importscripts" />
+/// <reference lib="webworker.iterable" />
 import type { OpfsDirectoryHandleType, OpfsFileHandleType } from "../../../src/driver/opfs.ts";
 
 /** Fails compilation when `Actual` cannot be used where the worker OPFS driver expects `Expected`. */
