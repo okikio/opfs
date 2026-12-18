@@ -33,6 +33,8 @@ const config = JSON.stringify({
 });
 const dockerfile = `FROM ${FIREBASE_NODE_IMAGE} AS node
 FROM ${FIREBASE_JRE_IMAGE}
+# The pinned Node distribution links libatomic, which the Temurin image does not ship.
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 && rm -rf /var/lib/apt/lists/*
 COPY --from=node /usr/local/ /usr/local/
 WORKDIR /fixture
 COPY download.ts sdk.ts storage.rules firebase.json ./
