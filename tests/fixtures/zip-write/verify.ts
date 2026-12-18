@@ -135,8 +135,10 @@ function run(command: readonly string[]): Buffer {
 
 const { values: args } = parseArgs({ options: { seven: { type: "string" } } });
 // Standalone releases use 7zz. Some distributions install the same consumer as 7z.
-const seven = args.seven ??
-  (spawnSync("7zz", ["i"], { stdio: "ignore", timeout: 10_000 }).error?.code === "ENOENT" ? "7z" : "7zz");
+const lookup = args.seven === undefined
+  ? spawnSync("7zz", ["i"], { stdio: "ignore", timeout: 10_000 }).error
+  : undefined;
+const seven = args.seven ?? (lookup && "code" in lookup && lookup.code === "ENOENT" ? "7z" : "7zz");
 const archive = await archiveInput();
 const expected: Readonly<Record<string, Buffer>> = {
   "folder/": Buffer.alloc(0),
