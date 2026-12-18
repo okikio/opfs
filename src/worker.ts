@@ -11,6 +11,8 @@ export interface ConnectOpfsWorkerOptionsType {
   readonly url: string | URL;
   readonly mount: string;
   readonly name?: string;
+  /** Time to wait for one reply before retiring the session. Defaults to 30 seconds. */
+  readonly replyTimeoutMs?: number;
 }
 
 /** One tab's buffered operations. Each session owns its port and has an independent close. */
@@ -31,6 +33,10 @@ type CallType = OperationType extends infer Type ? Type extends OperationType ? 
 /** Connects a port after the worker verifies the protocol version and exact fixed mount. */
 export async function connectOpfsWorker(options: ConnectOpfsWorkerOptionsType): Promise<OpfsWorkerSessionType> {
   const mount = normalizePath(options.mount);
+  const replyTimeoutMs = options.replyTimeoutMs ?? 30_000;
+  if (!Number.isSafeInteger(replyTimeoutMs) || replyTimeoutMs < 1 || replyTimeoutMs > 2_147_483_647) {
+    throw new RangeError("replyTimeoutMs must be between 1 and 2,147,483,647 milliseconds.");
+  }
   if (typeof SharedWorker !== "function") {
     throw new FileSystemError("not-supported", "connect", mount, "SharedWorker is unavailable in this realm.");
   }
@@ -114,7 +120,7 @@ export async function connectOpfsWorker(options: ConnectOpfsWorkerOptionsType): 
           ),
         );
       }
-    }, 30_000);
+    }, replyTimeoutMs);
     pending.set(id, { settle, timer });
     try {
       port.postMessage({ ...message, id });
