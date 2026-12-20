@@ -212,7 +212,7 @@ try {
   }
   if (checking) {
     // One compiler owns the complete extracted program set. It never executes examples or fixture assertions.
-    const child = spawnSync("deno", ["check", "--config", join(root, "deno.json"), ...scripts], {
+    const child = spawnSync("deno", ["check", "--config", join(root, "deno.jsonc"), ...scripts], {
       cwd: root,
       stdio: ["ignore", "pipe", "pipe"],
       timeout: 120_000,
