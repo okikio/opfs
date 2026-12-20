@@ -13,10 +13,26 @@ export interface ConnectOpfsPortOptionsType {
   readonly replyTimeoutMs?: number;
 }
 
+/** One owned connection and an optional source of worker startup errors. */
+export interface OpfsWorkerEndpointType {
+  readonly port: MessagePort;
+  readonly errors?: Pick<EventTarget, "addEventListener" | "removeEventListener">;
+}
+
+/** Browser constructor options, including options exposed only by SharedWorker. */
+export interface OpfsSharedWorkerOptionsType extends WorkerOptions {
+  readonly extendedLifetime?: boolean;
+  readonly sameSiteCookies?: "all" | "none";
+}
+
 /** Selects a SharedWorker instance and verifies its mount. */
 export interface ConnectOpfsWorkerOptionsType extends ConnectOpfsPortOptionsType {
   readonly url: string | URL;
   readonly name?: string;
+  /** SharedWorker options. Defaults to module. A name here takes precedence over name above. */
+  readonly workerOptions?: OpfsSharedWorkerOptionsType;
+  /** Supplies a session port from an application-selected worker or ponyfill. */
+  readonly createWorker?: (url: string | URL, options: OpfsSharedWorkerOptionsType) => OpfsWorkerEndpointType;
 }
 
 /** One tab's buffered operations. Each session owns its port and has an independent close. */
@@ -34,47 +50,63 @@ export interface OpfsWorkerSessionType extends AsyncDisposable {
 
 type CallType = OperationType extends infer Type ? Type extends OperationType ? Omit<Type, "id"> : never : never;
 
-/** Connects a port after the worker verifies the protocol version and exact fixed mount. */
-export async function connectOpfsWorker(options: ConnectOpfsWorkerOptionsType): Promise<OpfsWorkerSessionType> {
+/** Validates settings before the worker is constructed or a port changes hands. */
+function settings(options: ConnectOpfsPortOptionsType): { mount: string; replyTimeoutMs: number } {
   const mount = normalizePath(options.mount);
-  if (typeof SharedWorker !== "function") {
-    throw new FileSystemError("not-supported", "connect", mount, "SharedWorker is unavailable in this realm.");
+  const replyTimeoutMs = options.replyTimeoutMs ?? 30_000;
+  if (!Number.isSafeInteger(replyTimeoutMs) || replyTimeoutMs < 1 || replyTimeoutMs > 2_147_483_647) {
+    throw new RangeError("replyTimeoutMs must be between 1 and 2,147,483,647 milliseconds.");
   }
-  let worker: SharedWorker;
+  return { mount, replyTimeoutMs };
+}
+
+/** Opens a native or application-supplied SharedWorker connection. */
+export async function connectOpfsWorker(options: ConnectOpfsWorkerOptionsType): Promise<OpfsWorkerSessionType> {
+  const connection = settings(options);
+  const workerOptions: OpfsSharedWorkerOptionsType = {
+    type: "module",
+    ...(options.name === undefined ? {} : { name: options.name }),
+    ...options.workerOptions,
+  };
+  let endpoint: OpfsWorkerEndpointType;
   try {
-    worker = new SharedWorker(options.url, {
-      type: "module",
-      ...(options.name === undefined ? {} : { name: options.name }),
-    });
+    if (options.createWorker) {
+      endpoint = options.createWorker(options.url, workerOptions);
+    } else {
+      if (typeof SharedWorker !== "function") {
+        throw new FileSystemError(
+          "not-supported",
+          "connect",
+          connection.mount,
+          "SharedWorker is unavailable in this realm.",
+        );
+      }
+      const worker = new SharedWorker(options.url, workerOptions);
+      endpoint = { port: worker.port, errors: worker };
+    }
   } catch (error) {
-    throw toFileSystemError(error, "connect", mount);
+    throw toFileSystemError(error, "connect", connection.mount);
   }
-  return await connectPort(worker.port, mount, options, worker);
+  return await connectPort(endpoint, connection);
 }
 
 /**
- * Transfers ownership of one authenticated port to this session.
+ * Gives the session ownership of the port after validating the options.
  * The application admits the peer before handing off the other endpoint.
  */
 export async function connectOpfsPort(
   port: MessagePort,
   options: ConnectOpfsPortOptionsType,
 ): Promise<OpfsWorkerSessionType> {
-  return await connectPort(port, normalizePath(options.mount), options);
+  return await connectPort({ port }, settings(options));
 }
 
-/** Starts one protocol session. SharedWorker can also report startup errors outside its port. */
+/** Starts the same session for native, ponyfilled, and transferred ports. */
 async function connectPort(
-  port: MessagePort,
-  mount: string,
-  options: ConnectOpfsPortOptionsType,
-  worker?: SharedWorker,
+  { port, errors }: OpfsWorkerEndpointType,
+  { mount, replyTimeoutMs }: ReturnType<typeof settings>,
 ): Promise<OpfsWorkerSessionType> {
-  const replyTimeoutMs = options.replyTimeoutMs ?? 30_000;
-  if (!Number.isSafeInteger(replyTimeoutMs) || replyTimeoutMs < 1 || replyTimeoutMs > 2_147_483_647) {
-    port.close();
-    throw new RangeError("replyTimeoutMs must be between 1 and 2,147,483,647 milliseconds.");
-  }
+  const page = globalThis.window;
   const pending = new Map<number, {
     readonly settle: PromiseWithResolvers<ReplyValueType>;
     readonly timer: ReturnType<typeof setTimeout>;
@@ -89,10 +121,10 @@ async function connectPort(
     if (closed) return;
     closed = true;
     clearInterval(heart);
-    worker?.removeEventListener("error", failed);
+    errors?.removeEventListener("error", failed);
     port.removeEventListener("message", receive);
     port.removeEventListener("messageerror", failed);
-    globalThis.removeEventListener("pagehide", pageHide);
+    page?.removeEventListener("pagehide", pageHide);
     port.close();
     for (const { settle, timer } of pending.values()) {
       clearTimeout(timer);
@@ -167,17 +199,23 @@ async function connectPort(
     if (!event.persisted) void close().catch(() => {});
   }
 
-  worker?.addEventListener("error", failed);
-  port.addEventListener("message", receive);
-  port.addEventListener("messageerror", failed);
-  port.start();
   try {
+    errors?.addEventListener("error", failed);
+    port.addEventListener("message", receive);
+    port.addEventListener("messageerror", failed);
+    port.start();
     const lease = await call({ operation: "connect", version: 1, mount });
-    if (typeof lease !== "number") {
+    if (typeof lease !== "number" || !Number.isSafeInteger(lease) || lease < 300 || lease > 2_147_483_647) {
       throw new FileSystemError("unavailable", "connect", mount, "The worker did not grant a lease.");
     }
-    heart = setInterval(() => port.postMessage({ operation: "ping" }), Math.floor(lease / 3));
-    globalThis.addEventListener("pagehide", pageHide);
+    heart = setInterval(() => {
+      try {
+        port.postMessage({ operation: "ping" });
+      } catch {
+        failed();
+      }
+    }, Math.floor(lease / 3));
+    page?.addEventListener("pagehide", pageHide);
   } catch (error) {
     const mapped = toFileSystemError(error, "connect", mount);
     retire(mapped);

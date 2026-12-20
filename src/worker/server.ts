@@ -67,7 +67,11 @@ export function serveOpfsPort(options: ServeOpfsWorkerOptionsType): (port: Messa
       owner.abort(new DOMException("The worker session closed.", "AbortError"));
       try {
         await Promise.allSettled(active.values());
-        port.postMessage(reply);
+        try {
+          port.postMessage(reply);
+        } catch {
+          // Abort and drain still own cleanup when the peer cannot receive its acknowledgement.
+        }
       } finally {
         // Let the queued acknowledgement reach the peer before disentangling the port.
         setTimeout(() => port.close(), 1000);
@@ -159,8 +163,14 @@ export function serveOpfsPort(options: ServeOpfsWorkerOptionsType): (port: Messa
     }
 
     port.addEventListener("message", receive);
-    port.start();
-    reset();
+    try {
+      port.start();
+      reset();
+    } catch (cause) {
+      port.removeEventListener("message", receive);
+      port.close();
+      throw cause;
+    }
   };
 }
 
