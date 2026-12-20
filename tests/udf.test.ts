@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
+import { expectBytes } from "./bytes.ts";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
 import { createArchiveLedger, openUdf } from "../src/archive/udf.ts";
@@ -152,7 +153,7 @@ describe("bounded UDF 1.02", () => {
     for (const item of fixture.entries) {
       const entry = indexed.get(item.name);
       expect(entry).toBeDefined();
-      expect((await archive.read(entry!.id)).bytes).toEqual(decodeBase64(item.body));
+      expectBytes((await archive.read(entry!.id)).bytes, decodeBase64(item.body), item.name);
     }
   });
   it("borrows member ranges without fetching unrelated payload extents", async () => {

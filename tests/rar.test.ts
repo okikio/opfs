@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
+import { expectBytes } from "./bytes.ts";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createBlobSource } from "../src/source.ts";
 import type { ByteSourceType } from "../src/source.ts";
@@ -124,7 +125,7 @@ describe("bounded original-header RAR5 preview", () => {
         expect(original).toBeDefined();
         const expected = decodeBase64(original!.base64);
         const read = await archive.read(entry.id);
-        expect(read.bytes).toEqual(expected);
+        expectBytes(read.bytes, expected, entry.name);
         expect(read.integrity).toBe("crc32-verified");
         expect(read.work.sourceBytes).toBe(expected.length);
         const prefix = await archive.read(entry.id, { length: Math.min(7, entry.size) });
