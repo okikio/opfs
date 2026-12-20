@@ -13,8 +13,8 @@ export const ARTIFACTS = [
     "sha256": "d845ebde9daaab9161e9aae708e378ed7fce2bc65e05d004dfa1c63a45201d06",
   },
   {
-    "url": "https://repo.maven.apache.org/maven2/org/cryptomator/siv-mode/2.0.0-rc1/siv-mode-2.0.0-rc1.jar",
-    "sha256": "dd2d2d0e3f10778b6ef9c0c29280fb105bb65edd5d38ee57a8f20efe6d01a4e1",
+    "url": "https://repo.maven.apache.org/maven2/org/cryptomator/siv-mode/2.0.0-rc1/siv-mode-2.0.0-rc1-sources.jar",
+    "sha256": "0cc8b79f9dcd271bea833a36b7844ba182947286ec86570e85df4085f5960ed2",
   },
   {
     "url": "https://repo.maven.apache.org/maven2/com/google/guava/guava/33.7.2-jre/guava-33.7.2-jre.pom",
