@@ -87,6 +87,58 @@ def decrypt_name(name, parent, key):
     return cipher.decrypt_and_verify(wire[16:], wire[:16]).decode("utf8")
 
 
+def build_siv(artifacts, root):
+    """Build the pinned upstream Java sources with the checked-in fixture POM."""
+    upstream = artifacts / "siv-mode-2.0.0-rc1.pom"
+    manifest = pathlib.Path(__file__).with_name("licenses") / "poms" / "siv-mode-2.0.0-rc1-opfs.1.pom"
+    expected = upstream.read_bytes().replace(
+        b"<version>2.0.0-rc1</version>", b"<version>2.0.0-rc1-opfs.1</version>", 1
+    ).replace(
+        b"<guava.version>33.5.0-jre</guava.version>", b"<guava.version>33.7.2-jre</guava.version>", 1
+    )
+    assert manifest.read_bytes() == expected, "SIV fixture POM differs from its declared upstream patch."
+    source = artifacts / "siv-mode-2.0.0-rc1-sources.jar"
+    package = "org/cryptomator/siv/"
+    members = (
+        *(package + name + ".java" for name in (
+            "CMac", "SivCipher", "SivEngine", "SivMode", "SivProvider",
+            "UnauthenticCiphertextException", "Utils", "package-info",
+        )),
+        "META-INF/services/java.security.Provider",
+    )
+    files = root / "siv-source"
+    classes = root / "siv-classes"
+    classes.mkdir()
+    with zipfile.ZipFile(source) as archive:
+        for member in members:
+            entry = archive.getinfo(member)
+            assert entry.file_size <= 128 * 1024, member
+            file = files / member
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(archive.read(entry))
+    guava = artifacts / "guava-33.7.2-jre.jar"
+    run(["javac", "-J-Xmx256m", "--release", "8", "-proc:none", "-cp", str(guava), "-d", str(classes),
+         *(str(files / member) for member in members[:-1])])
+    metadata = classes / "META-INF"
+    pom = metadata / "maven" / "org.cryptomator" / "siv-mode" / "pom.xml"
+    pom.parent.mkdir(parents=True)
+    pom.write_bytes(manifest.read_bytes())
+    (metadata / "LICENSE").write_bytes(
+        (manifest.parents[1] / "siv-mode-LICENSE").read_bytes()
+    )
+    provider = metadata / members[-1].removeprefix("META-INF/")
+    provider.parent.mkdir()
+    provider.write_bytes((files / members[-1]).read_bytes())
+    jar = root / "siv-mode-2.0.0-rc1-opfs.1.jar"
+    run(["jar", "--create", "--file", str(jar), "--date=2026-01-23T09:55:20Z",
+         "-C", str(classes), "org", "-C", str(classes), "META-INF"])
+    return jar, {
+        "name": jar.name,
+        "sha256": hashlib.sha256(jar.read_bytes()).hexdigest(),
+        "pomSha256": hashlib.sha256(manifest.read_bytes()).hexdigest(),
+        "sourceSha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+    }
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--artifacts", required=True)
@@ -103,7 +155,7 @@ def main():
         path = artifacts / item["url"].rsplit("/", 1)[-1]
         assert path.stat().st_size == item["bytes"]
         assert hashlib.sha256(path.read_bytes()).hexdigest() == item["sha256"]
-        if path.suffix == ".jar":
+        if path.suffix == ".jar" and not path.name.endswith("-sources.jar"):
             jars.append(str(path))
     key = bytes(range(64))  # Fixed test key, never a credential.
     head = url(b'{"typ":"JWT","alg":"HS256","kid":"masterkeyfile:masterkey.cryptomator"}')
@@ -131,6 +183,8 @@ def main():
     fixtures = []
     with tempfile.TemporaryDirectory(prefix="cryptomator-proof-") as directory:
         root = pathlib.Path(directory)
+        siv, siv_build = build_siv(artifacts, root)
+        jars.append(str(siv))
         classpath = os.pathsep.join(jars)
         run(["javac", "-J-Xmx256m", "-cp", classpath, "-d", str(root), args.source])
         classpath += os.pathsep + str(root)
@@ -160,7 +214,7 @@ def main():
     result = dict(key=b64(key), configuration=config, fixtures=fixtures, acquisition=receipt,
                   tools=dict(java=run(["java", "--version"]).decode("utf8", errors="replace"),
                              javac=run(["javac", "-version"]).decode("utf8", errors="replace"), pycryptodome=Crypto.__version__),
-                  classpath=[pathlib.Path(path).name for path in jars],
+                  classpath=[pathlib.Path(path).name for path in jars], sivBuild=siv_build,
                   scripts={path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in
                            (pathlib.Path(__file__), pathlib.Path(args.source), pathlib.Path(__file__).with_name("acquire.ts"))})
     with pathlib.Path(args.output).open("x", encoding="utf8") as output:

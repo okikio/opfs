@@ -6,7 +6,7 @@
     "component": {
       "type": "application",
       "name": "opfs-cryptomator-fixture-producer",
-      "version": "924332c83f8593aedb29af2db45bff7962add26a6e7a017c799b882952b8b24d"
+      "version": "0d69a53811b098e6e931c8a8613a753f70a63eefea531934056c5caf6b9039eb"
     }
   },
   "components": [
@@ -22,7 +22,17 @@
       "group": "org.cryptomator",
       "name": "siv-mode",
       "version": "2.0.0-rc1",
-      "purl": "pkg:maven/org.cryptomator/siv-mode@2.0.0-rc1"
+      "purl": "pkg:maven/org.cryptomator/siv-mode@2.0.0-rc1",
+      "properties": [
+        {
+          "name": "opfs:rebuilt:artifact",
+          "value": "siv-mode-2.0.0-rc1-opfs.1.jar"
+        },
+        {
+          "name": "opfs:rebuilt:sha256",
+          "value": "bad35f6fe6ef4811f3b4aa1d8373f5ea74a2be5756288dd953deaad46cfa6ad8"
+        }
+      ]
     },
     {
       "type": "library",

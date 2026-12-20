@@ -36,12 +36,12 @@ Publish that digest through the [stored fixture workflow](../../../docs/fixtures
 commits that reference them.
 
 The [current licenses and Maven manifests](licenses/) cover the active producer. The
-[producer component inventory](producer.cdx.json) also records the shaded Bouncy Castle component and the Python
-verifier. The fixture runs on the five JARs in the producer receipt, with Guava 33.7.2-jre. The upstream SIV Mode
-release POM still declares Guava 33.5.0-jre in its own test scope. The fixture launches neither the upstream tests nor
-Maven. The repository advisory scan still discovers the upstream POM and reports that declaration. The
-[prior fixture evidence](https://github.com/okikio/opfs/tree/abe00aaf54cd7a8e608f4274c57ac67aa332b68a/tests/fixtures/cryptomator)
-retains its original provenance, license manifests and fixture digest at that revision.
+[producer component inventory](producer.cdx.json) also records the upstream SIV source, shaded Bouncy Castle component,
+and Python verifier. The fixture uses Guava 33.7.2-jre and a locally built SIV Mode JAR. The offline producer verifies
+that its scanner-visible POM changes only the artifact version and Guava test pin from the exact released POM. It
+compiles the original Java sources, packages the patched POM and MIT license, and records the rebuilt JAR's digest. The
+new fixture came from this rebuilt JAR and the same independent reciprocal checks.
 
-The separate `create.ts` harness exercises the Java producer against Node's native primitives and authored filename
-framing. The retained release-backed fixture comes from `produce.py`, whose independent counterpart is PyCryptodome.
+Both earlier fixture generations remain release assets. The
+[prior SIV release evidence](https://github.com/okikio/opfs/tree/64e74ea97d598de3990dfbfa296e2f765351ed42/tests/fixtures/cryptomator)
+retains the raw upstream POM, the compiled-release producer, and the older fixture digest.
