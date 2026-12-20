@@ -73,6 +73,19 @@ same mount if a suspended tab loses its lease or the browser retires the worker.
 stored file before retrying. Reads and writes are buffered up to 8 MiB per call. Use the direct filesystem API for large
 streamed transfers. SharedWorkers expose asynchronous OPFS. Dedicated Workers own native synchronous access handles.
 
+The SharedWorker client defaults to a module script. Pass `workerOptions: { type: "classic" }` for a classic entry
+script. Other browser worker options, including `credentials`, pass through `workerOptions`. A name in `workerOptions`
+takes precedence over the top-level `name`. Use a different worker name when a running worker with the same URL was
+started with different options.
+
+An application can provide `createWorker(url, options)` to return a fresh session port and, optionally, a source of
+startup errors. The factory can select a native worker or a ponyfill for that connection. OPFS owns the returned port
+and its listeners. The application owns any worker it creates and decides when to terminate it.
+
+For example, when using the dedicated-worker mode of `@okikio/sharedworker`, wrap that worker with the ponyfill and
+transfer a fresh `MessageChannel` port to the worker's admission listener. Return the other port as
+`{ port: port1, errors: ponyfill }` from the factory. The worker calls `serveOpfsPort` on its received port.
+
 ### Sessions over MessagePort
 
 Use `serveOpfsPort({ mount })` once in the realm that owns OPFS. For each authorized client, transfer one end of a new
