@@ -72,13 +72,13 @@ try {
   // Mise's test tasks and the offline container lanes use the same discovery and command builder.
   const inventory = await discover(root);
   const families = (Object.keys(runtimes) as FamilyType[]).filter((family) => !external.includes(family));
-  function laneCommand(runtime: RuntimeType, selected = families) {
+  const laneCommand = (runtime: RuntimeType, selected = families) => {
     const files = select(inventory, runtime, selected);
     if (files.length === 0) throw new Error(`No ${runtime} tests were selected for the Linux lane.`);
     const args = testCommand(runtime, files.map((file) => file.path), new Set(files.map((file) => file.family)));
     if (runtime === "deno") args.splice(2, 0, "--node-modules-dir=manual", "--cached-only");
     return args;
-  }
+  };
   const native = [
     "--network",
     "none",
