@@ -241,7 +241,7 @@ export type StatType = FileStatType | DirectoryStatType;
  * High-level calls use canonical virtual paths. `root`, `getFileHandle()`, and
  * `getDirectoryHandle()` provide File System API-shaped objects on top of the
  * same adapter. This lets browser-oriented code run against OPFS, Deno, Bun,
- * Node, RxDB, unstorage, db0, Drizzle, or a custom adapter.
+ * Node, RxDB, unstorage, db0, or a custom adapter.
  *
  * The facade owns mutation locks. It does not own the adapter unless
  * `disposeAdapter` was enabled at creation time.

@@ -23,7 +23,6 @@
     "./adapter/unstorage": "./src/adapter/unstorage.ts",
     "./adapter/rxdb": "./src/adapter/rxdb.ts",
     "./adapter/db0": "./src/adapter/db0.ts",
-    "./adapter/drizzle": "./src/adapter/drizzle.ts",
     "./driver": "./src/driver/definition.ts",
     "./driver/file": "./src/driver/file.ts",
     "./driver/host": "./src/driver/host.ts",
@@ -42,7 +41,6 @@
     "./driver/unstorage": "./src/driver/unstorage.ts",
     "./driver/rxdb": "./src/driver/rxdb.ts",
     "./driver/db0": "./src/driver/db0.ts",
-    "./driver/drizzle": "./src/driver/drizzle.ts",
     "./driver/s3": "./src/driver/s3.ts",
     "./driver/azure": "./src/driver/azure.ts",
     "./s3": "./src/s3.ts",
@@ -137,7 +135,6 @@
     "./archive/rar": "./src/archive/rar.ts"
   },
   "imports": {
-    "drizzle-orm": "npm:drizzle-orm@^0.45.2",
     "zod": "npm:zod@^4.6.7",
     "@std/async": "jsr:@std/async@^1.5.0",
     "@std/bytes": "jsr:@std/bytes@^1.0.6",

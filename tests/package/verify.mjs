@@ -79,14 +79,11 @@ try {
   if (manifest.name !== "@okikio/opfs") {
     throw new Error(`Unexpected npm package name: ${manifest.name}`);
   }
-  if (manifest.dependencies?.["drizzle-orm"]) {
-    throw new Error("drizzle-orm must not be a normal npm dependency.");
-  }
-  if (!manifest.peerDependencies?.["drizzle-orm"]) {
-    throw new Error("drizzle-orm optional peer is missing.");
-  }
-  if (manifest.peerDependenciesMeta?.["drizzle-orm"]?.optional !== true) {
-    throw new Error("drizzle-orm must be marked as an optional peer.");
+  if (
+    manifest.dependencies?.["drizzle-orm"] || manifest.peerDependencies?.["drizzle-orm"] ||
+    manifest.exports["./driver/drizzle"] || manifest.exports["./adapter/drizzle"]
+  ) {
+    throw new Error("The package must not ship the retired Drizzle integration.");
   }
   if (!manifest.dependencies?.zod) {
     throw new Error("zod runtime dependency is missing.");
@@ -1087,34 +1084,6 @@ try {
       "browser.mjs",
     ], { cwd: consumer });
   }
-
-  await command(
-    "npm",
-    [
-      "install",
-      "--ignore-scripts",
-      "--no-audit",
-      "--no-fund",
-      "drizzle-orm@0.45.2",
-    ],
-    { cwd: consumer },
-  );
-  await writeFile(
-    join(consumer, "drizzle.mjs"),
-    `await import('@okikio/opfs/adapter/drizzle');\n`,
-  );
-  await command("node", ["drizzle.mjs"], { cwd: consumer });
-  if (hasDeno) {
-    await command("deno", [
-      "run",
-      "--no-config",
-      "--node-modules-dir=manual",
-      "drizzle.mjs",
-    ], {
-      cwd: consumer,
-    });
-  }
-  if (hasBun) await command("bun", ["drizzle.mjs"], { cwd: consumer });
 
   const specs = Object.keys(manifest.exports).map((key) =>
     key === "." ? "@okikio/opfs" : `@okikio/opfs/${key.slice(2)}`

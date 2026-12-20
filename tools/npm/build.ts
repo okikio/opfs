@@ -18,7 +18,6 @@ interface PackageSourceType {
   readonly bugs?: string | { readonly url?: string; readonly email?: string };
   readonly keywords?: readonly string[];
   readonly engines?: Readonly<Record<string, string>>;
-  readonly peerDependencies?: Readonly<Record<string, string>>;
 }
 
 /** Native Deno declarations are part of the published leaf API, not a runtime polyfill. */
@@ -94,7 +93,6 @@ const output = resolve(Deno.args[1] ?? ".release/npm/package");
 const root = resolve(fromFileUrl(new URL("../..", import.meta.url)));
 const denoConfig = await readJson<DenoConfigType>(join(root, "deno.jsonc"));
 const source = await readJson<PackageSourceType>(join(root, "package.json"));
-const drizzle = source.peerDependencies?.["drizzle-orm"] ?? "^0.45.2";
 
 await emptyDir(output);
 await build({
@@ -120,13 +118,6 @@ await build({
   shims: {
     deno: "dev",
   },
-  mappings: {
-    "drizzle-orm": {
-      name: "drizzle-orm",
-      version: drizzle,
-      peerDependency: true,
-    },
-  },
   package: {
     name: source.name,
     version,
@@ -148,12 +139,6 @@ await build({
       "@types/deno": DENO_TYPES_VERSION,
     },
     ...(source.engines === undefined ? {} : { engines: { ...source.engines } }),
-    peerDependencies: {
-      "drizzle-orm": drizzle,
-    },
-    peerDependenciesMeta: {
-      "drizzle-orm": { optional: true },
-    },
   },
   async postBuild() {
     await preserveDenoDeclarations(output);

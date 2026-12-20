@@ -150,10 +150,9 @@ tests/benchmark.test.ts
     all owned releases run; cleanup preserves primary and independent failures
 
 tests/ecosystems.test.ts
-    unstorage / RxDB / db0 / Drizzle
+    unstorage / RxDB / db0
     integration direction metadata
     real reverse unstorage bridge
-    real Drizzle SQLite-proxy query builder over a deterministic test transport
 
 tests/object.test.ts
     generic object driver -> object adapter -> facade contract
@@ -761,7 +760,7 @@ node tests/package/verify.mjs .release/npm/*.tgz
 ```
 
 The npm consumer test installs the produced tarball with ordinary npm and rejects `@jsr/*` dependencies, raw `.ts`
-implementation files, missing declarations, or a non-optional Drizzle peer.
+implementation files, missing declarations, or an unexpected ORM peer.
 
 ## Storage ownership regressions
 

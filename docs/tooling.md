@@ -47,7 +47,7 @@ because the Node and Deno release and packaging scripts both read it. Browser te
 | `test:netlify`                             | The Netlify Blobs client against the frozen SDK closure                                       |
 | `test:browser`                             | Playwright browser tests (Chromium, Firefox, WebKit)                                          |
 | `test:stress`, `test:coverage`             | Shuffled repeats of the portable suite; Deno coverage                                         |
-| `test:ecosystems`                          | unstorage, db0, Drizzle and RxDB installed fresh at pinned versions                           |
+| `test:ecosystems`                          | unstorage, db0 and RxDB installed fresh at pinned versions                                    |
 | `bench:run`                                | Every container-free benchmark once, as a correctness check; reports in `.tmp/reports/bench/` |
 | `bench:providers`, `bench:browser`         | Provider baselines and browser OPFS benchmarks                                                |
 | `release`                                  | Sampo plan, version and publication; see [releasing](releasing.md)                            |

@@ -311,18 +311,15 @@ Primary sources:
 The driver accepts an RxCollection. RxDB retains responsibility for the selected RxStorage, replication, conflicts,
 multi-instance behavior, wrappers, and licensing.
 
-## db0 and Drizzle
+## db0 and SQLite
 
 Primary sources:
 
 - db0: <https://db0.unjs.io/>
 - db0 repository: <https://github.com/unjs/db0>
-- Drizzle ORM: <https://orm.drizzle.team/>
-- Drizzle repository: <https://github.com/drizzle-team/drizzle-orm>
 
 The db0 record driver targets the Database/dialect contract rather than connector names. Direct SQLite reuses that same
-record schema. The Drizzle record driver keeps table/DDL ownership with the application because its schema builders and
-database behavior are dialect-specific.
+record schema. The caller retains ownership of any supplied database connection.
 
 ## Upstream issue and pull-request review
 
@@ -373,10 +370,9 @@ Recent Drizzle issue review included SQLite/libSQL transaction-lifetime failures
 - <https://github.com/drizzle-team/drizzle-orm/issues/5564>
 - <https://github.com/drizzle-team/drizzle-orm/issues/2463>
 
-These are not all driver-runtime bugs, but they reinforce a deliberate contract here: the generic Drizzle record driver
-does not claim universal cross-process atomic replacement or own application migrations. The caller keeps
-dialect/driver/table lifecycle and can provide a stronger database-specific transaction strategy when that concrete
-driver proves the required semantics.
+These are not all driver-runtime bugs, but they reinforce a deliberate contract for application-owned record drivers.
+The caller keeps dialect/driver/table lifecycle and can provide a stronger database-specific transaction strategy when
+that concrete driver proves the required semantics.
 
 ## Project architecture and writing sources
 

@@ -1,5 +1,5 @@
 /**
- * Test OPFS against real installations of the ecosystems it bridges: unstorage, db0, Drizzle and RxDB.
+ * Test OPFS against real installations of the ecosystems it bridges: unstorage, db0 and RxDB.
  *
  * The consumers are installed at pinned versions into a temporary directory, outside the repository's own
  * dependency graph, so a passing run proves the adapters work with what an application would install rather
@@ -16,7 +16,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 /** The consumer versions under test. Raise them together with the adapters that support them. */
-export const consumers = ["unstorage@1.17.5", "db0@0.4.1", "drizzle-orm@0.45.2", "rxdb@17.6.0"];
+export const consumers = ["unstorage@1.17.5", "db0@0.4.1", "rxdb@17.6.0"];
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 

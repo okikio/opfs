@@ -372,7 +372,7 @@ export type RecordMetadataType = import("./_schema_types.ts").RecordMetadataType
 export type FileRecordType = import("./_schema_types.ts").FileRecordType;
 
 /**
- * Persisted record format shared by RxDB, unstorage, db0, and Drizzle record drivers.
+ * Persisted record format shared by RxDB, unstorage, db0 and SQLite record drivers.
  *
  * File bytes use base64 text because every target ecosystem can preserve JSON
  * strings. This costs about one third more storage than raw bytes. Native file

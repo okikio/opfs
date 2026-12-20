@@ -25,7 +25,6 @@ ecosystem/native resource                  FileSystemType
 | unstorage   | yes               | yes               | `bridge/unstorage` implements a real Driver-shaped contract                |
 | RxDB        | yes               | no                | a complete reverse path must implement `RxStorage`                         |
 | db0         | yes               | no                | a filesystem is not a SQL database/query engine                            |
-| Drizzle     | yes               | no                | a filesystem is not a Drizzle dialect/schema/query engine                  |
 | generic KV  | n/a               | yes               | `bridge/kv` exposes the small contract the filesystem can actually satisfy |
 
 `defineIntegration()` validates that declared support and constructors agree. An unsupported direction must have a
@@ -174,83 +173,6 @@ true.
 There is no reverse db0 bridge because a filesystem cannot implement arbitrary SQL parsing, query planning,
 transactions, dialects, schema metadata, or connector behavior.
 
-## Drizzle
-
-Drizzle is also a forward record driver, but the schema stays caller-owned:
-
-```text
-Drizzle database + table
-          |
- createDrizzleDriver
-          |
-    record adapter
-          |
-    FileSystemType
-```
-
-The caller provides columns for:
-
-```text
-path
-parent
-name
-kind
-data
-size
-lastModified
-mediaType
-```
-
-`path` must be unique or a primary key. `size` and `lastModified` must round-trip JavaScript safe integers. The exported
-`DrizzleColumnType<Value>` retains each schema builder's inferred data type through its compile-time `_.data` field and
-SQL-expression method. String columns remain required for paths and metadata; numeric columns remain required for sizes
-and timestamps. Construction checks that all eight fields are actual Drizzle columns before querying the database.
-Importing the adapter's declarations does not pull unrelated SQL dialect types into the consumer's type checker. The
-caller still owns the real Drizzle table, database, and schema builder.
-
-The generic driver uses Drizzle's common CRUD surface. Replacement is delete then insert, so the driver reports
-best-effort replacement. This route is serialized inside one cooperating `FileSystemType`, but it is not an atomic
-cross-process database replacement.
-
-A database-specific Drizzle driver can expose stronger upsert, transaction, binary, and partition behavior without
-changing the portable generic integration.
-
-### Drizzle-backed filesystem versus Drizzle over OPFS-backed SQLite
-
-These architectures are opposite directions.
-
-**A. Database-backed filesystem** is implemented now:
-
-```text
-Drizzle
-   |
-database rows
-   |
-record driver
-   |
-FileSystemType
-```
-
-**B. Drizzle over an OPFS-backed SQLite database** requires SQLite below Drizzle:
-
-```text
-application
-   |
-Drizzle ORM
-   |
-SQLite engine
-   |
-SQLite VFS
-   |
-FileSystemType / native OPFS
-```
-
-The current `driver/sqlite` does not implement a VFS. It stores OPFS logical records inside SQLite rows.
-
-A future SQLite VFS should be designed against the SQLite engine's actual VFS/file contract. It can then use
-`FileSystemType` where that contract can be mapped correctly, including sync-access and locking requirements. Drizzle
-can sit above the SQLite engine normally.
-
 ## SQLite
 
 The current SQLite driver is intentionally direct and small. It consumes an injected connected SQLite database that can
@@ -318,7 +240,6 @@ Start from the resource the application already owns.
 | unstorage `Storage`                           | `driver/unstorage` -> `adapter/unstorage` |
 | RxDB `RxCollection`                           | `driver/rxdb` -> `adapter/rxdb`           |
 | db0 `Database`                                | `driver/db0` -> `adapter/db0`             |
-| Drizzle database + table                      | `driver/drizzle` -> `adapter/drizzle`     |
 | connected SQLite database                     | `driver/sqlite` -> `adapter/sqlite`       |
 | custom value/document storage                 | `driver/record` -> `adapter/record`       |
 | existing `FileSystemType` needed as KV        | `bridge/kv`                               |

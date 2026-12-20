@@ -131,7 +131,7 @@ for (
           "@types/node@26.0.0",
           ...(!packages.some((pkg) => pkg.name === "@okikio/opfs")
             ? ["oxigraph@0.5.9", "@comunica/query-sparql-rdfjs@5.3.0", "n3@2.1.1"]
-            : ["drizzle-orm@0.45.2", "@types/deno@2.7.0"]),
+            : ["@types/deno@2.7.0"]),
           ...archives,
         ],
         temporary,
@@ -162,8 +162,8 @@ for (
             files: ["types.ts"],
           }),
         );
-        await Deno.writeTextFile(join(temporary, "typecheck.mjs"), typecheck(registry));
-        await Deno.writeTextFile(join(evidence, `${registry}-typecheck.mjs`), typecheck(registry));
+        await Deno.writeTextFile(join(temporary, "typecheck.mjs"), typecheck());
+        await Deno.writeTextFile(join(evidence, `${registry}-typecheck.mjs`), typecheck());
         await run(
           tools.node.path,
           ["typecheck.mjs"],
@@ -539,20 +539,13 @@ function typed(registry: RegistryType): string {
     return `${header}
 import { createFileSystem, type FileSystemType } from ${owned("@okikio/opfs")}
 import { createMemoryAdapter } from ${owned("@okikio/opfs/adapter/memory")}
-import { type DrizzleColumnType, type DrizzleTableType } from ${owned("@okikio/opfs/driver/drizzle")}
 const fs: FileSystemType = createFileSystem(createMemoryAdapter(), {coordination:'local'})
 const bytes: Promise<Uint8Array> = fs.readFile('/type-fixture')
 const text: Promise<string> = fs.readText('/type-fixture')
 const closed: Promise<void> = fs.close()
-declare const table: DrizzleTableType
-const pathColumn: DrizzleColumnType<string> = table.path
-const pathData: string = table.path._.data
-const sizeData: number = table.size._.data
-// @ts-expect-error A textual column cannot store numeric file size.
-const wrongColumn: DrizzleColumnType<number> = table.path
 // @ts-expect-error Byte offsets must be numbers.
 const invalidRange = fs.readFile('/type-fixture', {at:'0'})
-void bytes; void text; void closed; void invalidRange; void pathData; void sizeData; void wrongColumn; void pathColumn
+void bytes; void text; void closed; void invalidRange
 `;
   }
   return `${header}
@@ -577,12 +570,10 @@ void rows; void opened; void validated; void invalidQuad; void invalidProduct
 }
 
 /** Uses the pinned compiler's public diagnostics and actual declaration graph. */
-function typecheck(registry: RegistryType): string {
+function typecheck(): string {
   return `import assert from 'node:assert/strict'
 import ts from 'typescript'
 import { realpathSync } from 'node:fs'
-import { isAbsolute,relative,resolve,sep } from 'node:path'
-function contains(root,file) {const result=relative(root,file);return result!=='' && result!=='..' && !result.startsWith('..'+sep) && !isAbsolute(result)}
 const config = ts.getParsedCommandLineOfConfigFile('tsconfig.json',{}, {
   ...ts.sys,
   onUnRecoverableConfigFileDiagnostic(diagnostic) { throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText,'\\n')) }
@@ -595,18 +586,7 @@ if(diagnostics.length) {
   process.exitCode = 1
 } else {
   const sources = program.getSourceFiles().map(file=>realpathSync(file.fileName))
-  if(${packages.some((pkg) => pkg.name === "@okikio/opfs")}) {
-    const foreign = realpathSync('node_modules/drizzle-orm')
-    assert.equal(sources.filter(file=>contains(foreign,file)).length,0,'Public OPFS types must not reach upstream Drizzle dialect declarations')
-    const resolved = ts.resolveModuleName(${
-    JSON.stringify(installed("@okikio/opfs", registry) + "/driver/drizzle")
-  },resolve('types.ts'),config.options,ts.sys,undefined,undefined,ts.ModuleKind.ESNext).resolvedModule
-    assert.ok(resolved,'Public Drizzle driver must resolve under the consumer compiler options')
-    assert.ok(sources.some(file=>relative(file,realpathSync(resolved.resolvedFileName))===''),'All-entry fixture must include actual resolved Drizzle declarations')
-  }
-  console.log(JSON.stringify({compiler:ts.version,strict:program.getCompilerOptions().strict,skipLibCheck:program.getCompilerOptions().skipLibCheck,sourceFiles:sources.length,drizzlePublicGraphIsolated:${
-    packages.some((pkg) => pkg.name === "@okikio/opfs")
-  }}))
+  console.log(JSON.stringify({compiler:ts.version,strict:program.getCompilerOptions().strict,skipLibCheck:program.getCompilerOptions().skipLibCheck,sourceFiles:sources.length}))
 }
 `;
 }
