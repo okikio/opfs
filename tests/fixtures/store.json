@@ -59,8 +59,8 @@
       "sha256": "9393a6ee36a27b4e3dfaa25a519fc59d5a330b3ebf7614b80d55ce3e5a2beb7b"
     },
     "tests/fixtures/cryptomator/independent.json": {
-      "size": 5906802,
-      "sha256": "b3500607244be4be743616c52b943d050b00cfde5bebc6c52843441a974290a5"
+      "size": 5039805,
+      "sha256": "924332c83f8593aedb29af2db45bff7962add26a6e7a017c799b882952b8b24d"
     },
     "tests/fixtures/fits/independent.json": {
       "size": 3279318,

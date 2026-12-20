@@ -150,17 +150,9 @@ Primary references are the pinned official
 [security target](https://github.com/cryptomator/docs/blob/e10cef2459fa320042ac426a9a1f4bf844648071/docs/security/security-target.mdx),
 [RFC 5297](https://www.rfc-editor.org/rfc/rfc5297) and [RFC 4493](https://www.rfc-editor.org/rfc/rfc4493).
 
-The [independent fixture recipe](../tests/fixtures/cryptomator/README.md) retains 19 released cryptolib 2.4.0 /
-PyCryptodome reciprocal original-byte/name cases, exact artifact/package hashes and licensing. The native producer runs
-offline and imports no candidate TypeScript code. Its proof is selected AES-256 interoperability; no direct published
-AES-128 RFC known-answer run or independent security audit is claimed.
-
-The same recipe now documents a separately qualified TypeScript producer. Its acquisition and offline production passed,
-retaining all 19 native cryptolib reciprocal byte/name cases with OpenJDK 17.0.21 and Node 26.13.0. It uses Node's
-AES-GCM primitives for content and labels its filename checks as authored RFC5297 framing over Node AES primitives. It
-does not inherit the historical PyCryptodome attribution or claim an independent complete SIV implementation. The new
-producer output remains separate from the frozen fixture; candidate-reader acceptance of that new output is a separate
-check.
+The [fixture recipe](../tests/fixtures/cryptomator/README.md) uses released Cryptolib 2.4.0 and PyCryptodome 4.8.0 as
+independent implementations. The offline producer checks every original byte and filename in both directions. It
+preserves the 19 original cases and includes the active dependency digests, licenses and an execution receipt.
 
 The focused benchmark separates a native preselected GCM chunk, warm selected/boundary/full reads, cold key opening,
 authenticated names and a nested ZIP preview. Each lane checks the retained independent original before timing. A
