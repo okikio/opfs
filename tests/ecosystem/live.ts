@@ -164,7 +164,20 @@ it("the direct SQLite adapter preserves bytes and borrows its database", async (
   await withReleases(async (releases) => {
     const sqlite = new DatabaseSync(":memory:");
     releases.push(() => sqlite.close());
-    const fileSystem = createFileSystem(await createSqliteAdapter(sqlite), { disposeAdapter: true });
+    const adapter = await createSqliteAdapter({
+      prepare(sql) {
+        const statement = sqlite.prepare(sql);
+        // Normalize SQL values at the native boundary while keeping the database borrowed.
+        const parameters = (values: readonly (string | number | boolean | null | undefined)[]) =>
+          values.map((value) => typeof value === "boolean" ? Number(value) : value ?? null);
+        return {
+          all: (...values) => statement.all(...parameters(values)),
+          get: (...values) => statement.get(...parameters(values)),
+          run: (...values) => statement.run(...parameters(values)),
+        };
+      },
+    });
+    const fileSystem = createFileSystem(adapter, { disposeAdapter: true });
     releases.push(() => fileSystem.close());
     await verifyBytes(fileSystem);
     await fileSystem.close();
