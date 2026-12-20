@@ -9,6 +9,13 @@
 import { resolve, SEPARATOR } from "@std/path";
 import { normalizePath } from "../path.ts";
 
+interface HostPathType {
+  readonly resolve: typeof resolve;
+  readonly separator: string;
+}
+
+const standardPath: HostPathType = { resolve, separator: SEPARATOR };
+
 /**
  * Maps canonical virtual paths below one configured host directory.
  *
@@ -24,11 +31,13 @@ export class LocalPath {
   readonly #root: string;
   /** Root plus the native path separator, used for descendant checks. */
   readonly #prefix: string;
+  readonly #host: HostPathType;
 
   /** Resolves the configured host root once for all later mappings. */
-  constructor(root: string) {
-    this.#root = resolve(root);
-    this.#prefix = this.#root.endsWith(SEPARATOR) ? this.#root : `${this.#root}${SEPARATOR}`;
+  constructor(root: string, host = standardPath) {
+    this.#host = host;
+    this.#root = host.resolve(root);
+    this.#prefix = this.#root.endsWith(host.separator) ? this.#root : `${this.#root}${host.separator}`;
   }
 
   /**
@@ -44,14 +53,14 @@ export class LocalPath {
     // NTFS streams, Win32 trimming and device names can map distinct virtual
     // identities to the same host entry. Reject them before native I/O or locking.
     if (
-      SEPARATOR === "\\" &&
+      this.#host.separator === "\\" &&
       virtual.slice(1).split("/").some((name) =>
         /[:<>"|?*]/.test(name) || [...name].some((character) => character.charCodeAt(0) < 32) || /[. ]$/.test(name) ||
         /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(name)
       )
     ) throw new TypeError("Virtual path contains a Windows stream, device or aliased entry name.");
 
-    const output = resolve(this.#root, `.${virtual}`);
+    const output = this.#host.resolve(this.#root, `.${virtual}`);
     if (output !== this.#root && !output.startsWith(this.#prefix)) {
       throw new TypeError(`Virtual path '${path}' resolved outside host root '${this.#root}'.`);
     }
@@ -62,7 +71,7 @@ export class LocalPath {
 /**
  * Creates the host-path mapper shared by the Deno, Node, and Bun file drivers.
  *
- * `@std/path` selects the current operating-system path rules. The mapper then
+ * The caller can supply its native path rules. Other callers use `@std/path`. The mapper then
  * applies the OPFS virtual-path invariant on every conversion and rejects `..`
  * or platform-specific lexical escape from `root`. It does not resolve symbolic
  * links. A host root that can contain links created by untrusted or independent
@@ -78,7 +87,7 @@ export class LocalPath {
  * const path = getHostPath("/cache/result.bin");
  * ```
  */
-export function createLocalPath(root: string): (path: string) => string {
-  const mapper = new LocalPath(root);
+export function createLocalPath(root: string, host?: HostPathType): (path: string) => string {
+  const mapper = new LocalPath(root, host);
   return mapper.get.bind(mapper);
 }

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
+import { resolve, sep } from "node:path";
 import stream from "node:stream";
 import {
   admitHost,
@@ -365,7 +366,7 @@ export class NodeBackend implements FileBackend {
     this.#fs = fs;
     this.#fsp = fsp;
     this.#stream = stream;
-    this.#hostPath = createLocalPath(options.root);
+    this.#hostPath = createLocalPath(options.root, { resolve, separator: sep });
     if (options.createRoot ?? !this.hostProfile.readOnly) this.#fs.mkdirSync(this.#hostPath("/"), { recursive: true });
   }
 
