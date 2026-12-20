@@ -2995,9 +2995,7 @@ try {
   });
   await command("bun", ["optional-imports.mjs"], { cwd: consumer });
 
-  const sourceManifest: { exports: Record<string, string> } = JSON.parse(
-    await readFile(new URL("../../deno.jsonc", import.meta.url), "utf8"),
-  );
+  const specs = packedExports.map((key) => key === "." ? "@okikio/opfs" : `@okikio/opfs/${key.slice(2)}`);
   if (Object.keys(manifest.exports ?? {}).some((key) => key === "./aws" || key.includes("*"))) {
     throw new Error("Internal AWS signing must remain outside the explicit public export map.");
   }
