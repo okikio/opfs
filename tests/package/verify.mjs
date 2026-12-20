@@ -2644,9 +2644,7 @@ try {
     const extra = packedKeys.filter((key) => !sourceKeys.includes(key));
     throw new Error(`Packed exports differ from deno.jsonc. Missing: ${missing}. Extra: ${extra}.`);
   }
-  const specs = packedKeys.map((key) =>
-    key === "." ? "@okikio/opfs" : `@okikio/opfs/${key.slice(2)}`
-  );
+  const specs = packedKeys.map((key) => key === "." ? "@okikio/opfs" : `@okikio/opfs/${key.slice(2)}`);
   if (Object.keys(manifest.exports).some((key) => key === "./aws" || key.includes("*"))) {
     throw new Error("Internal AWS signing must remain outside the explicit public export map.");
   }
