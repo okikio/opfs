@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import stream from "node:stream";
 import {
   admitHost,
   assertHostAdmission,
@@ -34,9 +37,9 @@ import { openBytes, withAbortSignal } from "../../stream/mod.ts";
 import { close } from "../../close.ts";
 import { isBytes, toView } from "../../bytes.ts";
 
-/** Node built-in filesystem module shape used through `process.getBuiltinModule()`. */
+/** Node built-in filesystem module used by the native driver. */
 export type NodeFsType = typeof import("node:fs");
-/** Node promise-based filesystem module shape used through `process.getBuiltinModule()`. */
+/** Node promise-based filesystem module used by the native driver. */
 export type NodeFsPromisesType = typeof import("node:fs/promises");
 /** Node stream module shape used only to convert native streams to Web Streams. */
 export type NodeStreamType = typeof import("node:stream");
@@ -318,9 +321,8 @@ export class NodeSyncFile implements DriverSyncFile {
 /**
  * Node host-filesystem implementation of the portable file-driver contract.
  *
- * Runtime-specific modules are resolved through `process.getBuiltinModule()` in
- * the constructor. The package root and unrelated runtime subpaths therefore do not
- * load Node built-ins merely because this source exists in the package.
+ * Node built-ins are imported by this explicit native entry point. The portable
+ * root and browser entry points do not import this driver.
  */
 export class NodeBackend implements FileBackend {
   /** Validated immutable root facts, separate from live mount/permission observations. */
@@ -352,7 +354,7 @@ export class NodeBackend implements FileBackend {
   /** Maps canonical virtual paths below the configured host root. */
   readonly #hostPath: (path: string) => string;
 
-  /** Resolves Node built-ins and optionally creates the configured host root. */
+  /** Creates the driver and optionally creates the configured host root. */
   constructor(options: NodeDriverOptionsType) {
     this.hostProfile = resolveHostProfile(options.profile);
     this.publication = getHostPublication(this.hostProfile);
@@ -360,9 +362,9 @@ export class NodeBackend implements FileBackend {
     if (this.hostProfile.readOnly && options.createRoot === true) {
       throw new TypeError("Read-only host profile cannot createRoot.");
     }
-    this.#fs = globalThis.process.getBuiltinModule("node:fs") as NodeFsType;
-    this.#fsp = globalThis.process.getBuiltinModule("node:fs/promises") as NodeFsPromisesType;
-    this.#stream = globalThis.process.getBuiltinModule("node:stream") as NodeStreamType;
+    this.#fs = fs;
+    this.#fsp = fsp;
+    this.#stream = stream;
     this.#hostPath = createLocalPath(options.root);
     if (options.createRoot ?? !this.hostProfile.readOnly) this.#fs.mkdirSync(this.#hostPath("/"), { recursive: true });
   }
