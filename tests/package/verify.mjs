@@ -2636,10 +2636,17 @@ try {
   });
   await command("bun", ["optional-imports.mjs"], { cwd: consumer });
 
-  const specs = Object.keys(manifest.exports).map((key) =>
+  const sourceManifest = JSON.parse(await readFile(new URL("../../deno.jsonc", import.meta.url), "utf8"));
+  const sourceKeys = Object.keys(sourceManifest.exports).sort();
+  const packedKeys = Object.keys(manifest.exports).sort();
+  if (JSON.stringify(packedKeys) !== JSON.stringify(sourceKeys)) {
+    const missing = sourceKeys.filter((key) => !packedKeys.includes(key));
+    const extra = packedKeys.filter((key) => !sourceKeys.includes(key));
+    throw new Error(`Packed exports differ from deno.jsonc. Missing: ${missing}. Extra: ${extra}.`);
+  }
+  const specs = packedKeys.map((key) =>
     key === "." ? "@okikio/opfs" : `@okikio/opfs/${key.slice(2)}`
   );
-  if (specs.length !== 168) throw new Error("Expected all 168 public packed entrypoints.");
   if (Object.keys(manifest.exports).some((key) => key === "./aws" || key.includes("*"))) {
     throw new Error("Internal AWS signing must remain outside the explicit public export map.");
   }
