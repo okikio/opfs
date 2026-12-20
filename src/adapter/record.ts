@@ -405,7 +405,7 @@ class RecordAdapter implements AdapterType {
 /**
  * Creates a filesystem adapter over a generic record driver.
  *
- * This is the common implementation used by RxDB, unstorage, db0, Drizzle,
+ * This is the common implementation used by RxDB, unstorage, db0,
  * Deno KV, browser storage, and other value-oriented backends. The factory
  * validates the resulting adapter contract without registering global state.
  *

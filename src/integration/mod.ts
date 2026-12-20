@@ -1,5 +1,4 @@
 import { createDb0Adapter, type Db0AdapterOptionsType, type Db0DatabaseType } from "../adapter/db0.ts";
-import { createDrizzleAdapter, type DrizzleAdapterOptionsType, type DrizzleTableType } from "../adapter/drizzle.ts";
 import { createRxDbAdapter, type RxDbCollectionType } from "../adapter/rxdb.ts";
 import {
   createUnstorageAdapter,
@@ -64,31 +63,4 @@ export const Db0Integration: IntegrationType<
     },
   },
   toOpfs: createDb0Adapter,
-});
-
-/** Wrapper input for the generic Drizzle integration definition. */
-export interface DrizzleIntegrationSourceType<
-  TDatabase extends object = object,
-  TTable extends DrizzleTableType = DrizzleTableType,
-> {
-  /** Caller-owned database/table options passed to the Drizzle record driver. */
-  readonly options: DrizzleAdapterOptionsType<TDatabase, TTable>;
-}
-
-/** Drizzle can back `FileSystemType`; a filesystem cannot emulate Drizzle query/dialect behavior. */
-export const DrizzleIntegration: IntegrationType<
-  DrizzleIntegrationSourceType,
-  never,
-  void,
-  never
-> = defineIntegration({
-  name: "drizzle",
-  directions: {
-    toOpfs: { supported: true },
-    fromOpfs: {
-      supported: false,
-      reason: "A filesystem cannot safely emulate Drizzle schema, dialect, and query-builder semantics.",
-    },
-  },
-  toOpfs: (source) => createDrizzleAdapter(source.options),
 });

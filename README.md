@@ -90,7 +90,6 @@ The first-party integration set is broad, but each layer has one job.
 | Cache Storage   | n/a                   | `driver/cache`         | `adapter/cache`         | cache-specific bridge not yet provided  |
 | SQLite rows     | engine-owned          | `driver/sqlite`        | `adapter/sqlite`        | see database direction below            |
 | db0             | connector-owned       | `driver/db0`           | `adapter/db0`           | no fake SQL projection                  |
-| Drizzle         | dialect/driver-owned  | `driver/drizzle`       | `adapter/drizzle`       | no fake SQL projection                  |
 | RxDB            | RxStorage-owned       | `driver/rxdb`          | `adapter/rxdb`          | full RxStorage bridge not yet provided  |
 | unstorage       | upstream driver-owned | `driver/unstorage`     | `adapter/unstorage`     | `bridge/unstorage`                      |
 | S3              | `s3`                  | `driver/s3`            | `adapter/s3`            | object-specific bridge not yet provided |
@@ -338,7 +337,7 @@ There are two different database architectures and the package documents them se
 
 ### Database-backed filesystem
 
-The existing SQLite/db0/Drizzle/RxDB drivers store logical filesystem records in an existing database abstraction:
+The existing SQLite/db0/RxDB drivers store logical filesystem records in an existing database abstraction:
 
 ```text
 Database / collection
@@ -353,18 +352,12 @@ record adapter
 FileSystemType
 ```
 
-For Drizzle, the caller supplies a connected database and a table. The generic driver intentionally reports replacement
-as best-effort because its portable CRUD route is delete then insert. A dialect-specific driver can expose stronger
-binary, transaction, upsert, or partition behavior without weakening the generic contract.
-
 ### Database file stored on OPFS
 
 Using OPFS as storage for a SQLite database is the opposite direction:
 
 ```text
 application
-    |
-  Drizzle
     |
 SQLite engine
     |
@@ -377,7 +370,7 @@ FileSystemType / native OPFS
 SQLite database. A future SQLite VFS integration must implement the database engine's real VFS contract. It must not be
 represented as an SQL bridge that only renames filesystem methods.
 
-See [docs/ecosystems.md](./docs/ecosystems.md) for concrete Drizzle/db0/RxDB behavior.
+See [docs/ecosystems.md](./docs/ecosystems.md) for concrete SQLite/db0/RxDB behavior.
 
 ## Bridges are real reverse contracts
 
@@ -402,9 +395,9 @@ FileSystemType
 any configured adapter/driver stack
 ```
 
-`integration` definitions state which directions are real. RxDB, db0, and Drizzle currently remain honest one-way
-integrations because a filesystem alone is not an RxStorage query/conflict/change-stream engine or a SQL engine.
-Third-party packages can use `defineIntegration()` and the driver/adapter primitives without registering global state.
+`integration` definitions state which directions are real. RxDB and db0 currently remain honest one-way integrations
+because a filesystem alone is not an RxStorage query/conflict/change-stream engine or a SQL engine. Third-party packages
+can use `defineIntegration()` and the driver/adapter primitives without registering global state.
 
 ## Testing and benchmarks follow the layers
 
@@ -475,8 +468,7 @@ the updated `mise.lock` after reviewing and applying an upgrade.
 - [Architecture](./docs/design.md) explains layer ownership, invariants, partitioning, metrics, and lifecycle.
 - [Adapters and drivers](./docs/adapters.md) explains the first-party translation/backend matrix and extension
   contracts.
-- [Ecosystems](./docs/ecosystems.md) explains unstorage, RxDB, db0, Drizzle, SQLite direction, and reverse bridge
-  constraints.
+- [Ecosystems](./docs/ecosystems.md) explains unstorage, RxDB, db0, SQLite direction, and reverse bridge constraints.
 - [Environments](./docs/environments.md) explains browser realms, Deno, Bun, Node, and server coordination.
 - [Providers](./docs/providers.md) explains Testcontainers and provider/filesystem baseline benchmarks.
 - [Validation](./docs/validation.md) defines the release gates and this repository's test matrix.

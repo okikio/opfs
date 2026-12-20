@@ -599,19 +599,6 @@ The constructor is asynchronous because table initialization can perform databas
 
 `adapter/db0` exports `createDb0Adapter()`.
 
-### Drizzle
-
-`driver/drizzle` exports:
-
-```text
-DrizzleTableType
-DrizzleRowType
-DrizzleDriverOptionsType
-createDrizzleDriver
-```
-
-`adapter/drizzle` exports `createDrizzleAdapter()`.
-
 ### SQLite
 
 `driver/sqlite` exports:
@@ -737,8 +724,6 @@ the KV projection.
 UnstorageIntegration
 RxDbIntegration
 Db0Integration
-DrizzleIntegration
-DrizzleIntegrationSourceType
 ```
 
 Direction metadata never makes an unsupported reverse contract executable.

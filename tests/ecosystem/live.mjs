@@ -12,7 +12,7 @@ import { createMemoryAdapter } from "../../src/adapter/memory.ts";
 import { createUnstorageAdapter } from "../../src/adapter/unstorage.ts";
 import { createUnstorageBridge } from "../../src/bridge/unstorage.ts";
 import { createDb0Adapter } from "../../src/adapter/db0.ts";
-import { createDrizzleAdapter } from "../../src/adapter/drizzle.ts";
+import { createSqliteAdapter } from "../../src/adapter/sqlite.ts";
 import { createRxDbAdapter, RxDbRecordJsonSchema } from "../../src/adapter/rxdb.ts";
 import { expectBytes, fixtureBytes, verifyBytes } from "../reliability.ts";
 
@@ -125,39 +125,15 @@ it("actual db0 node-sqlite connector preserves bytes and honors borrowed databas
     assert.equal((await database.prepare("SELECT 41 + 1 AS answer").get()).answer, 42);
   }));
 
-it("actual Drizzle SQLite query builders preserve the oracle on a real SQLite engine", async () =>
+it("the direct SQLite adapter preserves bytes and borrows its database", async () =>
   await withReleases(async (releases) => {
-    const { sqliteTable, text, integer } = await upstream("drizzle-orm/sqlite-core");
-    const { drizzle } = await upstream("drizzle-orm/sqlite-proxy");
     const sqlite = new DatabaseSync(":memory:");
     releases.push(() => sqlite.close());
-    sqlite.exec(
-      "CREATE TABLE entries (path TEXT PRIMARY KEY, parent TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, data TEXT, size INTEGER NOT NULL, modified INTEGER NOT NULL, media TEXT)",
-    );
-    const table = sqliteTable("entries", {
-      path: text("path").primaryKey(),
-      parent: text("parent").notNull(),
-      name: text("name").notNull(),
-      kind: text("kind").notNull(),
-      data: text("data"),
-      size: integer("size").notNull(),
-      lastModified: integer("modified").notNull(),
-      mediaType: text("media"),
-    });
-    const database = drizzle(async (sql, parameters, method) => {
-      const statement = sqlite.prepare(sql);
-      statement.setReturnArrays(true);
-      if (method === "run") {
-        statement.run(...parameters);
-        return { rows: [] };
-      }
-      return { rows: method === "get" ? statement.get(...parameters) : statement.all(...parameters) };
-    });
-    const fileSystem = createFileSystem(createDrizzleAdapter({ database, table }), { disposeAdapter: true });
+    const fileSystem = createFileSystem(await createSqliteAdapter(sqlite), { disposeAdapter: true });
     releases.push(() => fileSystem.close());
     await verifyBytes(fileSystem);
     await fileSystem.close();
-    assert.equal(sqlite.prepare("SELECT 42").get()["42"], 42);
+    assert.equal(sqlite.prepare("SELECT 42 AS answer").get().answer, 42);
   }));
 
 it("actual RxDB memory storage accepts the exported collection schema and preserves the byte oracle", async () =>

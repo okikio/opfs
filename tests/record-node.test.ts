@@ -7,10 +7,6 @@ import { createSqliteDriver } from "../src/driver/sqlite.ts";
 import { createRecordAdapter } from "../src/adapter/record.ts";
 import { createFileSystem } from "../mod.ts";
 import { withReleases } from "./close.ts";
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
-import { drizzle } from "drizzle-orm/sqlite-proxy";
-import { createDrizzleDriver } from "../src/driver/drizzle.ts";
-import type { RecordDriverType } from "../src/driver/record.ts";
 
 /**
  * Real SQLite deliberately retains connector integer text in caller-owned columns.
@@ -68,92 +64,42 @@ describe("SQLite persisted integer metadata", () => {
   }
 });
 
-/** Checks the fixture transport's real SQLite parameter boundary without a cast. */
-function inputs(values: readonly unknown[]): SQLInputValue[] {
-  return values.map((value) => {
-    if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "bigint") {
-      return value;
-    }
-    throw new TypeError("The SQLite scenario admits scalar SQL parameters only.");
-  });
-}
-
-/** Real Drizzle expressions and row mapping over a native Node SQLite database. */
-function drizzleDatabase(db: DatabaseSync) {
-  return drizzle((sql, values, method) => {
-    const statement = db.prepare(sql);
-    statement.setReturnArrays(true);
-    if (method === "run") {
-      statement.run(...inputs(values));
-      return Promise.resolve({ rows: [] });
-    }
-    const rows = method === "get" ? statement.get(...inputs(values)) ?? [] : statement.all(...inputs(values));
-    // Native return-array mode is required by SQLite proxy's documented contract.
-    if (!Array.isArray(rows)) throw new TypeError("Native SQLite did not return array rows.");
-    return Promise.resolve({ rows });
-  });
-}
-
-/** Caller-defined table retains the nullable SQL file columns without weakening logical records. */
-const NativeTable = sqliteTable("records", {
-  path: text("path").primaryKey(),
-  parent: text("parent").notNull(),
-  name: text("name").notNull(),
-  kind: text("kind").notNull(),
-  data: text("data"),
-  size: integer("size").notNull(),
-  lastModified: integer("last_modified").notNull(),
-  mediaType: text("media_type"),
-});
-
 describe("SQLite persisted record kinds and file fields", () => {
-  for (const lane of ["db0", "drizzle"] as const) {
-    for (
-      const [field, invalid] of [["kind", "unknown"], ["kind", "File"], ["kind", "directory "], ["data", null], [
-        "media_type",
-        null,
-      ]] as const
-    ) {
-      it(`${lane} refuses stored ${field} ${JSON.stringify(invalid)} without inventing an empty file`, async () =>
-        await withReleases(async (releases) => {
-          const db = new DatabaseSync(":memory:");
-          releases.push(() => db.close());
-          let driver: RecordDriverType;
-          let name: "entries" | "records";
-          if (lane === "db0") {
-            table(db);
-            name = "entries";
-            driver = await createSqliteDriver({
-              prepare(sql) {
-                const statement = db.prepare(sql);
-                return {
-                  all: (...values) => statement.all(...parameters(values)),
-                  get: (...values) => statement.get(...parameters(values)),
-                  run: (...values) => statement.run(...parameters(values)),
-                };
-              },
-            }, { table: name, initialize: false });
-          } else {
-            name = "records";
-            db.exec(
-              "CREATE TABLE records (path TEXT PRIMARY KEY, parent TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, data TEXT, size INTEGER NOT NULL, last_modified INTEGER NOT NULL, media_type TEXT)",
-            );
-            driver = createDrizzleDriver({ database: drizzleDatabase(db), table: NativeTable });
-          }
-          const fs = createFileSystem(createRecordAdapter(driver));
-          releases.push(() => fs.close());
-          await fs.writeFile("/value", new Uint8Array());
-          expect([...await fs.readFile("/value")]).toEqual([]);
-          db.prepare(`UPDATE ${name} SET ${field} = ? WHERE path = ?`).run(invalid, "/value");
-          const saved = db.prepare(`SELECT * FROM ${name} WHERE path = ?`).get("/value");
-          await expect(driver.get("/value")).rejects.toThrow();
-          await expect(Array.fromAsync(driver.list("/"))).rejects.toThrow();
-          await expect(fs.stat("/value")).rejects.toMatchObject({ cause: expect.any(Error) });
-          expect(db.prepare(`SELECT * FROM ${name} WHERE path = ?`).get("/value")).toEqual(saved);
-          db.prepare(`UPDATE ${name} SET ${field} = ? WHERE path = ?`).run(field === "kind" ? "file" : "", "/value");
-          expect([...await fs.readFile("/value")]).toEqual([]);
-          expect((await Array.fromAsync(driver.list("/"))).map((entry) => entry.path)).toEqual(["/value"]);
-        }));
-    }
+  for (
+    const [field, invalid] of [["kind", "unknown"], ["kind", "File"], ["kind", "directory "], ["data", null], [
+      "media_type",
+      null,
+    ]] as const
+  ) {
+    it(`SQLite refuses stored ${field} ${JSON.stringify(invalid)} without inventing an empty file`, async () =>
+      await withReleases(async (releases) => {
+        const db = new DatabaseSync(":memory:");
+        releases.push(() => db.close());
+        table(db);
+        const name = "entries";
+        const driver = await createSqliteDriver({
+          prepare(sql) {
+            const statement = db.prepare(sql);
+            return {
+              all: (...values) => statement.all(...parameters(values)),
+              get: (...values) => statement.get(...parameters(values)),
+              run: (...values) => statement.run(...parameters(values)),
+            };
+          },
+        }, { table: name, initialize: false });
+        const fs = createFileSystem(createRecordAdapter(driver));
+        releases.push(() => fs.close());
+        await fs.writeFile("/value", new Uint8Array());
+        expect([...await fs.readFile("/value")]).toEqual([]);
+        db.prepare(`UPDATE ${name} SET ${field} = ? WHERE path = ?`).run(invalid, "/value");
+        const saved = db.prepare(`SELECT * FROM ${name} WHERE path = ?`).get("/value");
+        await expect(driver.get("/value")).rejects.toThrow();
+        await expect(Array.fromAsync(driver.list("/"))).rejects.toThrow();
+        await expect(fs.stat("/value")).rejects.toMatchObject({ cause: expect.any(Error) });
+        expect(db.prepare(`SELECT * FROM ${name} WHERE path = ?`).get("/value")).toEqual(saved);
+        db.prepare(`UPDATE ${name} SET ${field} = ? WHERE path = ?`).run(field === "kind" ? "file" : "", "/value");
+        expect([...await fs.readFile("/value")]).toEqual([]);
+        expect((await Array.fromAsync(driver.list("/"))).map((entry) => entry.path)).toEqual(["/value"]);
+      }));
   }
 });

@@ -5,7 +5,7 @@
 `@okikio/opfs` is a storage programming model with an OPFS-shaped filesystem frontend. The package supports storage
 systems that have very different native contracts. Browser OPFS exposes file and directory handles. Node, Deno, and Bun
 expose host file APIs. Deno KV and IndexedDB expose values and transactions. S3 and Azure Blob expose object protocols.
-Drizzle, db0, RxDB, and unstorage sit above their own storage engines.
+db0, RxDB, and unstorage sit above their own storage engines.
 
 The architecture keeps those differences visible while giving applications one portable filesystem API where that API
 can be implemented correctly.
@@ -86,7 +86,7 @@ FileDriverType
 
 RecordDriverType
   memory / Deno KV / localStorage / IndexedDB / Cache
-  SQLite rows / db0 / Drizzle / RxDB / unstorage
+  SQLite rows / db0 / RxDB / unstorage
 
 ObjectDriverType
   S3 / Azure Blob / custom object storage
@@ -683,7 +683,7 @@ Two database directions must remain distinct.
 Database-backed filesystem:
 
 ```text
-Drizzle/db0/RxDB/SQLite database
+db0/RxDB/SQLite database
           |
       record driver
           |
@@ -696,8 +696,6 @@ SQLite database stored on OPFS:
 
 ```text
 application
-    |
-  Drizzle
     |
 SQLite engine
     |

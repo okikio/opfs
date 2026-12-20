@@ -1,18 +1,14 @@
 import { withFileSystem } from "./reliability.ts";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
-import { drizzle } from "drizzle-orm/sqlite-proxy";
 
 import { createFileSystem } from "../mod.ts";
 import { createDb0Adapter } from "../src/adapter/db0.ts";
-import { createDrizzleAdapter } from "../src/adapter/drizzle.ts";
-import { createDrizzleDriver, type DrizzleColumnType, type DrizzleTableType } from "../src/driver/drizzle.ts";
 import { createMemoryAdapter } from "../src/adapter/memory.ts";
 import { createRxDbAdapter, RxDbRecordJsonSchema } from "../src/adapter/rxdb.ts";
 import { createKeyValueBridge } from "../src/bridge/kv.ts";
 import { createUnstorageBridge } from "../src/bridge/unstorage.ts";
-import { Db0Integration, DrizzleIntegration, RxDbIntegration, UnstorageIntegration } from "../src/integration.ts";
+import { Db0Integration, RxDbIntegration, UnstorageIntegration } from "../src/integration.ts";
 import { defineIntegration } from "../src/integration/definition.ts";
 
 /** Minimal RxDocument-shaped value that preserves JSON reads and incremental removal. */
@@ -146,91 +142,6 @@ class FakeDb0Database {
   }
 }
 
-/** Caller-owned SQLite table used to exercise the real Drizzle query builder. */
-const DrizzleTestTable = sqliteTable("opfs_entries", {
-  /** Canonical virtual path and logical primary key. */
-  path: text("path").primaryKey(),
-  /** Canonical direct parent used by directory listing. */
-  parent: text("parent").notNull(),
-  /** Final entry name. */
-  name: text("name").notNull(),
-  /** File or directory discriminator. */
-  kind: text("kind").notNull(),
-  /** Base64 file payload. Directories store null. */
-  data: text("data"),
-  /** Decoded file byte length. */
-  size: integer("size").notNull(),
-  /** Unix epoch milliseconds. */
-  lastModified: integer("last_modified").notNull(),
-  /** File media type. Directories store null. */
-  mediaType: text("media_type"),
-});
-
-/** Column order Drizzle emits when selecting the complete test table. */
-const DrizzleTestColumns = [
-  "path",
-  "parent",
-  "name",
-  "kind",
-  "data",
-  "size",
-  "last_modified",
-  "media_type",
-] as const;
-
-/** Physical row retained by the deterministic SQLite-proxy transport. */
-type DrizzleTestRowType = Record<(typeof DrizzleTestColumns)[number], unknown>;
-
-/** Extracts quoted identifiers from one generated SQL identifier list. */
-function getSqlNames(value: string): string[] {
-  return [...value.matchAll(/"([^"]+)"/g)].map((match) => match[1] ?? "");
-}
-
-/**
- * Creates a deterministic transport under Drizzle's real SQLite proxy driver.
- *
- * The transport does not imitate Drizzle's `eq()` expression objects. Drizzle
- * itself builds SQL from the real table and condition objects, then this small
- * test database applies only the SELECT/INSERT/DELETE statements required by
- * the generic record driver. This protects the integration from changes to
- * Drizzle's private SQL-expression representation while keeping the test
- * portable across Deno, Node, and Bun.
- */
-function createTestDrizzle() {
-  const rows = new Map<string, DrizzleTestRowType>();
-  const database = drizzle(async (sql, params) => {
-    const normalized = sql.trim().toLowerCase();
-
-    if (normalized.startsWith("select ")) {
-      const condition = /"(path|parent)"\s*=\s*\?/.exec(sql)?.[1] as "path" | "parent" | undefined;
-      if (condition === undefined) throw new Error(`Unexpected Drizzle SELECT: ${sql}`);
-      const value = params[0];
-      const selected = [...rows.values()].filter((row) => row[condition] === value);
-      return { rows: selected.map((row) => DrizzleTestColumns.map((name) => row[name])) };
-    }
-
-    if (normalized.startsWith("insert ")) {
-      const match = /insert\s+into\s+"[^"]+"\s*\(([^)]+)\)\s*values/i.exec(sql);
-      if (match === null) throw new Error(`Unexpected Drizzle INSERT: ${sql}`);
-      const names = getSqlNames(match[1] ?? "");
-      const row = Object.fromEntries(names.map((name, index) => [name, params[index]])) as DrizzleTestRowType;
-      rows.set(String(row.path), row);
-      return { rows: [] };
-    }
-
-    if (normalized.startsWith("delete ")) {
-      const condition = /"path"\s*=\s*\?/.test(sql);
-      if (!condition) throw new Error(`Unexpected Drizzle DELETE: ${sql}`);
-      rows.delete(String(params[0]));
-      return { rows: [] };
-    }
-
-    throw new Error(`Unexpected Drizzle SQL: ${sql}`);
-  });
-
-  return { database, table: DrizzleTestTable };
-}
-
 /** Exercises the common record-backed filesystem contract against one ecosystem adapter. */
 async function exerciseRecordBackend(fileSystem: ReturnType<typeof createFileSystem>): Promise<void> {
   await fileSystem.writeFile("/records/a.txt", "A", { parents: true });
@@ -249,7 +160,7 @@ describe("ecosystem adapters", () => {
   it("reports integration directions without pretending metadata is a bridge", () => {
     expect(UnstorageIntegration.directions.toOpfs.supported).toBe(true);
     expect(UnstorageIntegration.directions.fromOpfs.supported).toBe(true);
-    for (const integration of [RxDbIntegration, Db0Integration, DrizzleIntegration]) {
+    for (const integration of [RxDbIntegration, Db0Integration]) {
       expect(integration.directions.toOpfs.supported).toBe(true);
       expect(integration.directions.fromOpfs.supported).toBe(false);
       expect(integration.directions.fromOpfs.reason?.length).toBeGreaterThan(0);
@@ -351,52 +262,4 @@ describe("ecosystem adapters", () => {
       });
     });
   }
-
-  it("retains inferred string and number data from actual caller-owned Drizzle columns", () => {
-    const table: DrizzleTableType = DrizzleTestTable;
-    const textColumn: DrizzleColumnType<string> = table.path;
-    const numberColumn: DrizzleColumnType<number> = table.size;
-    // @ts-expect-error A textual column cannot store a numeric file size.
-    const wrongNumber: DrizzleColumnType<number> = DrizzleTestTable.path;
-    // @ts-expect-error A numeric column cannot store a textual file path.
-    const wrongText: DrizzleColumnType<string> = DrizzleTestTable.size;
-    expect(textColumn).toBe(DrizzleTestTable.path);
-    expect(numberColumn).toBe(DrizzleTestTable.size);
-    void wrongNumber;
-    void wrongText;
-  });
-
-  it("rejects every missing or imitation table column before database access", () => {
-    let operations = 0;
-    const database = {
-      select() {
-        operations++;
-        throw new Error("Unexpected database access");
-      },
-      insert() {
-        operations++;
-        throw new Error("Unexpected database access");
-      },
-      delete() {
-        operations++;
-        throw new Error("Unexpected database access");
-      },
-    };
-    for (const key of ["path", "parent", "name", "kind", "data", "size", "lastModified", "mediaType"] as const) {
-      const missing = { ...DrizzleTestTable };
-      Reflect.deleteProperty(missing, key);
-      expect(() => createDrizzleDriver({ database, table: missing })).toThrow(TypeError);
-      const imitation = { ...DrizzleTestTable, [key]: { _: { data: "" }, getSQL: () => ({}) } };
-      expect(() => createDrizzleDriver({ database, table: imitation })).toThrow(TypeError);
-    }
-    expect(operations).toBe(0);
-  });
-
-  it("uses the common Drizzle CRUD surface with a caller-owned table", async () => {
-    const { database, table } = createTestDrizzle();
-    const fileSystem = createFileSystem(createDrizzleAdapter({ database, table }), { coordination: "local" });
-    await withFileSystem(fileSystem, async () => {
-      await exerciseRecordBackend(fileSystem);
-    });
-  });
 });
