@@ -52,11 +52,11 @@ const examples: readonly ExampleType[] = [
 function exportsFrom(path: string): Readonly<Record<string, string>> {
   const value: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (typeof value !== "object" || value === null || !("exports" in value)) {
-    throw new Error("deno.json must declare public exports.");
+    throw new Error("deno.jsonc must declare public exports.");
   }
   const exports = value.exports;
   if (typeof exports !== "object" || exports === null || Array.isArray(exports)) {
-    throw new Error("deno.json exports must be a subpath map.");
+    throw new Error("deno.jsonc exports must be a subpath map.");
   }
   const result: Record<string, string> = {};
   for (const [key, target] of Object.entries(exports)) {
@@ -129,7 +129,7 @@ function imports(body: string, root: string, exports: Readonly<Record<string, st
 }
 
 const root = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), "../.."));
-const sourceExports = exportsFrom(join(root, "deno.json"));
+const sourceExports = exportsFrom(join(root, "deno.jsonc"));
 const reports = join(root, ".tmp", "reports");
 mkdirSync(reports, { recursive: true });
 if (realpathSync(reports) !== reports) {
