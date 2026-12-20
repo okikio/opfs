@@ -1,54 +1,47 @@
 # Independent Cryptomator fixtures
 
-These are test-only tools. No Java artifacts, PyCryptodome dependency or upstream Cryptomator implementation is bundled
-into production source.
+Tests and benchmarks read the release-backed `independent.json` from this directory. Released Cryptolib 2.4.0 and
+PyCryptodome 4.8.0 independently write and read each case in the opposite direction. The 19 cases preserve the previous
+fixture's original bytes, filenames, parent IDs and authored configuration, including an empty file, chunk boundaries,
+Unicode, a literal BOM and the nested ZIP. The key is fixed public fixture data. Production code and tests use no Java
+or Python packages at runtime.
 
-`independent.json` retains 19 originals, genuine cryptolib-produced encrypted content and names, and reciprocal
-Python-produced content and names. Released cryptolib 2.4.0 encrypts each original and name; PyCryptodome independently
-decrypts every original byte and UTF-8 name. Python then produces another ciphertext/name pair and cryptolib decrypts
-both back to the same originals. The raw key is fixed public test data and must never be used for a real vault. Empty,
-block/chunk boundary, Unicode, literal BOM and nested ZIP cases are included. Name and parent-ID lengths include 1, 15,
-16, 17, 31, 32 and 33 bytes. The compact JWT is authored from the documented format, not produced by the Cryptomator
-filesystem application.
+## Reproduce the fixture
 
-`acquire.py` downloads seven exact released artifact coordinates and their POMs from same-origin official Maven Central
-HTTPS. It validates repository SHA-1 sidecars, records SHA-256, inspects class versions and bounded embedded licenses,
-and does not execute downloaded code. Repository sidecars are acquisition corroboration, not an independently verified
-signing-key chain. The optional separate BC artifact is inspected/retained in receipts but omitted from the actual
-six-JAR classpath because the Cryptomator JARs already relocate BC. Actual acquired POMs and pinned license texts are
-under `licenses/`.
-
-The native recipe uses signed Debian OpenJDK 17 and python3-pycryptodome. Acquisition runs with network access; the
-authored Java/Python producer then runs in a separate container with **no network**, no host mounts, 1 GiB memory, one
-CPU and 128 PIDs. Each JVM heap is limited to 256 MiB. Subprocesses have 120-second deadlines, eight-MiB file limits and
-one-MiB diagnostic limits. It compiles only `Native.java` with explicit `javac` and a fixed classpath; no Maven plugins
-or upstream setup scripts execute.
-
-Within that prepared environment the commands are:
+Start with the pinned JVM, wheel, package hashes and tool versions in [provenance.json](provenance.json). The recorded
+wheel is for Linux ARM64. Prepare the environment with network access and install the verified wheel from disk with
+`python -m pip install --no-index --require-hashes --find-links /wheels -r requirements.txt`. Run acquisition in a
+network-enabled disposable runner.
 
 ```sh
-/usr/bin/python3 /acquire.py --output /artifacts
-# Review the acquired POM/JAR hashes, licenses and class-version receipts first.
-# Run the next command in the separate offline producer environment.
-/usr/bin/python3 /produce.py --artifacts /artifacts --source /Native.java --output /tmp/independent.json
+node tests/fixtures/cryptomator/acquire.ts --output /tmp/cryptomator-artifacts
 ```
 
-Here `/produce.py` is this directory's `create.py`; `/acquire.py` remains beside it because the producer records both
-scripts' hashes. The Java harness and all filenames/inputs are authored and fixed. The native producer does not import
-the candidate TypeScript implementation. `provenance.json` records exact image IDs, signed-package versions/deb hashes,
-native tool versions, classpath, script hashes, native exit state and compact/formatted fixture hashes. Image IDs
-describe local verification images, not publicly pullable complete producer pins. Rebuilding must resolve and retain
-actual signed packages/artifacts again.
+Acquisition checks each Maven artifact against its pinned SHA-256 and the repository's SHA-1 sidecar. It inspects JARs
+as data without loading their classes. Review the receipt, then copy the artifacts and this fixture source into a
+separate disposable OpenJDK 17 runner without network access. Run the producer with a one-GiB memory limit, one CPU and
+a 128-process limit.
 
-The initial authored harness failed Java compilation because public FileHeader has no destroy method. The successful
-harness checks its separate Destroyable capability. The initial diagnostic and original harness hash remain recorded; no
-fixture was copied from that failed attempt.
+```sh
+python tests/fixtures/cryptomator/produce.py \
+  --artifacts /tmp/cryptomator-artifacts \
+  --source tests/fixtures/cryptomator/Native.java \
+  --output /tmp/independent.json
+```
 
-The independent oracle is AES-256 interoperability through these public APIs. Published RFC 4493/5297 AES-128 example
-vectors were not executed against the AES-256-only selected module. No private implementation was duplicated or exported
-solely to pretend that those examples test this profile.
+The producer rechecks all Maven artifact bytes and verifies every recovered original byte and UTF-8 name with both
+implementations. It creates a new output file after all cases pass. New production uses fresh encryption randomness.
+Compare each original digest, name, parent and case ID for coverage, then record the new output's size and SHA-256.
+Publish that digest through the [stored fixture workflow](../../../docs/fixtures.md). Older digests continue to serve
+commits that reference them.
 
-The fixture cannot prove an independent security audit, constant-time behavior, original file completeness, freshness or
-the association of a name with file contents. It proves the retained original bytes and names interoperate with the
-recorded genuine producer/consumer versions. The portable tests separately exercise tampering, budgets, lifetime,
-cancellation and archive composition.
+The [current licenses and Maven manifests](licenses/) cover the active producer. The
+[producer component inventory](producer.cdx.json) also records the shaded Bouncy Castle component and the Python
+verifier. The fixture runs on the five JARs in the producer receipt, with Guava 33.7.2-jre. The upstream SIV Mode
+release POM still declares Guava 33.5.0-jre in its own test scope. The fixture launches neither the upstream tests nor
+Maven. The repository advisory scan still discovers the upstream POM and reports that declaration. The
+[prior fixture evidence](https://github.com/okikio/opfs/tree/abe00aaf54cd7a8e608f4274c57ac67aa332b68a/tests/fixtures/cryptomator)
+retains its original provenance, license manifests and fixture digest at that revision.
+
+The separate `create.ts` harness exercises the Java producer against Node's native primitives and authored filename
+framing. The retained release-backed fixture comes from `produce.py`, whose independent counterpart is PyCryptodome.

@@ -1,20 +1,32 @@
 [
   {
-    "path": "gson-LICENSE",
-    "url": "https://raw.githubusercontent.com/google/gson/3ff35d6269894901ab8006258395aafc4b9765cd/LICENSE",
-    "bytes": 11358,
-    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    "path": "siv-mode-LICENSE",
+    "url": "https://raw.githubusercontent.com/cryptomator/siv-mode/8c9e2751c7016dbc3ac7f8860bd153e32ff1b32b/LICENSE",
+    "bytes": 1073,
+    "sha256": "191fa097ee56fedc21a399f57607f2a7b6eafae71fb6ae575d1748580ad257ad"
   },
   {
     "path": "bc-LICENSE.html.txt",
-    "url": "https://raw.githubusercontent.com/bcgit/bc-java/5ce0d4d4536bcb622c1077a6b9157b02ad8adcc5/LICENSE.html",
-    "bytes": 1175,
-    "sha256": "edbbb10380b1271998b867a2e36b1cbee226e03d438726e1a91f80c5dde11849"
+    "url": "https://raw.githubusercontent.com/bcgit/bc-java/eacda831fbe15b272933e40841d8b0827b556fae/LICENSE.html",
+    "bytes": 1259,
+    "sha256": "afaf5bd0b0d869dc86b71711e1b775b204948634c9710a35a9a70d1613a2ab14"
   },
   {
-    "path": "siv-mode-LICENSE",
-    "url": "https://raw.githubusercontent.com/cryptomator/siv-mode/6cfd03229cccd9ff119bc2cf4bf90f8b280494c0/LICENSE",
-    "bytes": 1073,
-    "sha256": "191fa097ee56fedc21a399f57607f2a7b6eafae71fb6ae575d1748580ad257ad"
+    "path": "pycryptodome-LICENSE.rst",
+    "wheelEntry": "pycryptodome-4.8.0.dist-info/licenses/LICENSE.rst",
+    "bytes": 3690,
+    "sha256": "a260ad1a6f7137cfc79d371529818ec279a27a97bd86e02ebbf1900a23087955"
+  },
+  {
+    "path": "pycryptodome-mldsa-LICENSE",
+    "wheelEntry": "pycryptodome-4.8.0.dist-info/licenses/src/mldsa-native/LICENSE",
+    "bytes": 16152,
+    "sha256": "22f7173776d0a36d3f13ec1f45d51e0502e67d17e384bddf39690d833974ff93"
+  },
+  {
+    "path": "pycryptodome-mlkem-LICENSE",
+    "wheelEntry": "pycryptodome-4.8.0.dist-info/licenses/src/mlkem-native/LICENSE",
+    "bytes": 16119,
+    "sha256": "1c730e3c2cd4f70e058519ef3e910d8bdd4ed822ae2ce689f3c63d32fc52314b"
   }
 ]

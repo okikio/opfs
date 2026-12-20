@@ -1,0 +1,62 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "opfs-cryptomator-fixture-producer",
+      "version": "924332c83f8593aedb29af2db45bff7962add26a6e7a017c799b882952b8b24d"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "group": "org.cryptomator",
+      "name": "cryptolib",
+      "version": "2.4.0",
+      "purl": "pkg:maven/org.cryptomator/cryptolib@2.4.0"
+    },
+    {
+      "type": "library",
+      "group": "org.cryptomator",
+      "name": "siv-mode",
+      "version": "2.0.0-rc1",
+      "purl": "pkg:maven/org.cryptomator/siv-mode@2.0.0-rc1"
+    },
+    {
+      "type": "library",
+      "group": "com.google.guava",
+      "name": "guava",
+      "version": "33.7.2-jre",
+      "purl": "pkg:maven/com.google.guava/guava@33.7.2-jre"
+    },
+    {
+      "type": "library",
+      "group": "com.google.guava",
+      "name": "failureaccess",
+      "version": "1.0.3",
+      "purl": "pkg:maven/com.google.guava/failureaccess@1.0.3"
+    },
+    {
+      "type": "library",
+      "group": "org.slf4j",
+      "name": "slf4j-api",
+      "version": "2.0.20",
+      "purl": "pkg:maven/org.slf4j/slf4j-api@2.0.20"
+    },
+    {
+      "type": "library",
+      "group": "org.bouncycastle",
+      "name": "bcprov-jdk18on",
+      "version": "1.86",
+      "purl": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.86"
+    },
+    {
+      "type": "library",
+      "name": "pycryptodome",
+      "version": "4.8.0",
+      "purl": "pkg:pypi/pycryptodome@4.8.0"
+    }
+  ]
+}
