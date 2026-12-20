@@ -193,7 +193,7 @@ for (const expected of ARTIFACTS) {
   const body = read(path, 16 * MIB);
   equal(body.length, record.bytes);
   equal(sha(body), expected.sha256);
-  if (path.endsWith(".jar") && !path.split("/").at(-1)!.startsWith("bcprov-")) jars.push(path);
+  if (path.endsWith(".jar")) jars.push(path);
 }
 equal(jars.length, 6);
 const key = Buffer.from(Array.from({ length: 64 }, (_, index) => index));

@@ -13,11 +13,20 @@ filesystem application.
 
 ## Current TypeScript acquisition and interoperability
 
-The current `acquire.ts` downloads the same seven released coordinates and POMs. `artifacts.ts` pins all fourteen SHA256
-digests to the previously reviewed release bytes. Official Maven Central HTTPS and repository SHA1 sidecars provide
-additional transport corroboration, not an independently authenticated signing-key chain. Redirects stay on that HTTPS
-origin, with at most five redirects and a 60-second request deadline. Streamed artifacts are limited to 16 MiB each and
-64 MiB in aggregate; sidecars are ASCII and at most 512 bytes.
+The current `acquire.ts` downloads six pinned JARs and their upstream POMs. The producer now uses SIV Mode 2.0.0-rc1 and
+Gson 2.15.0 with the existing Cryptolib 2.4.0 API. The SIV release candidate has no bundled Bouncy Castle classes, so
+acquisition no longer fetches the unused standalone Bouncy Castle 1.80 artifact. `artifacts.ts` pins the twelve current
+artifact bytes by SHA-256.
+
+An offline OpenJDK 17 run of `Native.java` with the replacement classpath read the retained Python-produced ciphertexts
+and filenames for all 19 cases. It also reproduced their deterministic native names and checked newly written ciphertext
+against the original bytes. These checks qualify the replacement classpath for the retained fixture workflow. The
+original fixture, licenses and POMs still record the historical producer.
+
+Official Maven Central HTTPS and repository SHA1 sidecars provide additional transport corroboration, not an
+independently authenticated signing-key chain. Redirects stay on that HTTPS origin, with at most five redirects and a
+60-second request deadline. Streamed artifacts are limited to 16 MiB each and 64 MiB in aggregate; sidecars are ASCII
+and at most 512 bytes.
 
 `Inspect.java` uses JDK `JarFile` to read downloaded JARs as data. It loads no downloaded classes and runs no Maven
 plugins or upstream setup scripts. It retains class-major counts by base/multi-release section, rejects base classes

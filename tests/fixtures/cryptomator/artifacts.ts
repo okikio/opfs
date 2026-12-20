@@ -1,4 +1,4 @@
-/** Exact release identities already admitted by the historical native fixture. */
+/** Exact release identities used by the current Cryptomator fixture producer. */
 export const ARTIFACTS = [
   {
     "url": "https://repo.maven.apache.org/maven2/org/cryptomator/cryptolib/2.4.0/cryptolib-2.4.0.pom",
@@ -9,20 +9,12 @@ export const ARTIFACTS = [
     "sha256": "51e1ca49ec6b4871a51c23b4e2be6559fb133e4f70d4d351b0a33ec4d86949cf",
   },
   {
-    "url": "https://repo.maven.apache.org/maven2/org/cryptomator/siv-mode/1.6.1/siv-mode-1.6.1.pom",
-    "sha256": "b7f7b26bdaf9d42376a0a80f7b0bc5d23f530f36d333fdd87986516b19795873",
+    "url": "https://repo.maven.apache.org/maven2/org/cryptomator/siv-mode/2.0.0-rc1/siv-mode-2.0.0-rc1.pom",
+    "sha256": "d845ebde9daaab9161e9aae708e378ed7fce2bc65e05d004dfa1c63a45201d06",
   },
   {
-    "url": "https://repo.maven.apache.org/maven2/org/cryptomator/siv-mode/1.6.1/siv-mode-1.6.1.jar",
-    "sha256": "7d2b927818d981bd5549fb522d0df7b47522b1fde9c1a7b120965ea41e4f84d2",
-  },
-  {
-    "url": "https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.80/bcprov-jdk18on-1.80.pom",
-    "sha256": "a0a75c76d91c421eea56d0f6062fb8f63edf7fac7ec724fd420ccdcad7181d43",
-  },
-  {
-    "url": "https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.80/bcprov-jdk18on-1.80.jar",
-    "sha256": "e8ad209f8c58d291a37ca9750e9e9fac60596956c983e49dd8282381dd8b3249",
+    "url": "https://repo.maven.apache.org/maven2/org/cryptomator/siv-mode/2.0.0-rc1/siv-mode-2.0.0-rc1.jar",
+    "sha256": "dd2d2d0e3f10778b6ef9c0c29280fb105bb65edd5d38ee57a8f20efe6d01a4e1",
   },
   {
     "url": "https://repo.maven.apache.org/maven2/com/google/guava/guava/33.7.2-jre/guava-33.7.2-jre.pom",
@@ -41,12 +33,12 @@ export const ARTIFACTS = [
     "sha256": "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb",
   },
   {
-    "url": "https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.14.0/gson-2.14.0.pom",
-    "sha256": "1fa0122c0e3733192642861c36be4c6f799a795327a23bdd2922691b6e9ba480",
+    "url": "https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.15.0/gson-2.15.0.pom",
+    "sha256": "426bc968a4e521865a58dd17a60389fed6195a1c357e3eb8bcb7cae31387bcae",
   },
   {
-    "url": "https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.14.0/gson-2.14.0.jar",
-    "sha256": "2cbd119bf1961c28788310963dc80ba65f58cdeec1dd139c8bdb1240faa2c36f",
+    "url": "https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.15.0/gson-2.15.0.jar",
+    "sha256": "96d3dd843dc2911de01cdabcd50064cb9e860353102a0a78c96fd833d396fc7d",
   },
   {
     "url": "https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/2.0.20/slf4j-api-2.0.20.pom",
