@@ -38,6 +38,8 @@ export const NODE_ABI_VERSION = 1;
 export interface NodeAddon {
   /** The protocol version of the addon. */
   readonly ABI_VERSION: number;
+  /** Validates one bounded S3 frame. */
+  s3Check?(frame: Uint8Array): number;
   /** Reads a verified range from a buffered XZ stream. */
   xzRead?(source: Uint8Array, offset: number, length: number): Uint8Array;
   /** Advances a CRC-32 register over `bytes`. */
@@ -69,6 +71,8 @@ export interface NodeAddon {
 export interface NodeNative extends Native {
   /** Where the kernels run. */
   readonly backend: "node";
+  /** Validates a versioned S3 metadata frame and returns the admitted byte count or a negative status. */
+  readonly checkS3: (frame: Uint8Array) => number;
   /** Reads a verified range from a buffered XZ stream with one LZMA2 filter. */
   readonly readXz: (source: Uint8Array, offset: number, length: number) => Uint8Array;
   /** Advances a CRC-32 register over `bytes`, as `crc32` in `src/hash.ts` does. */
@@ -98,6 +102,11 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   }
   return {
     backend: "node",
+    checkS3(frame) {
+      if (!addon.s3Check) throw new TypeError("This addon build does not expose S3.");
+      if (frame.length > 2048) return -23;
+      return addon.s3Check(toRequestBytes(frame));
+    },
     readXz(source, offset, length) {
       if (!addon.xzRead) throw new TypeError("This addon build does not expose XZ.");
       const bytes = toRequestBytes(admitXz(source, offset, length));

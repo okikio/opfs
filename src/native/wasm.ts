@@ -43,6 +43,7 @@ interface ExportsType {
   readonly memory: WebAssembly.Memory;
   opfs_abi_version(): number;
   opfs_xz_simd?(): number;
+  opfs_s3_check?(frame: number, length: number): number;
   opfs_xz_read?(source: number, size: number, offset: bigint, out: number, length: number): number;
   opfs_alloc(length: number): number;
   opfs_free(pointer: number, length: number): void;
@@ -101,6 +102,8 @@ interface ExportsType {
 export interface WasmNative extends Native, Disposable {
   /** Where the kernels run. */
   readonly backend: "wasm";
+  /** Validates a versioned S3 metadata frame and returns the admitted byte count or a negative status. */
+  readonly checkS3: (frame: Uint8Array) => number;
   /** Whether this module uses SIMD for XZ padding checks. */
   readonly xzSimd: boolean;
   /** Reads a verified range from a buffered XZ stream with one LZMA2 filter. */
@@ -231,6 +234,13 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
 
   return {
     backend: "wasm",
+    checkS3(frame) {
+      live();
+      const check = exports.opfs_s3_check;
+      if (!check) throw new TypeError("This Wasm build does not expose S3.");
+      if (frame.length > 2048) return -23;
+      return call([frame], 0, ([input]) => check(input!, frame.length));
+    },
     xzSimd: exports.opfs_xz_simd?.() === 1,
     readXz(source, offset, length) {
       live();

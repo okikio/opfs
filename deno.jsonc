@@ -59,6 +59,7 @@
     "./driver/s3": "./src/backend/s3/driver.ts",
     "./driver/azure": "./src/backend/azure/driver.ts",
     "./s3": "./src/backend/s3/client.ts",
+    "./s3/rust": "./src/backend/s3/rust.ts",
     "./s3/types": "./src/backend/s3/types.ts",
     "./azure": "./src/backend/azure/client.ts",
     "./azure/types": "./src/backend/azure/types.ts",
