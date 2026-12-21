@@ -1,0 +1,215 @@
+extern crate std;
+
+use super::{Decoder, Error, Format, Limits, Status, decode};
+use std::vec;
+use std::vec::Vec;
+
+const STORED: &[u8] = include_bytes!("../../tests/fixtures/deflate/stored.raw");
+const FIXED: &[u8] = include_bytes!("../../tests/fixtures/deflate/fixed.raw");
+const DYNAMIC: &[u8] = include_bytes!("../../tests/fixtures/deflate/dynamic.raw");
+const ZLIB: &[u8] = include_bytes!("../../tests/fixtures/deflate/dynamic.zlib");
+const GZIP: &[u8] = include_bytes!("../../tests/fixtures/deflate/dynamic.gzip");
+
+fn limits(input_bytes: usize, output_bytes: usize) -> Limits {
+    Limits {
+        input_bytes,
+        output_bytes,
+        blocks: 64,
+    }
+}
+
+fn original(size: usize) -> Vec<u8> {
+    (0..size).map(|at| (((at % 7001) * 23) % 251) as u8).collect()
+}
+
+/// Keep feeding unconsumed input from the same transport segment until the decoder needs another.
+fn segmented(input: &[u8], expected: &[u8], input_quantum: usize, output_quantum: usize) {
+    let mut history = vec![0xff; 32768];
+    let mut decoder = Decoder::new(&mut history, &[], limits(input.len(), expected.len())).unwrap();
+    let mut result = Vec::new();
+    let mut buffer = vec![0xaa; output_quantum];
+    let mut start = 0;
+    let mut edge = input_quantum.min(input.len());
+    loop {
+        let step = decoder.step(&input[start..edge], &mut buffer).unwrap();
+        assert!(step.read <= edge - start && step.written <= buffer.len());
+        assert!(buffer[step.written..].iter().all(|&byte| byte == 0xaa));
+        result.extend_from_slice(&buffer[..step.written]);
+        buffer.fill(0xaa);
+        start += step.read;
+        match step.status {
+            Status::Done => {
+                assert_eq!(start, input.len());
+                assert_eq!(result, expected);
+                break;
+            }
+            Status::Input => {
+                assert_eq!(start, edge);
+                assert!(start < input.len(), "truncated valid vector");
+                edge = (edge + input_quantum).min(input.len());
+            }
+            Status::Output => assert_eq!(step.written, buffer.len()),
+        }
+    }
+}
+
+#[test]
+fn decodes_independent_blocks_across_source_and_output_windows() {
+    for (kind, packed, length) in [(0, STORED, 1001), (1, FIXED, 70113), (2, DYNAMIC, 135001)] {
+        assert_eq!((packed[0] >> 1) & 3, kind);
+        let expected = original(length);
+        for input in [1, 11, 1024, packed.len()] {
+            for output in [1, 7, 257, 8192] {
+                segmented(packed, &expected, input, output);
+            }
+        }
+    }
+}
+
+#[test]
+fn verifies_zlib_and_gzip_framing_and_refuses_trailing_bytes() {
+    let mut history = vec![0; 32768];
+    let expected = original(135001);
+    let mut out = vec![0xff; expected.len() + 1];
+    for (format, packed) in [(Format::Raw, DYNAMIC), (Format::Zlib, ZLIB), (Format::Gzip, GZIP)] {
+        let size = decode(
+            format,
+            packed,
+            &mut out,
+            &mut history,
+            limits(packed.len(), expected.len()),
+        )
+        .unwrap();
+        assert_eq!(&out[..size], &expected);
+        assert_eq!(out[size], 0xff);
+        let mut trailing = packed.to_vec();
+        trailing.push(0);
+        assert!(
+            decode(
+                format,
+                &trailing,
+                &mut out,
+                &mut history,
+                limits(trailing.len(), expected.len())
+            )
+            .is_err()
+        );
+        if format != Format::Raw {
+            let mut corrupt = packed.to_vec();
+            let last = corrupt.len() - 1;
+            corrupt[last] ^= 1;
+            assert_eq!(
+                decode(
+                    format,
+                    &corrupt,
+                    &mut out,
+                    &mut history,
+                    limits(corrupt.len(), expected.len())
+                ),
+                Err(Error::Checksum)
+            );
+        }
+    }
+    let mut corrupt = GZIP.to_vec();
+    corrupt[12] ^= 1;
+    assert_eq!(
+        decode(
+            Format::Gzip,
+            &corrupt,
+            &mut out,
+            &mut history,
+            limits(corrupt.len(), expected.len())
+        ),
+        Err(Error::Checksum)
+    );
+    let mut concatenated = GZIP.to_vec();
+    concatenated.extend_from_slice(GZIP);
+    assert_eq!(
+        decode(
+            Format::Gzip,
+            &concatenated,
+            &mut out,
+            &mut history,
+            limits(concatenated.len(), expected.len())
+        ),
+        Err(Error::Trailing)
+    );
+}
+
+#[test]
+fn enforces_terminal_block_and_budget_even_with_exact_plaintext() {
+    let mut history = vec![0; 32768];
+    let mut out = [0; 1];
+    let complete = [0x73, 0x04, 0];
+    for cut in 0..complete.len() {
+        assert_eq!(
+            decode(Format::Raw, &complete[..cut], &mut out, &mut history, limits(3, 1)),
+            Err(Error::Truncated)
+        );
+    }
+    assert_eq!(
+        decode(Format::Raw, &[0x73, 0x04, 0, 0], &mut out, &mut history, limits(4, 1)),
+        Err(Error::Trailing)
+    );
+    let mut decoder = Decoder::new(&mut history, &[], limits(2, 1)).unwrap();
+    assert_eq!(decoder.step(&complete, &mut out), Err(Error::InputLimit));
+    assert_eq!(decoder.step(&[], &mut out), Err(Error::Failed));
+    let blocks = [0, 0, 0, 255, 255, 1, 1, 0, 254, 255, 65];
+    let budget = Limits {
+        blocks: 1,
+        ..limits(blocks.len(), 1)
+    };
+    assert_eq!(
+        decode(Format::Raw, &blocks, &mut out, &mut history, budget),
+        Err(Error::BlockLimit)
+    );
+    assert_eq!(
+        decode(Format::Raw, &complete, &mut [], &mut history, limits(3, 0)),
+        Err(Error::OutputLimit)
+    );
+    assert_eq!(
+        decode(Format::Raw, &[0x07], &mut out, &mut history, limits(1, 1)),
+        Err(Error::Block)
+    );
+}
+
+#[test]
+fn keeps_following_input_and_enforces_dictionary_bounds() {
+    let mut history = vec![0; 32768];
+    // Node zlib independently encoded "hi" with a 512-byte window and with a preset dictionary.
+    let narrow = [24, 149, 203, 200, 4, 0, 1, 59, 0, 210];
+    let dictionary = [120, 187, 1, 59, 0, 210, 203, 200, 4, 0, 1, 59, 0, 210];
+    let mut out = [0; 2];
+    assert_eq!(
+        decode(Format::Zlib, &narrow, &mut out, &mut history[..512], limits(10, 2)),
+        Ok(2)
+    );
+    assert_eq!(out, *b"hi");
+    assert_eq!(
+        decode(Format::Zlib, &dictionary, &mut out, &mut history, limits(14, 2)),
+        Err(Error::Dictionary)
+    );
+
+    let mut decoder = Decoder::new(&mut history, &[], limits(4, 1)).unwrap();
+    let step = decoder.step(&[0x73, 0x04, 0, 91], &mut out).unwrap();
+    assert_eq!(
+        step,
+        super::Step {
+            read: 3,
+            written: 1,
+            status: Status::Done
+        }
+    );
+    assert_eq!(out[0], b'A');
+
+    // Independently verified raw match at distance 32768, followed by an end code.
+    let packed = [0x03, 0xde, 0xff, 0x0f, 0x00];
+    let mut dictionary = vec![0; 32768];
+    dictionary[..3].copy_from_slice(&[12, 34, 56]);
+    let mut out = [0; 3];
+    let mut decoder = Decoder::new(&mut history, &dictionary, limits(packed.len(), 3)).unwrap();
+    assert_eq!(decoder.step(&packed, &mut out).unwrap().status, Status::Done);
+    assert_eq!(out, [12, 34, 56]);
+    let mut decoder = Decoder::new(&mut history, &dictionary[1..], limits(packed.len(), 3)).unwrap();
+    assert_eq!(decoder.step(&packed, &mut out), Err(Error::Distance));
+}

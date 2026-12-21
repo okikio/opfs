@@ -1,0 +1,25 @@
+"""Independent raw, zlib and gzip vectors with Python stdlib zlib."""
+from pathlib import Path
+import struct
+import zlib
+
+directory = Path(__file__).parent
+for name, size, level, strategy in [
+    ("stored", 1001, 0, zlib.Z_DEFAULT_STRATEGY),
+    ("fixed", 70113, 6, zlib.Z_FIXED),
+    ("dynamic", 135001, 9, zlib.Z_DEFAULT_STRATEGY),
+]:
+    payload = bytes(((index % 7001) * 23) % 251 for index in range(size))
+    encoder = zlib.compressobj(level, zlib.DEFLATED, -15, zlib.DEF_MEM_LEVEL, strategy)
+    raw = encoder.compress(payload) + encoder.flush()
+    (directory / f"{name}.raw").write_bytes(raw)
+    if name == "dynamic":
+        (directory / "dynamic.zlib").write_bytes(zlib.compress(payload, level))
+        # Optional extra field, filename, comment and FHCRC.
+        header = bytes([31, 139, 8, 30, 0, 0, 0, 0, 0, 255])
+        header += b"\x06\x00OP\x02\x00fs" + b"independent\x00" + b"frame\x00"
+        header += struct.pack("<H", zlib.crc32(header) & 65535)
+        trailer = struct.pack("<II", zlib.crc32(payload), len(payload))
+        gzip = header + raw + trailer
+        assert zlib.decompress(gzip, 31) == payload
+        (directory / "dynamic.gzip").write_bytes(gzip)

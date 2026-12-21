@@ -30,6 +30,7 @@ extern crate std;
 pub mod table;
 
 pub mod binhex;
+pub mod deflate;
 pub mod lz4;
 
 #[cfg(feature = "alloc")]
