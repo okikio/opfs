@@ -395,6 +395,27 @@ owns at most one 128 KiB batch at a time. The default reply timeout is 30 second
 cancellation, and a refused budget all terminate the Workers created by that call. Pass `maxOutputBytes` to bound the
 complete wire output. Use `compressStream` when the input arrives as a stream.
 
+#### Use Wasm for Worker match search
+
+Give `serveDeflateWorker` a `loadWasm` callback to run each batch in a private Wasm instance. The callback runs once per
+Worker on its first batch. The main thread still orders the batches, applies the bit carry and appends the wrapper
+checksum. Transfer mode copies each input batch. Shared input mode gives the Workers one JavaScript snapshot. Each Wasm
+instance copies its assigned bytes into its own linear memory and returns an owned result.
+
+```ts
+// deflate-worker.ts
+import { serveDeflateWorker } from "@okikio/opfs/codec/parallel";
+import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
+
+serveDeflateWorker(self, { loadWasm: () => createEmbeddedWasmNative() });
+```
+
+Use `createWasmNative` with the raw `opfs.wasm` asset, `createRawEmbeddedWasmNative` for a base64-embedded module, or
+`createEmbeddedWasmNative` for a gzip-embedded module. Choose `opfs-simd.wasm` or the embedded `"simd"` variant when the
+host supports Wasm SIMD. Explicit Wasm load and capability errors reject the Worker job. Omitting the loader selects
+TypeScript. If an application owns the Worker scope independently, call the asynchronous release returned by
+`serveDeflateWorker` to remove its listener and dispose the loaded instance.
+
 ## Optional Brotli and Zstandard
 
 ```ts

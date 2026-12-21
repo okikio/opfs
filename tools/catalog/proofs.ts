@@ -272,6 +272,15 @@ export const proofs: readonly ProofType[] = [
     commands: [["mise", "run", "test:browser", "--", "parallel.spec.ts"]],
   },
   {
+    id: "deflate-parallel-wasm-workers",
+    records: deflate,
+    lanes: wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"]),
+    component: true,
+    scope:
+      "Private scalar or SIMD Wasm instances prepare ordered batches for one fixed raw DEFLATE, zlib or gzip stream. Raw and embedded artifacts exercise transferable and shared JavaScript input.",
+    commands: [["mise", "run", "test:browser", "--", "parallel-wasm.spec.ts"]],
+  },
+  {
     id: "deflate-cargo",
     records: deflate,
     lanes: ["cargo_scalar"],

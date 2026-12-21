@@ -1,11 +1,9 @@
 /** Bounded DEFLATE encoding for hosts without a compression stream. @module */
 import { crc32 } from "../hash.ts";
 import type { DeflateEncoder, DeflateFormat } from "../native/deflate.ts";
-import { FixedBlock } from "./match.ts";
+import { blockBytes, FixedBlock } from "./match.ts";
 import { adler32 } from "./zlib.ts";
 
-/** Use 16 KiB blocks so one input write can enqueue only a bounded amount of output. */
-export const blockBytes = 16384;
 export const headerBytes = 6; // A stored block after a fixed block may need a second header byte for alignment.
 
 /** Fixed wrapper headers advertise DEFLATE without a dictionary or optional file metadata. */

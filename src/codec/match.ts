@@ -1,6 +1,22 @@
 /** Bounded RFC 1951 fixed-code block candidate. @module */
 import { distanceBases, distanceBits, lengthBases, lengthBits } from "./codes.ts";
 
+/** Logical input block shared by the portable stream writer and the worker protocol. */
+export const blockBytes = 16 * 1024;
+/** One protocol batch admits at most eight logical blocks. */
+export const fixedBatchBytes = 8 * blockBytes;
+
+/** Determine the candidate count, including the terminal empty block at a boundary. */
+export function fixedBatchBlocks(length: number, final: boolean): number {
+  if (
+    typeof final !== "boolean" || !Number.isInteger(length) || length < 0 ||
+    (final ? length >= fixedBatchBytes : length !== fixedBatchBytes)
+  ) {
+    throw new RangeError("Invalid DEFLATE batch extent.");
+  }
+  return Math.floor(length / blockBytes) + Number(final);
+}
+
 /** RFC 1951 fixed literals use at most nine bits; a match costs less than its literals. */
 export function fixedCapacity(plainBytes: number): number {
   return Math.ceil((9 * plainBytes + 17) / 8);

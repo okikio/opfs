@@ -621,6 +621,39 @@ pub unsafe extern "C" fn opfs_deflate_fixed_write(
     encoded.len() as i32
 }
 
+/// Prepare fixed DEFLATE block candidates in one bounded batch. Returns the record extent
+/// or a negative status. The flags, layout and admission rules are defined by
+/// [`opfs_core::deflate::binding::prepare_fixed_batch`].
+///
+/// # Safety
+/// The input and output must be valid disjoint ranges in this instance. The input stays
+/// immutable and the output exclusively writable for the call. A null source is allowed at
+/// length zero. The output pointer must name a writable range for its declared capacity.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_deflate_fixed_prepare(
+    source: *const u8,
+    source_len: u32,
+    flags: u32,
+    destination: *mut u8,
+    capacity: u32,
+) -> i32 {
+    use opfs_core::deflate::binding;
+    let length = source_len as usize;
+    let capacity = capacity as usize;
+    if length > binding::FIXED_BATCH_BYTES || capacity > binding::FIXED_BATCH_CAPACITY || destination.is_null() {
+        return RANGE;
+    }
+    let Some(source) = input(source, length) else {
+        return RANGE;
+    };
+    // SAFETY: the ABI requires an exclusive output range disjoint from the immutable input.
+    let output = unsafe { std::slice::from_raw_parts_mut(destination, capacity) };
+    match binding::prepare_fixed_batch(source, flags, output) {
+        Ok(length) => length as i32,
+        Err(status) => status,
+    }
+}
+
 /// Validates a version-1 S3 metadata frame without retaining caller memory.
 ///
 /// # Safety
@@ -638,6 +671,34 @@ pub unsafe extern "C" fn opfs_s3_check(frame: *const u8, length: usize) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deflate_fixed_prepare_keeps_partial_bits_and_refuses_short_destinations() {
+        use opfs_core::deflate::binding::{BUDGET, FIXED_BATCH_CAPACITY, RANGE};
+
+        let mut output = vec![0xa5; FIXED_BATCH_CAPACITY];
+        // SAFETY: the zero-length source borrows no memory, and output is an exclusive allocation.
+        unsafe {
+            let written = opfs_deflate_fixed_prepare(core::ptr::null(), 0, 3, output.as_mut_ptr(), output.len() as u32);
+            assert_eq!(written, 5);
+            assert_eq!(&output[..5], &[1, 0, 2, 0, 3]);
+            assert!(output[5..].iter().all(|&byte| byte == 0xa5));
+            output.fill(0xa5);
+            assert_eq!(
+                opfs_deflate_fixed_prepare(core::ptr::null(), 0, 3, output.as_mut_ptr(), 4),
+                BUDGET,
+            );
+            assert_eq!(
+                opfs_deflate_fixed_prepare(core::ptr::null(), 0, 2, output.as_mut_ptr(), output.len() as u32),
+                RANGE,
+            );
+            assert_eq!(
+                opfs_deflate_fixed_prepare(core::ptr::null(), 0, 4, output.as_mut_ptr(), output.len() as u32),
+                RANGE,
+            );
+            assert!(output.iter().all(|&byte| byte == 0xa5));
+        }
+    }
 
     #[test]
     fn deflate_stream_checks_eof_and_rejects_stale_handles() {

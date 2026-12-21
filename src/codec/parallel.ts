@@ -3,11 +3,19 @@ import { isBuffer } from "../bytes.ts";
 import { close } from "../close.ts";
 import { crc32 } from "../hash.ts";
 import { admitDeflateWorkers, admitDeflateWrite, checkDeflateStatus, type DeflateFormat } from "../native/deflate.ts";
-import { blockBytes, deflateFooter, deflateHeader, headerBytes, storedHeader } from "./encode.ts";
-import { fitsFixed, FixedBlock, type FixedCandidateType, fixedCapacity } from "./match.ts";
+import { deflateFooter, deflateHeader, headerBytes, storedHeader } from "./encode.ts";
+import {
+  blockBytes,
+  fitsFixed,
+  fixedBatchBlocks,
+  fixedBatchBytes,
+  FixedBlock,
+  type FixedCandidateType,
+  fixedCapacity,
+} from "./match.ts";
 import { adler32 } from "./zlib.ts";
+import type { WasmNative } from "../native/wasm.ts";
 
-const batchBytes = 8 * blockBytes;
 const maxWorkers = 4;
 
 /** The client owns these fresh endpoints for one encode, including termination. */
@@ -43,41 +51,83 @@ interface ReplyType {
   readonly invalid?: true;
 }
 
-/** Accepts one batch from a trusted owner of a dedicated endpoint. The last batch may be empty. */
-function prepare({ job, input, offset, length, final }: BatchType): FixedCandidateType[] {
+/** Accepts one batch from a trusted owner of a dedicated endpoint. */
+function batchInput({ job, input, offset, length, final }: BatchType): Uint8Array {
   if (
     !Number.isSafeInteger(job) || job < 0 || !Number.isSafeInteger(offset) || offset < 0 ||
-    !Number.isSafeInteger(length) || length < 0 || length > batchBytes || typeof final !== "boolean" ||
-    (!final && length !== batchBytes) || (final && length === batchBytes) ||
     !(isBuffer(input) || (typeof SharedArrayBuffer === "function" && input instanceof SharedArrayBuffer))
   ) {
     throw new TypeError("Invalid DEFLATE Worker batch.");
   }
-  const plain = new Uint8Array(input, offset, length);
-  const count = Math.floor(length / blockBytes) + Number(final);
-  const block = new FixedBlock(job === 0 ? Math.min(length, blockBytes) : blockBytes);
+  fixedBatchBlocks(length, final);
+  return new Uint8Array(input, offset, length);
+}
+
+/** Prepare the same independent blocks as the native encoder, without applying prior carry. */
+function prepare({ job, final }: BatchType, plain: Uint8Array): FixedCandidateType[] {
+  const count = fixedBatchBlocks(plain.length, final);
+  const block = new FixedBlock(job === 0 ? Math.min(plain.length, blockBytes) : blockBytes);
   return Array.from({ length: count }, (_, index) => {
     const start = index * blockBytes;
     return block.prepare(plain.subarray(start, start + blockBytes), final && index + 1 === count);
   });
 }
 
-/** Serve the TypeScript match search on a dedicated Worker scope. Returns a listener release function. */
+/** Select an optional Wasm instance owned by this dedicated Worker. */
+export interface DeflateWorkerOptionsType {
+  /** Lazily loads the chosen raw or embedded artifact once. Omit this to run TypeScript. */
+  readonly loadWasm?: () => Promise<WasmNative>;
+}
+
+/** Serve match search on a dedicated Worker scope. The returned function detaches and disposes the backend. */
 export function serveDeflateWorker(
   scope: Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">,
-): () => void {
-  const receive = ({ data }: MessageEvent<BatchType>) => {
+  { loadWasm }: DeflateWorkerOptionsType = {},
+): () => Promise<void> {
+  let loading: Promise<WasmNative> | undefined;
+  let closed = false;
+  let busy = false;
+  let release: Promise<void> | undefined;
+  const receive = async ({ data }: MessageEvent<BatchType>) => {
+    if (closed) return;
+    if (busy) {
+      scope.postMessage({ job: data?.job, invalid: true } satisfies ReplyType);
+      return;
+    }
+    busy = true;
     try {
-      const blocks = prepare(data);
+      const plain = batchInput(data);
+      let blocks: readonly FixedCandidateType[];
+      if (loadWasm) {
+        const native = await (loading ??= loadWasm());
+        if (closed) return;
+        if (!native.prepareDeflateBatch) throw new TypeError("This Wasm build does not expose fixed DEFLATE batches.");
+        blocks = native.prepareDeflateBatch(plain, data.final, data.job === 0);
+      } else {
+        blocks = prepare(data, plain);
+      }
       const reply: ReplyType = { job: data.job, blocks };
-      scope.postMessage(reply, blocks.map(({ bytes }) => bytes.buffer));
+      scope.postMessage(reply, [...new Set(blocks.map(({ bytes }) => bytes.buffer))]);
     } catch {
-      const reply: ReplyType = { job: data?.job, invalid: true };
-      scope.postMessage(reply);
+      if (!closed) scope.postMessage({ job: data?.job, invalid: true } satisfies ReplyType);
+    } finally {
+      busy = false;
     }
   };
   scope.addEventListener("message", receive);
-  return () => scope.removeEventListener("message", receive);
+  return () => {
+    if (release) return release;
+    closed = true;
+    scope.removeEventListener("message", receive);
+    // Drop the cached instance even if the caller keeps the release function.
+    const pending = loading;
+    loading = undefined;
+    // The request owns a failed startup. Closing only releases a successfully loaded instance.
+    return release = (pending ?? Promise.resolve(undefined)).then(
+      (native) => native?.[Symbol.dispose](),
+      () => {},
+    );
+  };
 }
 
 /** Keep a worker's next reply and teardown paired with its one active job. */
@@ -213,7 +263,9 @@ export async function encodeDeflateParallel(
   if (memory !== "transfer" && memory !== "shared") throw new TypeError("Invalid DEFLATE Worker memory mode.");
   signal?.throwIfAborted();
 
-  const lanes = createWorker && workers > 1 ? Math.min(workers, maxWorkers, Math.floor(bytes.length / batchBytes)) : 0;
+  const lanes = createWorker && workers > 1
+    ? Math.min(workers, maxWorkers, Math.floor(bytes.length / fixedBatchBytes))
+    : 0;
   const shared = lanes > 1 && memory === "shared";
   if (shared && typeof SharedArrayBuffer !== "function") throw new TypeError("SharedArrayBuffer is unavailable.");
   const snapshot = shared ? new Uint8Array(new SharedArrayBuffer(bytes.length)) : new Uint8Array(bytes.length);
@@ -233,27 +285,27 @@ export async function encodeDeflateParallel(
         active.push(worker);
       }
     }
-    const jobs = Math.floor(snapshot.length / batchBytes) + 1;
+    const jobs = Math.floor(snapshot.length / fixedBatchBytes) + 1;
     const wave = Math.max(active.length, 1);
     let checksum = format === "gzip" ? 0xffffffff : 1;
     for (let from = 0; from < jobs; from += wave) {
       lifetime.signal.throwIfAborted();
       const results = await Promise.all(Array.from({ length: Math.min(wave, jobs - from) }, (_, index) => {
         const job = from + index;
-        const start = job * batchBytes;
-        const length = Math.min(batchBytes, snapshot.length - start);
+        const start = job * fixedBatchBytes;
+        const length = Math.min(fixedBatchBytes, snapshot.length - start);
         const worker = active[index];
         const input = worker && !shared ? snapshot.slice(start, start + length).buffer : snapshot.buffer;
         const batch = { job, input, offset: worker && !shared ? 0 : start, length, final: job + 1 === jobs };
-        return worker ? request(worker, batch, lifetime.signal, replyTimeoutMs) : prepare(batch);
+        return worker ? request(worker, batch, lifetime.signal, replyTimeoutMs) : prepare(batch, batchInput(batch));
       }));
       lifetime.signal.throwIfAborted();
       for (const [index, blocks] of results.entries()) {
         const job = from + index;
-        const start = job * batchBytes;
-        const size = Math.min(batchBytes, snapshot.length - start);
+        const start = job * fixedBatchBytes;
+        const size = Math.min(fixedBatchBytes, snapshot.length - start);
         const final = job + 1 === jobs;
-        const count = Math.floor(size / blockBytes) + Number(final);
+        const count = fixedBatchBlocks(size, final);
         if (blocks.length !== count) throw new TypeError("Invalid DEFLATE Worker block count.");
         for (let block = 0; block < count; block++) {
           const offset = start + block * blockBytes;
@@ -261,7 +313,7 @@ export async function encodeDeflateParallel(
         }
       }
       // Charge checksum work by wave so a large member has no full-input pause at EOF.
-      const plain = snapshot.subarray(from * batchBytes, (from + wave) * batchBytes);
+      const plain = snapshot.subarray(from * fixedBatchBytes, (from + wave) * fixedBatchBytes);
       if (format === "gzip") checksum = crc32(plain, checksum);
       else if (format === "deflate") checksum = adler32(plain, checksum);
     }

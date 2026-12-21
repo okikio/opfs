@@ -2,7 +2,8 @@
 
 use alloc::vec::Vec;
 
-use super::encode::Writer;
+use super::encode::{BLOCK_BYTES, Writer};
+use super::matches::{CANDIDATE_BYTES, Carry, fixed_block};
 use super::{
     EncodeError, EncodeLimits, Error, FIXED_MATCH_SLOTS, FIXED_SCRATCH_BYTES, Format, FrameDecoder, Limits,
     STORED_SCRATCH_BYTES, Status, Step, decode, encode_fixed, encode_stored, stored_size,
@@ -130,6 +131,65 @@ fn fixed_output(
     let written = encode(format, &mut output, limits)?;
     output.truncate(written);
     Ok(output)
+}
+
+const FIXED_BATCH_BLOCKS: usize = 8;
+/// Maximum plaintext extent of one fixed candidate batch.
+pub const FIXED_BATCH_BYTES: usize = FIXED_BATCH_BLOCKS * BLOCK_BYTES;
+/// Maximum destination for one batch of eight fixed candidates and their four-byte headers.
+pub const FIXED_BATCH_CAPACITY: usize = FIXED_BATCH_BLOCKS * (CANDIDATE_BYTES + 4);
+
+/// Prepare a bounded batch of fixed blocks without padding or selecting stored blocks.
+///
+/// Each result contains a little-endian u16 count of whole bytes, one byte for the remaining
+/// bit count, one byte for those bits, then the whole bytes. The host joins these records in
+/// source order and selects stored blocks with the actual incoming carry. Bit 0 of `flags`
+/// marks the last batch and bit 1 marks the first. A terminal batch includes the empty block
+/// after an exact block boundary. Nonterminal batches have exactly eight full blocks.
+///
+/// # Errors
+/// Refuses invalid flags, input or destination capacity before writing any bytes.
+pub fn prepare_fixed_batch(input: &[u8], flags: u32, output: &mut [u8]) -> Result<usize, i32> {
+    let final_batch = flags & 1 != 0;
+    let first_batch = flags & 2 != 0;
+    if flags > 3
+        || (final_batch && input.len() >= FIXED_BATCH_BYTES)
+        || (!final_batch && input.len() != FIXED_BATCH_BYTES)
+    {
+        return Err(RANGE);
+    }
+    let blocks = input.len() / BLOCK_BYTES + usize::from(final_batch);
+    let reserved = blocks * (CANDIDATE_BYTES + 4);
+    if output.len() < reserved {
+        return Err(BUDGET);
+    }
+
+    let mut scratch = [0; CANDIDATE_BYTES];
+    let mut positions = [0; FIXED_MATCH_SLOTS];
+    let mut offset = 0;
+    for index in 0..blocks {
+        let from = index * BLOCK_BYTES;
+        let plain = &input[from..][..(input.len() - from).min(BLOCK_BYTES)];
+        let total = if first_batch && index == 0 {
+            plain.len()
+        } else {
+            BLOCK_BYTES
+        };
+        let (length, pending) = fixed_block(
+            plain,
+            &mut scratch,
+            &mut positions,
+            Carry::default(),
+            final_batch && index + 1 == blocks,
+            total,
+        );
+        output[offset..offset + 2].copy_from_slice(&(length as u16).to_le_bytes());
+        output[offset + 2] = pending.width;
+        output[offset + 3] = pending.bits as u8;
+        output[offset + 4..offset + 4 + length].copy_from_slice(&scratch[..length]);
+        offset += 4 + length;
+    }
+    Ok(offset)
 }
 
 fn zeros<T: Copy + Default>(length: usize) -> Result<Vec<T>, i32> {

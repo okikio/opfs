@@ -18,6 +18,8 @@
  *
  * @module
  */
+import { isBytes, toView } from "../bytes.ts";
+import { blockBytes, fixedBatchBlocks, type FixedCandidateType, fixedCapacity } from "../codec/match.ts";
 import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
 import {
@@ -74,6 +76,7 @@ interface ExportsType {
   opfs_deflate_read?(source: number, size: number, format: number, out: number, length: number): number;
   opfs_deflate_write?(source: number, size: number, format: number, out: number, length: number): number;
   opfs_deflate_fixed_write?(source: number, size: number, format: number, out: number, length: number): number;
+  opfs_deflate_fixed_prepare?(source: number, size: number, flags: number, out: number, capacity: number): number;
   opfs_binhex_read?(source: number, size: number, offset: number, flags: number, out: number, length: number): number;
   opfs_xz_read?(source: number, size: number, offset: bigint, out: number, length: number): number;
   opfs_alloc(length: number): number;
@@ -145,6 +148,12 @@ export interface WasmNative extends Native, Disposable {
   readonly writeDeflate: DeflateWrite;
   /** Writes one bounded DEFLATE stream using fixed matches with stored fallback. */
   readonly writeFixedDeflate: DeflateWrite;
+  /** Prepares one eight-block batch for the ordered browser Worker encoder. */
+  readonly prepareDeflateBatch?: (
+    source: Uint8Array,
+    final: boolean,
+    first: boolean,
+  ) => readonly FixedCandidateType[];
   /** Reads a verified range from a buffered XZ stream with one LZMA2 filter. */
   readonly readXz: (source: Uint8Array, offset: number, length: number) => Uint8Array<ArrayBuffer>;
   /** Advances a CRC-32 register over `bytes`, as `crc32` in `src/hash.ts` does. */
@@ -163,6 +172,31 @@ export interface WasmNative extends Native, Disposable {
 
 /** What `createWasmNative()` accepts: module bytes, a response that holds them, or a compiled module. */
 export type WasmSourceType = BufferSource | Response | WebAssembly.Module;
+
+/** Read the compact candidate records from one owned copy of the completed batch. */
+function fixedRecords(packet: Uint8Array<ArrayBuffer>, sourceLength: number, count: number): FixedCandidateType[] {
+  const blocks: FixedCandidateType[] = [];
+  const data = new DataView(packet.buffer, packet.byteOffset, packet.length);
+  let offset = 0;
+  for (let index = 0; index < count; index++) {
+    if (packet.length - offset < 4) throw new TypeError("Truncated DEFLATE batch record.");
+    const length = data.getUint16(offset, true);
+    const width = data.getUint8(offset + 2);
+    const tail = data.getUint8(offset + 3);
+    const plain = Math.min(blockBytes, sourceLength - index * blockBytes);
+    offset += 4;
+    if (
+      length === 0 || length > Math.min(packet.length - offset, fixedCapacity(plain)) || width > 7 ||
+      tail >= (1 << width)
+    ) {
+      throw new TypeError("Invalid DEFLATE batch record.");
+    }
+    blocks.push({ bytes: packet.subarray(offset, offset + length), width, tail });
+    offset += length;
+  }
+  if (offset !== packet.length) throw new TypeError("Trailing DEFLATE batch bytes.");
+  return blocks;
+}
 
 /** Instantiates `opfs.wasm` from `source` and returns its kernels. Throws when the protocol version differs. */
 export async function createWasmNative(source: WasmSourceType): Promise<WasmNative> {
@@ -326,8 +360,25 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
   const createFixedDeflateEncoder: CreateDeflateEncoder | undefined = openFixed && runDeflate &&
     ((format, limits) => bindDeflate(openFixed, runDeflate, admitDeflateEncodeStream(format, limits, true)));
 
+  const prepare = exports.opfs_deflate_fixed_prepare;
+  const prepareDeflateBatch: WasmNative["prepareDeflateBatch"] = prepare &&
+    ((source, final, first) => {
+      live();
+      if (!isBytes(source) || typeof first !== "boolean") throw new TypeError("Invalid DEFLATE batch input.");
+      const bytes = toView(source);
+      const count = fixedBatchBlocks(bytes.length, final);
+      const capacity = count * (fixedCapacity(blockBytes) + 4);
+      const flags = Number(final) | (Number(first) << 1);
+      return call([bytes], capacity, ([input], out) => {
+        const written = fixedWritten(prepare(input!, bytes.length, flags, out, capacity), capacity);
+        const packet = new Uint8Array(exports.memory.buffer, out, written).slice();
+        return fixedRecords(packet, bytes.length, count);
+      });
+    });
+
   return {
     backend: "wasm",
+    ...(prepareDeflateBatch ? { prepareDeflateBatch } : {}),
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
