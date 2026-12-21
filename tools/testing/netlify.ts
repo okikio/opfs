@@ -34,9 +34,11 @@ const sha256 = (path: string) => createHash("sha256").update(readFileSync(`${roo
 step("node", ["tests/fixtures/netlify/acquire.ts", "--output", artifacts]);
 step("deno", ["bundle", "--frozen", "--platform=browser", "src/netlify.ts", "--output", candidate], {
   DENO_V8_FLAGS: "--max-old-space-size=1536",
+  OPFS_FIXTURE_GITHUB_TOKEN: undefined,
 });
 step("node", ["tools/testing/run.ts", "deno", "--family", "netlify", ...process.argv.slice(2)], {
   DENO_V8_FLAGS: "--max-old-space-size=256",
+  OPFS_FIXTURE_GITHUB_TOKEN: undefined,
   OPFS_NETLIFY_ARTIFACTS: artifacts,
   OPFS_NETLIFY_EXECUTION_REVIEWED: "11.1.7-test-only",
   OPFS_NETLIFY_CANDIDATE: candidate,
