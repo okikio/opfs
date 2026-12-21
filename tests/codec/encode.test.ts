@@ -56,6 +56,28 @@ async function collect(source: ReadableStream<Uint8Array>): Promise<Uint8Array> 
   return new Uint8Array(await new Response(source).arrayBuffer());
 }
 
+describe("incremental parallel DEFLATE without Workers", () => {
+  for (const format of ["gzip", "deflate", "deflate-raw"] as const) {
+    it(`preserves fixed ${format} across wave boundaries and enforces the wire budget`, async () => {
+      for (const size of [0, 128 * 1024, 256 * 1024 + 1]) {
+        const bytes = Uint8Array.from({ length: size }, (_, at) => (at * 51 + (at >>> 8)) % 251);
+        const expected = await collect(encode(input(bytes, 523), format, { portableCompression: "fixed" }));
+        const source = input(bytes, 17111);
+        const options = { parallelDeflate: {}, outputChunkBytes: 1801, maxOutputBytes: expected.length };
+        const wire = await collect(encode(source, format, options));
+        expect(wire).toEqual(expected);
+        expect(new Uint8Array(consumers[format](wire))).toEqual(bytes);
+        expect(source.locked).toBe(false);
+
+        const over = input(bytes, 19031);
+        await expect(collect(encode(over, format, { ...options, maxOutputBytes: expected.length - 1 })))
+          .rejects.toMatchObject({ code: "budget-exceeded" });
+        expect(over.locked).toBe(false);
+      }
+    });
+  }
+});
+
 describe("portable DEFLATE encoding", () => {
   for (const format of ["gzip", "deflate", "deflate-raw"] as const) {
     it(`writes deterministic ${format} consumable by zlib across stored block boundaries`, async () => {

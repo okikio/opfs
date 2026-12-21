@@ -1,5 +1,5 @@
-/** The imported-memory Wasm ABI for a single buffered DEFLATE operation. @module */
-import { fixedBatchBlocks, fixedBatchBytes, fixedBatchCapacity, fixedRecords } from "../../codec/match.ts";
+/** The imported-memory Wasm ABI for one DEFLATE operation. @module */
+import { fixedBatchBlocks, fixedBatchCapacity, fixedRecords } from "../../codec/match.ts";
 import { fixedWritten } from "../deflate.ts";
 import { WASM_ABI_VERSION } from "../wasm.ts";
 
@@ -34,6 +34,9 @@ export interface SharedDeflateLaneType {
 export interface SharedDeflateJobType {
   readonly shared: true;
   readonly job: number;
+  readonly offset: number;
+  readonly length: number;
+  readonly final: boolean;
   readonly lane?: SharedDeflateLaneType;
 }
 
@@ -69,11 +72,12 @@ function control(lane: SharedDeflateLaneType): Int32Array<SharedArrayBuffer> {
 }
 
 /**
- * Allocate the immutable input, job registers and disjoint stacks, TLS and output before publishing work.
+ * Allocate input, job registers and disjoint stacks, TLS and output before publishing work. A published
+ * input span remains immutable until every lane has replied.
  * The arena belongs to one encode. Drop it as a unit after stopping the workers, without freeing ranges that
  * a terminated Worker might still hold. No lane allocates or grows memory during batch preparation.
  */
-export function createDeflateArena(module: WebAssembly.Module, bytes: Uint8Array, count: number) {
+export function createDeflateArena(module: WebAssembly.Module, length: number, count: number) {
   if (typeof SharedArrayBuffer !== "function" || globalThis.crossOriginIsolated === false) {
     throw new TypeError("Shared Wasm requires SharedArrayBuffer and an isolated browser context.");
   }
@@ -99,29 +103,32 @@ export function createDeflateArena(module: WebAssembly.Module, bytes: Uint8Array
     return Math.ceil(address / alignment) * alignment;
   };
 
-  const input = allocate(Math.max(bytes.length, 1), 16);
+  const input = allocate(Math.max(length, 1), 16);
   const lanes: SharedDeflateLaneType[] = Array.from({ length: count }, () => ({
     module,
     memory,
     input,
-    length: bytes.length,
+    length,
     stack: allocate(stackBytes, 16) + stackBytes,
     tls: allocate(tlsSize, tlsAlign),
     output: allocate(fixedBatchCapacity, 16),
     state: allocate(8, 4),
   }));
   // Take this view after the last allocation, which may grow the shared memory.
-  const snapshot = new Uint8Array(sharedBuffer(memory), input, bytes.length);
-  snapshot.set(bytes);
+  const snapshot = new Uint8Array(sharedBuffer(memory), input, length);
   return { snapshot, lanes };
 }
 
-/** Publish one job number after the snapshot is written. The Worker acquires it before reading input. */
-export function publishDeflateJob(lane: SharedDeflateLaneType, job: number, initial: boolean): SharedDeflateJobType {
+/** Publish the ready flag after the input is written. The Worker acquires it before reading input. */
+export function publishDeflateJob(
+  lane: SharedDeflateLaneType,
+  job: Omit<SharedDeflateJobType, "shared" | "lane">,
+  initial: boolean,
+): SharedDeflateJobType {
   const state = control(lane);
   Atomics.store(state, 1, 0);
-  Atomics.store(state, 0, job + 1);
-  return initial ? { shared: true, job, lane } : { shared: true, job };
+  Atomics.store(state, 0, 1);
+  return initial ? { ...job, shared: true, lane } : { ...job, shared: true };
 }
 
 /** Acquire a completed extent before reading it. Copy it once so the next job can reuse the lane. */
@@ -145,19 +152,20 @@ export function openDeflateLane(lane: SharedDeflateLaneType) {
   exports.__stack_pointer.value = lane.stack;
   exports.__wasm_init_tls(lane.tls);
   const state = control(lane);
-  const last = Math.floor(lane.length / fixedBatchBytes);
-  return (job: number): SharedDeflateReplyType => {
+  let previous = -1;
+  return ({ job, offset, length, final }: SharedDeflateJobType): SharedDeflateReplyType => {
+    fixedBatchBlocks(length, final);
     if (
-      !Number.isInteger(job) || job < 0 || job > last || Atomics.load(state, 0) !== job + 1 ||
-      Atomics.load(state, 1) !== 0
+      !Number.isSafeInteger(job) || job <= previous || !Number.isSafeInteger(offset) ||
+      offset < 0 || length > lane.length - offset ||
+      Atomics.exchange(state, 0, 0) !== 1 || Atomics.load(state, 1) !== 0
     ) {
       throw new TypeError("The shared DEFLATE Worker received a job out of sequence.");
     }
-    const start = job * fixedBatchBytes;
-    const length = Math.min(fixedBatchBytes, lane.length - start);
-    const flags = Number(job === last) | (Number(job === 0) << 1);
+    previous = job;
+    const flags = Number(final) | (Number(job === 0) << 1);
     const written = exports.opfs_deflate_fixed_prepare(
-      lane.input + start,
+      lane.input + offset,
       length,
       flags,
       lane.output,

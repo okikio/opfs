@@ -449,6 +449,35 @@ stream in order and copies each candidate result before reusing that lane. Failu
 workers and discards the arena as a unit. Nonparallel calls below 256 KiB or capped at one Worker use the local
 TypeScript encoder.
 
+#### Feed an incremental source
+
+Use the same Worker script with `compressStream` when the application reads from a file, archive producer, or response.
+Supply the Worker options inside `parallelDeflate` and keep limits and cancellation on the outer stream options.
+
+```ts
+import { compressStream } from "@okikio/opfs/codec/native";
+
+await compressStream(source, "gzip", {
+  parallelDeflate: {
+    createWorker: () => new Worker(new URL("./deflate-worker.ts", import.meta.url), { type: "module" }),
+    workers: 2,
+  },
+  maxSourceBytes: 64 * 1024 * 1024,
+  maxOutputBytes: 64 * 1024 * 1024,
+  signal,
+}).pipeTo(destination);
+```
+
+Use the same `memory` and `sharedWasm` options shown above to select shared JavaScript or Wasm memory. Pass
+`parallelDeflate: {}` to select the fixed writer in the calling runtime without requiring Workers or Wasm. The
+incremental writer stages at most one wave of 128 KiB batches for up to four Workers, plus bounded source and output
+buffers. It starts on demand, writes batches in source order, and can reuse the staging space after all replies from the
+wave arrive. It releases the source and terminates any Workers on EOF, cancellation, timeout, or failure.
+
+A budget failure rejects the stream. A consumer may already have received a prefix, so commit a destination object only
+after the pipe finishes. The 16 MiB limit on the buffered function does not apply to this path. Use `maxSourceBytes` and
+`maxOutputBytes` to set the limits for the operation.
+
 ## Optional Brotli and Zstandard
 
 ```ts

@@ -248,7 +248,7 @@ export const proofs: readonly ProofType[] = [
     ...restricted(
       "deflate-encode-ts",
       deflate,
-      "Fixed and stored blocks with raw, zlib and gzip framing. Independent zlib checks the decoded bytes, including gzip TAR.",
+      "Fixed and stored blocks with raw, zlib and gzip framing. Independent zlib checks the decoded bytes, including gzip TAR and incremental fixed batch writes.",
       "tests/codec/encode.test.ts",
     ),
     component: true,
@@ -288,6 +288,24 @@ export const proofs: readonly ProofType[] = [
     scope:
       "One fixed raw DEFLATE, zlib or gzip stream from ordered batches in one shared Wasm linear arena. Raw and embedded scalar and SIMD builds preserve exact wire bytes, budgets and Worker teardown.",
     commands: [["mise", "run", "test:browser", "--", "parallel-shared.spec.ts"]],
+  },
+  {
+    id: "deflate-parallel-stream",
+    records: deflate,
+    lanes: [
+      "ts_transfer_workers",
+      "ts_sab_workers",
+      ...wasm([
+        "simd0_workers1_threads0",
+        "simd1_workers1_threads0",
+        "simd0_workers1_threads1",
+        "simd1_workers1_threads1",
+      ]),
+    ],
+    component: true,
+    scope:
+      "Incremental fixed writes with bounded source waves, exact wire parity and independent decoding. Covers transfer, shared JavaScript buffers, private and shared scalar and SIMD Wasm, all Wasm deliveries, and cancellation during a pending wave.",
+    commands: [["mise", "run", "test:browser", "--", "parallel-stream.spec.ts"]],
   },
   {
     id: "deflate-cargo",

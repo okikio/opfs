@@ -93,9 +93,10 @@ stream from parallel block batches and preserves the sequential output and budge
 ABI binding expose the same buffered operation. Browser TypeScript can also encode one buffered stream from ordered
 Worker batches using transferred input or a shared snapshot. The portable API can run the same operation in the caller
 when Workers are unavailable. The browser Worker can also prepare batches in private scalar or SIMD Wasm from raw,
-base64 or gzip-embedded artifacts. One fixed stream can also use those delivery forms with imported shared linear
-memory, isolated per-lane outputs and one immutable input. Incremental parallel encoding and decoder-specific SIMD
-remain open.
+base64 or gzip-embedded artifacts. One fixed stream can also use those delivery forms with imported shared linear memory
+and isolated per-lane outputs. The TypeScript stream API also runs incremental encoding with one reusable input wave
+across those Worker configurations. The buffered Cargo, C ABI, and Node-API parallel write is a separate operation.
+Incremental native parallel encoding and decoder-specific SIMD remain open.
 
 Work through the remaining applicable records in dependency order. Reuse a protocol or codec when its case truly
 matches, and keep any stricter profile as an independent receipt. MediaD keeps rendering, audio and video work. For

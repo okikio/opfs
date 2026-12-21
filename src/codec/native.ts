@@ -8,6 +8,7 @@ import type { NativeOptionsType } from "../native/types.ts";
 import { crc32 } from "../hash.ts";
 import { decompressDeflate } from "./inflate.ts";
 import { encodeForeign, openDeflateEncoder } from "./encode.ts";
+import { openParallelDeflate, type ParallelDeflateOptionsType } from "./parallel.ts";
 import { adler32, zlibWindow } from "./zlib.ts";
 
 /** Compression profiles. Gzip, zlib and raw DEFLATE have portable TypeScript implementations. */
@@ -21,9 +22,11 @@ export interface CompressionOptionsType extends FormatLimitsType, NativeOptionsT
   readonly portableCompression?: "fixed" | "stored";
   /** Choose a DEFLATE strategy on the selected backend, with the same TypeScript strategy as fallback. */
   readonly compressionStrategy?: "fixed" | "stored";
+  /** Prepare fixed DEFLATE batches incrementally in dedicated workers. Omitting the factory uses local TypeScript. */
+  readonly parallelDeflate?: Omit<ParallelDeflateOptionsType, "signal" | "maxOutputBytes">;
   /** Maximum acquired producer chunk, before splitting it into codec input. Default 64 KiB. */
   readonly maxChunkBytes?: number;
-  /** Maximum bytes submitted in one native write. Default 1024; must not exceed 64 KiB. */
+  /** Maximum bytes submitted to the codec at once. Default 1024 or 64 KiB for parallel writes. Maximum 64 KiB. */
   readonly inputChunkBytes?: number;
   /** Maximum native output chunk accepted after native allocation. Default 4 MiB. */
   readonly maxCodecChunkBytes?: number;
@@ -76,7 +79,7 @@ export function codecStream(
   const shared = options.ledger;
   const signal = options.signal;
   const maximum = options.maxChunkBytes ?? 65536;
-  const inputBytes = options.inputChunkBytes ?? 1024;
+  const inputBytes = options.inputChunkBytes ?? (mode === "compress" && options.parallelDeflate ? 65536 : 1024);
   const codecMaximum = options.maxCodecChunkBytes ?? 4 * 1024 * 1024;
   const outputBytes = options.outputChunkBytes ?? 65536;
   const frame = mode === "decompress" && (format === "gzip" || format === "deflate")
@@ -105,14 +108,22 @@ export function codecStream(
     ? (strategy === "fixed" ? native?.createFixedDeflateEncoder : native?.createDeflateEncoder)?.bind(native)
     : undefined;
   const portable = explicitPortable ?? (createEncoder ? undefined : strategy);
-  const codec = mode === "compress" && portable === undefined && createEncoder && framedDeflate
-    ? encodeForeign(() => {
-      return writer ??= createEncoder(format, {
-        maxSourceBytes: Math.min(limits.maxSourceBytes, limits.maxDecodedBytes, 0xffffffff),
-        maxOutputBytes: Math.min(limits.maxOutputBytes, 0xffffffff),
-      });
-    }, Math.min(codecMaximum, 16389))
-    : openCodec(format, mode, portable);
+  const parallelOptions = mode === "compress" ? options.parallelDeflate : undefined;
+  if (parallelOptions && (!framedDeflate || strategy === "stored" || explicitPortable === "stored")) {
+    throw unsupported("Parallel compression requires fixed raw DEFLATE, zlib, or gzip.");
+  }
+  const parallel = parallelOptions && framedDeflate
+    ? openParallelDeflate(format, parallelOptions, Math.min(codecMaximum, outputBytes), limits.maxOutputBytes)
+    : undefined;
+  const codec = parallel?.codec ??
+    (mode === "compress" && portable === undefined && createEncoder && framedDeflate
+      ? encodeForeign(() => {
+        return writer ??= createEncoder(format, {
+          maxSourceBytes: Math.min(limits.maxSourceBytes, limits.maxDecodedBytes, 0xffffffff),
+          maxOutputBytes: Math.min(limits.maxOutputBytes, 0xffffffff),
+        });
+      }, Math.min(codecMaximum, 16389))
+      : openCodec(format, mode, portable));
   let origin: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let decoded: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let originDone = false;
@@ -154,6 +165,13 @@ export function codecStream(
       wake = undefined;
       signal?.removeEventListener("abort", abort);
       const failures: unknown[] = [];
+      // Abort claimed Worker jobs before cancelling a transform that might be awaiting their replies.
+      const parallelRetirement = parallel?.close(reason).then(
+        () => {},
+        (error) => {
+          failures.push(error);
+        },
+      );
       if (decoded) {
         try {
           if (!codecDone && !codecFailed) await decoded.cancel(reason);
@@ -170,6 +188,7 @@ export function codecStream(
       // pipeTo has an immediate rejection observer. Its primary codec/source error is
       // delivered by decoded.read(); origin cancellation failures are retained separately.
       await pumping?.catch(() => {});
+      await parallelRetirement;
       try {
         writer?.[Symbol.dispose]();
       } catch (error) {

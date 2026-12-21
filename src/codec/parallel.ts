@@ -1,4 +1,4 @@
-/** Buffered fixed DEFLATE encoding over caller-provided dedicated Workers. @module */
+/** Fixed DEFLATE encoding over caller-provided dedicated Workers. @module */
 import { isBuffer } from "../bytes.ts";
 import { close } from "../close.ts";
 import { crc32 } from "../hash.ts";
@@ -112,7 +112,7 @@ export function serveDeflateWorker(
       if ("shared" in data) {
         if (data.lane && !sharedLane) sharedLane = openDeflateLane(data.lane);
         else if (data.lane || !sharedLane) throw new TypeError("Invalid shared DEFLATE Worker setup.");
-        scope.postMessage(sharedLane(data.job));
+        scope.postMessage(sharedLane(data));
         return;
       }
       const plain = batchInput(data);
@@ -200,7 +200,7 @@ function request(
 
 /** Append candidates in source order with the same bit carry and stored-block decision as the stream writer. */
 class Output {
-  readonly #bytes: Uint8Array<ArrayBuffer>;
+  #bytes: Uint8Array<ArrayBuffer>;
   readonly #stored = new Uint8Array(headerBytes);
   #offset: number;
   #tail = 0;
@@ -261,12 +261,157 @@ class Output {
     if (final && this.#width !== 0) this.#bytes[this.#offset++] = bits;
   }
 
+  /** Allocate the next bounded output wave while retaining bits that straddle the boundary. */
+  begin(capacity: number): void {
+    this.#offset = 0;
+    this.#bytes = new Uint8Array(capacity);
+  }
+
   finish(footer: Uint8Array): Uint8Array<ArrayBuffer> {
     this.#admit(footer.length);
     this.#bytes.set(footer, this.#offset);
     const length = this.#offset + footer.length;
-    return length === this.#bytes.length ? this.#bytes : this.#bytes.slice(0, length);
+    return this.#bytes.subarray(0, length);
   }
+}
+
+/** One operation owns the workers, their pending replies and any imported-memory arena. */
+class Batches {
+  readonly #options: ParallelDeflateOptionsType;
+  readonly #active: DeflateWorkerType[] = [];
+  readonly #lifetime = new AbortController();
+  readonly #timeout: number;
+  readonly limit: number;
+  #arena: ReturnType<typeof createDeflateArena> | undefined;
+  #release: Promise<void> | undefined;
+
+  constructor(options: ParallelDeflateOptionsType) {
+    const { workers = maxWorkers, memory = "transfer", sharedWasm, replyTimeoutMs = 30_000, signal } = options;
+    admitDeflateWorkers(workers);
+    if (!Number.isInteger(replyTimeoutMs) || replyTimeoutMs < 1 || replyTimeoutMs > 0x7fff_ffff) {
+      throw new RangeError("Invalid DEFLATE Worker reply timeout.");
+    }
+    if (memory !== "transfer" && memory !== "shared" && memory !== "wasm-shared") {
+      throw new TypeError("Invalid DEFLATE Worker memory mode.");
+    }
+    if (memory === "wasm-shared" && !sharedWasm) throw new TypeError("A shared DEFLATE Wasm module is required.");
+    signal?.throwIfAborted();
+    this.#options = options;
+    this.#timeout = replyTimeoutMs;
+    this.limit = options.createWorker ? Math.min(workers, maxWorkers) : 1;
+  }
+
+  /** The controller stops outstanding jobs before waiting for every owned Worker to retire. */
+  close(reason?: unknown): Promise<void> {
+    return this.#release ??= (async () => {
+      this.#lifetime.abort(reason);
+      // A caller-supplied factory may abort synchronously before returning its Worker.
+      // Retire after that stack unwinds so the returned endpoint is included.
+      await Promise.resolve();
+      const retiring = this.#active.splice(0);
+      this.#arena = undefined;
+      await close(retiring.map((worker) => () => worker.terminate()));
+    })();
+  }
+
+  start(length: number, initial?: Uint8Array): Uint8Array {
+    const { createWorker, memory, sharedWasm } = this.#options;
+    const count = Math.min(this.limit, Math.floor(length / fixedBatchBytes));
+    this.#lifetime.signal.throwIfAborted();
+    let snapshot: Uint8Array;
+    if (createWorker && count > 1 && memory === "wasm-shared" && sharedWasm) {
+      this.#arena = createDeflateArena(sharedWasm, length, count);
+      snapshot = this.#arena.snapshot;
+    } else if (createWorker && count > 1 && memory === "shared") {
+      if (typeof SharedArrayBuffer !== "function") throw new TypeError("SharedArrayBuffer is unavailable.");
+      snapshot = new Uint8Array(new SharedArrayBuffer(length));
+    } else {
+      snapshot = new Uint8Array(length);
+    }
+    if (initial) snapshot.set(initial);
+    if (createWorker && count > 1) {
+      for (let at = 0; at < count; at++) {
+        const worker = createWorker();
+        if (this.#active.includes(worker)) throw new TypeError("Each DEFLATE lane needs its own Worker.");
+        this.#active.push(worker);
+        this.#lifetime.signal.throwIfAborted();
+      }
+    }
+    return snapshot;
+  }
+
+  get width(): number {
+    return Math.max(this.#active.length, 1);
+  }
+
+  async append(
+    output: Output,
+    input: Uint8Array,
+    offset: number,
+    length: number,
+    from: number,
+    final: boolean,
+  ): Promise<number> {
+    const signal = this.#lifetime.signal;
+    signal.throwIfAborted();
+    const jobs = Math.floor(length / fixedBatchBytes) + Number(final);
+    const results = await Promise.all(Array.from({ length: jobs }, (_, index) => {
+      const job = from + index;
+      const start = offset + index * fixedBatchBytes;
+      const size = Math.min(fixedBatchBytes, length - index * fixedBatchBytes);
+      const last = final && index + 1 === jobs;
+      const worker = this.#active[index];
+      const lane = this.#arena?.lanes[index];
+      const plain = input.subarray(start, start + size);
+      if (worker && lane) {
+        return request(
+          worker,
+          publishDeflateJob(lane, { job, offset: start, length: size, final: last }, from === 0),
+          signal,
+          this.#timeout,
+          (reply) => {
+            if (!Number.isInteger(reply.written) || reply.written === 0) {
+              throw new TypeError("Invalid shared DEFLATE Worker extent.");
+            }
+            return readDeflateJob(lane, { job, written: reply.written! }, size, last);
+          },
+        );
+      }
+      const batch = { job, input: plain.buffer, offset: plain.byteOffset, length: size, final: last };
+      if (!worker) return prepare(batch, plain);
+      const transfer = isBuffer(plain.buffer);
+      return request(
+        worker,
+        transfer ? { ...batch, input: plain.slice().buffer, offset: 0 } : batch,
+        signal,
+        this.#timeout,
+      );
+    }));
+    signal.throwIfAborted();
+    for (const [index, blocks] of results.entries()) {
+      const start = offset + index * fixedBatchBytes;
+      const size = Math.min(fixedBatchBytes, length - index * fixedBatchBytes);
+      const last = final && index + 1 === jobs;
+      const count = fixedBatchBlocks(size, last);
+      if (blocks.length !== count) throw new TypeError("Invalid DEFLATE Worker block count.");
+      for (let block = 0; block < count; block++) {
+        const at = start + block * blockBytes;
+        output.append(
+          blocks[block]!,
+          input.subarray(at, Math.min(at + blockBytes, start + size)),
+          last && block + 1 === count,
+        );
+      }
+    }
+    return jobs;
+  }
+}
+
+/** Preserve checksum state between ordered waves, independently of the caller's chunk boundaries. */
+function updateChecksum(format: DeflateFormat, input: Uint8Array, previous: number): number {
+  if (format === "gzip") return crc32(input, previous);
+  if (format === "deflate") return adler32(input, previous);
+  return previous;
 }
 
 /**
@@ -280,92 +425,104 @@ export async function encodeDeflateParallel(
   options: ParallelDeflateOptionsType = {},
 ): Promise<Uint8Array<ArrayBuffer>> {
   const { bytes, length: capacity } = admitDeflateWrite(source, format, options.maxOutputBytes, true);
-  const { createWorker, workers = maxWorkers, memory = "transfer", sharedWasm, replyTimeoutMs = 30_000, signal } =
-    options;
-  admitDeflateWorkers(workers);
-  if (!Number.isInteger(replyTimeoutMs) || replyTimeoutMs < 1 || replyTimeoutMs > 0x7fff_ffff) {
-    throw new RangeError("Invalid DEFLATE Worker reply timeout.");
-  }
-  if (memory !== "transfer" && memory !== "shared" && memory !== "wasm-shared") {
-    throw new TypeError("Invalid DEFLATE Worker memory mode.");
-  }
-  if (memory === "wasm-shared" && !sharedWasm) throw new TypeError("A shared DEFLATE Wasm module is required.");
-  signal?.throwIfAborted();
-
-  const lanes = createWorker && workers > 1
-    ? Math.min(workers, maxWorkers, Math.floor(bytes.length / fixedBatchBytes))
-    : 0;
-  const shared = lanes > 1 && memory === "shared";
-  if (shared && typeof SharedArrayBuffer !== "function") throw new TypeError("SharedArrayBuffer is unavailable.");
-  const arena = lanes > 1 && memory === "wasm-shared" && sharedWasm
-    ? createDeflateArena(sharedWasm, bytes, lanes)
-    : undefined;
-  const snapshot = arena?.snapshot ??
-    (shared ? new Uint8Array(new SharedArrayBuffer(bytes.length)) : new Uint8Array(bytes.length));
-  if (!arena) snapshot.set(bytes);
+  const batches = new Batches(options);
   const output = new Output(deflateHeader(format), capacity);
-  const active: DeflateWorkerType[] = [];
-  const lifetime = new AbortController();
-  const cancel = () => lifetime.abort(signal?.reason);
+  const signal = options.signal;
+  const cancel = () => void batches.close(signal?.reason).catch(() => {});
   signal?.addEventListener("abort", cancel, { once: true });
-
-  const failure: unknown[] = [];
+  const failures: unknown[] = [];
   try {
-    if (createWorker && lanes > 1) {
-      for (let at = 0; at < lanes; at++) {
-        const worker = createWorker();
-        if (active.includes(worker)) throw new TypeError("Each DEFLATE lane needs its own Worker.");
-        active.push(worker);
-      }
-    }
-    const jobs = Math.floor(snapshot.length / fixedBatchBytes) + 1;
-    const wave = Math.max(active.length, 1);
+    const snapshot = batches.start(bytes.length, bytes);
+    const total = Math.floor(snapshot.length / fixedBatchBytes) + 1;
+    const wave = batches.width;
     let checksum = format === "gzip" ? 0xffffffff : 1;
-    for (let from = 0; from < jobs; from += wave) {
-      lifetime.signal.throwIfAborted();
-      const results = await Promise.all(Array.from({ length: Math.min(wave, jobs - from) }, (_, index) => {
-        const job = from + index;
-        const start = job * fixedBatchBytes;
-        const length = Math.min(fixedBatchBytes, snapshot.length - start);
-        const worker = active[index];
-        const lane = arena?.lanes[index];
-        if (worker && lane) {
-          return request(worker, publishDeflateJob(lane, job, from === 0), lifetime.signal, replyTimeoutMs, (reply) => {
-            if (!Number.isInteger(reply.written) || reply.written === 0) {
-              throw new TypeError("Invalid shared DEFLATE Worker extent.");
-            }
-            return readDeflateJob(lane, { job, written: reply.written! }, length, job + 1 === jobs);
-          });
-        }
-        const input = worker && !shared ? snapshot.slice(start, start + length).buffer : snapshot.buffer;
-        const batch = { job, input, offset: worker && !shared ? 0 : start, length, final: job + 1 === jobs };
-        return worker ? request(worker, batch, lifetime.signal, replyTimeoutMs) : prepare(batch, batchInput(batch));
-      }));
-      lifetime.signal.throwIfAborted();
-      for (const [index, blocks] of results.entries()) {
-        const job = from + index;
-        const start = job * fixedBatchBytes;
-        const size = Math.min(fixedBatchBytes, snapshot.length - start);
-        const final = job + 1 === jobs;
-        const count = fixedBatchBlocks(size, final);
-        if (blocks.length !== count) throw new TypeError("Invalid DEFLATE Worker block count.");
-        for (let block = 0; block < count; block++) {
-          const offset = start + block * blockBytes;
-          output.append(blocks[block]!, snapshot.subarray(offset, offset + blockBytes), final && block + 1 === count);
-        }
-      }
-      // Charge checksum work by wave so a large member has no full-input pause at EOF.
-      const plain = snapshot.subarray(from * fixedBatchBytes, (from + wave) * fixedBatchBytes);
-      if (format === "gzip") checksum = crc32(plain, checksum);
-      else if (format === "deflate") checksum = adler32(plain, checksum);
+    for (let from = 0; from < total; from += wave) {
+      const offset = from * fixedBatchBytes;
+      const length = Math.min(wave * fixedBatchBytes, snapshot.length - offset);
+      const final = from + wave >= total;
+      await batches.append(output, snapshot, offset, length, from, final);
+      checksum = updateChecksum(format, snapshot.subarray(offset, offset + length), checksum);
     }
-    return output.finish(deflateFooter(format, checksum, snapshot.length));
+    const encoded = output.finish(deflateFooter(format, checksum, snapshot.length));
+    return encoded.byteLength === encoded.buffer.byteLength ? encoded : encoded.slice();
   } catch (reason) {
-    failure.push(reason);
+    failures.push(reason);
     throw reason;
   } finally {
     signal?.removeEventListener("abort", cancel);
-    lifetime.abort();
-    await close(active.map((worker) => () => worker.terminate()), failure);
+    await close([() => batches.close(failures[0])], failures);
   }
+}
+
+/** Open the parallel transform. The owning codec must close the session before cancelling its readable. */
+export function openParallelDeflate(
+  format: DeflateFormat,
+  options: Omit<ParallelDeflateOptionsType, "signal" | "maxOutputBytes">,
+  outputSpan: number,
+  maxOutputBytes: number,
+) {
+  const batches = new Batches(options);
+  const header = deflateHeader(format);
+  let remaining = maxOutputBytes - header.length;
+  if (remaining < 0) checkDeflateStatus(-10);
+  const footerLength = format === "gzip" ? 8 : format === "deflate" ? 4 : 0;
+  const output = new Output(new Uint8Array(), 0);
+  const waveBytes = batches.limit * fixedBatchBytes;
+  let pending: Uint8Array | undefined;
+  let started = false;
+  let length = 0;
+  let job = 0;
+  let size = 0;
+  let checksum = format === "gzip" ? 0xffffffff : 1;
+
+  function emit(ready: Uint8Array<ArrayBuffer>, controller: TransformStreamDefaultController<Uint8Array>): void {
+    for (let at = 0; at < ready.length; at += outputSpan) controller.enqueue(ready.subarray(at, at + outputSpan));
+  }
+
+  async function write(final: boolean, controller: TransformStreamDefaultController<Uint8Array>): Promise<void> {
+    if (!started) {
+      // Only allocate workers once the stream supplies enough data for separate batches.
+      pending = batches.start(final ? length : waveBytes, pending?.subarray(0, length));
+      started = true;
+    }
+    const input = pending!;
+    const blocks = Math.floor(length / blockBytes) + Number(final);
+    output.begin(Math.min(remaining, length + blocks * headerBytes + (final ? footerLength : 0)));
+    job += await batches.append(output, input, 0, length, job, final);
+    checksum = updateChecksum(format, input.subarray(0, length), checksum);
+    size = (size + length) >>> 0;
+    length = 0;
+    const ready = output.finish(final ? deflateFooter(format, checksum, size) : new Uint8Array());
+    remaining -= ready.length;
+    output.begin(0);
+    emit(ready, controller);
+  }
+
+  const codec = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array>({
+    start(controller) {
+      emit(header, controller);
+    },
+    async transform(input, controller) {
+      let offset = 0;
+      while (offset < input.length) {
+        pending ??= new Uint8Array(waveBytes);
+        const count = Math.min(waveBytes - length, input.length - offset);
+        pending.set(input.subarray(offset, offset + count), length);
+        offset += count;
+        length += count;
+        if (length === waveBytes) await write(false, controller);
+      }
+    },
+    async flush(controller) {
+      await write(true, controller);
+    },
+  });
+  return {
+    codec,
+    close: (reason?: unknown) => {
+      pending = undefined;
+      output.begin(0);
+      return batches.close(reason);
+    },
+  };
 }
