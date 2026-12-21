@@ -90,6 +90,12 @@ impl Plan {
         })
     }
 
+    /// Declared byte length of the immutable upload source.
+    #[must_use]
+    pub const fn size(&self) -> u64 {
+        self.size
+    }
+
     /// Total number of numbered parts to upload.
     #[must_use]
     pub const fn part_count(&self) -> u16 {
