@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createNodeNative, type NodeAddon } from "../../src/native/node.ts";
 import { equivalence } from "./kernels.ts";
+import { xzEquivalence } from "./xz.ts";
 
 /** `mise run build:native` writes the addon here; CI sets `OPFS_NATIVE_DIR` to the downloaded build. */
 const folder = process.env.OPFS_NATIVE_DIR ?? join(process.cwd(), ".tmp", "native");
@@ -12,6 +13,10 @@ const addon = () => createRequire(import.meta.url)(join(folder, "opfs.node")) as
 
 describe("Node-API addon kernels", () => {
   equivalence(() => createNodeNative(addon()));
+
+  it("reads an indexed XZ range", async () => {
+    await xzEquivalence(createNodeNative(addon()).readXz);
+  });
 
   it("refuses an addon with another protocol version", () => {
     expect(() => createNodeNative({ ...addon(), ABI_VERSION: 2 })).toThrow(TypeError);

@@ -12,14 +12,15 @@
  * console.log(((state ^ 0xffffffff) >>> 0).toString(16)); // "cbf43926"
  * ```
  *
- * The instance owns its linear memory. Each call copies the input into module memory, at most 1 MiB at a time, and
- * frees it before the call returns, so no view into module memory outlives a call. A state closes when its object is
+ * The instance owns its linear memory. The checksum calls copy inputs in 1 MiB parts. Buffered XZ copies one whole
+ * input up to 32 MiB and returns a separate byte array. No view into module memory outlives a call. A state closes when its object is
  * collected. `[Symbol.dispose]()` closes every open state; later calls throw a `TypeError`.
  *
  * @module
  */
 import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
+import { admitXz, checkXzStatus } from "./xz.ts";
 import {
   type BzipKernel,
   type Crc64Check,
@@ -41,6 +42,8 @@ const PART_BYTES = 1024 * 1024;
 interface ExportsType {
   readonly memory: WebAssembly.Memory;
   opfs_abi_version(): number;
+  opfs_xz_simd?(): number;
+  opfs_xz_read?(source: number, size: number, offset: bigint, out: number, length: number): number;
   opfs_alloc(length: number): number;
   opfs_free(pointer: number, length: number): void;
   opfs_crc32(pointer: number, length: number, state: number): number;
@@ -98,6 +101,10 @@ interface ExportsType {
 export interface WasmNative extends Native, Disposable {
   /** Where the kernels run. */
   readonly backend: "wasm";
+  /** Whether this module uses SIMD for XZ padding checks. */
+  readonly xzSimd: boolean;
+  /** Reads a verified range from a buffered XZ stream with one LZMA2 filter. */
+  readonly readXz: (source: Uint8Array, offset: number, length: number) => Uint8Array<ArrayBuffer>;
   /** Advances a CRC-32 register over `bytes`, as `crc32` in `src/hash.ts` does. */
   readonly crc32: (bytes: Uint8Array, state?: number) => number;
   /** Opens a CRC-64/XZ check. */
@@ -224,6 +231,17 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
 
   return {
     backend: "wasm",
+    xzSimd: exports.opfs_xz_simd?.() === 1,
+    readXz(source, offset, length) {
+      live();
+      const read = exports.opfs_xz_read;
+      if (!read) throw new TypeError("This Wasm build does not expose XZ.");
+      const bytes = admitXz(source, offset, length);
+      return call([bytes], length, ([input], out) => {
+        checkXzStatus(read(input!, bytes.length, BigInt(offset), out, length));
+        return new Uint8Array(exports.memory.buffer, out, length).slice();
+      });
+    },
     crc32(bytes, start = 0xffffffff) {
       live();
       let crc = start >>> 0;

@@ -2446,6 +2446,10 @@
     "function toHex",
     "reference Xxh32Hash"
   ],
+  "./native/embedded": [
+    "function createEmbeddedWasmNative",
+    "typeAlias WasmVariantType"
+  ],
   "./native/ffi": [
     "function createFfiNative",
     "variable FFI_ABI_VERSION",
@@ -2470,6 +2474,29 @@
     "interface NodeAddon",
     "interface NodeNative"
   ],
+  "./native/opfs-simd.wasm": [
+    "variable memory",
+    "function opfs_abi_version",
+    "function opfs_alloc",
+    "function opfs_bzip_open",
+    "function opfs_bzip_run",
+    "function opfs_bzip_start",
+    "function opfs_close",
+    "function opfs_crc32",
+    "function opfs_crc64_open",
+    "function opfs_finish",
+    "function opfs_free",
+    "function opfs_lz4_decode",
+    "function opfs_lz4_measure",
+    "function opfs_lzma_call",
+    "function opfs_lzma_open",
+    "function opfs_reset",
+    "function opfs_sha256_open",
+    "function opfs_update",
+    "function opfs_xxh32_open",
+    "function opfs_xz_read",
+    "function opfs_xz_simd"
+  ],
   "./native/opfs.wasm": [
     "variable memory",
     "function opfs_abi_version",
@@ -2489,7 +2516,9 @@
     "function opfs_reset",
     "function opfs_sha256_open",
     "function opfs_update",
-    "function opfs_xxh32_open"
+    "function opfs_xxh32_open",
+    "function opfs_xz_read",
+    "function opfs_xz_simd"
   ],
   "./native/types": [
     "variable BZIP_STATUS_BASE",

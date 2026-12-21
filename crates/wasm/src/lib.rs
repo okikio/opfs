@@ -358,6 +358,50 @@ pub extern "C" fn opfs_close(handle: u32) -> i32 {
     }
 }
 
+/// Returns 1 if this artifact uses SIMD to inspect XZ padding.
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_xz_simd() -> u32 {
+    u32::from(opfs_core::xz::padding_simd())
+}
+
+/// Reads a verified range from a buffered XZ stream into caller-owned memory.
+///
+/// The output is written only on success.
+///
+/// # Safety
+///
+/// The source must be readable and immutable for the call. The destination
+/// must be writable and exclusively owned for the call. Both ranges must
+/// be valid for their declared lengths.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_xz_read(
+    source: *const u8,
+    source_len: usize,
+    offset: u64,
+    destination: *mut u8,
+    length: usize,
+) -> i32 {
+    if source_len > opfs_core::xz::MAX_INPUT || length > opfs_core::xz::MAX_OUTPUT {
+        return opfs_core::xz::Error::Budget as i32;
+    }
+    let Some(source) = input(source, source_len) else {
+        return RANGE;
+    };
+    if length != 0 && destination.is_null() {
+        return RANGE;
+    }
+    let bytes = match opfs_core::xz::read_range(source, offset, length) {
+        Ok(bytes) => bytes,
+        Err(error) => return error as i32,
+    };
+    if length != 0 {
+        // SAFETY: the caller grants a valid writable range of length bytes.
+        // The private Vec remains live and disjoint from caller memory.
+        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), destination, length) };
+    }
+    OK
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

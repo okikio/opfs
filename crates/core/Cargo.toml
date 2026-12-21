@@ -1,6 +1,6 @@
 [package]
 name = "opfs-core"
-description = "Streaming checksum and digest kernels for @okikio/opfs, with no host imports."
+description = "Streaming checksum and compression kernels and bounded XZ reads for @okikio/opfs."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -18,3 +18,7 @@ default = []
 # The generation-tagged state table that the Wasm and C ABI adapters share. It needs `alloc`.
 alloc = []
 table = ["alloc"]
+# Use the target baseline instruction set for XZ padding.
+native-simd = ["alloc"]
+# Native XZ range reads with disjoint blocks and bounded scoped workers.
+threads = ["alloc"]

@@ -2,4 +2,4 @@
 #MISE description="Run the Rust kernel tests"
 #MISE depends=[]
 set -euo pipefail
-exec cargo test --workspace --locked
+exec cargo test --workspace --all-features --locked

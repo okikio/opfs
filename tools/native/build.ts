@@ -2,7 +2,9 @@
  * Build the Rust kernels and place each artifact where its consumer reads it.
  *
  * - `node tools/native/build.ts wasm` builds `crates/wasm` for `wasm32-unknown-unknown` and writes
- *   `src/native/opfs.wasm`, the module that `@okikio/opfs/native/wasm` documents and that JSR publishes.
+ *   separate scalar and SIMD binaries plus their gzip-compressed embedded payloads.
+ * - `node tools/native/build.ts wasm --shared` builds qualification artifacts with imported shared
+ *   memory. It uses the pinned nightly and writes only under `.tmp/native/wasm-shared`.
  * - `node tools/native/build.ts wasm --check` builds it again and fails when the checked-in module differs, so a
  *   Rust change cannot ship without its module.
  * - `node tools/native/build.ts native` builds the Node-API addon and the C ABI library with the `native` profile
@@ -13,10 +15,12 @@
  *
  * @module
  */
-import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { spawn } from "../spawn.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -35,15 +39,97 @@ export function addonName(platform: string = process.platform): string {
 if (import.meta.main) {
   const [kind, flag] = process.argv.slice(2);
   if (kind === "wasm") {
-    spawn("cargo", ["build", "--locked", "--release", "-p", "opfs-wasm", "--target", "wasm32-unknown-unknown"]);
-    const built = join(target, "wasm32-unknown-unknown", "release", "opfs_wasm.wasm");
-    const shipped = join(root, "src", "native", "opfs.wasm");
-    if (flag === "--check") {
-      if (!readFileSync(built).equals(readFileSync(shipped))) {
-        throw new Error("src/native/opfs.wasm differs from the crates/wasm build. Run `mise run build:wasm`.");
+    const shared = flag === "--shared";
+    if (flag && !shared && flag !== "--check") throw new TypeError(`Unknown Wasm build flag: ${flag}`);
+    const out = shared ? join(root, ".tmp", "native", "wasm-shared") : join(root, "src", "native");
+    mkdirSync(out, { recursive: true });
+    const write = (path: string, bytes: Uint8Array) => {
+      const shipped = join(out, path);
+      if (flag !== "--check") return writeFileSync(shipped, bytes);
+      if (!readFileSync(shipped).equals(bytes)) {
+        throw new Error(`src/native/${path} differs from the build. Run \`mise run build:wasm\`.`);
       }
-      console.log("src/native/opfs.wasm matches the crates/wasm build.");
-    } else copyFileSync(built, shipped);
+    };
+    const variants = ["scalar", "simd"] as const;
+    const artifacts = variants.map((variant) => {
+      const directory = join(target, shared ? `shared-${variant}` : variant);
+      const simd = variant === "simd";
+      spawn("cargo", [
+        ...(shared ? ["+nightly-2026-11-28"] : []),
+        "build",
+        ...(shared ? ["-Z", "build-std=std,panic_abort"] : []),
+        "--locked",
+        "--release",
+        "-p",
+        "opfs-wasm",
+        "--target",
+        "wasm32-unknown-unknown",
+        "--target-dir",
+        directory,
+      ], {
+        env: {
+          CARGO_ENCODED_RUSTFLAGS: [
+            `-Ctarget-feature=${simd ? "+" : "-"}simd128${shared ? ",+atomics,+bulk-memory,+mutable-globals" : ""}`,
+            ...(shared
+              ? [
+                "-Clink-arg=--shared-memory",
+                "-Clink-arg=--import-memory",
+                "-Clink-arg=--initial-memory=16777216",
+                "-Clink-arg=--export=__stack_pointer",
+                "-Clink-arg=--export=__wasm_init_tls",
+                "-Clink-arg=--export=__tls_size",
+                "-Clink-arg=--export=__tls_align",
+              ]
+              : []),
+            "-Clink-arg=--max-memory=268435456",
+            `--remap-path-prefix=${root}=opfs/`,
+          ].join("\u001f"),
+        },
+      });
+      const bytes = readFileSync(join(directory, "wasm32-unknown-unknown", "release", "opfs_wasm.wasm"));
+      const module = new WebAssembly.Module(bytes);
+      const imports = WebAssembly.Module.imports(module);
+      if (
+        shared
+          ? imports.length !== 1 || imports[0]?.module !== "env" || imports[0].name !== "memory" ||
+            imports[0].kind !== "memory"
+          : imports.length !== 0
+      ) {
+        throw new Error("Unexpected Wasm imports.");
+      }
+      const memory = shared ? new WebAssembly.Memory({ initial: 256, maximum: 4096, shared: true }) : undefined;
+      const { exports } = new WebAssembly.Instance(module, memory && { env: { memory } });
+      const probe = exports.opfs_xz_simd as (() => number) | undefined;
+      if (
+        shared && (typeof exports.__wasm_init_tls !== "function" ||
+          !(exports.__stack_pointer instanceof WebAssembly.Global))
+      ) {
+        throw new Error("Shared Wasm requires per-instance stack and thread-local initialization.");
+      }
+      if (typeof exports.opfs_xz_read !== "function" || probe?.() !== Number(simd)) {
+        throw new Error(`Invalid XZ exports in the ${variant} Wasm build.`);
+      }
+      const gzip = gzipSync(bytes, { level: 9 });
+      gzip[9] = 255; // Make the header independent of the build host OS.
+      write(simd ? "opfs-simd.wasm" : "opfs.wasm", bytes);
+      const digest = createHash("sha256").update(bytes).digest("hex");
+      return [
+        `  ${variant}: {`,
+        `    size: ${bytes.length},`,
+        `    digest: "${digest}",`,
+        "    gzip:",
+        `      "${gzip.toString("base64")}",`,
+        "  },",
+      ].join("\n");
+    });
+    write(
+      "bytes.ts",
+      new TextEncoder().encode(
+        "// Generated by mise run build:wasm.\n" +
+          `export const embedded = {\n${artifacts.join("\n")}\n} as const;\n`,
+      ),
+    );
+    if (flag === "--check") console.log("Raw and embedded Wasm match both builds.");
   } else if (kind === "native") {
     spawn("cargo", ["build", "--locked", "--profile", "native", "-p", "opfs-node", "-p", "opfs-ffi"]);
     const out = process.env.OPFS_NATIVE_DIR ?? join(root, ".tmp", "native");
@@ -52,7 +138,7 @@ if (import.meta.main) {
     copyFileSync(join(target, "native", libraryName()), join(out, libraryName()));
     console.log(`Wrote opfs.node and ${libraryName()} to ${out}.`);
   } else {
-    console.error("Usage: build.ts wasm [--check] | native");
+    console.error("Usage: build.ts wasm [--check | --shared] | native");
     process.exitCode = 2;
   }
 }

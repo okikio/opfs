@@ -16,8 +16,10 @@
  *
  * @module
  */
+import { toRequestBytes } from "../bytes.ts";
 import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
+import { admitXz, checkXzStatus } from "./xz.ts";
 import {
   type BzipKernel,
   type Checksum,
@@ -36,6 +38,8 @@ export const NODE_ABI_VERSION = 1;
 export interface NodeAddon {
   /** The protocol version of the addon. */
   readonly ABI_VERSION: number;
+  /** Reads a verified range from a buffered XZ stream. */
+  xzRead?(source: Uint8Array, offset: number, length: number): Uint8Array;
   /** Advances a CRC-32 register over `bytes`. */
   crc32(bytes: Uint8Array, state: number): number;
   /** A CRC-64/XZ check class. */
@@ -65,6 +69,8 @@ export interface NodeAddon {
 export interface NodeNative extends Native {
   /** Where the kernels run. */
   readonly backend: "node";
+  /** Reads a verified range from a buffered XZ stream with one LZMA2 filter. */
+  readonly readXz: (source: Uint8Array, offset: number, length: number) => Uint8Array;
   /** Advances a CRC-32 register over `bytes`, as `crc32` in `src/hash.ts` does. */
   readonly crc32: (bytes: Uint8Array, state?: number) => number;
   /** Opens a CRC-64/XZ check. */
@@ -92,6 +98,19 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   }
   return {
     backend: "node",
+    readXz(source, offset, length) {
+      if (!addon.xzRead) throw new TypeError("This addon build does not expose XZ.");
+      const bytes = toRequestBytes(admitXz(source, offset, length));
+      try {
+        return addon.xzRead(bytes, offset, length);
+      } catch (error) {
+        if (error instanceof Error) {
+          const status = /^XZ read failed \((-\d+)\)$/.exec(error.message)?.[1];
+          if (status) checkXzStatus(Number(status));
+        }
+        throw error;
+      }
+    },
     crc32: (bytes, state = 0xffffffff) => addon.crc32(bytes, state >>> 0) >>> 0,
     createCrc64: () => new addon.Crc64(),
     createSha256: () => {

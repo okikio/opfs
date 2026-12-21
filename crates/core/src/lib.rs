@@ -23,6 +23,9 @@
 #[cfg(feature = "alloc")]
 extern crate alloc;
 
+#[cfg(all(feature = "threads", not(target_family = "wasm")))]
+extern crate std;
+
 #[cfg(feature = "table")]
 pub mod table;
 
@@ -33,6 +36,9 @@ pub mod bzip;
 
 #[cfg(feature = "alloc")]
 pub mod lzma;
+
+#[cfg(feature = "alloc")]
+pub mod xz;
 
 use sha2::Digest;
 

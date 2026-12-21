@@ -2,6 +2,7 @@
 import { describe, it } from "node:test";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
 import { createWasmNative } from "@okikio/opfs/native/wasm";
 import { loadNative } from "@okikio/opfs/native/load";
 
@@ -20,6 +21,24 @@ describe("packed native kernels", () => {
       if (((state ^ 0xffffffff) >>> 0) !== 0xcbf43926) throw new Error("Packed Wasm CRC-32 mismatch");
     } finally {
       native[Symbol.dispose]();
+    }
+  });
+
+  it("loads the packaged scalar and SIMD XZ modules without fetching", async () => {
+    const simdUrl = import.meta.resolve("@okikio/opfs/native/opfs-simd.wasm");
+    const rawProbe = "Deno" in globalThis
+      ? (await import("@okikio/opfs/native/opfs-simd.wasm")).opfs_xz_simd()
+      : undefined;
+    if (rawProbe !== undefined && rawProbe !== 1) throw new Error("Packed SIMD Wasm lost its XZ export");
+    const scalar = await createEmbeddedWasmNative();
+    const simd = await createEmbeddedWasmNative("simd");
+    const raw = "Deno" in globalThis ? undefined : await createWasmNative(await readFile(fileURLToPath(simdUrl)));
+    try {
+      if (scalar.xzSimd || !simd.xzSimd || (raw && !raw.xzSimd)) throw new Error("Packed XZ Wasm variant mismatch");
+    } finally {
+      scalar[Symbol.dispose]();
+      simd[Symbol.dispose]();
+      raw?.[Symbol.dispose]();
     }
   });
 
