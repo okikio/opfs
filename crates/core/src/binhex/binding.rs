@@ -46,7 +46,7 @@ pub fn read(source: &[u8], offset: u32, length: u32, flags: u32) -> Result<Selec
         },
     )
     .map_err(|error| match error {
-        Error::Range => -1,
+        Error::Range | Error::Cancelled => -1,
         Error::Budget => -2,
         Error::Truncated | Error::Framing => -3,
         Error::Checksum | Error::DataChecksum | Error::ResourceChecksum => -4,

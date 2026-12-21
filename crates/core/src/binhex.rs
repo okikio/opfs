@@ -56,8 +56,66 @@ pub enum Error {
     ResourceChecksum,
     /// The selected range runs outside its fork.
     Range,
+    /// A streaming consumer stopped accepting output.
+    Cancelled,
     /// The header version is outside the supported profile.
     Version,
+}
+
+/// A failure from the decoder or the caller's sequential source.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StreamError<E> {
+    /// A transport-neutral format or admission error.
+    Format(Error),
+    /// The source failed while supplying encoded input.
+    Source(E),
+}
+
+impl<E> From<Error> for StreamError<E> {
+    fn from(error: Error) -> Self {
+        Self::Format(error)
+    }
+}
+
+fn format_only<T>(result: Result<T, StreamError<core::convert::Infallible>>) -> Result<T, Error> {
+    result.map_err(|error| match error {
+        StreamError::Format(error) => error,
+        StreamError::Source(never) => match never {},
+    })
+}
+
+/// Whether a partial selection must verify the entire selected fork.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ReadMode {
+    /// Verify the entire selected fork even when returning only a range.
+    #[default]
+    Verified,
+    /// A partial selection can stop early. Complete selections still check the CRC.
+    Prefix,
+}
+
+/// A range within one fork of a sequential attachment.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Range {
+    /// Logical fork to read.
+    pub fork: Fork,
+    /// Zero-based offset within the fork.
+    pub offset: u32,
+    /// Exact number of bytes to return.
+    pub length: u32,
+    /// Whether the selected fork must be checked through its end.
+    pub mode: ReadMode,
+}
+
+/// Integrity observed at successful end of the requested operation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Receipt {
+    /// The data fork CRC was checked successfully.
+    pub data_verified: bool,
+    /// The resource fork CRC was checked successfully.
+    pub resource_verified: bool,
+    /// Verified terminal padding, absent when the operation stopped before terminal framing.
+    pub terminal_padding: Option<u8>,
 }
 
 /// The logical fork to read.
@@ -159,8 +217,8 @@ impl Header {
 }
 
 /// A cursor over a bounded prefix of the encoded input.
-struct Decoder<'a> {
-    input: &'a [u8],
+struct Decoder<I> {
+    input: I,
     limit: usize,
     at: usize,
     column: usize,
@@ -171,59 +229,77 @@ struct Decoder<'a> {
     packed_bytes: usize,
 }
 
-impl Decoder<'_> {
-    fn raw(&mut self) -> Result<u8, Error> {
+impl<I, E> Decoder<I>
+where
+    I: Iterator<Item = Result<u8, E>>,
+{
+    fn raw(&mut self) -> Result<Option<u8>, StreamError<E>> {
         if self.at == self.limit {
-            return Err(Error::Budget);
+            // An exact exhausted source can finish at the limit without another read.
+            return if self.input.size_hint().1 == Some(0) {
+                Ok(None)
+            } else {
+                Err(Error::Budget.into())
+            };
         }
-        let byte = *self.input.get(self.at).ok_or(Error::Truncated)?;
-        self.at += 1;
-        Ok(byte)
+        match self.input.next().transpose().map_err(StreamError::Source)? {
+            Some(byte) => {
+                self.at += 1;
+                Ok(Some(byte))
+            }
+            None => Ok(None),
+        }
     }
 
-    /// Ignore bounded preceding text, then admit the exact banner and a colon at column one.
-    fn preamble(&mut self, maximum: usize, macutils: bool) -> Result<(), Error> {
-        let mut start = 0;
+    /// A fixed buffer is enough to recognize either comment in a possibly long preceding line.
+    fn preamble(&mut self, maximum: usize, macutils: bool) -> Result<(), StreamError<E>> {
+        let mut line = [0; MACUTILS_BANNER.len()];
+        let mut length = 0;
         let mut found = false;
         while self.at < maximum {
-            let at = self.at;
-            let byte = self.raw()?;
+            let byte = self.raw()?.ok_or(Error::Truncated)?;
             if matches!(byte, b'\r' | b'\n') {
-                let line = &self.input[start..at];
-                found |= line == BANNER || (macutils && line == MACUTILS_BANNER);
-                start = self.at;
+                found |= line
+                    .get(..length)
+                    .is_some_and(|line| line == BANNER || (macutils && line == MACUTILS_BANNER));
+                length = 0;
             } else if found {
-                return if at == start && byte == b':' {
+                return if length == 0 && byte == b':' {
                     Ok(())
                 } else {
-                    Err(Error::Framing)
+                    Err(Error::Framing.into())
                 };
+            } else if let Some(slot) = line.get_mut(length) {
+                *slot = byte;
+                length += 1;
+            } else {
+                length = line.len() + 1;
             }
         }
-        Err(Error::Budget)
+        Err(Error::Budget.into())
     }
 
     /// An encoded newline resets line width without disturbing bits in the current quantum.
-    fn packed(&mut self) -> Result<Option<u8>, Error> {
+    fn packed(&mut self) -> Result<Option<u8>, StreamError<E>> {
         while self.remaining_bits < 8 {
-            let symbol = self.raw()?;
+            let symbol = self.raw()?.ok_or(Error::Truncated)?;
             if matches!(symbol, b'\r' | b'\n') {
                 self.column = 0;
                 continue;
             }
             self.column += 1;
             if self.column > 64 {
-                return Err(Error::Framing);
+                return Err(Error::Framing.into());
             }
             if symbol == b':' {
                 if self.remaining_bits == 6 || self.bits != 0 {
-                    return Err(Error::Framing);
+                    return Err(Error::Framing.into());
                 }
                 return Ok(None);
             }
             let value = SYMBOLS.get(usize::from(symbol)).copied().unwrap_or(u8::MAX);
             if value == u8::MAX {
-                return Err(Error::Framing);
+                return Err(Error::Framing.into());
             }
             self.bits = (self.bits << 6) | u16::from(value);
             self.remaining_bits += 6;
@@ -236,16 +312,16 @@ impl Decoder<'_> {
     }
 
     /// A run can cross the name, fixed fields, or checksum without resetting the decoder.
-    fn next(&mut self) -> Result<u8, Error> {
+    fn next(&mut self) -> Result<u8, StreamError<E>> {
         if self.repeating > 0 {
             self.repeating -= 1;
-            return self.previous.ok_or(Error::Framing);
+            return self.previous.ok_or_else(|| Error::Framing.into());
         }
         let byte = self.packed()?.ok_or(Error::Truncated)?;
         if byte == MARKER {
             match self.packed()?.ok_or(Error::Truncated)? {
                 0 => (),
-                1 => return Err(Error::Framing),
+                1 => return Err(Error::Framing.into()),
                 count => {
                     let previous = self.previous.ok_or(Error::Framing)?;
                     self.repeating = count - 2;
@@ -257,25 +333,30 @@ impl Decoder<'_> {
         Ok(byte)
     }
 
-    fn checksum(&mut self, expected: u16, error: Error) -> Result<(), Error> {
+    fn checksum(&mut self, expected: u16, error: Error) -> Result<(), StreamError<E>> {
         let stored = u16::from_be_bytes([self.next()?, self.next()?]);
-        if stored == expected { Ok(()) } else { Err(error) }
+        if stored == expected { Ok(()) } else { Err(error.into()) }
     }
 
     /// A fork checksum covers the full fork even if the consumer only retains a range.
-    fn fork(&mut self, size: u32, error: Error, mut output: impl FnMut(u32, u8)) -> Result<(), Error> {
+    fn fork(
+        &mut self,
+        size: u32,
+        error: Error,
+        mut output: impl FnMut(u32, u8) -> Result<(), Error>,
+    ) -> Result<(), StreamError<E>> {
         let mut state = 0;
         for offset in 0..size {
             let byte = self.next()?;
             state = crc_byte(state, byte);
-            output(offset, byte);
+            output(offset, byte)?;
         }
         self.checksum(state, error)
     }
 
-    fn terminal(&mut self, perl_padding: bool, remaining: u64) -> Result<u8, Error> {
+    fn terminal(&mut self, perl_padding: bool, remaining: u64) -> Result<u8, StreamError<E>> {
         if self.repeating != 0 {
-            return Err(Error::Framing);
+            return Err(Error::Framing.into());
         }
         let padding = if perl_padding {
             (3 - self.packed_bytes % 3) % 3
@@ -283,19 +364,19 @@ impl Decoder<'_> {
             0
         };
         if padding as u64 > remaining {
-            return Err(Error::Budget);
+            return Err(Error::Budget.into());
         }
         for _ in 0..padding {
             if self.packed()? != Some(0) {
-                return Err(Error::Framing);
+                return Err(Error::Framing.into());
             }
         }
         if self.packed()?.is_some() || (perl_padding && self.remaining_bits != 0) {
-            return Err(Error::Framing);
+            return Err(Error::Framing.into());
         }
-        while self.at < self.input.len() {
-            if !matches!(self.raw()?, b'\r' | b'\n') {
-                return Err(Error::Framing);
+        while let Some(byte) = self.raw()? {
+            if !matches!(byte, b'\r' | b'\n') {
+                return Err(Error::Framing.into());
             }
         }
         Ok(padding as u8)
@@ -320,12 +401,20 @@ fn crc_byte(mut state: u16, byte: u8) -> u16 {
 /// The caller retains the input and can pass a prefix of a large attachment. Work and memory are
 /// bounded by the encoded input limit and fixed-size header buffer. No fork content is admitted.
 pub fn inspect(input: &[u8], limits: Limits) -> Result<Header, Error> {
-    let (header, _) = open(input, limits, false)?;
+    let (header, _) = format_only(open(input.iter().copied().map(Ok), limits, false, u64::MAX))?;
     Ok(header)
 }
 
 /// Return the verified header and decoder together so reads continue at the exact bit and RLE state.
-fn open(input: &[u8], limits: Limits, macutils: bool) -> Result<(Header, Decoder<'_>), Error> {
+fn open<I, E>(
+    input: I,
+    limits: Limits,
+    macutils: bool,
+    decoded_bytes: u64,
+) -> Result<(Header, Decoder<I>), StreamError<E>>
+where
+    I: Iterator<Item = Result<u8, E>>,
+{
     let mut decoder = Decoder {
         input,
         limit: limits.input_bytes,
@@ -337,46 +426,198 @@ fn open(input: &[u8], limits: Limits, macutils: bool) -> Result<(Header, Decoder
         repeating: 0,
         packed_bytes: 0,
     };
+    // Even the shortest name needs 23 decoded bytes, including the checksum.
+    if decoded_bytes < (HEADER_FIELDS + 3) as u64 {
+        return Err(Error::Budget.into());
+    }
     decoder.preamble(limits.preamble_bytes, macutils)?;
     let name_len = usize::from(decoder.next()?);
     if !(1..=MAX_NAME).contains(&name_len) {
-        return Err(Error::Framing);
+        return Err(Error::Framing.into());
+    }
+    let length = name_len + HEADER_FIELDS;
+    if (length + 2) as u64 > decoded_bytes {
+        return Err(Error::Budget.into());
     }
     let mut bytes = [0; MAX_NAME + HEADER_FIELDS];
     bytes[0] = name_len as u8;
-    let length = name_len + HEADER_FIELDS;
     for byte in &mut bytes[1..length] {
         *byte = decoder.next()?;
     }
     decoder.checksum(crc16(&bytes[..length]), Error::Checksum)?;
     if bytes[name_len + 1] != 0 {
-        return Err(Error::Version);
+        return Err(Error::Version.into());
     }
     let header = Header { bytes, name_len };
     if header.data_size() > limits.fork_bytes || header.resource_size() > limits.fork_bytes {
-        return Err(Error::Budget);
+        return Err(Error::Budget.into());
     }
     Ok((header, decoder))
 }
 
-/// Admit all logical bytes that must be traversed before starting either fork.
-fn admit(header: &Header, fork: Fork, limit: u64) -> Result<u64, Error> {
-    let mut work = (header.name_len + HEADER_FIELDS + 2) as u64 + u64::from(header.data_size()) + 2;
-    if fork == Fork::Resource {
-        work += u64::from(header.resource_size()) + 2;
+/// The exact selected extent and the work needed to get its requested evidence.
+struct Plan {
+    range: Range,
+    end: u32,
+    stop: u32,
+    check: bool,
+    remaining: u64,
+}
+
+impl Plan {
+    fn new(header: &Header, range: Range, policy: Policy) -> Result<Self, Error> {
+        let end = range.offset.checked_add(range.length).ok_or(Error::Range)?;
+        let size = match range.fork {
+            Fork::Data => header.data_size(),
+            Fork::Resource => header.resource_size(),
+        };
+        if end > size {
+            return Err(Error::Range);
+        }
+        if u64::from(range.length) > policy.output_bytes as u64 {
+            return Err(Error::Budget);
+        }
+        let check = range.mode == ReadMode::Verified || (range.offset == 0 && end == size);
+        let stop = if check {
+            size
+        } else if range.length == 0 {
+            0
+        } else {
+            end
+        };
+        let mut work = (header.name_len + HEADER_FIELDS + 2) as u64 + u64::from(stop) + 2 * u64::from(check);
+        if range.fork == Fork::Resource && (check || range.length != 0) {
+            work += u64::from(header.data_size()) + 2;
+        }
+        let remaining = policy.decoded_bytes.checked_sub(work).ok_or(Error::Budget)?;
+        Ok(Self {
+            range,
+            end,
+            stop,
+            check,
+            remaining,
+        })
     }
-    limit.checked_sub(work).ok_or(Error::Budget)
+
+    fn visit<I, E>(
+        self,
+        header: &Header,
+        mut decoder: Decoder<I>,
+        policy: Policy,
+        mut output: impl FnMut(u8) -> Result<(), Error>,
+    ) -> Result<Receipt, StreamError<E>>
+    where
+        I: Iterator<Item = Result<u8, E>>,
+    {
+        if !self.check && self.range.length == 0 {
+            return Ok(Receipt {
+                data_verified: false,
+                resource_verified: false,
+                terminal_padding: None,
+            });
+        }
+        let resource = self.range.fork == Fork::Resource;
+        if resource {
+            decoder.fork(header.data_size(), Error::DataChecksum, |_, _| Ok(()))?;
+        }
+        let select = |index, byte| {
+            if (self.range.offset..self.end).contains(&index) {
+                output(byte)
+            } else {
+                Ok(())
+            }
+        };
+        if self.check {
+            let error = if resource {
+                Error::ResourceChecksum
+            } else {
+                Error::DataChecksum
+            };
+            decoder.fork(self.stop, error, select)?;
+        } else {
+            let mut select = select;
+            for index in 0..self.stop {
+                select(index, decoder.next()?)?;
+            }
+        }
+        let terminal_padding = if self.check && resource {
+            Some(decoder.terminal(policy.compatibility.perl_padding, self.remaining)?)
+        } else {
+            None
+        };
+        Ok(Receipt {
+            data_verified: resource || self.check,
+            resource_verified: resource && self.check,
+            terminal_padding,
+        })
+    }
 }
 
 /// Verify the complete attachment without allocating or retaining fork bytes.
 ///
 /// Returns the number of terminal zero bytes accepted by the selected producer policy.
 pub fn verify(input: &[u8], policy: Policy) -> Result<u8, Error> {
-    let (header, mut decoder) = open(input, policy.limits, policy.compatibility.macutils_banner)?;
-    let remaining = admit(&header, Fork::Resource, policy.decoded_bytes)?;
-    decoder.fork(header.data_size(), Error::DataChecksum, |_, _| {})?;
-    decoder.fork(header.resource_size(), Error::ResourceChecksum, |_, _| {})?;
-    decoder.terminal(policy.compatibility.perl_padding, remaining)
+    format_only(verify_from(input.iter().copied().map(Ok), policy))
+}
+
+/// Verify both forks and terminal framing from a caller-owned sequential source.
+pub fn verify_from<I, E>(input: I, policy: Policy) -> Result<u8, StreamError<E>>
+where
+    I: IntoIterator<Item = Result<u8, E>>,
+{
+    let (header, decoder) = open(
+        input.into_iter(),
+        policy.limits,
+        policy.compatibility.macutils_banner,
+        policy.decoded_bytes,
+    )?;
+    let range = Range {
+        fork: Fork::Resource,
+        offset: 0,
+        length: 0,
+        mode: ReadMode::Verified,
+    };
+    let receipt = Plan::new(&header, range, policy)?.visit(&header, decoder, policy, |_| Ok(()))?;
+    Ok(receipt.terminal_padding.unwrap_or(0))
+}
+
+/// Visit the selected bytes from a sequential source, in chunks of at most 4 KiB.
+///
+/// A false callback result stops pulling input with `Error::Cancelled`. Successful verification is
+/// known only after this function returns a receipt. Stage streamed output when partial publication
+/// after a later CRC or source failure would be unsafe. At the input limit, an unknown-length source
+/// must prove exhaustion via its iterator's upper bound before terminal verification can succeed.
+pub fn visit<I, E>(
+    input: I,
+    range: Range,
+    policy: Policy,
+    mut output: impl FnMut(&[u8]) -> bool,
+) -> Result<Receipt, StreamError<E>>
+where
+    I: IntoIterator<Item = Result<u8, E>>,
+{
+    let (header, decoder) = open(
+        input.into_iter(),
+        policy.limits,
+        policy.compatibility.macutils_banner,
+        policy.decoded_bytes,
+    )?;
+    let mut chunk = [0u8; 4096];
+    let mut used = 0;
+    let mut remaining = range.length;
+    let receipt = Plan::new(&header, range, policy)?.visit(&header, decoder, policy, |byte| {
+        chunk[used] = byte;
+        used += 1;
+        remaining -= 1;
+        if used == chunk.len() || remaining == 0 {
+            if !output(&chunk[..used]) {
+                return Err(Error::Cancelled);
+            }
+            used = 0;
+        }
+        Ok(())
+    })?;
+    Ok(receipt)
 }
 
 /// Return an owned, verified range. A resource read also checks the preceding data and the terminal framing.
@@ -384,42 +625,40 @@ pub fn verify(input: &[u8], policy: Policy) -> Result<u8, Error> {
 /// The selected allocation never escapes a failed CRC or terminal check.
 #[cfg(feature = "alloc")]
 pub fn read(input: &[u8], fork: Fork, offset: u32, length: u32, policy: Policy) -> Result<Selection, Error> {
-    let (header, mut decoder) = open(input, policy.limits, policy.compatibility.macutils_banner)?;
-    let end = offset.checked_add(length).ok_or(Error::Range)?;
-    let size = match fork {
-        Fork::Data => header.data_size(),
-        Fork::Resource => header.resource_size(),
+    let range = Range {
+        fork,
+        offset,
+        length,
+        mode: ReadMode::Verified,
     };
-    if end > size {
-        return Err(Error::Range);
-    }
-    let count = usize::try_from(length).map_err(|_| Error::Budget)?;
-    if count > policy.output_bytes {
-        return Err(Error::Budget);
-    }
-    let remaining = admit(&header, fork, policy.decoded_bytes)?;
-    let mut bytes = Vec::new();
-    bytes.try_reserve_exact(count).map_err(|_| Error::Budget)?;
-    let mut select = |index, byte| {
-        if (offset..end).contains(&index) {
-            bytes.push(byte);
-        }
-    };
-    let terminal_padding = match fork {
-        Fork::Data => {
-            decoder.fork(size, Error::DataChecksum, select)?;
-            None
-        }
-        Fork::Resource => {
-            decoder.fork(header.data_size(), Error::DataChecksum, |_, _| {})?;
-            decoder.fork(size, Error::ResourceChecksum, &mut select)?;
-            Some(decoder.terminal(policy.compatibility.perl_padding, remaining)?)
-        }
-    };
+    let (bytes, receipt) = format_only(read_from(input.iter().copied().map(Ok), range, policy))?;
     Ok(Selection {
         bytes,
-        terminal_padding,
+        terminal_padding: receipt.terminal_padding,
     })
+}
+
+/// Return an owned selection from a sequential source, with exact integrity evidence.
+#[cfg(feature = "alloc")]
+pub fn read_from<I, E>(input: I, range: Range, policy: Policy) -> Result<(Vec<u8>, Receipt), StreamError<E>>
+where
+    I: IntoIterator<Item = Result<u8, E>>,
+{
+    let (header, decoder) = open(
+        input.into_iter(),
+        policy.limits,
+        policy.compatibility.macutils_banner,
+        policy.decoded_bytes,
+    )?;
+    let plan = Plan::new(&header, range, policy)?;
+    let count = usize::try_from(range.length).map_err(|_| Error::Budget)?;
+    let mut bytes = Vec::new();
+    bytes.try_reserve_exact(count).map_err(|_| Error::Budget)?;
+    let receipt = plan.visit(&header, decoder, policy, |byte| {
+        bytes.push(byte);
+        Ok(())
+    })?;
+    Ok((bytes, receipt))
 }
 
 #[cfg(test)]
@@ -584,5 +823,123 @@ mod tests {
         };
         assert_eq!(read(DATA, Fork::Data, 9, 0, limited), Err(Error::Budget));
         assert!(read(DATA, Fork::Data, 9, 0, POLICY).unwrap().bytes.is_empty());
+    }
+
+    #[test]
+    fn reads_in_chunks_without_buffering_the_attachment() {
+        const MANY: &[u8] = include_bytes!("../tests/fixtures/binhex/many.hqx");
+        let policy = Policy {
+            limits: Limits {
+                input_bytes: MANY.len(),
+                fork_bytes: 70_000,
+                ..POLICY.limits
+            },
+            decoded_bytes: 70_000,
+            output_bytes: 16_000,
+            ..POLICY
+        };
+        let range = Range {
+            fork: Fork::Data,
+            offset: 4094,
+            length: 8201,
+            mode: ReadMode::Verified,
+        };
+        for partition in [1, 7, 64, 4096] {
+            let input = MANY.chunks(partition).flatten().copied().map(Ok::<_, ()>);
+            let mut at = range.offset as usize;
+            let mut chunks = 0;
+            let receipt = visit(input, range, policy, |chunk| {
+                assert!(!chunk.is_empty() && chunk.len() <= 4096);
+                chunks += 1;
+                for byte in chunk {
+                    assert_eq!(*byte, ((at * 17 + at / 257) & 255) as u8);
+                    at += 1;
+                }
+                true
+            })
+            .unwrap();
+            assert_eq!(chunks, 3);
+            assert_eq!(at, (range.offset + range.length) as usize);
+            assert!(receipt.data_verified && !receipt.resource_verified && receipt.terminal_padding.is_none());
+        }
+
+        let reads = core::cell::Cell::new(0);
+        let input = MANY
+            .iter()
+            .copied()
+            .inspect(|_| reads.set(reads.get() + 1))
+            .map(Ok::<_, ()>);
+        let result = visit(input, range, policy, |_| false);
+        assert_eq!(result, Err(StreamError::Format(Error::Cancelled)));
+        assert!(
+            reads.get() < MANY.len() / 2,
+            "a stopped consumer must not drain the fork"
+        );
+    }
+
+    #[test]
+    fn preserves_transport_errors_and_does_not_probe_past_the_input_budget() {
+        let input = DATA[..10].iter().copied().map(Ok).chain([Err("source closed")]);
+        assert_eq!(verify_from(input, POLICY), Err(StreamError::Source("source closed")));
+
+        const RUNS: &[u8] = include_bytes!("../tests/fixtures/binhex/runs.hqx");
+        let policy = Policy {
+            limits: Limits {
+                input_bytes: RUNS.len(),
+                ..POLICY.limits
+            },
+            ..POLICY
+        };
+        assert_eq!(verify_from(RUNS.iter().copied().map(Ok::<_, ()>), policy), Ok(0));
+        let reads = core::cell::Cell::new(0);
+        let mut source = RUNS.iter().copied();
+        let unknown = core::iter::from_fn(|| {
+            reads.set(reads.get() + 1);
+            source.next().map(Ok::<_, ()>)
+        });
+        assert_eq!(verify_from(unknown, policy), Err(StreamError::Format(Error::Budget)));
+        assert_eq!(reads.get(), RUNS.len(), "no EOF probe beyond the budget");
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn distinguishes_partial_receipts_from_verified_resource_reads() {
+        const RUNS: &[u8] = include_bytes!("../tests/fixtures/binhex/runs.hqx");
+        const RESOURCE_CRC: &[u8] = include_bytes!("../tests/fixtures/binhex/resource-crc.hqx");
+        const EXPECTED: &[u8] = include_bytes!("../tests/fixtures/binhex/runs.resource");
+        let range = Range {
+            fork: Fork::Resource,
+            offset: 3,
+            length: 12,
+            mode: ReadMode::Prefix,
+        };
+        let (bytes, evidence) = read_from(RUNS.iter().copied().map(Ok::<_, ()>), range, POLICY).unwrap();
+        assert_eq!(bytes, EXPECTED[3..15]);
+        assert!(evidence.data_verified && !evidence.resource_verified && evidence.terminal_padding.is_none());
+        let (_, evidence) = read_from(RESOURCE_CRC.iter().copied().map(Ok::<_, ()>), range, POLICY).unwrap();
+        assert!(!evidence.resource_verified);
+        assert_eq!(
+            read_from(
+                RESOURCE_CRC.iter().copied().map(Ok::<_, ()>),
+                Range {
+                    mode: ReadMode::Verified,
+                    ..range
+                },
+                POLICY
+            ),
+            Err(StreamError::Format(Error::ResourceChecksum))
+        );
+
+        let header_end = (1..RUNS.len())
+            .find(|&end| inspect(&RUNS[..end], POLICY.limits).is_ok())
+            .unwrap();
+        let (bytes, evidence) = read_from(
+            RUNS[..header_end].iter().copied().map(Ok::<_, ()>),
+            Range { length: 0, ..range },
+            POLICY,
+        )
+        .unwrap();
+        assert!(bytes.is_empty());
+        assert!(!evidence.data_verified && !evidence.resource_verified);
     }
 }

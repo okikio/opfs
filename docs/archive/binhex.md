@@ -167,8 +167,19 @@ bytes, the Macintosh type and creator codes, flags, and declared data and resour
 before either fork is available. Use `opfs_core::binhex::read` with Cargo's `alloc` feature for verified ranges from
 buffered attachments, or `opfs_core::binhex::verify` to check both forks and the terminal framing without retaining
 their bytes. A data read checks the full data fork. A resource read also checks the preceding data fork and closing
-framing. Producer compatibility is explicit. Use the TypeScript reader for a borrowed remote source, streaming output,
-or an unverified prefix.
+framing. Producer compatibility is explicit.
+
+`opfs_core::binhex::visit` reads from a fallible byte iterator, such as `BufReader::new(file).bytes()`, and sends up to
+4 KiB at a time to the caller's destination. A caller that needs all-or-nothing publication should stage that output
+until the returned receipt confirms the required checks. Return `false` from the callback to cancel. The decoder stops
+pulling input and reports cancellation separately from source failure. With Cargo's `alloc` feature, `read_from` uses
+the same decoder and returns owned bytes only after the requested operation succeeds.
+
+Choose `ReadMode::Prefix` to stop after a partial selection. The receipt leaves the selected fork unchecked unless the
+range covers the entire fork. When reaching into a resource fork, the decoder still verifies any preceding data it
+traverses. On an unknown-length source, allow room below the encoded input limit to observe EOF during terminal
+verification. With a source that can prove its remaining size, an exact-limit attachment can verify without another
+read. Use the TypeScript `ByteSource` interface when the host must await a remote read.
 
 ## Read a buffered fork from JavaScript
 
@@ -196,3 +207,6 @@ linear memory. A corrupt fork leaves its destination unchanged while the other W
 with `mise run build:wasm -- --shared` followed by
 `OPFS_TEST_BINHEX_SHARED=1 mise run test:browser -- binhex-shared.spec.ts`. The public Wasm loader still owns private
 memory.
+
+The Cargo streaming suite also ran as a musl-linked x86-64 Linux executable in a QEMU guest. This evidence covers the
+Rust reader and its tests. Installed x86-64 C ABI and Node-API packages still need qualification.

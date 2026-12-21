@@ -190,7 +190,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["cargo_scalar"],
     component: true,
     scope:
-      "Buffered BinHex headers, exact fork ranges, CRC refusal and explicit producer padding in Cargo. Streaming and host bindings remain open.",
+      "Cargo verifies buffered and sequential BinHex reads, bounded chunk output, early prefixes, producer padding, source errors and cancellation.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "alloc", "--lib", "binhex::tests"]],
   },
   {
@@ -198,8 +198,7 @@ export const proofs: readonly ProofType[] = [
     records: ["archive-binhex"],
     lanes: ["wasi_host"],
     component: true,
-    scope:
-      "Buffered BinHex fork reads and terminal verification inside Node WASI Preview 1; browser artifacts are separate.",
+    scope: "Node WASI Preview 1 executes buffered and sequential BinHex reads, prefixes and terminal verification.",
     commands: [["node", "tools/catalog/wasi.ts", "alloc", "binhex::tests"]],
   },
   {

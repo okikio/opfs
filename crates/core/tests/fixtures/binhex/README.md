@@ -14,3 +14,6 @@ The files were base64-decoded and checked against the SHA-256 values in the corr
 The Perl `runs` record supplies `runs.hqx`, `runs.data` and `runs.resource`. The macutils `data` record supplies
 `macutils-data.hqx`. The separate native `data-crc` and `resource-crc` controls come from `negative.json`, with the same
 byte and SHA-256 checks.
+
+The Perl `many` record supplies the exact bytes of `many.hqx` for multi-chunk streaming tests. Its independent expected
+data is the sequence declared by the acquisition recipe in the repository fixture notes.
