@@ -18,8 +18,10 @@
  *
  * @module
  */
+import { toRequestBytes } from "../bytes.ts";
 import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
+import { admitXz, checkXzStatus } from "./xz.ts";
 import {
   type BzipKernel,
   type Crc64Check,
@@ -64,6 +66,8 @@ export interface FfiLibraryType {
 export interface FfiSymbolsType {
   /** The protocol version of the library. */
   opfs_abi_version(): number;
+  /** Reads an XZ range into caller memory. Zero reports success. */
+  opfs_xz_read?(source: Uint8Array, size: number, offset: bigint, out: Uint8Array, length: number): number;
   /** Advances a CRC-32 register over `length` bytes. */
   opfs_crc32(bytes: Uint8Array, length: number, state: number): number;
   /** Opens a CRC-64/XZ state and returns its handle, or 0 when the table is full. */
@@ -134,6 +138,8 @@ export interface FfiSymbolsType {
 export interface FfiNative extends Native, Disposable {
   /** Where the kernels run. */
   readonly backend: "ffi";
+  /** Reads a verified, buffered range. Open the library with the XZ option. */
+  readonly readXz: (source: Uint8Array, offset: number, length: number) => Uint8Array<ArrayBuffer>;
   /** Advances a CRC-32 register over `bytes`, as `crc32` in `src/hash.ts` does. */
   readonly crc32: (bytes: Uint8Array, state?: number) => number;
   /** Opens a CRC-64/XZ check. */
@@ -150,12 +156,14 @@ export interface FfiNative extends Native, Disposable {
 
 /** The symbol table in one host's notation: parameter types, then the result type. */
 function definitions(
-  types: { pointer: unknown; size: unknown; u32: unknown; i32: unknown },
+  types: { pointer: unknown; size: unknown; u64: unknown; u32: unknown; i32: unknown },
   shape: (parameters: unknown[], result: unknown) => unknown,
+  xz: boolean,
 ) {
-  const { pointer, size, u32, i32 } = types;
+  const { pointer, size, u64, u32, i32 } = types;
   return {
     opfs_abi_version: shape([], u32),
+    ...(xz ? { opfs_xz_read: shape([pointer, size, u64, pointer, size], i32) } : {}),
     opfs_crc32: shape([pointer, size, u32], u32),
     opfs_crc64_open: shape([], u32),
     opfs_sha256_open: shape([], u32),
@@ -174,16 +182,20 @@ function definitions(
   };
 }
 
-/** Opens the library at `path` with the host's FFI and returns its kernels. Throws when the protocol differs. */
-export function createFfiNative(path: string, host: FfiHostType): FfiNative {
+/**
+ * Opens the library at `path` with the host's FFI. Throws when the protocol differs.
+ * Set `xz` to require the additive buffered XZ symbol at load time.
+ */
+export function createFfiNative(path: string, host: FfiHostType, options: { readonly xz?: boolean } = {}): FfiNative {
   let symbols: FfiSymbolsType;
   let close: () => void;
   if ("deno" in host) {
     const library = host.deno.dlopen(
       path,
       definitions(
-        { pointer: "buffer", size: "usize", u32: "u32", i32: "i32" },
+        { pointer: "buffer", size: "usize", u64: "u64", u32: "u32", i32: "i32" },
         (parameters, result) => ({ parameters, result }),
+        options.xz === true,
       ),
     );
     ({ symbols } = library);
@@ -193,8 +205,9 @@ export function createFfiNative(path: string, host: FfiHostType): FfiNative {
     const library = host.bun.dlopen(
       path,
       definitions(
-        { pointer: FFIType.ptr, size: FFIType.u64, u32: FFIType.u32, i32: FFIType.i32 },
+        { pointer: FFIType.ptr, size: FFIType.u64, u64: FFIType.u64, u32: FFIType.u32, i32: FFIType.i32 },
         (args, returns) => ({ args, returns }),
+        options.xz === true,
       ),
     );
     ({ symbols } = library);
@@ -203,8 +216,9 @@ export function createFfiNative(path: string, host: FfiHostType): FfiNative {
     const library = host.node.dlopen(
       path,
       definitions(
-        { pointer: "buffer", size: "uint64", u32: "uint32", i32: "int32" },
+        { pointer: "buffer", size: "uint64", u64: "uint64", u32: "uint32", i32: "int32" },
         (parameters, result) => ({ arguments: parameters, return: result }),
+        options.xz === true,
       ),
     );
     symbols = library.functions;
@@ -265,6 +279,15 @@ export function createFfiNative(path: string, host: FfiHostType): FfiNative {
 
   return {
     backend: "ffi",
+    readXz(source, offset, length) {
+      live();
+      const bytes = toRequestBytes(admitXz(source, offset, length));
+      const read = symbols.opfs_xz_read;
+      if (!read) throw new TypeError("Open the FFI library with XZ enabled.");
+      const output = new Uint8Array(length);
+      checkXzStatus(read(bytes, bytes.length, BigInt(offset), output, length));
+      return output;
+    },
     crc32(bytes, start = 0xffffffff) {
       live();
       return symbols.opfs_crc32(bytes, bytes.length, start >>> 0) >>> 0;

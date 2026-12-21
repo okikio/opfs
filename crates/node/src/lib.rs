@@ -264,3 +264,21 @@ impl Lzma {
         Uint8Array::new(self.out[..self.written].to_vec())
     }
 }
+
+/// Reads a verified range from an immutable, buffered XZ stream.
+#[napi]
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub fn xz_read(source: Uint8Array, offset: f64, length: f64) -> napi::Result<Uint8Array> {
+    if !(0.0..=9_007_199_254_740_991.0).contains(&offset) || offset.fract() != 0.0 {
+        return Err(napi::Error::from_reason("Invalid XZ range offset"));
+    }
+    if !length.is_finite() || length < 0.0 || length.fract() != 0.0 {
+        return Err(napi::Error::from_reason("Invalid XZ range length"));
+    }
+    if length > opfs_core::xz::MAX_OUTPUT as f64 {
+        return Err(napi::Error::from_reason("XZ read failed (-19)"));
+    }
+    opfs_core::xz::read_range(&source, offset as u64, length as usize)
+        .map(Uint8Array::new)
+        .map_err(|error| napi::Error::from_reason(format!("XZ read failed ({})", error as i32)))
+}

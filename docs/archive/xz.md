@@ -35,6 +35,8 @@ true. A successful complete selected-block decode checks that block's exact comp
 LZMA2 end control against those declarations. `metadata` reports mandatory header, footer, index and block-header CRC
 evidence, never payload verification or authenticity.
 
+For in-memory reads through Cargo, Node-API, C ABI or Wasm, see the [buffered Rust profile](../native/xz.md).
+
 ## Read selected blocks
 
 `read({ offset, length })` defaults to verification. The index locates only the blocks that intersect the selected

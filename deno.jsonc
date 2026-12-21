@@ -130,6 +130,8 @@
     "./native/ffi": "./src/native/ffi.ts",
     "./native/load": "./src/native/load.ts",
     "./native/opfs.wasm": "./src/native/opfs.wasm",
+    "./native/opfs-simd.wasm": "./src/native/opfs-simd.wasm",
+    "./native/embedded": "./src/native/embedded.ts",
     "./archive/tar/compress": "./src/archive/tar/compress.ts",
     "./transfer/azure": "./src/backend/azure/transfer.ts",
     "./transfer/_fields": "./src/transfer/fields.ts",

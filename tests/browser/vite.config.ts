@@ -4,5 +4,21 @@ import { defineConfig } from "vite";
 /** Serves fixed correctness and benchmark fixtures without watching output or dependency trees. */
 export default defineConfig({
   root: fileURLToPath(new URL("../..", import.meta.url)),
+  plugins: [{
+    name: "opfs-xz-isolation",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (request.url?.startsWith("/src/")) {
+          response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+          response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
+        }
+        if (request.url?.startsWith("/tests/browser/fixtures/xz.")) {
+          response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+          response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
+        }
+        next();
+      });
+    },
+  }],
   server: { watch: null, hmr: false },
 });

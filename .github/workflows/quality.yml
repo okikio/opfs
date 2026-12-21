@@ -361,6 +361,14 @@ jobs:
         if: steps.passed.outputs.hit != 'true'
       - run: mise run ci:lane -- browser --shard "$SHARD/3"
         if: steps.passed.outputs.hit != 'true'
+      - name: Qualify shared XZ Wasm
+        if: steps.passed.outputs.hit != 'true' && needs.plan.outputs.rust == 'true' && matrix.shard == 1
+        env:
+          OPFS_TEST_XZ_SHARED: '1'
+        run: |
+          rustup toolchain install nightly-2026-11-28 --profile minimal --component rust-src --target wasm32-unknown-unknown
+          mise run build:wasm -- --shared
+          mise run test:browser -- xz-shared.spec.ts
       - name: Retain reports
         if: steps.passed.outputs.hit != 'true' && always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -846,8 +854,12 @@ jobs:
   native:
     needs: plan
     if: needs.plan.outputs.selected == 'true' && needs.plan.outputs.native == 'true'
-    name: Node-API addon and C ABI on Deno, Node.js and Bun
-    runs-on: ubuntu-latest
+    name: Node-API addon and C ABI on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     env:
       MISE_DISABLE_TOOLS: ''
@@ -862,7 +874,7 @@ jobs:
         uses: $/.github/actions/cache/result
         with:
           mode: check
-          lane: native
+          lane: native-${{ matrix.os }}
           selection: ''
           bypass: ${{ inputs.fresh }}
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
@@ -882,7 +894,11 @@ jobs:
           path: |
             ~/.cargo/registry
             .tmp/cargo
-          key: opfs-cargo-native-v1-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          key: opfs-cargo-native-v2-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+      - run: mise run test:rust
+        if: steps.passed.outputs.hit != 'true'
+      - run: node --test tests/native/xz.test.ts
+        if: steps.passed.outputs.hit != 'true'
       - run: mise run ci:lane -- native
         if: steps.passed.outputs.hit != 'true'
       - name: Record this pass for identical inputs
@@ -890,7 +906,7 @@ jobs:
         uses: $/.github/actions/cache/result
         with:
           mode: record
-          lane: native
+          lane: native-${{ matrix.os }}
           selection: ''
           bypass: ${{ inputs.fresh }}
 
