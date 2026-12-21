@@ -27,10 +27,12 @@ import {
   admitDeflateWorkers,
   admitDeflateWrite,
   admitGzipMembersStream,
+  admitZlibDictionary,
   checkDeflateStatus,
   type CreateDeflateDecoder,
   type CreateDeflateEncoder,
   type CreateGzipMembersDecoder,
+  type CreateZlibDictionaryDecoder,
   type DeflateParallelWrite,
   type DeflateRead,
   deflateStep,
@@ -73,6 +75,13 @@ export interface NodeAddon {
     blocks: number,
     fixed?: boolean,
   ) => InstanceType<NonNullable<NodeAddon["DeflateStream"]>>;
+  createZlibDictionaryDecoder?(
+    id: number,
+    suffix: Uint8Array,
+    source: number,
+    output: number,
+    blocks: number,
+  ): InstanceType<NonNullable<NodeAddon["DeflateStream"]>>;
   deflateRead?(source: Uint8Array, format: number, length: number): Uint8Array;
   deflateWrite?(source: Uint8Array, format: number, length: number): Uint8Array;
   deflateFixedWrite?(source: Uint8Array, format: number, capacity: number): Uint8Array;
@@ -168,11 +177,8 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     throw new TypeError(`The addon speaks protocol ${addon.ABI_VERSION}; this adapter needs ${NODE_ABI_VERSION}.`);
   }
   const bindDeflate = (
-    Stream: NonNullable<NodeAddon["DeflateEncoder"]>,
-    args: ReturnType<typeof admitDeflateStream>,
-    fixed?: boolean,
+    stream: InstanceType<NonNullable<NodeAddon["DeflateStream"]>>,
   ): ReturnType<CreateDeflateDecoder> => {
-    const stream = fixed ? new Stream(...args, true) : new Stream(...args);
     let closed = false;
     return {
       step(input, capacity, finalInput = false) {
@@ -201,16 +207,23 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   const Decoder = addon.DeflateStream;
   const Encoder = addon.DeflateEncoder;
   const createDeflateDecoder: CreateDeflateDecoder | undefined = Decoder &&
-    ((format, limits) => bindDeflate(Decoder, admitDeflateStream(format, limits)));
+    ((format, limits) => bindDeflate(new Decoder(...admitDeflateStream(format, limits))));
   const createGzipMembersDecoder: CreateGzipMembersDecoder | undefined =
     Decoder && addon.DEFLATE_GZIP_MEMBERS === GZIP_MEMBERS
-      ? (limits) => bindDeflate(Decoder, admitGzipMembersStream(limits))
+      ? (limits) => bindDeflate(new Decoder(...admitGzipMembersStream(limits)))
       : undefined;
+  const openZlibDictionary = addon.createZlibDictionaryDecoder?.bind(addon);
+  const createZlibDictionaryDecoder: CreateZlibDictionaryDecoder | undefined = openZlibDictionary &&
+    ((dictionary, limits) => {
+      const { id, suffix } = admitZlibDictionary(dictionary);
+      const [, input, output, blocks] = admitDeflateStream("deflate", limits);
+      return bindDeflate(openZlibDictionary(id, toRequestBytes(suffix), input, output, blocks));
+    });
   const createDeflateEncoder: CreateDeflateEncoder | undefined = Encoder &&
-    ((format, limits) => bindDeflate(Encoder, admitDeflateEncodeStream(format, limits)));
+    ((format, limits) => bindDeflate(new Encoder(...admitDeflateEncodeStream(format, limits))));
 
   const createFixedDeflateEncoder: CreateDeflateEncoder | undefined = Encoder && addon.deflateFixedWrite &&
-    ((format, limits) => bindDeflate(Encoder, admitDeflateEncodeStream(format, limits, true), true));
+    ((format, limits) => bindDeflate(new Encoder(...admitDeflateEncodeStream(format, limits, true), true)));
   function write(source: Uint8Array, format: Parameters<DeflateWrite>[1], limit: number | undefined, fixed: boolean) {
     const encode = fixed ? addon.deflateFixedWrite : addon.deflateWrite;
     if (!encode) throw new TypeError("This addon build does not expose the requested DEFLATE writer.");
@@ -235,6 +248,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     backend: "node",
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),
+    ...(createZlibDictionaryDecoder ? { createZlibDictionaryDecoder } : {}),
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
     ...(writeFixedDeflateParallel ? { writeFixedDeflateParallel } : {}),

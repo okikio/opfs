@@ -179,7 +179,7 @@ export class Inflate {
   readonly #signal: AbortSignal | undefined;
   readonly #admitBlock: (() => void) | undefined;
 
-  /** A borrowed dictionary selects one exact destination. A stream may supply an exclusive reusable history ring. */
+  /** Borrowed history selects one exact destination. Streaming can seed its exclusive history ring with a preset. */
   constructor(
     bits: DeflateBits,
     options: {
@@ -187,6 +187,7 @@ export class Inflate {
       admitBlock?: (() => void) | undefined;
       history?: Uint8Array;
       ring?: Uint8Array;
+      preset?: Uint8Array | undefined;
       window?: number;
     },
   ) {
@@ -195,12 +196,19 @@ export class Inflate {
     this.#admitBlock = options.admitBlock;
     this.#dictionary = options.history;
     this.#limit = options.window ?? 32768;
-    if (options.ring && (options.history !== undefined || options.ring.length !== this.#limit)) {
-      throw new TypeError("The DEFLATE history ring must match the window and have no preset dictionary.");
-    }
+    if (
+      (options.ring && options.ring.length !== this.#limit) ||
+      (options.history !== undefined && (options.ring !== undefined || options.preset !== undefined))
+    ) throw new TypeError("Invalid DEFLATE history configuration.");
     // An empty cursor makes bytes left by an earlier member inaccessible.
     this.#window = options.history === undefined ? options.ring ?? new Uint8Array(this.#limit) : undefined;
     this.#available = options.history?.length ?? 0;
+    if (this.#window && options.preset) {
+      const suffix = options.preset.subarray(Math.max(0, options.preset.length - this.#limit));
+      this.#window.set(suffix);
+      this.#available = suffix.length;
+      this.#at = suffix.length & (this.#limit - 1);
+    }
   }
 
   /** Store only the bytes a following output view cannot borrow. */

@@ -10,6 +10,7 @@ import { createCompressedTar, scanCompressedTar } from "#src/archive/tar/compres
 import { openZip } from "#src/archive/zip/mod.ts";
 import { createByteSource } from "#src/source.ts";
 import type { Native } from "#src/native/types.ts";
+import { zlibDictionaries } from "#tests/harness/zlib-dictionary.ts";
 import { zipFixture } from "#tests/harness/zip.ts";
 
 const root = new URL("../../crates/core/tests/fixtures/deflate/", import.meta.url);
@@ -61,6 +62,66 @@ export async function deflateWriteEquivalence(write: DeflateWrite): Promise<void
   const snapshot = saved.slice();
   write(new Uint8Array(135001), "gzip");
   expect(saved).toEqual(snapshot);
+}
+
+/** Verify that the public stream actually opens and retires the preset-dictionary binding. */
+export async function zlibDictionaryEquivalence(native: Native): Promise<void> {
+  const create = native.createZlibDictionaryDecoder?.bind(native);
+  if (!create) throw new Error("The backend does not expose a zlib dictionary stream.");
+  let opened = 0;
+  let closed = 0;
+  const tracked: Native = {
+    ...native,
+    createZlibDictionaryDecoder(dictionary, limits) {
+      const decoder = create(dictionary, limits);
+      opened++;
+      return {
+        step: decoder.step.bind(decoder),
+        [Symbol.dispose]() {
+          closed++;
+          decoder[Symbol.dispose]();
+        },
+      };
+    },
+  };
+  for (
+    const { dictionary, wire, expected } of zlibDictionaries(
+      await readFile(new URL("zlib-dictionary.tsv", root), "utf8"),
+    )
+  ) {
+    const read = async (input: Uint8Array, zlibDictionary: Uint8Array) => {
+      let cursor = 0;
+      const source = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (cursor === input.length) return controller.close();
+          controller.enqueue(input.subarray(cursor, ++cursor));
+        },
+      }, { highWaterMark: 0 });
+      const stream = decompressStream(source, "deflate", {
+        native: tracked,
+        zlibDictionary,
+        inputChunkBytes: 1,
+        outputChunkBytes: 19,
+        maxSourceBytes: wire.length,
+        maxDecodedBytes: expected.length,
+        maxOutputBytes: expected.length,
+      });
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    };
+    const mutable = dictionary.slice();
+    const pending = read(wire, mutable);
+    mutable.fill(0);
+    expect(await pending).toEqual(expected);
+    const wrong = dictionary.slice();
+    wrong[0] = wrong[0]! ^ 1;
+    await expect(read(wire, wrong)).rejects.toThrow("checksum");
+    await expect(read(wire.subarray(0, 5), dictionary)).rejects.toThrow();
+    const corrupt = wire.slice();
+    corrupt[corrupt.length - 1] = corrupt[corrupt.length - 1]! ^ 1;
+    await expect(read(corrupt, dictionary)).rejects.toThrow("checksum");
+  }
+  expect(opened).toBe(8);
+  expect(closed).toBe(opened);
 }
 
 /** Run the same incremental stream, ZIP and lifecycle checks through each backend. */

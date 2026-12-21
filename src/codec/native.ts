@@ -26,6 +26,8 @@ export interface CompressionOptionsType extends FormatLimitsType, NativeOptionsT
   readonly parallelDeflate?: Omit<ParallelDeflateOptionsType, "signal" | "maxOutputBytes">;
   /** Decode and validate every member in a concatenated gzip stream. */
   readonly concatenatedGzip?: boolean;
+  /** Preset dictionary for zlib reads. Keep the bytes stable until the call captures their identifier and suffix. */
+  readonly zlibDictionary?: Uint8Array;
   /** Maximum acquired producer chunk, before splitting it into codec input. Default 64 KiB. */
   readonly maxChunkBytes?: number;
   /** Maximum bytes submitted to the codec at once. Default 1024 or 64 KiB for parallel writes. Maximum 64 KiB. */
@@ -72,7 +74,8 @@ export function codecStream(
   if (
     mode === "decompress" &&
     (options.native?.createDeflateDecoder || typeof globalThis.DecompressionStream !== "function" ||
-      (format === "gzip" && options.concatenatedGzip)) &&
+      (format === "gzip" && options.concatenatedGzip) ||
+      (format === "deflate" && options.zlibDictionary !== undefined)) &&
     (format === "gzip" || format === "deflate" || format === "deflate-raw")
   ) {
     return decompressDeflate(source, format, options);

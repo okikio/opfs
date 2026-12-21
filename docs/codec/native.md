@@ -79,9 +79,28 @@ Native codec failures retain their error. Independent footer mismatches use `"ch
 
 When `DecompressionStream` is absent, gzip, zlib and raw DEFLATE reads use a TypeScript decoder with Web Streams and
 typed arrays. It reads one stream and rejects bytes after the member or final block. Its DEFLATE history is bounded by
-32 KiB and zlib may declare a smaller window. It refuses preset zlib dictionaries and checks the zlib Adler32 or gzip
-CRC32/ISIZE at EOF. Output views are at most 64 KiB, further limited by `maxCodecChunkBytes` and `outputChunkBytes`.
-Source, request, decoded and output limits apply to this path.
+32 KiB and zlib may declare a smaller window. The decoder checks zlib Adler32 or gzip CRC32/ISIZE at EOF. Output views
+are at most 64 KiB, further limited by `maxCodecChunkBytes` and `outputChunkBytes`. Source, request, decoded and output
+limits apply to this path.
+
+For a zlib stream that uses a preset dictionary, pass the original dictionary bytes when opening the decoder.
+
+```ts
+import { decompressStream } from "@okikio/opfs/codec/native";
+
+export function unpack(input: ReadableStream<Uint8Array>, dictionary: Uint8Array) {
+  return decompressStream(input, "deflate", {
+    zlibDictionary: dictionary,
+    maxDecodedBytes: 16 * 1024 * 1024,
+  });
+}
+```
+
+OPFS computes the identifier over the complete dictionary at stream creation and copies at most its last 32 KiB. The
+decoder checks the identifier before releasing plaintext, then uses only the suffix permitted by the zlib header. The
+Adler32 footer covers decoded plaintext. Wait for successful stream closure before treating the plaintext as complete. A
+stream that requires a dictionary reports `unsupported-profile` when the caller omits it and `checksum-mismatch` when
+the identifier differs. These checks follow [RFC 1950](https://www.rfc-editor.org/rfc/rfc1950).
 
 Pass `{ concatenatedGzip: true }` to `decompressStream(source, "gzip", options)` to read a series of gzip members
 through the selected decoder. It validates each header and trailer separately, discards the previous member's DEFLATE
@@ -99,11 +118,11 @@ byte-identical stored profile shared with the Rust writer. Both explicit strateg
 or injected native encoder is available. For `createCompressedTar()`, put this option under `compression`. ZIP method-8
 writes, WARC gzip records and WACZ ZipNum members share the same portable fallback.
 
-The wrapper independently checks zlib header constraints, refuses preset dictionaries, and computes Adler32 as output
-arrives. It independently computes gzip CRC32/ISIZE too; the native codec owns gzip optional-header parsing and DEFLATE
-decoding. Those checks use constant-size checksum/trailer state. They do not replace a structural DEFLATE parser or
-cryptographic verification. Successful gzip/zlib EOF establishes the applicable plaintext/footer checksum scope, not
-canonical encoding or authentication of metadata.
+The host wrapper independently checks zlib header constraints, rejects dictionary streams without the explicit option,
+and computes Adler32 as output arrives. It independently computes gzip CRC32/ISIZE too; the native codec owns gzip
+optional-header parsing and DEFLATE decoding. Those checks use constant-size checksum/trailer state. They do not replace
+a structural DEFLATE parser or cryptographic verification. Successful gzip/zlib EOF establishes the applicable
+plaintext/footer checksum scope, not canonical encoding or authentication of metadata.
 
 Raw DEFLATE has no checksum. `scanCompressedTar()` therefore reports `compression.integrity: "none"` for raw input, even
 at native EOF. On Deno 2.9.8 the native raw decoder can return shortened plaintext and EOF for a truncated final block;
@@ -229,6 +248,13 @@ ABI library to require the concatenated decoder.
 The C and Wasm ABIs expose `opfs_deflate_gzip_members()` to advertise their decoder-only selector. Pass the returned
 selector, currently `3`, to `opfs_deflate_open` for streaming reads or `opfs_deflate_read` for an exact buffered read.
 The existing gzip selector `2` still verifies one member and rejects additional bytes. Both modes require physical EOF.
+
+For zlib dictionaries, Cargo exposes `decode_zlib_with_dictionary` and `FrameDecoder::new_zlib_with_dictionary`. The
+JavaScript stream selects `createZlibDictionaryDecoder` when the injected backend supports it and the byte limits fit
+the foreign counters. Otherwise it uses TypeScript. Set `{ zlibDictionary: true }` when opening a C ABI library. The
+additive C and Wasm constructor `opfs_zlib_dictionary_open` takes an identifier computed over the complete dictionary
+and its final 32 KiB or fewer. It copies the suffix during the call. The same step and close functions serve the
+resulting handle.
 
 The C ABI exposes `opfs_deflate_open`, `opfs_deflate_step` and the existing `opfs_close`. The step call writes a receipt
 with two little-endian u32 counts for the consumed and written prefixes. The receipt and output remain untouched on

@@ -372,6 +372,78 @@ fn gzip_members_preserve_aggregate_limits_and_isolate_member_history() {
 }
 
 #[test]
+fn zlib_dictionary_checks_full_identifier_and_seeds_the_declared_window() {
+    let dictionary = (0..40003).map(|at| ((at * 73) ^ (at >> 6)) as u8).collect::<Vec<_>>();
+    let mut history = vec![0xff; 32768];
+    let mut incorrect = dictionary.clone();
+    // This byte lies outside either retained window but still changes the full identifier.
+    incorrect[0] ^= 1;
+    for row in include_str!("../../tests/fixtures/deflate/zlib-dictionary.tsv").lines() {
+        let (length, hex) = row.split_once('\t').unwrap();
+        let length: usize = length.parse().unwrap();
+        let wire = (0..hex.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
+            .collect::<Vec<_>>();
+        let mut expect = dictionary[dictionary.len() - length..].repeat(4);
+        expect.extend_from_slice(b"\0tail\xff");
+        let budget = limits(wire.len(), expect.len());
+        let mut result = vec![0xff; expect.len() + 1];
+        assert_eq!(
+            super::decode_zlib_with_dictionary(&wire, &mut result, &mut history, &dictionary, budget),
+            Ok(expect.len())
+        );
+        assert_eq!(&result[..expect.len()], &expect);
+        assert_eq!(result[expect.len()], 0xff);
+        assert_eq!(
+            decode(Format::Zlib, &wire, &mut result, &mut history, budget),
+            Err(Error::Dictionary)
+        );
+        assert_eq!(
+            super::decode_zlib_with_dictionary(&wire, &mut result, &mut history, &incorrect, budget),
+            Err(Error::Checksum)
+        );
+        for cut in 2..6 {
+            assert_eq!(
+                super::decode_zlib_with_dictionary(&wire[..cut], &mut result, &mut history, &dictionary, budget),
+                Err(Error::Truncated)
+            );
+        }
+        for split in 0..=wire.len() {
+            let mut decoder = FrameDecoder::new_zlib_with_dictionary(&mut history, &dictionary, budget).unwrap();
+            let mut bytes = Vec::new();
+            for (mut remaining, end) in [(&wire[..split], false), (&wire[split..], true)] {
+                loop {
+                    let step = decoder.step(remaining, &mut result[..19], end).unwrap();
+                    remaining = &remaining[step.read..];
+                    bytes.extend_from_slice(&result[..step.written]);
+                    if step.status != Status::Output {
+                        assert!(remaining.is_empty());
+                        assert_eq!(step.status, if end { Status::Done } else { Status::Input });
+                        break;
+                    }
+                }
+            }
+            assert_eq!(bytes, expect);
+        }
+    }
+    // The same opt-in decoder accepts regular zlib without seeding history.
+    let expected = original(135001);
+    let mut result = vec![0; expected.len()];
+    assert_eq!(
+        super::decode_zlib_with_dictionary(
+            ZLIB,
+            &mut result,
+            &mut history,
+            &dictionary,
+            limits(ZLIB.len(), expected.len())
+        ),
+        Ok(expected.len())
+    );
+    assert_eq!(result, expected);
+}
+
+#[test]
 fn keeps_eof_and_footer_failures_terminal_in_a_framed_stream() {
     let mut output = vec![0; 135001];
     let mut history = vec![0; 32768];

@@ -258,6 +258,25 @@ impl Streaming {
         })
     }
 
+    /// Open zlib with an identifier computed over the full dictionary and its retained suffix.
+    /// # Errors
+    /// Rejects a suffix larger than 32 KiB, an invalid block budget, or allocation failure.
+    pub fn zlib_dictionary(id: u32, suffix: &[u8], input: u32, output: u32, blocks: u32) -> Result<Self, i32> {
+        if suffix.len() > 32768 || blocks > MAX_BLOCKS {
+            return Err(BUDGET);
+        }
+        let limits = Limits {
+            input_bytes: input as usize,
+            output_bytes: output as usize,
+            blocks: blocks as usize,
+        };
+        let decoder = FrameDecoder::owned_zlib_prepared(id, suffix, limits).map_err(|_| BUDGET)?;
+        Ok(Self {
+            decoder,
+            staging: Vec::new(),
+        })
+    }
+
     /// Decode at most one admitted span. The returned bytes borrow this state until its next step.
     ///
     /// # Errors

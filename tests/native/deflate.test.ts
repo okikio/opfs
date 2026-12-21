@@ -6,6 +6,7 @@ import {
   fixedDeflateEquivalence,
   streamingDeflateEquivalence,
   streamingDeflateWriteEquivalence,
+  zlibDictionaryEquivalence,
 } from "#tests/native/deflate.ts";
 
 describe("DEFLATE Wasm readers and writers", () => {
@@ -18,6 +19,7 @@ describe("DEFLATE Wasm readers and writers", () => {
         await streamingDeflateWriteEquivalence(native);
         await fixedDeflateEquivalence(native);
         await streamingDeflateEquivalence(native);
+        await zlibDictionaryEquivalence(native);
       });
     }
   }

@@ -7,7 +7,7 @@ use super::{Error, Limits, Raw, Status, Step};
 pub enum Format {
     /// RFC 1951 bytes with no wrapper.
     Raw,
-    /// RFC 1950 header and Adler-32 trailer. Preset dictionaries are refused.
+    /// RFC 1950 header and Adler-32 trailer. Supply an explicit dictionary constructor for FDICT.
     Zlib,
     /// One RFC 1952 member with optional header fields and a CRC32/ISIZE trailer.
     Gzip,
@@ -45,6 +45,25 @@ pub fn decode_gzip_members(
     decode_complete(FrameDecoder::new_gzip_members(history, limits)?, input, output)
 }
 
+/// Decode one exact RFC 1950 stream, optionally using the supplied preset dictionary when FDICT is set.
+///
+/// The decoder hashes the full dictionary and seeds only the suffix that fits the declared window.
+/// # Errors
+/// Returns a format or budget error. Treat the complete output as scratch on failure.
+pub fn decode_zlib_with_dictionary(
+    input: &[u8],
+    output: &mut [u8],
+    history: &mut [u8],
+    dictionary: &[u8],
+    limits: Limits,
+) -> Result<usize, Error> {
+    decode_complete(
+        FrameDecoder::new_zlib_with_dictionary(history, dictionary, limits)?,
+        input,
+        output,
+    )
+}
+
 fn decode_complete(mut decoder: FrameDecoder<&mut [u8]>, input: &[u8], output: &mut [u8]) -> Result<usize, Error> {
     let step = decoder.step(input, output, true)?;
     match step.status {
@@ -57,6 +76,7 @@ fn decode_complete(mut decoder: FrameDecoder<&mut [u8]>, input: &[u8], output: &
 #[derive(Clone, Copy, Debug)]
 enum Phase {
     Header,
+    DictionaryId,
     ExtraLength,
     Extra(usize),
     Name,
@@ -79,6 +99,7 @@ pub struct FrameDecoder<History> {
     raw: Raw,
     format: Format,
     concatenated: bool,
+    dictionary: Option<(u32, usize)>,
     phase: Phase,
     limits: Limits,
     input: usize,
@@ -98,6 +119,17 @@ impl<'a> FrameDecoder<&'a mut [u8]> {
     /// Rejects an invalid history extent. A frame that declares a larger window is refused when read.
     pub fn new(format: Format, history: &'a mut [u8], limits: Limits) -> Result<Self, Error> {
         Self::with_history(format, history, limits)
+    }
+
+    /// Start a zlib stream with caller-owned history and a known preset dictionary.
+    ///
+    /// The dictionary is borrowed only during construction. The caller must keep it stable during that call.
+    /// # Errors
+    /// Rejects an invalid history extent.
+    pub fn new_zlib_with_dictionary(history: &'a mut [u8], dictionary: &[u8], limits: Limits) -> Result<Self, Error> {
+        let mut decoder = Self::new(Format::Zlib, history, limits)?;
+        decoder.seed_dictionary(adler32(dictionary, 1), dictionary);
+        Ok(decoder)
     }
 
     /// Read consecutive gzip members through physical EOF using a borrowed 32 KiB window.
@@ -132,6 +164,13 @@ impl FrameDecoder<alloc::vec::Vec<u8>> {
         decoder.concatenated = true;
         Ok(decoder)
     }
+
+    /// The binding already computed the identifier before retaining at most one window of bytes.
+    pub(super) fn owned_zlib_prepared(id: u32, suffix: &[u8], limits: Limits) -> Result<Self, Error> {
+        let mut decoder = Self::owned(Format::Zlib, limits)?;
+        decoder.seed_dictionary(id, suffix);
+        Ok(decoder)
+    }
 }
 
 impl<History: AsMut<[u8]>> FrameDecoder<History> {
@@ -148,6 +187,7 @@ impl<History: AsMut<[u8]>> FrameDecoder<History> {
             raw,
             format,
             concatenated: false,
+            dictionary: None,
             phase: if format == Format::Raw {
                 Phase::Deflate
             } else {
@@ -162,6 +202,12 @@ impl<History: AsMut<[u8]>> FrameDecoder<History> {
             field: [0; 10],
             held: 0,
         })
+    }
+
+    fn seed_dictionary(&mut self, id: u32, dictionary: &[u8]) {
+        let length = dictionary.len().min(self.window);
+        self.history.as_mut()[..length].copy_from_slice(&dictionary[dictionary.len() - length..]);
+        self.dictionary = Some((id, length));
     }
 
     /// Feed this span and write into the supplied output. Supply the unconsumed input again after
@@ -228,7 +274,8 @@ impl<History: AsMut<[u8]>> FrameDecoder<History> {
                     if method & 15 != 8 || scale > 7 || u16::from_be_bytes([method, flags]) % 31 != 0 {
                         return Err(Error::Header);
                     }
-                    if flags & 32 != 0 {
+                    let dictionary = flags & 32 != 0;
+                    if dictionary && self.dictionary.is_none() {
                         return Err(Error::Dictionary);
                     }
                     let window = 1 << (scale + 8);
@@ -236,6 +283,25 @@ impl<History: AsMut<[u8]>> FrameDecoder<History> {
                         return Err(Error::Window);
                     }
                     self.window = window;
+                    self.phase = if dictionary {
+                        Phase::DictionaryId
+                    } else {
+                        Phase::Deflate
+                    };
+                }
+                Phase::DictionaryId => {
+                    if !self.field(input, &mut read, 4, false) {
+                        break Status::Input;
+                    }
+                    let (id, seeded) = self.dictionary.take().ok_or(Error::Dictionary)?;
+                    if self.field[..4] != id.to_be_bytes() {
+                        return Err(Error::Checksum);
+                    }
+                    // CINFO can reduce the window after construction. Keep only the latest bytes in that window.
+                    let length = seeded.min(self.window);
+                    self.history.as_mut().copy_within(seeded - length..seeded, 0);
+                    self.raw.head = length & (self.window - 1);
+                    self.raw.available = length;
                     self.phase = Phase::Deflate;
                 }
                 Phase::Header => {

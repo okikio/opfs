@@ -29,3 +29,9 @@ split-span output with these digests. The payload families are:
 For xorshift bytes, start at `0x13579bdf`, apply XOR with left shift 13, unsigned right shift 17 and left shift 5 in
 that order on a 32-bit word, then use the low byte. Use `portableCompression: "fixed"` with the indicated wrapper to
 recreate the wire bytes. The mixed cases exercise stored headers that start in the preceding fixed block's partial byte.
+
+`zlib-dictionary.tsv` contains the plaintext seed length and exact hexadecimal wire bytes. Python zlib encoded the rows
+at level 9 with window bits 9 and 15 respectively. For both, the preset is 40,003 bytes of
+`((index * 73) ^ (index >> 6)) & 255`. The plaintext is four copies of the final seed-length bytes followed by
+`00 74 61 69 6c ff`. Python zlib also verified exact decoded bytes and EOF. The narrow-window row uses a distance that
+reaches into the preset, while its identifier covers bytes outside both history windows.

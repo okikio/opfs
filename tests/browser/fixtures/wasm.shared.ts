@@ -1,5 +1,6 @@
 /** Browser qualification for concurrent calls using one shared linear-memory arena. @module */
 import { decodeWasmText, unpackWasm, verifyWasm } from "#src/native/compressed.ts";
+import type { ZlibDictionaryType } from "#src/codec/zlib.ts";
 import type { SharedWasmRequestType } from "./wasm.shared.worker.ts";
 
 interface ExportsType {
@@ -12,6 +13,7 @@ interface ExportsType {
 interface CallType {
   readonly source: number;
   readonly flags?: number;
+  readonly dictionary?: ZlibDictionaryType;
   readonly offset: number;
   readonly size: number;
 }
@@ -48,21 +50,27 @@ export async function readShared(
 
       const control = allocate(12, 4);
       const inputs = sources.map((bytes) => ({ address: allocate(bytes.length), bytes }));
-      const lanes: SharedWasmRequestType[] = calls.map(({ source, flags = 0, offset, size }) => ({
-        operation,
-        module,
-        memory,
-        flags,
-        offset,
-        size,
-        control,
-        input: inputs[source]!.address,
-        length: inputs[source]!.bytes.length,
-        output: allocate(size),
-        receipt: allocate(8, 4),
-        stack: allocate(1024 * 1024, 16) + 1024 * 1024,
-        tls: allocate(Math.max(1, host.__tls_size.value), Math.max(1, host.__tls_align.value)),
-      }));
+      const lanes: SharedWasmRequestType[] = calls.map(({ source, flags = 0, offset, size, dictionary }) => {
+        const length = dictionary?.history.length ?? 0;
+        const address = dictionary ? allocate(Math.max(length, 1)) : 0;
+        if (dictionary) new Uint8Array(memory.buffer, address, length).set(dictionary.history);
+        return {
+          operation,
+          module,
+          memory,
+          flags,
+          ...(dictionary ? { dictionary: { id: dictionary.id, address, length } } : {}),
+          offset,
+          size,
+          control,
+          input: inputs[source]!.address,
+          length: inputs[source]!.bytes.length,
+          output: allocate(size),
+          receipt: allocate(8, 4),
+          stack: allocate(1024 * 1024, 16) + 1024 * 1024,
+          tls: allocate(Math.max(1, host.__tls_size.value), Math.max(1, host.__tls_align.value)),
+        };
+      });
       for (const { address, bytes } of inputs) new Uint8Array(memory.buffer, address, bytes.length).set(bytes);
       for (const { output, size } of lanes) new Uint8Array(memory.buffer, output, size).fill(0xa5);
       const barrier = new Int32Array(memory.buffer, control, 3);

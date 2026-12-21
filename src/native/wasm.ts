@@ -29,10 +29,12 @@ import {
   admitDeflateStream,
   admitDeflateWrite,
   admitGzipMembersStream,
+  admitZlibDictionary,
   checkDeflateStatus,
   type CreateDeflateDecoder,
   type CreateDeflateEncoder,
   type CreateGzipMembersDecoder,
+  type CreateZlibDictionaryDecoder,
   type DeflateRead,
   deflateStep,
   type DeflateWrite,
@@ -66,6 +68,14 @@ interface ExportsType {
   opfs_s3_plan_upload?(frame: number, length: number, output: number): number;
   opfs_s3_check?(frame: number, length: number): number;
   opfs_deflate_gzip_members?(): number;
+  opfs_zlib_dictionary_open?(
+    id: number,
+    suffix: number,
+    length: number,
+    source: number,
+    output: number,
+    blocks: number,
+  ): number;
   opfs_deflate_open?(format: number, input: number, output: number, blocks: number): number;
   opfs_deflate_write_open?(format: number, input: number, output: number, blocks: number): number;
   opfs_deflate_fixed_open?(format: number, input: number, output: number, blocks: number): number;
@@ -338,6 +348,17 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     openDeflate && runDeflate && exports.opfs_deflate_gzip_members?.() === GZIP_MEMBERS
       ? (limits) => bindDeflate(openDeflate, runDeflate, admitGzipMembersStream(limits))
       : undefined;
+  const openZlibDictionary = exports.opfs_zlib_dictionary_open;
+  const createZlibDictionaryDecoder: CreateZlibDictionaryDecoder | undefined = openZlibDictionary && runDeflate &&
+    ((dictionary, limits) => {
+      const { id, suffix } = admitZlibDictionary(dictionary);
+      return bindDeflate(
+        (_mode, input, output, blocks) =>
+          call([suffix], 0, ([address]) => openZlibDictionary(id, address!, suffix.length, input, output, blocks)),
+        runDeflate,
+        admitDeflateStream("deflate", limits),
+      );
+    });
   const createDeflateEncoder: CreateDeflateEncoder | undefined = writeDeflate && runDeflate &&
     ((format, limits) => bindDeflate(writeDeflate, runDeflate, admitDeflateEncodeStream(format, limits)));
 
@@ -365,6 +386,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     ...(prepareDeflateBatch ? { prepareDeflateBatch } : {}),
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),
+    ...(createZlibDictionaryDecoder ? { createZlibDictionaryDecoder } : {}),
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
     ...(exports.opfs_s3_plan_upload

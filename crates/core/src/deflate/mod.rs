@@ -20,7 +20,7 @@ pub use encode::{
     EncodeError, EncodeLimits, FIXED_SCRATCH_BYTES, FixedEncoder, STORED_SCRATCH_BYTES, StoredEncoder, encode_fixed,
     encode_stored, stored_size,
 };
-pub use frame::{Format, FrameDecoder, decode, decode_gzip_members};
+pub use frame::{Format, FrameDecoder, decode, decode_gzip_members, decode_zlib_with_dictionary};
 use huffman::{Alphabet, FIXED_DISTANCE, FIXED_LITERAL, Tree};
 pub use matches::FIXED_MATCH_SLOTS;
 
@@ -70,7 +70,7 @@ pub enum Error {
     Distance,
     /// A framing field is invalid.
     Header,
-    /// The frame requires a preset dictionary, which this framed API does not accept.
+    /// The frame requires a preset dictionary that was not supplied.
     Dictionary,
     /// The framed CRC, decoded size or Adler-32 does not match.
     Checksum,

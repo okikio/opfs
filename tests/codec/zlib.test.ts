@@ -1,6 +1,9 @@
+import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { constants, deflateRawSync, deflateSync } from "node:zlib";
 import { expect } from "@std/expect";
+import { decompressStream } from "#src/codec/native.ts";
+import { zlibDictionaries } from "#tests/harness/zlib-dictionary.ts";
 import { decompressDeflate } from "#src/codec/inflate.ts";
 import { scanCompressedTar } from "#src/archive/tar/compress.ts";
 import { decodeBase64 } from "@std/encoding/base64";
@@ -71,6 +74,78 @@ describe("portable zlib and raw DEFLATE streams", () => {
     const dictionary = Uint8Array.of(120, 187, 1, 59, 0, 210, 203, 200, 4, 0, 1, 59, 0, 210);
     expect(await decode(narrow, "deflate", 1)).toEqual(Uint8Array.of(104, 105));
     await expect(decode(dictionary, "deflate", 1)).rejects.toMatchObject({ code: "unsupported-profile" });
+  });
+
+  it("checks the full preset identifier before seeding only the declared history window", async () => {
+    for (
+      const { dictionary, expected, wire } of zlibDictionaries(
+        await readFile(
+          new URL("zlib-dictionary.tsv", new URL("../../crates/core/tests/fixtures/deflate/", import.meta.url)),
+          "utf8",
+        ),
+      )
+    ) {
+      for (const width of [1, 5, wire.length]) {
+        const producer = source(wire, width);
+        const supplied = dictionary.slice();
+        const output = decompressStream(producer, "deflate", {
+          zlibDictionary: supplied,
+          inputChunkBytes: 3,
+          outputChunkBytes: 19,
+          maxOutputBytes: expected.length,
+        });
+        // Both the identifier and the retained history are fixed before taking a source pull.
+        supplied.fill(0);
+        expect(new Uint8Array(await new Response(output).arrayBuffer())).toEqual(expected);
+        expect(producer.locked).toBe(false);
+      }
+
+      const read = (packed: Uint8Array, preset: Uint8Array, limit = expected.length) => {
+        const producer = source(packed, 1);
+        return new Response(decompressStream(producer, "deflate", {
+          zlibDictionary: preset,
+          maxOutputBytes: limit,
+        })).arrayBuffer().finally(() => expect(producer.locked).toBe(false));
+      };
+      const wrong = dictionary.slice();
+      wrong[0] = wrong[0]! ^ 1;
+      await expect(read(wire, wrong)).rejects.toMatchObject({ code: "checksum-mismatch" });
+      await expect(read(wire, dictionary, expected.length - 1)).rejects.toMatchObject({ code: "budget-exceeded" });
+      await expect(read(wire.subarray(0, 5), dictionary)).rejects.toMatchObject({ code: "invalid-archive" });
+      await expect(read(Uint8Array.of(...wire, 0), dictionary)).rejects.toMatchObject({ code: "invalid-archive" });
+    }
+  });
+
+  it("cancels an input waiting for the preset identifier", async () => {
+    const { dictionary, wire } = (zlibDictionaries(
+      await readFile(
+        new URL("zlib-dictionary.tsv", new URL("../../crates/core/tests/fixtures/deflate/", import.meta.url)),
+        "utf8",
+      ),
+    ))[0]!;
+    const waiting = Promise.withResolvers<void>();
+    const stop = new Error("cancelled while waiting for DICTID");
+    let reason: unknown;
+    let sent = false;
+    const producer = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent) waiting.resolve();
+        else controller.enqueue(wire.subarray(0, 2));
+        sent = true;
+      },
+      cancel(error) {
+        reason = error;
+      },
+    }, { highWaterMark: 0 });
+    const controller = new AbortController();
+    const reader = decompressStream(producer, "deflate", { zlibDictionary: dictionary, signal: controller.signal })
+      .getReader();
+    const pending = expect(reader.read()).rejects.toBe(stop);
+    await waiting.promise;
+    controller.abort(stop);
+    await pending;
+    expect(reason).toBe(stop);
+    expect(producer.locked).toBe(false);
   });
 
   it("rejects a valid raw match beyond the window declared by its zlib wrapper", async () => {

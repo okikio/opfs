@@ -157,3 +157,96 @@ test("DEFLATE Workers verify private output ranges in one shared Wasm memory", a
     });
   }
 });
+
+test("Workers verify preset zlib across transfers and shared buffers", async ({ page }) => {
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const receipts = await page.evaluate(async () => {
+    const { zlibDictionaries } = await import(
+      "/tests/harness/zlib-dictionary.ts" as string
+    ) as typeof import("../harness/zlib-dictionary.ts");
+    const response = await fetch("/crates/core/tests/fixtures/deflate/zlib-dictionary.tsv");
+    if (!response.ok) throw new Error("Missing zlib dictionary fixtures.");
+    const receipts = [];
+    for (const { wire, dictionary, expected } of zlibDictionaries(await response.text())) {
+      for (const variant of ["typescript", "scalar", "simd"] as const) {
+        for (const delivery of variant === "typescript" ? ["raw"] as const : ["raw", "inline", "gzip"] as const) {
+          for (const shared of [false, true]) {
+            const input = shared ? new SharedArrayBuffer(wire.length) : wire.slice().buffer;
+            const output = shared ? new SharedArrayBuffer(expected.length) : undefined;
+            if (shared) new Uint8Array(input).set(wire);
+            const worker = new Worker("/tests/browser/fixtures/deflate.worker.ts", { type: "module" });
+            try {
+              const reply = new Promise<{ output?: Uint8Array; error?: string }>((resolve, reject) => {
+                worker.onmessage = ({ data }) => resolve(data);
+                worker.onerror = (event) => reject(new Error(event.message || "Could not load zlib Worker."));
+              });
+              const request: DeflateWorkerRequest = {
+                input,
+                variant,
+                delivery,
+                format: "deflate",
+                dictionary,
+                length: expected.length,
+                ...(output ? { output } : {}),
+              };
+              worker.postMessage(request, shared ? [] : [input as ArrayBuffer]);
+              const received = await reply;
+              if (received.error) throw new Error(received.error);
+              const bytes = output ? new Uint8Array(output) : received.output!;
+              receipts.push({
+                variant,
+                delivery,
+                shared,
+                correct: bytes.length === expected.length && bytes.every((byte, at) => byte === expected[at]),
+                detached: input.byteLength === 0,
+              });
+            } finally {
+              worker.terminate();
+            }
+          }
+        }
+      }
+    }
+    return receipts;
+  });
+  expect(receipts).toHaveLength(28);
+  for (const receipt of receipts) expect(receipt).toEqual({ ...receipt, correct: true, detached: !receipt.shared });
+});
+
+test("Workers verify preset zlib in one shared Wasm memory", async ({ page }) => {
+  test.skip(env.OPFS_TEST_DEFLATE_SHARED !== "1", "Run with the opt-in shared Wasm build.");
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const receipts = await page.evaluate(async () => {
+    const { zlibDictionaries } = await import(
+      "/tests/harness/zlib-dictionary.ts" as string
+    ) as typeof import("../harness/zlib-dictionary.ts");
+    const { prepareZlibDictionary } = await import(
+      "/src/codec/zlib.ts" as string
+    ) as typeof import("../../src/codec/zlib.ts");
+    const { readShared } = await import(
+      "/tests/browser/fixtures/wasm.shared.ts" as string
+    ) as typeof import("./fixtures/wasm.shared.ts");
+    const response = await fetch("/crates/core/tests/fixtures/deflate/zlib-dictionary.tsv");
+    if (!response.ok) throw new Error("Missing zlib dictionary fixtures.");
+    const fixtures = zlibDictionaries(await response.text());
+    const dictionary = prepareZlibDictionary(fixtures[0]!.dictionary);
+    const calls = fixtures.map(({ expected }, source) => ({ source, offset: 0, size: expected.length, dictionary }));
+    const invalid = { ...dictionary, id: (dictionary.id ^ 1) >>> 0 };
+    const results = await readShared("deflate-stream", fixtures.map(({ wire }) => wire), [
+      ...calls,
+      { ...calls[0]!, dictionary: invalid },
+    ]);
+    return results.map(({ variant, delivery, outputs, statuses, simd }) => ({
+      variant,
+      delivery,
+      statuses,
+      simd,
+      correct: fixtures.every(({ expected }, at) => outputs[at]!.every((value, byte) => value === expected[byte])),
+      untouched: outputs[fixtures.length]!.every((byte) => byte === 0xa5),
+    }));
+  });
+  expect(receipts).toHaveLength(6);
+  for (const receipt of receipts) {
+    expect(receipt).toEqual({ ...receipt, statuses: [0, 0, -12], simd: true, correct: true, untouched: true });
+  }
+});

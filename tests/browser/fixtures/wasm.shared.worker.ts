@@ -12,6 +12,7 @@ export interface SharedWasmRequestType {
     | "deflate-fixed"
     | "deflate-fixed-stream";
   readonly flags: number;
+  readonly dictionary?: { readonly id: number; readonly address: number; readonly length: number };
   readonly module: WebAssembly.Module;
   readonly memory: WebAssembly.Memory;
   readonly stack: number;
@@ -48,6 +49,14 @@ interface ExportsType {
     size: number,
   ) => number;
   readonly opfs_deflate_open: (format: number, input: number, output: number, blocks: number) => number;
+  readonly opfs_zlib_dictionary_open: (
+    id: number,
+    suffix: number,
+    length: number,
+    input: number,
+    output: number,
+    blocks: number,
+  ) => number;
   readonly opfs_deflate_step: (
     handle: number,
     input: number,
@@ -68,7 +77,10 @@ function streamDeflate(lane: ExportsType, data: SharedWasmRequestType): number {
     : data.operation === "deflate-write-stream"
     ? lane.opfs_deflate_write_open
     : lane.opfs_deflate_open;
-  const handle = open(data.flags, data.length, data.size, 16);
+  const dictionary = data.dictionary;
+  const handle = dictionary
+    ? lane.opfs_zlib_dictionary_open(dictionary.id, dictionary.address, dictionary.length, data.length, data.size, 16)
+    : open(data.flags, data.length, data.size, 16);
   if (!handle) throw new RangeError("Shared Wasm could not open a DEFLATE stream.");
   try {
     let read = 0;

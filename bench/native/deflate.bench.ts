@@ -4,6 +4,7 @@ import { deflateRawSync } from "node:zlib";
 import { bench, do_not_optimize } from "mitata";
 import { type BenchState, report } from "#bench/harness/result.ts";
 import { openWasm } from "#harness/native.ts";
+import { zlibDictionaries } from "#tests/harness/zlib-dictionary.ts";
 import { decompressDeflate } from "#src/codec/inflate.ts";
 import { compressStream, decompressStream } from "#src/codec/native.ts";
 import { toByteStream } from "#src/stream/source.ts";
@@ -63,6 +64,30 @@ bench("4 gzip members / $runtime stream", async function* (
       })).arrayBuffer(),
     );
 }).args("runtime", [...gzipRuntimes]);
+
+const zlibFixtures = zlibDictionaries(
+  await readFile(new URL("../../crates/core/tests/fixtures/deflate/zlib-dictionary.tsv", import.meta.url), "utf8"),
+);
+const zlibRuntimes = ["typescript", "scalar", "simd"] as const;
+
+// Measure dictionary admission and verified output with an already opened backend.
+bench("preset zlib $window-byte window / $runtime stream", async function* (
+  state: BenchState<{ runtime: typeof zlibRuntimes[number]; window: 512 | 32768 }>,
+) {
+  const runtime = state.get("runtime");
+  const { wire, dictionary, expected } = zlibFixtures[state.get("window") === 512 ? 0 : 1]!;
+  using native = runtime === "typescript" ? undefined : await openWasm("file", runtime);
+  yield async () =>
+    do_not_optimize(
+      await new Response(decompressStream(toByteStream(wire), "deflate", {
+        ...(native ? { native } : {}),
+        zlibDictionary: dictionary,
+        maxSourceBytes: wire.length,
+        maxOutputBytes: expected.length,
+        outputChunkBytes: 4096,
+      })).arrayBuffer(),
+    );
+}).args("window", [512, 32768]).args("runtime", [...zlibRuntimes]);
 
 const matchBytes = 512 * 1024;
 const patterns = {

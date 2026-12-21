@@ -15,17 +15,20 @@ export interface DeflateWorkerRequest {
   readonly format: "gzip" | "deflate" | "deflate-raw";
   readonly length: number;
   readonly concatenatedGzip?: boolean;
+  readonly dictionary?: Uint8Array;
   readonly output?: SharedArrayBuffer;
 }
 
 async function read(request: DeflateWorkerRequest): Promise<Uint8Array> {
   const bytes = new Uint8Array(request.input);
+  const options = {
+    maxOutputBytes: request.length,
+    ...(request.concatenatedGzip ? { concatenatedGzip: true } : {}),
+    ...(request.dictionary ? { zlibDictionary: request.dictionary } : {}),
+  };
   if (request.variant === "typescript") {
     return new Uint8Array(
-      await new Response(decompressDeflate(toByteStream(bytes), request.format, {
-        maxOutputBytes: request.length,
-        ...(request.concatenatedGzip ? { concatenatedGzip: true } : {}),
-      }))
+      await new Response(decompressDeflate(toByteStream(bytes), request.format, options))
         .arrayBuffer(),
     );
   }
@@ -38,12 +41,14 @@ async function read(request: DeflateWorkerRequest): Promise<Uint8Array> {
   if (request.concatenatedGzip && !wasm.createGzipMembersDecoder) {
     throw new Error("This artifact does not expose concatenated gzip.");
   }
+  if (request.dictionary && !wasm.createZlibDictionaryDecoder) {
+    throw new Error("This artifact does not expose preset zlib decoding.");
+  }
   const output = decompressStream(toByteStream(bytes), request.format, {
     native: wasm,
-    ...(request.concatenatedGzip ? { concatenatedGzip: true } : {}),
+    ...options,
     inputChunkBytes: 17,
     outputChunkBytes: 251,
-    maxOutputBytes: request.length,
   });
   return new Uint8Array(await new Response(output).arrayBuffer());
 }

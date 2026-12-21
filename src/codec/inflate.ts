@@ -5,10 +5,10 @@ import { assertInteger, createFormatLedger, resolveLimits } from "../format/budg
 import type { FormatWorkType } from "../format/budget.ts";
 import { FormatError, invalid } from "../format/error.ts";
 import { crc32 } from "../hash.ts";
-import type { DeflateDecoder } from "../native/deflate.ts";
+import type { DeflateDecoder, DeflateLimits } from "../native/deflate.ts";
 import { DeflateBits, Inflate } from "./deflate.ts";
 import type { CompressionOptionsType } from "./native.ts";
-import { adler32, zlibWindow } from "./zlib.ts";
+import { adler32, prepareZlibDictionary, zlibWindow } from "./zlib.ts";
 
 /**
  * Decode with one admitted producer chunk, a 32 KiB history, and one bounded destination.
@@ -59,13 +59,18 @@ function decode(
   // Exact-member callers use the compressed extent to address indexed archives.
   const concatenated = !memberEnd && format === "gzip" && options.concatenatedGzip;
   const native = options.native;
-  const build = memberEnd
-    ? undefined
-    : concatenated
-    ? limits.maxSourceBytes <= 0xffffffff && remaining <= 0xffffffff
-      ? native?.createGzipMembersDecoder?.bind(native)
-      : undefined
-    : native?.createDeflateDecoder?.bind(native, format);
+  const foreignLimits = limits.maxSourceBytes <= 0xffffffff && remaining <= 0xffffffff;
+  let dictionary = format === "deflate" && options.zlibDictionary !== undefined
+    ? prepareZlibDictionary(options.zlibDictionary)
+    : undefined;
+  let build: ((limits: DeflateLimits) => DeflateDecoder) | undefined;
+  if (!memberEnd) {
+    if (dictionary) {
+      if (foreignLimits) build = native?.createZlibDictionaryDecoder?.bind(native, dictionary);
+    } else if (concatenated) {
+      if (foreignLimits) build = native?.createGzipMembersDecoder?.bind(native);
+    } else build = native?.createDeflateDecoder?.bind(native, format);
+  }
   const empty = new Uint8Array();
   let foreign: DeflateDecoder | undefined;
   let needsInput = true;
@@ -96,6 +101,8 @@ function decode(
       bits.bytes = empty;
       inflate = undefined;
       ring = undefined;
+      dictionary = undefined;
+      build = undefined;
       const decoder = foreign;
       foreign = undefined;
       await close([
@@ -168,6 +175,13 @@ function decode(
     return bits.read(8);
   }
 
+  /** Read a zlib identifier or footer without losing a split framing byte. */
+  async function word(): Promise<number> {
+    let value = 0;
+    for (let at = 0; at < 4; at++) value = value * 256 + await byte();
+    return value;
+  }
+
   /** Parse optional fields incrementally, retaining only a small checksum batch. */
   async function gzipHeader(): Promise<void> {
     const batch = new Uint8Array(256);
@@ -214,9 +228,7 @@ function decode(
         throw new FormatError("checksum-mismatch", "Gzip trailer checksum or decoded size failed.");
       }
     } else if (format === "deflate") {
-      let expected = 0;
-      for (let i = 0; i < 4; i++) expected = expected * 256 + await byte();
-      if (expected !== checksum) {
+      if (await word() !== checksum) {
         throw new FormatError("checksum-mismatch", "Zlib Adler32 differs from decoded content.");
       }
     }
@@ -271,10 +283,12 @@ function decode(
       if (retirement) return;
       try {
         if (build) {
-          if (!foreign) {
-            foreign = build({ maxSourceBytes: limits.maxSourceBytes, maxDecodedBytes: remaining });
-            reader = (typeof source === "function" ? source() : source).getReader();
-          }
+          foreign = build({ maxSourceBytes: limits.maxSourceBytes, maxDecodedBytes: remaining });
+          dictionary = undefined;
+          build = undefined;
+          reader = (typeof source === "function" ? source() : source).getReader();
+        }
+        if (foreign) {
           await pullForeign(foreign);
           return;
         }
@@ -284,10 +298,24 @@ function decode(
           if (!inflate) {
             let window = 32768;
             if (format === "gzip") await gzipHeader();
-            if (format === "deflate") window = zlibWindow(await byte(), await byte());
+            let preset: Uint8Array | undefined;
+            if (format === "deflate") {
+              const method = await byte();
+              const flags = await byte();
+              window = zlibWindow(method, flags, dictionary !== undefined);
+              if (flags & 32) {
+                const id = await word();
+                if (retirement) return;
+                if (id !== dictionary?.id) {
+                  throw new FormatError("checksum-mismatch", "Zlib preset dictionary identifier does not match.");
+                }
+                preset = dictionary.history;
+              }
+              dictionary = undefined;
+            }
             if (retirement) return;
             if (concatenated) ring ??= new Uint8Array(window);
-            inflate = new Inflate(bits, { signal, window, ...(ring ? { ring } : {}) });
+            inflate = new Inflate(bits, { signal, window, preset, ...(ring ? { ring } : {}) });
           }
           if (!inflate.done) {
             // At the exact limit, allow a one-byte probe for surplus decoded data or a valid end marker.

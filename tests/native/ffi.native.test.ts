@@ -11,6 +11,7 @@ import {
   parallelDeflateEquivalence,
   streamingDeflateEquivalence,
   streamingDeflateWriteEquivalence,
+  zlibDictionaryEquivalence,
 } from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
 import { xzEquivalence } from "#tests/native/xz.ts";
@@ -46,6 +47,11 @@ describe("C ABI kernels through this runtime's FFI", () => {
     });
     await deflateEquivalence(native.readDeflate);
     await streamingDeflateEquivalence(native);
+  });
+
+  it("loads the preset dictionary independently of other DEFLATE symbols", async () => {
+    using native = createFfiNative(library, await host(), { zlibDictionary: true });
+    await zlibDictionaryEquivalence(native);
   });
 
   it("writes exact stored and fixed raw, zlib and gzip streams", async () => {

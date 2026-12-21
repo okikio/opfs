@@ -1,5 +1,6 @@
 /** Admission and status mapping shared by native DEFLATE adapters. @module */
 import { isBytes, toView } from "../bytes.ts";
+import type { ZlibDictionaryType } from "../codec/zlib.ts";
 import { FormatError } from "../format/error.ts";
 
 /** Decodes one exact raw, zlib or gzip stream. Framed reads check their checksums. */
@@ -105,6 +106,19 @@ export type CreateDeflateDecoder = (format: DeflateFormat, limits?: DeflateLimit
 /** Open a resumable decoder with one budget for all gzip members. */
 export type CreateGzipMembersDecoder = (limits?: DeflateLimits) => DeflateDecoder;
 
+/** Open a zlib stream with the identifier and retained suffix of a caller-supplied dictionary. */
+export type CreateZlibDictionaryDecoder = (dictionary: ZlibDictionaryType, limits?: DeflateLimits) => DeflateDecoder;
+
+/** Check prepared dictionary metadata before passing it through a binding. */
+export function admitZlibDictionary({ id, history }: ZlibDictionaryType) {
+  if (!Number.isInteger(id) || id < 0 || id > 0xffffffff || !isBytes(history)) {
+    throw new TypeError("Invalid prepared zlib dictionary.");
+  }
+  const suffix = toView(history);
+  if (suffix.length > 32768) throw new RangeError("The prepared dictionary exceeds the zlib history window.");
+  return { id, suffix };
+}
+
 /** Decoder-only selector declared by the Rust binding. */
 export const GZIP_MEMBERS = 3;
 
@@ -206,7 +220,7 @@ export function checkDeflateStatus(status: number): void {
     case -12:
       throw new FormatError("checksum-mismatch", "DEFLATE frame checksum failed.");
     case -13:
-      throw new FormatError("unsupported-profile", "Preset-dictionary zlib streams are unsupported.");
+      throw new FormatError("unsupported-profile", "A preset zlib dictionary is required.");
     case -14:
       throw new Error("A native DEFLATE worker could not finish encoding.");
     default:
