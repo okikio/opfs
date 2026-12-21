@@ -3,7 +3,7 @@ import type { BamOptionsType } from "../bam.ts";
 import type { ByteSourceType } from "../../source.ts";
 import { invalid, unsupported } from "../../archive/error.ts";
 import { createView } from "../../archive/field.ts";
-import { Budget, Cursor, assertEndMarker } from "./bgzf.ts";
+import { assertEndMarker, Budget, Cursor } from "./bgzf.ts";
 import { parseReferenceName } from "./record.ts";
 import type { BamReferenceType } from "./record.ts";
 
@@ -29,7 +29,9 @@ export async function openHeader(source: ByteSourceType, options: BamOptionsType
   } catch {
     throw invalid("BAM header text is not valid UTF-8.");
   }
-  if (text.includes("\0") || text.startsWith("\ufeff")) throw invalid("BAM header text contains NUL or a byte-order mark.");
+  if (text.includes("\0") || text.startsWith("\ufeff")) {
+    throw invalid("BAM header text contains NUL or a byte-order mark.");
+  }
   if (text && !text.endsWith("\n")) throw unsupported("BAM first profile requires newline-terminated header text.");
   const referenceCount = await i32();
   if (referenceCount < 0) throw invalid("BAM reference count is negative.");

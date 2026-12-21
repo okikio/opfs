@@ -6,7 +6,7 @@ import { Sha256 } from "../../hash.ts";
 import { openZip } from "../zip/mod.ts";
 import { parseCdxj } from "./cdxj.ts";
 import type { CdxjRecordType } from "./cdxj.ts";
-import { openWarcGzipRecord } from "../warc/gzip.ts";
+import { openWarcGzipRecord } from "../warc/range.ts";
 import type { WarcArchiveType } from "../warc/mod.ts";
 import type { ByteSourceType } from "../../source.ts";
 
@@ -23,7 +23,7 @@ export type {
   WarcReadType,
   WarcVerificationType,
   WarcVerifyOptionsType,
-} from "../warc/gzip.ts";
+} from "../warc/range.ts";
 
 /** Directories and resources remain a bounded set owned by the opened ZIP. */
 const ManifestSchema = z.object({

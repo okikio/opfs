@@ -2,7 +2,7 @@ import { deepEqual, equal, rejects } from "node:assert/strict";
 import { it } from "node:test";
 import { Buffer } from "node:buffer";
 import { gzipSync } from "node:zlib";
-import { openWarcGzipRecord } from "../src/archive/warc/gzip.ts";
+import { openWarcGzipRecord } from "../src/archive/warc/range.ts";
 import { createByteSource } from "../src/source.ts";
 
 function record(body: string, id: string): Buffer {

@@ -2,9 +2,10 @@
   "name": "@okikio/opfs",
   "version": "0.2.0-beta",
   "exports": {
-    "./archive/wacz": "./src/archive/wacz.ts",
+    "./archive/stream": "./src/archive/tar/stream.ts",
+    "./archive/write": "./src/archive/zip/write.ts",
     "./archive/wacz/cdxj": "./src/archive/wacz/cdxj.ts",
-    "./archive/warc/gzip": "./src/archive/warc/gzip.ts",
+    "./archive/warc/gzip": "./src/archive/warc/range.ts",
     "./dataset/bam-index": "./src/dataset/bam-index.ts",
     "./worker": "./src/worker.ts",
     ".": "./mod.ts",
