@@ -4,8 +4,9 @@ import { FormatError, invalid, unsupported } from "../format/error.ts";
 import { assertInteger, createFormatLedger } from "../format/budget.ts";
 import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 import { crc32 } from "../hash.ts";
+import { decompressGzip } from "./gzip.ts";
 
-/** Native Web codecs, selected explicitly. Unsupported host formats fail without a fallback dependency. */
+/** Compression profiles. Gzip reads also have a portable TypeScript implementation. */
 export type CompressionFormatType = "gzip" | "deflate" | "deflate-raw" | "brotli" | "zstd";
 
 /** Finite admission at the producer, native codec and consumer boundaries. */
@@ -36,7 +37,7 @@ export function compressStream(
 }
 
 /**
- * Decode one native compression stream. Gzip/zlib checksums are checked only at successful EOF;
+ * Decode one compression stream. Gzip/zlib checksums are checked only at successful EOF;
  * prefixes are unauthenticated and cancellation does not certify the footer or the remaining input.
  */
 export function decompressStream(
@@ -54,6 +55,9 @@ export function codecStream(
   mode: "compress" | "decompress",
   options: CompressionOptionsType,
 ): ReadableStream<Uint8Array> {
+  if (mode === "decompress" && format === "gzip" && typeof globalThis.DecompressionStream !== "function") {
+    return decompressGzip(source, options);
+  }
   const ledger = createFormatLedger(options);
   const shared = options.ledger;
   const signal = options.signal;

@@ -1,20 +1,36 @@
 /** Bounded RFC 1951 decoder shared by explicit container profiles. @module */
 import { invalid } from "../format/error.ts";
 
+/** An incomplete field can be resumed when its caller admits another input span. */
+const needsInput = Symbol("Incomplete DEFLATE input");
+
 /** Bit positions refer to the original packed block, so final-byte consumption is exact. */
-class Bits {
+export class DeflateBits {
   position = 0;
-  readonly bytes: Uint8Array;
+  bytes: Uint8Array;
   constructor(bytes: Uint8Array) {
     this.bytes = bytes;
   }
   read(count: number): number {
-    if (count > this.bytes.length * 8 - this.position) throw invalid("DEFLATE bits are truncated.");
+    if (count > this.bytes.length * 8 - this.position) throw needsInput;
     let value = 0;
     for (let bit = 0; bit < count; bit++, this.position++) {
       value |= ((this.bytes[this.position >>> 3]! >>> (this.position & 7)) & 1) << bit;
     }
     return value;
+  }
+  /** Keep the byte containing unread bits when a producer boundary splits a field. */
+  supply(next: Uint8Array): void {
+    const offset = Math.floor(this.position / 8);
+    const rest = this.bytes.subarray(offset);
+    this.position %= 8;
+    if (rest.length === 0) {
+      this.bytes = next;
+    } else {
+      this.bytes = new Uint8Array(rest.length + next.length);
+      this.bytes.set(rest);
+      this.bytes.set(next, rest.length);
+    }
   }
   align(): void {
     this.position = Math.ceil(this.position / 8) * 8;
@@ -66,7 +82,7 @@ function tree(lengths: readonly number[], alphabet: "codes" | "literal" | "dista
 }
 
 /** Huffman bits arrive most-significant-code-bit first despite integer fields being little-endian bits. */
-function symbol(bits: Bits, tree: TreeType): number {
+function symbol(bits: DeflateBits, tree: TreeType): number {
   let code = 0;
   for (let length = 1; length <= tree.width; length++) {
     code = code * 2 + bits.read(1);
@@ -77,7 +93,7 @@ function symbol(bits: Bits, tree: TreeType): number {
 }
 
 /** Repeat codes span both alphabets, but cannot invent a previous length or exceed their combined extent. */
-function dynamic(bits: Bits): readonly [TreeType, TreeType] {
+function dynamic(bits: DeflateBits): readonly [TreeType, TreeType] {
   const literalCount = bits.read(5) + 257;
   const distanceCount = bits.read(5) + 1;
   const codeCount = bits.read(4) + 4;
@@ -129,124 +145,240 @@ export function readDeflate(
   if (!Number.isSafeInteger(size) || size < 0 || size > 65536 || history.length > 32768) {
     throw invalid("Raw DEFLATE output/history exceeds its bounded profile.");
   }
-  const bits = new Bits(packed);
+  const bits = new DeflateBits(packed);
   const output = new Uint8Array(size);
-  let at = 0;
-  let final = 0;
-  // Fixed tables are local to this operation, not an eager import-time registry.
-  let fixed: readonly [TreeType, TreeType] | undefined;
-  const lengths = [
-    3,
-    4,
-    5,
-    6,
-    7,
-    8,
-    9,
-    10,
-    11,
-    13,
-    15,
-    17,
-    19,
-    23,
-    27,
-    31,
-    35,
-    43,
-    51,
-    59,
-    67,
-    83,
-    99,
-    115,
-    131,
-    163,
-    195,
-    227,
-    258,
-  ];
-  const lengthBits = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
-  const distances = [
-    1,
-    2,
-    3,
-    4,
-    5,
-    7,
-    9,
-    13,
-    17,
-    25,
-    33,
-    49,
-    65,
-    97,
-    129,
-    193,
-    257,
-    385,
-    513,
-    769,
-    1025,
-    1537,
-    2049,
-    3073,
-    4097,
-    6145,
-    8193,
-    12289,
-    16385,
-    24577,
-  ];
-  do {
-    signal?.throwIfAborted();
-    // The outer container owns one cumulative CPU policy across all prerequisite units.
-    // Admission precedes even empty blocks and dynamic table construction.
-    admitBlock?.();
-    final = bits.read(1);
-    const kind = bits.read(2);
-    if (kind === 3) throw invalid("Reserved DEFLATE block type.");
-    if (kind === 0) {
-      bits.align();
-      const count = bits.read(16);
-      if ((count ^ bits.read(16)) !== 65535) throw invalid("DEFLATE stored-block length complement failed.");
-      if (count > size - at) throw invalid("DEFLATE block exceeds declared decoded size.");
-      for (let i = 0; i < count; i++) output[at++] = bits.read(8);
-      continue;
-    }
-    if (kind === 1 && !fixed) {
-      fixed = [
-        tree(Array.from({ length: 288 }, (_, i) => i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8), "literal"),
-        tree(Array<number>(32).fill(5), "distance"),
-      ];
-    }
-    const [literalTree, distanceTree] = kind === 1 ? fixed! : dynamic(bits);
-    while (true) {
-      const value = symbol(bits, literalTree);
-      if (value === 256) break;
-      if (value < 256) {
-        if (at === size) throw invalid("DEFLATE literal exceeds declared decoded size.");
-        output[at++] = value;
-      } else {
-        if (value > 285) throw invalid("DEFLATE reserved length symbol.");
-        const index = value - 257;
-        const count = lengths[index]! + bits.read(lengthBits[index]!);
-        const distanceCode = symbol(bits, distanceTree);
-        if (distanceCode > 29) throw invalid("DEFLATE reserved distance symbol.");
-        const distance = distances[distanceCode]! + bits.read(distanceCode < 4 ? 0 : (distanceCode >>> 1) - 1);
-        if (distance > history.length + at) throw invalid("DEFLATE match precedes available history.");
-        if (count > size - at) throw invalid("DEFLATE match exceeds declared decoded size.");
-        for (let i = 0; i < count; i++, at++) {
-          const from = at - distance;
-          output[at] = from < 0 ? history[history.length + from]! : output[from]!;
-        }
-      }
-    }
-  } while (!final);
-  if (at !== size || Math.ceil(bits.position / 8) !== bits.bytes.length) {
+  const decoder = new Inflate(bits, { signal, admitBlock, history });
+  const at = decoder.fill(output);
+  if (!decoder.done || at !== size || bits.position / 8 !== packed.length) {
     throw invalid("DEFLATE decoded size or final packed extent does not match the declared stream.");
   }
   signal?.throwIfAborted();
   return output;
+}
+
+const lengths = [
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  13,
+  15,
+  17,
+  19,
+  23,
+  27,
+  31,
+  35,
+  43,
+  51,
+  59,
+  67,
+  83,
+  99,
+  115,
+  131,
+  163,
+  195,
+  227,
+  258,
+];
+const lengthBits = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+const distances = [
+  1,
+  2,
+  3,
+  4,
+  5,
+  7,
+  9,
+  13,
+  17,
+  25,
+  33,
+  49,
+  65,
+  97,
+  129,
+  193,
+  257,
+  385,
+  513,
+  769,
+  1025,
+  1537,
+  2049,
+  3073,
+  4097,
+  6145,
+  8193,
+  12289,
+  16385,
+  24577,
+];
+
+/**
+ * One raw stream with at most 32 KiB of private history. Each fill can resume after either a destination boundary
+ * or a source boundary. Header/tree and Huffman-token reads commit atomically, while a match can continue
+ * into the next destination without rereading its code. The destination can therefore be transferred.
+ */
+export class Inflate {
+  readonly #window: Uint8Array | undefined;
+  readonly #dictionary: Uint8Array | undefined;
+  #at = 0;
+  #available: number;
+  #phase: "block" | "stored" | "symbols" | "done" = "block";
+  #final = false;
+  #fixed?: readonly [TreeType, TreeType];
+  #trees?: readonly [TreeType, TreeType];
+  #left = 0;
+  #distance = 0;
+  #admitted = false;
+  readonly #bits: DeflateBits;
+  readonly #signal: AbortSignal | undefined;
+  readonly #admitBlock: (() => void) | undefined;
+
+  /** A borrowed dictionary selects one exact destination; streaming retains its own history across fills. */
+  constructor(
+    bits: DeflateBits,
+    options: { signal?: AbortSignal | undefined; admitBlock?: (() => void) | undefined; history?: Uint8Array },
+  ) {
+    this.#bits = bits;
+    this.#signal = options.signal;
+    this.#admitBlock = options.admitBlock;
+    this.#dictionary = options.history;
+    this.#window = options.history === undefined ? new Uint8Array(32768) : undefined;
+    this.#available = options.history?.length ?? 0;
+  }
+
+  /** Store only the bytes a following output view cannot borrow. */
+  #retain(byte: number): void {
+    if (this.#window) {
+      this.#window[this.#at] = byte;
+      this.#at = (this.#at + 1) & 32767;
+    }
+    if (this.#available < 32768) this.#available++;
+  }
+
+  get done(): boolean {
+    return this.#phase === "done";
+  }
+
+  /**
+   * Write into a caller-owned destination. A short fill either ends the stream or needs more input.
+   * The offset belongs to the caller so a producer boundary does not force another output allocation.
+   */
+  fill(output: Uint8Array, at = 0): number {
+    const bits = this.#bits;
+    this.#signal?.throwIfAborted();
+    while (!this.done) {
+      const start = bits.position;
+      try {
+        if (this.#left > 0) {
+          if (at === output.length) break;
+          const count = Math.min(this.#left, output.length - at);
+          const end = at + count;
+          if (this.#distance === 0) {
+            // Stored blocks are byte-aligned. Copy only bytes present in the admitted span.
+            const startByte = bits.position / 8;
+            const length = Math.min(count, bits.bytes.length - startByte);
+            if (length === 0) break;
+            const bytes = bits.bytes.subarray(startByte, startByte + length);
+            output.set(bytes, at);
+            if (this.#window) {
+              for (const byte of bytes) this.#retain(byte);
+            } else this.#available = Math.min(32768, this.#available + length);
+            bits.position += length * 8;
+            at += length;
+            this.#left -= length;
+            continue;
+          }
+          const distance = this.#distance;
+          if (this.#window) {
+            while (at < end) {
+              const byte = this.#window[(this.#at - distance) & 32767]!;
+              output[at++] = byte;
+              this.#retain(byte);
+            }
+          } else {
+            const dictionary = this.#dictionary!;
+            while (at - distance < 0 && at < end) {
+              output[at] = dictionary[dictionary.length + at - distance]!;
+              at++;
+            }
+            while (at < end) {
+              output[at] = output[at - distance]!;
+              at++;
+            }
+            this.#available = Math.min(32768, this.#available + count);
+          }
+          this.#left -= count;
+          continue;
+        }
+        if (this.#phase === "block") {
+          this.#signal?.throwIfAborted();
+          if (!this.#admitted) this.#admitBlock?.();
+          this.#admitted = true;
+          const final = bits.read(1) !== 0;
+          const kind = bits.read(2);
+          if (kind === 3) throw invalid("Reserved DEFLATE block type.");
+          if (kind === 0) {
+            bits.align();
+            const count = bits.read(16);
+            if ((count ^ bits.read(16)) !== 65535) throw invalid("DEFLATE stored-block length complement failed.");
+            this.#left = count;
+            this.#distance = 0;
+            this.#phase = "stored";
+          } else {
+            this.#trees = kind === 1
+              ? this.#fixed ??= [
+                tree(Array.from({ length: 288 }, (_, i) => i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8), "literal"),
+                tree(Array<number>(32).fill(5), "distance"),
+              ]
+              : dynamic(bits);
+            this.#phase = "symbols";
+          }
+          this.#final = final;
+          this.#admitted = false;
+          continue;
+        }
+        if (this.#phase === "symbols") {
+          const [literals, distanceTree] = this.#trees!;
+          const value = symbol(bits, literals);
+          if (value < 256) {
+            if (at === output.length) {
+              bits.position = start;
+              break;
+            }
+            output[at++] = value;
+            this.#retain(value);
+            continue;
+          }
+          if (value !== 256) {
+            if (value > 285) throw invalid("DEFLATE reserved length symbol.");
+            const index = value - 257;
+            const count = lengths[index]! + bits.read(lengthBits[index]!);
+            const distanceCode = symbol(bits, distanceTree);
+            if (distanceCode > 29) throw invalid("DEFLATE reserved distance symbol.");
+            const distance = distances[distanceCode]! + bits.read(distanceCode < 4 ? 0 : (distanceCode >>> 1) - 1);
+            if (distance > this.#available) throw invalid("DEFLATE match precedes available history.");
+            this.#left = count;
+            this.#distance = distance;
+            continue;
+          }
+        }
+        this.#phase = this.#final ? "done" : "block";
+        if (this.#final) bits.align();
+      } catch (error) {
+        if (error !== needsInput) throw error;
+        bits.position = start;
+        break;
+      }
+    }
+    return at;
+  }
 }

@@ -178,6 +178,24 @@ export const proofs: readonly ProofType[] = [
     "tests/snappy.test.ts",
   ),
   restricted("lzip-ts", ["codec-lzip"], "Selected bounded lzip members and trailer integrity.", "tests/lzip.test.ts"),
+  {
+    ...restricted(
+      "gzip-ts",
+      ["codec-gzip", "compression-gzip"],
+      "Bounded single-member gzip reads with stored, fixed and dynamic DEFLATE, header/footer integrity, and a compressed TAR scan.",
+      "tests/codec/gzip.test.ts",
+    ),
+    component: true,
+  },
+  {
+    ...restricted(
+      "ar-ts",
+      ["archive-ar"],
+      "GNU and BSD ar member reads, including a gzip-compressed TAR nested inside a package.",
+      "tests/archive/ar.test.ts",
+    ),
+    component: true,
+  },
   restricted(
     "tar-ts",
     ["format-tar", "archive-tar-ustar", "archive-tar-pax"],

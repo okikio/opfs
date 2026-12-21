@@ -1,0 +1,207 @@
+/** Single-member RFC 1952 reader for hosts without native decompression. @module */
+import { isBytes, toView } from "../bytes.ts";
+import { close } from "../close.ts";
+import { assertInteger, createFormatLedger } from "../format/budget.ts";
+import type { FormatWorkType } from "../format/budget.ts";
+import { FormatError, invalid } from "../format/error.ts";
+import { crc32 } from "../hash.ts";
+import { DeflateBits, Inflate } from "./deflate.ts";
+import type { CompressionOptionsType } from "./native.ts";
+
+/**
+ * Decode with one admitted producer chunk, a 32 KiB history, and one bounded destination.
+ * EOF certifies the single member and its trailer. Earlier chunks are only a decoded prefix.
+ */
+export function decompressGzip(
+  source: ReadableStream<Uint8Array> | (() => ReadableStream<Uint8Array>),
+  options: CompressionOptionsType,
+): ReadableStream<Uint8Array> {
+  const ledger = createFormatLedger(options);
+  const signal = options.signal;
+  const maximum = options.maxChunkBytes ?? 65536;
+  const inputBytes = options.inputChunkBytes ?? 1024;
+  const codecMaximum = options.maxCodecChunkBytes ?? 4 * 1024 * 1024;
+  const outputBytes = options.outputChunkBytes ?? 65536;
+  for (const [name, value] of Object.entries({ maximum, inputBytes, codecMaximum, outputBytes })) {
+    assertInteger(value, name);
+    if (value === 0) throw new RangeError(`${name} must be positive.`);
+  }
+  if (inputBytes > 65536) throw new RangeError("Codec inputChunkBytes cannot exceed 64 KiB.");
+  signal?.throwIfAborted();
+
+  const empty = new Uint8Array();
+  const bits = new DeflateBits(empty);
+  let input: Uint8Array = empty;
+  let offset = 0;
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let ended = false;
+  let sourceFailed = false;
+  let cancelled = false;
+  let inflate: Inflate | undefined;
+  let checksum = 0xffffffff;
+  let size = 0;
+  let controller: ReadableStreamDefaultController<Uint8Array>;
+  let retirement: Promise<void> | undefined;
+  const reserve = (kind: keyof FormatWorkType, count: number): void => {
+    ledger.reserve(kind, count);
+    options.ledger?.reserve(kind, count);
+  };
+
+  /** Share producer retirement across abort, output cancellation, and failed parsing. */
+  const retire = (reason?: unknown): Promise<void> =>
+    retirement ??= (async () => {
+      signal?.removeEventListener("abort", abort);
+      input = empty;
+      bits.bytes = empty;
+      inflate = undefined;
+      try {
+        if (!ended && !sourceFailed) await reader?.cancel(reason);
+      } finally {
+        reader?.releaseLock();
+        reader = undefined;
+      }
+    })();
+
+  const fail = async (reason: unknown): Promise<void> => {
+    try {
+      await close([() => retire(reason)], [reason]);
+    } catch (error) {
+      if (!cancelled) controller.error(error);
+    }
+  };
+
+  function abort(): void {
+    void fail(signal?.reason);
+  }
+
+  /** Read lazily and keep budget accounting at the stream boundary, before feeding the decoder. */
+  async function refill(): Promise<boolean> {
+    while (offset >= input.length) {
+      if (ended || retirement) return false;
+      signal?.throwIfAborted();
+      reserve("requests", 1);
+      let next: ReadableStreamReadResult<Uint8Array>;
+      try {
+        next = await reader!.read();
+      } catch (error) {
+        sourceFailed = true;
+        throw error;
+      }
+      signal?.throwIfAborted();
+      if (retirement) return false;
+      if (next.done) {
+        ended = true;
+        return false;
+      }
+      if (!isBytes(next.value)) throw new TypeError("Compression source must yield native bytes.");
+      input = toView(next.value);
+      offset = 0;
+      reserve("sourceBytes", input.length);
+      if (input.length > maximum) {
+        throw new FormatError("budget-exceeded", "Compression producer chunk limit exceeded.");
+      }
+    }
+    const end = Math.min(offset + inputBytes, input.length);
+    bits.supply(input.subarray(offset, end));
+    offset = end;
+    return true;
+  }
+
+  /** Framing reads only aligned bytes and preserves bytes that belong to the next field. */
+  async function byte(): Promise<number> {
+    if (bits.position === bits.bytes.length * 8 && !await refill()) throw invalid("Gzip framing is truncated.");
+    return bits.read(8);
+  }
+
+  /** Parse optional fields incrementally, retaining only a small checksum batch. */
+  async function header(): Promise<void> {
+    const batch = new Uint8Array(256);
+    let used = 0;
+    let headerChecksum = 0xffffffff;
+    const read = async (): Promise<number> => {
+      const value = await byte();
+      batch[used++] = value;
+      if (used === batch.length) {
+        headerChecksum = crc32(batch, headerChecksum);
+        used = 0;
+      }
+      return value;
+    };
+    if (await read() !== 31 || await read() !== 139 || await read() !== 8) throw invalid("Gzip header is invalid.");
+    const flags = await read();
+    if (flags & 224) throw invalid("Gzip header has reserved flags.");
+    for (let i = 0; i < 6; i++) await read();
+    if (flags & 4) {
+      const length = await read() | (await read() << 8);
+      for (let i = 0; i < length; i++) await read();
+    }
+    for (const flag of [8, 16]) {
+      if (flags & flag) {
+        while (await read() !== 0) {
+          // Discard terminated filename and comment fields.
+        }
+      }
+    }
+    if (flags & 2) {
+      const computed = (crc32(batch.subarray(0, used), headerChecksum) ^ 0xffffffff) & 65535;
+      const expected = await byte() | (await byte() << 8);
+      if (computed !== expected) throw new FormatError("checksum-mismatch", "Gzip header checksum does not match.");
+    }
+  }
+
+  async function finish(): Promise<void> {
+    const trailer = new Uint8Array(8);
+    for (let i = 0; i < trailer.length; i++) trailer[i] = await byte();
+    const view = new DataView(trailer.buffer);
+    if (view.getUint32(0, true) !== ((checksum ^ 0xffffffff) >>> 0) || view.getUint32(4, true) !== size) {
+      throw new FormatError("checksum-mismatch", "Gzip trailer checksum or decoded size failed.");
+    }
+    if (bits.position < bits.bytes.length * 8 || await refill()) throw invalid("Gzip data follows the member.");
+  }
+
+  return new ReadableStream<Uint8Array>({
+    start(value) {
+      controller = value;
+      signal?.addEventListener("abort", abort, { once: true });
+    },
+    async pull(value) {
+      if (retirement) return;
+      try {
+        if (!inflate) {
+          reader = (typeof source === "function" ? source() : source).getReader();
+          await header();
+          if (retirement) return;
+          inflate = new Inflate(bits, { signal });
+        }
+        if (!inflate.done) {
+          const output = new Uint8Array(Math.min(outputBytes, codecMaximum, 65536));
+          let at = inflate.fill(output);
+          while (!inflate.done && at < output.length) {
+            if (!await refill()) throw invalid("Gzip DEFLATE data is truncated.");
+            if (retirement) return;
+            at = inflate.fill(output, at);
+          }
+          if (at > 0) {
+            reserve("decodedBytes", at);
+            reserve("outputBytes", at);
+            const chunk = output.subarray(0, at);
+            checksum = crc32(chunk, checksum);
+            size = (size + at) >>> 0;
+            value.enqueue(chunk);
+            return;
+          }
+        }
+        await finish();
+        if (retirement) return;
+        await retire();
+        value.close();
+      } catch (error) {
+        if (!retirement) await fail(error);
+      }
+    },
+    async cancel(reason) {
+      cancelled = true;
+      await retire(reason);
+    },
+  }, { highWaterMark: 0 });
+}

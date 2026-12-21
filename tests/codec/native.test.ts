@@ -256,7 +256,10 @@ describe("native bounded compression", () => {
         writable: true,
         value: undefined,
       });
-      expect(() => decompressStream(source, "gzip")).toThrow();
+      expect(() => decompressStream(source, "deflate")).toThrow();
+      const portable = decompressStream(source, "gzip");
+      expect(source.locked).toBe(false);
+      await portable.cancel();
     } finally {
       Object.defineProperty(globalThis, "DecompressionStream", descriptor);
     }

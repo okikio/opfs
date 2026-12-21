@@ -65,6 +65,10 @@ and a write confirmed.
 | XAR                                                                | Small TOCs and compressed members work in restricted TypeScript through the existing raw DEFLATE decoder plus a bounded zlib wrapper. | Larger compressed members still need host decompression.                                                                                    |
 | CPIO, ARJ, LHA, ISO9660, UDF, WIM and numeric/dataset formats      | Restricted TypeScript has scoped checks for each registered profile.                                                                  | Follow the mapped operation and oracle for each Cargo port.                                                                                 |
 
+The gzip reader also works without a host decompression stream. Its restricted TypeScript proof covers a single member
+with optional headers and checks CRC32 and ISIZE at EOF. The ar proof uses an independently produced package with a
+nested `control.tar.gz`. Gzip writing, concatenated members, and Rust and binding qualification remain open.
+
 Work through the remaining applicable records in dependency order. Reuse a protocol or codec when its case truly
 matches, and keep any stricter profile as an independent receipt. MediaD keeps rendering, audio and video work. For
 encrypted profiles, use established implementations and verify format interoperability with caller-provided keys.
