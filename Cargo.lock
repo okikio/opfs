@@ -205,6 +205,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "opfs-s3"
+version = "0.1.0"
+
+[[package]]
 name = "opfs-wasm"
 version = "0.1.0"
 dependencies = [

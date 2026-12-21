@@ -8,4 +8,4 @@ nightly="nightly-2026-11-28"
 if ! rustup run "$nightly" cargo miri --version >/dev/null 2>&1; then
   rustup toolchain install "$nightly" --profile minimal --component miri,rust-src
 fi
-exec cargo "+$nightly" miri test --locked -p opfs-core --all-features -p opfs-wasm -p opfs-ffi
+exec cargo "+$nightly" miri test --locked -p opfs-core --all-features -p opfs-wasm -p opfs-ffi -p opfs-s3
