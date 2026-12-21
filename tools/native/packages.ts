@@ -25,10 +25,11 @@
  * - `publish <folder...>` publishes each package folder that npm does not have at this version, platform packages
  *   first and the loader last, so the loader never names a package that is missing.
  *
- * The version is the library version from `deno.json`, so `@okikio/opfs` and its addon release together.
+ * The version is the library version from `deno.jsonc`, so `@okikio/opfs` and its addon release together.
  *
  * @module
  */
+import { deepStrictEqual } from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
@@ -90,7 +91,7 @@ function common(version: string) {
     version,
     license: "MIT",
     repository: { type: "git", url: "git+https://github.com/okikio/opfs.git", directory: "crates/node" },
-    engines: { node: ">=26" },
+    engines: { node: ">=22.18.0" },
   };
 }
 
@@ -165,7 +166,7 @@ export = addon;
 
 /** The library version, which every addon package uses. */
 function version(): string {
-  return (JSON.parse(readFileSync(join(root, "deno.json"), "utf8")) as { version: string }).version;
+  return (JSON.parse(readFileSync(join(root, "deno.jsonc"), "utf8")) as { version: string }).version;
 }
 
 /** Builds this host's addon and writes its platform package and the loader package under `out`. */
@@ -260,26 +261,25 @@ function isPublished(name: string, at: string): boolean {
 
 /** Publishes package folders: every platform package first, then the loader. Skips versions npm already has. */
 function publish(folders: readonly string[]): void {
-  // Every runner uploads the same loader, so keep the first folder of each package name.
-  const manifests = [
-    ...new Map(
-      folders.map((folder) => {
-        const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8")) as {
-          name: string;
-          version: string;
-        };
-        return [manifest.name, { folder, manifest }] as const;
-      }).reverse(),
-    ).values(),
-  ];
-  const names = new Set(manifests.map(({ manifest }) => manifest.name));
-  for (const target of targets) {
-    if (!names.has(packageName(target))) throw new Error(`The ${packageName(target)} build is missing.`);
+  const at = version();
+  const expected = new Map(targets.map((target) => [packageName(target), platformManifest(target, at)]));
+  expected.set(loader, loaderManifest(at));
+  const packages = new Map<string, string>();
+  for (const folder of folders) {
+    const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8")) as { name: string };
+    const metadata = expected.get(manifest.name);
+    if (metadata === undefined) throw new Error(`Unexpected addon package: ${manifest.name}.`);
+    deepStrictEqual(manifest, metadata, `Addon manifest does not match this release: ${manifest.name}.`);
+    // Each runner uploads an identical loader manifest. Publish it once after the platform packages.
+    packages.set(manifest.name, folder);
   }
-  const ordered = manifests.sort((a, b) => Number(a.manifest.name === loader) - Number(b.manifest.name === loader));
-  for (const { folder, manifest } of ordered) {
-    if (isPublished(manifest.name, manifest.version)) console.log(`${manifest.name}@${manifest.version} is on npm.`);
-    else spawn(...npmArgs(["publish", folder, "--provenance", "--access", "public"]));
+  for (const name of expected.keys()) {
+    if (!packages.has(name)) throw new Error(`The ${name} build is missing.`);
+  }
+  const tag = at.split("+")[0]?.includes("-") ? "beta" : "latest";
+  for (const name of expected.keys()) {
+    if (isPublished(name, at)) console.log(`${name}@${at} is on npm.`);
+    else spawn(...npmArgs(["publish", packages.get(name)!, "--provenance", "--access", "public", "--tag", tag]));
   }
 }
 

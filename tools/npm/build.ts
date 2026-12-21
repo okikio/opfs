@@ -100,7 +100,7 @@ if (version === undefined || version.length === 0) {
 }
 const output = resolve(Deno.args[1] ?? ".release/npm/package");
 const root = resolve(fromFileUrl(new URL("../..", import.meta.url)));
-const denoConfig = await readJson<DenoConfigType>(join(root, "deno.jsoncc"));
+const denoConfig = await readJson<DenoConfigType>(join(root, "deno.jsonc"));
 const source = await readJson<PackageSourceType>(join(root, "package.json"));
 
 /** Export entries that are modules. dnt compiles these. */
