@@ -67,15 +67,28 @@ test("gzip Workers verify private output ranges in one shared Wasm memory", asyn
       { source: 1, flags: 1, offset: 0, size },
       { source: 2, flags: 2, offset: 0, size },
     ];
-    return (await readShared("deflate", [gzip, zlib, corrupt], calls)).map(({ outputs, statuses, simd }) => ({
+    const [buffered, streamed] = await Promise.all([
+      readShared("deflate", [gzip, zlib, corrupt], calls),
+      readShared("deflate-stream", [gzip, zlib, corrupt], calls),
+    ]);
+    const reference = (bytes: Uint8Array) =>
+      bytes.length === size && bytes.every((byte, at) => byte === ((at % 7001) * 23) % 251);
+    return buffered.map(({ outputs, statuses, simd }, at) => ({
       statuses,
       simd,
-      correct: outputs.every((bytes, index) =>
-        bytes.length === size &&
-        bytes.every((byte, at) => byte === (index === 2 ? 0xa5 : ((at % 7001) * 23) % 251))
-      ),
+      correct: outputs.slice(0, 2).every(reference) && outputs[2]!.every((byte) => byte === 0xa5),
+      streaming: streamed[at]!.statuses,
+      streamedBytes: streamed[at]!.outputs.slice(0, 2).every(reference),
     }));
   });
   expect(receipts).toHaveLength(6);
-  for (const receipt of receipts) expect(receipt).toEqual({ statuses: [0, 0, -12], simd: true, correct: true });
+  for (const receipt of receipts) {
+    expect(receipt).toEqual({
+      statuses: [0, 0, -12],
+      simd: true,
+      correct: true,
+      streaming: [0, 0, -12],
+      streamedBytes: true,
+    });
+  }
 });

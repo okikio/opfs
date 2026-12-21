@@ -308,6 +308,60 @@ pub fn binhex_read(source: Uint8Array, offset: f64, length: f64, flags: u32) -> 
         .map_err(|error| napi::Error::from_reason(format!("BinHex read failed ({error})")))
 }
 
+/// An incremental DEFLATE step with an owned output prefix.
+#[napi(object)]
+pub struct DeflateStep {
+    /// Input bytes acquired during this call.
+    pub read: u32,
+    /// The decoded prefix from this step.
+    pub bytes: Uint8Array,
+    /// 0 requests input, 1 requests output, and 2 verifies end of stream.
+    pub status: i32,
+}
+
+/// An independent DEFLATE stream. The adapter closes its state explicitly on dispose.
+#[napi]
+pub struct DeflateStream {
+    inner: Option<Box<opfs_core::deflate::binding::Streaming>>,
+}
+
+#[napi]
+impl DeflateStream {
+    /// Open a raw, zlib or gzip decoder with cumulative work limits.
+    #[napi(constructor)]
+    pub fn new(format: u32, input: u32, output: u32, blocks: u32) -> napi::Result<Self> {
+        opfs_core::deflate::binding::Streaming::new(format, input, output, blocks)
+            .map(|state| Self {
+                inner: Some(Box::new(state)),
+            })
+            .map_err(deflate_stream_error)
+    }
+
+    /// Decode one input span and return its consumed count and output prefix.
+    #[napi]
+    pub fn step(&mut self, input: Uint8Array, capacity: u32, final_input: bool) -> napi::Result<DeflateStep> {
+        let decoder = self.inner.as_mut().ok_or_else(|| deflate_stream_error(-1))?;
+        let (step, bytes) = decoder
+            .step(&input, capacity, final_input)
+            .map_err(deflate_stream_error)?;
+        Ok(DeflateStep {
+            read: step.read as u32,
+            status: opfs_core::deflate::binding::stream_status(step.status),
+            bytes: Uint8Array::new(bytes.to_vec()),
+        })
+    }
+
+    /// Release the history and staging buffers. Closing more than once is harmless.
+    #[napi]
+    pub fn close(&mut self) {
+        self.inner = None;
+    }
+}
+
+fn deflate_stream_error(status: i32) -> napi::Error {
+    napi::Error::from_reason(format!("DEFLATE stream failed ({status})"))
+}
+
 /// Decode one exact raw, zlib or gzip stream into an owned Node-API byte array.
 #[napi]
 pub fn deflate_read(source: Uint8Array, format: u32, length: f64) -> napi::Result<Uint8Array> {

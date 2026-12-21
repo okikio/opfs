@@ -1,11 +1,11 @@
-/** Admission and status mapping shared by buffered native DEFLATE readers. @module */
+/** Admission and status mapping shared by native DEFLATE readers. @module */
 import { isBytes, toView } from "../bytes.ts";
 import { FormatError } from "../format/error.ts";
 
 /** Decodes one exact raw, zlib or gzip stream. Framed reads check their checksums. */
 export type DeflateRead = (
   source: Uint8Array,
-  format: "deflate-raw" | "deflate" | "gzip",
+  format: DeflateFormat,
   length: number,
 ) => Uint8Array;
 
@@ -14,21 +14,83 @@ export function admitDeflate(source: Uint8Array, format: Parameters<DeflateRead>
   if (!Number.isSafeInteger(length) || length < 0) throw new RangeError("Invalid DEFLATE decoded length.");
   const bytes = toView(source);
   if (bytes.length > 32 * 1024 * 1024 || length > 16 * 1024 * 1024) checkDeflateStatus(-10);
-  let mode: number;
+  return { bytes, mode: deflateMode(format) };
+}
+
+/** One raw stream or one zlib or gzip member. */
+export type DeflateFormat = "deflate-raw" | "deflate" | "gzip";
+
+/** Cumulative limits for a foreign stream, with byte counts up to 2³²−1. */
+export interface DeflateLimits {
+  readonly maxSourceBytes?: number;
+  readonly maxDecodedBytes?: number;
+  readonly maxBlocks?: number;
+}
+
+/** An owned decoder. Dispose it if the consumer stops before verified EOF. */
+export interface DeflateDecoder extends Disposable {
+  /**
+   * Both span sizes must be at most 64 KiB. Resubmit the unconsumed input after "output".
+   * Mark the actual EOF span, including an empty span, with finalInput. Output is provisional until "done".
+   */
+  step(input: Uint8Array, outputBytes: number, finalInput?: boolean): {
+    readonly read: number;
+    readonly bytes: Uint8Array;
+    readonly status: "input" | "output" | "done";
+  };
+}
+
+/** Open one independent, bounded DEFLATE stream. */
+export type CreateDeflateDecoder = (format: DeflateFormat, limits?: DeflateLimits) => DeflateDecoder;
+
+function deflateMode(format: DeflateFormat): number {
   switch (format) {
     case "deflate-raw":
-      mode = 0;
-      break;
+      return 0;
     case "deflate":
-      mode = 1;
-      break;
+      return 1;
     case "gzip":
-      mode = 2;
-      break;
+      return 2;
     default:
       throw new TypeError("Unknown DEFLATE framing.");
   }
-  return { bytes, mode };
+}
+
+/** Validate before passing integers through a u32 binding. */
+export function admitDeflateStream(format: DeflateFormat, limits: DeflateLimits = {}) {
+  const values = [
+    deflateMode(format),
+    limits.maxSourceBytes ?? 64 * 1024 * 1024,
+    limits.maxDecodedBytes ?? 64 * 1024 * 1024,
+    limits.maxBlocks ?? 1_048_576,
+  ] as const;
+  if (values.some((value) => !Number.isInteger(value) || value < 0 || value > 0xffffffff) || values[3] > 1_048_576) {
+    throw new RangeError("Invalid DEFLATE stream limits.");
+  }
+  return values;
+}
+
+/** Validate one step before allocating foreign buffers. */
+export function admitDeflateStep(input: Uint8Array, capacity: number, finalInput: boolean): Uint8Array {
+  if (!isBytes(input) || typeof finalInput !== "boolean") throw new TypeError("Invalid DEFLATE stream input.");
+  const bytes = toView(input);
+  if (bytes.length > 65536 || !Number.isInteger(capacity) || capacity < 0 || capacity > 65536) {
+    throw new RangeError("DEFLATE input and output spans cannot exceed 64 KiB.");
+  }
+  return bytes;
+}
+
+/** Decode a foreign step status and ensure reported progress fits the supplied spans. */
+export function deflateStep(status: number, read: number, length: number, input: number, capacity: number) {
+  if (status < 0) checkDeflateStatus(status);
+  const name = (["input", "output", "done"] as const)[status];
+  if (
+    name === undefined || !Number.isInteger(read) || read < 0 || read > input ||
+    !Number.isInteger(length) || length < 0 || length > capacity ||
+    (name === "input" && read !== input) || (name === "output" && length !== capacity) ||
+    (name === "done" && read !== input)
+  ) throw new TypeError("DEFLATE binding returned invalid stream progress.");
+  return name;
 }
 
 /** Translate the shared bounded decode status without reinterpreting unknown host failures. */
@@ -36,10 +98,12 @@ export function checkDeflateStatus(status: number): void {
   switch (status) {
     case 0:
       return;
+    case -1:
+      throw new TypeError("The DEFLATE stream is closed.");
     case -2:
       throw new RangeError("Invalid DEFLATE binding range.");
     case -10:
-      throw new FormatError("budget-exceeded", "DEFLATE exceeds the buffered profile.");
+      throw new FormatError("budget-exceeded", "DEFLATE exceeds its admitted work or buffered profile.");
     case -11:
       throw new FormatError("invalid-archive", "DEFLATE framing or decoded size is invalid.");
     case -12:

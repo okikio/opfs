@@ -20,7 +20,15 @@
  */
 import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
-import { admitDeflate, checkDeflateStatus, type DeflateRead } from "./deflate.ts";
+import {
+  admitDeflate,
+  admitDeflateStep,
+  admitDeflateStream,
+  checkDeflateStatus,
+  type CreateDeflateDecoder,
+  type DeflateRead,
+  deflateStep,
+} from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
@@ -46,6 +54,16 @@ interface ExportsType {
   opfs_abi_version(): number;
   opfs_xz_simd?(): number;
   opfs_s3_check?(frame: number, length: number): number;
+  opfs_deflate_open?(format: number, input: number, output: number, blocks: number): number;
+  opfs_deflate_step?(
+    handle: number,
+    input: number,
+    length: number,
+    output: number,
+    capacity: number,
+    finalInput: number,
+    receipt: number,
+  ): number;
   opfs_deflate_read?(source: number, size: number, format: number, out: number, length: number): number;
   opfs_binhex_read?(source: number, size: number, offset: number, flags: number, out: number, length: number): number;
   opfs_xz_read?(source: number, size: number, offset: bigint, out: number, length: number): number;
@@ -240,8 +258,51 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     };
   };
 
+  const openDeflate = exports.opfs_deflate_open;
+  const runDeflate = exports.opfs_deflate_step;
+  const createDeflateDecoder: CreateDeflateDecoder | undefined = openDeflate && runDeflate &&
+    ((format, limits) => {
+      live();
+      const handle = openDeflate(...admitDeflateStream(format, limits));
+      const { shut } = state(handle, 0);
+      let closed = false;
+      const decoder = {
+        step(input: Uint8Array, capacity: number, finalInput = false) {
+          live();
+          if (closed) throw new TypeError("The DEFLATE stream is closed.");
+          const bytes = admitDeflateStep(input, capacity, finalInput);
+          return call([bytes], capacity + 8, ([source], target) => {
+            const status = runDeflate(
+              handle,
+              source!,
+              bytes.length,
+              target,
+              capacity,
+              Number(finalInput),
+              target + capacity,
+            );
+            if (status < 0) checkDeflateStatus(status);
+            const memory = exports.memory.buffer;
+            const view = new DataView(memory, target + capacity, 8);
+            const read = view.getUint32(0, true);
+            const written = view.getUint32(4, true);
+            const name = deflateStep(status, read, written, bytes.length, capacity);
+            return { read, bytes: new Uint8Array(memory, target, written).slice(), status: name };
+          });
+        },
+        [Symbol.dispose]() {
+          closed = true;
+          collected.unregister(decoder);
+          shut();
+        },
+      };
+      collected.register(decoder, handle, decoder);
+      return decoder;
+    });
+
   return {
     backend: "wasm",
+    ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     checkS3(frame) {
       live();
       const check = exports.opfs_s3_check;

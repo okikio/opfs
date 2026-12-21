@@ -317,7 +317,7 @@ pub extern "C" fn opfs_update(handle: u32, ptr: *const u8, len: usize) -> i32 {
             State::Crc64(check) => check.update(bytes),
             State::Sha256(digest) => digest.update(bytes),
             State::Xxh32(hash) => hash.update(bytes),
-            State::Bzip(_) | State::Lzma(_) => return STALE,
+            State::Bzip(_) | State::Lzma(_) | State::Deflate(_) => return STALE,
         }
         OK
     })
@@ -331,7 +331,7 @@ pub extern "C" fn opfs_reset(handle: u32) -> i32 {
             State::Crc64(check) => check.reset(),
             State::Sha256(digest) => digest.reset(),
             State::Xxh32(hash) => hash.reset(),
-            State::Bzip(_) | State::Lzma(_) => return STALE,
+            State::Bzip(_) | State::Lzma(_) | State::Deflate(_) => return STALE,
         }
         OK
     })
@@ -344,7 +344,7 @@ pub extern "C" fn opfs_finish(handle: u32, out: *mut u8) -> i32 {
         State::Crc64(check) => output(out, &check.value().to_le_bytes()),
         State::Sha256(digest) => output(out, &digest.digest()),
         State::Xxh32(hash) => output(out, &hash.digest().to_le_bytes()),
-        State::Bzip(_) | State::Lzma(_) => STALE,
+        State::Bzip(_) | State::Lzma(_) | State::Deflate(_) => STALE,
     })
 }
 
@@ -440,6 +440,64 @@ pub unsafe extern "C" fn opfs_binhex_read(
     binding::status(&receipt)
 }
 
+/// Opens a bounded DEFLATE stream. Close a nonzero handle with `opfs_close`.
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_deflate_open(format: u32, input: u32, output: u32, blocks: u32) -> u32 {
+    match opfs_core::deflate::binding::Streaming::new(format, input, output, blocks) {
+        Ok(state) => STATES.with_borrow_mut(|table| table.open(State::Deflate(Box::new(state)))),
+        Err(_) => 0,
+    }
+}
+
+/// Advances a stream and writes two little-endian u32 counts, consumed input and written output.
+/// A negative status leaves the output and receipt untouched. Status 2 confirms exact EOF.
+///
+/// # Safety
+///
+/// The three nonempty regions must be valid and disjoint. The receipt has room for eight bytes.
+/// The input remains immutable and the caller owns both destinations exclusively during this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_deflate_step(
+    handle: u32,
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    final_input: u32,
+    receipt: *mut u8,
+) -> i32 {
+    use opfs_core::deflate::binding::{QUANTUM, stream_status};
+    if length as usize > QUANTUM
+        || capacity as usize > QUANTUM
+        || final_input > 1
+        || receipt.is_null()
+        || (destination.is_null() && capacity != 0)
+    {
+        return RANGE;
+    }
+    let Some(bytes) = input(source, length as usize) else {
+        return RANGE;
+    };
+    with_state(handle, |state| {
+        let State::Deflate(decoder) = state else { return STALE };
+        let (step, written) = match decoder.step(bytes, capacity, final_input != 0) {
+            Ok(result) => result,
+            Err(status) => return status,
+        };
+        let read = (step.read as u32).to_le_bytes();
+        let size = (step.written as u32).to_le_bytes();
+        // SAFETY: the caller grants distinct, writable ranges for the output and receipt.
+        unsafe {
+            core::ptr::copy_nonoverlapping(read.as_ptr(), receipt, 4);
+            core::ptr::copy_nonoverlapping(size.as_ptr(), receipt.add(4), 4);
+            if !written.is_empty() {
+                core::ptr::copy_nonoverlapping(written.as_ptr(), destination, written.len());
+            }
+        }
+        stream_status(step.status)
+    })
+}
+
 /// Decode one raw, zlib or gzip stream into caller memory after exact verification.
 ///
 /// # Safety
@@ -492,6 +550,76 @@ pub unsafe extern "C" fn opfs_s3_check(frame: *const u8, length: usize) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deflate_stream_checks_eof_and_rejects_stale_handles() {
+        let input = [0x73u8, 4, 0];
+        let mut bytes = [99u8; 2];
+        let mut receipt = [99u8; 10];
+        let handle = opfs_deflate_open(0, 3, 1, 1);
+        assert_ne!(handle, 0);
+        // SAFETY: the three caller spans are live and disjoint. Receipt starts at an unaligned byte.
+        unsafe {
+            assert_eq!(
+                opfs_deflate_step(
+                    handle,
+                    input.as_ptr(),
+                    3,
+                    bytes.as_mut_ptr(),
+                    1,
+                    0,
+                    receipt.as_mut_ptr().add(1)
+                ),
+                0
+            );
+            assert_eq!(bytes, [65, 99]);
+            assert_eq!(&receipt[1..9], &[3, 0, 0, 0, 1, 0, 0, 0]);
+            assert_eq!(
+                opfs_deflate_step(
+                    handle,
+                    core::ptr::null(),
+                    0,
+                    core::ptr::null_mut(),
+                    0,
+                    1,
+                    receipt.as_mut_ptr().add(1)
+                ),
+                2
+            );
+            assert_eq!(&receipt[1..9], &[0; 8]);
+            assert_eq!(opfs_close(handle), OK);
+            assert_eq!(
+                opfs_deflate_step(
+                    handle,
+                    core::ptr::null(),
+                    0,
+                    core::ptr::null_mut(),
+                    0,
+                    1,
+                    receipt.as_mut_ptr().add(1)
+                ),
+                STALE
+            );
+            let truncated = opfs_deflate_open(0, 2, 1, 1);
+            bytes.fill(99);
+            receipt.fill(99);
+            assert_eq!(
+                opfs_deflate_step(
+                    truncated,
+                    input.as_ptr(),
+                    2,
+                    bytes.as_mut_ptr(),
+                    1,
+                    1,
+                    receipt.as_mut_ptr().add(1)
+                ),
+                opfs_core::deflate::binding::INVALID
+            );
+            assert_eq!(bytes, [99; 2]);
+            assert_eq!(receipt, [99; 10]);
+            assert_eq!(opfs_close(truncated), OK);
+        }
+    }
 
     #[test]
     fn deflate_does_not_publish_failed_output() {

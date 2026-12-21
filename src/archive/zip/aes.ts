@@ -186,7 +186,7 @@ async function readAesDeflate(
     options.signal?.throwIfAborted();
     budget.output(length);
     const selected = new Uint8Array(length);
-    const transform = zipInflate(full, options.inflate);
+    const transform = zipInflate(full, options.inflate, options.native);
     let position = 0;
     const abort = new AbortController();
     const signal = options.signal ? AbortSignal.any([options.signal, abort.signal]) : abort.signal;
@@ -207,7 +207,13 @@ async function readAesDeflate(
     }
     const remaining = budget.limits.maxDecodedBytes - budget.inspect().decodedBytes;
     const reader = (transform?.readable ??
-      zipInflatePortable(input, compressed.length, full ? remaining : Math.min(remaining, offset + length), 1024))
+      zipInflatePortable(
+        input,
+        compressed.length,
+        full ? remaining : Math.min(remaining, offset + length),
+        1024,
+        options.native,
+      ))
       .getReader();
     const writing = transform && input.pipeTo(transform.writable, { signal });
     // The hidden pipeThrough promise would not provide a settlement barrier before compressed-buffer retirement.

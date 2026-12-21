@@ -5,6 +5,7 @@ import { assertInteger, createFormatLedger, resolveLimits } from "../format/budg
 import type { FormatWorkType } from "../format/budget.ts";
 import { FormatError, invalid } from "../format/error.ts";
 import { crc32 } from "../hash.ts";
+import type { DeflateDecoder } from "../native/deflate.ts";
 import { DeflateBits, Inflate } from "./deflate.ts";
 import type { CompressionOptionsType } from "./native.ts";
 import { adler32, zlibWindow } from "./zlib.ts";
@@ -55,7 +56,10 @@ function decode(
   if (inputBytes > 65536) throw new RangeError("Codec inputChunkBytes cannot exceed 64 KiB.");
   signal?.throwIfAborted();
 
+  const build = memberEnd ? undefined : options.native?.createDeflateDecoder?.bind(options.native);
   const empty = new Uint8Array();
+  let foreign: DeflateDecoder | undefined;
+  let needsInput = true;
   const bits = new DeflateBits(empty);
   let input: Uint8Array = empty;
   let offset = 0;
@@ -81,12 +85,19 @@ function decode(
       input = empty;
       bits.bytes = empty;
       inflate = undefined;
-      try {
-        if (!ended && !sourceFailed) await reader?.cancel(reason);
-      } finally {
-        reader?.releaseLock();
-        reader = undefined;
-      }
+      const decoder = foreign;
+      foreign = undefined;
+      await close([
+        () => decoder?.[Symbol.dispose](),
+        async () => {
+          try {
+            if (!ended && !sourceFailed) await reader?.cancel(reason);
+          } finally {
+            reader?.releaseLock();
+            reader = undefined;
+          }
+        },
+      ]);
     })();
 
   const fail = async (reason: unknown): Promise<void> => {
@@ -101,8 +112,8 @@ function decode(
     void fail(signal?.reason);
   }
 
-  /** Read lazily and keep budget accounting at the stream boundary, before feeding the decoder. */
-  async function refill(): Promise<boolean> {
+  /** Read lazily and charge each producer chunk once, independently of decoder input spans. */
+  async function acquire(): Promise<boolean> {
     while (offset >= input.length) {
       if (ended || retirement) return false;
       signal?.throwIfAborted();
@@ -128,6 +139,11 @@ function decode(
         throw new FormatError("budget-exceeded", "Compression producer chunk limit exceeded.");
       }
     }
+    return true;
+  }
+
+  async function refill(): Promise<boolean> {
+    if (!await acquire()) return false;
     const end = Math.min(offset + inputBytes, input.length);
     bits.supply(input.subarray(offset, end));
     supplied += end - offset;
@@ -198,6 +214,43 @@ function decode(
     }
   }
 
+  const capacity = () => Math.min(Math.max(1, remaining), outputBytes, codecMaximum, 65536);
+  const publish = (chunk: Uint8Array): void => {
+    reserve("decodedBytes", chunk.length);
+    reserve("outputBytes", chunk.length);
+    remaining -= chunk.length;
+    controller.enqueue(chunk);
+  };
+
+  /** A kernel can still emit bytes after consuming its input. Drain it before awaiting the next producer read. */
+  async function pullForeign(decoder: DeflateDecoder): Promise<void> {
+    while (!retirement) {
+      if (needsInput && !ended) await acquire();
+      if (retirement) return;
+      const end = Math.min(offset + inputBytes, input.length);
+      const result = decoder.step(input.subarray(offset, end), capacity(), ended);
+      offset += result.read;
+      needsInput = result.status === "input";
+      if (needsInput && ended) throw invalid("DEFLATE stream ended before completion.");
+      if (result.status === "done") {
+        if (!ended) throw invalid("DEFLATE decoder reported completion before source EOF.");
+        try {
+          await retire();
+          signal?.throwIfAborted();
+          if (result.bytes.length) publish(result.bytes);
+          controller.close();
+        } catch (reason) {
+          if (!cancelled) controller.error(reason);
+        }
+        return;
+      }
+      if (result.bytes.length) {
+        publish(result.bytes);
+        return;
+      }
+    }
+  }
+
   return new ReadableStream<Uint8Array>({
     start(value) {
       controller = value;
@@ -206,6 +259,14 @@ function decode(
     async pull(value) {
       if (retirement) return;
       try {
+        if (build) {
+          if (!foreign) {
+            foreign = build(format, { maxSourceBytes: limits.maxSourceBytes, maxDecodedBytes: remaining });
+            reader = (typeof source === "function" ? source() : source).getReader();
+          }
+          await pullForeign(foreign);
+          return;
+        }
         if (!inflate) {
           reader = (typeof source === "function" ? source() : source).getReader();
           let window = 32768;
@@ -216,7 +277,7 @@ function decode(
         }
         if (!inflate.done) {
           // At the exact limit, allow a one-byte probe for surplus decoded data or a valid end marker.
-          const output = new Uint8Array(Math.min(Math.max(1, remaining), outputBytes, codecMaximum, 65536));
+          const output = new Uint8Array(capacity());
           let at = inflate.fill(output);
           while (!inflate.done && at < output.length) {
             if (!await refill()) throw invalid("DEFLATE data is truncated.");
@@ -224,15 +285,12 @@ function decode(
             at = inflate.fill(output, at);
           }
           if (at > 0) {
-            reserve("decodedBytes", at);
-            reserve("outputBytes", at);
-            remaining -= at;
             const chunk = at === output.length ? output : output.slice(0, at);
             if (format === "gzip") {
               checksum = crc32(chunk, checksum);
               size = (size + at) >>> 0;
             } else if (format === "deflate") checksum = adler32(chunk, checksum);
-            value.enqueue(chunk);
+            publish(chunk);
             return;
           }
         }

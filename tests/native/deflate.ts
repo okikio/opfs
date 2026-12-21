@@ -3,6 +3,12 @@ import { readFile } from "node:fs/promises";
 import { expect } from "@std/expect";
 import type { DeflateRead } from "#src/native/deflate.ts";
 
+import { decompressStream } from "#src/codec/native.ts";
+import { openZip } from "#src/archive/zip/mod.ts";
+import { createByteSource } from "#src/source.ts";
+import type { Native } from "#src/native/types.ts";
+import { zipFixture } from "#tests/harness/zip.ts";
+
 const root = new URL("../../crates/core/tests/fixtures/deflate/", import.meta.url);
 
 export async function deflateEquivalence(read: DeflateRead): Promise<void> {
@@ -27,4 +33,125 @@ export async function deflateEquivalence(read: DeflateRead): Promise<void> {
   }
   expect(() => read(new Uint8Array(), "gzip", 16 * 1024 * 1024 + 1)).toThrow("buffered profile");
   expect(read(Uint8Array.of(3, 0), "deflate-raw", 0)).toEqual(new Uint8Array());
+}
+
+/** Run the same incremental stream, ZIP and lifecycle checks through each backend. */
+export async function streamingDeflateEquivalence(native: Native): Promise<void> {
+  const create = native.createDeflateDecoder?.bind(native);
+  if (!create) throw new Error("The backend does not expose a DEFLATE stream.");
+  const expected = Uint8Array.from({ length: 135001 }, (_, index) => ((index % 7001) * 23) % 251);
+  for (
+    const [name, format] of [["dynamic.raw", "deflate-raw"], ["dynamic.zlib", "deflate"], [
+      "dynamic.gzip",
+      "gzip",
+    ]] as const
+  ) {
+    const input = new Uint8Array(await readFile(new URL(name, root)));
+    let at = 0;
+    let requests = 0;
+    const source = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        requests++;
+        if (at === input.length) return controller.close();
+        const end = Math.min(at + 19, input.length);
+        controller.enqueue(input.subarray(at, end));
+        at = end;
+      },
+    }, { highWaterMark: 0 });
+    const decoded = decompressStream(source, format, {
+      native,
+      maxSourceBytes: input.length,
+      maxDecodedBytes: expected.length,
+      maxOutputBytes: expected.length,
+      outputChunkBytes: 257,
+      inputChunkBytes: 13,
+    });
+    expect(source.locked).toBe(false);
+    const result = new Uint8Array(await new Response(decoded).arrayBuffer());
+    expect(result).toEqual(expected);
+    expect(requests).toBe(Math.ceil(input.length / 19) + 1);
+    expect(source.locked).toBe(false);
+  }
+
+  // A ZIP read has to verify the CRC after collecting the descriptor's selected interval.
+  const packed = new Uint8Array(await readFile(new URL("dynamic.raw", root)));
+  const zip = await openZip(createByteSource(zipFixture([{ name: "body", bytes: expected, packed }])));
+  const result = await zip.read(zip.entries[0]!.id, { offset: 65537, length: 11, verify: true, native });
+  expect(result.bytes).toEqual(expected.slice(65537, 65548));
+  expect(result.integrity).toBe("checksum-verified");
+  expect(result.work.decodedBytes).toBe(expected.length);
+
+  using state = create("deflate-raw", { maxBlocks: 1, maxSourceBytes: 3, maxDecodedBytes: 1 });
+  const first = state.step(Uint8Array.of(0x73, 4, 0), 1);
+  expect(first).toEqual({ read: 3, bytes: Uint8Array.of(65), status: "input" });
+  const final = state.step(new Uint8Array(), 0, true);
+  expect(final).toEqual({ read: 0, bytes: new Uint8Array(), status: "done" });
+  state[Symbol.dispose]();
+  expect(() => state.step(new Uint8Array(), 1)).toThrow("closed");
+
+  const gzip = new Uint8Array(await readFile(new URL("dynamic.gzip", root)));
+  gzip[gzip.length - 8] = gzip[gzip.length - 8]! ^ 1;
+  const abort = new Error("consumer finished preview");
+  let retired: unknown;
+  const source = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.enqueue(gzip);
+    },
+    cancel(reason) {
+      retired = reason;
+    },
+  }, { highWaterMark: 0 });
+  let closed = 0;
+  const tracked: Native = {
+    ...native,
+    createDeflateDecoder(format, limits) {
+      const decoder = create(format, limits);
+      return {
+        step: decoder.step.bind(decoder),
+        [Symbol.dispose]() {
+          closed++;
+          decoder[Symbol.dispose]();
+        },
+      };
+    },
+  };
+  const preview = decompressStream(source, "gzip", { native: tracked, outputChunkBytes: 8 }).getReader();
+  expect((await preview.read()).value).toEqual(expected.slice(0, 8));
+  await preview.cancel(abort);
+  expect(retired).toBe(abort);
+  expect(source.locked).toBe(false);
+  expect(closed).toBe(1);
+
+  const corrupt = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(gzip);
+      controller.close();
+    },
+  });
+  await expect(new Response(decompressStream(corrupt, "gzip", { native: tracked })).arrayBuffer()).rejects
+    .toMatchObject({ code: "checksum-mismatch" });
+  expect(corrupt.locked).toBe(false);
+  expect(closed).toBe(2);
+
+  let waiting!: () => void;
+  const pendingSource = new Promise<void>((resolve) => {
+    waiting = resolve;
+  });
+  const blocked = new ReadableStream<Uint8Array>({
+    pull() {
+      waiting();
+    },
+    cancel(reason) {
+      retired = reason;
+    },
+  }, { highWaterMark: 0 });
+  const signal = new AbortController();
+  const blockedReader = decompressStream(blocked, "gzip", { native: tracked, signal: signal.signal }).getReader();
+  const pending = blockedReader.read();
+  await pendingSource;
+  signal.abort(abort);
+  await expect(pending).rejects.toBe(abort);
+  expect(blocked.locked).toBe(false);
+  expect(retired).toBe(abort);
+  expect(closed).toBe(3);
 }

@@ -8,6 +8,8 @@
  * @module
  */
 
+import type { CreateDeflateDecoder } from "./deflate.ts";
+
 /** An incremental check or digest that follows a message in chunks. */
 export interface Checksum {
   /** Starts a new message. */
@@ -142,6 +144,8 @@ export type NativeBackendType = "pure" | "wasm" | "node" | "ffi";
 export interface Native {
   /** Where the kernels run. */
   readonly backend: NativeBackendType;
+  /** Opens a bounded raw, zlib or gzip streaming decoder. */
+  readonly createDeflateDecoder?: CreateDeflateDecoder;
   /** Advances a CRC-32 register over `bytes`. The register starts at `0xffffffff`; the caller applies the final XOR. */
   readonly crc32?: (bytes: Uint8Array, state?: number) => number;
   /** Opens a CRC-64/XZ check. */

@@ -178,8 +178,32 @@ compressed input at 32 MiB and output at 16 MiB. The C ABI leaves the destinatio
 `{ deflate: true }` when opening a C ABI library to require the additive symbol. The buffered operation validates record
 framing before returning the output.
 
-The portable stream APIs remain the entry point for incremental TypeScript reads. The two Wasm artifacts include the
-same scalar DEFLATE decoder. The SIMD artifact can use SIMD in other kernels.
+Pass a loaded backend as `native` to `decompressStream()` or to a ZIP method-8 read. The source still uses Web Streams
+or an addressable ZIP source. The backend holds only a history window, framing state and one bounded staging span. Read
+a returned stream to EOF for the final-block and trailer checks. Cancelling retires both the decoder and the producer.
+The TypeScript path remains available.
+
+```ts
+import { decompressStream } from "@okikio/opfs/codec/native";
+import { createRawEmbeddedWasmNative } from "@okikio/opfs/native/embedded-raw";
+
+export async function unpack(input: ReadableStream<Uint8Array>, sink: WritableStream<Uint8Array>) {
+  using native = await createRawEmbeddedWasmNative();
+  await decompressStream(input, "gzip", { native, maxDecodedBytes: 16 * 1024 * 1024 }).pipeTo(sink);
+}
+```
+
+Cargo consumers can use `FrameDecoder` for incremental gzip and zlib and `Decoder` for raw DEFLATE with container-owned
+framing. Consumers of the low-level foreign adapters can call `createDeflateDecoder(format, limits)` instead. Each step
+accepts at most 64 KiB of input and output. Advance the input by the returned `read` count, feed the unconsumed bytes
+again, and mark physical EOF with `finalInput: true`. A stream can confirm EOF with a final empty call. Dispose the
+decoder on completion, error or early stop. An opened C ABI library requires `{ deflateStreaming: true }` for the
+additive streaming symbols.
+
+The C ABI exposes `opfs_deflate_open`, `opfs_deflate_step` and the existing `opfs_close`. The step call writes a receipt
+with two little-endian u32 counts for the consumed and written prefixes. The receipt and output remain untouched on
+error. Status 0 requests input, status 1 requests output, and status 2 confirms verification at EOF. Both Wasm artifacts
+currently use the same scalar DEFLATE decoder.
 
 ## Optional Brotli and Zstandard
 

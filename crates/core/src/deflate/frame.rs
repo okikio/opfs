@@ -1,6 +1,6 @@
-//! Exact raw, zlib and gzip framing around the resumable decoder.
+//! Exact raw, zlib and gzip framing around the resumable DEFLATE state.
 
-use super::{Decoder, Error, Limits, Status};
+use super::{Error, Limits, Raw, Status, Step};
 
 /// One raw stream or one member around raw DEFLATE.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -13,16 +13,14 @@ pub enum Format {
     Gzip,
 }
 
-/// Decode one exact stream and verify its frame, returning the number of bytes written.
+/// Decode one exact stream without allocating, returning the number of bytes written.
 ///
-/// Gzip requires a 32 KiB history window. Zlib uses the declared window, up to 32 KiB. The supplied
-/// output can be larger than the decoded stream. No allocation is performed, and any surplus bytes
-/// after the final raw block or frame cause refusal.
+/// Gzip requires a 32 KiB history window. Zlib uses its declared window, up to 32 KiB. The supplied
+/// output can be larger than the decoded stream. Surplus bytes after the final block or trailer are refused.
 ///
 /// # Errors
 ///
-/// Returns a framing, checksum or policy error. On error, any bytes already written have no
-/// validity receipt. Treat the output as scratch until this function succeeds.
+/// Returns a framing, checksum or policy error. On error, treat the entire output as scratch.
 pub fn decode(
     format: Format,
     input: &[u8],
@@ -30,97 +28,314 @@ pub fn decode(
     history: &mut [u8],
     limits: Limits,
 ) -> Result<usize, Error> {
-    if input.len() > limits.input_bytes {
-        return Err(Error::InputLimit);
-    }
-    let (start, end, window) = match format {
-        Format::Raw => (0, input.len(), history.len()),
-        Format::Zlib => {
-            let [method, flags, ..] = input else {
-                return Err(Error::Truncated);
-            };
-            let scale = method >> 4;
-            if method & 15 != 8 || scale > 7 || u16::from_be_bytes([*method, *flags]) % 31 != 0 {
-                return Err(Error::Header);
-            }
-            if flags & 32 != 0 {
-                return Err(Error::Dictionary);
-            }
-            (2, input.len().checked_sub(4).ok_or(Error::Truncated)?, 1 << (scale + 8))
-        }
-        Format::Gzip => (
-            gzip_header(input)?,
-            input.len().checked_sub(8).ok_or(Error::Truncated)?,
-            32768,
-        ),
-    };
-    let packed = input.get(start..end).ok_or(Error::Truncated)?;
-    let mut decoder = Decoder::new(history.get_mut(..window).ok_or(Error::Window)?, &[], limits)?;
-    let step = decoder.step(packed, output)?;
+    let mut decoder = FrameDecoder::new(format, history, limits)?;
+    let step = decoder.step(input, output, true)?;
     match step.status {
-        Status::Input => return Err(Error::Truncated),
-        Status::Output => return Err(Error::OutputLimit),
-        Status::Done if step.read != packed.len() => return Err(Error::Trailing),
-        Status::Done => {}
+        Status::Done => Ok(step.written),
+        Status::Output => Err(Error::OutputLimit),
+        Status::Input => Err(Error::Truncated),
     }
-    let decoded = &output[..step.written];
-    match format {
-        Format::Raw => {}
-        Format::Zlib => {
-            if input[end..] != adler32(decoded).to_be_bytes() {
-                return Err(Error::Checksum);
-            }
-        }
-        Format::Gzip => {
-            let crc = !crate::crc32(decoded, u32::MAX);
-            if input[end..end + 4] != crc.to_le_bytes() || input[end + 4..] != (decoded.len() as u32).to_le_bytes() {
-                return Err(Error::Checksum);
-            }
-        }
-    }
-    Ok(step.written)
 }
 
-fn gzip_header(input: &[u8]) -> Result<usize, Error> {
-    let fixed = input.get(..10).ok_or(Error::Truncated)?;
-    if fixed[..3] != [31, 139, 8] || fixed[3] & 224 != 0 {
-        return Err(Error::Header);
+#[derive(Clone, Copy, Debug)]
+enum Phase {
+    Header,
+    ExtraLength,
+    Extra(usize),
+    Name,
+    Comment,
+    HeaderCrc,
+    Deflate,
+    Trailer,
+    End,
+}
+
+/// Advance a single raw, gzip or zlib stream across arbitrary input and output spans.
+///
+/// Uses either a caller-owned history window or, with the `alloc` feature, an owned window. The
+/// only input carried across calls is framing and token state. Provisional plaintext must not
+/// be treated as verified until the caller observes `Status::Done`.
+#[derive(Clone, Debug)]
+pub struct FrameDecoder<History> {
+    history: History,
+    window: usize,
+    raw: Raw,
+    format: Format,
+    phase: Phase,
+    limits: Limits,
+    input: usize,
+    output: u32,
+    checksum: u32,
+    failed: bool,
+    final_remaining: Option<usize>,
+    flags: u8,
+    field: [u8; 10],
+    held: usize,
+}
+
+impl<'a> FrameDecoder<&'a mut [u8]> {
+    /// Start a stream using a borrowed history window.
+    ///
+    /// # Errors
+    ///
+    /// Rejects an invalid history extent. A frame that declares a larger window is refused when read.
+    pub fn new(format: Format, history: &'a mut [u8], limits: Limits) -> Result<Self, Error> {
+        Self::with_history(format, history, limits)
     }
-    let flags = fixed[3];
-    let mut at = 10;
-    if flags & 4 != 0 {
-        let [a, b, ..] = input.get(at..).ok_or(Error::Truncated)? else {
-            return Err(Error::Truncated);
+}
+
+#[cfg(feature = "alloc")]
+impl FrameDecoder<alloc::vec::Vec<u8>> {
+    /// Start a stream using an owned 32 KiB history window.
+    ///
+    /// # Errors
+    ///
+    /// Returns a limit error if the history allocation cannot be reserved.
+    pub fn owned(format: Format, limits: Limits) -> Result<Self, Error> {
+        let mut history = alloc::vec::Vec::new();
+        history.try_reserve_exact(32768).map_err(|_| Error::OutputLimit)?;
+        history.resize(32768, 0);
+        Self::with_history(format, history, limits)
+    }
+}
+
+impl<History: AsMut<[u8]>> FrameDecoder<History> {
+    fn with_history(format: Format, mut history: History, limits: Limits) -> Result<Self, Error> {
+        let bytes = history.as_mut();
+        if format == Format::Gzip && bytes.len() != 32768 {
+            return Err(Error::Window);
+        }
+        let window = bytes.len();
+        let raw = Raw::new(bytes, &[], limits)?;
+        Ok(Self {
+            history,
+            window,
+            raw,
+            format,
+            phase: if format == Format::Raw {
+                Phase::Deflate
+            } else {
+                Phase::Header
+            },
+            limits,
+            input: 0,
+            output: 0,
+            checksum: if format == Format::Gzip { u32::MAX } else { 1 },
+            failed: false,
+            final_remaining: None,
+            flags: 0,
+            field: [0; 10],
+            held: 0,
+        })
+    }
+
+    /// Feed this span and write into the supplied output. Supply the unconsumed input again after
+    /// `Status::Output`. Set `final_input` only when the supplied span ends at physical EOF.
+    /// Keep it set while draining any remaining output from that final span.
+    ///
+    /// The decoder requires physical EOF even if its final block or trailer already ended. An
+    /// empty final span can confirm EOF. Any additional bytes cause a trailing-data error.
+    ///
+    /// # Errors
+    ///
+    /// Errors are terminal. Discard this call's output if it fails. EOF without a complete stream
+    /// is truncation.
+    pub fn step(&mut self, input: &[u8], output: &mut [u8], final_input: bool) -> Result<Step, Error> {
+        if self.failed {
+            return Err(Error::Failed);
+        }
+        if let Some(remaining) = self.final_remaining {
+            if input.len() > remaining {
+                self.failed = true;
+                return Err(Error::Trailing);
+            }
+            if !final_input || input.len() != remaining {
+                self.failed = true;
+                return Err(Error::Truncated);
+            }
+        }
+        if input.len() > self.limits.input_bytes - self.input {
+            self.failed = true;
+            return Err(Error::InputLimit);
+        }
+        let result = self.drive(input, output, final_input);
+        match result {
+            Ok(step) if step.status == Status::Input && final_input => {
+                self.failed = true;
+                Err(Error::Truncated)
+            }
+            Ok(step) => {
+                self.input += step.read;
+                if final_input {
+                    self.final_remaining = Some(input.len() - step.read);
+                }
+                Ok(step)
+            }
+            Err(error) => {
+                self.failed = true;
+                Err(error)
+            }
+        }
+    }
+
+    fn drive(&mut self, input: &[u8], output: &mut [u8], final_input: bool) -> Result<Step, Error> {
+        let mut read = 0;
+        let mut written = 0;
+        let status = loop {
+            match self.phase {
+                Phase::Header if self.format == Format::Zlib => {
+                    if !self.field(input, &mut read, 2, false) {
+                        break Status::Input;
+                    }
+                    let [method, flags] = [self.field[0], self.field[1]];
+                    let scale = method >> 4;
+                    if method & 15 != 8 || scale > 7 || u16::from_be_bytes([method, flags]) % 31 != 0 {
+                        return Err(Error::Header);
+                    }
+                    if flags & 32 != 0 {
+                        return Err(Error::Dictionary);
+                    }
+                    let window = 1 << (scale + 8);
+                    if window > self.window {
+                        return Err(Error::Window);
+                    }
+                    self.window = window;
+                    self.phase = Phase::Deflate;
+                }
+                Phase::Header => {
+                    if !self.field(input, &mut read, 10, true) {
+                        break Status::Input;
+                    }
+                    if self.field[..3] != [31, 139, 8] || self.field[3] & 224 != 0 {
+                        return Err(Error::Header);
+                    }
+                    self.flags = self.field[3];
+                    self.gzip_next();
+                }
+                Phase::ExtraLength => {
+                    if !self.field(input, &mut read, 2, true) {
+                        break Status::Input;
+                    }
+                    self.phase = Phase::Extra(usize::from(u16::from_le_bytes([self.field[0], self.field[1]])));
+                }
+                Phase::Extra(remaining) => {
+                    let count = remaining.min(input.len() - read);
+                    self.checksum = crate::crc32(&input[read..read + count], self.checksum);
+                    read += count;
+                    if count != remaining {
+                        self.phase = Phase::Extra(remaining - count);
+                        break Status::Input;
+                    }
+                    self.gzip_next();
+                }
+                Phase::Name | Phase::Comment => {
+                    let bytes = &input[read..];
+                    let zero = bytes.iter().position(|&byte| byte == 0);
+                    let count = zero.map_or(bytes.len(), |index| index + 1);
+                    self.checksum = crate::crc32(&bytes[..count], self.checksum);
+                    read += count;
+                    if zero.is_none() {
+                        break Status::Input;
+                    }
+                    self.gzip_next();
+                }
+                Phase::HeaderCrc => {
+                    if !self.field(input, &mut read, 2, false) {
+                        break Status::Input;
+                    }
+                    if !self.checksum as u16 != u16::from_le_bytes([self.field[0], self.field[1]]) {
+                        return Err(Error::Checksum);
+                    }
+                    self.gzip_next();
+                }
+                Phase::Deflate => {
+                    let step = self
+                        .raw
+                        .step(&mut self.history.as_mut()[..self.window], &input[read..], output)?;
+                    read += step.read;
+                    written = step.written;
+                    let bytes = &output[..written];
+                    self.output = self.output.wrapping_add(written as u32);
+                    self.checksum = match self.format {
+                        Format::Raw => self.checksum,
+                        Format::Zlib => adler32(bytes, self.checksum),
+                        Format::Gzip => crate::crc32(bytes, self.checksum),
+                    };
+                    if step.status != Status::Done {
+                        break step.status;
+                    }
+                    self.phase = if self.format == Format::Raw {
+                        Phase::End
+                    } else {
+                        Phase::Trailer
+                    };
+                }
+                Phase::Trailer => {
+                    let size = if self.format == Format::Zlib { 4 } else { 8 };
+                    if !self.field(input, &mut read, size, false) {
+                        break Status::Input;
+                    }
+                    let valid = if self.format == Format::Zlib {
+                        self.field[..4] == self.checksum.to_be_bytes()
+                    } else {
+                        self.field[..4] == (!self.checksum).to_le_bytes()
+                            && self.field[4..8] == self.output.to_le_bytes()
+                    };
+                    if !valid {
+                        return Err(Error::Checksum);
+                    }
+                    self.phase = Phase::End;
+                }
+                Phase::End => {
+                    if read != input.len() {
+                        return Err(Error::Trailing);
+                    }
+                    break if final_input { Status::Done } else { Status::Input };
+                }
+            }
         };
-        at += 2;
-        let length = usize::from(u16::from_le_bytes([*a, *b]));
-        if length > input.len() - at {
-            return Err(Error::Truncated);
-        }
-        at += length;
+        Ok(Step { read, written, status })
     }
-    for flag in [8, 16] {
-        if flags & flag != 0 {
-            let remaining = input.get(at..).ok_or(Error::Truncated)?;
-            at += remaining.iter().position(|&byte| byte == 0).ok_or(Error::Truncated)? + 1;
+
+    /// Carry only the bytes of the current fixed-width framing field.
+    fn field(&mut self, input: &[u8], read: &mut usize, size: usize, crc: bool) -> bool {
+        let count = (size - self.held).min(input.len() - *read);
+        let bytes = &input[*read..*read + count];
+        self.field[self.held..self.held + count].copy_from_slice(bytes);
+        if crc {
+            self.checksum = crate::crc32(bytes, self.checksum);
         }
-    }
-    if flags & 2 != 0 {
-        let [a, b, ..] = input.get(at..).ok_or(Error::Truncated)? else {
-            return Err(Error::Truncated);
-        };
-        let header_crc = !crate::crc32(&input[..at], u32::MAX) as u16;
-        if header_crc != u16::from_le_bytes([*a, *b]) {
-            return Err(Error::Checksum);
+        self.held += count;
+        *read += count;
+        if self.held == size {
+            self.held = 0;
+            return true;
         }
-        at += 2;
+        false
     }
-    Ok(at)
+
+    /// Consume optional gzip fields in wire order and start a fresh payload checksum.
+    fn gzip_next(&mut self) {
+        for (flag, phase) in [
+            (4, Phase::ExtraLength),
+            (8, Phase::Name),
+            (16, Phase::Comment),
+            (2, Phase::HeaderCrc),
+        ] {
+            if self.flags & flag != 0 {
+                self.phase = phase;
+                self.flags &= !flag;
+                return;
+            }
+        }
+        self.checksum = u32::MAX;
+        self.phase = Phase::Deflate;
+    }
 }
 
 /// Each 5552-byte group keeps both unreduced sums within u32.
-fn adler32(bytes: &[u8]) -> u32 {
-    let (mut low, mut high) = (1u32, 0u32);
+fn adler32(bytes: &[u8], checksum: u32) -> u32 {
+    let (mut low, mut high) = (checksum & 65535, checksum >> 16);
     for chunk in bytes.chunks(5552) {
         for &byte in chunk {
             low += u32::from(byte);

@@ -2,6 +2,7 @@
 
 use super::{Cursor, Error};
 
+#[derive(Clone, Debug)]
 pub(super) struct Tree {
     counts: [u16; 16],
     symbols: [u16; 288],

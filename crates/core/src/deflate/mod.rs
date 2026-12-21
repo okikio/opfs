@@ -9,7 +9,7 @@ pub mod binding;
 mod frame;
 mod huffman;
 
-pub use frame::{Format, decode};
+pub use frame::{Format, FrameDecoder, decode};
 use huffman::{Alphabet, FIXED_DISTANCE, FIXED_LITERAL, Tree};
 
 const ORDER: [usize; 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
@@ -90,7 +90,7 @@ pub struct Step {
     pub status: Status,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Bits {
     value: u64,
     count: u8,
@@ -130,7 +130,7 @@ impl Cursor<'_> {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum Phase {
     Block,
     StoredLength,
@@ -147,6 +147,11 @@ enum Phase {
 /// Stateful RFC 1951 reader. Input and output can stop at any byte boundary.
 pub struct Decoder<'a> {
     window: &'a mut [u8],
+    raw: Raw,
+}
+
+#[derive(Clone, Debug)]
+struct Raw {
     limits: Limits,
     phase: Phase,
     bits: Bits,
@@ -174,6 +179,27 @@ impl<'a> Decoder<'a> {
     ///
     /// Rejects a history size that is outside the supported window or cannot hold the dictionary.
     pub fn new(window: &'a mut [u8], dictionary: &[u8], limits: Limits) -> Result<Self, Error> {
+        let raw = Raw::new(window, dictionary, limits)?;
+        Ok(Self { window, raw })
+    }
+
+    /// Drive the decoder until input or output must be replenished, or until the final block ends.
+    ///
+    /// Advance both spans by the returned widths. Once the producer reaches EOF, `Status::Input` means
+    /// a truncated stream. A caller can stop between steps and discard the state to cancel. To bound
+    /// cancellation latency, supply bounded input and output spans along with finite per-member limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns a terminal format or policy error. Discard this call's output on error. Already delivered
+    /// streaming prefixes remain provisional until the caller validates the envelope and its trailer.
+    pub fn step(&mut self, input: &[u8], output: &mut [u8]) -> Result<Step, Error> {
+        self.raw.step(self.window, input, output)
+    }
+}
+
+impl Raw {
+    fn new(window: &mut [u8], dictionary: &[u8], limits: Limits) -> Result<Self, Error> {
         if !(256..=32768).contains(&window.len()) || !window.len().is_power_of_two() || dictionary.len() > window.len()
         {
             return Err(Error::Window);
@@ -181,7 +207,6 @@ impl<'a> Decoder<'a> {
         window[..dictionary.len()].copy_from_slice(dictionary);
         let head = dictionary.len() & (window.len() - 1);
         Ok(Self {
-            window,
             limits,
             phase: Phase::Block,
             bits: Bits::default(),
@@ -200,17 +225,7 @@ impl<'a> Decoder<'a> {
         })
     }
 
-    /// Drive the decoder until input or output must be replenished, or until the final block ends.
-    ///
-    /// Advance both spans by the returned widths. Once the producer reaches EOF, `Status::Input` means
-    /// a truncated stream. A caller can stop between steps and discard the state to cancel. To bound
-    /// cancellation latency, supply bounded input and output spans along with finite per-member limits.
-    ///
-    /// # Errors
-    ///
-    /// Returns a terminal format or policy error. Discard this call's output on error. Already delivered
-    /// streaming prefixes remain provisional until the caller validates the envelope and its trailer.
-    pub fn step(&mut self, input: &[u8], output: &mut [u8]) -> Result<Step, Error> {
+    fn step(&mut self, window: &mut [u8], input: &[u8], output: &mut [u8]) -> Result<Step, Error> {
         if self.failed {
             return Err(Error::Failed);
         }
@@ -222,7 +237,7 @@ impl<'a> Decoder<'a> {
             used: 0,
         };
         let mut written = 0;
-        let status = match self.drive(&mut cursor, output, &mut written) {
+        let status = match self.drive(window, &mut cursor, output, &mut written) {
             Ok(status) => Ok(status),
             Err(Error::Truncated) if allowed == input.len() => Ok(Status::Input),
             Err(Error::Truncated) => Err(Error::InputLimit),
@@ -238,7 +253,13 @@ impl<'a> Decoder<'a> {
         })
     }
 
-    fn drive(&mut self, cursor: &mut Cursor<'_>, out: &mut [u8], written: &mut usize) -> Result<Status, Error> {
+    fn drive(
+        &mut self,
+        window: &mut [u8],
+        cursor: &mut Cursor<'_>,
+        out: &mut [u8],
+        written: &mut usize,
+    ) -> Result<Status, Error> {
         loop {
             match self.phase {
                 Phase::Block => {
@@ -283,7 +304,7 @@ impl<'a> Decoder<'a> {
                     }
                     let bytes = &cursor.input[cursor.at..cursor.at + count];
                     out[*written..*written + count].copy_from_slice(bytes);
-                    self.retain(bytes);
+                    self.retain(window, bytes);
                     *written += count;
                     cursor.at += count;
                     self.phase = Phase::Stored(left - count);
@@ -320,7 +341,7 @@ impl<'a> Decoder<'a> {
                     }
                     out[*written] = byte;
                     *written += 1;
-                    self.retain(core::slice::from_ref(&byte));
+                    self.retain(window, core::slice::from_ref(&byte));
                     self.phase = Phase::Codes(fixed);
                 }
                 Phase::Match { distance, left, fixed } => {
@@ -328,7 +349,7 @@ impl<'a> Decoder<'a> {
                         return Ok(Status::Output);
                     }
                     let count = left.min(out.len() - *written);
-                    self.copy_match(distance, &mut out[*written..*written + count]);
+                    self.copy_match(window, distance, &mut out[*written..*written + count]);
                     *written += count;
                     self.phase = if count == left {
                         Phase::Codes(fixed)
@@ -426,27 +447,27 @@ impl<'a> Decoder<'a> {
     }
 
     /// Store a run with at most two slice copies after discarding bytes older than the window.
-    fn retain(&mut self, bytes: &[u8]) {
-        let capacity = self.window.len();
+    fn retain(&mut self, window: &mut [u8], bytes: &[u8]) {
+        let capacity = window.len();
         let kept = bytes.len().min(capacity);
         let head = (self.head + (bytes.len() - kept)) & (capacity - 1);
         let first = kept.min(capacity - head);
-        self.window[head..head + first].copy_from_slice(&bytes[bytes.len() - kept..bytes.len() - kept + first]);
-        self.window[..kept - first].copy_from_slice(&bytes[bytes.len() - kept + first..]);
+        window[head..head + first].copy_from_slice(&bytes[bytes.len() - kept..bytes.len() - kept + first]);
+        window[..kept - first].copy_from_slice(&bytes[bytes.len() - kept + first..]);
         self.head = (head + kept) & (capacity - 1);
         self.available = (self.available + kept).min(capacity);
         self.output += bytes.len();
     }
 
     /// A match may refer to bytes produced earlier in the same match.
-    fn copy_match(&mut self, distance: usize, output: &mut [u8]) {
-        let mask = self.window.len() - 1;
+    fn copy_match(&mut self, window: &mut [u8], distance: usize, output: &mut [u8]) {
+        let mask = window.len() - 1;
         for byte in &mut *output {
-            *byte = self.window[self.head.wrapping_sub(distance) & mask];
-            self.window[self.head] = *byte;
+            *byte = window[self.head.wrapping_sub(distance) & mask];
+            window[self.head] = *byte;
             self.head = (self.head + 1) & mask;
         }
-        self.available = (self.available + output.len()).min(self.window.len());
+        self.available = (self.available + output.len()).min(window.len());
         self.output += output.len();
     }
 }

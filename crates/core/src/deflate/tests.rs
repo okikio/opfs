@@ -213,3 +213,81 @@ fn keeps_following_input_and_enforces_dictionary_bounds() {
     let mut decoder = Decoder::new(&mut history, &dictionary[1..], limits(packed.len(), 3)).unwrap();
     assert_eq!(decoder.step(&packed, &mut out), Err(Error::Distance));
 }
+
+#[test]
+fn streams_framed_members_through_split_headers_and_trailers() {
+    let expected = original(135001);
+    for (format, fixture) in [(Format::Raw, DYNAMIC), (Format::Zlib, ZLIB), (Format::Gzip, GZIP)] {
+        for span in [1, 13, fixture.len()] {
+            for space in [1, 253, 8192] {
+                let mut window = vec![0; 32768];
+                let mut decoder =
+                    super::FrameDecoder::new(format, window.as_mut_slice(), limits(fixture.len(), expected.len()))
+                        .unwrap();
+                let mut output = vec![0; space];
+                let mut decoded = Vec::new();
+                let mut at = 0;
+                let mut edge = span.min(fixture.len());
+                loop {
+                    let step = decoder.step(&fixture[at..edge], &mut output, false).unwrap();
+                    at += step.read;
+                    decoded.extend_from_slice(&output[..step.written]);
+                    match step.status {
+                        Status::Input if at == fixture.len() => break,
+                        Status::Input => {
+                            assert_eq!(at, edge);
+                            edge = (edge + span).min(fixture.len());
+                        }
+                        Status::Output => assert_eq!(step.written, space),
+                        Status::Done => panic!("the producer has not confirmed EOF"),
+                    }
+                }
+                assert_eq!(decoded, expected);
+                let end = decoder.step(&[], &mut [], true).unwrap();
+                assert_eq!(
+                    end,
+                    super::Step {
+                        read: 0,
+                        written: 0,
+                        status: Status::Done
+                    }
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn keeps_eof_and_footer_failures_terminal_in_a_framed_stream() {
+    let mut output = vec![0; 135001];
+    let mut history = vec![0; 32768];
+    for (format, bytes) in [(Format::Zlib, ZLIB), (Format::Gzip, GZIP)] {
+        let mut decoder =
+            super::FrameDecoder::new(format, history.as_mut_slice(), limits(bytes.len() + 1, 135001)).unwrap();
+        assert_eq!(decoder.step(bytes, &mut output, false).unwrap().status, Status::Input);
+        assert_eq!(decoder.step(&[0], &mut [], true), Err(Error::Trailing));
+        assert_eq!(decoder.step(&[], &mut [], true), Err(Error::Failed));
+        let mut decoder =
+            super::FrameDecoder::new(format, history.as_mut_slice(), limits(bytes.len(), 135001)).unwrap();
+        assert_eq!(
+            decoder
+                .step(&bytes[..bytes.len() - 1], &mut output, false)
+                .unwrap()
+                .status,
+            Status::Input
+        );
+        assert_eq!(decoder.step(&[], &mut [], true), Err(Error::Truncated));
+    }
+}
+
+#[test]
+fn an_eof_span_cannot_be_reopened_after_output_backpressure() {
+    let packed = [0x73, 4, 0];
+    let mut history = vec![0; 32768];
+    let mut decoder = super::FrameDecoder::new(Format::Raw, history.as_mut_slice(), limits(4, 1)).unwrap();
+    let initial = decoder.step(&packed, &mut [], true).unwrap();
+    assert_eq!(initial.status, Status::Output);
+    let mut tail = packed[initial.read..].to_vec();
+    tail.push(0);
+    assert_eq!(decoder.step(&tail, &mut [0], true), Err(Error::Trailing));
+}

@@ -246,7 +246,7 @@ export const proofs: readonly ProofType[] = [
     records: deflate,
     lanes: ["cargo_scalar"],
     component: true,
-    scope: "Allocation-free raw DEFLATE across arbitrary spans, and exact bounded raw, zlib and gzip reads.",
+    scope: "Allocation-free raw DEFLATE, zlib and gzip across arbitrary spans, including limit and EOF checks.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--no-default-features", "--lib", "deflate::tests"]],
   },
   {
@@ -263,7 +263,8 @@ export const proofs: readonly ProofType[] = [
     records: deflate,
     lanes: ["c_abi", "napi_rs"],
     component: true,
-    scope: "Exact buffered raw, zlib and gzip reads through freshly built C ABI and Node-API binaries.",
+    scope:
+      "Buffered and incremental raw, zlib and gzip reads through C ABI and Node-API, including ZIP reads, cancellation and budget checks.",
     commands: [
       ["mise", "run", "build:native"],
       ["node", "--test", "tests/native/ffi.native.test.ts", "tests/native/addon.native.test.ts"],
@@ -276,7 +277,7 @@ export const proofs: readonly ProofType[] = [
     lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
     component: true,
     scope:
-      "Exact buffered raw, zlib and gzip reads from raw, inline and gzip Wasm artifacts. The decoder itself is scalar.",
+      "Buffered and incremental raw, zlib and gzip reads from raw, inline and gzip Wasm artifacts. The decoder itself is scalar.",
     commands: [["node", "--test", "tests/native/deflate.test.ts"]],
   },
   {
@@ -292,7 +293,8 @@ export const proofs: readonly ProofType[] = [
     records: deflate,
     lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
     component: true,
-    scope: "Concurrent gzip and zlib reads with shared Wasm memory, including untouched output for a corrupt trailer.",
+    scope:
+      "Concurrent buffered and streaming gzip and zlib reads with shared Wasm memory, including rejection of a corrupt trailer.",
     commands: [
       ["mise", "run", "build:wasm", "--", "--shared"],
       ["mise", "run", "test:browser", "--", "deflate.spec.ts", "-g", "one shared Wasm memory"],

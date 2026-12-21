@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 
+import { decompressStream } from "#src/codec/native.ts";
 import { decompressDeflate } from "#src/codec/inflate.ts";
 import { createEmbeddedWasmNative, type WasmVariantType } from "#src/native/embedded.ts";
 import { createRawEmbeddedWasmNative } from "#src/native/embedded-raw.ts";
@@ -26,7 +27,13 @@ async function read(request: DeflateWorkerRequest): Promise<Uint8Array> {
     : request.delivery === "gzip"
     ? await createEmbeddedWasmNative(variant)
     : await createWasmNative(await fetch(variant === "simd" ? "/src/native/opfs-simd.wasm" : "/src/native/opfs.wasm"));
-  return wasm.readDeflate(bytes, "gzip", request.length);
+  const output = decompressStream(toByteStream(bytes), "gzip", {
+    native: wasm,
+    inputChunkBytes: 17,
+    outputChunkBytes: 251,
+    maxOutputBytes: request.length,
+  });
+  return new Uint8Array(await new Response(output).arrayBuffer());
 }
 
 globalThis.addEventListener("message", async ({ data }: MessageEvent<DeflateWorkerRequest>) => {

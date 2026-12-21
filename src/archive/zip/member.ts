@@ -244,17 +244,20 @@ export async function readMember(
           controller.enqueue(toRequestBytes(bytes));
         },
       }, { highWaterMark: 0 });
-      const transform = zipInflate(complete, options.inflate);
+      const transform = zipInflate(complete, options.inflate, options.native);
       const remaining = budget.limits.maxDecodedBytes - budget.inspect().decodedBytes;
-      const reader = (transform
-        ? input.pipeThrough(transform)
-        : zipInflatePortable(input, payloadSize, complete ? remaining : Math.min(remaining, offset + length), 65536))
+      const reader = (transform ? input.pipeThrough(transform) : zipInflatePortable(
+        input,
+        payloadSize,
+        complete ? remaining : Math.min(remaining, offset + length),
+        65536,
+        options.native,
+      ))
         .getReader();
       let eof = false;
       let readFailed = false;
       let cancellation: Promise<void> | undefined;
-      const cancel = (reason?: unknown): Promise<void> =>
-        cancellation ??= reader.cancel(reason);
+      const cancel = (reason?: unknown): Promise<void> => cancellation ??= reader.cancel(reason);
       const onAbort = (): void => {
         abort.abort(options.signal?.reason);
         // Observe this promise immediately; cleanup below remains its sole reporter.

@@ -1,8 +1,8 @@
-//! Buffered exact-size profile shared by the C ABI, Node-API and Wasm.
+//! Buffered and streaming decoder contracts shared by the C ABI, Node-API and Wasm.
 
 use alloc::vec::Vec;
 
-use super::{Error, Format, Limits, decode};
+use super::{Error, Format, FrameDecoder, Limits, Status, Step, decode};
 
 /// Maximum admitted compressed bytes per binding call.
 pub const MAX_INPUT: usize = 32 * 1024 * 1024;
@@ -29,12 +29,7 @@ pub fn read(input: &[u8], format: u32, length: u32) -> Result<Vec<u8>, i32> {
     if input.len() > MAX_INPUT || length > MAX_OUTPUT {
         return Err(BUDGET);
     }
-    let format = match format {
-        0 => Format::Raw,
-        1 => Format::Zlib,
-        2 => Format::Gzip,
-        _ => return Err(RANGE),
-    };
+    let format = framing(format)?;
     let mut bytes = Vec::new();
     bytes.try_reserve_exact(length).map_err(|_| BUDGET)?;
     bytes.resize(length, 0);
@@ -54,4 +49,86 @@ pub fn read(input: &[u8], format: u32, length: u32) -> Result<Vec<u8>, i32> {
         return Err(INVALID);
     }
     Ok(bytes)
+}
+
+/// Largest input or output span in one foreign call.
+pub const QUANTUM: usize = 65536;
+
+/// Maximum count of DEFLATE blocks a foreign stream can admit.
+pub const MAX_BLOCKS: u32 = 1_048_576;
+
+/// One foreign stream owns its history and reusable staging buffer.
+#[derive(Clone, Debug)]
+pub struct Streaming {
+    decoder: FrameDecoder<Vec<u8>>,
+    staging: Vec<u8>,
+}
+
+impl Streaming {
+    /// Open an independent stream using the shared format selector and cumulative limits.
+    ///
+    /// # Errors
+    ///
+    /// Rejects an unsupported format selector, block budget or allocation.
+    pub fn new(format: u32, input: u32, output: u32, blocks: u32) -> Result<Self, i32> {
+        if blocks > MAX_BLOCKS {
+            return Err(BUDGET);
+        }
+        let limits = Limits {
+            input_bytes: input as usize,
+            output_bytes: output as usize,
+            blocks: blocks as usize,
+        };
+        let decoder = FrameDecoder::owned(framing(format)?, limits).map_err(|_| BUDGET)?;
+        Ok(Self {
+            decoder,
+            staging: Vec::new(),
+        })
+    }
+
+    /// Decode at most one admitted span. The returned bytes borrow this state until its next step.
+    ///
+    /// # Errors
+    ///
+    /// On a decoding error, the stream is terminal and staging bytes are not returned.
+    pub fn step(&mut self, input: &[u8], capacity: u32, final_input: bool) -> Result<(Step, &[u8]), i32> {
+        let capacity = capacity as usize;
+        if input.len() > QUANTUM || capacity > QUANTUM {
+            return Err(RANGE);
+        }
+        if capacity > self.staging.len() {
+            self.staging
+                .try_reserve_exact(capacity - self.staging.len())
+                .map_err(|_| BUDGET)?;
+            self.staging.resize(capacity, 0);
+        }
+        let step = self
+            .decoder
+            .step(input, &mut self.staging[..capacity], final_input)
+            .map_err(|error| match error {
+                Error::InputLimit | Error::OutputLimit | Error::BlockLimit => BUDGET,
+                Error::Checksum => CHECKSUM,
+                Error::Dictionary => DICTIONARY,
+                _ => INVALID,
+            })?;
+        Ok((step, &self.staging[..step.written]))
+    }
+}
+
+/// The ABI encodes input, output and complete as 0, 1 and 2 respectively.
+pub const fn stream_status(status: Status) -> i32 {
+    match status {
+        Status::Input => 0,
+        Status::Output => 1,
+        Status::Done => 2,
+    }
+}
+
+fn framing(mode: u32) -> Result<Format, i32> {
+    match mode {
+        0 => Ok(Format::Raw),
+        1 => Ok(Format::Zlib),
+        2 => Ok(Format::Gzip),
+        _ => Err(RANGE),
+    }
 }

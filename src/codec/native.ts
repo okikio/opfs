@@ -3,6 +3,7 @@ import { close } from "../close.ts";
 import { FormatError, invalid, unsupported } from "../format/error.ts";
 import { assertInteger, createFormatLedger } from "../format/budget.ts";
 import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+import type { NativeOptionsType } from "../native/types.ts";
 import { crc32 } from "../hash.ts";
 import { decompressDeflate } from "./inflate.ts";
 import { adler32, zlibWindow } from "./zlib.ts";
@@ -11,7 +12,7 @@ import { adler32, zlibWindow } from "./zlib.ts";
 export type CompressionFormatType = "gzip" | "deflate" | "deflate-raw" | "brotli" | "zstd";
 
 /** Finite admission at the producer, native codec and consumer boundaries. */
-export interface CompressionOptionsType extends FormatLimitsType {
+export interface CompressionOptionsType extends FormatLimitsType, NativeOptionsType {
   /** Stops the producer and native codec together. */
   readonly signal?: AbortSignal;
   /** Maximum acquired producer chunk, before splitting it into codec input. Default 64 KiB. */
@@ -57,7 +58,8 @@ export function codecStream(
   options: CompressionOptionsType,
 ): ReadableStream<Uint8Array> {
   if (
-    mode === "decompress" && typeof globalThis.DecompressionStream !== "function" &&
+    mode === "decompress" &&
+    (options.native?.createDeflateDecoder || typeof globalThis.DecompressionStream !== "function") &&
     (format === "gzip" || format === "deflate" || format === "deflate-raw")
   ) {
     return decompressDeflate(source, format, options);

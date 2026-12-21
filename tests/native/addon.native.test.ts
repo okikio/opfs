@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
 import { equivalence } from "./kernels.ts";
-import { deflateEquivalence } from "#tests/native/deflate.ts";
+import { deflateEquivalence, streamingDeflateEquivalence } from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
 import { xzEquivalence } from "#tests/native/xz.ts";
 
@@ -17,7 +17,9 @@ describe("Node-API addon kernels", () => {
   equivalence(() => createNodeNative(addon()));
 
   it("decodes exact buffered raw, zlib and gzip streams", async () => {
-    await deflateEquivalence(createNodeNative(addon()).readDeflate);
+    const native = createNodeNative(addon());
+    await deflateEquivalence(native.readDeflate);
+    await streamingDeflateEquivalence(native);
   });
 
   it("reads a verified BinHex fork through the addon", async () => {

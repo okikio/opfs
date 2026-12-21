@@ -59,6 +59,7 @@ export async function readShared(
         input: inputs[source]!.address,
         length: inputs[source]!.bytes.length,
         output: allocate(size),
+        receipt: allocate(8, 4),
         stack: allocate(1024 * 1024, 16) + 1024 * 1024,
         tls: allocate(Math.max(1, host.__tls_size.value), Math.max(1, host.__tls_align.value)),
       }));

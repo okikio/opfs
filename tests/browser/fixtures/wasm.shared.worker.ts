@@ -2,7 +2,7 @@
 
 /** One lane in the shared Wasm qualification fixture. */
 export interface SharedWasmRequestType {
-  readonly operation: "xz" | "binhex" | "deflate";
+  readonly operation: "xz" | "binhex" | "deflate" | "deflate-stream";
   readonly flags: number;
   readonly module: WebAssembly.Module;
   readonly memory: WebAssembly.Memory;
@@ -14,6 +14,7 @@ export interface SharedWasmRequestType {
   readonly output: number;
   readonly size: number;
   readonly control: number;
+  readonly receipt: number;
 }
 
 interface ExportsType {
@@ -28,7 +29,55 @@ interface ExportsType {
     size: number,
   ) => number;
   readonly opfs_deflate_read: (input: number, length: number, format: number, output: number, size: number) => number;
+  readonly opfs_deflate_open: (format: number, input: number, output: number, blocks: number) => number;
+  readonly opfs_deflate_step: (
+    handle: number,
+    input: number,
+    length: number,
+    output: number,
+    capacity: number,
+    finalInput: number,
+    receipt: number,
+  ) => number;
+  readonly opfs_close: (handle: number) => number;
   readonly opfs_xz_read: (input: number, length: number, offset: bigint, output: number, size: number) => number;
+}
+
+/** Exercise the raw ABI over several calls while this Worker owns its stack, TLS and destination range. */
+function streamDeflate(lane: ExportsType, data: SharedWasmRequestType): number {
+  const handle = lane.opfs_deflate_open(data.flags, data.length, data.size, 16);
+  if (!handle) throw new RangeError("Shared Wasm could not open a DEFLATE stream.");
+  try {
+    let read = 0;
+    let written = 0;
+    while (true) {
+      const offered = Math.min(29, data.length - read);
+      const space = Math.min(513, data.size - written);
+      const status = lane.opfs_deflate_step(
+        handle,
+        data.input + read,
+        offered,
+        data.output + written,
+        space,
+        Number(read + offered === data.length),
+        data.receipt,
+      );
+      if (status < 0) return status;
+      const receipt = new DataView(data.memory.buffer, data.receipt, 8);
+      const consumed = receipt.getUint32(0, true);
+      const produced = receipt.getUint32(4, true);
+      if (consumed > offered || produced > space) throw new Error("Shared DEFLATE counts exceed their spans.");
+      read += consumed;
+      written += produced;
+      if (status === 2) {
+        if (read !== data.length || written !== data.size) throw new Error("Shared DEFLATE completion was short.");
+        return 0;
+      }
+      if (consumed === 0 && produced === 0) throw new Error("Shared DEFLATE did not progress.");
+    }
+  } finally {
+    lane.opfs_close(handle);
+  }
 }
 
 /** Every worker receives distinct stack and TLS allocations from the owner. */
@@ -46,7 +95,9 @@ globalThis.addEventListener("message", ({ data }: MessageEvent<SharedWasmRequest
       ? lane.opfs_xz_read(data.input, data.length, BigInt(data.offset), data.output, data.size)
       : data.operation === "binhex"
       ? lane.opfs_binhex_read(data.input, data.length, data.offset, data.flags, data.output, data.size)
-      : lane.opfs_deflate_read(data.input, data.length, data.flags, data.output, data.size);
+      : data.operation === "deflate"
+      ? lane.opfs_deflate_read(data.input, data.length, data.flags, data.output, data.size)
+      : streamDeflate(lane, data);
     Atomics.add(control, 2, 1);
     globalThis.postMessage({ status });
   } catch (error) {
