@@ -28,14 +28,17 @@ import {
   admitDeflateStream,
   admitDeflateWorkers,
   admitDeflateWrite,
+  admitGzipMembersStream,
   checkDeflateStatus,
   type CreateDeflateDecoder,
   type CreateDeflateEncoder,
+  type CreateGzipMembersDecoder,
   type DeflateParallelWrite,
   type DeflateRead,
   deflateStep,
   type DeflateWrite,
   fixedWritten,
+  GZIP_MEMBERS,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
@@ -86,6 +89,7 @@ export interface FfiSymbolsType {
   /** Validates one bounded S3 frame. */
   opfs_s3_check?(frame: Uint8Array, length: number): number;
   /** Reads an XZ range into caller memory. Zero reports success. */
+  opfs_deflate_gzip_members?(): number;
   opfs_deflate_open?(format: number, input: number, output: number, blocks: number): number;
   opfs_deflate_write_open?(format: number, input: number, output: number, blocks: number): number;
   opfs_deflate_fixed_open?(format: number, input: number, output: number, blocks: number): number;
@@ -225,6 +229,7 @@ function definitions(
     readonly deflate?: boolean;
     readonly deflateWrite?: boolean;
     readonly deflateStreaming?: boolean;
+    readonly deflateGzipMembers?: boolean;
     readonly deflateWriteStreaming?: boolean;
     readonly deflateWriteFixed?: boolean;
     readonly deflateWriteFixedParallel?: boolean;
@@ -233,7 +238,10 @@ function definitions(
   const { pointer, size, u64, u32, i32 } = types;
   return {
     opfs_abi_version: shape([], u32),
-    ...(options.deflateStreaming ? { opfs_deflate_open: shape([u32, u32, u32, u32], u32) } : {}),
+    ...(options.deflateGzipMembers ? { opfs_deflate_gzip_members: shape([], u32) } : {}),
+    ...(options.deflateStreaming || options.deflateGzipMembers
+      ? { opfs_deflate_open: shape([u32, u32, u32, u32], u32) }
+      : {}),
     ...(options.deflateWriteStreaming ? { opfs_deflate_write_open: shape([u32, u32, u32, u32], u32) } : {}),
     ...(options.deflateWriteFixed
       ? {
@@ -244,7 +252,8 @@ function definitions(
     ...(options.deflateWriteFixedParallel
       ? { opfs_deflate_fixed_write_parallel: shape([pointer, size, u32, pointer, u32, u32], i32) }
       : {}),
-    ...(options.deflateStreaming || options.deflateWriteStreaming || options.deflateWriteFixed
+    ...(options.deflateStreaming || options.deflateGzipMembers || options.deflateWriteStreaming ||
+        options.deflateWriteFixed
       ? { opfs_deflate_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32) }
       : {}),
     ...(options.deflate ? { opfs_deflate_read: shape([pointer, size, u32, pointer, u32], i32) } : {}),
@@ -284,6 +293,7 @@ export function createFfiNative(
     readonly deflate?: boolean;
     readonly deflateWrite?: boolean;
     readonly deflateStreaming?: boolean;
+    readonly deflateGzipMembers?: boolean;
     readonly deflateWriteStreaming?: boolean;
     readonly deflateWriteFixed?: boolean;
     readonly deflateWriteFixedParallel?: boolean;
@@ -427,6 +437,10 @@ export function createFfiNative(
   const runDeflate = symbols.opfs_deflate_step;
   const createDeflateDecoder: CreateDeflateDecoder | undefined = openDeflate && runDeflate &&
     ((format, limits) => bindDeflate(openDeflate, runDeflate, admitDeflateStream(format, limits)));
+  const createGzipMembersDecoder: CreateGzipMembersDecoder | undefined =
+    openDeflate && runDeflate && symbols.opfs_deflate_gzip_members?.() === GZIP_MEMBERS
+      ? (limits) => bindDeflate(openDeflate, runDeflate, admitGzipMembersStream(limits))
+      : undefined;
   const createDeflateEncoder: CreateDeflateEncoder | undefined = writeDeflate && runDeflate &&
     ((format, limits) => bindDeflate(writeDeflate, runDeflate, admitDeflateEncodeStream(format, limits)));
 
@@ -450,6 +464,7 @@ export function createFfiNative(
   return {
     backend: "ffi",
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
+    ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
     ...(writeFixedDeflateParallel ? { writeFixedDeflateParallel } : {}),

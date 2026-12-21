@@ -6,7 +6,7 @@ use super::encode::{BLOCK_BYTES, Writer};
 use super::matches::{CANDIDATE_BYTES, Carry, fixed_block};
 use super::{
     EncodeError, EncodeLimits, Error, FIXED_MATCH_SLOTS, FIXED_SCRATCH_BYTES, Format, FrameDecoder, Limits,
-    STORED_SCRATCH_BYTES, Status, Step, decode, encode_fixed, encode_stored, stored_size,
+    STORED_SCRATCH_BYTES, Status, Step, decode, decode_gzip_members, encode_fixed, encode_stored, stored_size,
 };
 
 /// Maximum admitted compressed bytes per binding call.
@@ -26,7 +26,11 @@ pub const DICTIONARY: i32 = -13;
 /// A native worker could not finish the encoding job.
 pub const WORKER: i32 = -14;
 
-/// Decode raw (0), zlib (1) or gzip (2) into private memory and return only after exact verification.
+/// Decoder-only selector for consecutive gzip members.
+pub const GZIP_MEMBERS: u32 = 3;
+
+/// Decode raw (0), zlib (1), single-member gzip (2) or concatenated gzip (3) into private memory.
+/// Output is returned only after exact verification.
 ///
 /// # Errors
 ///
@@ -36,7 +40,11 @@ pub fn read(input: &[u8], format: u32, length: u32) -> Result<Vec<u8>, i32> {
     if input.len() > MAX_INPUT || length > MAX_OUTPUT {
         return Err(BUDGET);
     }
-    let format = framing(format)?;
+    let frame = if format == GZIP_MEMBERS {
+        None
+    } else {
+        Some(framing(format)?)
+    };
     let mut bytes = Vec::new();
     bytes.try_reserve_exact(length).map_err(|_| BUDGET)?;
     bytes.resize(length, 0);
@@ -46,7 +54,11 @@ pub fn read(input: &[u8], format: u32, length: u32) -> Result<Vec<u8>, i32> {
         output_bytes: length.saturating_add(1),
         blocks: 1_048_576,
     };
-    let written = decode(format, input, &mut bytes, &mut history, limits).map_err(|error| match error {
+    let written = match frame {
+        Some(frame) => decode(frame, input, &mut bytes, &mut history, limits),
+        None => decode_gzip_members(input, &mut bytes, &mut history, limits),
+    }
+    .map_err(|error| match error {
         Error::InputLimit | Error::BlockLimit => BUDGET,
         Error::Checksum => CHECKSUM,
         Error::Dictionary => DICTIONARY,
@@ -234,7 +246,12 @@ impl Streaming {
             output_bytes: output as usize,
             blocks: blocks as usize,
         };
-        let decoder = FrameDecoder::owned(framing(format)?, limits).map_err(|_| BUDGET)?;
+        let decoder = if format == GZIP_MEMBERS {
+            FrameDecoder::owned_gzip_members(limits)
+        } else {
+            FrameDecoder::owned(framing(format)?, limits)
+        }
+        .map_err(|_| BUDGET)?;
         Ok(Self {
             decoder,
             staging: Vec::new(),

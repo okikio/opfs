@@ -39,7 +39,11 @@ describe("C ABI kernels through this runtime's FFI", () => {
   });
 
   it("decodes exact buffered raw, zlib and gzip streams", async () => {
-    using native = createFfiNative(library, await host(), { deflate: true, deflateStreaming: true });
+    using native = createFfiNative(library, await host(), {
+      deflate: true,
+      deflateStreaming: true,
+      deflateGzipMembers: true,
+    });
     await deflateEquivalence(native.readDeflate);
     await streamingDeflateEquivalence(native);
   });

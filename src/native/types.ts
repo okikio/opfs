@@ -8,7 +8,12 @@
  * @module
  */
 
-import type { CreateDeflateDecoder, CreateDeflateEncoder, DeflateParallelWrite } from "./deflate.ts";
+import type {
+  CreateDeflateDecoder,
+  CreateDeflateEncoder,
+  CreateGzipMembersDecoder,
+  DeflateParallelWrite,
+} from "./deflate.ts";
 
 /** An incremental check or digest that follows a message in chunks. */
 export interface Checksum {
@@ -146,6 +151,8 @@ export interface Native {
   readonly backend: NativeBackendType;
   /** Opens a bounded raw, zlib or gzip streaming decoder. */
   readonly createDeflateDecoder?: CreateDeflateDecoder;
+  /** Opens a bounded decoder for successive gzip members. Older binaries omit this method. */
+  readonly createGzipMembersDecoder?: CreateGzipMembersDecoder;
   /** Opens a bounded raw, zlib or gzip stored encoder. */
   readonly createDeflateEncoder?: CreateDeflateEncoder;
   /** Opens a bounded raw, zlib or gzip fixed-match encoder. */

@@ -42,6 +42,28 @@ bench(
   },
 ).args("variant", ["scalar", "simd"]);
 
+const gzipSequence = new Uint8Array(gzip.length * 4);
+for (let at = 0; at < gzipSequence.length; at += gzip.length) gzipSequence.set(gzip, at);
+const gzipRuntimes = ["typescript", "scalar", "simd"] as const;
+
+bench("4 gzip members / $runtime stream", async function* (
+  state: BenchState<{ runtime: typeof gzipRuntimes[number] }>,
+) {
+  const runtime = state.get("runtime");
+  using native = runtime === "typescript" ? undefined : await openWasm("file", runtime);
+  yield async () =>
+    do_not_optimize(
+      await new Response(decompressStream(toByteStream(gzipSequence), "gzip", {
+        ...(native ? { native } : {}),
+        concatenatedGzip: true,
+        maxSourceBytes: gzipSequence.length,
+        maxOutputBytes: length * 4,
+        inputChunkBytes: 4096,
+        outputChunkBytes: 4096,
+      })).arrayBuffer(),
+    );
+}).args("runtime", [...gzipRuntimes]);
+
 const matchBytes = 512 * 1024;
 const patterns = {
   "long distance": () => Uint8Array.from({ length: matchBytes }, (_, at) => ((at % 7001) * 23) % 251),

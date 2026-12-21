@@ -125,6 +125,36 @@ describe("portable gzip stream", () => {
     expect(consumed).toBe(first.length);
   });
 
+  it("keeps the portable gzip path for earlier addons or budgets beyond the foreign counter width", async () => {
+    const packed = decodeBase64(fixtures.gzipHeaders.bytes);
+    const expected = decodeBase64(fixtures.payload);
+    const older = {
+      backend: "node",
+      createDeflateDecoder() {
+        throw new Error("This addon can only open a single gzip member.");
+      },
+    } as const;
+    const current = {
+      ...older,
+      createGzipMembersDecoder() {
+        throw new Error("The requested byte limits cannot fit this addon.");
+      },
+    };
+    expect(
+      await collect(decompressStream(stream(packed, 23), "gzip", {
+        native: older,
+        concatenatedGzip: true,
+      })),
+    ).toEqual(expected);
+    expect(
+      await collect(decompressStream(stream(packed, 23), "gzip", {
+        native: current,
+        concatenatedGzip: true,
+        maxSourceBytes: 0x1_0000_0000,
+      })),
+    ).toEqual(expected);
+  });
+
   it("refuses a corrupt later trailer, a truncated member, or bytes between members", async () => {
     const member = decodeBase64(fixtures.gzipHeaders.bytes);
     const corrupt = member.slice();

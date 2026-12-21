@@ -1,6 +1,6 @@
 extern crate std;
 
-use super::{Decoder, Error, Format, Limits, Status, decode};
+use super::{Decoder, Error, Format, FrameDecoder, Limits, Status, decode, decode_gzip_members};
 use std::vec;
 use std::vec::Vec;
 
@@ -255,6 +255,120 @@ fn streams_framed_members_through_split_headers_and_trailers() {
             }
         }
     }
+}
+
+// Python gzip.compress with mtime=0 produced these members for empty input and b"tail\0\xff".
+const GZIP_EMPTY: &[u8] = &[31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const GZIP_TAIL: &[u8] = &[
+    31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 43, 73, 204, 204, 97, 248, 15, 0, 201, 213, 194, 175, 6, 0, 0, 0,
+];
+
+#[test]
+fn gzip_members_preserve_order_and_carry_only_framing_across_spans() {
+    let mut window = vec![0xff; 32768];
+    let packed = [GZIP, GZIP_EMPTY, GZIP_TAIL, GZIP_EMPTY].concat();
+    let mut expected = original(135001);
+    expected.extend_from_slice(b"tail\0\xff");
+    let mut output = vec![0xff; expected.len() + 3];
+    assert_eq!(
+        decode_gzip_members(&packed, &mut output, &mut window, limits(packed.len(), expected.len())),
+        Ok(expected.len())
+    );
+    assert_eq!(&output[..expected.len()], &expected);
+    assert_eq!(&output[expected.len()..], &[0xff; 3]);
+
+    // Enumerate every two-span partition, including an empty first or last span and an empty member.
+    let short = [GZIP_TAIL, GZIP_EMPTY, GZIP_TAIL].concat();
+    for split in 0..=short.len() {
+        for capacity in [1, 6, 12] {
+            let mut decoder = FrameDecoder::new_gzip_members(&mut window, limits(short.len(), 12)).unwrap();
+            let mut found = Vec::new();
+            for (span, final_input) in [(&short[..split], false), (&short[split..], true)] {
+                let mut remaining = span;
+                loop {
+                    let step = decoder.step(remaining, &mut output[..capacity], final_input).unwrap();
+                    found.extend_from_slice(&output[..step.written]);
+                    remaining = &remaining[step.read..];
+                    if step.status != Status::Output {
+                        assert!(remaining.is_empty());
+                        assert_eq!(step.status, if final_input { Status::Done } else { Status::Input });
+                        break;
+                    }
+                    assert_eq!(step.written, capacity);
+                }
+            }
+            assert_eq!(found, b"tail\0\xfftail\0\xff");
+        }
+    }
+}
+
+#[test]
+fn gzip_members_preserve_aggregate_limits_and_isolate_member_history() {
+    let mut window = vec![0xff; 32768];
+    let mut output = [0xff; 256];
+    let packed = [GZIP_TAIL, GZIP_EMPTY, GZIP_TAIL].concat();
+    let budget = Limits {
+        input_bytes: packed.len(),
+        output_bytes: 12,
+        blocks: 3,
+    };
+    for (budget, error) in [
+        (
+            Limits {
+                input_bytes: packed.len() - 1,
+                ..budget
+            },
+            Error::InputLimit,
+        ),
+        (
+            Limits {
+                output_bytes: 11,
+                ..budget
+            },
+            Error::OutputLimit,
+        ),
+        (Limits { blocks: 2, ..budget }, Error::BlockLimit),
+    ] {
+        assert_eq!(
+            decode_gzip_members(&packed, &mut output, &mut window, budget),
+            Err(error)
+        );
+    }
+    let mut decoder = FrameDecoder::new_gzip_members(&mut window, budget).unwrap();
+    assert_eq!(
+        decoder.step(GZIP_TAIL, &mut output, false).unwrap().status,
+        Status::Input
+    );
+    assert_eq!(
+        decoder.step(GZIP_EMPTY, &mut output, false).unwrap().status,
+        Status::Input
+    );
+    assert_eq!(decoder.step(GZIP_TAIL, &mut output, true).unwrap().status, Status::Done);
+
+    let mut corrupt = packed.clone();
+    let checksum = corrupt.len() - 8;
+    corrupt[checksum] ^= 1;
+    let garbage = [GZIP_TAIL, &[0; 10], GZIP_TAIL].concat();
+    for (bytes, error) in [
+        (&[][..], Error::Truncated),
+        (&packed[..packed.len() - 1], Error::Truncated),
+        (&corrupt, Error::Checksum),
+        (&garbage, Error::Header),
+    ] {
+        let mut decoder = FrameDecoder::new_gzip_members(&mut window, limits(bytes.len(), output.len())).unwrap();
+        assert_eq!(decoder.step(bytes, &mut output, true), Err(error));
+        assert_eq!(decoder.step(&[], &mut output, true), Err(Error::Failed));
+    }
+
+    // Python zlib emitted the second raw block using "abcd" repeated 64 times as a preset dictionary.
+    let abcd = [
+        31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 75, 76, 74, 78, 73, 28, 193, 24, 0, 162, 36, 98, 250, 0, 1, 0, 0,
+    ];
+    let dependent = [&abcd[..], &abcd[..10], &[0x1b, 0xe9, 0x18, 0x00], &abcd[19..]].concat();
+    assert_eq!(
+        decode_gzip_members(&dependent, &mut output, &mut window, limits(dependent.len(), 512)),
+        Err(Error::Distance)
+    );
 }
 
 #[test]

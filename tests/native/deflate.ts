@@ -1,6 +1,6 @@
 /** Common checks for the same exact DEFLATE operation through each foreign host. @module */
 import { createHash } from "node:crypto";
-import { gunzipSync, inflateRawSync, inflateSync } from "node:zlib";
+import { gunzipSync, gzipSync, inflateRawSync, inflateSync } from "node:zlib";
 import { readFile } from "node:fs/promises";
 import { expect } from "@std/expect";
 import type { DeflateRead, DeflateWrite } from "#src/native/deflate.ts";
@@ -160,6 +160,39 @@ export async function streamingDeflateEquivalence(native: Native): Promise<void>
     .toMatchObject({ code: "checksum-mismatch" });
   expect(corrupt.locked).toBe(false);
   expect(closed).toBe(2);
+
+  let gzipStateClosed = 0;
+  const openMembers = native.createGzipMembersDecoder?.bind(native);
+  if (!openMembers) throw new Error("The backend does not expose concatenated gzip.");
+  const members: Native = {
+    ...native,
+    createGzipMembersDecoder(limits) {
+      const decoder = openMembers(limits);
+      return {
+        step: decoder.step.bind(decoder),
+        [Symbol.dispose]() {
+          gzipStateClosed++;
+          decoder[Symbol.dispose]();
+        },
+      };
+    },
+  };
+  const joined = new Uint8Array([...gzipSync(expected), ...gzipSync(""), ...gzipSync("last member")]);
+  const joinedPlain = new Uint8Array(gunzipSync(joined));
+  const decode = (input: Uint8Array, maxOutputBytes: number) =>
+    new Response(decompressStream(new Blob([Uint8Array.from(input)]).stream(), "gzip", {
+      native: members,
+      concatenatedGzip: true,
+      inputChunkBytes: 19,
+      outputChunkBytes: 251,
+      maxChunkBytes: input.length,
+      maxOutputBytes,
+    })).arrayBuffer();
+  expect(new Uint8Array(await decode(joined, joinedPlain.length))).toEqual(joinedPlain);
+  await expect(decode(joined, joinedPlain.length - 1)).rejects.toMatchObject({ code: "budget-exceeded" });
+  joined[joined.length - 8] = joined[joined.length - 8]! ^ 1;
+  await expect(decode(joined, joinedPlain.length)).rejects.toMatchObject({ code: "checksum-mismatch" });
+  expect(gzipStateClosed).toBe(3);
 
   let waiting!: () => void;
   const pendingSource = new Promise<void>((resolve) => {

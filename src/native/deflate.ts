@@ -102,6 +102,12 @@ export interface DeflateDecoder extends Disposable {
 /** Open one independent, bounded DEFLATE stream. */
 export type CreateDeflateDecoder = (format: DeflateFormat, limits?: DeflateLimits) => DeflateDecoder;
 
+/** Open a resumable decoder with one budget for all gzip members. */
+export type CreateGzipMembersDecoder = (limits?: DeflateLimits) => DeflateDecoder;
+
+/** Decoder-only selector declared by the Rust binding. */
+export const GZIP_MEMBERS = 3;
+
 /** Cumulative limits for a foreign DEFLATE encoder. Byte limits are unsigned 32-bit counts. */
 export interface DeflateEncodeLimits {
   readonly maxSourceBytes?: number;
@@ -140,8 +146,17 @@ function deflateMode(format: DeflateFormat): number {
 
 /** Validate before passing integers through a u32 binding. */
 export function admitDeflateStream(format: DeflateFormat, limits: DeflateLimits = {}) {
+  return admitDeflateLimits(deflateMode(format), limits);
+}
+
+/** Use the distinct decoder-only selector after the backend advertises it. */
+export function admitGzipMembersStream(limits: DeflateLimits = {}) {
+  return admitDeflateLimits(GZIP_MEMBERS, limits);
+}
+
+function admitDeflateLimits(mode: number, limits: DeflateLimits) {
   const values = [
-    deflateMode(format),
+    mode,
     limits.maxSourceBytes ?? 64 * 1024 * 1024,
     limits.maxDecodedBytes ?? 64 * 1024 * 1024,
     limits.maxBlocks ?? 1_048_576,

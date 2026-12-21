@@ -100,7 +100,7 @@ export const proofs: readonly ProofType[] = [
     scope: "Selected XZ ranges through the freshly built C ABI library and Node-API addon on the current Node host.",
     commands: [
       ["mise", "run", "build:native"],
-      ["node", "--test", "tests/native/ffi.native.test.ts", "tests/native/addon.native.test.ts"],
+      ["node", "--experimental-ffi", "--test", "tests/native/ffi.native.test.ts", "tests/native/addon.native.test.ts"],
     ],
     env: { OPFS_NATIVE_DIR: undefined },
   },
@@ -321,7 +321,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["cargo_scalar"],
     component: true,
     scope:
-      "Allocation-free raw DEFLATE, zlib and gzip reads and stored or fixed writes, with independent wire fixtures and byte limits.",
+      "Allocation-free raw DEFLATE, zlib and gzip reads, including concatenated gzip with cumulative budgets and isolated history, and stored or fixed writes.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--no-default-features", "--lib", "deflate::"]],
   },
   {
@@ -361,7 +361,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["wasi_host"],
     component: true,
     scope:
-      "Node WASI Preview 1 runs Rust readers and stored and fixed writers against independent fixtures and budget controls.",
+      "Node WASI Preview 1 runs Rust readers, including concatenated gzip, and stored and fixed writers against independent fixtures and budget controls.",
     commands: [["node", "tools/catalog/wasi.ts", "alloc", "deflate::tests"]],
   },
   {
@@ -370,10 +370,10 @@ export const proofs: readonly ProofType[] = [
     lanes: ["c_abi", "napi_rs"],
     component: true,
     scope:
-      "C ABI and Node-API verify buffered and incremental raw, zlib and gzip reads and writes, including threaded buffered fixed writes, shared input and budget refusal.",
+      "C ABI and Node-API verify buffered and incremental raw, zlib and gzip reads and writes, including concatenated gzip, threaded buffered fixed writes, shared input and budget refusal.",
     commands: [
       ["mise", "run", "build:native"],
-      ["node", "--test", "tests/native/ffi.native.test.ts", "tests/native/addon.native.test.ts"],
+      ["node", "--experimental-ffi", "--test", "tests/native/ffi.native.test.ts", "tests/native/addon.native.test.ts"],
     ],
     env: { OPFS_NATIVE_DIR: undefined },
   },
@@ -383,7 +383,7 @@ export const proofs: readonly ProofType[] = [
     lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
     component: true,
     scope:
-      "Raw, inline and gzip Wasm verify buffered and incremental raw, zlib and gzip reads and both write strategies.",
+      "Raw, inline and gzip Wasm verify buffered and incremental raw, zlib and gzip reads, concatenated gzip and both write strategies.",
     commands: [["node", "--test", "tests/native/deflate.test.ts"]],
   },
   {
@@ -392,7 +392,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["ts_transfer_workers", "ts_sab_workers", ...wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"])],
     component: true,
     scope:
-      "Raw DEFLATE, zlib and gzip through transferred and shared buffers using portable TypeScript or private Wasm.",
+      "Raw DEFLATE, zlib and gzip, including gzip sequences, through transferred and shared buffers using portable TypeScript or private Wasm.",
     commands: [["mise", "run", "test:browser", "--", "deflate.spec.ts", "-g", "across transfers"]],
   },
   {
@@ -401,7 +401,7 @@ export const proofs: readonly ProofType[] = [
     lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
     component: true,
     scope:
-      "Concurrent buffered and streaming raw DEFLATE, zlib and gzip with shared Wasm memory, including a corrupt gzip trailer.",
+      "Concurrent buffered and streaming raw DEFLATE, zlib and gzip sequences with shared Wasm memory, including a corrupt later gzip trailer.",
     commands: [
       ["mise", "run", "check:wasm", "--", "--shared"],
       ["mise", "run", "test:browser", "--", "deflate.spec.ts", "-g", "one shared Wasm memory"],
@@ -446,7 +446,7 @@ export const proofs: readonly ProofType[] = [
     scope: "Buffered verified fork ranges through freshly built C ABI and Node-API binaries.",
     commands: [
       ["mise", "run", "build:native"],
-      ["node", "--test", "tests/native/ffi.native.test.ts", "tests/native/addon.native.test.ts"],
+      ["node", "--experimental-ffi", "--test", "tests/native/ffi.native.test.ts", "tests/native/addon.native.test.ts"],
     ],
     env: { OPFS_NATIVE_DIR: undefined },
   },

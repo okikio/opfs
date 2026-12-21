@@ -26,14 +26,17 @@ import {
   admitDeflateStream,
   admitDeflateWorkers,
   admitDeflateWrite,
+  admitGzipMembersStream,
   checkDeflateStatus,
   type CreateDeflateDecoder,
   type CreateDeflateEncoder,
+  type CreateGzipMembersDecoder,
   type DeflateParallelWrite,
   type DeflateRead,
   deflateStep,
   type DeflateWrite,
   fixedWritten,
+  GZIP_MEMBERS,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
@@ -55,6 +58,7 @@ export const NODE_ABI_VERSION = 1;
 export interface NodeAddon {
   /** The protocol version of the addon. */
   readonly ABI_VERSION: number;
+  readonly DEFLATE_GZIP_MEMBERS?: number;
   /** Validates one bounded S3 frame. */
   s3Check?(frame: Uint8Array): number;
   readonly DeflateStream?: new (format: number, input: number, output: number, blocks: number) => {
@@ -197,6 +201,10 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   const Encoder = addon.DeflateEncoder;
   const createDeflateDecoder: CreateDeflateDecoder | undefined = Decoder &&
     ((format, limits) => bindDeflate(Decoder, admitDeflateStream(format, limits)));
+  const createGzipMembersDecoder: CreateGzipMembersDecoder | undefined =
+    Decoder && addon.DEFLATE_GZIP_MEMBERS === GZIP_MEMBERS
+      ? (limits) => bindDeflate(Decoder, admitGzipMembersStream(limits))
+      : undefined;
   const createDeflateEncoder: CreateDeflateEncoder | undefined = Encoder &&
     ((format, limits) => bindDeflate(Encoder, admitDeflateEncodeStream(format, limits)));
 
@@ -225,6 +233,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   return {
     backend: "node",
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
+    ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
     ...(writeFixedDeflateParallel ? { writeFixedDeflateParallel } : {}),

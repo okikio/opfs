@@ -37,15 +37,23 @@ test("portable gzip validates two members in one browser stream", async ({ page 
   expect(result).toBe(true);
 });
 
-for (const format of ["gzip", "deflate", "deflate-raw"] as const) {
-  test(`Workers verify ${format} bytes across transfers and shared buffers`, async ({ page }) => {
+for (
+  const [format, concatenatedGzip] of [["gzip", true], ["gzip", false], ["deflate", false], [
+    "deflate-raw",
+    false,
+  ]] as const
+) {
+  test(`Workers verify ${format}${concatenatedGzip ? " members" : ""} across transfers and shared buffers`, async ({ page }) => {
     await page.goto("/tests/browser/fixtures/xz.html");
-    const receipts = await page.evaluate(async ({ format, fixture }) => {
+    const receipts = await page.evaluate(async ({ format, fixture, concatenatedGzip }) => {
       if (!crossOriginIsolated) throw new Error("Shared transport requires cross-origin isolation.");
       const response = await fetch(`/crates/core/tests/fixtures/deflate/${fixture}`);
       if (!response.ok) throw new Error(`Missing fixture: ${fixture}`);
-      const archive = new Uint8Array(await response.arrayBuffer());
-      const length = 135001;
+      const member = new Uint8Array(await response.arrayBuffer());
+      const count = concatenatedGzip ? 2 : 1;
+      const archive = new Uint8Array(member.length * count);
+      for (let at = 0; at < archive.length; at += member.length) archive.set(member, at);
+      const length = 135001 * count;
       const receipts = [];
       for (const variant of ["typescript", "scalar", "simd"] as const) {
         for (const delivery of variant === "typescript" ? ["raw"] as const : ["raw", "inline", "gzip"] as const) {
@@ -64,6 +72,7 @@ for (const format of ["gzip", "deflate", "deflate-raw"] as const) {
                 variant,
                 delivery,
                 format,
+                concatenatedGzip,
                 length,
                 ...(output ? { output } : {}),
               };
@@ -74,7 +83,8 @@ for (const format of ["gzip", "deflate", "deflate-raw"] as const) {
               receipts.push({
                 detached: input.byteLength === 0,
                 shared,
-                correct: bytes.length === length && bytes.every((byte, at) => byte === ((at % 7001) * 23) % 251),
+                correct: bytes.length === length &&
+                  bytes.every((byte, at) => byte === (((at % 135001) % 7001) * 23) % 251),
               });
             } finally {
               worker.terminate();
@@ -83,7 +93,7 @@ for (const format of ["gzip", "deflate", "deflate-raw"] as const) {
         }
       }
       return receipts;
-    }, { format, fixture: fixtures[format] });
+    }, { format, concatenatedGzip, fixture: fixtures[format] });
     expect(receipts).toHaveLength(14);
     for (const receipt of receipts) expect(receipt).toEqual({ ...receipt, detached: !receipt.shared, correct: true });
   });
@@ -106,33 +116,43 @@ test("DEFLATE Workers verify private output ranges in one shared Wasm memory", a
     const corrupt = gzip.slice();
     corrupt[corrupt.length - 8] = corrupt[corrupt.length - 8]! ^ 1;
     const size = 135001;
+    const joined = new Uint8Array(gzip.length * 2);
+    joined.set(gzip);
+    joined.set(gzip, gzip.length);
+    const broken = joined.slice();
+    broken[broken.length - 8] = broken[broken.length - 8]! ^ 1;
     const calls = [
       { source: 0, flags: 2, offset: 0, size },
       { source: 1, flags: 1, offset: 0, size },
       { source: 2, flags: 0, offset: 0, size },
       { source: 3, flags: 2, offset: 0, size },
+      { source: 4, flags: 3, offset: 0, size: size * 2 },
+      { source: 5, flags: 3, offset: 0, size: size * 2 },
     ];
     const [buffered, streamed] = await Promise.all([
-      readShared("deflate", [gzip, zlib, raw, corrupt], calls),
-      readShared("deflate-stream", [gzip, zlib, raw, corrupt], calls),
+      readShared("deflate", [gzip, zlib, raw, corrupt, joined, broken], calls),
+      readShared("deflate-stream", [gzip, zlib, raw, corrupt, joined, broken], calls),
     ]);
     const reference = (bytes: Uint8Array) =>
-      bytes.length === size && bytes.every((byte, at) => byte === ((at % 7001) * 23) % 251);
+      bytes.length === size && bytes.every((byte, at) => byte === (((at % 135001) % 7001) * 23) % 251);
+    const sequence = (bytes: Uint8Array) =>
+      bytes.length === size * 2 && reference(bytes.subarray(0, size)) && reference(bytes.subarray(size));
     return buffered.map(({ outputs, statuses, simd }, at) => ({
       statuses,
       simd,
-      correct: outputs.slice(0, 3).every(reference) && outputs[3]!.every((byte) => byte === 0xa5),
+      correct: outputs.slice(0, 3).every(reference) && outputs[3]!.every((byte) => byte === 0xa5) &&
+        sequence(outputs[4]!) && outputs[5]!.every((byte) => byte === 0xa5),
       streaming: streamed[at]!.statuses,
-      streamedBytes: streamed[at]!.outputs.slice(0, 3).every(reference),
+      streamedBytes: streamed[at]!.outputs.slice(0, 3).every(reference) && sequence(streamed[at]!.outputs[4]!),
     }));
   });
   expect(receipts).toHaveLength(6);
   for (const receipt of receipts) {
     expect(receipt).toEqual({
-      statuses: [0, 0, 0, -12],
+      statuses: [0, 0, 0, -12, 0, -12],
       simd: true,
       correct: true,
-      streaming: [0, 0, 0, -12],
+      streaming: [0, 0, 0, -12, 0, -12],
       streamedBytes: true,
     });
   }

@@ -84,7 +84,7 @@ CRC32/ISIZE at EOF. Output views are at most 64 KiB, further limited by `maxCode
 Source, request, decoded and output limits apply to this path.
 
 Pass `{ concatenatedGzip: true }` to `decompressStream(source, "gzip", options)` to read a series of gzip members
-through the TypeScript decoder. It validates each header and trailer separately, discards the previous member's DEFLATE
+through the selected decoder. It validates each header and trailer separately, discards the previous member's DEFLATE
 history, and shares the byte and request budgets across the complete input. Earlier decoded output is only a prefix.
 Wait for the stream to close successfully before treating the sequence as complete.
 
@@ -219,6 +219,16 @@ accepts at most 64 KiB of input and output. Advance the input by the returned `r
 again, and mark physical EOF with `finalInput: true`. A stream can confirm EOF with a final empty call. Dispose the
 decoder on completion, error or early stop. An opened C ABI library requires `{ deflateStreaming: true }` for the
 additive streaming symbols.
+
+For a concatenated gzip source, use `decode_gzip_members` or `FrameDecoder::new_gzip_members` in Cargo. A loaded backend
+exposes `createGzipMembersDecoder(limits)` when it supports the operation. Pass it as `native` with
+`concatenatedGzip: true` to `decompressStream`. The portable reader handles the stream if the backend lacks that method
+or the requested byte limits exceed the foreign 32-bit counters. Enable `{ deflateGzipMembers: true }` when loading a C
+ABI library to require the concatenated decoder.
+
+The C and Wasm ABIs expose `opfs_deflate_gzip_members()` to advertise their decoder-only selector. Pass the returned
+selector, currently `3`, to `opfs_deflate_open` for streaming reads or `opfs_deflate_read` for an exact buffered read.
+The existing gzip selector `2` still verifies one member and rejects additional bytes. Both modes require physical EOF.
 
 The C ABI exposes `opfs_deflate_open`, `opfs_deflate_step` and the existing `opfs_close`. The step call writes a receipt
 with two little-endian u32 counts for the consumed and written prefixes. The receipt and output remain untouched on

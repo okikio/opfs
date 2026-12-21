@@ -20,7 +20,7 @@ pub use encode::{
     EncodeError, EncodeLimits, FIXED_SCRATCH_BYTES, FixedEncoder, STORED_SCRATCH_BYTES, StoredEncoder, encode_fixed,
     encode_stored, stored_size,
 };
-pub use frame::{Format, FrameDecoder, decode};
+pub use frame::{Format, FrameDecoder, decode, decode_gzip_members};
 use huffman::{Alphabet, FIXED_DISTANCE, FIXED_LITERAL, Tree};
 pub use matches::FIXED_MATCH_SLOTS;
 
@@ -36,7 +36,7 @@ const DISTANCES: [usize; 30] = [
     8193, 12289, 16385, 24577,
 ];
 
-/// Per-member work ceilings. The caller chooses limits before reading or retaining any bytes.
+/// Work ceilings for one decode operation. A member sequence shares one set of limits.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     /// Maximum compressed bytes. Framed reads include the header and trailer.

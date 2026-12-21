@@ -24,7 +24,7 @@ export interface CompressionOptionsType extends FormatLimitsType, NativeOptionsT
   readonly compressionStrategy?: "fixed" | "stored";
   /** Prepare fixed DEFLATE batches incrementally in dedicated workers. Omitting the factory uses local TypeScript. */
   readonly parallelDeflate?: Omit<ParallelDeflateOptionsType, "signal" | "maxOutputBytes">;
-  /** Decode and validate every member in a concatenated gzip stream with the portable reader. */
+  /** Decode and validate every member in a concatenated gzip stream. */
   readonly concatenatedGzip?: boolean;
   /** Maximum acquired producer chunk, before splitting it into codec input. Default 64 KiB. */
   readonly maxChunkBytes?: number;

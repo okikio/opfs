@@ -440,7 +440,13 @@ pub unsafe extern "C" fn opfs_binhex_read(
     binding::status(&receipt)
 }
 
-/// Opens a bounded DEFLATE stream. Close a nonzero handle with `opfs_close`.
+/// Returns the decoder-only selector for concatenated gzip supported by this binary.
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_deflate_gzip_members() -> u32 {
+    opfs_core::deflate::binding::GZIP_MEMBERS
+}
+
+/// Opens a bounded DEFLATE stream. Close a nonzero handle with `opfs_close`. Format 3 reads a gzip member sequence.
 #[unsafe(no_mangle)]
 pub extern "C" fn opfs_deflate_open(format: u32, input: u32, output: u32, blocks: u32) -> u32 {
     match opfs_core::deflate::binding::Streaming::new(format, input, output, blocks) {

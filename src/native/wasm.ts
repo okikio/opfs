@@ -28,13 +28,16 @@ import {
   admitDeflateStep,
   admitDeflateStream,
   admitDeflateWrite,
+  admitGzipMembersStream,
   checkDeflateStatus,
   type CreateDeflateDecoder,
   type CreateDeflateEncoder,
+  type CreateGzipMembersDecoder,
   type DeflateRead,
   deflateStep,
   type DeflateWrite,
   fixedWritten,
+  GZIP_MEMBERS,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
@@ -61,6 +64,7 @@ interface ExportsType {
   opfs_abi_version(): number;
   opfs_xz_simd?(): number;
   opfs_s3_check?(frame: number, length: number): number;
+  opfs_deflate_gzip_members?(): number;
   opfs_deflate_open?(format: number, input: number, output: number, blocks: number): number;
   opfs_deflate_write_open?(format: number, input: number, output: number, blocks: number): number;
   opfs_deflate_fixed_open?(format: number, input: number, output: number, blocks: number): number;
@@ -329,6 +333,10 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
   const runDeflate = exports.opfs_deflate_step;
   const createDeflateDecoder: CreateDeflateDecoder | undefined = openDeflate && runDeflate &&
     ((format, limits) => bindDeflate(openDeflate, runDeflate, admitDeflateStream(format, limits)));
+  const createGzipMembersDecoder: CreateGzipMembersDecoder | undefined =
+    openDeflate && runDeflate && exports.opfs_deflate_gzip_members?.() === GZIP_MEMBERS
+      ? (limits) => bindDeflate(openDeflate, runDeflate, admitGzipMembersStream(limits))
+      : undefined;
   const createDeflateEncoder: CreateDeflateEncoder | undefined = writeDeflate && runDeflate &&
     ((format, limits) => bindDeflate(writeDeflate, runDeflate, admitDeflateEncodeStream(format, limits)));
 
@@ -355,6 +363,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     backend: "wasm",
     ...(prepareDeflateBatch ? { prepareDeflateBatch } : {}),
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
+    ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
     checkS3(frame) {

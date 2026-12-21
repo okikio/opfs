@@ -58,7 +58,14 @@ function decode(
 
   // Exact-member callers use the compressed extent to address indexed archives.
   const concatenated = !memberEnd && format === "gzip" && options.concatenatedGzip;
-  const build = memberEnd || concatenated ? undefined : options.native?.createDeflateDecoder?.bind(options.native);
+  const native = options.native;
+  const build = memberEnd
+    ? undefined
+    : concatenated
+    ? limits.maxSourceBytes <= 0xffffffff && remaining <= 0xffffffff
+      ? native?.createGzipMembersDecoder?.bind(native)
+      : undefined
+    : native?.createDeflateDecoder?.bind(native, format);
   const empty = new Uint8Array();
   let foreign: DeflateDecoder | undefined;
   let needsInput = true;
@@ -265,7 +272,7 @@ function decode(
       try {
         if (build) {
           if (!foreign) {
-            foreign = build(format, { maxSourceBytes: limits.maxSourceBytes, maxDecodedBytes: remaining });
+            foreign = build({ maxSourceBytes: limits.maxSourceBytes, maxDecodedBytes: remaining });
             reader = (typeof source === "function" ? source() : source).getReader();
           }
           await pullForeign(foreign);

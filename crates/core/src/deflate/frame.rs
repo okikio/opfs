@@ -28,7 +28,24 @@ pub fn decode(
     history: &mut [u8],
     limits: Limits,
 ) -> Result<usize, Error> {
-    let mut decoder = FrameDecoder::new(format, history, limits)?;
+    decode_complete(FrameDecoder::new(format, history, limits)?, input, output)
+}
+
+/// Decode a series of RFC 1952 gzip members, reusing the caller's 32 KiB history window.
+///
+/// The input, decoded-byte and block budgets cover the full sequence. Each member starts with empty history.
+/// # Errors
+/// Returns a terminal format or policy error. Treat the entire output as scratch on failure.
+pub fn decode_gzip_members(
+    input: &[u8],
+    output: &mut [u8],
+    history: &mut [u8],
+    limits: Limits,
+) -> Result<usize, Error> {
+    decode_complete(FrameDecoder::new_gzip_members(history, limits)?, input, output)
+}
+
+fn decode_complete(mut decoder: FrameDecoder<&mut [u8]>, input: &[u8], output: &mut [u8]) -> Result<usize, Error> {
     let step = decoder.step(input, output, true)?;
     match step.status {
         Status::Done => Ok(step.written),
@@ -50,7 +67,7 @@ enum Phase {
     End,
 }
 
-/// Advance a single raw, gzip or zlib stream across arbitrary input and output spans.
+/// Advance a raw, gzip or zlib stream across arbitrary input and output spans.
 ///
 /// Uses either a caller-owned history window or, with the `alloc` feature, an owned window. The
 /// only input carried across calls is framing and token state. Provisional plaintext must not
@@ -61,10 +78,10 @@ pub struct FrameDecoder<History> {
     window: usize,
     raw: Raw,
     format: Format,
+    concatenated: bool,
     phase: Phase,
     limits: Limits,
     input: usize,
-    output: u32,
     checksum: u32,
     failed: bool,
     final_remaining: Option<usize>,
@@ -82,6 +99,15 @@ impl<'a> FrameDecoder<&'a mut [u8]> {
     pub fn new(format: Format, history: &'a mut [u8], limits: Limits) -> Result<Self, Error> {
         Self::with_history(format, history, limits)
     }
+
+    /// Read consecutive gzip members through physical EOF using a borrowed 32 KiB window.
+    /// # Errors
+    /// Returns a window error unless the history is exactly 32 KiB.
+    pub fn new_gzip_members(history: &'a mut [u8], limits: Limits) -> Result<Self, Error> {
+        let mut decoder = Self::new(Format::Gzip, history, limits)?;
+        decoder.concatenated = true;
+        Ok(decoder)
+    }
 }
 
 #[cfg(feature = "alloc")]
@@ -96,6 +122,15 @@ impl FrameDecoder<alloc::vec::Vec<u8>> {
         history.try_reserve_exact(32768).map_err(|_| Error::OutputLimit)?;
         history.resize(32768, 0);
         Self::with_history(format, history, limits)
+    }
+
+    /// Read consecutive gzip members through physical EOF using one owned 32 KiB window.
+    /// # Errors
+    /// Returns a limit error if the history allocation cannot be reserved.
+    pub fn owned_gzip_members(limits: Limits) -> Result<Self, Error> {
+        let mut decoder = Self::owned(Format::Gzip, limits)?;
+        decoder.concatenated = true;
+        Ok(decoder)
     }
 }
 
@@ -112,6 +147,7 @@ impl<History: AsMut<[u8]>> FrameDecoder<History> {
             window,
             raw,
             format,
+            concatenated: false,
             phase: if format == Format::Raw {
                 Phase::Deflate
             } else {
@@ -119,7 +155,6 @@ impl<History: AsMut<[u8]>> FrameDecoder<History> {
             },
             limits,
             input: 0,
-            output: 0,
             checksum: if format == Format::Gzip { u32::MAX } else { 1 },
             failed: false,
             final_remaining: None,
@@ -134,7 +169,8 @@ impl<History: AsMut<[u8]>> FrameDecoder<History> {
     /// Keep it set while draining any remaining output from that final span.
     ///
     /// The decoder requires physical EOF even if its final block or trailer already ended. An
-    /// empty final span can confirm EOF. Any additional bytes cause a trailing-data error.
+    /// empty final span can confirm EOF. In concatenated gzip mode, the next byte begins another member.
+    /// Single-stream modes reject any additional bytes.
     ///
     /// # Errors
     ///
@@ -249,13 +285,15 @@ impl<History: AsMut<[u8]>> FrameDecoder<History> {
                     self.gzip_next();
                 }
                 Phase::Deflate => {
-                    let step = self
-                        .raw
-                        .step(&mut self.history.as_mut()[..self.window], &input[read..], output)?;
+                    let step = self.raw.step(
+                        &mut self.history.as_mut()[..self.window],
+                        &input[read..],
+                        &mut output[written..],
+                    )?;
                     read += step.read;
-                    written = step.written;
-                    let bytes = &output[..written];
-                    self.output = self.output.wrapping_add(written as u32);
+                    let start = written;
+                    written += step.written;
+                    let bytes = &output[start..written];
                     self.checksum = match self.format {
                         Format::Raw => self.checksum,
                         Format::Zlib => adler32(bytes, self.checksum),
@@ -279,7 +317,7 @@ impl<History: AsMut<[u8]>> FrameDecoder<History> {
                         self.field[..4] == self.checksum.to_be_bytes()
                     } else {
                         self.field[..4] == (!self.checksum).to_le_bytes()
-                            && self.field[4..8] == self.output.to_le_bytes()
+                            && self.field[4..8] == (self.raw.output as u32).to_le_bytes()
                     };
                     if !valid {
                         return Err(Error::Checksum);
@@ -287,10 +325,22 @@ impl<History: AsMut<[u8]>> FrameDecoder<History> {
                     self.phase = Phase::End;
                 }
                 Phase::End => {
-                    if read != input.len() {
+                    if read == input.len() {
+                        break if final_input { Status::Done } else { Status::Input };
+                    }
+                    if !self.concatenated {
                         return Err(Error::Trailing);
                     }
-                    break if final_input { Status::Done } else { Status::Input };
+                    // Carry the unused budgets forward. Raw starts with zero available history even though
+                    // the same backing window now contains plaintext from the preceding member.
+                    let limits = Limits {
+                        input_bytes: self.limits.input_bytes - self.input - read,
+                        output_bytes: self.raw.limits.output_bytes - self.raw.output,
+                        blocks: self.raw.limits.blocks - self.raw.blocks,
+                    };
+                    self.raw = Raw::new(self.history.as_mut(), &[], limits)?;
+                    self.checksum = u32::MAX;
+                    self.phase = Phase::Header;
                 }
             }
         };

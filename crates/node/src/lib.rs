@@ -10,6 +10,10 @@ use napi_derive::napi;
 #[napi]
 pub const ABI_VERSION: u32 = 1;
 
+/// The decoder-only selector for concatenated gzip supported by this addon.
+#[napi]
+pub const DEFLATE_GZIP_MEMBERS: u32 = opfs_core::deflate::binding::GZIP_MEMBERS;
+
 /// Advances a CRC-32 register over `bytes` and returns the new register.
 #[napi]
 pub fn crc32(bytes: Uint8Array, state: u32) -> u32 {
