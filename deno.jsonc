@@ -124,6 +124,7 @@
     "./ipfs": "./src/backend/ipfs/client.ts",
     "./transfer/s3": "./src/backend/s3/transfer.ts",
     "./codec/native": "./src/codec/native.ts",
+    "./codec/parallel": "./src/codec/parallel.ts",
     "./native": "./src/native/mod.ts",
     "./native/types": "./src/native/types.ts",
     "./native/wasm": "./src/native/wasm.ts",

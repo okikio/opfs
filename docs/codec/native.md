@@ -361,6 +361,40 @@ destination ranges and keep them valid until the call returns. The source must b
 exclusively writable. A null source is allowed at length zero. On failure the destination keeps its original bytes. On
 success only the returned byte count is written.
 
+### Encode one stream in browser Workers
+
+Use `encodeDeflateParallel` from `@okikio/opfs/codec/parallel` for a complete raw DEFLATE, zlib, or gzip stream. Supply
+a factory for dedicated Workers. Each Worker runs the same fixed match search as the portable writer. The caller orders
+their batches, chooses fixed or stored blocks using the actual bit offset, and writes the final checksum.
+
+```ts
+// deflate-worker.ts
+import { serveDeflateWorker } from "@okikio/opfs/codec/parallel";
+
+serveDeflateWorker(self);
+```
+
+```ts
+import { encodeDeflateParallel } from "@okikio/opfs/codec/parallel";
+
+const gzip = await encodeDeflateParallel(bytes, "gzip", {
+  createWorker: () => new Worker(new URL("./deflate-worker.ts", import.meta.url), { type: "module" }),
+  workers: 4,
+  maxOutputBytes: 4 * 1024 * 1024,
+  signal,
+});
+```
+
+The encoder caps the input at 16 MiB and snapshots it before starting any Worker. Transfer mode is the default and moves
+copies of the batches. Set `memory: "shared"` to give dedicated Workers read access to one snapshot instead. In browsers
+that mode needs `SharedArrayBuffer` and a cross-origin isolated page. The caller retains its original input in both
+modes. Use a trusted Worker script because it receives plaintext.
+
+The encoder runs locally for inputs smaller than 256 KiB, a one-Worker limit, or when no factory is supplied. A Worker
+owns at most one 128 KiB batch at a time. The default reply timeout is 30 seconds per batch. Completion, timeout,
+cancellation, and a refused budget all terminate the Workers created by that call. Pass `maxOutputBytes` to bound the
+complete wire output. Use `compressStream` when the input arrives as a stream.
+
 ## Optional Brotli and Zstandard
 
 ```ts

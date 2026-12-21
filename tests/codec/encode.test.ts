@@ -5,6 +5,7 @@ import { gunzipSync, inflateRawSync, inflateSync } from "node:zlib";
 import { expect } from "@std/expect";
 import { DeflateBits, Inflate } from "#src/codec/deflate.ts";
 import { compressStream } from "#src/codec/native.ts";
+import { encodeDeflateParallel } from "@okikio/opfs/codec/parallel";
 import type { CompressionOptionsType } from "#src/codec/native.ts";
 import { createCompressedTar, scanCompressedTar } from "#src/archive/tar/compress.ts";
 import { createTarStream } from "#src/archive/tar/stream.ts";
@@ -254,4 +255,21 @@ describe("portable DEFLATE encoding", () => {
     await expect(collect(encode(source, "gzip"))).rejects.toBe(reason);
     expect(source.locked).toBe(false);
   });
+});
+
+it("buffers a fixed wire without a Worker, SharedArrayBuffer or host codec", async () => {
+  const length = 2 * 8 * 16384 + 11;
+  const original = Uint8Array.from({ length }, (_, index) => index % 251);
+  const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+  for (const format of ["gzip", "deflate", "deflate-raw"] as const) {
+    const input = original.slice();
+    const encoded = encodeDeflateParallel(input, format);
+    input.fill(0);
+    const wire = await encoded;
+    expect(digest(consumers[format](wire, { maxOutputLength: length }))).toBe(digest(original));
+    expect(digest(await encodeDeflateParallel(original, format, { maxOutputBytes: wire.length }))).toBe(digest(wire));
+    await expect(encodeDeflateParallel(original, format, { maxOutputBytes: wire.length - 1 })).rejects.toThrow(
+      "admitted",
+    );
+  }
 });

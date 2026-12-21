@@ -90,8 +90,10 @@ buffers with private Wasm, and concurrent calls using shared linear memory. The 
 copies. The Cargo proof compares output and history state with a bytewise oracle across ring wrap and partial matches.
 The DEFLATE decoder uses the same code in both Wasm artifacts. Cargo's native `threads` feature also writes one fixed
 stream from parallel block batches and preserves the sequential output and budgets. The Node-API addon and the opt-in C
-ABI binding expose the same buffered operation, including shared-input copies at the JavaScript boundary. Streaming and
-browser scheduling for one member, plus decoder-specific SIMD, remain open.
+ABI binding expose the same buffered operation. Browser TypeScript can also encode one buffered stream from ordered
+Worker batches using transferred input or a shared snapshot. The portable API can run the same operation in the caller
+when Workers are unavailable. Wasm scheduling for one member, incremental parallel encoding, and decoder-specific SIMD
+remain open.
 
 Work through the remaining applicable records in dependency order. Reuse a protocol or codec when its case truly
 matches, and keep any stricter profile as an independent receipt. MediaD keeps rendering, audio and video work. For

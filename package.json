@@ -47,6 +47,7 @@
     "./archive/warc/gzip": "./src/archive/warc/range.ts",
     "./dataset/bam-index": "./src/dataset/bam-index.ts",
     "./worker": "./src/worker.ts",
+    "./codec/parallel": "./src/codec/parallel.ts",
     ".": "./mod.ts",
     "./adapter": "./src/adapter/definition.ts",
     "./adapter/file": "./src/adapter/file.ts",

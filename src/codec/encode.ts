@@ -1,12 +1,43 @@
 /** Bounded DEFLATE encoding for hosts without a compression stream. @module */
 import { crc32 } from "../hash.ts";
-import type { DeflateEncoder } from "../native/deflate.ts";
+import type { DeflateEncoder, DeflateFormat } from "../native/deflate.ts";
 import { FixedBlock } from "./match.ts";
 import { adler32 } from "./zlib.ts";
 
 /** Use 16 KiB blocks so one input write can enqueue only a bounded amount of output. */
-const blockBytes = 16384;
-const headerBytes = 6; // A stored block after a fixed block may need a second header byte for alignment.
+export const blockBytes = 16384;
+export const headerBytes = 6; // A stored block after a fixed block may need a second header byte for alignment.
+
+/** Fixed wrapper headers advertise DEFLATE without a dictionary or optional file metadata. */
+export function deflateHeader(format: DeflateFormat): Uint8Array<ArrayBuffer> {
+  if (format === "gzip") return new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255]);
+  if (format === "deflate") return new Uint8Array([0x78, 0x01]);
+  return new Uint8Array();
+}
+
+/** Complete the wrapper with the checksum and, for gzip, the input size modulo 2^32. */
+export function deflateFooter(format: DeflateFormat, checksum: number, size: number): Uint8Array<ArrayBuffer> {
+  const footer = new Uint8Array(format === "gzip" ? 8 : format === "deflate" ? 4 : 0);
+  if (format === "gzip") {
+    const data = new DataView(footer.buffer);
+    data.setUint32(0, checksum ^ 0xffffffff, true);
+    data.setUint32(4, size, true);
+  } else if (format === "deflate") {
+    new DataView(footer.buffer).setUint32(0, checksum);
+  }
+  return footer;
+}
+
+/** Write a stored header in a six-byte span and return its starting offset. */
+export function storedHeader(bytes: Uint8Array, length: number, final: boolean, tail: number, width: number): number {
+  const data = new DataView(bytes.buffer, bytes.byteOffset, headerBytes);
+  const start = width > 5 ? 0 : 1;
+  bytes[start] = tail | (Number(final) << width);
+  if (start === 0) bytes[1] = 0;
+  data.setUint16(2, length, true);
+  data.setUint16(4, length ^ 0xffff, true);
+  return start;
+}
 
 /** Open the host encoder if it accepts this format, or use the bounded TypeScript writer. */
 export function openDeflateEncoder(
@@ -59,12 +90,7 @@ export function encodeDeflate(
       width = packed.width;
       tail = packed.tail;
     } else {
-      const data = new DataView(bytes.buffer);
-      const start = width > 5 ? 0 : 1;
-      bytes[start] = tail | (Number(final) << width);
-      if (start === 0) bytes[1] = 0;
-      data.setUint16(2, length, true);
-      data.setUint16(4, length ^ 0xffff, true);
+      const start = storedHeader(bytes, length, final, tail, width);
       output.enqueue(bytes.subarray(start, headerBytes + length));
       width = 0;
       tail = 0;
@@ -75,9 +101,7 @@ export function encodeDeflate(
 
   return new TransformStream<Uint8Array, Uint8Array<ArrayBuffer>>({
     start(output) {
-      // Fixed headers advertise DEFLATE without a dictionary or optional file metadata.
-      if (format === "gzip") output.enqueue(new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255]));
-      else if (format === "deflate") output.enqueue(new Uint8Array([0x78, 0x01]));
+      if (format !== "deflate-raw") output.enqueue(deflateHeader(format));
     },
     transform(input, output) {
       let offset = 0;
@@ -93,16 +117,7 @@ export function encodeDeflate(
     flush(output) {
       // The last block can be empty. Its final flag belongs to EOF, not to a transport chunk.
       emit(output, true);
-      if (format === "deflate-raw") return;
-      const footer = new Uint8Array(format === "gzip" ? 8 : 4);
-      const data = new DataView(footer.buffer);
-      if (format === "gzip") {
-        data.setUint32(0, checksum ^ 0xffffffff, true);
-        data.setUint32(4, size, true);
-      } else {
-        data.setUint32(0, checksum);
-      }
-      output.enqueue(footer);
+      if (format !== "deflate-raw") output.enqueue(deflateFooter(format, checksum, size));
     },
   });
 }

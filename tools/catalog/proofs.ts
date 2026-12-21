@@ -263,6 +263,15 @@ export const proofs: readonly ProofType[] = [
     commands: [["mise", "run", "test:browser", "--", "encode.spec.ts"]],
   },
   {
+    id: "deflate-parallel-browser-workers",
+    records: deflate,
+    lanes: ["ts_transfer_workers", "ts_sab_workers"],
+    component: true,
+    scope:
+      "A single fixed raw DEFLATE, zlib or gzip stream from ordered parallel TypeScript batches, with transferable or shared input and Worker teardown on failure.",
+    commands: [["mise", "run", "test:browser", "--", "parallel.spec.ts"]],
+  },
+  {
     id: "deflate-cargo",
     records: deflate,
     lanes: ["cargo_scalar"],

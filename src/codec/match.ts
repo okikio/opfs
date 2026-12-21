@@ -2,7 +2,7 @@
 import { distanceBases, distanceBits, lengthBases, lengthBits } from "./codes.ts";
 
 /** RFC 1951 fixed literals use at most nine bits; a match costs less than its literals. */
-function capacity(plainBytes: number): number {
+export function fixedCapacity(plainBytes: number): number {
   return Math.ceil((9 * plainBytes + 17) / 8);
 }
 
@@ -42,6 +42,18 @@ function hash(bytes: Uint8Array, at: number, shift: number): number {
   return Math.imul(prefix, 0x9e3779b1) >>> shift;
 }
 
+/** A fixed block starts at a local byte boundary and carries its unpadded final bits. */
+export interface FixedCandidateType {
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly tail: number;
+  readonly width: number;
+}
+
+/** Count each partial byte once when its bits span two logical blocks. */
+export function fitsFixed(plain: number, whole: number, pending: number, incoming: number): boolean {
+  return whole + Number(pending !== 0) - Number(incoming !== 0) <= plain + 5;
+}
+
 let fixedCodes: Uint16Array | undefined;
 
 /**
@@ -59,13 +71,34 @@ export class FixedBlock {
 
   /** The caller never offers more than one logical block. Offsets fit in u16. */
   constructor(blockBytes: number) {
-    this.#scratch = new Uint8Array(capacity(blockBytes));
+    this.#scratch = new Uint8Array(fixedCapacity(blockBytes));
     const hashBits = Math.min(13, Math.ceil(Math.log2(Math.max(16, blockBytes))));
     this.#positions = new Uint16Array(1 << hashBits);
     this.#shift = 32 - hashBits;
   }
 
   write(input: Uint8Array, final: boolean, previous: number, width: number) {
+    this.#encode(input, final, previous, width);
+    if (!fitsFixed(input.length, this.#written, this.#width, width)) return undefined;
+    if (final && this.#width) {
+      this.#scratch[this.#written++] = this.#tail;
+      this.#tail = 0;
+      this.#width = 0;
+    }
+    return this.#result();
+  }
+
+  /** Prepare a local block without final padding or a decision that depends on prior carry. */
+  prepare(input: Uint8Array, final: boolean): FixedCandidateType {
+    this.#encode(input, final, 0, 0);
+    return this.#result();
+  }
+
+  #result(): FixedCandidateType {
+    return { bytes: this.#scratch.slice(0, this.#written), tail: this.#tail, width: this.#width };
+  }
+
+  #encode(input: Uint8Array, final: boolean, previous: number, width: number): void {
     this.#positions.fill(0);
     this.#written = 0;
     this.#tail = previous;
@@ -105,16 +138,6 @@ export class FixedBlock {
     }
     while (at < input.length) this.#literal(input[at++]!);
     this.#literal(256);
-
-    // Count a partial byte once even when its contents span two logical blocks.
-    const extraByte = Number(this.#width !== 0);
-    if (this.#written + extraByte - Number(width !== 0) > input.length + 5) return undefined;
-    if (final && extraByte) {
-      this.#scratch[this.#written++] = this.#tail;
-      this.#tail = 0;
-      this.#width = 0;
-    }
-    return { bytes: this.#scratch.slice(0, this.#written), tail: this.#tail, width: this.#width };
   }
 
   #literal(symbol: number): void {
