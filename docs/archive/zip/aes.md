@@ -104,9 +104,11 @@ remain 64 MiB, 4096, 64 MiB and 16 MiB, respectively. There is no native elapsed
 Password bytes are copied before the first source await; `maxPasswordBytes` defaults to 1024. The caller chooses text
 encoding. The source and cryptographic capability stay borrowed. Each read owns and retires its ciphertext buffer and
 key references. Cancellation stops further admission, but a native cryptographic operation cannot be aborted: the read
-awaits its settlement before checking cancellation and releasing its state. The reader also waits for the explicit codec
-input pipeline and decoder reader to retire before clearing its compressed plaintext buffer. Temporary arrays are
-cleared where possible, but JavaScript/native copies and garbage collection prevent any secure-erasure guarantee.
+awaits its settlement before checking cancellation and releasing its state. The TypeScript inflater checks the exact
+DEFLATE ending for full reads and supports previews on hosts without raw DEFLATE. Both paths follow the same ciphertext
+authentication and decryption steps. The reader also waits for the explicit codec input pipeline and decoder reader to
+retire before clearing its compressed plaintext buffer. Temporary arrays are cleared where possible, but
+JavaScript/native copies and garbage collection prevent any secure-erasure guarantee.
 
 ## Independent format evidence
 

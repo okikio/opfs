@@ -1,7 +1,7 @@
 /** Single-stream DEFLATE decoder for hosts without native decompression. @module */
 import { isBytes, toView } from "../bytes.ts";
 import { close } from "../close.ts";
-import { assertInteger, createFormatLedger } from "../format/budget.ts";
+import { assertInteger, createFormatLedger, resolveLimits } from "../format/budget.ts";
 import type { FormatWorkType } from "../format/budget.ts";
 import { FormatError, invalid } from "../format/error.ts";
 import { crc32 } from "../hash.ts";
@@ -40,7 +40,9 @@ function decode(
   options: CompressionOptionsType,
   memberEnd?: (bytes: number) => void,
 ): ReadableStream<Uint8Array> {
-  const ledger = createFormatLedger(options);
+  const limits = resolveLimits(options);
+  const ledger = createFormatLedger(limits);
+  let remaining = Math.min(limits.maxDecodedBytes, limits.maxOutputBytes);
   const signal = options.signal;
   const maximum = options.maxChunkBytes ?? 65536;
   const inputBytes = options.inputChunkBytes ?? 1024;
@@ -213,7 +215,8 @@ function decode(
           inflate = new Inflate(bits, { signal, window });
         }
         if (!inflate.done) {
-          const output = new Uint8Array(Math.min(outputBytes, codecMaximum, 65536));
+          // At the exact limit, allow a one-byte probe for surplus decoded data or a valid end marker.
+          const output = new Uint8Array(Math.min(Math.max(1, remaining), outputBytes, codecMaximum, 65536));
           let at = inflate.fill(output);
           while (!inflate.done && at < output.length) {
             if (!await refill()) throw invalid("DEFLATE data is truncated.");
@@ -223,6 +226,7 @@ function decode(
           if (at > 0) {
             reserve("decodedBytes", at);
             reserve("outputBytes", at);
+            remaining -= at;
             const chunk = at === output.length ? output : output.slice(0, at);
             if (format === "gzip") {
               checksum = crc32(chunk, checksum);

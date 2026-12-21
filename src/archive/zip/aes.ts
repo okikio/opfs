@@ -9,12 +9,13 @@
 import { close } from "../../close.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { assertInteger, FormatBudget } from "../../format/budget.ts";
-import { FormatError, invalid, unsupported } from "../../format/error.ts";
+import { FormatError, invalid } from "../../format/error.ts";
 import { createView } from "../../format/field.ts";
 import { resolveKernels } from "../../native/mod.ts";
 import { openZipAes } from "./cipher.ts";
 import type { ZipAesState } from "./cipher.ts";
 import { readAesExtra, zip64 } from "./directory.ts";
+import { zipInflate, zipInflatePortable } from "./deflate.ts";
 import type { DirectoryRecordType, ZipEntryType, ZipPlanType, ZipReadOptionsType, ZipReadType } from "./types.ts";
 
 /** AES owns a bounded ciphertext snapshot and key state. Authentication finishes before any plaintext native call. */
@@ -185,15 +186,7 @@ async function readAesDeflate(
     options.signal?.throwIfAborted();
     budget.output(length);
     const selected = new Uint8Array(length);
-    let transform: ReadableWritablePair<Uint8Array, Uint8Array<ArrayBuffer>>;
-    if (options.inflate) transform = options.inflate();
-    else {
-      try {
-        transform = new DecompressionStream("deflate-raw");
-      } catch {
-        throw unsupported("Raw-DEFLATE is unavailable; inject an explicit codec factory.");
-      }
-    }
+    const transform = zipInflate(full, options.inflate);
     let position = 0;
     const abort = new AbortController();
     const signal = options.signal ? AbortSignal.any([options.signal, abort.signal]) : abort.signal;
@@ -209,13 +202,16 @@ async function readAesDeflate(
         position = end;
       },
     }, { highWaterMark: 0 });
-    if (transform.readable.locked || transform.writable.locked) {
+    if (transform && (transform.readable.locked || transform.writable.locked)) {
       throw new TypeError("ZIP AES codec factory must return independently owned unlocked streams.");
     }
-    const reader = transform.readable.getReader();
-    const writing = input.pipeTo(transform.writable, { signal });
+    const remaining = budget.limits.maxDecodedBytes - budget.inspect().decodedBytes;
+    const reader = (transform?.readable ??
+      zipInflatePortable(input, compressed.length, full ? remaining : Math.min(remaining, offset + length), 1024))
+      .getReader();
+    const writing = transform && input.pipeTo(transform.writable, { signal });
     // The hidden pipeThrough promise would not provide a settlement barrier before compressed-buffer retirement.
-    void writing.catch(() => {});
+    void writing?.catch(() => {});
     let cancellation: Promise<void> | undefined;
     const cancel = (reason?: unknown): Promise<void> => cancellation ??= reader.cancel(reason);
     const onAbort = (): void => {

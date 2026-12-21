@@ -5,11 +5,11 @@ import { expect } from "@std/expect";
 import { createByteSource } from "#src/source.ts";
 import { createCdxj, openWacz } from "#src/archive/wacz/mod.ts";
 import { gunzipBlock, ZIPNUM_FORMAT } from "#src/archive/wacz/zipnum.ts";
-import { createZipStream } from "#src/archive/zip/write.ts";
+import { zipDeflated, zipFixture } from "#tests/harness/zip.ts";
 
 const encoder = new TextEncoder();
 
-describe("WACZ with STORED ZIP entries", () => {
+describe("WACZ with STORED WARC and ZipNum data", () => {
   it("finds a capture in one ZipNum member, reads the complete multi-member index, and opens its WARC", async () => {
     const filename = "data.warc.gz";
     const date = "2026-12-21T00:00:00Z";
@@ -46,16 +46,14 @@ describe("WACZ with STORED ZIP entries", () => {
       }),
     ].join("\n") + "\n";
     const manifest = JSON.stringify({ profile: "data-package", wacz_version: "1.1.1", resources: [] });
-    const bytes = new Uint8Array(
-      await new Response(createZipStream([
-        { name: "datapackage.json", source: encoder.encode(manifest) },
-        { name: `archive/${filename}`, source: Uint8Array.of(...records[0]!, ...records[1]!) },
-        { name: "indexes/index.idx", source: encoder.encode(idx) },
-        { name: `indexes/${indexFile}`, source: Uint8Array.of(...blocks[0]!, ...blocks[1]!) },
-      ])).arrayBuffer(),
-    );
+    const bytes = zipFixture([
+      zipDeflated("datapackage.json", encoder.encode(manifest)),
+      { name: `archive/${filename}`, bytes: Uint8Array.of(...records[0]!, ...records[1]!) },
+      zipDeflated("indexes/index.idx", encoder.encode(idx)),
+      { name: `indexes/${indexFile}`, bytes: Uint8Array.of(...blocks[0]!, ...blocks[1]!) },
+    ]);
     const archive = await openWacz(createByteSource(bytes));
-    expect(archive.zip.entries.every((entry) => entry.method === 0)).toBe(true);
+    expect(archive.zip.entries.map((entry) => entry.method)).toEqual([8, 0, 8, 0]);
     const found = await archive.findRecords(urls[1]!);
     expect(found.map((item) => item.url)).toEqual([urls[1]]);
     expect((await archive.readIndex()).map((item) => item.url)).toEqual(urls);

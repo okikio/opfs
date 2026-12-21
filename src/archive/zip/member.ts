@@ -17,6 +17,7 @@ import { resolveKernels } from "../../native/mod.ts";
 import { createZipCrypto } from "./zipcrypto.ts";
 import { readZipBzip } from "./bzip.ts";
 import { readZipLzma } from "./lzma.ts";
+import { zipInflate, zipInflatePortable } from "./deflate.ts";
 import { readAesMember } from "./aes.ts";
 import { hasExtra, zip64 } from "./directory.ts";
 import { planRead } from "./plan.ts";
@@ -243,19 +244,17 @@ export async function readMember(
           controller.enqueue(toRequestBytes(bytes));
         },
       }, { highWaterMark: 0 });
-      let transform: ReadableWritablePair<Uint8Array, Uint8Array<ArrayBuffer>>;
-      if (options.inflate) transform = options.inflate();
-      else {
-        try {
-          transform = new DecompressionStream("deflate-raw");
-        } catch {
-          throw unsupported("Raw-DEFLATE is unavailable; inject an explicit codec factory.");
-        }
-      }
-      const reader = input.pipeThrough(transform).getReader();
+      const transform = zipInflate(complete, options.inflate);
+      const remaining = budget.limits.maxDecodedBytes - budget.inspect().decodedBytes;
+      const reader = (transform
+        ? input.pipeThrough(transform)
+        : zipInflatePortable(input, payloadSize, complete ? remaining : Math.min(remaining, offset + length), 65536))
+        .getReader();
       let eof = false;
+      let readFailed = false;
       let cancellation: Promise<void> | undefined;
-      const cancel = (reason?: unknown): Promise<void> => cancellation ??= reader.cancel(reason);
+      const cancel = (reason?: unknown): Promise<void> =>
+        cancellation ??= reader.cancel(reason);
       const onAbort = (): void => {
         abort.abort(options.signal?.reason);
         // Observe this promise immediately; cleanup below remains its sole reporter.
@@ -267,7 +266,13 @@ export async function readMember(
       try {
         while (complete || decoded < offset + length) {
           signal.throwIfAborted();
-          const result = await reader.read();
+          let result: ReadableStreamReadResult<Uint8Array>;
+          try {
+            result = await reader.read();
+          } catch (reason) {
+            readFailed = true;
+            throw reason;
+          }
           signal.throwIfAborted();
           if (result.done) {
             eof = true;
@@ -283,7 +288,10 @@ export async function readMember(
       } finally {
         options.signal?.removeEventListener("abort", onAbort);
         abort.abort();
-        await close([() => cancellation ?? (eof ? undefined : cancel()), () => reader.releaseLock()], failures);
+        await close(
+          [() => cancellation ?? (eof || readFailed ? undefined : cancel()), () => reader.releaseLock()],
+          failures,
+        );
       }
       const compressedWork = compressedBudget.inspect();
       const initial = budget.inspect();

@@ -292,8 +292,13 @@ describe("bounded WinZip AES authentication", () => {
     const prefix = await archive.read(0, { password, aes, offset: 4000, length: 17 });
     expect(prefix.bytes).toEqual(decodeBase64(fixtures.deflate.entries[0]!.body).slice(4000, 4017));
     expect(prefix.encryption?.authentication).toBe("ciphertext-verified");
-    await expect(archive.read(0, { password, aes, length: 1, maxDecodedBytes: compressed * 3 + 1 })).rejects
+    await expect(archive.read(0, { password, aes, length: 1, maxDecodedBytes: compressed * 3 })).rejects
       .toMatchObject({ code: "budget-exceeded" });
+    if (typeof globalThis.DecompressionStream !== "function") {
+      const exact = await archive.read(0, { password, aes, length: 1, maxDecodedBytes: compressed * 3 + 1 });
+      expect(exact.work.decodedBytes).toBe(compressed * 3 + 1);
+      expect(exact.encryption?.authentication).toBe("ciphertext-verified");
+    }
     await expect(archive.read(0, { password, aes: { ...aes, maxBlocks: 1 }, length: 1 })).rejects.toMatchObject({
       code: "budget-exceeded",
     });

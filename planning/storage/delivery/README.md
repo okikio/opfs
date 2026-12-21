@@ -70,8 +70,9 @@ with optional headers and checks CRC32 and ISIZE at EOF. The ar proof uses an in
 nested `control.tar.gz`. Gzip writing, concatenated members, and Rust and binding qualification remain open.
 
 Restricted WARC reads index exact gzip member boundaries in one pass. The WACZ check finds one target in a ZipNum block,
-reads the complete compressed index, and opens the referenced capture from a STORED ZIP container. Cargo, foreign
-bindings, and WACZ packages with DEFLATED ZIP entries remain open for these paths.
+reads the complete compressed index, and opens the referenced capture. The package uses DEFLATED manifest and lookup
+entries and STORED WARC and gzip index data. A separate ZIP proof covers method-8 reads, exact prefix budgets and the
+existing encrypted read profiles. Cargo and foreign bindings remain open for these paths.
 
 Work through the remaining applicable records in dependency order. Reuse a protocol or codec when its case truly
 matches, and keep any stricter profile as an independent receipt. MediaD keeps rendering, audio and video work. For

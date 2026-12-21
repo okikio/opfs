@@ -210,8 +210,20 @@ export const proofs: readonly ProofType[] = [
     ...restricted(
       "wacz-zipnum-ts",
       ["package-wacz"],
-      "WACZ URL lookup, multi-member CDXJ reads and WARC capture reads over a STORED ZIP container.",
+      "WACZ capture lookup and multi-member CDXJ reads with a DEFLATED ZIP manifest and lookup table.",
       "tests/archive/wacz/portable.test.ts",
+    ),
+    component: true,
+  },
+  {
+    ...restricted(
+      "zip-deflate-ts",
+      ["archive-zip", "format-zip"],
+      "Portable method-8 ZIP reads with exact prefix budgets, full CRC and termination checks, and existing encrypted member interoperability.",
+      "tests/archive/zip/portable.test.ts",
+      "tests/archive/zip/source.test.ts",
+      "tests/archive/zip/password.test.ts",
+      "tests/archive/zip/aes.test.ts",
     ),
     component: true,
   },

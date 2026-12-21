@@ -73,7 +73,7 @@ export interface ZipReadOptionsType extends FormatLimitsType, NativeOptionsType 
    * Format-required ciphertext authentication still applies independently.
    */
   readonly verify?: boolean;
-  /** Raw-DEFLATE transform factory for method 8. Defaults to the platform's `DecompressionStream`. */
+  /** Optional raw-DEFLATE transform factory. By default full reads validate the exact ending in TypeScript. */
   readonly inflate?: ZipInflateType;
   /** Optional bounded BZip2 kernel policy for unencrypted compression method 12. */
   readonly bzip?: ZipBzipOptionsType;
