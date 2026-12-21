@@ -2450,6 +2450,9 @@
     "function createEmbeddedWasmNative",
     "typeAlias WasmVariantType"
   ],
+  "./native/embedded-raw": [
+    "function createRawEmbeddedWasmNative"
+  ],
   "./native/ffi": [
     "function createFfiNative",
     "variable FFI_ABI_VERSION",

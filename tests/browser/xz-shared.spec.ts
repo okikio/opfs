@@ -17,15 +17,20 @@ test("XZ Workers decode disjoint ranges in one shared Wasm memory", async ({ pag
     if (!crossOriginIsolated) throw new Error("Shared Wasm requires an isolated document.");
     const root = "/.tmp/native/wasm-shared";
     const { embedded } = await import(`${root}/bytes.ts`);
-    const { unpackWasm } = await import("/src/native/compressed.ts" as string);
+    const { embedded: raw } = await import(`${root}/raw-bytes.ts`);
+    const { decodeWasmText, verifyWasm, unpackWasm } = await import("/src/native/compressed.ts" as string);
     const source = new Uint8Array(await (await fetch("/crates/core/tests/fixtures/xz.xz")).arrayBuffer());
     const results = [];
     for (const variant of ["scalar", "simd"] as const) {
-      for (const compressed of [false, true]) {
+      for (const artifact of ["file", "raw", "gzip"]) {
         const asset = variant === "simd" ? "opfs-simd.wasm" : "opfs.wasm";
-        const module = compressed
-          ? await WebAssembly.compile(await unpackWasm(embedded[variant]))
-          : await WebAssembly.compileStreaming(fetch(`${root}/${asset}`));
+        const module = artifact === "file"
+          ? await WebAssembly.compileStreaming(fetch(`${root}/${asset}`))
+          : await WebAssembly.compile(
+            artifact === "raw"
+              ? await verifyWasm(raw[variant], decodeWasmText(raw[variant].raw))
+              : await unpackWasm(embedded[variant]),
+          );
         const memory = new WebAssembly.Memory({ initial: 256, maximum: 4096, shared: true });
         const { exports } = new WebAssembly.Instance(module, { env: { memory } });
         const host = exports as unknown as ExportsType;
@@ -87,6 +92,6 @@ test("XZ Workers decode disjoint ranges in one shared Wasm memory", async ({ pag
     }
     return results;
   });
-  expect(results).toHaveLength(4);
+  expect(results).toHaveLength(6);
   for (const result of results) expect(result).toEqual({ statuses: [0, 0, 0], correct: true, simd: true });
 });

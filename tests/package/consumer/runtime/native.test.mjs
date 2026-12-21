@@ -2,6 +2,7 @@
 import { describe, it } from "node:test";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { createRawEmbeddedWasmNative } from "@okikio/opfs/native/embedded-raw";
 import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
 import { createWasmNative } from "@okikio/opfs/native/wasm";
 import { loadNative } from "@okikio/opfs/native/load";
@@ -30,6 +31,12 @@ describe("packed native kernels", () => {
       ? (await import("@okikio/opfs/native/opfs-simd.wasm")).opfs_xz_simd()
       : undefined;
     if (rawProbe !== undefined && rawProbe !== 1) throw new Error("Packed SIMD Wasm lost its XZ export");
+    const rawEmbedded = await createRawEmbeddedWasmNative("simd");
+    try {
+      if (!rawEmbedded.xzSimd) throw new Error("Packed raw embedded Wasm lost SIMD");
+    } finally {
+      rawEmbedded[Symbol.dispose]();
+    }
     const scalar = await createEmbeddedWasmNative();
     const simd = await createEmbeddedWasmNative("simd");
     const raw = "Deno" in globalThis ? undefined : await createWasmNative(await readFile(fileURLToPath(simdUrl)));

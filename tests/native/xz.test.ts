@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { openXz } from "../../src/archive/xz/mod.ts";
+import { createRawEmbeddedWasmNative } from "../../src/native/embedded-raw.ts";
 import { createEmbeddedWasmNative } from "../../src/native/embedded.ts";
 import { createWasmNative } from "../../src/native/wasm.ts";
 import { createByteSource } from "../../src/source.ts";
@@ -16,12 +17,18 @@ describe("buffered XZ cross-runtime parity", () => {
   for (const variant of ["scalar", "simd"] as const) {
     it(`reads the same verified range from raw and embedded ${variant} modules`, async () => {
       const asset = variant === "simd" ? "opfs-simd.wasm" : "opfs.wasm";
-      using raw = await createWasmNative(await readFile(new URL(`../../src/native/${asset}`, import.meta.url)));
-      using compressed = await createEmbeddedWasmNative(variant);
-      expect(raw.xzSimd).toBe(variant === "simd");
-      expect(compressed.xzSimd).toBe(raw.xzSimd);
-      await xzEquivalence(raw.readXz);
-      await xzEquivalence(compressed.readXz);
+      const natives = [];
+      try {
+        natives.push(await createWasmNative(await readFile(new URL(`../../src/native/${asset}`, import.meta.url))));
+        natives.push(await createEmbeddedWasmNative(variant));
+        natives.push(await createRawEmbeddedWasmNative(variant));
+        for (const native of natives) {
+          expect(native.xzSimd).toBe(variant === "simd");
+          await xzEquivalence(native.readXz);
+        }
+      } finally {
+        for (const native of natives) native[Symbol.dispose]();
+      }
     });
   }
 });

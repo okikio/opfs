@@ -901,6 +901,16 @@ jobs:
         if: steps.passed.outputs.hit != 'true'
       - run: mise run ci:lane -- native
         if: steps.passed.outputs.hit != 'true'
+      - name: Qualify XZ browser Workers on ARM64
+        if: steps.passed.outputs.hit != 'true' && matrix.os == 'macos-latest'
+        env:
+          OPFS_TEST_XZ_SHARED: '1'
+        run: |
+          test "$(uname -m)" = arm64
+          rustup toolchain install nightly-2026-11-28 --profile minimal --component rust-src --target wasm32-unknown-unknown
+          mise run build:wasm -- --shared
+          mise run prepare:browser -- chromium
+          mise run test:browser -- --project chromium 'xz(-shared)?[.]spec[.]ts'
       - name: Record this pass for identical inputs
         if: steps.passed.outputs.hit != 'true'
         uses: $/.github/actions/cache/result

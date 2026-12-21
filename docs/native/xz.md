@@ -14,7 +14,9 @@ const range = native.readXz(encodedBytes, 4000, 4600);
 The embedded loader inflates a generated gzip asset and checks its size and digest before instantiating it. To control
 network delivery yourself, pass the bytes or response for `@okikio/opfs/native/opfs.wasm` to `createWasmNative()`. The
 SIMD alternatives are the `"simd"` embedded option and `@okikio/opfs/native/opfs-simd.wasm`. Pick the scalar artifact
-when the host's SIMD support is unknown.
+when the host's SIMD support is unknown. For an inline module without decompression, use `createRawEmbeddedWasmNative()`
+from `@okikio/opfs/native/embedded-raw`. Both inline entrypoints verify the exact Wasm size and digest. The compressed
+entry uses `DecompressionStream` when loading.
 
 Call `createNodeNative(addon).readXz()` with the OPFS Node-API addon or
 `createFfiNative(path, host, { xz: true }).readXz()` with the C ABI library. Cargo consumers can use
@@ -41,14 +43,15 @@ or SSE2 on x86-64 for padding checks when the target enables that instruction se
 ## Build and verify
 
 - `mise run build:wasm` builds the scalar and SIMD core modules with bounded private memory, then derives the compressed
-  TypeScript payloads from the exact binaries. `mise run check:wasm` rebuilds and compares all three files.
+  TypeScript payloads from the exact binaries. `mise run check:wasm` rebuilds and compares the raw assets and both sets
+  of embedded payloads.
 - `mise run test:rust` executes the workspace suite with native SIMD and threads. `mise run test:miri` checks the Rust
   ownership and pointer paths it can run.
 - `mise run test:native deno` runs the C ABI and Node-API suites. The `node` and `bun` arguments select the other native
   hosts.
 - `mise run test:browser -- xz.spec.ts` runs the TypeScript and Wasm ranges in Chromium, Firefox and WebKit. Each pair
   of workers compares results with bytes from an independent XZ CLI fixture. The spec exercises structured clone,
-  transfer with sender detachment, and a SharedArrayBuffer published with an atomic completion flag.
+  transfer with sender detachment, a base64 string, and a SharedArrayBuffer published with an atomic completion flag.
 - `node bench/native/xz.bench.ts` measures the same range with each in-process backend, checks the result before timing,
   and includes open cost.
 
