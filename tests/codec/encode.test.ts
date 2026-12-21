@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { gunzipSync, inflateRawSync, inflateSync } from "node:zlib";
 import { expect } from "@std/expect";
+import { DeflateBits, Inflate } from "#src/codec/deflate.ts";
 import { compressStream } from "#src/codec/native.ts";
 import type { CompressionOptionsType } from "#src/codec/native.ts";
 import { createCompressedTar, scanCompressedTar } from "#src/archive/tar/compress.ts";
@@ -64,10 +65,17 @@ describe("portable DEFLATE encoding", () => {
         const bytes = Uint8Array.from({ length }, (_, at) => (at * 73 + Math.floor(at / 17)) % 251);
         const ledger = createFormatLedger();
         const source = input(bytes, 613);
-        const output = await collect(encode(source, format, { ledger, inputChunkBytes: 127 }));
+        const output = await collect(
+          encode(source, format, { ledger, inputChunkBytes: 127, portableCompression: "stored" }),
+        );
         expect(createHash("sha256").update(output).digest("hex")).toBe(digest);
         expect(new Uint8Array(consumers[format](output, { maxOutputLength: Math.max(1, length) }))).toEqual(bytes);
-        expect(output).toEqual(await collect(encode(input(bytes, 65536), format, { inputChunkBytes: 65536 })));
+        expect(output).toEqual(
+          await collect(encode(input(bytes, 65536), format, {
+            inputChunkBytes: 65536,
+            portableCompression: "stored",
+          })),
+        );
         expect(ledger.inspect()).toMatchObject({
           sourceBytes: length,
           decodedBytes: length,
@@ -77,6 +85,78 @@ describe("portable DEFLATE encoding", () => {
       }
     });
   }
+
+  it("uses fixed matches and keeps the result independent of producer and codec chunking", async () => {
+    for (const format of ["gzip", "deflate", "deflate-raw"] as const) {
+      for (const length of [0, 1, 3, 258, 259, 16383, 16384, 16385, 40123]) {
+        const expected = Uint8Array.from({ length }, (_, at) => "opfs native typescript ".charCodeAt(at % 23));
+        const packed = await collect(encode(input(expected, 173), format, { inputChunkBytes: 251 }));
+        const forced = await collect(compressStream(input(expected, 8000), format, {
+          portableCompression: "fixed",
+          inputChunkBytes: 32768,
+        }));
+        expect(forced).toEqual(packed);
+        expect(new Uint8Array(consumers[format](packed, { maxOutputLength: Math.max(1, length) }))).toEqual(expected);
+        if (length >= 258) expect(packed.length).toBeLessThan(length / 2);
+      }
+    }
+  });
+
+  it("joins unaligned fixed and stored blocks in both directions", async () => {
+    const block = 16384;
+    const expected = new Uint8Array(3 * block + 61);
+    let random = 0x13579bdf;
+    for (let index = block; index < 2 * block; index++) {
+      random ^= random << 13;
+      random ^= random >>> 17;
+      random ^= random << 5;
+      expected[index] = random & 255;
+    }
+    for (let index = 2 * block; index < expected.length; index++) expected[index] = index % 7;
+    const output = await collect(encode(input(expected, 16383), "deflate-raw"));
+    const positions: number[] = [];
+    const kinds: number[] = [];
+    const bits = new DeflateBits(output);
+    const reader = new Inflate(bits, {
+      admitBlock() {
+        const pos = bits.position;
+        bits.read(1);
+        kinds.push(bits.read(2));
+        positions.push(pos % 8);
+        bits.position = pos;
+      },
+    });
+    const decoded = new Uint8Array(expected.length);
+    expect(reader.fill(decoded)).toBe(decoded.length);
+    expect(reader.done).toBe(true);
+    expect(bits.position / 8).toBe(output.length);
+    expect(kinds).toEqual([1, 0, 1, 1]);
+    expect(positions[1]).toBe(6);
+    expect(decoded).toEqual(expected);
+    expect(new Uint8Array(inflateRawSync(output))).toEqual(expected);
+  });
+
+  it("bounds mixed output by the stored stream for long-distance, random and final stored input", async () => {
+    let random = 1103515245;
+    const randomByte = () => {
+      random ^= random << 13;
+      random ^= random >>> 17;
+      random ^= random << 5;
+      return random & 255;
+    };
+    for (const period of [1, 2, 3, 7, 31, 129, 513, 4093, 8193]) {
+      const pattern = Uint8Array.from({ length: period }, randomByte);
+      const plain = Uint8Array.from({ length: 24575 }, (_, at) => at < 16384 ? pattern[at % period]! : randomByte());
+      const compact = await collect(compressStream(input(plain, 4093), "deflate-raw", {
+        portableCompression: "fixed",
+      }));
+      const stored = await collect(compressStream(input(plain, 8192), "deflate-raw", {
+        portableCompression: "stored",
+      }));
+      expect(compact.length).toBeLessThanOrEqual(stored.length);
+      expect(new Uint8Array(inflateRawSync(compact))).toEqual(plain);
+    }
+  });
 
   it("writes a gzip TAR and drains the portable reader through its footer", async () => {
     const bytes = Uint8Array.from({ length: 40000 }, (_, at) => at % 251);
@@ -106,7 +186,7 @@ describe("portable DEFLATE encoding", () => {
         { maxCodecChunkBytes: 64 },
       ]
     ) {
-      const source = input(new Uint8Array(200), 100);
+      const source = input(Uint8Array.from({ length: 200 }, (_, at) => at), 100);
       await expect(collect(encode(source, "deflate-raw", limits))).rejects.toMatchObject({ code: "budget-exceeded" });
       expect(source.locked).toBe(false);
     }

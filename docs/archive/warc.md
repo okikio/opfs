@@ -111,7 +111,8 @@ await fs.writeFile("/capture.warc.gz", stream);
 | other fields          | `fields`, in order; fields the writer sets are refused                |
 
 Values that contain CR, LF or another control character are refused, so a URL cannot add header lines. The block is the
-bytes you give it. With `compression: "gzip"` each record is one gzip member.
+bytes you give it. With `compression: "gzip"` each record is one gzip member. The writer uses the portable DEFLATE
+encoder if the host has no gzip encoder.
 
 Base32 digests are written without `=` padding. Python's `warcio` pads SHA-256 values with `====`; the WACZ verifier
 treats the two spellings as equal.

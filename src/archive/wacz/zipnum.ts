@@ -24,6 +24,7 @@
  *
  * @module
  */
+import { openDeflateEncoder } from "../../codec/encode.ts";
 import { Sha256 } from "../../hash.ts";
 import { invalid } from "../../format/error.ts";
 import { decompressDeflate } from "../../codec/inflate.ts";
@@ -107,9 +108,9 @@ export function getLineKey(line: string): string {
   return end < 0 ? line : line.slice(0, end);
 }
 
-/** Compresses bytes into one gzip member through the platform `CompressionStream`. */
+/** Compresses bytes into one gzip member using the host or portable writer. */
 async function gzip(bytes: Uint8Array): Promise<Uint8Array> {
-  const stream = new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new CompressionStream("gzip"));
+  const stream = new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(openDeflateEncoder("gzip"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 

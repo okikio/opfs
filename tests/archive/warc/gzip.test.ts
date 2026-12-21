@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { FormatError } from "#src/format/error.ts";
 import { createBlobSource } from "#src/source.ts";
 import type { ByteSource } from "#src/source.ts";
@@ -169,9 +169,7 @@ describe(".warc.gz reading", () => {
 
 describe("WARC writing", () => {
   for (const compression of ["none", "gzip"] as const) {
-    it(`writes records that openWarc reads back (${compression})`, {
-      skip: compression === "gzip" && !hostCompression,
-    }, async () => {
+    it(`writes records that openWarc reads back (${compression})`, async () => {
       const written: WarcWrittenType[] = [];
       const http = encode("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nhello");
       const stream = createWarcStream([
@@ -201,6 +199,14 @@ describe("WARC writing", () => {
       expect(archive.entries[1]!.fields.find((field) => field.name === "WARC-Target-URI")?.value).toBe(
         "https://example.com/",
       );
+      if (compression === "gzip") {
+        const response = written[1]!;
+        const member = bytes.subarray(response.offset, response.offset + response.length);
+        const record = new Uint8Array(gunzipSync(member));
+        const bodyStart = text(record).indexOf("HTTP/1.1");
+        expect(bodyStart).toBeGreaterThan(0);
+        expect(record.slice(bodyStart, bodyStart + http.length)).toEqual(http);
+      }
       expect((await archive.read(1)).bytes).toEqual(http);
       expect((await archive.verifyBlock(1, { subtle: crypto.subtle })).algorithm).toBe("SHA-256");
       expect(archive.entries[2]!.recordId).toBe("<urn:test:streamed>");

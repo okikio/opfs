@@ -3,6 +3,7 @@
  *
  * @module
  */
+import { openDeflateEncoder } from "../../codec/encode.ts";
 import { Sha256 } from "../../hash.ts";
 import { assertInteger } from "../../format/budget.ts";
 import { base32, token, type WarcFieldType } from "./header.ts";
@@ -214,7 +215,7 @@ async function* getRecordBytes(
 
 /** Compresses one record's bytes into one gzip member. */
 async function* gzip(chunks: AsyncGenerator<Uint8Array>): AsyncGenerator<Uint8Array> {
-  const codec: ReadableWritablePair<Uint8Array, Uint8Array<ArrayBuffer>> = new CompressionStream("gzip");
+  const codec: ReadableWritablePair<Uint8Array, Uint8Array<ArrayBuffer>> = openDeflateEncoder("gzip");
   const writer = codec.writable.getWriter();
   const reader = codec.readable.getReader();
   // Feed the codec concurrently so its output buffer never blocks the input.

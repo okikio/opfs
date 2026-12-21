@@ -1,4 +1,5 @@
 import { describe, it } from "node:test";
+import { gzipSync } from "node:zlib";
 import { expect } from "@std/expect";
 import { createByteSource } from "../../../src/source.ts";
 import { createZipStream } from "../../../src/archive/zip/write.ts";
@@ -161,9 +162,7 @@ describe("WACZ", () => {
   it("reads a gzip index made of several members", async () => {
     const warc = await getWarc();
     const lines = createCdxj(warc.index).trim().split("\n");
-    const gzip = async (line: string) =>
-      await collect(new Blob([`${line}\n`]).stream().pipeThrough(new CompressionStream("gzip")));
-    const members = await Promise.all(lines.map(gzip));
+    const members = lines.map((line) => gzipSync(`${line}\n`));
     const index = new Uint8Array(members.reduce((size, member) => size + member.length, 0));
     let offset = 0;
     for (const member of members) {

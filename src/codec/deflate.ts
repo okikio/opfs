@@ -1,5 +1,6 @@
 /** Bounded RFC 1951 decoder shared by explicit container profiles. @module */
 import { invalid } from "../format/error.ts";
+import { distanceBases, distanceBits, lengthBases, lengthBits } from "./codes.ts";
 
 /** An incomplete field can be resumed when its caller admits another input span. */
 const needsInput = Symbol("Incomplete DEFLATE input");
@@ -156,71 +157,6 @@ export function readDeflate(
   return output;
 }
 
-const lengths = [
-  3,
-  4,
-  5,
-  6,
-  7,
-  8,
-  9,
-  10,
-  11,
-  13,
-  15,
-  17,
-  19,
-  23,
-  27,
-  31,
-  35,
-  43,
-  51,
-  59,
-  67,
-  83,
-  99,
-  115,
-  131,
-  163,
-  195,
-  227,
-  258,
-];
-const lengthBits = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
-const distances = [
-  1,
-  2,
-  3,
-  4,
-  5,
-  7,
-  9,
-  13,
-  17,
-  25,
-  33,
-  49,
-  65,
-  97,
-  129,
-  193,
-  257,
-  385,
-  513,
-  769,
-  1025,
-  1537,
-  2049,
-  3073,
-  4097,
-  6145,
-  8193,
-  12289,
-  16385,
-  24577,
-];
-
 /**
  * One raw stream with at most 32 KiB of private history. Each fill can resume after either a destination boundary
  * or a source boundary. Header/tree and Huffman-token reads commit atomically, while a match can continue
@@ -368,10 +304,10 @@ export class Inflate {
           if (value !== 256) {
             if (value > 285) throw invalid("DEFLATE reserved length symbol.");
             const index = value - 257;
-            const count = lengths[index]! + bits.read(lengthBits[index]!);
+            const count = lengthBases[index]! + bits.read(lengthBits[index]!);
             const distanceCode = symbol(bits, distanceTree);
             if (distanceCode > 29) throw invalid("DEFLATE reserved distance symbol.");
-            const distance = distances[distanceCode]! + bits.read(distanceCode < 4 ? 0 : (distanceCode >>> 1) - 1);
+            const distance = distanceBases[distanceCode]! + bits.read(distanceBits(distanceCode));
             if (distance > this.#limit) throw invalid("DEFLATE match exceeds the declared history window.");
             if (distance > this.#available) throw invalid("DEFLATE match precedes available history.");
             this.#left = count;

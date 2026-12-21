@@ -7,7 +7,7 @@ import type { DeflateEncoder } from "../native/deflate.ts";
 import type { NativeOptionsType } from "../native/types.ts";
 import { crc32 } from "../hash.ts";
 import { decompressDeflate } from "./inflate.ts";
-import { encodeDeflate, encodeForeign } from "./encode.ts";
+import { encodeForeign, openDeflateEncoder } from "./encode.ts";
 import { adler32, zlibWindow } from "./zlib.ts";
 
 /** Compression profiles. Gzip, zlib and raw DEFLATE have portable TypeScript implementations. */
@@ -17,6 +17,8 @@ export type CompressionFormatType = "gzip" | "deflate" | "deflate-raw" | "brotli
 export interface CompressionOptionsType extends FormatLimitsType, NativeOptionsType {
   /** Stops the producer and native codec together. */
   readonly signal?: AbortSignal;
+  /** Force the TypeScript writer for raw DEFLATE, zlib or gzip. The fixed mode can emit stored blocks. */
+  readonly portableCompression?: "fixed" | "stored";
   /** Maximum acquired producer chunk, before splitting it into codec input. Default 64 KiB. */
   readonly maxChunkBytes?: number;
   /** Maximum bytes submitted in one native write. Default 1024; must not exceed 64 KiB. */
@@ -29,7 +31,7 @@ export interface CompressionOptionsType extends FormatLimitsType, NativeOptionsT
 
 /**
  * Compress one source using the selected backend or the runtime's Web codec. The portable gzip, zlib and
- * raw DEFLATE fallback uses stored blocks without reducing payload size. The stream acquires its
+ * raw DEFLATE fallback selects fixed matches or stored blocks. The stream acquires its
  * source on first pull and releases it on EOF, cancel or failure. Codec budgets bound admitted
  * input and output. A native codec can allocate before reporting a chunk.
  */
@@ -89,7 +91,11 @@ export function codecStream(
   signal?.throwIfAborted();
   const createEncoder = options.native?.createDeflateEncoder?.bind(options.native);
   let writer: DeflateEncoder | undefined;
-  const codec = mode === "compress" && createEncoder &&
+  const portable = mode === "compress" ? options.portableCompression : undefined;
+  if (portable !== undefined && portable !== "fixed" && portable !== "stored") {
+    throw new TypeError("Unknown portable compression strategy.");
+  }
+  const codec = mode === "compress" && portable === undefined && createEncoder &&
       (format === "gzip" || format === "deflate" || format === "deflate-raw")
     ? encodeForeign(() => {
       return writer ??= createEncoder(format, {
@@ -97,7 +103,7 @@ export function codecStream(
         maxOutputBytes: Math.min(limits.maxOutputBytes, 0xffffffff),
       });
     }, Math.min(codecMaximum, 16389))
-    : openCodec(format, mode);
+    : openCodec(format, mode, portable);
   let origin: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let decoded: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let originDone = false;
@@ -307,20 +313,20 @@ export function codecStream(
 function openCodec(
   format: CompressionFormatType,
   mode: "compress" | "decompress",
+  portable?: CompressionOptionsType["portableCompression"],
 ): ReadableWritablePair<Uint8Array, Uint8Array<ArrayBuffer>> {
+  if (mode === "compress" && (format === "gzip" || format === "deflate" || format === "deflate-raw")) {
+    return openDeflateEncoder(format, portable);
+  }
+  if (portable) throw unsupported("The portable encoder supports raw DEFLATE, zlib and gzip.");
   const Codec = mode === "compress" ? globalThis.CompressionStream : globalThis.DecompressionStream;
   if (typeof Codec === "function") {
     try {
       // Host declarations can lag support. The constructor checks the requested format.
       return new Codec(format as CompressionFormat);
     } catch {
-      if (mode !== "compress" || (format !== "gzip" && format !== "deflate" && format !== "deflate-raw")) {
-        throw unsupported(`The native ${mode}ion codec does not support ${format}.`);
-      }
+      throw unsupported(`The native ${mode}ion codec does not support ${format}.`);
     }
-  }
-  if (mode === "compress" && (format === "gzip" || format === "deflate" || format === "deflate-raw")) {
-    return encodeDeflate(format);
   }
   throw unsupported(`Native ${mode}ion streams are unavailable.`);
 }

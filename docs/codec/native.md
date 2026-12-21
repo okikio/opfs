@@ -83,13 +83,16 @@ typed arrays. It reads one stream and rejects bytes after the member or final bl
 CRC32/ISIZE at EOF. Output views are at most 64 KiB, further limited by `maxCodecChunkBytes` and `outputChunkBytes`.
 Source, request, decoded and output limits apply to this path.
 
-When the host has no compression stream for the requested format, `compressStream()` and `createCompressedTar()` write
-these same three formats as RFC 1951 stored blocks. The portable encoder copies plain bytes into 16 KiB blocks, adding
-five header bytes per block plus any zlib or gzip framing. An exact multiple of 16 KiB gets an empty final block. The
-encoded size is therefore slightly larger than the input. Size `maxOutputBytes` for that overhead and read through EOF
-for the final block and footer. Producer chunk boundaries do not change the portable output. Each encoded block is at
-most 16 KiB plus five header bytes. `maxCodecChunkBytes` still limits the admitted block, and `outputChunkBytes` limits
-the delivered view. Brotli and Zstandard require host codecs.
+When the host has no encoder for raw DEFLATE, zlib or gzip, OPFS tries fixed-Huffman LZ77 matches within each 16 KiB
+block. It stores the block when the fixed representation would take more space. The portable output is deterministic
+across producer chunk boundaries and stays within the size of the corresponding all-stored stream. A chunk can include
+the last partial byte from the preceding block, so allow up to 16 KiB plus six bytes for `maxCodecChunkBytes`. Read
+through EOF for the final block and footer. Brotli and Zstandard require host codecs.
+
+Set `portableCompression: "fixed"` on `compressStream()` to select this writer explicitly. Select `"stored"` for the
+byte-identical stored profile shared with the Rust writer. Both explicit strategy choices select TypeScript when a host
+or injected native encoder is available. For `createCompressedTar()`, put this option under `compression`. ZIP method-8
+writes, WARC gzip records and WACZ ZipNum members share the same portable fallback.
 
 The wrapper independently checks zlib header constraints, refuses preset dictionaries, and computes Adler32 as output
 arrives. It independently computes gzip CRC32/ISIZE too; the native codec owns gzip optional-header parsing and DEFLATE
@@ -168,8 +171,8 @@ output larger than 64 KiB, corrupt framing, budgets and cancellation. The restri
 and `tests/archive/ar.test.ts` to exercise compressed TAR through the public reader with host compression unavailable.
 `tests/codec/encode.test.ts` sends portable output for all three profiles to zlib and exercises a gzip TAR round trip
 through the public writer and scanner. The browser suite sends transferable or shared input to a Worker and checks its
-output with the browser decoder. `bench/codec/encode.bench.ts` measures stored-block encoding and Web Streams overhead
-with two input chunk sizes. It excludes the public codec budget wrapper.
+output with the browser decoder. `bench/codec/encode.bench.ts` compares fixed and stored encoding with Web Streams
+overhead with two input chunk sizes. It excludes the public codec budget wrapper.
 
 The API follows the [WHATWG Compression Streams specification](https://compression.spec.whatwg.org/), with format
 definitions from [RFC1950](https://www.rfc-editor.org/rfc/rfc1950), [RFC1951](https://www.rfc-editor.org/rfc/rfc1951)
@@ -236,9 +239,9 @@ same final flag. Set `final_input` only on the last span, which may be empty. Ke
 confirms that the last block and any wrapper trailer were written. Drop the encoder and discard a partial result on
 cancellation or error.
 
-Buffering and streaming produce the same stored-block bytes as the TypeScript fallback. Both Rust APIs are available
-without Cargo features. The fixture manifest generated with Python zlib verifies the bytes across short spans, exact
-block boundaries and multiple blocks. The same Rust tests run under WASI Preview 1.
+Buffering and streaming produce the same bytes as TypeScript with `portableCompression: "stored"`. Both Rust APIs are
+available without Cargo features. The fixture manifest generated with Python zlib verifies the bytes across short spans,
+exact block boundaries and multiple blocks. The same Rust tests run under WASI Preview 1.
 
 Use `writeDeflate(source, format, maxOutputBytes?)` on a loaded Node-API, C ABI or Wasm backend to write a complete
 buffered stream. The binding admits up to 16 MiB of plaintext and returns owned encoded bytes. It computes the exact

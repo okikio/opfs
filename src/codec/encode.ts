@@ -1,31 +1,48 @@
-/** Bounded stored-block encoder for hosts without a DEFLATE compression stream. @module */
+/** Bounded DEFLATE encoding for hosts without a compression stream. @module */
 import { crc32 } from "../hash.ts";
 import type { DeflateEncoder } from "../native/deflate.ts";
+import { FixedBlock } from "./match.ts";
 import { adler32 } from "./zlib.ts";
 
 /** Use 16 KiB blocks so one input write can enqueue only a bounded amount of output. */
 const blockBytes = 16384;
-const headerBytes = 5;
+const headerBytes = 6; // A stored block after a fixed block may need a second header byte for alignment.
+
+/** Open the host encoder if it accepts this format, or use the bounded TypeScript writer. */
+export function openDeflateEncoder(
+  format: "gzip" | "deflate" | "deflate-raw",
+  portable?: "fixed" | "stored",
+): ReadableWritablePair<Uint8Array, Uint8Array<ArrayBuffer>> {
+  const Codec = globalThis.CompressionStream;
+  if (portable === undefined && typeof Codec === "function") {
+    try {
+      return new Codec(format);
+    } catch {
+      // Some hosts implement the constructor but reject a particular wrapper.
+    }
+  }
+  return encodeDeflate(format, portable);
+}
 
 /**
- * Write an RFC 1951 stream of byte-aligned stored blocks, optionally framed as zlib or gzip.
+ * Write RFC 1951 stored or fixed Huffman blocks, optionally framed as zlib or gzip.
  * Block boundaries depend on the total input size, so producer chunking does not change the bytes.
  * The compressor owns its staging block until it enqueues that block and allocates another on demand.
  */
 export function encodeDeflate(
   format: "gzip" | "deflate" | "deflate-raw",
+  strategy: "fixed" | "stored" = "fixed",
 ): TransformStream<Uint8Array, Uint8Array<ArrayBuffer>> {
   let block: Uint8Array<ArrayBuffer> | undefined;
+  let fixed: FixedBlock | undefined;
+  let width = 0;
+  let tail = 0;
   let length = 0;
   let size = 0;
   let checksum = format === "gzip" ? 0xffffffff : 1;
 
   function emit(output: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>, final: boolean): void {
     const bytes = block ?? new Uint8Array(headerBytes);
-    const data = new DataView(bytes.buffer);
-    bytes[0] = final ? 1 : 0;
-    data.setUint16(1, length, true);
-    data.setUint16(3, length ^ 0xffff, true);
     const payload = bytes.subarray(headerBytes, headerBytes + length);
     if (format === "gzip") {
       checksum = crc32(payload, checksum);
@@ -33,7 +50,25 @@ export function encodeDeflate(
     } else if (format === "deflate") {
       checksum = adler32(payload, checksum);
     }
-    output.enqueue(bytes.subarray(0, headerBytes + length));
+    // The first emitted block is full-sized unless it is the only block.
+    const packed = strategy === "fixed"
+      ? (fixed ??= new FixedBlock(length)).write(payload, final, tail, width)
+      : undefined;
+    if (packed) {
+      if (packed.bytes.length) output.enqueue(packed.bytes);
+      width = packed.width;
+      tail = packed.tail;
+    } else {
+      const data = new DataView(bytes.buffer);
+      const start = width > 5 ? 0 : 1;
+      bytes[start] = tail | (Number(final) << width);
+      if (start === 0) bytes[1] = 0;
+      data.setUint16(2, length, true);
+      data.setUint16(4, length ^ 0xffff, true);
+      output.enqueue(bytes.subarray(start, headerBytes + length));
+      width = 0;
+      tail = 0;
+    }
     block = undefined;
     length = 0;
   }

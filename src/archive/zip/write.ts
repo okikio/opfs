@@ -1,3 +1,4 @@
+import { openDeflateEncoder } from "../../codec/encode.ts";
 import { isBytes, toView } from "../../bytes.ts";
 import { aggregate, close } from "../../close.ts";
 import { openBytes } from "../../stream/mod.ts";
@@ -234,7 +235,7 @@ async function* deflate(chunks: AsyncGenerator<Uint8Array>): AsyncGenerator<Uint
       await chunks.return(undefined);
     },
   }, { highWaterMark: 0 });
-  const codec: ReadableWritablePair<Uint8Array, Uint8Array<ArrayBuffer>> = new CompressionStream("deflate-raw");
+  const codec: ReadableWritablePair<Uint8Array, Uint8Array<ArrayBuffer>> = openDeflateEncoder("deflate-raw");
   const reader = input.pipeThrough(codec).getReader();
   let done = false;
   try {

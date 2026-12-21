@@ -208,7 +208,7 @@ export const proofs: readonly ProofType[] = [
     ...restricted(
       "warc-ts",
       ["format-warc", "package-warc"],
-      "WARC 1.0/1.1 gzip record reads, exact compressed coordinates, verified trailers, and an indexed extent read.",
+      "WARC 1.0/1.1 gzip reads and 1.1 writes, verified trailers, and exact coordinates for indexed reads.",
       "tests/archive/warc/gzip.test.ts",
       "tests/warc-gzip-range.test.ts",
     ),
@@ -218,8 +218,10 @@ export const proofs: readonly ProofType[] = [
     ...restricted(
       "wacz-zipnum-ts",
       ["package-wacz"],
-      "WACZ capture lookup and multi-member CDXJ reads with a DEFLATED ZIP manifest and lookup table.",
+      "WACZ capture lookup, multi-member CDXJ reads, and writes with a DEFLATED ZIP manifest and ZipNum index.",
       "tests/archive/wacz/portable.test.ts",
+      "tests/archive/wacz/mod.test.ts",
+      "tests/archive/wacz/zipnum.test.ts",
     ),
     component: true,
   },
@@ -227,8 +229,9 @@ export const proofs: readonly ProofType[] = [
     ...restricted(
       "zip-deflate-ts",
       ["archive-zip", "format-zip"],
-      "Portable method-8 ZIP reads with exact prefix budgets, full CRC and termination checks, and existing encrypted member interoperability.",
+      "Portable method-8 ZIP reads and writes, full CRC and termination checks, and existing encrypted read profiles.",
       "tests/archive/zip/portable.test.ts",
+      "tests/archive/zip/write.test.ts",
       "tests/archive/zip/source.test.ts",
       "tests/archive/zip/password.test.ts",
       "tests/archive/zip/aes.test.ts",
@@ -245,7 +248,7 @@ export const proofs: readonly ProofType[] = [
     ...restricted(
       "deflate-encode-ts",
       deflate,
-      "Stored-block writes with raw, zlib and gzip framing. Independent zlib checks the decoded bytes. Includes gzip TAR, budgets and cancellation.",
+      "Fixed and stored blocks with raw, zlib and gzip framing. Independent zlib checks the decoded bytes, including gzip TAR.",
       "tests/codec/encode.test.ts",
     ),
     component: true,

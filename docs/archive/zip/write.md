@@ -32,9 +32,10 @@ central directory. Entries can have unknown lengths because finite policies stop
 with `zip64: true`, because ZIP64 fields take the larger values.
 
 Pick the method by the data: `"deflate"` for text (JSON, CSV, CDXJ), `"store"` for data that is already compressed or
-that a reader must reach by byte range, such as the WARC files in a WACZ. DEFLATE uses the platform `CompressionStream`,
-and input is pulled only as compressed output is read. The profile follows the local-header, descriptor and
-central-directory rules in [PKWARE APPNOTE 6.3.10](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT).
+that a reader must reach by byte range, such as the WARC files in a WACZ. DEFLATE uses the platform encoder when
+available, with a TypeScript fallback that selects fixed Huffman matches or stored blocks. The writer pulls input as the
+caller reads compressed output. The profile follows the local-header, descriptor and central-directory rules in
+[PKWARE APPNOTE 6.3.10](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT).
 
 | Input or policy     | Default   | Effect                                                             |
 | ------------------- | --------- | ------------------------------------------------------------------ |
