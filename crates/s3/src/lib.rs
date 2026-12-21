@@ -265,6 +265,7 @@ impl<'etag> Body<'etag> {
 }
 
 pub mod transport;
+pub mod upload;
 pub mod wire;
 
 #[cfg(test)]
