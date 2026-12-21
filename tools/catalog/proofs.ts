@@ -202,6 +202,36 @@ export const proofs: readonly ProofType[] = [
       "Buffered BinHex fork reads and terminal verification inside Node WASI Preview 1; browser artifacts are separate.",
     commands: [["node", "tools/catalog/wasi.ts", "alloc", "binhex::tests"]],
   },
+  {
+    id: "binhex-native-bindings",
+    records: ["archive-binhex"],
+    lanes: ["c_abi", "napi_rs"],
+    component: true,
+    scope: "Buffered verified fork ranges through freshly built C ABI and Node-API binaries.",
+    commands: [
+      ["mise", "run", "build:native"],
+      ["node", "--test", "tests/native/ffi.native.test.ts", "tests/native/addon.native.test.ts"],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
+    id: "binhex-wasm",
+    records: ["archive-binhex"],
+    lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
+    component: true,
+    scope:
+      "Buffered verified fork ranges in raw, inline and gzip Wasm with scalar and SIMD packaging. The parser itself is scalar.",
+    commands: [["node", "--test", "tests/native/binhex.test.ts"]],
+  },
+  {
+    id: "binhex-browser-workers",
+    records: ["archive-binhex"],
+    lanes: ["ts_transfer_workers", "ts_sab_workers", ...wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"])],
+    component: true,
+    scope:
+      "Per-Worker TypeScript or Wasm reads through transferred and shared byte buffers. Wasm instances use private linear memory.",
+    commands: [["mise", "run", "test:browser", "--", "binhex.spec.ts"]],
+  },
   restricted(
     "binhex-ts",
     ["archive-binhex"],

@@ -19,6 +19,7 @@
 import { toRequestBytes } from "../bytes.ts";
 import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
+import { admitBinHex, binHexPadding, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
   type BzipKernel,
@@ -41,6 +42,7 @@ export interface NodeAddon {
   /** Validates one bounded S3 frame. */
   s3Check?(frame: Uint8Array): number;
   /** Reads a verified range from a buffered XZ stream. */
+  binhexRead?(source: Uint8Array, offset: number, length: number, flags: number): { bytes: Uint8Array; status: number };
   xzRead?(source: Uint8Array, offset: number, length: number): Uint8Array;
   /** Advances a CRC-32 register over `bytes`. */
   crc32(bytes: Uint8Array, state: number): number;
@@ -74,6 +76,8 @@ export interface NodeNative extends Native {
   /** Validates a versioned S3 metadata frame and returns the admitted byte count or a negative status. */
   readonly checkS3: (frame: Uint8Array) => number;
   /** Reads a verified range from a buffered XZ stream with one LZMA2 filter. */
+  /** Reads a verified buffered BinHex fork range. */
+  readonly readBinHex: BinHexRead;
   readonly readXz: (source: Uint8Array, offset: number, length: number) => Uint8Array;
   /** Advances a CRC-32 register over `bytes`, as `crc32` in `src/hash.ts` does. */
   readonly crc32: (bytes: Uint8Array, state?: number) => number;
@@ -106,6 +110,20 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
       if (!addon.s3Check) throw new TypeError("This addon build does not expose S3.");
       if (frame.length > 2048) return -23;
       return addon.s3Check(toRequestBytes(frame));
+    },
+    readBinHex(source, fork, offset, length, options) {
+      if (!addon.binhexRead) throw new TypeError("This addon build does not expose BinHex.");
+      const { bytes, flags } = admitBinHex(source, fork, offset, length, options);
+      try {
+        const value = addon.binhexRead(toRequestBytes(bytes), offset, length, flags);
+        return { bytes: value.bytes, terminalPadding: binHexPadding(value.status) };
+      } catch (error) {
+        if (error instanceof Error) {
+          const status = /^BinHex read failed \((-\d+)\)$/.exec(error.message)?.[1];
+          if (status) binHexPadding(Number(status));
+        }
+        throw error;
+      }
     },
     readXz(source, offset, length) {
       if (!addon.xzRead) throw new TypeError("This addon build does not expose XZ.");

@@ -410,6 +410,46 @@ pub unsafe extern "C" fn opfs_xz_read(
     })
 }
 
+/// Reads an exact verified BinHex fork range into caller-owned memory.
+///
+/// Nonnegative results follow `opfs_core::binhex::binding::status`. Errors leave
+/// the destination untouched.
+///
+/// # Safety
+/// Both nonempty regions must be valid for the given lengths. The input is
+/// immutable for the call and the destination is exclusively owned.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_binhex_read(
+    source: *const u8,
+    source_len: usize,
+    offset: u32,
+    flags: u32,
+    destination: *mut u8,
+    length: u32,
+) -> i32 {
+    guard(|| {
+        use opfs_core::binhex::binding;
+        if source_len > binding::MAX_INPUT || u64::from(length) > binding::MAX_OUTPUT as u64 {
+            return -2;
+        }
+        let Some(source) = input(source, source_len) else {
+            return -1;
+        };
+        if length != 0 && destination.is_null() {
+            return -1;
+        }
+        let selection = match binding::read(source, offset, length, flags) {
+            Ok(selection) => selection,
+            Err(error) => return error,
+        };
+        if length != 0 {
+            // SAFETY: the caller grants the destination region. The private selection is disjoint.
+            unsafe { std::ptr::copy_nonoverlapping(selection.bytes.as_ptr(), destination, length as usize) };
+        }
+        binding::status(&selection)
+    })
+}
+
 /// Validates a version-1 S3 metadata frame without retaining caller memory.
 ///
 /// # Safety

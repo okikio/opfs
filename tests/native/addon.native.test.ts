@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
 import { equivalence } from "./kernels.ts";
+import { binHexEquivalence } from "#tests/native/binhex.ts";
 import { xzEquivalence } from "#tests/native/xz.ts";
 
 /** `mise run build:native` writes the addon here; CI sets `OPFS_NATIVE_DIR` to the downloaded build. */
@@ -13,6 +14,10 @@ const addon = () => createRequire(import.meta.url)(join(folder, "opfs.node")) as
 
 describe("Node-API addon kernels", () => {
   equivalence(() => createNodeNative(addon()));
+
+  it("reads a verified BinHex fork through the addon", async () => {
+    await binHexEquivalence(createNodeNative(addon()).readBinHex);
+  });
 
   it("reads an indexed XZ range", async () => {
     await xzEquivalence(createNodeNative(addon()).readXz);

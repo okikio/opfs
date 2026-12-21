@@ -20,6 +20,7 @@
  */
 import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
+import { admitBinHex, binHexPadding, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
   type BzipKernel,
@@ -44,6 +45,7 @@ interface ExportsType {
   opfs_abi_version(): number;
   opfs_xz_simd?(): number;
   opfs_s3_check?(frame: number, length: number): number;
+  opfs_binhex_read?(source: number, size: number, offset: number, flags: number, out: number, length: number): number;
   opfs_xz_read?(source: number, size: number, offset: bigint, out: number, length: number): number;
   opfs_alloc(length: number): number;
   opfs_free(pointer: number, length: number): void;
@@ -107,6 +109,8 @@ export interface WasmNative extends Native, Disposable {
   /** Whether this module uses SIMD for XZ padding checks. */
   readonly xzSimd: boolean;
   /** Reads a verified range from a buffered XZ stream with one LZMA2 filter. */
+  /** Reads a verified buffered BinHex fork range. */
+  readonly readBinHex: BinHexRead;
   readonly readXz: (source: Uint8Array, offset: number, length: number) => Uint8Array<ArrayBuffer>;
   /** Advances a CRC-32 register over `bytes`, as `crc32` in `src/hash.ts` does. */
   readonly crc32: (bytes: Uint8Array, state?: number) => number;
@@ -242,6 +246,16 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
       return call([frame], 0, ([input]) => check(input!, frame.length));
     },
     xzSimd: exports.opfs_xz_simd?.() === 1,
+    readBinHex(source, fork, offset, length, options) {
+      live();
+      const read = exports.opfs_binhex_read;
+      if (!read) throw new TypeError("This Wasm build does not expose BinHex.");
+      const { bytes, flags } = admitBinHex(source, fork, offset, length, options);
+      return call([bytes], length, ([input], out) => {
+        const terminalPadding = binHexPadding(read(input!, bytes.length, offset, flags, out, length));
+        return { bytes: new Uint8Array(exports.memory.buffer, out, length).slice(), terminalPadding };
+      });
+    },
     readXz(source, offset, length) {
       live();
       const read = exports.opfs_xz_read;

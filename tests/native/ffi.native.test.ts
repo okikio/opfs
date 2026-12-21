@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createFfiNative, type FfiHostType } from "#src/native/ffi.ts";
 import { equivalence } from "./kernels.ts";
+import { binHexEquivalence } from "#tests/native/binhex.ts";
 import { xzEquivalence } from "#tests/native/xz.ts";
 
 /** `mise run build:native` writes the library here; CI sets `OPFS_NATIVE_DIR` to the downloaded build. */
@@ -27,6 +28,11 @@ describe("C ABI kernels through this runtime's FFI", () => {
     const native = createFfiNative(library, await host());
     opened.push(native);
     return native;
+  });
+
+  it("reads a verified BinHex fork through the C ABI", async () => {
+    using native = createFfiNative(library, await host(), { binhex: true });
+    await binHexEquivalence(native.readBinHex);
   });
 
   it("reads an indexed XZ range through the host C ABI", async () => {

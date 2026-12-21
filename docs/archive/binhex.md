@@ -169,3 +169,20 @@ buffered attachments, or `opfs_core::binhex::verify` to check both forks and the
 their bytes. A data read checks the full data fork. A resource read also checks the preceding data fork and closing
 framing. Producer compatibility is explicit. Use the TypeScript reader for a borrowed remote source, streaming output,
 or an unverified prefix.
+
+## Read a buffered fork from JavaScript
+
+```ts
+import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
+
+export async function resourcePrefix(attachment: Uint8Array, length: number) {
+  using native = await createEmbeddedWasmNative();
+  return native.readBinHex(attachment, "resource", 0, length);
+}
+```
+
+This returns the exact requested bytes and the terminal padding count. A data-fork read returns `null` for that count
+because it stops after verifying the data fork. You can also call `readBinHex` on the Node-API adapter or open the C ABI
+library with `{ binhex: true }`. The buffered bindings cap encoded input at 32 MiB, selected output at 16 MiB, and
+decoded work at 64 MiB. Pass `{ macutilsBanner: true }` or `{ perlPadding: true }` only when selecting the corresponding
+producer profile.

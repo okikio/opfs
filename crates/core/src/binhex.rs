@@ -6,6 +6,9 @@
 #[cfg(feature = "alloc")]
 use alloc::vec::Vec;
 
+#[cfg(feature = "alloc")]
+pub mod binding;
+
 const MACUTILS_BANNER: &[u8] = b"(This file must be converted; you knew that already.)";
 const BANNER: &[u8] = b"(This file must be converted with BinHex 4.0)";
 const ALPHABET: &[u8; 64] = b"!\"#$%&'()*+,-012345689@ABCDEFGHIJKLMNPQRSTUVXYZ[`abcdefhijklmpqr";

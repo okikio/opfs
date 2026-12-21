@@ -283,6 +283,31 @@ pub fn xz_read(source: Uint8Array, offset: f64, length: f64) -> napi::Result<Uin
         .map_err(|error| napi::Error::from_reason(format!("XZ read failed ({})", error as i32)))
 }
 
+/// A verified buffered BinHex selection and its encoded success status.
+#[napi(object)]
+pub struct BinhexSelection {
+    /// Exact bytes from the selected fork.
+    pub bytes: Uint8Array,
+    /// Terminal padding plus one, or zero for data-only verification.
+    pub status: i32,
+}
+
+/// Reads an exact verified BinHex fork range using the portable core.
+#[napi]
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub fn binhex_read(source: Uint8Array, offset: f64, length: f64, flags: u32) -> napi::Result<BinhexSelection> {
+    let valid = |value: f64| (0.0..=f64::from(u32::MAX)).contains(&value) && value.fract() == 0.0;
+    if !valid(offset) || !valid(length) {
+        return Err(napi::Error::from_reason("BinHex read failed (-1)"));
+    }
+    opfs_core::binhex::binding::read(&source, offset as u32, length as u32, flags)
+        .map(|selection| BinhexSelection {
+            status: opfs_core::binhex::binding::status(&selection),
+            bytes: Uint8Array::new(selection.bytes),
+        })
+        .map_err(|error| napi::Error::from_reason(format!("BinHex read failed ({error})")))
+}
+
 /// Validates the bounded metadata sent by the portable S3 host.
 #[napi]
 pub fn s3_check(frame: Uint8Array) -> i32 {

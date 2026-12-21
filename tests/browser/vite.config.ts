@@ -5,14 +5,17 @@ import { defineConfig } from "vite";
 export default defineConfig({
   root: fileURLToPath(new URL("../..", import.meta.url)),
   plugins: [{
-    name: "opfs-xz-isolation",
+    name: "opfs-worker-isolation",
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
         if (request.url?.startsWith("/src/")) {
           response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
           response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
         }
-        if (request.url?.startsWith("/tests/browser/fixtures/xz.")) {
+        if (
+          request.url?.startsWith("/tests/browser/fixtures/xz.") ||
+          request.url?.startsWith("/tests/browser/fixtures/binhex.worker.ts")
+        ) {
           response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
           response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
         }
