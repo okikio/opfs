@@ -166,16 +166,22 @@ impl<'key, 'etag> Get<'key, 'etag> {
         (self.start, self.end)
     }
 
+    /// Number of bytes in the EOF-clamped range.
+    #[must_use]
+    pub const fn length(&self) -> u64 {
+        self.end - self.start + 1
+    }
+
     /// The strong ETag value for If-Match.
     #[must_use]
     pub const fn if_match(&self) -> &'etag str {
         self.etag
     }
 
-    /// Validates the GET response before accepting body data.
+    /// Validates GET metadata and returns the exact byte count.
     ///
     /// The host must cancel or release the response when this method fails.
-    pub fn accept(self, response: GetMetadata<'_>) -> Result<Body<'etag>, Error> {
+    pub fn validate(&self, response: GetMetadata<'_>) -> Result<usize, Error> {
         require_status(response.status, 206)?;
         if !strong_etag(response.etag) {
             return Err(Error::Metadata);
@@ -183,7 +189,7 @@ impl<'key, 'etag> Get<'key, 'etag> {
         if response.etag != self.etag {
             return Err(Error::Changed);
         }
-        let length = self.end - self.start + 1;
+        let length = self.length();
         if response
             .content_encoding
             .is_some_and(|value| !value.trim().eq_ignore_ascii_case("identity"))
@@ -194,7 +200,12 @@ impl<'key, 'etag> Get<'key, 'etag> {
         {
             return Err(Error::Metadata);
         }
-        let expected = usize::try_from(length).map_err(|_| Error::Budget)?;
+        usize::try_from(length).map_err(|_| Error::Budget)
+    }
+
+    /// Validates the GET response and reserves the entire admitted output.
+    pub fn accept(self, response: GetMetadata<'_>) -> Result<Body<'etag>, Error> {
+        let expected = self.validate(response)?;
         let mut bytes = Vec::new();
         bytes.try_reserve_exact(expected).map_err(|_| Error::Budget)?;
         Ok(Body {
@@ -252,6 +263,9 @@ impl<'etag> Body<'etag> {
         })
     }
 }
+
+pub mod transport;
+pub mod wire;
 
 #[cfg(test)]
 mod tests;
