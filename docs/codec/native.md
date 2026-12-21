@@ -203,7 +203,13 @@ additive streaming symbols.
 The C ABI exposes `opfs_deflate_open`, `opfs_deflate_step` and the existing `opfs_close`. The step call writes a receipt
 with two little-endian u32 counts for the consumed and written prefixes. The receipt and output remain untouched on
 error. Status 0 requests input, status 1 requests output, and status 2 confirms verification at EOF. Both Wasm artifacts
-currently use the same scalar DEFLATE decoder.
+use the same DEFLATE decoder. It copies history spans in bulk and expands overlapping matches from the bytes already
+written in the current output span. The Cargo tests compare the resulting history and output against a bytewise
+reference, including when the caller pauses mid-match.
+
+Run `node bench/native/deflate.bench.ts` with Node to measure buffered and streaming gzip and three 512 KiB raw DEFLATE
+workloads. The latter vary match distance and overlap. The timed callback includes the Wasm call and returned bytes.
+Fixture compression and Wasm initialization happen during benchmark setup.
 
 ## Optional Brotli and Zstandard
 

@@ -12,6 +12,7 @@ export interface DeflateWorkerRequest {
   readonly input: ArrayBuffer | SharedArrayBuffer;
   readonly variant: WasmVariantType | "typescript";
   readonly delivery: "raw" | "inline" | "gzip";
+  readonly format: "gzip" | "deflate" | "deflate-raw";
   readonly length: number;
   readonly output?: SharedArrayBuffer;
 }
@@ -19,7 +20,10 @@ export interface DeflateWorkerRequest {
 async function read(request: DeflateWorkerRequest): Promise<Uint8Array> {
   const bytes = new Uint8Array(request.input);
   if (request.variant === "typescript") {
-    return new Uint8Array(await new Response(decompressDeflate(toByteStream(bytes), "gzip", {})).arrayBuffer());
+    return new Uint8Array(
+      await new Response(decompressDeflate(toByteStream(bytes), request.format, { maxOutputBytes: request.length }))
+        .arrayBuffer(),
+    );
   }
   const { variant } = request;
   using wasm = request.delivery === "inline"
@@ -27,7 +31,7 @@ async function read(request: DeflateWorkerRequest): Promise<Uint8Array> {
     : request.delivery === "gzip"
     ? await createEmbeddedWasmNative(variant)
     : await createWasmNative(await fetch(variant === "simd" ? "/src/native/opfs-simd.wasm" : "/src/native/opfs.wasm"));
-  const output = decompressStream(toByteStream(bytes), "gzip", {
+  const output = decompressStream(toByteStream(bytes), request.format, {
     native: wasm,
     inputChunkBytes: 17,
     outputChunkBytes: 251,

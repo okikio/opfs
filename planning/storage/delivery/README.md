@@ -67,7 +67,7 @@ and a write confirmed.
 
 The gzip reader also works without a host decompression stream. Its restricted TypeScript proof covers a single member
 with optional headers and checks CRC32 and ISIZE at EOF. The ar proof uses an independently produced package with a
-nested `control.tar.gz`. Gzip writing, concatenated members, and Rust and binding qualification remain open.
+nested `control.tar.gz`. Portable gzip writing and concatenated-member codec profiles remain open.
 
 Restricted WARC reads index exact gzip member boundaries in one pass. The WACZ check finds one target in a ZipNum block,
 reads the complete compressed index, and opens the referenced capture. The package uses DEFLATED manifest and lookup
@@ -76,8 +76,9 @@ existing encrypted read profiles. Cargo and foreign bindings remain open for the
 
 Raw DEFLATE, zlib and gzip have a caller-window Rust decoder with Cargo and WASI evidence. The C ABI, Node-API, and raw
 and embedded Wasm cover both buffered and streaming operation. Chromium, Firefox and WebKit exercise transfers, shared
-buffers with private Wasm, and concurrent calls using shared linear memory. Decoder-specific SIMD and parallel
-scheduling remain open.
+buffers with private Wasm, and concurrent calls using shared linear memory. The Rust match copier uses bounded bulk
+copies. The Cargo proof compares output and history state with a bytewise oracle across ring wrap and partial matches.
+The Wasm SIMD package runs the same DEFLATE code. Decoder-specific SIMD and parallel scheduling remain open.
 
 Work through the remaining applicable records in dependency order. Reuse a protocol or codec when its case truly
 matches, and keep any stricter profile as an independent receipt. MediaD keeps rendering, audio and video work. For

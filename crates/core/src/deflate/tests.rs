@@ -291,3 +291,49 @@ fn an_eof_span_cannot_be_reopened_after_output_backpressure() {
     tail.push(0);
     assert_eq!(decoder.step(&tail, &mut [0], true), Err(Error::Trailing));
 }
+
+#[test]
+fn match_copy_matches_bytewise_history() {
+    // Cover source and destination wrap, overlapping periods, and resumed matches.
+    for capacity in [256, 32768] {
+        let initial: Vec<u8> = (0..capacity).map(|i| ((i * 73) ^ (i >> 3)) as u8).collect();
+        let mut window = initial.clone();
+        let mut expected_window = initial.clone();
+
+        for head in [0, 1, 15, 16, capacity - 17, capacity - 1] {
+            for distance in (1..=35).chain([63, 64, 65, capacity - 1, capacity]) {
+                for length in [1, 15, 16, 17, 31, 32, 33, 63, 64, 65, 257, 258] {
+                    expected_window.copy_from_slice(&initial);
+                    window.copy_from_slice(&initial);
+                    let mut decoder = super::Raw::new(&mut window, &[], limits(0, length)).unwrap();
+                    decoder.head = head;
+                    decoder.available = distance;
+
+                    let mut expected = [0; 258];
+                    let mut expected_head = head;
+                    for byte in &mut expected[..length] {
+                        *byte = expected_window[expected_head.wrapping_sub(distance) % capacity];
+                        expected_window[expected_head] = *byte;
+                        expected_head = (expected_head + 1) % capacity;
+                    }
+
+                    for quantum in [length, 17] {
+                        window.copy_from_slice(&initial);
+                        decoder.head = head;
+                        decoder.available = distance;
+                        decoder.output = 0;
+                        let mut output = [0; 258];
+                        for chunk in output[..length].chunks_mut(quantum) {
+                            decoder.copy_match(&mut window, distance, chunk);
+                        }
+                        assert_eq!(&output[..length], &expected[..length]);
+                        assert_eq!(window, expected_window);
+                        assert_eq!(decoder.head, expected_head);
+                        assert_eq!(decoder.available, (distance + length).min(capacity));
+                        assert_eq!(decoder.output, length);
+                    }
+                }
+            }
+        }
+    }
+}

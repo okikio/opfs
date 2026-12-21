@@ -459,16 +459,26 @@ impl Raw {
         self.output += bytes.len();
     }
 
-    /// A match may refer to bytes produced earlier in the same match.
+    /// Read the seed from history before retaining the run. An overlapping match
+    /// repeats that seed, so each copy can fill up to twice the bytes already written.
     fn copy_match(&mut self, window: &mut [u8], distance: usize, output: &mut [u8]) {
-        let mask = window.len() - 1;
-        for byte in &mut *output {
-            *byte = window[self.head.wrapping_sub(distance) & mask];
-            window[self.head] = *byte;
-            self.head = (self.head + 1) & mask;
+        let start = self.head.wrapping_sub(distance) & (window.len() - 1);
+        if distance == 1 {
+            output.fill(window[start]);
+        } else {
+            let seed = distance.min(output.len());
+            let first = seed.min(window.len() - start);
+            output[..first].copy_from_slice(&window[start..start + first]);
+            output[first..seed].copy_from_slice(&window[..seed - first]);
+
+            let mut written = seed;
+            while written < output.len() {
+                let take = written.min(output.len() - written);
+                output.copy_within(..take, written);
+                written += take;
+            }
         }
-        self.available = (self.available + output.len()).min(window.len());
-        self.output += output.len();
+        self.retain(window, output);
     }
 }
 

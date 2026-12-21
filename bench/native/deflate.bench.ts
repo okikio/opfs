@@ -1,5 +1,6 @@
-/** Measure complete buffered and streaming DEFLATE delivery, including output allocation, with one independent fixture. @module */
+/** Measure complete buffered and streaming DEFLATE delivery, including output allocation. @module */
 import { readFile } from "node:fs/promises";
+import { deflateRawSync } from "node:zlib";
 import { bench, do_not_optimize } from "mitata";
 import { type BenchState, report } from "#bench/harness/result.ts";
 import { openWasm } from "#harness/native.ts";
@@ -40,5 +41,24 @@ bench(
       );
   },
 ).args("variant", ["scalar", "simd"]);
+
+const matchBytes = 512 * 1024;
+const patterns = {
+  "long distance": () => Uint8Array.from({ length: matchBytes }, (_, at) => ((at % 7001) * 23) % 251),
+  "distance one": () => new Uint8Array(matchBytes).fill(65),
+  "short period": () => Uint8Array.from({ length: matchBytes }, (_, at) => "native".charCodeAt(at % 6)),
+};
+
+bench(
+  "raw DEFLATE 512 KiB ($pattern) through $variant Wasm",
+  async function* (state: BenchState<{ pattern: keyof typeof patterns; variant: "scalar" | "simd" }>) {
+    const packed = deflateRawSync(patterns[state.get("pattern")]());
+    using wasm = await openWasm("file", state.get("variant"));
+    yield () => do_not_optimize(wasm.readDeflate(packed, "deflate-raw", matchBytes));
+  },
+).args({
+  pattern: ["long distance", "distance one", "short period"],
+  variant: ["scalar", "simd"],
+});
 
 await report();

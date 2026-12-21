@@ -246,7 +246,8 @@ export const proofs: readonly ProofType[] = [
     records: deflate,
     lanes: ["cargo_scalar"],
     component: true,
-    scope: "Allocation-free raw DEFLATE, zlib and gzip across arbitrary spans, including limit and EOF checks.",
+    scope:
+      "Allocation-free raw DEFLATE, zlib and gzip across arbitrary spans, with limit and EOF checks and a bytewise match-copy oracle.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--no-default-features", "--lib", "deflate::tests"]],
   },
   {
@@ -285,7 +286,8 @@ export const proofs: readonly ProofType[] = [
     records: deflate,
     lanes: ["ts_transfer_workers", "ts_sab_workers", ...wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"])],
     component: true,
-    scope: "Gzip reads through transferred and shared buffers using portable TypeScript or private Wasm instances.",
+    scope:
+      "Raw DEFLATE, zlib and gzip through transferred and shared buffers using portable TypeScript or private Wasm.",
     commands: [["mise", "run", "test:browser", "--", "deflate.spec.ts", "-g", "across transfers"]],
   },
   {
@@ -294,7 +296,7 @@ export const proofs: readonly ProofType[] = [
     lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
     component: true,
     scope:
-      "Concurrent buffered and streaming gzip and zlib reads with shared Wasm memory, including rejection of a corrupt trailer.",
+      "Concurrent buffered and streaming raw DEFLATE, zlib and gzip with shared Wasm memory, including a corrupt gzip trailer.",
     commands: [
       ["mise", "run", "build:wasm", "--", "--shared"],
       ["mise", "run", "test:browser", "--", "deflate.spec.ts", "-g", "one shared Wasm memory"],
