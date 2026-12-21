@@ -910,7 +910,7 @@ jobs:
           rustup toolchain install nightly-2026-11-28 --profile minimal --component rust-src --target wasm32-unknown-unknown
           mise run build:wasm -- --shared
           mise run prepare:browser -- chromium
-          mise run test:browser -- --project chromium 'xz(-shared)?[.]spec[.]ts'
+          mise run test:browser -- 'xz(-shared)?[.]spec[.]ts' --project=chromium
       - name: Record this pass for identical inputs
         if: steps.passed.outputs.hit != 'true'
         uses: $/.github/actions/cache/result
