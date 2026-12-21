@@ -12,6 +12,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stdin, stdout } from "node:process";
+import { env } from "node:process";
 import { parseArgs } from "node:util";
 
 /** Reads no more than the admitted 1 MiB archive into one owned byte image. */
@@ -133,7 +134,7 @@ function run(command: readonly string[]): Buffer {
   return child.stdout;
 }
 
-const { values: args } = parseArgs({ options: { seven: { type: "string", default: "7zz" } } });
+const { values: args } = parseArgs({ options: { seven: { type: "string", default: env.OPFS_SEVEN ?? "7zz" } } });
 const archive = await archiveInput();
 const expected: Readonly<Record<string, Buffer>> = {
   "folder/": Buffer.alloc(0),

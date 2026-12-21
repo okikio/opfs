@@ -7,7 +7,7 @@ import type { StartedTestContainer } from "testcontainers";
 import { close } from "../close.ts";
 
 /** Official multiarch image indexes verified using buildx on 2026-11-05. */
-export const FIREBASE_NODE_IMAGE = "node@sha256:add5c17c14752c54d2f3d519ec46a3815684d41c33f198bcb09fb998f7dcbf68";
+export const FIREBASE_NODE_IMAGE = "node@sha256:4e6b70dd6cbfc88c8157ba19aa3d9f9cce6ba4703576d55459e45efcbc9c5f5d";
 export const FIREBASE_JRE_IMAGE =
   "eclipse-temurin@sha256:0eda5830ed7b669abc246a8dc520ea8a23cab06f9a8d4b6964109e2f2394e46f";
 export const FIREBASE_BUCKET = "demo-opfs.appspot.com";
