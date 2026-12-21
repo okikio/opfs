@@ -10,10 +10,14 @@ const folder = process.env.OPFS_NATIVE_DIR ?? join(process.cwd(), ".tmp", "nativ
 
 describe("loadNative with a built addon", () => {
   it("picks the Node-API addon first", async () => {
-    using loaded = await loadNative({ addon: join(folder, "opfs.node") });
-    expect(loaded.backend).toBe("node");
-    expect(loaded.skipped).toEqual([]);
-    const input = new TextEncoder().encode("123456789");
-    expect(loaded.native.crc32!(input)).toBe(crc32(input));
+    const loaded = await loadNative({ addon: join(folder, "opfs.node") });
+    try {
+      expect(loaded.backend).toBe("node");
+      expect(loaded.skipped).toEqual([]);
+      const input = new TextEncoder().encode("123456789");
+      expect(loaded.native.crc32!(input)).toBe(crc32(input));
+    } finally {
+      loaded[Symbol.dispose]();
+    }
   });
 });
