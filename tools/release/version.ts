@@ -2,7 +2,7 @@
  * Consume the pending changesets into a new version: `node tools/release/version.ts`.
  *
  * Sampo writes the version into `package.json` and the notes into `CHANGELOG.md`; this step then copies the version
- * into `deno.json`. The Release workflow commits the result to a `release/versions` pull request. With no pending
+ * into `deno.jsonc`. The Release workflow commits the result to a `release/versions` pull request. With no pending
  * changesets it changes nothing.
  *
  * @module

@@ -3,13 +3,13 @@
  *
  * `node tools/check/exports.ts [--write]`
  *
- * Every subpath in `deno.json` `exports` is a compatibility surface: a consumer imports `@okikio/opfs/archive/xz` and
+ * Every subpath in `deno.jsonc` `exports` is a compatibility surface: a consumer imports `@okikio/opfs/archive/xz` and
  * expects `openXz` to be there. Moving a source file changes only the right side of that map, but renaming or dropping
  * a symbol breaks consumers. This check runs `deno doc --json` over every entry point and compares each subpath's
  * symbol names and kinds with `tests/package/exports.json`:
  *
  * ```text
- *   deno.json exports ─► deno doc --json ─► { "./archive/xz": ["function openXz", …] } ─► compare with the record
+ *   deno.jsonc exports ─► deno doc --json ─► { "./archive/xz": ["function openXz", …] } ─► compare with the record
  * ```
  *
  * `--write` (the `build:exports` task) rewrites the record. A pull request that changes the public API therefore
@@ -34,7 +34,7 @@ interface DocFileType {
 
 /** Public symbols per subpath, as `"<kind> <name>"` strings sorted by name. Re-exports have the kind `reference`. */
 export function read(base = root): Record<string, string[]> {
-  const map = (JSON.parse(readFileSync(`${base}deno.json`, "utf8")) as { exports: Record<string, string> }).exports;
+  const map = (JSON.parse(readFileSync(`${base}deno.jsonc`, "utf8")) as { exports: Record<string, string> }).exports;
   const files = [...new Set(Object.values(map))].sort();
   const output = execFileSync("deno", ["doc", "--json", ...files], {
     cwd: base,

@@ -1,6 +1,6 @@
 /** Validates messages at the browser worker boundary. @module */
 import { z } from "zod";
-import { ErrorCodeSchema } from "../schema.ts";
+import { ErrorCodeSchema } from "../schema/mod.ts";
 
 /** Per-message byte limit for the initial buffered worker API. */
 export const maxBytes = 8 * 1024 * 1024;

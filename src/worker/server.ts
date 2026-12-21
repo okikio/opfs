@@ -1,5 +1,5 @@
 /** Hosts one fixed OPFS mount and isolates each connected port's lifetime. @module */
-import { createOpfsAdapter } from "../adapter/opfs.ts";
+import { createOpfsAdapter } from "../backend/opfs/adapter.ts";
 import { FileSystemError, toFileSystemError } from "../error.ts";
 import { createFileSystem, type FileSystemType } from "../filesystem.ts";
 import { normalizePath, splitPath } from "../path.ts";

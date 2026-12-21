@@ -1,5 +1,5 @@
 /** Internal transport for signed HEAD and conditional range GET requests. @module */
-import { openHttpSource } from "./http.ts";
+import { openHttpSource } from "./backend/http/client.ts";
 import { readResponse } from "./response.ts";
 import type { FetchType } from "./request.ts";
 import type { ByteSourceType, SourceReadOptionsType } from "./source.ts";
