@@ -501,6 +501,46 @@ fn zlib_dictionary_writer_matches_reference_wire_across_block_boundaries() {
     }
 }
 
+#[cfg(feature = "alloc")]
+#[test]
+fn zlib_dictionary_batch_matches_the_independently_decoded_writer_fixture() {
+    use super::binding::{BUDGET, FIXED_BATCH_CAPACITY, RANGE, prepare_fixed_dictionary_batch};
+    let dictionary = (0..40003).map(|at| ((at * 73) ^ (at >> 6)) as u8).collect::<Vec<_>>();
+    let plaintext = &dictionary[dictionary.len() - 900..];
+    let suffix = &dictionary[dictionary.len() - 32768..];
+    let reference = include_str!("../../tests/fixtures/deflate/zlib-dictionary-write.tsv")
+        .lines()
+        .find_map(|row| row.strip_prefix("900\t"))
+        .unwrap();
+    let wire = (0..reference.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&reference[at..at + 2], 16).unwrap())
+        .collect::<Vec<_>>();
+    let mut buffer = vec![0xa5; FIXED_BATCH_CAPACITY];
+    assert_eq!(
+        prepare_fixed_dictionary_batch(plaintext, 1, suffix, &mut buffer),
+        Err(RANGE)
+    );
+    assert_eq!(
+        prepare_fixed_dictionary_batch(plaintext, 3, &dictionary, &mut buffer),
+        Err(RANGE)
+    );
+    assert_eq!(
+        prepare_fixed_dictionary_batch(plaintext, 3, suffix, &mut buffer[..4]),
+        Err(BUDGET)
+    );
+    assert!(buffer.iter().all(|&byte| byte == 0xa5));
+    let length = prepare_fixed_dictionary_batch(plaintext, 3, suffix, &mut buffer).unwrap();
+    let whole = usize::from(u16::from_le_bytes([buffer[0], buffer[1]]));
+    assert_eq!(length, whole + 4);
+    let mut assembled = buffer[4..length].to_vec();
+    if buffer[2] != 0 {
+        assembled.push(buffer[3]);
+    }
+    assert_eq!(&assembled, &wire[6..wire.len() - 4]);
+    assert!(buffer[length..].iter().all(|&byte| byte == 0xa5));
+}
+
 #[test]
 fn keeps_eof_and_footer_failures_terminal_in_a_framed_stream() {
     let mut output = vec![0; 135001];

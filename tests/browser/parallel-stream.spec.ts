@@ -19,7 +19,7 @@ for (const configuration of configurations) {
   test(`streams fixed DEFLATE with ${runtime} ${memory} ${variant} ${delivery}`, async ({ page }) => {
     await page.goto("/tests/browser/fixtures/xz.html");
     const checks = await page.evaluate(async ({ runtime, memory, variant, delivery }) => {
-      const { compressStream } = await import(
+      const { compressStream, decompressStream } = await import(
         "/src/codec/native.ts" as string
       ) as typeof import("../../src/codec/native.ts");
       const { encodeDeflateParallel } = await import(
@@ -42,16 +42,28 @@ for (const configuration of configurations) {
         seed ^= seed << 5;
         bytes[i] = Math.floor(i / 16384) % 3 === 0 ? seed : i % 251;
       }
+      const dictionary = Uint8Array.from({ length: 40003 }, (_, at) => ((at * 73) ^ (at >>> 6)) & 255);
       const results = [];
-      for (const format of ["deflate-raw", "deflate", "gzip"] as const) {
+      for (const profile of ["deflate-raw", "deflate", "gzip", "preset"] as const) {
+        const format = profile === "preset" ? "deflate" : profile;
+        const preset = profile === "preset" ? dictionary : undefined;
+        if (preset) bytes.set(preset.subarray(-900), 0);
         // Four exact batches exercise the final empty block after multiple full waves.
         const input = format === "deflate-raw" ? bytes.subarray(0, 4 * 128 * 1024) : bytes;
-        const expected = await encodeDeflateParallel(input, format);
+        const expected = preset
+          ? new Uint8Array(
+            await new Response(compressStream(new Blob([input]).stream(), format, {
+              zlibDictionary: preset,
+              maxChunkBytes: input.length,
+            })).arrayBuffer(),
+          )
+          : await encodeDeflateParallel(input, format);
         let acquired = 0;
         let chunks = 0;
         let opened = 0;
         let stopped = 0;
         let posted = 0;
+        let seeded = 0;
         const source = new ReadableStream<Uint8Array>({
           pull(controller) {
             if (acquired === input.length) {
@@ -66,6 +78,7 @@ for (const configuration of configurations) {
         }, { highWaterMark: 0 });
         const out = compressStream(source, format, {
           maxOutputBytes: expected.length,
+          ...(preset ? { zlibDictionary: preset.slice() } : {}),
           outputChunkBytes: 1801,
           parallelDeflate: {
             memory,
@@ -79,6 +92,18 @@ for (const configuration of configurations) {
                 removeEventListener: worker.removeEventListener.bind(worker),
                 postMessage(message, transfer?: Transferable[] | StructuredSerializeOptions) {
                   posted++;
+                  const batch = message as {
+                    job: number;
+                    history?: Uint8Array;
+                    lane?: { history?: { length: number } };
+                  };
+                  const history = batch.history ?? batch.lane?.history;
+                  if (history) {
+                    if (batch.job !== 0 || history.length !== 32768) {
+                      throw new Error("Invalid preset history publication.");
+                    }
+                    seeded++;
+                  }
                   worker.postMessage(message, Array.isArray(transfer) ? { transfer } : transfer);
                 },
                 terminate() {
@@ -105,7 +130,10 @@ for (const configuration of configurations) {
           wire.set(record, at);
           at += record.length;
         }
-        const plainStream = new Blob([wire]).stream().pipeThrough(new DecompressionStream(format));
+        const packed = new Blob([wire]).stream();
+        const plainStream = preset
+          ? decompressStream(packed, "deflate", { zlibDictionary: preset, maxChunkBytes: wire.length })
+          : packed.pipeThrough(new DecompressionStream(format));
         const plain = new Uint8Array(await new Response(plainStream).arrayBuffer());
         results.push({
           wire: wire.length === expected.length && wire.every((byte, index) => byte === expected[index]),
@@ -117,6 +145,7 @@ for (const configuration of configurations) {
           opened,
           stopped,
           posted,
+          seeded,
         });
       }
       return results;
@@ -133,12 +162,13 @@ for (const configuration of configurations) {
         opened: 2,
         stopped: 2,
         posted: index === 0 ? 5 : 6,
+        seeded: index === 3 ? 1 : 0,
       });
     }
   });
 }
 
-test("parallel compression cancels a pending Worker wave and releases its producer", async ({ page }) => {
+test("parallel preset zlib cancels a pending Worker wave and releases its producer", async ({ page }) => {
   await page.goto("/tests/browser/fixtures/xz.html");
   const results = await page.evaluate(async () => {
     const { compressStream } = await import(
@@ -166,6 +196,7 @@ test("parallel compression cancels a pending Worker wave and releases its produc
       }, { highWaterMark: 0 });
       const reader = compressStream(input, "deflate", {
         signal: signal.signal,
+        zlibDictionary: Uint8Array.of(20, 31, 119, 194),
         parallelDeflate: {
           memory: "wasm-shared",
           sharedWasm,
@@ -206,7 +237,7 @@ test("parallel compression cancels a pending Worker wave and releases its produc
     return results;
   });
   expect(results).toEqual(Array.from({ length: 2 }, () => ({
-    header: 2,
+    header: 6,
     ended: true,
     propagated: true,
     unlocked: true,

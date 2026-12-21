@@ -499,7 +499,6 @@ pub fn deflate_fixed_write(source: Uint8Array, format: u32, capacity: f64) -> na
 /// SharedArrayBuffer is refused at this boundary. The scoped workers join before returning.
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 #[napi]
-#[allow(unsafe_code)]
 pub fn deflate_fixed_write_parallel(
     #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
     offset: f64,
@@ -508,33 +507,81 @@ pub fn deflate_fixed_write_parallel(
     capacity: f64,
     workers: f64,
 ) -> napi::Result<Uint8Array> {
-    use opfs_core::deflate::binding;
+    let source = deflate_array_buffer(source)?;
+    let result = (|| {
+        let input = deflate_extent(&source, offset, length)?;
+        opfs_core::deflate::binding::write_fixed_parallel(
+            input,
+            deflate_integer(format)?,
+            deflate_integer(capacity)?,
+            deflate_integer(workers)?,
+        )
+    })();
+    deflate_parallel_result(result)
+}
 
-    use napi::bindgen_prelude::{ArrayBuffer, JsValue};
+/// Write a preset zlib stream using native workers. Both buffers must be non-shared.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[napi]
+pub fn deflate_fixed_dictionary_write_parallel(
+    #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+    offset: f64,
+    length: f64,
+    id: f64,
+    #[napi(ts_arg_type = "ArrayBuffer")] suffix: napi::bindgen_prelude::Unknown<'_>,
+    capacity: f64,
+    workers: f64,
+) -> napi::Result<Uint8Array> {
+    let source = deflate_array_buffer(source)?;
+    let suffix = deflate_array_buffer(suffix)?;
+    let result = (|| {
+        let input = deflate_extent(&source, offset, length)?;
+        opfs_core::deflate::binding::write_fixed_dictionary_parallel(
+            input,
+            deflate_integer(id)?,
+            &suffix,
+            deflate_integer(capacity)?,
+            deflate_integer(workers)?,
+        )
+    })();
+    deflate_parallel_result(result)
+}
 
-    // The buffer-info API can expose shared backing. Check the brand before creating a Rust slice.
-    if !source.is_arraybuffer()? {
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[allow(unsafe_code)]
+fn deflate_array_buffer(
+    value: napi::bindgen_prelude::Unknown<'_>,
+) -> napi::Result<napi::bindgen_prelude::ArrayBuffer<'_>> {
+    use napi::bindgen_prelude::JsValue;
+    if !value.is_arraybuffer()? {
         return Err(napi::Error::from_reason("DEFLATE input must be an ArrayBuffer."));
     }
-    // SAFETY: Node-API confirmed this is a non-shared ArrayBuffer. The view and every worker
-    // are scoped to the synchronous call, with no JavaScript re-entry while reading its bytes.
-    let source = unsafe { source.cast::<ArrayBuffer<'_>>()? };
-    let result = (|| {
-        let integer = |value: f64| {
-            if value.fract() == 0.0 && (0.0..=u32::MAX as f64).contains(&value) {
-                Ok(value as u32)
-            } else {
-                Err(binding::RANGE)
-            }
-        };
-        let offset = integer(offset)? as usize;
-        let length = integer(length)? as usize;
-        let input = source
-            .get(offset..)
-            .and_then(|remaining| remaining.get(..length))
-            .ok_or(binding::RANGE)?;
-        binding::write_fixed_parallel(input, integer(format)?, integer(capacity)?, integer(workers)?)
-    })();
+    // SAFETY: Node-API confirmed non-shared backing. Both callers join their workers before
+    // returning and neither re-enters JavaScript while a slice is live.
+    unsafe { value.cast() }
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+fn deflate_integer(value: f64) -> Result<u32, i32> {
+    if value.fract() == 0.0 && (0.0..=u32::MAX as f64).contains(&value) {
+        Ok(value as u32)
+    } else {
+        Err(opfs_core::deflate::binding::RANGE)
+    }
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+fn deflate_extent(source: &[u8], offset: f64, length: f64) -> Result<&[u8], i32> {
+    let offset = deflate_integer(offset)? as usize;
+    let length = deflate_integer(length)? as usize;
+    source
+        .get(offset..)
+        .and_then(|remaining| remaining.get(..length))
+        .ok_or(opfs_core::deflate::binding::RANGE)
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+fn deflate_parallel_result(result: Result<Vec<u8>, i32>) -> napi::Result<Uint8Array> {
     result
         .map(|mut bytes| {
             bytes.shrink_to_fit();

@@ -95,6 +95,15 @@ interface ExportsType {
   opfs_deflate_write?(source: number, size: number, format: number, out: number, length: number): number;
   opfs_deflate_fixed_write?(source: number, size: number, format: number, out: number, length: number): number;
   opfs_deflate_fixed_prepare?(source: number, size: number, flags: number, out: number, capacity: number): number;
+  opfs_deflate_fixed_dictionary_prepare?(
+    source: number,
+    size: number,
+    flags: number,
+    suffix: number,
+    suffixLength: number,
+    out: number,
+    capacity: number,
+  ): number;
   opfs_binhex_read?(source: number, size: number, offset: number, flags: number, out: number, length: number): number;
   opfs_xz_read?(source: number, size: number, offset: bigint, out: number, length: number): number;
   opfs_alloc(length: number): number;
@@ -171,6 +180,12 @@ export interface WasmNative extends Native, Disposable {
     source: Uint8Array,
     final: boolean,
     first: boolean,
+  ) => readonly FixedCandidateType[];
+  /** Prepares the first batch with the retained suffix of a preset zlib dictionary. */
+  readonly prepareDeflateDictionaryBatch?: (
+    source: Uint8Array,
+    final: boolean,
+    history: Uint8Array,
   ) => readonly FixedCandidateType[];
   /** Reads a verified range from a buffered XZ stream with one LZMA2 filter. */
   readonly readXz: (source: Uint8Array, offset: number, length: number) => Uint8Array<ArrayBuffer>;
@@ -380,24 +395,41 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     ((format, limits) => bindDeflate(openFixed, runDeflate, admitDeflateEncodeStream(format, limits, true)));
 
   const prepare = exports.opfs_deflate_fixed_prepare;
-  const prepareDeflateBatch: WasmNative["prepareDeflateBatch"] = prepare &&
-    ((source, final, first) => {
-      live();
-      if (!isBytes(source) || typeof first !== "boolean") throw new TypeError("Invalid DEFLATE batch input.");
-      const bytes = toView(source);
-      const count = fixedBatchBlocks(bytes.length, final);
-      const capacity = count * (fixedCapacity(blockBytes) + 4);
-      const flags = Number(final) | (Number(first) << 1);
-      return call([bytes], capacity, ([input], out) => {
-        const written = fixedWritten(prepare(input!, bytes.length, flags, out, capacity), capacity);
-        const packet = new Uint8Array(exports.memory.buffer, out, written).slice();
-        return fixedRecords(packet, bytes.length, count);
-      });
+  const prepareDictionary = exports.opfs_deflate_fixed_dictionary_prepare;
+  function prepareBatch(source: Uint8Array, final: boolean, first: boolean, history?: Uint8Array) {
+    live();
+    if (
+      !isBytes(source) || typeof first !== "boolean" ||
+      (history !== undefined && (!isBytes(history) || history.length > 32768))
+    ) throw new TypeError("Invalid DEFLATE batch input.");
+    const bytes = toView(source);
+    const count = fixedBatchBlocks(bytes.length, final);
+    const capacity = count * (fixedCapacity(blockBytes) + 4);
+    const flags = Number(final) | (Number(first) << 1);
+    const suffix = history === undefined ? undefined : toView(history);
+    return call(suffix ? [bytes, suffix] : [bytes], capacity, ([input, preset], out) => {
+      const result = suffix
+        ? prepareDictionary!(input!, bytes.length, flags, preset!, suffix.length, out, capacity)
+        : prepare!(input!, bytes.length, flags, out, capacity);
+      const written = fixedWritten(result, capacity);
+      const packet = new Uint8Array(exports.memory.buffer, out, written).slice();
+      return fixedRecords(packet, bytes.length, count);
     });
+  }
 
   return {
     backend: "wasm",
-    ...(prepareDeflateBatch ? { prepareDeflateBatch } : {}),
+    ...(prepare
+      ? {
+        prepareDeflateBatch: (source: Uint8Array, final: boolean, first: boolean) => prepareBatch(source, final, first),
+      }
+      : {}),
+    ...(prepareDictionary
+      ? {
+        prepareDeflateDictionaryBatch: (source: Uint8Array, final: boolean, history: Uint8Array) =>
+          prepareBatch(source, final, true, history),
+      }
+      : {}),
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),
     ...(createZlibDictionaryDecoder ? { createZlibDictionaryDecoder } : {}),

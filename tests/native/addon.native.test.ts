@@ -13,6 +13,7 @@ import {
   streamingDeflateEquivalence,
   streamingDeflateWriteEquivalence,
   zlibDictionaryEquivalence,
+  zlibDictionaryParallelEquivalence,
   zlibDictionaryWriteEquivalence,
 } from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
@@ -44,6 +45,15 @@ describe("Node-API addon kernels", () => {
     await deflateWriteEquivalence(native.writeDeflate);
     await streamingDeflateWriteEquivalence(native);
     await fixedDeflateEquivalence(native);
+  });
+
+  it("writes one preset zlib stream through native threads", async () => {
+    const exports = addon();
+    await zlibDictionaryParallelEquivalence(createNodeNative(exports));
+    const raw = exports.deflateFixedDictionaryWriteParallel!;
+    expect(() => raw(new ArrayBuffer(1), 0, 1, 1, new SharedArrayBuffer(1) as unknown as ArrayBuffer, 32, 2))
+      .toThrow("ArrayBuffer");
+    expect(() => raw(new ArrayBuffer(1), 0, 1, 1, new ArrayBuffer(32769), 32, 2)).toThrow("(-2)");
   });
 
   it("writes one fixed stream through native threads and refuses invalid raw addon ranges", () => {

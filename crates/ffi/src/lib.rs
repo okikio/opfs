@@ -709,6 +709,37 @@ pub unsafe extern "C" fn opfs_deflate_fixed_write_parallel(
     }
 }
 
+/// Write one dictionary-backed fixed zlib stream with native workers and publish only on success.
+///
+/// # Safety
+/// The source and dictionary suffix must be readable and immutable through the final worker join.
+/// The writable destination is exclusive and disjoint from both inputs.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_deflate_fixed_dictionary_write_parallel(
+    source: *const u8,
+    source_len: usize,
+    id: u32,
+    suffix: *const u8,
+    suffix_len: u32,
+    destination: *mut u8,
+    capacity: u32,
+    workers: u32,
+) -> i32 {
+    if suffix_len > 32768 {
+        return RANGE;
+    }
+    let Some(suffix) = input(suffix, suffix_len as usize) else {
+        return RANGE;
+    };
+    // SAFETY: the caller keeps both inputs stable and provides exclusive destination storage.
+    unsafe {
+        write_fixed(source, source_len, destination, capacity, |source| {
+            opfs_core::deflate::binding::write_fixed_dictionary_parallel(source, id, suffix, capacity, workers)
+        })
+    }
+}
+
 /// Check the extent before borrowing input and copy the completed private result only on success.
 ///
 /// # Safety

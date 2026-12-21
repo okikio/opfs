@@ -15,6 +15,7 @@ import type {
   CreateZlibDictionaryDecoder,
   CreateZlibDictionaryEncoder,
   DeflateParallelWrite,
+  ZlibDictionaryParallelWrite,
 } from "./deflate.ts";
 
 /** An incremental check or digest that follows a message in chunks. */
@@ -167,6 +168,8 @@ export interface Native {
   readonly createFixedDeflateEncoder?: CreateDeflateEncoder;
   /** Writes a complete fixed-match stream with a caller-supplied native worker limit. */
   readonly writeFixedDeflateParallel?: DeflateParallelWrite;
+  /** Encode a bounded zlib stream with native threads and preset history. */
+  readonly writeZlibDictionaryParallel?: ZlibDictionaryParallelWrite;
   /** Advances a CRC-32 register over `bytes`. The register starts at `0xffffffff`; the caller applies the final XOR. */
   readonly crc32?: (bytes: Uint8Array, state?: number) => number;
   /** Opens a CRC-64/XZ check. */

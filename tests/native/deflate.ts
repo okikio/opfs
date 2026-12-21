@@ -10,7 +10,7 @@ import { createCompressedTar, scanCompressedTar } from "#src/archive/tar/compres
 import { openZip } from "#src/archive/zip/mod.ts";
 import { createByteSource } from "#src/source.ts";
 import type { Native } from "#src/native/types.ts";
-import { zlibDictionaries, zlibDictionaryWrites } from "#tests/harness/zlib-dictionary.ts";
+import { presetZlib, zlibDictionaries, zlibDictionaryWrites } from "#tests/harness/zlib-dictionary.ts";
 import { zipFixture } from "#tests/harness/zip.ts";
 
 const root = new URL("../../crates/core/tests/fixtures/deflate/", import.meta.url);
@@ -172,6 +172,37 @@ export async function zlibDictionaryWriteEquivalence(native: Native): Promise<vo
   expect(inflateSync(wire).byteLength).toBe(0);
   // The too-small ceiling for an empty input with a nonempty dictionary fails before opening a handle.
   expect(closed).toBe(vectors.length * 2);
+}
+
+/** Verify that native worker batches share the sequential dictionary and framing contract. */
+export async function zlibDictionaryParallelEquivalence(native: Native): Promise<void> {
+  const write = native.writeZlibDictionaryParallel?.bind(native);
+  if (!write) throw new Error("The backend does not expose a parallel zlib dictionary writer.");
+  const dictionary = presetZlib();
+  const payload = Uint8Array.from(
+    { length: 4 * 128 * 1024 + 31 },
+    (_, at) => dictionary[dictionary.length - 900 + at % 900]!,
+  );
+  const owned = new Uint8Array(payload.length + 7);
+  owned.set(payload, 3);
+  const view = owned.subarray(3, 3 + payload.length);
+  const expected = new Uint8Array(
+    await new Response(compressStream(new Blob([payload]).stream(), "deflate", {
+      zlibDictionary: dictionary,
+      maxChunkBytes: payload.length,
+    })).arrayBuffer(),
+  );
+  for (const workers of [1, 2, 4]) {
+    const wire = write(view, dictionary, workers, expected.length);
+    expect(wire).toEqual(expected);
+    expect(new Uint8Array(inflateSync(wire, { dictionary }))).toEqual(payload);
+    expect(() => inflateRawSync(wire.subarray(6, -4))).toThrow();
+    expect(() => write(view, dictionary, workers, expected.length - 1)).toThrow();
+  }
+  expect(view).toEqual(payload);
+  const empty = write(new Uint8Array(), new Uint8Array(), 4, 8);
+  expect(empty[1]! & 32).toBe(0);
+  expect(inflateSync(empty).byteLength).toBe(0);
 }
 
 /** Run the same incremental stream, ZIP and lifecycle checks through each backend. */

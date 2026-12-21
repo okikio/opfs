@@ -4,7 +4,17 @@ import { fixedWritten } from "../deflate.ts";
 import { createSharedArena, openSharedLane, sharedBuffer, type SharedLaneType } from "./arena.ts";
 
 const operation = "opfs_deflate_fixed_prepare";
+const dictionaryOperation = "opfs_deflate_fixed_dictionary_prepare";
 type Prepare = (input: number, length: number, flags: number, output: number, capacity: number) => number;
+type PrepareDictionary = (
+  input: number,
+  length: number,
+  flags: number,
+  history: number,
+  historyLength: number,
+  output: number,
+  capacity: number,
+) => number;
 
 /** Addresses are assigned once per lane and borrowed only by its dedicated Worker. */
 export interface SharedDeflateLaneType extends SharedLaneType {
@@ -12,6 +22,7 @@ export interface SharedDeflateLaneType extends SharedLaneType {
   readonly length: number;
   readonly output: number;
   readonly state: number;
+  readonly history?: { readonly address: number; readonly length: number };
 }
 
 /** The first job carries the shared lane. Each later job reuses it in that Worker. */
@@ -39,18 +50,23 @@ function control(lane: SharedDeflateLaneType): Int32Array<SharedArrayBuffer> {
  * The arena belongs to one encode. Drop it as a unit after stopping the workers, without freeing ranges that
  * a terminated Worker might still hold. No lane allocates or grows memory during batch preparation.
  */
-export function createDeflateArena(module: WebAssembly.Module, length: number, count: number) {
+export function createDeflateArena(module: WebAssembly.Module, length: number, count: number, history?: Uint8Array) {
   const { memory, allocate, lane } = createSharedArena(module, operation);
   const input = allocate(length, 16);
-  const lanes: SharedDeflateLaneType[] = Array.from({ length: count }, () => ({
+  const preset = history?.length ? { address: allocate(history.length, 16), length: history.length } : undefined;
+  const lanes: SharedDeflateLaneType[] = Array.from({ length: count }, (_, index) => ({
     ...lane(),
     input,
     length,
     output: allocate(fixedBatchCapacity, 16),
     state: allocate(8, 4),
+    ...(index === 0 && preset ? { history: preset } : {}),
   }));
   // Take this view after the last allocation, which may grow the shared memory.
-  const snapshot = new Uint8Array(sharedBuffer(memory), input, length);
+  const buffer = sharedBuffer(memory);
+  // Only lane zero receives this read-only region and only its first job can consume it.
+  if (preset && history) new Uint8Array(buffer, preset.address, preset.length).set(history);
+  const snapshot = new Uint8Array(buffer, input, length);
   return { snapshot, lanes };
 }
 
@@ -83,7 +99,12 @@ export function readDeflateJob(
 
 /** Give this Worker its own stack and TLS even though the initial module and memory are shared. */
 export function openDeflateLane(lane: SharedDeflateLaneType) {
-  const prepare = openSharedLane(lane, operation)[operation] as Prepare;
+  const exports = openSharedLane(lane, operation);
+  if (lane.history && typeof exports[dictionaryOperation] !== "function") {
+    throw new TypeError("This shared Wasm build does not expose preset zlib batches.");
+  }
+  const prepare = exports[operation] as Prepare;
+  const prepareDictionary = exports[dictionaryOperation] as PrepareDictionary;
   const state = control(lane);
   let previous = -1;
   return ({ job, offset, length, final }: SharedDeflateJobType): SharedDeflateReplyType => {
@@ -97,13 +118,18 @@ export function openDeflateLane(lane: SharedDeflateLaneType) {
     }
     previous = job;
     const flags = Number(final) | (Number(job === 0) << 1);
-    const written = prepare(
-      lane.input + offset,
-      length,
-      flags,
-      lane.output,
-      fixedBatchCapacity,
-    );
+    const history = job === 0 ? lane.history : undefined;
+    const written = history
+      ? prepareDictionary(
+        lane.input + offset,
+        length,
+        flags,
+        history.address,
+        history.length,
+        lane.output,
+        fixedBatchCapacity,
+      )
+      : prepare(lane.input + offset, length, flags, lane.output, fixedBatchCapacity);
     // The candidate bytes become visible to the owner before the completion message.
     Atomics.store(state, 1, written);
     return { job, written };

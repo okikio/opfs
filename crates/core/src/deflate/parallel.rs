@@ -8,12 +8,13 @@ use std::{
 };
 
 use super::{
-    EncodeError, EncodeLimits, FIXED_SCRATCH_BYTES, Format,
+    EncodeError, EncodeLimits, FIXED_SCRATCH_BYTES, FixedEncoder, Format, Status,
     encode::{
         BLOCK_BYTES, BLOCK_HEADER, footer, footer_bytes, header, initial_checksum, update_checksum,
-        write_aligned_stored,
+        write_aligned_stored, zlib_dictionary_header,
     },
     encode_fixed,
+    frame::adler32,
     matches::{CANDIDATE_BYTES, Carry, FIXED_MATCH_SLOTS, fits, fixed_block},
 };
 
@@ -52,9 +53,53 @@ pub fn encode_fixed_parallel(
     limits: EncodeLimits,
     workers: NonZeroUsize,
 ) -> Result<usize, ParallelEncodeError> {
+    encode_parallel(format, input, output, limits, workers, None)
+}
+
+/// Write one zlib stream using up to four native workers and a preset dictionary.
+///
+/// The first logical block sees the last 32 KiB of the supplied dictionary. The calling thread
+/// writes the full dictionary identifier and computes the trailer over plaintext alone.
+/// # Errors
+/// Discard the destination on a budget, capacity, or worker failure.
+pub fn encode_zlib_dictionary_parallel(
+    input: &[u8],
+    output: &mut [u8],
+    dictionary: &[u8],
+    limits: EncodeLimits,
+    workers: NonZeroUsize,
+) -> Result<usize, ParallelEncodeError> {
+    let suffix = &dictionary[dictionary.len().saturating_sub(32768)..];
+    encode_zlib_prepared_parallel(input, output, adler32(dictionary, 1), suffix, limits, workers)
+}
+
+pub(super) fn encode_zlib_prepared_parallel(
+    input: &[u8],
+    output: &mut [u8],
+    id: u32,
+    suffix: &[u8],
+    limits: EncodeLimits,
+    workers: NonZeroUsize,
+) -> Result<usize, ParallelEncodeError> {
+    let preset = (!suffix.is_empty()).then_some((id, suffix));
+    encode_parallel(Format::Zlib, input, output, limits, workers, preset)
+}
+
+fn encode_parallel(
+    format: Format,
+    input: &[u8],
+    output: &mut [u8],
+    limits: EncodeLimits,
+    workers: NonZeroUsize,
+    preset: Option<(u32, &[u8])>,
+) -> Result<usize, ParallelEncodeError> {
     limits.allows_input(input.len())?;
     let capacity = output.len().min(limits.output_bytes);
-    let overhead = header(format).len() + footer_bytes(format);
+    let dictionary_header = preset.map(|(id, _)| zlib_dictionary_header(id));
+    let prefix = dictionary_header
+        .as_ref()
+        .map_or_else(|| header(format), |bytes| &bytes[..]);
+    let overhead = prefix.len() + footer_bytes(format);
     if capacity < overhead + 2 {
         return Err(EncodeError::OutputLimit.into());
     }
@@ -65,6 +110,16 @@ pub fn encode_fixed_parallel(
     let workers = workers.get().min(MAX_WORKERS).min(full_batches.max(1));
     let output = &mut output[..capacity];
     if workers == 1 {
+        if let Some((id, suffix)) = preset {
+            let mut scratch = vec![0; FIXED_SCRATCH_BYTES + suffix.len() + BLOCK_BYTES];
+            let mut positions = vec![0; FIXED_MATCH_SLOTS];
+            let mut encoder = FixedEncoder::new_zlib_prepared(&mut scratch, &mut positions, id, suffix, limits)?;
+            let step = encoder.step(input, output, true)?;
+            if step.status != Status::Done {
+                return Err(EncodeError::OutputLimit.into());
+            }
+            return Ok(step.written);
+        }
         return Ok(encode_fixed(
             format,
             input,
@@ -75,6 +130,10 @@ pub fn encode_fixed_parallel(
         )?);
     }
 
+    // Only the first worker needs this immutable view. Seed positions index it followed by block zero.
+    let combined = preset.map(|(_, suffix)| [suffix, payload(input, 0)].concat());
+    let history = combined.as_deref().zip(preset.map(|(_, suffix)| suffix.len()));
+
     thread::scope(|scope| {
         let mut lanes = Vec::with_capacity(workers);
         let mut handles = Vec::with_capacity(workers);
@@ -82,14 +141,17 @@ pub fn encode_fixed_parallel(
             for lane in 0..workers {
                 let (ready, completed) = sync_channel(0);
                 let (recycle, spare) = sync_channel(0);
+                let history = if lane == 0 { history } else { None };
                 handles.push(
                     thread::Builder::new()
-                        .spawn_scoped(scope, move || prepare(input, lane, workers, blocks, ready, spare))
+                        .spawn_scoped(scope, move || {
+                            prepare(input, lane, workers, blocks, ready, spare, history)
+                        })
                         .map_err(|_| ParallelEncodeError::Worker)?,
                 );
                 lanes.push((completed, recycle));
             }
-            deliver(format, input, output, blocks, &lanes)
+            deliver(format, prefix, input, output, blocks, &lanes)
         })();
         // Closing both queues releases workers waiting to return a result or reuse a buffer.
         // A worker already at work finishes at most one bounded batch before leaving.
@@ -119,7 +181,15 @@ fn payload(input: &[u8], index: usize) -> &[u8] {
     &input[start..][..(input.len() - start).min(BLOCK_BYTES)]
 }
 
-fn prepare(input: &[u8], lane: usize, workers: usize, blocks: usize, ready: SyncSender<Batch>, spare: Receiver<Batch>) {
+fn prepare(
+    input: &[u8],
+    lane: usize,
+    workers: usize,
+    blocks: usize,
+    ready: SyncSender<Batch>,
+    spare: Receiver<Batch>,
+    mut history: Option<(&[u8], usize)>,
+) {
     let mut positions = [0; FIXED_MATCH_SLOTS];
     let mut batch: Batch = core::iter::repeat_with(|| Block {
         bytes: [0; CANDIDATE_BYTES],
@@ -134,14 +204,15 @@ fn prepare(input: &[u8], lane: usize, workers: usize, blocks: usize, ready: Sync
         let start = index * BATCH_BLOCKS;
         for (block, offset) in batch.iter_mut().zip(start..blocks) {
             let plain = payload(input, offset);
+            let (source, prefix) = history.take().unwrap_or((plain, 0));
             (block.length, block.tail) = fixed_block(
-                plain,
+                source,
                 &mut block.bytes,
                 &mut positions,
                 Carry::default(),
                 offset + 1 == blocks,
                 offset * BLOCK_BYTES + plain.len(),
-                0,
+                prefix,
             );
         }
         if ready.send(batch).is_err() || batches - index <= workers {
@@ -154,12 +225,12 @@ fn prepare(input: &[u8], lane: usize, workers: usize, blocks: usize, ready: Sync
 
 fn deliver(
     format: Format,
+    header: &[u8],
     input: &[u8],
     output: &mut [u8],
     blocks: usize,
     lanes: &[Lane],
 ) -> Result<usize, ParallelEncodeError> {
-    let header = header(format);
     let mut offset = header.len();
     output[..offset].copy_from_slice(header);
     let body_end = output.len() - footer_bytes(format);
@@ -257,6 +328,48 @@ mod tests {
         *seed ^= *seed >> 17;
         *seed ^= *seed << 5;
         *seed as u8
+    }
+
+    #[test]
+    fn preset_zlib_parallel_preserves_first_block_history_and_output_budget() {
+        let dictionary = (0..40003).map(|at| ((at * 73) ^ (at >> 6)) as u8).collect::<Vec<_>>();
+        let size = 4 * BATCH_BLOCKS * BLOCK_BYTES;
+        let plain = (0..size)
+            .map(|at| dictionary[dictionary.len() - 900 + at % 900])
+            .collect::<Vec<_>>();
+        let mut expected = vec![0; size + 1000];
+        let limits = EncodeLimits {
+            input_bytes: size,
+            output_bytes: expected.len(),
+            blocks: 65,
+        };
+        let written =
+            encode_zlib_dictionary_parallel(&plain, &mut expected, &dictionary, limits, NonZeroUsize::MIN).unwrap();
+        let output = &mut vec![0; written];
+        for count in 2..=4 {
+            let workers = NonZeroUsize::new(count).unwrap();
+            assert_eq!(
+                encode_zlib_dictionary_parallel(&plain, output, &dictionary, limits, workers),
+                Ok(written)
+            );
+            assert_eq!(output.as_slice(), &expected[..written]);
+            let mut decoded = vec![0; size];
+            let mut history = vec![0; 32768];
+            let allowed = super::super::Limits {
+                input_bytes: written,
+                output_bytes: size,
+                blocks: 65,
+            };
+            assert_eq!(
+                super::super::decode_zlib_with_dictionary(output, &mut decoded, &mut history, &dictionary, allowed),
+                Ok(size)
+            );
+            assert_eq!(decoded, plain);
+            assert_eq!(
+                encode_zlib_dictionary_parallel(&plain, &mut output[..written - 1], &dictionary, limits, workers),
+                Err(ParallelEncodeError::Encode(EncodeError::OutputLimit)),
+            );
+        }
     }
 
     #[test]

@@ -12,6 +12,7 @@ import {
   streamingDeflateEquivalence,
   streamingDeflateWriteEquivalence,
   zlibDictionaryEquivalence,
+  zlibDictionaryParallelEquivalence,
   zlibDictionaryWriteEquivalence,
 } from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
@@ -69,6 +70,11 @@ describe("C ABI kernels through this runtime's FFI", () => {
     await deflateWriteEquivalence(native.writeDeflate);
     await streamingDeflateWriteEquivalence(native);
     await fixedDeflateEquivalence(native);
+  });
+
+  it("writes one preset zlib stream through native threads", async () => {
+    using native = createFfiNative(library, await host(), { zlibDictionaryParallel: true });
+    await zlibDictionaryParallelEquivalence(native);
   });
 
   it("writes one fixed stream through native threads and closes the opted-in writer", async () => {

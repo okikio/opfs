@@ -1,6 +1,6 @@
 /** Admission and status mapping shared by native DEFLATE adapters. @module */
 import { isBytes, toView } from "../bytes.ts";
-import type { ZlibDictionaryType } from "../codec/zlib.ts";
+import { prepareZlibDictionary, type ZlibDictionaryType } from "../codec/zlib.ts";
 import { FormatError } from "../format/error.ts";
 
 /** Decodes one exact raw, zlib or gzip stream. Framed reads check their checksums. */
@@ -28,6 +28,27 @@ export type DeflateParallelWrite = (
   maxOutputBytes?: number,
 ) => Uint8Array;
 
+/** Encode one complete fixed zlib stream with a caller-supplied dictionary and bounded native workers. */
+export type ZlibDictionaryParallelWrite = (
+  source: Uint8Array,
+  dictionary: Uint8Array,
+  workers: number,
+  maxOutputBytes?: number,
+) => Uint8Array;
+
+/** Capture the dictionary and reserve room for its identifier before allocating the result. */
+export function admitZlibDictionaryParallel(
+  source: Uint8Array,
+  dictionary: Uint8Array,
+  workers: number,
+  maxOutputBytes?: number,
+) {
+  admitDeflateWorkers(workers);
+  const preset = prepareZlibDictionary(dictionary);
+  const { bytes, length } = admitDeflateWrite(source, "deflate", maxOutputBytes, true, preset.history.length ? 4 : 0);
+  return { bytes, length, ...preset };
+}
+
 /** Check the worker limit before crossing the native u32 boundary. */
 export function admitDeflateWorkers(workers: number): void {
   if (!Number.isInteger(workers) || workers < 1 || workers > 0xffff_ffff) {
@@ -41,6 +62,7 @@ export function admitDeflateWrite(
   format: DeflateFormat,
   maxOutputBytes = 32 * 1024 * 1024,
   fixed = false,
+  extraHeader = 0,
 ) {
   if (!isBytes(source)) throw new TypeError("DEFLATE input must be readable bytes.");
   if (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 0) {
@@ -49,8 +71,8 @@ export function admitDeflateWrite(
   const mode = deflateMode(format);
   const bytes = toView(source);
   if (bytes.length > 16 * 1024 * 1024) checkDeflateStatus(-10);
-  const length = storedSize(format, bytes.length);
-  if ((fixed ? storedSize(format, 0) - 3 : length) > maxOutputBytes) checkDeflateStatus(-10);
+  const length = storedSize(format, bytes.length) + extraHeader;
+  if ((fixed ? storedSize(format, 0) - 3 + extraHeader : length) > maxOutputBytes) checkDeflateStatus(-10);
   return { bytes, mode, length: Math.min(length, maxOutputBytes) };
 }
 

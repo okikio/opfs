@@ -29,6 +29,7 @@ import {
   admitGzipMembersStream,
   admitZlibDictionary,
   admitZlibDictionaryEncodeStream,
+  admitZlibDictionaryParallel,
   checkDeflateStatus,
   type CreateDeflateDecoder,
   type CreateDeflateEncoder,
@@ -41,6 +42,7 @@ import {
   type DeflateWrite,
   fixedWritten,
   GZIP_MEMBERS,
+  type ZlibDictionaryParallelWrite,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
@@ -99,6 +101,15 @@ export interface NodeAddon {
   ): Uint8Array;
   binhexRead?(source: Uint8Array, offset: number, length: number, flags: number): { bytes: Uint8Array; status: number };
   xzRead?(source: Uint8Array, offset: number, length: number): Uint8Array;
+  deflateFixedDictionaryWriteParallel?(
+    source: ArrayBuffer,
+    offset: number,
+    length: number,
+    id: number,
+    suffix: ArrayBuffer,
+    capacity: number,
+    workers: number,
+  ): Uint8Array;
   /** Advances a CRC-32 register over `bytes`. */
   crc32(bytes: Uint8Array, state: number): number;
   /** A CRC-64/XZ check class. */
@@ -254,6 +265,27 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
       return output;
     });
 
+  const parallelDictionary = addon.deflateFixedDictionaryWriteParallel;
+  const writeZlibDictionaryParallel: ZlibDictionaryParallelWrite | undefined = parallelDictionary &&
+    ((source, dictionary, workers, maxOutputBytes) => {
+      const { bytes, id, history, length } = admitZlibDictionaryParallel(source, dictionary, workers, maxOutputBytes);
+      const input = toRequestBytes(bytes);
+      const result = deflateWriteResult(() =>
+        parallelDictionary.call(
+          addon,
+          input.buffer,
+          input.byteOffset,
+          input.byteLength,
+          id,
+          history.buffer,
+          length,
+          workers,
+        )
+      );
+      fixedWritten(result.byteLength, length);
+      return result;
+    });
+
   return {
     backend: "node",
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
@@ -263,6 +295,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
     ...(writeFixedDeflateParallel ? { writeFixedDeflateParallel } : {}),
+    ...(writeZlibDictionaryParallel ? { writeZlibDictionaryParallel } : {}),
     ...(addon.s3PlanUpload
       ? {
         planS3Multipart(frame, result) {

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { constants, deflateRawSync, deflateSync, inflateRawSync, inflateSync } from "node:zlib";
 import { expect } from "@std/expect";
+import { encodeDeflateParallel } from "#src/codec/parallel.ts";
 import { compressStream, decompressStream } from "#src/codec/native.ts";
 import { zlibDictionaries, zlibDictionaryWrites } from "#tests/harness/zlib-dictionary.ts";
 import { decompressDeflate } from "#src/codec/inflate.ts";
@@ -151,6 +152,34 @@ describe("portable zlib and raw DEFLATE streams", () => {
     const wire = new Uint8Array(await new Response(result).arrayBuffer());
     expect(wire[1]! & 32).toBe(0);
     expect(new Uint8Array(inflateSync(wire))).toEqual(plain);
+  });
+
+  it("preserves preset zlib bytes through bounded parallel batches with no Workers", async () => {
+    const [vector] = zlibDictionaryWrites(
+      await readFile(
+        new URL("../../crates/core/tests/fixtures/deflate/zlib-dictionary-write.tsv", import.meta.url),
+        "utf8",
+      ),
+    );
+    const dictionary = vector!.dictionary;
+    const plain = Uint8Array.from(
+      { length: 4 * 128 * 1024 },
+      (_, at) => dictionary[dictionary.length - 900 + at % 900]!,
+    );
+    const options = { zlibDictionary: dictionary };
+    const expected = new Uint8Array(
+      await new Response(compressStream(source(plain, 11127), "deflate", options)).arrayBuffer(),
+    );
+    const result = await encodeDeflateParallel(plain, "deflate", { ...options, maxOutputBytes: expected.length });
+    expect(result).toEqual(expected);
+    expect(new Uint8Array(inflateSync(result, { dictionary }))).toEqual(plain);
+    expect(() => inflateRawSync(result.subarray(6, -4))).toThrow();
+    const stream = compressStream(source(plain, 17111), "deflate", { ...options, parallelDeflate: {} });
+    expect(new Uint8Array(await new Response(stream).arrayBuffer())).toEqual(expected);
+    await expect(encodeDeflateParallel(plain, "deflate", {
+      ...options,
+      maxOutputBytes: expected.length - 1,
+    })).rejects.toMatchObject({ code: "budget-exceeded" });
   });
 
   it("cancels an input waiting for the preset identifier", async () => {

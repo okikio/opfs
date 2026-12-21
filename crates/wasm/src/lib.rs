@@ -712,6 +712,43 @@ pub unsafe extern "C" fn opfs_deflate_fixed_prepare(
     }
 }
 
+/// Prepare the first fixed batch using the tail of the caller's preset zlib dictionary.
+/// The packet layout is identical to the ordinary batch ABI. The caller owns the zlib frame.
+///
+/// # Safety
+/// The source and suffix must be readable and immutable for the call. The writable destination must
+/// be disjoint from both. Null read pointers are allowed only for their zero-length ranges.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_deflate_fixed_dictionary_prepare(
+    source: *const u8,
+    source_len: u32,
+    flags: u32,
+    suffix: *const u8,
+    suffix_len: u32,
+    destination: *mut u8,
+    capacity: u32,
+) -> i32 {
+    use opfs_core::deflate::binding;
+    let length = source_len as usize;
+    let capacity = capacity as usize;
+    if length > binding::FIXED_BATCH_BYTES
+        || suffix_len > 32768
+        || capacity > binding::FIXED_BATCH_CAPACITY
+        || destination.is_null()
+    {
+        return RANGE;
+    }
+    let (Some(source), Some(suffix)) = (input(source, length), input(suffix, suffix_len as usize)) else {
+        return RANGE;
+    };
+    // SAFETY: the ABI supplies exclusive writable memory disjoint from the two input ranges.
+    let output = unsafe { std::slice::from_raw_parts_mut(destination, capacity) };
+    match binding::prepare_fixed_dictionary_batch(source, flags, suffix, output) {
+        Ok(length) => length as i32,
+        Err(status) => status,
+    }
+}
+
 /// Plans an S3 multipart upload without borrowing body bytes.
 ///
 /// # Safety

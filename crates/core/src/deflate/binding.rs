@@ -100,7 +100,7 @@ pub fn write(input: &[u8], format: u32, length: u32) -> Result<Vec<u8>, i32> {
 /// # Errors
 /// Rejects an invalid selector, budget or allocation before publishing bytes.
 pub fn write_fixed(input: &[u8], format: u32, capacity: u32) -> Result<Vec<u8>, i32> {
-    fixed_output(input, format, capacity, |format, output, limits| {
+    fixed_output(input, format, capacity, 0, |format, output, limits| {
         let mut scratch = zeros(FIXED_SCRATCH_BYTES)?;
         let mut index = zeros(FIXED_MATCH_SLOTS)?;
         encode_fixed(format, input, output, &mut scratch, &mut index, limits).map_err(encode_status)
@@ -114,18 +114,47 @@ pub fn write_fixed(input: &[u8], format: u32, capacity: u32) -> Result<Vec<u8>, 
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 pub fn write_fixed_parallel(input: &[u8], format: u32, capacity: u32, workers: u32) -> Result<Vec<u8>, i32> {
     let workers = core::num::NonZeroUsize::new(workers as usize).ok_or(RANGE)?;
-    fixed_output(input, format, capacity, |format, output, limits| {
-        super::encode_fixed_parallel(format, input, output, limits, workers).map_err(|error| match error {
-            super::ParallelEncodeError::Encode(error) => encode_status(error),
-            super::ParallelEncodeError::Worker => WORKER,
-        })
+    fixed_output(input, format, capacity, 0, |format, output, limits| {
+        super::encode_fixed_parallel(format, input, output, limits, workers).map_err(parallel_status)
     })
+}
+
+/// Encode one preset zlib stream using native workers. The caller computed the identifier
+/// over the full dictionary and passes only its last 32 KiB.
+/// # Errors
+/// Refuses invalid dictionary or worker extents, budgets and worker failures.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub fn write_fixed_dictionary_parallel(
+    input: &[u8],
+    id: u32,
+    suffix: &[u8],
+    capacity: u32,
+    workers: u32,
+) -> Result<Vec<u8>, i32> {
+    if suffix.len() > 32768 {
+        return Err(RANGE);
+    }
+    let workers = core::num::NonZeroUsize::new(workers as usize).ok_or(RANGE)?;
+    let extra_header = if suffix.is_empty() { 0 } else { 4 };
+    fixed_output(input, 1, capacity, extra_header, |_, output, limits| {
+        super::parallel::encode_zlib_prepared_parallel(input, output, id, suffix, limits, workers)
+            .map_err(parallel_status)
+    })
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+fn parallel_status(error: super::ParallelEncodeError) -> i32 {
+    match error {
+        super::ParallelEncodeError::Encode(error) => encode_status(error),
+        super::ParallelEncodeError::Worker => WORKER,
+    }
 }
 
 fn fixed_output(
     input: &[u8],
     format: u32,
     capacity: u32,
+    extra_header: usize,
     encode: impl FnOnce(Format, &mut [u8], EncodeLimits) -> Result<usize, i32>,
 ) -> Result<Vec<u8>, i32> {
     let capacity = capacity as usize;
@@ -133,7 +162,7 @@ fn fixed_output(
         return Err(BUDGET);
     }
     let format = framing(format)?;
-    let bound = stored_size(format, input.len()).ok_or(BUDGET)?.min(capacity);
+    let bound = (stored_size(format, input.len()).ok_or(BUDGET)? + extra_header).min(capacity);
     let mut output = zeros(bound)?;
     let limits = EncodeLimits {
         input_bytes: input.len(),
@@ -162,6 +191,33 @@ pub const FIXED_BATCH_CAPACITY: usize = FIXED_BATCH_BLOCKS * (CANDIDATE_BYTES + 
 /// # Errors
 /// Refuses invalid flags, input or destination capacity before writing any bytes.
 pub fn prepare_fixed_batch(input: &[u8], flags: u32, output: &mut [u8]) -> Result<usize, i32> {
+    prepare_batch(input, flags, output, None)
+}
+
+/// Prepare the first fixed batch with a preset dictionary suffix of at most 32 KiB.
+/// Subsequent blocks depend only on their own plaintext, so other batches run independently.
+/// # Errors
+/// Refuses a non-first batch, oversized dictionary or invalid input or output extent.
+pub fn prepare_fixed_dictionary_batch(
+    input: &[u8],
+    flags: u32,
+    suffix: &[u8],
+    output: &mut [u8],
+) -> Result<usize, i32> {
+    if flags & 2 == 0 || suffix.len() > 32768 {
+        return Err(RANGE);
+    }
+    let mut combined = [0; 32768 + BLOCK_BYTES];
+    combined[..suffix.len()].copy_from_slice(suffix);
+    prepare_batch(input, flags, output, Some((&mut combined, suffix.len())))
+}
+
+fn prepare_batch(
+    input: &[u8],
+    flags: u32,
+    output: &mut [u8],
+    mut preset: Option<(&mut [u8], usize)>,
+) -> Result<usize, i32> {
     let final_batch = flags & 1 != 0;
     let first_batch = flags & 2 != 0;
     if flags > 3
@@ -187,14 +243,22 @@ pub fn prepare_fixed_batch(input: &[u8], flags: u32, output: &mut [u8]) -> Resul
         } else {
             BLOCK_BYTES
         };
+        let (source, start) = match preset.take() {
+            Some((combined, start)) if !plain.is_empty() => {
+                let end = start + plain.len();
+                combined[start..end].copy_from_slice(plain);
+                (&combined[..end], start)
+            }
+            _ => (plain, 0),
+        };
         let (length, pending) = fixed_block(
-            plain,
+            source,
             &mut scratch,
             &mut positions,
             Carry::default(),
             final_batch && index + 1 == blocks,
             total,
-            0,
+            start,
         );
         output[offset..offset + 2].copy_from_slice(&(length as u16).to_le_bytes());
         output[offset + 2] = pending.width;

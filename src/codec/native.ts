@@ -23,7 +23,7 @@ export interface CompressionOptionsType extends FormatLimitsType, NativeOptionsT
   /** Choose a DEFLATE strategy on the selected backend, with the same TypeScript strategy as fallback. */
   readonly compressionStrategy?: "fixed" | "stored";
   /** Prepare fixed DEFLATE batches incrementally in dedicated workers. Omitting the factory uses local TypeScript. */
-  readonly parallelDeflate?: Omit<ParallelDeflateOptionsType, "signal" | "maxOutputBytes">;
+  readonly parallelDeflate?: Omit<ParallelDeflateOptionsType, "signal" | "maxOutputBytes" | "zlibDictionary">;
   /** Decode and validate every member in a concatenated gzip stream. */
   readonly concatenatedGzip?: boolean;
   /** Preset dictionary for zlib reads and fixed writes. Keep the bytes stable until the call captures their identifier and suffix. */
@@ -119,22 +119,28 @@ export function codecStream(
   const portable = explicitPortable ?? (createEncoder ? undefined : strategy);
   const parallelOptions = mode === "compress" ? options.parallelDeflate : undefined;
   if (
-    dictionary && (format !== "deflate" || strategy === "stored" || explicitPortable === "stored" || parallelOptions)
+    dictionary && (format !== "deflate" || strategy === "stored" || explicitPortable === "stored")
   ) {
-    throw unsupported("Preset dictionary encoding requires a sequential fixed zlib writer.");
+    throw unsupported("Preset dictionary encoding requires a fixed zlib writer.");
   }
   if (parallelOptions && (!framedDeflate || strategy === "stored" || explicitPortable === "stored")) {
     throw unsupported("Parallel compression requires fixed raw DEFLATE, zlib, or gzip.");
   }
   const parallel = parallelOptions && framedDeflate
-    ? openParallelDeflate(format, parallelOptions, Math.min(codecMaximum, outputBytes), limits.maxOutputBytes)
+    ? openParallelDeflate(
+      format,
+      parallelOptions,
+      Math.min(codecMaximum, outputBytes),
+      limits.maxOutputBytes,
+      dictionary,
+    )
     : undefined;
   const sourceBudget = Math.min(limits.maxSourceBytes, limits.maxDecodedBytes);
-  const createPreset = dictionary && !explicitPortable && sourceBudget <= 0xffffffff &&
+  const createPreset = dictionary && !parallel && !explicitPortable && sourceBudget <= 0xffffffff &&
       limits.maxOutputBytes <= 0xffffffff
     ? native?.createZlibDictionaryEncoder
     : undefined;
-  const codec = dictionary
+  const codec = parallel?.codec ?? (dictionary
     ? createPreset
       ? encodeForeign(() => {
         if (!writer) {
@@ -147,15 +153,14 @@ export function codecStream(
         return writer;
       }, Math.min(codecMaximum, 16389))
       : encodeDeflate("deflate", "fixed", dictionary)
-    : parallel?.codec ??
-      (mode === "compress" && portable === undefined && createEncoder && framedDeflate
-        ? encodeForeign(() => {
-          return writer ??= createEncoder(format, {
-            maxSourceBytes: Math.min(sourceBudget, 0xffffffff),
-            maxOutputBytes: Math.min(limits.maxOutputBytes, 0xffffffff),
-          });
-        }, Math.min(codecMaximum, 16389))
-        : openCodec(format, mode, portable));
+    : (mode === "compress" && portable === undefined && createEncoder && framedDeflate
+      ? encodeForeign(() => {
+        return writer ??= createEncoder(format, {
+          maxSourceBytes: Math.min(sourceBudget, 0xffffffff),
+          maxOutputBytes: Math.min(limits.maxOutputBytes, 0xffffffff),
+        });
+      }, Math.min(codecMaximum, 16389))
+      : openCodec(format, mode, portable)));
   if (!createPreset) dictionary = undefined;
   let origin: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let decoded: ReadableStreamDefaultReader<Uint8Array> | undefined;

@@ -120,8 +120,9 @@ export function pack(input: ReadableStream<Uint8Array>, dictionary: Uint8Array) 
 ```
 
 A backend with `createZlibDictionaryEncoder` can write the stream. The portable writer covers hosts without that
-constructor. Use `portableCompression: "fixed"` to require TypeScript. The dictionary option currently requires
-sequential fixed encoding. Multiple Workers can run independent streams.
+constructor. Use `portableCompression: "fixed"` to select the portable sequential writer. With `parallelDeflate`, only
+the first batch receives the retained history. The stream owner writes the identifier, joins the block candidates in
+input order, and accounts for the wrapper in the output budget.
 
 Pass `{ concatenatedGzip: true }` to `decompressStream(source, "gzip", options)` to read a series of gzip members
 through the selected decoder. It validates each header and trailer separately, discards the previous member's DEFLATE
@@ -398,6 +399,10 @@ let size = encode_fixed_parallel(
 let gzip = &output[..size];
 ```
 
+For a preset dictionary, call `encode_zlib_dictionary_parallel` with the original dictionary. Allow four additional
+bytes beyond `stored_size(Format::Zlib, ...)` when the dictionary is nonempty. The first worker borrows only the
+retained suffix and first block. Other workers prepare their ordinary self-contained blocks.
+
 ### Use the threaded writer from JavaScript or C
 
 `createNodeNative(addon)` exposes `writeFixedDeflateParallel` when the addon exports it. For C ABI through JavaScript,
@@ -429,11 +434,28 @@ destination ranges and keep them valid until the call returns. The source must b
 exclusively writable. A null source is allowed at length zero. On failure the destination keeps its original bytes. On
 success only the returned byte count is written.
 
+The dictionary-specific method is `native.writeZlibDictionaryParallel(source, dictionary, workers, maxOutputBytes)`.
+Enable `{ zlibDictionaryParallel: true }` when opening C ABI from JavaScript. The C symbol
+`opfs_deflate_fixed_dictionary_write_parallel` takes the full dictionary's Adler32 and its suffix instead of a format
+selector. Input and suffix stay readable until the workers join, and the destination is published only on success.
+
+```c
+int32_t opfs_deflate_fixed_dictionary_write_parallel(
+    const uint8_t *source, size_t source_len, uint32_t dictionary_id,
+    const uint8_t *suffix, uint32_t suffix_len, uint8_t *destination,
+    uint32_t capacity, uint32_t workers);
+```
+
 ### Encode one stream in browser Workers
 
 Use `encodeDeflateParallel` from `@okikio/opfs/codec/parallel` for a complete raw DEFLATE, zlib, or gzip stream. Supply
 a factory for dedicated Workers. Each Worker runs the same fixed match search as the portable writer. The caller orders
 their batches, chooses fixed or stored blocks using the actual bit offset, and writes the final checksum.
+
+For zlib only, pass `zlibDictionary` alongside the buffered `encodeDeflateParallel` options. With `compressStream`, pass
+it next to `parallelDeflate`. An empty dictionary writes ordinary zlib. The first Worker receives the suffix in its job
+or in a read-only region of shared Wasm memory, according to the selected transport. The owner still emits a single
+header and trailer. It stops every Worker before retiring the buffers after cancellation.
 
 ```ts
 // deflate-worker.ts

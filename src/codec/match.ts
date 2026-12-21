@@ -138,8 +138,15 @@ export class FixedBlock {
   }
 
   /** Prepare a local block without final padding or a decision that depends on prior carry. */
-  prepare(input: Uint8Array, final: boolean): FixedCandidateType {
-    this.#encode(input, final, 0, 0);
+  prepare(input: Uint8Array, final: boolean, history?: Uint8Array): FixedCandidateType {
+    if (history?.length && input.length) {
+      const combined = new Uint8Array(history.length + input.length);
+      combined.set(history);
+      combined.set(input, history.length);
+      this.#encode(combined, final, 0, 0, history.length);
+    } else {
+      this.#encode(input, final, 0, 0);
+    }
     return this.#result();
   }
 

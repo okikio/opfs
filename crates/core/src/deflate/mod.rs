@@ -14,7 +14,7 @@ mod matches;
 mod parallel;
 
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
-pub use parallel::{ParallelEncodeError, encode_fixed_parallel};
+pub use parallel::{ParallelEncodeError, encode_fixed_parallel, encode_zlib_dictionary_parallel};
 
 pub use encode::{
     EncodeError, EncodeLimits, FIXED_SCRATCH_BYTES, FixedEncoder, STORED_SCRATCH_BYTES, StoredEncoder,

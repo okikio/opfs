@@ -27,6 +27,13 @@ pub(super) const fn header(format: Format) -> &'static [u8] {
     }
 }
 
+/// FDICT and a 32 KiB window. The prefix already satisfies FCHECK.
+pub(super) fn zlib_dictionary_header(id: u32) -> [u8; 6] {
+    let mut prefix = [0x78, 0x20, 0, 0, 0, 0];
+    prefix[2..].copy_from_slice(&id.to_be_bytes());
+    prefix
+}
+
 pub(super) const fn footer_bytes(format: Format) -> usize {
     match format {
         Format::Raw => 0,
@@ -321,10 +328,20 @@ impl<'a> FixedEncoder<'a> {
         dictionary: &[u8],
         limits: EncodeLimits,
     ) -> Result<Self, EncodeError> {
-        if dictionary.is_empty() {
+        let suffix = &dictionary[dictionary.len().saturating_sub(32768)..];
+        Self::new_zlib_prepared(scratch, positions, adler32(dictionary, 1), suffix, limits)
+    }
+
+    pub(super) fn new_zlib_prepared(
+        scratch: &'a mut [u8],
+        positions: &'a mut [u16],
+        id: u32,
+        suffix: &[u8],
+        limits: EncodeLimits,
+    ) -> Result<Self, EncodeError> {
+        if suffix.is_empty() {
             return Self::new(Format::Zlib, scratch, positions, limits);
         }
-        let suffix = &dictionary[dictionary.len().saturating_sub(32768)..];
         let (fixed, history) = scratch
             .split_at_mut_checked(FIXED_SCRATCH_BYTES)
             .ok_or(EncodeError::Scratch)?;
@@ -332,7 +349,7 @@ impl<'a> FixedEncoder<'a> {
             .get_mut(..suffix.len() + BLOCK_BYTES)
             .ok_or(EncodeError::Scratch)?;
         let (plain, mut candidate) = FixedWork::split(fixed, positions)?;
-        let writer = Writer::new_zlib_dictionary(adler32(dictionary, 1), limits)?;
+        let writer = Writer::new_zlib_dictionary(id, limits)?;
         history[..suffix.len()].copy_from_slice(suffix);
         candidate.preset = Some((history, suffix.len()));
         Ok(Self {
@@ -385,9 +402,7 @@ impl Writer {
         if limits.output_bytes < writer.charged + 4 + 2 {
             return Err(EncodeError::OutputLimit);
         }
-        let mut prefix = [0x78, 0x20, 0, 0, 0, 0]; // FDICT and the 32 KiB window, with a valid FCHECK.
-        prefix[2..].copy_from_slice(&id.to_be_bytes());
-        writer.dictionary_header = Some(prefix);
+        writer.dictionary_header = Some(zlib_dictionary_header(id));
         writer.charged += 4;
         Ok(writer)
     }

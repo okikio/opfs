@@ -336,7 +336,7 @@ export const proofs: readonly ProofType[] = [
     ],
     component: true,
     scope:
-      "Incremental fixed writes with bounded source waves, exact wire parity and independent decoding. Covers transfer, shared JavaScript buffers, private and shared scalar and SIMD Wasm, all Wasm deliveries, and cancellation during a pending wave.",
+      "Incremental fixed writes with bounded source waves, exact wire parity and verified decoding, including preset zlib. Covers transfer, shared JavaScript buffers, private and shared scalar and SIMD Wasm, all Wasm deliveries, and cancellation during a pending wave.",
     commands: [["mise", "run", "test:browser", "--", "parallel-stream.spec.ts"]],
   },
   {
@@ -366,7 +366,7 @@ export const proofs: readonly ProofType[] = [
     lanes: [lane],
     component: true,
     scope:
-      "Cargo fixed raw DEFLATE, zlib and gzip produce one ordered stream from native worker batches, with exact sequential output and budget refusals.",
+      "Cargo fixed raw DEFLATE, zlib including preset dictionaries, and gzip produce one ordered stream from native worker batches, with exact sequential output and budget refusals.",
     commands: [[
       "cargo",
       "test",
@@ -385,7 +385,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["wasi_host"],
     component: true,
     scope:
-      "Node WASI Preview 1 runs Rust readers, including zlib dictionaries and concatenated gzip, and stored and fixed writers including preset zlib against independent fixtures and budget controls.",
+      "Node WASI Preview 1 runs Rust readers, including zlib dictionaries and concatenated gzip, and stored and fixed writers including preset zlib and its batch candidate against independent fixtures and budget controls.",
     commands: [["node", "tools/catalog/wasi.ts", "alloc", "deflate::tests"]],
   },
   {
@@ -394,7 +394,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["c_abi", "napi_rs"],
     component: true,
     scope:
-      "C ABI and Node-API verify buffered and incremental raw, zlib and gzip reads and writes, including preset zlib reads and writes, concatenated gzip, threaded buffered fixed writes, shared input and budget refusal.",
+      "C ABI and Node-API verify buffered and incremental raw, zlib and gzip reads and writes, including preset zlib reads and writes, concatenated gzip, threaded buffered fixed writes with optional zlib dictionaries, shared input and budget refusal.",
     commands: [
       ["mise", "run", "build:native"],
       ["node", "--experimental-ffi", "--test", "tests/native/ffi.native.test.ts", "tests/native/addon.native.test.ts"],

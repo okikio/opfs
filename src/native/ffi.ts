@@ -31,6 +31,7 @@ import {
   admitGzipMembersStream,
   admitZlibDictionary,
   admitZlibDictionaryEncodeStream,
+  admitZlibDictionaryParallel,
   checkDeflateStatus,
   type CreateDeflateDecoder,
   type CreateDeflateEncoder,
@@ -43,6 +44,7 @@ import {
   type DeflateWrite,
   fixedWritten,
   GZIP_MEMBERS,
+  type ZlibDictionaryParallelWrite,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
@@ -123,6 +125,16 @@ export interface FfiSymbolsType {
     source: Uint8Array,
     size: number,
     format: number,
+    out: Uint8Array,
+    length: number,
+    workers: number,
+  ): number;
+  opfs_deflate_fixed_dictionary_write_parallel?(
+    source: Uint8Array,
+    size: number,
+    id: number,
+    suffix: Uint8Array,
+    suffixLength: number,
     out: Uint8Array,
     length: number,
     workers: number,
@@ -247,6 +259,7 @@ function definitions(
     readonly deflateGzipMembers?: boolean;
     readonly zlibDictionary?: boolean;
     readonly zlibDictionaryWrite?: boolean;
+    readonly zlibDictionaryParallel?: boolean;
     readonly deflateWriteStreaming?: boolean;
     readonly deflateWriteFixed?: boolean;
     readonly deflateWriteFixedParallel?: boolean;
@@ -268,6 +281,11 @@ function definitions(
       ? {
         opfs_deflate_fixed_open: shape([u32, u32, u32, u32], u32),
         opfs_deflate_fixed_write: shape([pointer, size, u32, pointer, u32], i32),
+      }
+      : {}),
+    ...(options.zlibDictionaryParallel
+      ? {
+        opfs_deflate_fixed_dictionary_write_parallel: shape([pointer, size, u32, pointer, u32, pointer, u32, u32], i32),
       }
       : {}),
     ...(options.deflateWriteFixedParallel
@@ -320,6 +338,7 @@ export function createFfiNative(
     readonly deflateGzipMembers?: boolean;
     readonly zlibDictionary?: boolean;
     readonly zlibDictionaryWrite?: boolean;
+    readonly zlibDictionaryParallel?: boolean;
     readonly deflateWriteStreaming?: boolean;
     readonly deflateWriteFixed?: boolean;
     readonly deflateWriteFixedParallel?: boolean;
@@ -509,6 +528,19 @@ export function createFfiNative(
       return written === length ? output : output.slice(0, written);
     });
 
+  const parallelDictionary = symbols.opfs_deflate_fixed_dictionary_write_parallel;
+  const writeZlibDictionaryParallel: ZlibDictionaryParallelWrite | undefined = parallelDictionary &&
+    ((source, dictionary, workers, maxOutputBytes) => {
+      live();
+      const { bytes, id, history, length } = admitZlibDictionaryParallel(source, dictionary, workers, maxOutputBytes);
+      const output = new Uint8Array(length);
+      const written = fixedWritten(
+        parallelDictionary(toRequestBytes(bytes), bytes.length, id, history, history.length, output, length, workers),
+        length,
+      );
+      return written === length ? output : output.slice(0, written);
+    });
+
   return {
     backend: "ffi",
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
@@ -518,6 +550,7 @@ export function createFfiNative(
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
     ...(writeFixedDeflateParallel ? { writeFixedDeflateParallel } : {}),
+    ...(writeZlibDictionaryParallel ? { writeZlibDictionaryParallel } : {}),
     ...(symbols.opfs_s3_plan_upload
       ? {
         planS3Multipart(frame, result) {

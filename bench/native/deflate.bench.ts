@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import { deflateRawSync } from "node:zlib";
 import { bench, do_not_optimize } from "mitata";
 import { type BenchState, report } from "#bench/harness/result.ts";
-import { openWasm } from "#harness/native.ts";
+import { env } from "node:process";
+import { openAddon, openWasm } from "#harness/native.ts";
 import { zlibDictionaries, zlibDictionaryWrites } from "#tests/harness/zlib-dictionary.ts";
 import { decompressDeflate } from "#src/codec/inflate.ts";
 import { compressStream, decompressStream } from "#src/codec/native.ts";
@@ -113,6 +114,18 @@ bench(
       );
   },
 ).args("runtime", [...zlibRuntimes]);
+
+if (env.BENCH_NATIVE === "1") {
+  const dictionary = presetWrite.dictionary;
+  const input = Uint8Array.from({ length: 4 * 128 * 1024 }, (_, at) => dictionary[dictionary.length - 900 + at % 900]!);
+  const write = openAddon().writeZlibDictionaryParallel;
+  if (!write) throw new Error("The native addon lacks the parallel zlib dictionary writer.");
+  // The synchronous call includes worker startup, ordered output assembly, and joining.
+  bench("preset zlib 512 KiB / $workers native workers", function* (state: BenchState<{ workers: number }>) {
+    const workers = state.get("workers");
+    yield () => do_not_optimize(write(input, dictionary, workers));
+  }).args("workers", [1, 2, 4]);
+}
 
 const matchBytes = 512 * 1024;
 const patterns = {

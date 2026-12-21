@@ -1,5 +1,5 @@
 /** Fixed DEFLATE encoding over caller-provided dedicated Workers. @module */
-import { isBuffer } from "../bytes.ts";
+import { isBuffer, isBytes } from "../bytes.ts";
 import { close } from "../close.ts";
 import { type DedicatedWorkerType, requestWorker } from "../worker/request.ts";
 import { crc32 } from "../hash.ts";
@@ -14,7 +14,8 @@ import {
   type FixedCandidateType,
   fixedCapacity,
 } from "./match.ts";
-import { adler32 } from "./zlib.ts";
+import { adler32, prepareZlibDictionary, type ZlibDictionaryType } from "./zlib.ts";
+import { unsupported } from "../format/error.ts";
 import type { WasmNative } from "../native/wasm.ts";
 import {
   createDeflateArena,
@@ -41,6 +42,8 @@ export interface ParallelDeflateOptionsType {
   readonly sharedWasm?: WebAssembly.Module;
   /** Encoded byte ceiling, including framing. */
   readonly maxOutputBytes?: number;
+  /** Preset dictionary for a buffered zlib encode. Only the first block uses it. */
+  readonly zlibDictionary?: Uint8Array;
   /** Maximum time from posting a batch to receipt. Default 30 seconds. */
   readonly replyTimeoutMs?: number;
   /** Cancels a pending encode and retires its workers. */
@@ -53,6 +56,7 @@ interface BatchType {
   readonly offset: number;
   readonly length: number;
   readonly final: boolean;
+  readonly history?: Uint8Array<ArrayBuffer>;
 }
 
 interface ReplyType {
@@ -65,9 +69,10 @@ interface ReplyType {
 type WorkerJobType = BatchType | SharedDeflateJobType;
 
 /** Accepts one batch from a trusted owner of a dedicated endpoint. */
-function batchInput({ job, input, offset, length, final }: BatchType): Uint8Array {
+function batchInput({ job, input, offset, length, final, history }: BatchType): Uint8Array {
   if (
     !Number.isSafeInteger(job) || job < 0 || !Number.isSafeInteger(offset) || offset < 0 ||
+    (history !== undefined && (job !== 0 || !isBytes(history) || history.length > 32768)) ||
     !(isBuffer(input) || (typeof SharedArrayBuffer === "function" && input instanceof SharedArrayBuffer))
   ) {
     throw new TypeError("Invalid DEFLATE Worker batch.");
@@ -77,12 +82,16 @@ function batchInput({ job, input, offset, length, final }: BatchType): Uint8Arra
 }
 
 /** Prepare the same independent blocks as the native encoder, without applying prior carry. */
-function prepare({ job, final }: BatchType, plain: Uint8Array): FixedCandidateType[] {
+function prepare({ job, final, history }: BatchType, plain: Uint8Array): FixedCandidateType[] {
   const count = fixedBatchBlocks(plain.length, final);
   const block = new FixedBlock(job === 0 ? Math.min(plain.length, blockBytes) : blockBytes);
   return Array.from({ length: count }, (_, index) => {
     const start = index * blockBytes;
-    return block.prepare(plain.subarray(start, start + blockBytes), final && index + 1 === count);
+    return block.prepare(
+      plain.subarray(start, start + blockBytes),
+      final && index + 1 === count,
+      index === 0 ? history : undefined,
+    );
   });
 }
 
@@ -121,8 +130,17 @@ export function serveDeflateWorker(
       if (loadWasm) {
         const native = await (loading ??= loadWasm());
         if (closed) return;
-        if (!native.prepareDeflateBatch) throw new TypeError("This Wasm build does not expose fixed DEFLATE batches.");
-        blocks = native.prepareDeflateBatch(plain, data.final, data.job === 0);
+        if (data.history) {
+          if (!native.prepareDeflateDictionaryBatch) {
+            throw new TypeError("This Wasm build does not expose preset zlib batches.");
+          }
+          blocks = native.prepareDeflateDictionaryBatch(plain, data.final, data.history);
+        } else {
+          if (!native.prepareDeflateBatch) {
+            throw new TypeError("This Wasm build does not expose fixed DEFLATE batches.");
+          }
+          blocks = native.prepareDeflateBatch(plain, data.final, data.job === 0);
+        }
       } else {
         blocks = prepare(data, plain);
       }
@@ -159,7 +177,11 @@ function request(
   timeout: number,
   read?: (data: ReplyType) => readonly FixedCandidateType[],
 ): Promise<readonly FixedCandidateType[]> {
-  const transfer = "input" in batch && isBuffer(batch.input) ? [batch.input] : [];
+  const transfer: Transferable[] = [];
+  if ("input" in batch) {
+    if (isBuffer(batch.input)) transfer.push(batch.input);
+    if (batch.history) transfer.push(batch.history.buffer);
+  }
   return requestWorker(worker, batch, "DEFLATE", signal, timeout, (data: ReplyType) => {
     if (data?.job !== batch.job || data.invalid || (!read && !Array.isArray(data.blocks))) {
       throw new TypeError("Invalid DEFLATE Worker reply.");
@@ -253,9 +275,10 @@ class Batches {
   readonly #timeout: number;
   readonly limit: number;
   #arena: ReturnType<typeof createDeflateArena> | undefined;
+  #history: Uint8Array<ArrayBuffer> | undefined;
   #release: Promise<void> | undefined;
 
-  constructor(options: ParallelDeflateOptionsType) {
+  constructor(options: ParallelDeflateOptionsType, history?: Uint8Array<ArrayBuffer>) {
     const { workers = maxWorkers, memory = "transfer", sharedWasm, replyTimeoutMs = 30_000, signal } = options;
     admitDeflateWorkers(workers);
     if (!Number.isInteger(replyTimeoutMs) || replyTimeoutMs < 1 || replyTimeoutMs > 0x7fff_ffff) {
@@ -267,6 +290,7 @@ class Batches {
     if (memory === "wasm-shared" && !sharedWasm) throw new TypeError("A shared DEFLATE Wasm module is required.");
     signal?.throwIfAborted();
     this.#options = options;
+    this.#history = history?.length ? history : undefined;
     this.#timeout = replyTimeoutMs;
     this.limit = options.createWorker ? Math.min(workers, maxWorkers) : 1;
   }
@@ -280,6 +304,7 @@ class Batches {
       await Promise.resolve();
       const retiring = this.#active.splice(0);
       this.#arena = undefined;
+      this.#history = undefined;
       await close(retiring.map((worker) => () => worker.terminate()));
     })();
   }
@@ -290,7 +315,8 @@ class Batches {
     this.#lifetime.signal.throwIfAborted();
     let snapshot: Uint8Array;
     if (createWorker && count > 1 && memory === "wasm-shared" && sharedWasm) {
-      this.#arena = createDeflateArena(sharedWasm, length, count);
+      this.#arena = createDeflateArena(sharedWasm, length, count, this.#history);
+      this.#history = undefined;
       snapshot = this.#arena.snapshot;
     } else if (createWorker && count > 1 && memory === "shared") {
       if (typeof SharedArrayBuffer !== "function") throw new TypeError("SharedArrayBuffer is unavailable.");
@@ -347,7 +373,16 @@ class Batches {
           },
         );
       }
-      const batch = { job, input: plain.buffer, offset: plain.byteOffset, length: size, final: last };
+      const history = job === 0 ? this.#history : undefined;
+      if (job === 0) this.#history = undefined;
+      const batch = {
+        job,
+        input: plain.buffer,
+        offset: plain.byteOffset,
+        length: size,
+        final: last,
+        ...(history ? { history } : {}),
+      };
       if (!worker) return prepare(batch, plain);
       const transfer = isBuffer(plain.buffer);
       return request(
@@ -394,9 +429,22 @@ export async function encodeDeflateParallel(
   format: DeflateFormat,
   options: ParallelDeflateOptionsType = {},
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const { bytes, length: capacity } = admitDeflateWrite(source, format, options.maxOutputBytes, true);
-  const batches = new Batches(options);
-  const output = new Output(deflateHeader(format), capacity);
+  const { zlibDictionary, ...policy } = options;
+  if (zlibDictionary !== undefined && format !== "deflate") {
+    throw unsupported("Preset dictionary encoding requires zlib framing.");
+  }
+  const preset = zlibDictionary !== undefined ? prepareZlibDictionary(zlibDictionary) : undefined;
+  const identifier = preset?.history.length ? preset.id : undefined;
+  const header = deflateHeader(format, identifier);
+  const { bytes, length: capacity } = admitDeflateWrite(
+    source,
+    format,
+    policy.maxOutputBytes,
+    true,
+    identifier === undefined ? 0 : 4,
+  );
+  const batches = new Batches(policy, preset?.history);
+  const output = new Output(header, capacity);
   const signal = options.signal;
   const cancel = () => void batches.close(signal?.reason).catch(() => {});
   signal?.addEventListener("abort", cancel, { once: true });
@@ -427,12 +475,13 @@ export async function encodeDeflateParallel(
 /** Open the parallel transform. The owning codec must close the session before cancelling its readable. */
 export function openParallelDeflate(
   format: DeflateFormat,
-  options: Omit<ParallelDeflateOptionsType, "signal" | "maxOutputBytes">,
+  options: Omit<ParallelDeflateOptionsType, "signal" | "maxOutputBytes" | "zlibDictionary">,
   outputSpan: number,
   maxOutputBytes: number,
+  preset?: ZlibDictionaryType,
 ) {
-  const batches = new Batches(options);
-  const header = deflateHeader(format);
+  const batches = new Batches(options, preset?.history);
+  const header = deflateHeader(format, preset?.history.length ? preset.id : undefined);
   let remaining = maxOutputBytes - header.length;
   if (remaining < 0) checkDeflateStatus(-10);
   const footerLength = format === "gzip" ? 8 : format === "deflate" ? 4 : 0;

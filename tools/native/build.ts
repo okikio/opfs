@@ -136,6 +136,7 @@ if (import.meta.main) {
         typeof exports.opfs_zlib_dictionary_write_open !== "function" ||
         typeof exports.opfs_deflate_fixed_write !== "function" ||
         typeof exports.opfs_deflate_fixed_prepare !== "function" ||
+        typeof exports.opfs_deflate_fixed_dictionary_prepare !== "function" ||
         probe?.() !== Number(simd)
       ) {
         throw new Error(`Invalid range exports in the ${variant} Wasm build.`);
