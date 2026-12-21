@@ -242,6 +242,23 @@ export const proofs: readonly ProofType[] = [
     "tests/archive/tar/mod.test.ts",
   ),
   {
+    ...restricted(
+      "deflate-encode-ts",
+      deflate,
+      "Stored-block writes with raw, zlib and gzip framing. Independent zlib checks the decoded bytes. Includes gzip TAR, budgets and cancellation.",
+      "tests/codec/encode.test.ts",
+    ),
+    component: true,
+  },
+  {
+    id: "deflate-encode-browser-workers",
+    records: deflate,
+    lanes: ["ts_transfer_workers", "ts_sab_workers"],
+    component: true,
+    scope: "Portable raw DEFLATE, zlib and gzip writes in Workers using transfer lists or shared input and output.",
+    commands: [["mise", "run", "test:browser", "--", "encode.spec.ts"]],
+  },
+  {
     id: "deflate-cargo",
     records: deflate,
     lanes: ["cargo_scalar"],

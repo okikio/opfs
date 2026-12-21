@@ -18,7 +18,7 @@ const output = createCompressedTar(
   "gzip",
   {
     tar: { maxSourceBytes: 1024, maxDecodedBytes: 1024, maxOutputBytes: 16 * 1024 },
-    compression: { maxSourceBytes: 16 * 1024, maxDecodedBytes: 16 * 1024, maxOutputBytes: 4096 },
+    compression: { maxSourceBytes: 16 * 1024, maxDecodedBytes: 16 * 1024, maxOutputBytes: 16 * 1024 },
   },
 );
 const result = await scanCompressedTar(output, "gzip", async (entry, body) => {
@@ -28,7 +28,7 @@ const result = await scanCompressedTar(output, "gzip", async (entry, body) => {
     console.log(decoder.decode());
   }
 }, {
-  compression: { maxSourceBytes: 4096, maxDecodedBytes: 16 * 1024, maxOutputBytes: 16 * 1024 },
+  compression: { maxSourceBytes: 16 * 1024, maxDecodedBytes: 16 * 1024, maxOutputBytes: 16 * 1024 },
   tar: { maxSourceBytes: 16 * 1024, maxDecodedBytes: 1024, maxOutputBytes: 1024, maxEntries: 100 },
 });
 console.log(result.complete, result.compression.integrity);
@@ -81,7 +81,15 @@ When `DecompressionStream` is absent, gzip, zlib and raw DEFLATE reads use a Typ
 typed arrays. It reads one stream and rejects bytes after the member or final block. Its DEFLATE history is bounded by
 32 KiB and zlib may declare a smaller window. It refuses preset zlib dictionaries and checks the zlib Adler32 or gzip
 CRC32/ISIZE at EOF. Output views are at most 64 KiB, further limited by `maxCodecChunkBytes` and `outputChunkBytes`.
-Source, request, decoded and output limits apply to this path. Compression, Brotli and Zstandard use host codecs.
+Source, request, decoded and output limits apply to this path.
+
+When the host has no compression stream for the requested format, `compressStream()` and `createCompressedTar()` write
+these same three formats as RFC 1951 stored blocks. The portable encoder copies plain bytes into 16 KiB blocks, adding
+five header bytes per block plus any zlib or gzip framing. An exact multiple of 16 KiB gets an empty final block. The
+encoded size is therefore slightly larger than the input. Size `maxOutputBytes` for that overhead and read through EOF
+for the final block and footer. Producer chunk boundaries do not change the portable output. Each encoded block is at
+most 16 KiB plus five header bytes. `maxCodecChunkBytes` still limits the admitted block, and `outputChunkBytes` limits
+the delivered view. Brotli and Zstandard require host codecs.
 
 The wrapper independently checks zlib header constraints, refuses preset dictionaries, and computes Adler32 as output
 arrives. It independently computes gzip CRC32/ISIZE too; the native codec owns gzip optional-header parsing and DEFLATE
@@ -158,6 +166,10 @@ compatibility and resource controls, not a complete compression conformance corp
 `tests/codec/gzip.test.ts` and `tests/codec/zlib.test.ts` exercise portable reads with stored, fixed and dynamic blocks,
 output larger than 64 KiB, corrupt framing, budgets and cancellation. The restricted catalog runner also uses this suite
 and `tests/archive/ar.test.ts` to exercise compressed TAR through the public reader with host compression unavailable.
+`tests/codec/encode.test.ts` sends portable output for all three profiles to zlib and exercises a gzip TAR round trip
+through the public writer and scanner. The browser suite sends transferable or shared input to a Worker and checks its
+output with the browser decoder. `bench/codec/encode.bench.ts` measures stored-block encoding and Web Streams overhead
+with two input chunk sizes. It excludes the public codec budget wrapper.
 
 The API follows the [WHATWG Compression Streams specification](https://compression.spec.whatwg.org/), with format
 definitions from [RFC1950](https://www.rfc-editor.org/rfc/rfc1950), [RFC1951](https://www.rfc-editor.org/rfc/rfc1951)

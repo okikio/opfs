@@ -1,4 +1,4 @@
-/** Compressed TAR: stream a TAR archive through a native Web codec, or scan one, with separate layer budgets. @module */
+/** Compressed TAR: stream a TAR archive through a streaming codec, or scan one, with separate layer budgets. @module */
 import { close } from "../../close.ts";
 import { createFormatLedger } from "../../format/budget.ts";
 import type { FormatLedger, FormatWorkType } from "../../format/budget.ts";
@@ -45,7 +45,7 @@ export interface CompressedTarScanType extends TarScanType {
   };
 }
 
-/** Stream TAR output directly into a native codec; no archive materialization or resumable checkpoint. */
+/** Stream TAR output directly into a codec; no archive materialization or resumable checkpoint. */
 export function createCompressedTar(
   entries: AsyncIterable<TarWriteEntryType> | Iterable<TarWriteEntryType>,
   format: CompressionFormatType,
@@ -61,7 +61,7 @@ export function createCompressedTar(
 }
 
 /**
- * Visit a compressed TAR sequentially. A complete TAR scan drains the native decoder to EOF,
+ * Visit a compressed TAR sequentially. A complete TAR scan drains the decoder to EOF,
  * including trailing TAR record padding, so a damaged gzip/zlib footer cannot hide after TAR end blocks.
  * Returning false cancels without this drain and reports a pending checksum.
  */

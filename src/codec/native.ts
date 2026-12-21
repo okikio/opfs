@@ -6,9 +6,10 @@ import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 import type { NativeOptionsType } from "../native/types.ts";
 import { crc32 } from "../hash.ts";
 import { decompressDeflate } from "./inflate.ts";
+import { encodeDeflate } from "./encode.ts";
 import { adler32, zlibWindow } from "./zlib.ts";
 
-/** Compression profiles. Gzip, zlib and raw DEFLATE reads also have a portable TypeScript implementation. */
+/** Compression profiles. Gzip, zlib and raw DEFLATE have portable TypeScript implementations. */
 export type CompressionFormatType = "gzip" | "deflate" | "deflate-raw" | "brotli" | "zstd";
 
 /** Finite admission at the producer, native codec and consumer boundaries. */
@@ -26,9 +27,10 @@ export interface CompressionOptionsType extends FormatLimitsType, NativeOptionsT
 }
 
 /**
- * Compress one source using the runtime's native Web codec. Readers are acquired on first pull,
- * owned until EOF/cancel/failure, then retired before the terminal result. Native codec buffers
- * are opaque: byte limits bound admitted work/output, not prior native allocations or CPU time.
+ * Compress one source using the runtime's Web codec when available. The portable gzip, zlib and
+ * raw DEFLATE fallback uses stored blocks without reducing payload size. The stream acquires its
+ * source on first pull and releases it on EOF, cancel or failure. Codec budgets bound admitted
+ * input and output. A native codec can allocate before reporting a chunk.
  */
 export function compressStream(
   source: ReadableStream<Uint8Array>,
@@ -83,16 +85,7 @@ export function codecStream(
     throw unsupported("Unknown compression profile.");
   }
   signal?.throwIfAborted();
-  const Codec = mode === "compress" ? globalThis.CompressionStream : globalThis.DecompressionStream;
-  if (typeof Codec !== "function") throw unsupported(`Native ${mode}ion streams are unavailable.`);
-  let codec: ReadableWritablePair<Uint8Array, Uint8Array<ArrayBuffer>>;
-  try {
-    // Host declarations can lag native codec support. The constructor is the capability check;
-    // no codec is acquired from another runtime when this format is unavailable.
-    codec = new Codec(format as CompressionFormat);
-  } catch {
-    throw unsupported(`The native ${mode}ion codec does not support ${format}.`);
-  }
+  const codec = openCodec(format, mode);
   let origin: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let decoded: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let originDone = false;
@@ -272,7 +265,7 @@ export function codecStream(
           outputOffset = 0;
           if (mode === "decompress") reserve("decodedBytes", output.length);
           if (output.length > codecMaximum) {
-            throw new FormatError("budget-exceeded", "Native codec output chunk limit exceeded.");
+            throw new FormatError("budget-exceeded", "Codec output chunk limit exceeded.");
           }
           frame?.output(output);
         }
@@ -291,6 +284,28 @@ export function codecStream(
       await close([], cleanup);
     },
   }, { highWaterMark: 0 });
+}
+
+/** Prefer the host codec, including hosts that expose the constructor for only some formats. */
+function openCodec(
+  format: CompressionFormatType,
+  mode: "compress" | "decompress",
+): ReadableWritablePair<Uint8Array, Uint8Array<ArrayBuffer>> {
+  const Codec = mode === "compress" ? globalThis.CompressionStream : globalThis.DecompressionStream;
+  if (typeof Codec === "function") {
+    try {
+      // Host declarations can lag support. The constructor checks the requested format.
+      return new Codec(format as CompressionFormat);
+    } catch {
+      if (mode !== "compress" || (format !== "gzip" && format !== "deflate" && format !== "deflate-raw")) {
+        throw unsupported(`The native ${mode}ion codec does not support ${format}.`);
+      }
+    }
+  }
+  if (mode === "compress" && (format === "gzip" || format === "deflate" || format === "deflate-raw")) {
+    return encodeDeflate(format);
+  }
+  throw unsupported(`Native ${mode}ion streams are unavailable.`);
 }
 
 /**

@@ -16,6 +16,7 @@ export default defineConfig({
           request.url?.startsWith("/tests/browser/fixtures/xz.") ||
           request.url?.startsWith("/tests/browser/fixtures/binhex.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/deflate.worker.ts") ||
+          request.url?.startsWith("/tests/browser/fixtures/encode.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/wasm.shared.worker.ts")
         ) {
           response.setHeader("Cross-Origin-Opener-Policy", "same-origin");

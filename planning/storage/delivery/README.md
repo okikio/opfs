@@ -67,12 +67,16 @@ and a write confirmed.
 
 The gzip reader also works without a host decompression stream. Its restricted TypeScript proof covers a single member
 with optional headers and checks CRC32 and ISIZE at EOF. The ar proof uses an independently produced package with a
-nested `control.tar.gz`. Portable gzip writing and concatenated-member codec profiles remain open.
+nested `control.tar.gz`. Concatenated-member codec profiles remain open.
 
 Restricted WARC reads index exact gzip member boundaries in one pass. The WACZ check finds one target in a ZipNum block,
 reads the complete compressed index, and opens the referenced capture. The package uses DEFLATED manifest and lookup
 entries and STORED WARC and gzip index data. A separate ZIP proof covers method-8 reads, exact prefix budgets and the
 existing encrypted read profiles. Cargo and foreign bindings remain open for these paths.
+
+Restricted TypeScript writes raw DEFLATE, zlib and gzip stored blocks, including the gzip TAR writer. The encode proof
+passes output to zlib and checks block boundaries, byte limits and cancellation. Match-based portable encoding, Rust and
+the foreign delivery lanes for writes remain open.
 
 Raw DEFLATE, zlib and gzip have a caller-window Rust decoder with Cargo and WASI evidence. The C ABI, Node-API, and raw
 and embedded Wasm cover both buffered and streaming operation. Chromium, Firefox and WebKit exercise transfers, shared

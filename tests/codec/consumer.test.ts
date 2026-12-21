@@ -58,8 +58,10 @@ process.stdout.write(decode(readFileSync(0), { maxOutputLength: 65536 }));
     });
     expect(listing.error).toBeUndefined();
     expect(listing.status, listing.stderr).toBe(0);
-    expect(listing.stdout).toBe(name + "\n");
-    const result = spawnSync("bsdtar", ["-xOf", "-", name], {
+    // Apple libarchive can present a canonically decomposed name. Normalize the
+    // listing for comparison, and extract the entire one-member archive by stdout.
+    expect(listing.stdout.normalize("NFC")).toBe(name + "\n");
+    const result = spawnSync("bsdtar", ["-xOf", "-"], {
       input: encoded,
       env: environment,
       timeout: 10_000,
