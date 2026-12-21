@@ -2,6 +2,11 @@
   "name": "@okikio/opfs",
   "version": "0.2.0-beta",
   "exports": {
+    "./archive/wacz": "./src/archive/wacz.ts",
+    "./archive/wacz/cdxj": "./src/archive/wacz/cdxj.ts",
+    "./archive/warc/gzip": "./src/archive/warc/gzip.ts",
+    "./dataset/bam-index": "./src/dataset/bam-index.ts",
+    "./worker": "./src/worker.ts",
     ".": "./mod.ts",
     "./adapter": "./src/adapter/definition.ts",
     "./adapter/file": "./src/adapter/file.ts",
