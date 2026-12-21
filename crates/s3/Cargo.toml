@@ -1,6 +1,6 @@
 [package]
 name = "opfs-s3"
-description = "Transport-independent range reads and multipart planning for S3 storage"
+description = "Transport-independent range reads and multipart uploads for S3 storage"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

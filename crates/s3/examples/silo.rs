@@ -2,12 +2,14 @@
 
 use opfs_s3::{
     Get,
+    put::{self, Completion, Receipt as PartReceipt},
     transport::{Body, Head, Response, Transport, read_range},
+    upload::{Limits, Part, Plan},
 };
 use std::{
     collections::BTreeMap,
     env,
-    io::{self, BufRead, BufReader, Read},
+    io::{self, BufRead, BufReader, Read, Write},
     process::{Child, ChildStdout, Command, Stdio},
 };
 
@@ -47,10 +49,17 @@ struct Receipt {
 }
 
 impl Silo {
-    fn request(&self, key: &str, head: bool, headers: &[String]) -> io::Result<Receipt> {
+    fn request(
+        &self,
+        key: &str,
+        method: &str,
+        query: &str,
+        headers: &[String],
+        payload: Option<&[u8]>,
+    ) -> io::Result<Receipt> {
         // Fixture keys are ASCII and path-safe. A production transport must
         // use its own S3 URL construction for arbitrary decoded keys.
-        assert_eq!(key, "payload");
+        assert!(matches!(key, "payload" | "cargo-multipart"));
         let mut command = Command::new("curl");
         command.args([
             "--silent",
@@ -65,16 +74,31 @@ impl Silo {
             "--dump-header",
             "-",
         ]);
-        if head {
+        if method == "HEAD" {
             command.args(["--head", "--output", "/dev/null"]);
+        } else {
+            command.args(["--request", method]);
+        }
+        if payload.is_some() {
+            command
+                .args(["--header", "Expect:", "--data-binary", "@-"])
+                .stdin(Stdio::piped());
         }
         for header in headers {
             command.args(["--header", header]);
         }
         let mut process = command
-            .arg(format!("{}/{}", self.bucket_url, key))
+            .arg(format!("{}/{}{}", self.bucket_url, key, query))
             .stdout(Stdio::piped())
             .spawn()?;
+        if let Some(payload) = payload {
+            let mut child_input = process.stdin.take().expect("piped input");
+            if let Err(reason) = child_input.write_all(payload) {
+                let _ = process.kill();
+                let _ = process.wait();
+                return Err(reason);
+            }
+        }
         let stdout = BufReader::new(process.stdout.take().expect("piped stdout"));
         let mut body = Curl { process, stdout };
         let mut line = String::new();
@@ -112,7 +136,7 @@ impl Transport for Silo {
     type Body = Curl;
 
     fn head(&mut self, key: &str) -> io::Result<Head> {
-        let mut receipt = self.request(key, true, &[])?;
+        let mut receipt = self.request(key, "HEAD", "", &[], None)?;
         if !receipt.body.process.wait()?.success() {
             return Err(io::Error::other("curl HEAD failed"));
         }
@@ -127,11 +151,13 @@ impl Transport for Silo {
         let (start, end) = get.range();
         let mut receipt = self.request(
             get.key(),
-            false,
+            "GET",
+            "",
             &[
                 format!("Range: bytes={start}-{end}"),
                 format!("If-Match: {}", get.if_match()),
             ],
+            None,
         )?;
         Ok(Response {
             status: receipt.status,
@@ -141,6 +167,146 @@ impl Transport for Silo {
             etag: receipt.headers.remove("etag").unwrap_or_default(),
             body: receipt.body,
         })
+    }
+}
+
+impl Receipt {
+    fn body(mut self) -> io::Result<String> {
+        let mut xml = String::new();
+        (&mut self.body.stdout).take(65537).read_to_string(&mut xml)?;
+        if xml.len() > 65536 || !self.body.process.wait()?.success() {
+            return Err(io::Error::other(
+                "Silo fixture response did not complete within its bound",
+            ));
+        }
+        Ok(xml)
+    }
+}
+
+/// This fixture accepts only Silo's known response envelope. Production hosts own XML parsing.
+fn scalar<'a>(xml: &'a str, envelope: &str, field: &str) -> io::Result<&'a str> {
+    let root = xml.trim_start();
+    let root = if root.starts_with("<?xml") {
+        root.split_once("?>").map_or("", |(_, tail)| tail.trim_start())
+    } else {
+        root
+    };
+    if !root.starts_with(&format!("<{envelope}")) || !root.trim_end().ends_with(&format!("</{envelope}>")) {
+        return Err(io::Error::other("unexpected Silo response envelope"));
+    }
+    root.split_once(&format!("<{field}>"))
+        .and_then(|(_, tail)| tail.split_once(&format!("</{field}>")))
+        .map(|(value, _)| value)
+        .filter(|value| !value.is_empty() && !value.contains('<'))
+        .ok_or_else(|| io::Error::other("missing Silo response field"))
+}
+
+fn query_id(id: &str) -> String {
+    let mut result = String::with_capacity(id.len());
+    for b in id.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            result.push(char::from(b));
+        } else {
+            use std::fmt::Write as _;
+            write!(result, "%{b:02X}").expect("format into String");
+        }
+    }
+    result
+}
+
+impl put::Transport for Silo {
+    type Error = io::Error;
+    type Upload = (String, String);
+    type Committed = String;
+
+    fn begin(&mut self, key: &str) -> io::Result<Self::Upload> {
+        let response = self.request(key, "POST", "?uploads", &[], None)?;
+        if response.status != 200 {
+            return Err(io::Error::other("Silo refused multipart initiation"));
+        }
+        let body = response.body()?;
+        let id = scalar(&body, "InitiateMultipartUploadResult", "UploadId")?;
+        Ok((key.to_owned(), query_id(id)))
+    }
+
+    fn part(&mut self, (key, id): &Self::Upload, part: Part, bytes: &[u8]) -> io::Result<String> {
+        let query = format!("?partNumber={}&uploadId={id}", part.number);
+        let mut receipt = self.request(key, "PUT", &query, &[], Some(bytes))?;
+        if receipt.status != 200 {
+            return Err(io::Error::other("Silo refused a multipart part"));
+        }
+        let etag = receipt
+            .headers
+            .remove("etag")
+            .filter(|etag| !etag.is_empty() && etag.bytes().all(|b| b.is_ascii_hexdigit() || matches!(b, b'"' | b'-')))
+            .ok_or_else(|| io::Error::other("missing or unexpected Silo ETag"))?;
+        receipt.body()?;
+        Ok(etag)
+    }
+
+    fn complete(
+        &mut self,
+        (key, id): &Self::Upload,
+        parts: &[PartReceipt],
+        size: u64,
+    ) -> Result<String, Completion<Self::Error>> {
+        let mut body = String::from("<CompleteMultipartUpload>");
+        for part in parts {
+            use std::fmt::Write as _;
+            write!(
+                body,
+                "<Part><PartNumber>{}</PartNumber><ETag>{}</ETag></Part>",
+                part.number, part.etag
+            )
+            .expect("format into String");
+        }
+        body.push_str("</CompleteMultipartUpload>");
+        let response = self
+            .request(
+                key,
+                "POST",
+                &format!("?uploadId={id}"),
+                &[
+                    "Content-Type: application/xml".into(),
+                    format!("x-amz-mp-object-size: {size}"),
+                ],
+                Some(body.as_bytes()),
+            )
+            .map_err(Completion::Uncertain)?;
+        // Only a fully received explicit refusal can authorize cleanup.
+        let status = response.status;
+        let xml = response.body().map_err(Completion::Uncertain)?;
+        if (400..500).contains(&status) {
+            return Err(Completion::Rejected(io::Error::other("Silo refused completion")));
+        }
+        if status != 200 {
+            return Err(Completion::Uncertain(io::Error::other(
+                "Silo completion status is uncertain",
+            )));
+        }
+        scalar(&xml, "CompleteMultipartUploadResult", "ETag")
+            .map(str::to_owned)
+            .map_err(Completion::Uncertain)
+    }
+
+    fn abort(&mut self, (key, id): &Self::Upload) -> io::Result<()> {
+        let response = self.request(key, "DELETE", &format!("?uploadId={id}"), &[], None)?;
+        if !matches!(response.status, 204 | 404) {
+            return Err(io::Error::other("Silo refused multipart abort"));
+        }
+        response.body()?;
+        Ok(())
+    }
+}
+
+struct Payload;
+
+impl put::Source<io::Error> for Payload {
+    fn read(&mut self, offset: u64, bytes: &mut [u8]) -> io::Result<usize> {
+        for (i, byte) in bytes.iter_mut().enumerate() {
+            *byte = ((offset + i as u64) % 251) as u8;
+        }
+        Ok(bytes.len())
     }
 }
 
@@ -154,4 +320,20 @@ fn main() {
     assert_eq!(range.bytes, expected);
     assert!(range.etag.is_some());
     println!("Cargo read {} verified bytes from Silo", range.bytes.len());
+    let part_bytes = 5 * 1024 * 1024;
+    let size = part_bytes + 919;
+    let plan = Plan::new(
+        size,
+        Limits {
+            part_bytes,
+            in_flight_bytes: part_bytes,
+            parallel_parts: 3,
+        },
+    )
+    .unwrap();
+    put::put(&mut silo, &mut Payload, "cargo-multipart", plan).unwrap();
+    let read = read_range(&mut silo, "cargo-multipart", 0, size as usize, size as usize).unwrap();
+    assert_eq!(read.bytes.len(), size as usize);
+    assert!(read.bytes.iter().enumerate().all(|(i, &byte)| byte == (i % 251) as u8));
+    println!("Cargo multipart published and read back {size} verified bytes from Silo");
 }
