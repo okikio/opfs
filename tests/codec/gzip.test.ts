@@ -3,10 +3,15 @@ import { constants, gzipSync } from "node:zlib";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { scanCompressedTar } from "#src/archive/tar/compress.ts";
-import { decompressGzip } from "#src/codec/gzip.ts";
+import { decompressDeflate } from "#src/codec/inflate.ts";
 import { createFormatLedger } from "#src/format/budget.ts";
 import fixtures from "#tests/fixtures/compression/independent.json" with { type: "json" };
 import tarFixtures from "#tests/fixtures/tar/independent.json" with { type: "json" };
+
+const decompressGzip = (
+  input: ReadableStream<Uint8Array>,
+  options: Parameters<typeof decompressDeflate>[2],
+) => decompressDeflate(input, "gzip", options);
 
 function stream(bytes: Uint8Array, chunkBytes: number): ReadableStream<Uint8Array> {
   let offset = 0;

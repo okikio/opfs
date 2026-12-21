@@ -1,7 +1,7 @@
 # Stream compressed bytes and TAR members
 
-Use gzip, zlib-framed `deflate`, unframed `deflate-raw`, or optional Brotli/Zstandard codecs without collecting
-an archive. `compressStream()` and `decompressStream()` return Web byte streams. `createCompressedTar()` and
+Use gzip, zlib-framed `deflate`, unframed `deflate-raw`, or optional Brotli/Zstandard codecs without collecting an
+archive. `compressStream()` and `decompressStream()` return Web byte streams. `createCompressedTar()` and
 `scanCompressedTar()` compose those codecs with the [TAR writer and visitor](../archive/tar.md). A late TAR member still
 requires sequential decompression of preceding bytes; these APIs do not provide compressed random access or resume
 checkpoints.
@@ -77,11 +77,11 @@ import is used. Native codec availability is checked when the function is called
 Unsupported profiles use `FormatError` with `code: "unsupported-profile"`; byte-policy failures use `"budget-exceeded"`.
 Native codec failures retain their error. Independent footer mismatches use `"checksum-mismatch"`.
 
-When `DecompressionStream` is absent, gzip reads use a TypeScript decoder with Web Streams and typed arrays. It
-accepts one gzip member, validates optional header fields, and rejects any bytes after the trailer. It retains a 32 KiB
-DEFLATE history and emits fresh views of at most 64 KiB, further limited by `maxCodecChunkBytes` and `outputChunkBytes`.
-The source/request, decoded and output budgets apply to this path. Compression and the other streaming decode formats
-require a host codec.
+When `DecompressionStream` is absent, gzip, zlib and raw DEFLATE reads use a TypeScript decoder with Web Streams and
+typed arrays. It reads one stream and rejects bytes after the member or final block. Its DEFLATE history is bounded by
+32 KiB and zlib may declare a smaller window. It refuses preset zlib dictionaries and checks the zlib Adler32 or gzip
+CRC32/ISIZE at EOF. Output views are at most 64 KiB, further limited by `maxCodecChunkBytes` and `outputChunkBytes`.
+Source, request, decoded and output limits apply to this path. Compression, Brotli and Zstandard use host codecs.
 
 The wrapper independently checks zlib header constraints, refuses preset dictionaries, and computes Adler32 as output
 arrives. It independently computes gzip CRC32/ISIZE too; the native codec owns gzip optional-header parsing and DEFLATE
@@ -155,9 +155,9 @@ Python producer bytes. `tests/codec/consumer.test.ts` sends all three native enc
 and a gzip TAR to native libarchive (`bsdtar`), with 10-second and 64-KiB subprocess-output bounds. These are
 compatibility and resource controls, not a complete compression conformance corpus or performance result.
 
-`tests/codec/gzip.test.ts` exercises the portable decoder with stored, fixed and dynamic blocks, output larger than
-64 KiB, corruption, budgets and cancellation. The restricted catalog runner also uses this suite and
-`tests/archive/ar.test.ts` to exercise compressed TAR through the public reader with host compression unavailable.
+`tests/codec/gzip.test.ts` and `tests/codec/zlib.test.ts` exercise portable reads with stored, fixed and dynamic blocks,
+output larger than 64 KiB, corrupt framing, budgets and cancellation. The restricted catalog runner also uses this suite
+and `tests/archive/ar.test.ts` to exercise compressed TAR through the public reader with host compression unavailable.
 
 The API follows the [WHATWG Compression Streams specification](https://compression.spec.whatwg.org/), with format
 definitions from [RFC1950](https://www.rfc-editor.org/rfc/rfc1950), [RFC1951](https://www.rfc-editor.org/rfc/rfc1951)

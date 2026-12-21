@@ -1,43 +1,29 @@
-/** Decode one bounded RFC 1950 member around the existing raw DEFLATE core. @module */
-import { FormatError, invalid, unsupported } from "../format/error.ts";
-import { createView } from "../format/field.ts";
-import { readDeflate } from "./deflate.ts";
+/** Shared zlib header validation and Adler-32 for native and portable DEFLATE streams. @module */
+import { invalid, unsupported } from "../format/error.ts";
 
-const MAX_MEMBER_BYTES = 64 * 1024;
-
-/** Accumulate the Adler-32 words without narrowing the unsigned checksum. */
-function adler32(bytes: Uint8Array): number {
-  let low = 1;
-  let high = 0;
-  for (const byte of bytes) {
-    low = (low + byte) % 65521;
-    high = (high + low) % 65521;
+/** Return the largest permitted lookback, in bytes, from a validated RFC 1950 header. */
+export function zlibWindow(method: number, flags: number): number {
+  const scale = method >>> 4;
+  if ((method & 15) !== 8 || scale > 7 || ((method << 8) | flags) % 31 !== 0) {
+    throw invalid("Invalid zlib header.");
   }
-  return high * 65536 + low;
+  if (flags & 32) throw unsupported("Preset-dictionary zlib streams are unsupported.");
+  return 1 << (scale + 8);
 }
 
-/**
- * Verify and decode a single 32 KiB-window zlib member without a preset dictionary.
- * The raw DEFLATE core bounds the packed extent and exact output separately.
- */
-export function readZlib(bytes: Uint8Array, size: number, signal?: AbortSignal): Uint8Array {
-  signal?.throwIfAborted();
-  if (bytes.length < 6) throw invalid("Truncated zlib header or Adler-32 trailer.");
-  if (bytes.length - 6 > MAX_MEMBER_BYTES || size > MAX_MEMBER_BYTES) {
-    throw unsupported("Portable zlib limits compressed and decoded members to 64 KiB.");
+/** Continue Adler-32 from the previous unsigned checksum, starting at one for the first span. */
+export function adler32(bytes: Uint8Array, state: number): number {
+  let low = state & 65535;
+  let high = state >>> 16;
+  // The sum of a run of up to 5552 bytes fits within uint32 before reduction.
+  for (let offset = 0; offset < bytes.length; offset += 5552) {
+    const end = Math.min(offset + 5552, bytes.length);
+    for (let index = offset; index < end; index++) {
+      low += bytes[index]!;
+      high += low;
+    }
+    low %= 65521;
+    high %= 65521;
   }
-  const view = createView(bytes);
-  const header = view.getUint16(0);
-  const options = view.getUint8(1);
-  if (header % 31 !== 0) throw invalid("Invalid zlib header check.");
-  if (view.getUint8(0) !== 0x78 || (options & 0x20) !== 0) {
-    throw unsupported("Portable zlib requires a 32 KiB DEFLATE window and no preset dictionary.");
-  }
-  const end = bytes.length - 4;
-  const output = readDeflate(bytes.subarray(2, end), size, new Uint8Array(0), signal);
-  if (adler32(output) !== view.getUint32(end)) {
-    throw new FormatError("checksum-mismatch", "Zlib Adler-32 mismatch.");
-  }
-  signal?.throwIfAborted();
-  return output;
+  return (high << 16 | low) >>> 0;
 }

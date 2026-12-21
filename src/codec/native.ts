@@ -4,9 +4,10 @@ import { FormatError, invalid, unsupported } from "../format/error.ts";
 import { assertInteger, createFormatLedger } from "../format/budget.ts";
 import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 import { crc32 } from "../hash.ts";
-import { decompressGzip } from "./gzip.ts";
+import { decompressDeflate } from "./inflate.ts";
+import { adler32, zlibWindow } from "./zlib.ts";
 
-/** Compression profiles. Gzip reads also have a portable TypeScript implementation. */
+/** Compression profiles. Gzip, zlib and raw DEFLATE reads also have a portable TypeScript implementation. */
 export type CompressionFormatType = "gzip" | "deflate" | "deflate-raw" | "brotli" | "zstd";
 
 /** Finite admission at the producer, native codec and consumer boundaries. */
@@ -55,8 +56,11 @@ export function codecStream(
   mode: "compress" | "decompress",
   options: CompressionOptionsType,
 ): ReadableStream<Uint8Array> {
-  if (mode === "decompress" && format === "gzip" && typeof globalThis.DecompressionStream !== "function") {
-    return decompressGzip(source, options);
+  if (
+    mode === "decompress" && typeof globalThis.DecompressionStream !== "function" &&
+    (format === "gzip" || format === "deflate" || format === "deflate-raw")
+  ) {
+    return decompressDeflate(source, format, options);
   }
   const ledger = createFormatLedger(options);
   const shared = options.ledger;
@@ -299,8 +303,7 @@ class CompressionFrame {
   #input = 0;
   #size = 0;
   #crc = 0xffffffff;
-  #adlerA = 1;
-  #adlerB = 0;
+  #adler = 1;
 
   constructor(format: CompressionFormatType) {
     this.#format = format;
@@ -315,10 +318,7 @@ class CompressionFrame {
       this.#input++;
     }
     if (this.#format === "deflate" && this.#input >= 2) {
-      const cmf = this.#prefix[0]!;
-      const flags = this.#prefix[1]!;
-      if ((cmf & 15) !== 8 || (cmf >>> 4) > 7 || ((cmf << 8) + flags) % 31 !== 0) throw invalid("Invalid zlib header.");
-      if (flags & 32) throw unsupported("Preset-dictionary zlib streams are unsupported.");
+      zlibWindow(this.#prefix[0]!, this.#prefix[1]!);
     }
   }
 
@@ -327,16 +327,7 @@ class CompressionFrame {
       this.#crc = crc32(bytes, this.#crc);
       this.#size = (this.#size + bytes.length) >>> 0;
     } else if (this.#format === "deflate") {
-      // Adler32 reductions every 5552 bytes keep the exact sums within uint32.
-      for (let offset = 0; offset < bytes.length; offset += 5552) {
-        const end = Math.min(offset + 5552, bytes.length);
-        for (let index = offset; index < end; index++) {
-          this.#adlerA += bytes[index]!;
-          this.#adlerB += this.#adlerA;
-        }
-        this.#adlerA %= 65521;
-        this.#adlerB %= 65521;
-      }
+      this.#adler = adler32(bytes, this.#adler);
     }
   }
 
@@ -354,7 +345,7 @@ class CompressionFrame {
       if (view.getUint32(0, true) !== ((this.#crc ^ 0xffffffff) >>> 0) || view.getUint32(4, true) !== this.#size) {
         throw new FormatError("checksum-mismatch", "Gzip CRC32 or ISIZE differs from decoded content.");
       }
-    } else if (view.getUint32(0, false) !== ((this.#adlerB << 16 | this.#adlerA) >>> 0)) {
+    } else if (view.getUint32(0, false) !== this.#adler) {
       throw new FormatError("checksum-mismatch", "Zlib Adler32 differs from decoded content.");
     }
   }

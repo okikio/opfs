@@ -229,6 +229,7 @@ const distances = [
 export class Inflate {
   readonly #window: Uint8Array | undefined;
   readonly #dictionary: Uint8Array | undefined;
+  readonly #limit: number;
   #at = 0;
   #available: number;
   #phase: "block" | "stored" | "symbols" | "done" = "block";
@@ -245,13 +246,19 @@ export class Inflate {
   /** A borrowed dictionary selects one exact destination; streaming retains its own history across fills. */
   constructor(
     bits: DeflateBits,
-    options: { signal?: AbortSignal | undefined; admitBlock?: (() => void) | undefined; history?: Uint8Array },
+    options: {
+      signal?: AbortSignal | undefined;
+      admitBlock?: (() => void) | undefined;
+      history?: Uint8Array;
+      window?: number;
+    },
   ) {
     this.#bits = bits;
     this.#signal = options.signal;
     this.#admitBlock = options.admitBlock;
     this.#dictionary = options.history;
-    this.#window = options.history === undefined ? new Uint8Array(32768) : undefined;
+    this.#limit = options.window ?? 32768;
+    this.#window = options.history === undefined ? new Uint8Array(this.#limit) : undefined;
     this.#available = options.history?.length ?? 0;
   }
 
@@ -259,9 +266,9 @@ export class Inflate {
   #retain(byte: number): void {
     if (this.#window) {
       this.#window[this.#at] = byte;
-      this.#at = (this.#at + 1) & 32767;
+      this.#at = (this.#at + 1) & (this.#limit - 1);
     }
-    if (this.#available < 32768) this.#available++;
+    if (this.#available < this.#limit) this.#available++;
   }
 
   get done(): boolean {
@@ -291,7 +298,7 @@ export class Inflate {
             output.set(bytes, at);
             if (this.#window) {
               for (const byte of bytes) this.#retain(byte);
-            } else this.#available = Math.min(32768, this.#available + length);
+            } else this.#available = Math.min(this.#limit, this.#available + length);
             bits.position += length * 8;
             at += length;
             this.#left -= length;
@@ -300,7 +307,7 @@ export class Inflate {
           const distance = this.#distance;
           if (this.#window) {
             while (at < end) {
-              const byte = this.#window[(this.#at - distance) & 32767]!;
+              const byte = this.#window[(this.#at - distance) & (this.#limit - 1)]!;
               output[at++] = byte;
               this.#retain(byte);
             }
@@ -314,7 +321,7 @@ export class Inflate {
               output[at] = output[at - distance]!;
               at++;
             }
-            this.#available = Math.min(32768, this.#available + count);
+            this.#available = Math.min(this.#limit, this.#available + count);
           }
           this.#left -= count;
           continue;
@@ -365,6 +372,7 @@ export class Inflate {
             const distanceCode = symbol(bits, distanceTree);
             if (distanceCode > 29) throw invalid("DEFLATE reserved distance symbol.");
             const distance = distances[distanceCode]! + bits.read(distanceCode < 4 ? 0 : (distanceCode >>> 1) - 1);
+            if (distance > this.#limit) throw invalid("DEFLATE match exceeds the declared history window.");
             if (distance > this.#available) throw invalid("DEFLATE match precedes available history.");
             this.#left = count;
             this.#distance = distance;

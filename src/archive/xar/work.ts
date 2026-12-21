@@ -4,7 +4,6 @@ import type { XmlElement } from "@std/xml/types";
 import type { ByteSource } from "../../source.ts";
 import { close } from "../../close.ts";
 import { decompressStream } from "../../codec/native.ts";
-import { readZlib } from "../../codec/zlib.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 import type { XarChecksumType, XarExtentType } from "./types.ts";
@@ -147,9 +146,8 @@ export async function collect(work: XarBudget, offset: number, length: number): 
   }
   return output;
 }
-/** Decode one admitted member. The native reader is retired before this operation returns. */
+/** Decode one admitted member. Retire the codec reader before returning owned bytes. */
 export async function inflate(bytes: Uint8Array, size: number, signal?: AbortSignal): Promise<Uint8Array> {
-  if (typeof globalThis.DecompressionStream !== "function") return readZlib(bytes, size, signal);
   let offset = 0;
   const input = new ReadableStream<Uint8Array>({
     pull(controller) {

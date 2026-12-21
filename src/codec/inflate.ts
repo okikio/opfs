@@ -1,4 +1,4 @@
-/** Single-member RFC 1952 reader for hosts without native decompression. @module */
+/** Single-stream DEFLATE decoder for hosts without native decompression. @module */
 import { isBytes, toView } from "../bytes.ts";
 import { close } from "../close.ts";
 import { assertInteger, createFormatLedger } from "../format/budget.ts";
@@ -7,13 +7,15 @@ import { FormatError, invalid } from "../format/error.ts";
 import { crc32 } from "../hash.ts";
 import { DeflateBits, Inflate } from "./deflate.ts";
 import type { CompressionOptionsType } from "./native.ts";
+import { adler32, zlibWindow } from "./zlib.ts";
 
 /**
  * Decode with one admitted producer chunk, a 32 KiB history, and one bounded destination.
- * EOF certifies the single member and its trailer. Earlier chunks are only a decoded prefix.
+ * EOF certifies DEFLATE termination and the trailer for framed formats. Earlier chunks are only a decoded prefix.
  */
-export function decompressGzip(
+export function decompressDeflate(
   source: ReadableStream<Uint8Array> | (() => ReadableStream<Uint8Array>),
+  format: "gzip" | "deflate" | "deflate-raw",
   options: CompressionOptionsType,
 ): ReadableStream<Uint8Array> {
   const ledger = createFormatLedger(options);
@@ -38,7 +40,7 @@ export function decompressGzip(
   let sourceFailed = false;
   let cancelled = false;
   let inflate: Inflate | undefined;
-  let checksum = 0xffffffff;
+  let checksum = format === "gzip" ? 0xffffffff : 1;
   let size = 0;
   let controller: ReadableStreamDefaultController<Uint8Array>;
   let retirement: Promise<void> | undefined;
@@ -109,12 +111,12 @@ export function decompressGzip(
 
   /** Framing reads only aligned bytes and preserves bytes that belong to the next field. */
   async function byte(): Promise<number> {
-    if (bits.position === bits.bytes.length * 8 && !await refill()) throw invalid("Gzip framing is truncated.");
+    if (bits.position === bits.bytes.length * 8 && !await refill()) throw invalid("Compressed framing is truncated.");
     return bits.read(8);
   }
 
   /** Parse optional fields incrementally, retaining only a small checksum batch. */
-  async function header(): Promise<void> {
+  async function gzipHeader(): Promise<void> {
     const batch = new Uint8Array(256);
     let used = 0;
     let headerChecksum = 0xffffffff;
@@ -149,14 +151,23 @@ export function decompressGzip(
     }
   }
 
+  /** Require the exact end of the input even when a member ends on a producer boundary. */
   async function finish(): Promise<void> {
-    const trailer = new Uint8Array(8);
-    for (let i = 0; i < trailer.length; i++) trailer[i] = await byte();
-    const view = new DataView(trailer.buffer);
-    if (view.getUint32(0, true) !== ((checksum ^ 0xffffffff) >>> 0) || view.getUint32(4, true) !== size) {
-      throw new FormatError("checksum-mismatch", "Gzip trailer checksum or decoded size failed.");
+    if (format === "gzip") {
+      const trailer = new Uint8Array(8);
+      for (let i = 0; i < trailer.length; i++) trailer[i] = await byte();
+      const view = new DataView(trailer.buffer);
+      if (view.getUint32(0, true) !== ((checksum ^ 0xffffffff) >>> 0) || view.getUint32(4, true) !== size) {
+        throw new FormatError("checksum-mismatch", "Gzip trailer checksum or decoded size failed.");
+      }
+    } else if (format === "deflate") {
+      let expected = 0;
+      for (let i = 0; i < 4; i++) expected = expected * 256 + await byte();
+      if (expected !== checksum) {
+        throw new FormatError("checksum-mismatch", "Zlib Adler32 differs from decoded content.");
+      }
     }
-    if (bits.position < bits.bytes.length * 8 || await refill()) throw invalid("Gzip data follows the member.");
+    if (bits.position < bits.bytes.length * 8 || await refill()) throw invalid("Data follows the compressed stream.");
   }
 
   return new ReadableStream<Uint8Array>({
@@ -169,15 +180,17 @@ export function decompressGzip(
       try {
         if (!inflate) {
           reader = (typeof source === "function" ? source() : source).getReader();
-          await header();
+          let window = 32768;
+          if (format === "gzip") await gzipHeader();
+          if (format === "deflate") window = zlibWindow(await byte(), await byte());
           if (retirement) return;
-          inflate = new Inflate(bits, { signal });
+          inflate = new Inflate(bits, { signal, window });
         }
         if (!inflate.done) {
           const output = new Uint8Array(Math.min(outputBytes, codecMaximum, 65536));
           let at = inflate.fill(output);
           while (!inflate.done && at < output.length) {
-            if (!await refill()) throw invalid("Gzip DEFLATE data is truncated.");
+            if (!await refill()) throw invalid("DEFLATE data is truncated.");
             if (retirement) return;
             at = inflate.fill(output, at);
           }
@@ -185,8 +198,10 @@ export function decompressGzip(
             reserve("decodedBytes", at);
             reserve("outputBytes", at);
             const chunk = output.subarray(0, at);
-            checksum = crc32(chunk, checksum);
-            size = (size + at) >>> 0;
+            if (format === "gzip") {
+              checksum = crc32(chunk, checksum);
+              size = (size + at) >>> 0;
+            } else if (format === "deflate") checksum = adler32(chunk, checksum);
             value.enqueue(chunk);
             return;
           }

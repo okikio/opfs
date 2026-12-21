@@ -137,8 +137,8 @@ export const proofs: readonly ProofType[] = [
   {
     ...restricted(
       "zlib-ts",
-      ["compression-zlib", "codec-zlib"],
-      "Bounded 32 KiB-window zlib members and exact Adler-32.",
+      ["compression-zlib", "codec-zlib", "compression-deflate", "codec-deflate"],
+      "Raw DEFLATE and zlib decode with exact EOF, window limits, Adler32 for zlib, and compressed TAR scans.",
       "tests/codec/zlib.test.ts",
     ),
     component: true,
@@ -299,12 +299,15 @@ export const proofs: readonly ProofType[] = [
     "tests/archive/arj.test.ts",
   ),
   restricted("lha-ts", ["archive-lha"], "Selected LHA headers and member methods.", "tests/archive/lha.test.ts"),
-  restricted(
-    "xar-ts",
-    ["archive-xar"],
-    "Small Apple-profile XAR indexes and selected member ranges using bounded portable zlib.",
-    "tests/archive/xar.test.ts",
-  ),
+  {
+    ...restricted(
+      "xar-ts",
+      ["archive-xar"],
+      "Apple-profile XAR index and member reads with zlib TOCs and members beyond 64 KiB, including trailer and member integrity.",
+      "tests/archive/xar.test.ts",
+    ),
+    component: true,
+  },
   restricted(
     "cpio-ts",
     ["format-cpio", "archive-cpio"],

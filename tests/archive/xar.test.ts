@@ -211,6 +211,24 @@ describe("Apple-profile XAR1 bounded heap preview", () => {
     await plain.read(0, { length: 2, ledger });
     await expect(plain.read(0, { length: 1, ledger })).rejects.toThrow("outputBytes");
   });
+  it("reads a stored-block zlib member beyond 64 KiB and checks its trailer for a small selection", async () => {
+    const bytes = Uint8Array.from({ length: 131103 }, (_, index) => (index * 13) % 251);
+    const packed = new Uint8Array(deflateSync(bytes, { level: 0 }));
+    expect(packed.length).toBeGreaterThan(65536);
+    const checksum = `<extracted-checksum style="sha256">${await digest(bytes)}</extracted-checksum>`;
+    const files = file(data(checksum, bytes.length, packed.length, 0, "application/x-gzip"));
+    const archive = await open(source(authored(files, packed, " ".repeat(70000))));
+    const result = await archive.read(0, { offset: 65529, length: 31 });
+    expect(result.bytes).toEqual(bytes.slice(65529, 65560));
+    expect(result.extracted).toBe("verified");
+    expect(result.work.decodedBytes).toBe(bytes.length * 2);
+    expect(result.work.outputBytes).toBe(31);
+
+    packed[packed.length - 1] = packed[packed.length - 1]! ^ 1;
+    const damaged = await open(source(authored(files, packed)));
+    await expect(damaged.read(0, { length: 1, verify: false })).rejects.toBeInstanceOf(Error);
+  });
+
   it("rejects truncated codec frames and preflights decoded member ceilings before member IO", async () => {
     const packed = deflateSync(encode("abc"));
     const truncated = packed.subarray(0, packed.length - 1);
