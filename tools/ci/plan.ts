@@ -40,6 +40,7 @@ export const lanes = [
   "stress",
   "rust",
   "native",
+  "silo",
   "addon",
 ] as const;
 /** One lane name, such as `"source"` or `"browser"`. */
@@ -89,6 +90,11 @@ export function plan(
     stress: selected("stress"),
     rust: native,
     native: native && families.has("native"),
+    silo: full || native ||
+      paths.some((path) =>
+        path.startsWith("src/backend/s3/") || path.startsWith("tests/backend/s3/") ||
+        path.startsWith("harness/") || path === ".mise/tasks/test/silo.sh"
+      ),
     addon: native && families.has("native"),
   };
 }

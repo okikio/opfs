@@ -31,9 +31,11 @@ or runtime dependency.
 
 ## Reproduce the endpoint test
 
-Use the project's pinned Silo release, a disposable bucket, and disposable credentials. Place a 1 MiB file named
-`payload` in the bucket for the Cargo example, where byte `i` is `i % 251`. The JavaScript suites each create and remove
-their own Unicode-keyed object.
+Run `mise run test:silo` on a host with Docker and curl. The task starts a pinned Silo container, checks Cargo and the
+JavaScript adapters against its bucket, then stops the container. CI runs this task on Linux x86-64 and ARM64.
+
+To run either consumer against an existing disposable bucket, place a 1 MiB file named `payload` in the bucket for the
+Cargo example, where byte `i` is `i % 251`. The JavaScript suites each create and remove their own Unicode-keyed object.
 
 ```sh
 mise run build:native

@@ -51,6 +51,7 @@ jobs:
       stress: ${{ steps.plan.outputs.stress }}
       rust: ${{ steps.plan.outputs.rust }}
       native: ${{ steps.plan.outputs.native }}
+      silo: ${{ steps.plan.outputs.silo }}
       addon: ${{ steps.plan.outputs.addon }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -920,6 +921,40 @@ jobs:
           selection: ''
           bypass: ${{ inputs.fresh }}
 
+  silo:
+    needs: plan
+    if: needs.plan.outputs.selected == 'true' && needs.plan.outputs.silo == 'true'
+    name: Rust S3 against Silo on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      MISE_DISABLE_TOOLS: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: 2026.12.8
+          cache: true
+      - uses: $/.github/actions/cache/dependency
+      - name: Verify the runner architecture and qualify ranged reads
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          uname -m
+          test "$(uname -m)" = "$EXPECTED_ARCH"
+          mise run ci:lane -- silo
+
   addon:
     needs: plan
     if: needs.plan.outputs.selected == 'true' && needs.plan.outputs.addon == 'true'
@@ -1007,7 +1042,7 @@ jobs:
     name: Required checks
     # Lower stack layers skip this aggregate; the selected top must prove its own combined checks.
     if: always() && (needs.plan.result != 'success' || needs.plan.outputs.selected != 'false')
-    needs: [plan, source, runtimes, platforms, browser, providers, interop, netlify, package, bench, stress, rust, native, addon]
+    needs: [plan, source, runtimes, platforms, browser, providers, interop, netlify, package, bench, stress, rust, native, silo, addon]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
