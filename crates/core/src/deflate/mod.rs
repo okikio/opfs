@@ -1,4 +1,4 @@
-//! Bounded raw DEFLATE decoding with a caller-owned history window.
+//! Bounded DEFLATE decoding and stored-block writing with caller-owned work buffers.
 //!
 //! `Decoder` never retains input or output buffers. It carries block and token state between calls, and
 //! leaves bytes after the final block in the caller's input. Use `decode` to require a complete raw stream
@@ -6,9 +6,11 @@
 
 #[cfg(feature = "alloc")]
 pub mod binding;
+mod encode;
 mod frame;
 mod huffman;
 
+pub use encode::{EncodeError, EncodeLimits, STORED_SCRATCH_BYTES, StoredEncoder, encode_stored, stored_size};
 pub use frame::{Format, FrameDecoder, decode};
 use huffman::{Alphabet, FIXED_DISTANCE, FIXED_LITERAL, Tree};
 
@@ -73,20 +75,20 @@ pub enum Error {
 pub enum Status {
     /// Supply more input, or report truncation if the source ended.
     Input,
-    /// Supply a fresh output span. The decoder retained the remaining token.
+    /// Supply a fresh output span. The state retains pending work.
     Output,
-    /// The final block ended. Any unconsumed bytes belong to the caller.
+    /// The operation finished. Any unconsumed bytes belong to the caller.
     Done,
 }
 
 /// The prefix widths a step took from its borrowed spans.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Step {
-    /// Compressed prefix acquired, including bytes that contain carried bits.
+    /// Input prefix acquired, including bytes that contain carried bits on decode.
     pub read: usize,
-    /// Decoded prefix written.
+    /// Output prefix written.
     pub written: usize,
-    /// The resource needed for the next step, or the verified raw end.
+    /// The resource needed for the next step, or completion.
     pub status: Status,
 }
 

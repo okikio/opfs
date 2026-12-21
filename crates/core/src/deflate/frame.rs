@@ -334,7 +334,7 @@ impl<History: AsMut<[u8]>> FrameDecoder<History> {
 }
 
 /// Each 5552-byte group keeps both unreduced sums within u32.
-fn adler32(bytes: &[u8], checksum: u32) -> u32 {
+pub(super) fn adler32(bytes: &[u8], checksum: u32) -> u32 {
     let (mut low, mut high) = (checksum & 65535, checksum >> 16);
     for chunk in bytes.chunks(5552) {
         for &byte in chunk {

@@ -223,6 +223,24 @@ Run `node bench/native/deflate.bench.ts` with Node to measure buffered and strea
 workloads. The latter vary match distance and overlap. The timed callback includes the Wasm call and returned bytes.
 Fixture compression and Wasm initialization happen during benchmark setup.
 
+## Write stored streams from Rust
+
+`opfs_core::deflate::encode_stored` writes a complete raw, zlib or gzip stream into a caller-owned output slice. Use
+`stored_size(format, plain_bytes)` to calculate the exact capacity before calling it. `EncodeLimits` bounds plaintext
+bytes, encoded bytes and the block count. A refused buffered write leaves the destination untouched.
+
+For incremental writing, construct `StoredEncoder` with a caller-owned `[u8; STORED_SCRATCH_BYTES]`. Each
+`step(input, output, final_input)` returns the read and written prefix sizes. On `Status::Input`, keep the written
+prefix and supply more plaintext. On `Status::Output`, keep the written prefix and resubmit the unread suffix with the
+same final flag. Set `final_input` only on the last span, which may be empty. Keep draining until `Status::Done`
+confirms that the last block and any wrapper trailer were written. Drop the encoder and discard a partial result on
+cancellation or error.
+
+Buffering and streaming produce the same stored-block bytes as the TypeScript fallback. Both Rust APIs are available
+without Cargo features. The fixture manifest generated with Python zlib verifies the bytes across short spans, exact
+block boundaries and multiple blocks. The same Rust tests run under WASI Preview 1. Foreign writing interfaces remain
+open.
+
 ## Optional Brotli and Zstandard
 
 ```ts

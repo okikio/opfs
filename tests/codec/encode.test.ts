@@ -1,4 +1,6 @@
 import { describe, it } from "node:test";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { gunzipSync, inflateRawSync, inflateSync } from "node:zlib";
 import { expect } from "@std/expect";
 import { compressStream } from "#src/codec/native.ts";
@@ -8,6 +10,12 @@ import { createTarStream } from "#src/archive/tar/stream.ts";
 import { createFormatLedger } from "#src/format/budget.ts";
 
 const consumers = { gzip: gunzipSync, deflate: inflateSync, "deflate-raw": inflateRawSync };
+const fixtures =
+  (await readFile(new URL("../../crates/core/tests/fixtures/deflate/write.tsv", import.meta.url), "utf8"))
+    .trim().split("\n").map((row) => {
+      const [format, length, digest] = row.split("\t");
+      return { format, length: Number(length), digest };
+    });
 
 function input(bytes: Uint8Array, quantum: number): ReadableStream<Uint8Array> {
   let offset = 0;
@@ -49,11 +57,15 @@ async function collect(source: ReadableStream<Uint8Array>): Promise<Uint8Array> 
 describe("portable DEFLATE encoding", () => {
   for (const format of ["gzip", "deflate", "deflate-raw"] as const) {
     it(`writes deterministic ${format} consumable by zlib across stored block boundaries`, async () => {
-      for (const length of [0, 1, 16383, 16384, 16385, 65543]) {
+      const wrapper = format === "deflate-raw" ? "raw" : format === "deflate" ? "zlib" : format;
+      const samples = fixtures.filter((fixture) => fixture.format === wrapper);
+      expect(samples).toHaveLength(8);
+      for (const { length, digest } of samples) {
         const bytes = Uint8Array.from({ length }, (_, at) => (at * 73 + Math.floor(at / 17)) % 251);
         const ledger = createFormatLedger();
         const source = input(bytes, 613);
         const output = await collect(encode(source, format, { ledger, inputChunkBytes: 127 }));
+        expect(createHash("sha256").update(output).digest("hex")).toBe(digest);
         expect(new Uint8Array(consumers[format](output, { maxOutputLength: Math.max(1, length) }))).toEqual(bytes);
         expect(output).toEqual(await collect(encode(input(bytes, 65536), format, { inputChunkBytes: 65536 })));
         expect(ledger.inspect()).toMatchObject({

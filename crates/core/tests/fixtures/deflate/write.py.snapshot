@@ -1,0 +1,26 @@
+"""Reproduce the stored writer hashes with Python struct, stdlib zlib and hashlib."""
+
+import hashlib
+import struct
+import zlib
+
+
+for name, wrapper, window in (
+    ("raw", b"", -15),
+    ("zlib", bytes.fromhex("7801"), 15),
+    ("gzip", bytes.fromhex("1f8b08000000000000ff"), 31),
+):
+    for length in (0, 1, 7, 16383, 16384, 16385, 32768, 65543):
+        plain = bytes((at * 73 + at // 17) % 251 for at in range(length))
+        stored = bytearray(wrapper)
+        for start in range(0, length + 1, 16384):
+            chunk = plain[start:start + 16384]
+            size = len(chunk)
+            stored.extend(struct.pack("<BHH", int(size < 16384), size, 0xffff ^ size))
+            stored.extend(chunk)
+        if name == "zlib":
+            stored.extend(struct.pack(">I", zlib.adler32(plain)))
+        elif name == "gzip":
+            stored.extend(struct.pack("<II", zlib.crc32(plain), length))
+        assert zlib.decompress(stored, window) == plain
+        print(name, length, hashlib.sha256(stored).hexdigest(), sep="\t")

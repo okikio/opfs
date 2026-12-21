@@ -264,7 +264,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["cargo_scalar"],
     component: true,
     scope:
-      "Allocation-free raw DEFLATE, zlib and gzip across arbitrary spans, with limit and EOF checks and a bytewise match-copy oracle.",
+      "Allocation-free raw DEFLATE, zlib and gzip reads and stored writes, with an independent wire oracle, byte limits and EOF checks.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--no-default-features", "--lib", "deflate::tests"]],
   },
   {
@@ -273,7 +273,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["wasi_host"],
     component: true,
     scope:
-      "Node WASI Preview 1 executes the Rust state machine against the same independent fixtures and budget controls.",
+      "Node WASI Preview 1 runs the Rust readers and stored writers against independent fixtures and budget controls.",
     commands: [["node", "tools/catalog/wasi.ts", "alloc", "deflate::tests"]],
   },
   {
