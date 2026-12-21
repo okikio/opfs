@@ -33,6 +33,7 @@ export async function unpackWasm(
 
 /** Converts generated base64 into an owned byte array. */
 export function decodeWasmText(text: string): Uint8Array<ArrayBuffer> {
+  if (typeof Uint8Array.fromBase64 === "function") return Uint8Array.fromBase64(text);
   return Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
 }
 

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { crc32, Sha256 } from "#src/hash.ts";
+import { decodeWasmText } from "#src/native/compressed.ts";
 import { createWasmNative, WASM_ABI_VERSION } from "#src/native/wasm.ts";
 import { bytes, equivalence } from "./kernels.ts";
 
@@ -9,6 +10,24 @@ const module = () => readFile(new URL(import.meta.resolve("#src/native/opfs.wasm
 
 describe("Wasm kernels", () => {
   equivalence(async () => await createWasmNative(await module()));
+
+  it("decodes embedded bytes on hosts with and without the native Base64 decoder", () => {
+    const text = "AAH/gA==";
+    const expected = Uint8Array.of(0, 1, 255, 128);
+    const decoded = decodeWasmText(text);
+    const original = Object.getOwnPropertyDescriptor(Uint8Array, "fromBase64");
+    let fallback: Uint8Array;
+    try {
+      Object.defineProperty(Uint8Array, "fromBase64", { configurable: true, value: undefined });
+      fallback = decodeWasmText(text);
+    } finally {
+      if (original) Object.defineProperty(Uint8Array, "fromBase64", original);
+      else Reflect.deleteProperty(Uint8Array, "fromBase64");
+    }
+    expect(decoded).toEqual(expected);
+    expect(fallback).toEqual(expected);
+    expect(decoded.buffer).not.toBe(fallback.buffer);
+  });
 
   it("accepts bytes, a Response and a compiled module, and imports nothing", async () => {
     const input = await module();
