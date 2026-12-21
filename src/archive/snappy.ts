@@ -1,18 +1,18 @@
 /** Checked Snappy framing over borrowed, exact-range bytes. @module */
 import { unpackSnappy } from "./snappy-block.ts";
 import { checksum32c } from "../crc32c.ts";
-import type { ByteSourceType } from "../source.ts";
-import { ArchiveBudget, type ArchiveLimitsType } from "./budget.ts";
-import { invalid, unsupported } from "./error.ts";
-import { createView } from "./field.ts";
+import type { ByteSource } from "../source.ts";
+import { FormatBudget, type FormatLimitsType } from "../format/budget.ts";
+import { invalid, unsupported } from "../format/error.ts";
+import { createView } from "../format/field.ts";
 
-export { ArchiveError } from "./error.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export type { ByteSourceType, SourceReadOptionsType } from "../source.ts";
+export { FormatError } from "../format/error.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export type { ByteSource, SourceReadOptionsType } from "../source.ts";
 
 /** Finite read and output budgets for one framed stream. */
-export interface SnappyOptionsType extends ArchiveLimitsType {
+export interface SnappyOptionsType extends FormatLimitsType {
   /** Cancellation for reads and iteration. The caller retains the source. */
   readonly signal?: AbortSignal;
 }
@@ -22,13 +22,13 @@ export interface SnappyOptionsType extends ArchiveLimitsType {
  * Ending iteration early leaves the remaining stream unchecked. The format has no
  * terminal checksum, so clean chunk-boundary truncation cannot be detected.
  */
-export async function* readSnappy(source: ByteSourceType, options: SnappyOptionsType = {}): AsyncGenerator<Uint8Array> {
+export async function* readSnappy(source: ByteSource, options: SnappyOptionsType = {}): AsyncGenerator<Uint8Array> {
   const { signal } = options;
   signal?.throwIfAborted();
   if (source.stability !== "immutable" && source.stability !== "provider" && source.stability !== "caller") {
     throw new TypeError("Snappy requires a stable byte source.");
   }
-  const budget = new ArchiveBudget(source, options, signal), size = source.size;
+  const budget = new FormatBudget(source, options, signal), size = source.size;
   let at = 0, identified = false;
   while (at < size) {
     const header = await budget.read(at, 4);

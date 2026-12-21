@@ -1,8 +1,8 @@
 /** Internal transport for signed HEAD and conditional range GET requests. @module */
 import { openHttpSource } from "./backend/http/client.ts";
-import { readResponse } from "./response.ts";
-import type { FetchType } from "./request.ts";
-import type { ByteSourceType, SourceReadOptionsType } from "./source.ts";
+import { readResponse } from "./client/response.ts";
+import type { FetchType } from "./client/request.ts";
+import type { ByteSource, SourceReadOptionsType } from "./source.ts";
 
 /** Give the signer the exact URL and headers that the client will send. */
 export interface SignedReadRequestType {
@@ -45,7 +45,7 @@ export async function openSignedSource(
   input: string | URL,
   options: SignedSourceOptionsType,
   profile: SignedSourceProfile,
-): Promise<ByteSourceType> {
+): Promise<ByteSource> {
   const url = new URL(input);
   if (url.protocol !== "https:" || url.username || url.password || url.hash || url.pathname === "/") {
     throw new TypeError(`${profile.name} requires an HTTPS object URL without embedded credentials or a fragment.`);

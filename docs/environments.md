@@ -48,7 +48,7 @@ worker. The application chooses the worker URL and mount.
 
 ```ts
 // opfs.worker.ts
-import { serveOpfsWorker } from "@okikio/opfs/worker";
+import { serveOpfsWorker } from "@okikio/opfs/worker/server";
 
 self.addEventListener("connect", serveOpfsWorker({ mount: "/notes" }));
 ```
@@ -102,7 +102,7 @@ sender's origin and window before accepting it. For example, a same-origin ifram
 
 ```ts
 // Frame module
-import { serveOpfsPort } from "@okikio/opfs/worker";
+import { serveOpfsPort } from "@okikio/opfs/worker/server";
 
 const serve = serveOpfsPort({ mount: "/notes" });
 window.addEventListener("message", (event) => {

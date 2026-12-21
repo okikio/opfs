@@ -1,13 +1,13 @@
 /// <reference lib="dom" />
 /// <reference lib="dom.iterable" />
 /// <reference lib="dom.asynciterable" />
-import type { OpfsAdapter } from "../../src/backend/opfs/adapter.ts";
+import type { OpfsAdapter } from "../../../src/backend/opfs/adapter.ts";
 import type {
   OpfsDirectoryHandle,
   OpfsDriver,
   OpfsFileHandle,
   OpfsWritableFileStream,
-} from "../../src/backend/opfs/driver.ts";
+} from "../../../src/backend/opfs/driver.ts";
 
 /**
  * The Playwright fixture API must stay opt-in instead of becoming an ambient Window member.

@@ -1,13 +1,14 @@
 /** Bounded public-store compatibility with Vercel Blob SDK 2.8.2 API13 wire behavior. @module */
 import { close } from "./close.ts";
 import { isBytes, toView } from "./bytes.ts";
-import type { FetchType } from "./request.ts";
-export type { FetchType } from "./request.ts";
+import type { FetchType } from "./client/request.ts";
+export type { FetchType } from "./client/request.ts";
 
 /** Fixed compatibility admission; it does not describe a stable public REST standard. */
 export const VERCEL_PROFILE = "vercel-blob-2.8.2-public-api13-v1";
 /** Explicit borrowed authority and per-operation work allowances; construction performs no I/O. */
 export interface VercelOptionsType {
+  /** Selects the pinned Vercel Blob compatibility profile before any request. */
   readonly profile: typeof VERCEL_PROFILE;
   /** Must honor AbortSignal, settle after abort and avoid hidden retries. */
   readonly fetch: FetchType;
@@ -42,61 +43,88 @@ export interface VercelOptionsType {
 }
 /** Each invocation borrows cancellation and owns its acquired response until retirement settles. */
 export interface VercelOperationType {
+  /** Cancels this call and lets it retire any acquired response. */
   readonly signal?: AbortSignal;
 }
 /** Cache validation does not establish a revision guard or permit partial responses. */
 export interface VercelGetOptionsType extends VercelOperationType {
+  /** Pass an observed ETag to revalidate a cached complete response. */
   readonly etag?: string;
 }
 /** Native overwrite intent; absence means create-only in this profile. */
 export type VercelConditionType = { readonly kind: "new" } | { readonly kind: "match"; readonly etag: string };
 /** Metadata upload, random suffixes and implicit overwrite are outside this profile. */
 export interface VercelPutOptionsType extends VercelOperationType {
+  /** Content type for the uploaded object. */
   readonly contentType: string;
+  /** Create by default, or replace only when the supplied ETag still matches. */
   readonly condition?: VercelConditionType;
 }
 /** One native expanded page; cursor remains opaque and no further page is fetched automatically. */
 export interface VercelListOptionsType extends VercelOperationType {
+  /** Return only pathnames starting with this prefix. */
   readonly prefix?: string;
+  /** Opaque continuation value returned by list. */
   readonly cursor?: string;
+  /** Maximum number of entries requested from the provider in this call. */
   readonly limit?: number;
 }
 /** Actual observed transport work, not provider-internal work or heap accounting. */
 export interface VercelWorkType {
+  /** Count of actual calls to the supplied fetch implementation. */
   readonly requests: number;
+  /** Response bytes observed by the client during this call. */
   readonly responseBytes: number;
+  /** Number of response stream reads attempted. */
   readonly readSteps: number;
 }
 /** Detached provider observations. PUT does not report size; head/list can report it separately. */
 export interface VercelBlobType {
+  /** Object pathname within the named store. */
   readonly pathname: string;
+  /** Provider-reported public content URL. */
   readonly url: string;
+  /** Provider-reported download URL. */
   readonly downloadUrl: string;
+  /** Revision validator reported by the provider when available. */
   readonly etag?: string;
+  /** Object byte length when the response includes it. */
   readonly size?: number;
+  /** Content type reported by head or list when present. */
   readonly contentType?: string;
+  /** Content disposition reported by the provider when present. */
   readonly contentDisposition?: string;
+  /** Upload timestamp reported by the provider when present. */
   readonly uploadedAt?: string;
 }
 /** A final admitted API status survives a subsequent malformed body, cancellation or retirement failure. */
 export interface VercelReceiptType {
+  /** The mutation acknowledged by the store. */
   readonly operation: "put" | "delete";
+  /** Pathname submitted with the mutation. */
   readonly pathname: string;
+  /** An admitted successful status from the account endpoint. */
   readonly status: 200;
+  /** Transport work recorded by the client before completion. */
   readonly work: VercelWorkType;
 }
 /** PUT returns native identity observations after the response has retired. */
 export interface VercelPutType extends VercelReceiptType {
+  /** Discriminator for an acknowledged PUT. */
   readonly operation: "put";
+  /** Detached object identity and provider metadata from the acknowledgement. */
   readonly blob: VercelBlobType;
 }
 /** Deletion acknowledgement does not prove lasting absence or name a deleted revision. */
 export interface VercelDeleteType extends VercelReceiptType {
+  /** Discriminator for an acknowledged deletion. */
   readonly operation: "delete";
 }
+/** Current object metadata or an absent result, with the work spent obtaining it. */
 export type VercelHeadType =
   | { readonly state: "absent"; readonly work: VercelWorkType }
   | { readonly state: "present"; readonly blob: VercelBlobType; readonly work: VercelWorkType };
+/** A complete owned byte snapshot, an absent result, or a cache revalidation result. */
 export type VercelGetType =
   | { readonly state: "absent" | "not-modified"; readonly work: VercelWorkType }
   | {
@@ -106,17 +134,26 @@ export type VercelGetType =
     readonly contentType?: string;
     readonly work: VercelWorkType;
   };
+/** One expanded list response with optional continuation and transport accounting. */
 export interface VercelListType {
+  /** Objects returned in this page. */
   readonly blobs: readonly VercelBlobType[];
+  /** Reports whether the provider has another page. */
   readonly hasMore: boolean;
+  /** Continuation for the next call when the provider returned one. */
   readonly cursor?: string;
+  /** Transport work attributed to this page. */
   readonly work: VercelWorkType;
 }
 /** Redacted admission failure; response bodies, bearer values and capability queries are never included. */
 export class VercelError extends Error {
+  /** Classifies a transport, response, budget, or capability failure. */
   readonly code: "http" | "invalid-response" | "budget-exceeded" | "capability-refused";
+  /** Identifies whether the control API or the data fetch failed. */
   readonly phase: "api" | "data";
+  /** HTTP response code when one was observed. */
   readonly status: number | undefined;
+  /** Records the failure category without including credentials or response text. */
   constructor(code: VercelError["code"], phase: "api" | "data", status?: number) {
     super(`Vercel ${phase} request failed (${code}).`);
     this.name = "VercelError";
@@ -127,9 +164,13 @@ export class VercelError extends Error {
 }
 /** Dispatch without an admitted completion is uncertain even for a returned HTTP error. Reconcile before retrying. */
 export class VercelPublicationError extends Error {
+  /** The caller must reconcile the pathname before repeating the mutation. */
   readonly outcome = "unknown";
+  /** The attempted mutation. */
   readonly operation: "put" | "delete";
+  /** Object pathname to reconcile. */
   readonly pathname: string;
+  /** Records an operation whose final outcome is unknown and retains the original cause. */
   constructor(operation: "put" | "delete", pathname: string, cause: unknown) {
     super("Vercel mutation outcome is unknown; reconcile the pathname before retrying.", { cause });
     this.name = "VercelPublicationError";
@@ -139,7 +180,9 @@ export class VercelPublicationError extends Error {
 }
 /** A later failure does not revoke the already observed successful mutation status. */
 export class VercelCompletionError extends Error {
+  /** The admitted acknowledgement that survived the later failure. */
   readonly receipt: VercelReceiptType;
+  /** Preserves the acknowledgement alongside the response or retirement failure. */
   constructor(receipt: VercelReceiptType, cause: unknown) {
     super("Vercel acknowledged the mutation before response completion or retirement failed.", { cause });
     this.name = "VercelCompletionError";
@@ -373,10 +416,15 @@ class Operation {
 
 /** Public, bounded object operations over an explicitly authorized Vercel store. */
 export interface VercelClient {
+  /** Uploads a bounded complete object with the requested publication condition. */
   put(path: string, bytes: Uint8Array, options: VercelPutOptionsType): Promise<VercelPutType>;
+  /** Returns provider metadata for the explicitly authorized object URL. */
   head(url: string, options?: VercelOperationType): Promise<VercelHeadType>;
+  /** Reads a bounded complete response for the explicitly authorized object URL. */
   get(url: string, options?: VercelGetOptionsType): Promise<VercelGetType>;
+  /** Reads a single page. Pass its returned cursor to request another page. */
   list(options?: VercelListOptionsType): Promise<VercelListType>;
+  /** Requests deletion of the identified object and returns the acknowledgement. */
   delete(
     path: string,
     url: string,

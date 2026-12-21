@@ -1,10 +1,10 @@
 /** Read one explicitly addressed object through the native Huawei Cloud OBS API. @module */
 import { openSignedSource } from "./signed-source.ts";
 import type { SignedSourceOptionsType } from "./signed-source.ts";
-import type { ByteSourceType } from "./source.ts";
+import type { ByteSource } from "./source.ts";
 
-export type { FetchType } from "./request.ts";
-export type { ByteSourceType, SourceReadOptionsType } from "./source.ts";
+export type { FetchType } from "./client/request.ts";
+export type { ByteSource, SourceReadOptionsType } from "./source.ts";
 export type {
   SignedReadRequestType as ObsReadRequestType,
   SignedSourceOptionsType as ObsSourceOptionsType,
@@ -18,7 +18,7 @@ export type {
  * range. The signer runs after those fields are set. No redirects or automatic retries
  * occur in this profile. Symbolic links are refused because their targets can change.
  */
-export function openObsSource(input: string | URL, options: SignedSourceOptionsType): Promise<ByteSourceType> {
+export function openObsSource(input: string | URL, options: SignedSourceOptionsType): Promise<ByteSource> {
   return openSignedSource(input, options, {
     name: "OBS",
     auth: ["authorization", "date", "x-obs-date", "x-obs-security-token"],

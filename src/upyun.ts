@@ -1,10 +1,10 @@
 /** Native UPYUN file metadata and whole-file downloads. @module */
 import { HttpError } from "./backend/http/client.ts";
-import type { FetchType } from "./request.ts";
-import { readResponse } from "./response.ts";
+import type { FetchType } from "./client/request.ts";
+import { readResponse } from "./client/response.ts";
 import type { SignedReadRequestType } from "./signed-source.ts";
 
-export type { FetchType } from "./request.ts";
+export type { FetchType } from "./client/request.ts";
 export type { SignedReadRequestType as UpyunReadRequestType } from "./signed-source.ts";
 
 /** Properties returned by a native HEAD request. */

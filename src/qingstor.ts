@@ -1,10 +1,10 @@
 /** Read one explicitly addressed object through the native QingStor API. @module */
 import { openSignedSource } from "./signed-source.ts";
 import type { SignedSourceOptionsType } from "./signed-source.ts";
-import type { ByteSourceType } from "./source.ts";
+import type { ByteSource } from "./source.ts";
 
-export type { FetchType } from "./request.ts";
-export type { ByteSourceType, SourceReadOptionsType } from "./source.ts";
+export type { FetchType } from "./client/request.ts";
+export type { ByteSource, SourceReadOptionsType } from "./source.ts";
 export type {
   SignedReadRequestType as QingStorReadRequestType,
   SignedSourceOptionsType as QingStorSourceOptionsType,
@@ -18,7 +18,7 @@ export type {
  * HEAD validator and exact byte extent. For an explicitly selected version, GET must
  * also confirm the version before the source returns bytes.
  */
-export function openQingStorSource(input: string | URL, options: SignedSourceOptionsType): Promise<ByteSourceType> {
+export function openQingStorSource(input: string | URL, options: SignedSourceOptionsType): Promise<ByteSource> {
   return openSignedSource(input, options, {
     name: "QingStor",
     versionParam: "version_id",

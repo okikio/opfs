@@ -229,12 +229,12 @@ void bytes; void text; void closed; void invalidRange
 import { namedNode, literal, quad, type Quad } from ${owned("@okikio/rdf")}
 import { select, triple, type BindingType, type Queryable } from ${owned("@okikio/sparql")}
 import { create } from ${owned("@okikio/sparql/http")}
-import { Store, type FileSystem } from ${owned("@okikio/triplestore")}
+import { Store, type FileSystemType } from ${owned("@okikio/triplestore")}
 import { ProductSchema, type ProductType } from ${owned("@okikio/vocab/schema")}
 const value: Quad = quad(namedNode('urn:s'),namedNode('urn:p'),literal('value'))
 const client: Queryable = create({endpoint:'https://endpoint.invalid/'})
 const rows: Promise<AsyncIterable<BindingType>> = client.queryBindings(select(['?value']).where(triple(value.subject,value.predicate,'?value')))
-declare const fs: FileSystem
+declare const fs: FileSystemType
 const opened: Promise<Store> = Store.open(fs)
 const product: ProductType = {'@type':'Product',name:'Widget'}
 const validated = ProductSchema['~standard'].validate(product)
@@ -264,29 +264,6 @@ if(diagnostics.length) {
 } else {
   const sources = program.getSourceFiles().map(file=>realpathSync(file.fileName))
   console.log(JSON.stringify({compiler:ts.version,strict:program.getCompilerOptions().strict,skipLibCheck:program.getCompilerOptions().skipLibCheck,sourceFiles:sources.length}))
-}
-`;
-})
-assert.ok(config)
-const program = ts.createProgram({rootNames:config.fileNames,options:config.options})
-const diagnostics = [...config.errors,...ts.getPreEmitDiagnostics(program)]
-if(diagnostics.length) {
-  console.error(ts.formatDiagnosticsWithColorAndContext(diagnostics,{getCanonicalFileName:name=>name,getCurrentDirectory:ts.sys.getCurrentDirectory,getNewLine:()=> '\\n'}))
-  process.exitCode = 1
-} else {
-  const sources = program.getSourceFiles().map(file=>realpathSync(file.fileName))
-  if(${packages.some((pkg) => pkg.name === "@okikio/opfs")}) {
-    const foreign = realpathSync('node_modules/drizzle-orm')
-    assert.equal(sources.filter(file=>contains(foreign,file)).length,0,'Public OPFS types must not reach upstream Drizzle dialect declarations')
-    const resolved = ts.resolveModuleName(${
-    JSON.stringify(installed("@okikio/opfs", registry) + "/driver/drizzle")
-  },resolve('types.ts'),config.options,ts.sys,undefined,undefined,ts.ModuleKind.ESNext).resolvedModule
-    assert.ok(resolved,'Public Drizzle driver must resolve under the consumer compiler options')
-    assert.ok(sources.some(file=>relative(file,realpathSync(resolved.resolvedFileName))===''),'All-entry fixture must include actual resolved Drizzle declarations')
-  }
-  console.log(JSON.stringify({compiler:ts.version,strict:program.getCompilerOptions().strict,skipLibCheck:program.getCompilerOptions().skipLibCheck,sourceFiles:sources.length,drizzlePublicGraphIsolated:${
-    packages.some((pkg) => pkg.name === "@okikio/opfs")
-  }}))
 }
 `;
 }

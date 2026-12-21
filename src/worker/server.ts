@@ -2,7 +2,7 @@
 import { createOpfsAdapter } from "../backend/opfs/adapter.ts";
 import { FileSystemError, toFileSystemError } from "../error.ts";
 import { createFileSystem } from "../filesystem/mod.ts";
-import type { FileSystemType } from "../filesystem/types.ts";
+import type { FileSystem } from "../filesystem/types.ts";
 import { normalizePath, splitPath } from "../path.ts";
 import {
   maxBytes,
@@ -15,6 +15,7 @@ import {
 
 /** Fixed host policy. The caller of the browser client cannot change these options. */
 export interface ServeOpfsWorkerOptionsType {
+  /** Absolute OPFS directory shared by the ports accepted by this server. */
   readonly mount: string;
   /** Maximum time without a heartbeat, including after a tab crashes. Defaults to two minutes. */
   readonly idleTimeoutMs?: number;
@@ -27,9 +28,9 @@ export function serveOpfsPort(options: ServeOpfsWorkerOptionsType): (port: Messa
   if (!Number.isSafeInteger(idleTimeoutMs) || idleTimeoutMs < 300 || idleTimeoutMs > 2_147_483_647) {
     throw new RangeError("idleTimeoutMs must be between 300 and 2,147,483,647 milliseconds.");
   }
-  let fileSystem: Promise<FileSystemType> | undefined;
+  let fileSystem: Promise<FileSystem> | undefined;
   const admitted = new WeakSet<MessagePort>();
-  async function open(): Promise<FileSystemType> {
+  async function open(): Promise<FileSystem> {
     let root = await navigator.storage.getDirectory();
     for (const part of splitPath(mount)) root = await root.getDirectoryHandle(part, { create: true });
     return createFileSystem(createOpfsAdapter(root), { coordination: "auto" });

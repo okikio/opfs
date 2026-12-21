@@ -1,19 +1,19 @@
 /** Read one record from a caller-supplied compressed WARC extent. @module */
 import { collectBytes } from "../../stream/mod.ts";
 import { assertExtent, createByteSource } from "../../source.ts";
-import type { ByteSourceType } from "../../source.ts";
-import { decompressStream } from "../compress.ts";
-import type { CompressionOptionsType } from "../compress.ts";
-import { ArchiveBudget } from "../budget.ts";
-import { invalid, unsupported } from "../error.ts";
+import type { ByteSource } from "../../source.ts";
+import { decompressStream } from "../../codec/native.ts";
+import type { CompressionOptionsType } from "../../codec/native.ts";
+import { FormatBudget } from "../../format/budget.ts";
+import { invalid, unsupported } from "../../format/error.ts";
 import { openWarc } from "./mod.ts";
-import type { WarcArchiveType } from "./mod.ts";
+import type { WarcArchive } from "./mod.ts";
 
-export type { ByteSourceType, SourceReadOptionsType } from "../../source.ts";
-export type { CompressionOptionsType } from "../compress.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../budget.ts";
+export type { ByteSource, SourceReadOptionsType } from "../../source.ts";
+export type { CompressionOptionsType } from "../../codec/native.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 export type {
-  WarcArchiveType,
+  WarcArchive,
   WarcEntryType,
   WarcFieldType,
   WarcReadOptionsType,
@@ -39,16 +39,16 @@ export interface WarcGzipRangeType {
  * reads. The source remains borrowed.
  */
 export async function openWarcGzipRecord(
-  source: ByteSourceType,
+  source: ByteSource,
   range: WarcGzipRangeType,
   options: CompressionOptionsType = {},
-): Promise<WarcArchiveType> {
+): Promise<WarcArchive> {
   const { offset, length } = range;
   const policy = { ...options };
   if (source.stability === undefined) throw unsupported("Indexed WARC gzip requires stable source evidence.");
   assertExtent(source.size, offset, length);
   if (length < 20) throw invalid("Truncated WARC gzip member.");
-  const budget = new ArchiveBudget(source, policy, policy.signal);
+  const budget = new FormatBudget(source, policy, policy.signal);
   const { ledger, ...limits } = policy;
   // The input owner charges physical reads. The codec charges decoded and output
   // bytes before passing them to the collector.

@@ -12,7 +12,7 @@
  *
  * @module
  */
-import { ArchiveError, invalid } from "../../format/error.ts";
+import { FormatError, invalid } from "../../format/error.ts";
 import { assertInteger } from "../../format/budget.ts";
 
 /** One CDXJ line, parsed. */
@@ -159,11 +159,11 @@ export function parseCdxj(text: string, options: CdxjLimitsType = {}): CdxjRecor
   const { maxCharacters = 4 * 1024 * 1024, maxRecords = 10_000 } = options;
   assertInteger(maxCharacters, "CDXJ character limit");
   assertInteger(maxRecords, "CDXJ record limit");
-  if (text.length > maxCharacters) throw new ArchiveError("budget-exceeded", "CDXJ character limit exceeded.");
+  if (text.length > maxCharacters) throw new FormatError("budget-exceeded", "CDXJ character limit exceeded.");
   const records: CdxjRecordType[] = [];
   for (const [index, line] of text.split("\n").entries()) {
     if (line.trim() === "") continue;
-    if (records.length >= maxRecords) throw new ArchiveError("budget-exceeded", "CDXJ record limit exceeded.");
+    if (records.length >= maxRecords) throw new FormatError("budget-exceeded", "CDXJ record limit exceeded.");
     const first = line.indexOf(" ");
     const second = line.indexOf(" ", first + 1);
     if (first < 1 || second < 0) throw invalid(`CDXJ line ${index + 1} needs a key, a timestamp and JSON.`);
@@ -197,3 +197,6 @@ export function parseCdxj(text: string, options: CdxjLimitsType = {}): CdxjRecor
   }
   return records;
 }
+
+/** Former name for {@link surt}. */
+export { surt as getSurt };

@@ -8,6 +8,7 @@ export { serveOpfsPort, serveOpfsWorker, type ServeOpfsWorkerOptionsType } from 
 
 /** Verifies the mount already chosen by the host of a transferred port. */
 export interface ConnectOpfsPortOptionsType {
+  /** Expected host path. The handshake rejects a server mounted elsewhere. */
   readonly mount: string;
   /** Time to wait for one reply before retiring the session. Defaults to 30 seconds. */
   readonly replyTimeoutMs?: number;
@@ -15,19 +16,25 @@ export interface ConnectOpfsPortOptionsType {
 
 /** One owned connection and an optional source of worker startup errors. */
 export interface OpfsWorkerEndpointType {
+  /** Transfers ownership of the connected port to the returned session. */
   readonly port: MessagePort;
+  /** Optional worker event source for detecting startup and message failures. */
   readonly errors?: Pick<EventTarget, "addEventListener" | "removeEventListener">;
 }
 
 /** Browser constructor options, including options exposed only by SharedWorker. */
 export interface OpfsSharedWorkerOptionsType extends WorkerOptions {
+  /** Pass through the browser request to keep the worker alive briefly after its last document detaches. */
   readonly extendedLifetime?: boolean;
+  /** Pass through the browser cookie policy when it supports this option. */
   readonly sameSiteCookies?: "all" | "none";
 }
 
 /** Selects a SharedWorker instance and verifies its mount. */
 export interface ConnectOpfsWorkerOptionsType extends ConnectOpfsPortOptionsType {
+  /** Application-owned script URL for the native or supplied worker constructor. */
   readonly url: string | URL;
+  /** Names the browser worker instance when no name is set in workerOptions. */
   readonly name?: string;
   /** SharedWorker options. Defaults to module. A name here takes precedence over name above. */
   readonly workerOptions?: OpfsSharedWorkerOptionsType;
@@ -37,6 +44,7 @@ export interface ConnectOpfsWorkerOptionsType extends ConnectOpfsPortOptionsType
 
 /** One tab's buffered operations. Each session owns its port and has an independent close. */
 export interface OpfsWorkerSessionType extends AsyncDisposable {
+  /** The mount confirmed by the host during the handshake. */
   readonly mount: string;
   /** Returns a snapshot of a file of at most 8 MiB. */
   readFile(path: string): Promise<Uint8Array>;

@@ -3,11 +3,11 @@
  *
  * `node tools/check/docs.ts`
  *
- * Each subpath in `deno.json` `exports` is a page on JSR. This check runs `deno doc --lint` over all of the entry files
+ * Each subpath in `deno.jsonc` `exports` is a page on JSR. This check runs `deno doc --lint` over all of the entry files
  * at once, so a symbol that only one subpath exports is checked too:
  *
  * ```text
- *   deno.json exports ─► deno doc --lint <every entry file> ─► findings ─► fail unless the list is empty
+ *   deno.jsonc exports ─► deno doc --lint <every entry file> ─► findings ─► fail unless the list is empty
  * ```
  *
  * One kind of finding is accepted. Zod schemas have types such as `ZodObject<…, $strict>`, and `z.infer` gives
@@ -57,7 +57,7 @@ export function accepted(finding: FindingType): boolean {
 }
 
 if (import.meta.main) {
-  const map = (JSON.parse(readFileSync(`${root}deno.json`, "utf8")) as { exports: Record<string, string> }).exports;
+  const map = (JSON.parse(readFileSync(`${root}deno.jsonc`, "utf8")) as { exports: Record<string, string> }).exports;
   const files = [...new Set(Object.values(map))].sort();
   const result = spawnSync("deno", ["doc", "--lint", ...files], {
     cwd: root,
