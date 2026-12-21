@@ -10,3 +10,7 @@ These files preserve the exact bytes from the repository's independently produce
 
 The files were base64-decoded and checked against the SHA-256 values in the corresponding source records. See the
 [corpus acquisition notes](../../../../../tests/fixtures/binhex/README.md) for producer provenance.
+
+The Perl `runs` record supplies `runs.hqx`, `runs.data` and `runs.resource`. The macutils `data` record supplies
+`macutils-data.hqx`. The separate native `data-crc` and `resource-crc` controls come from `negative.json`, with the same
+byte and SHA-256 checks.

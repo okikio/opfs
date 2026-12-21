@@ -164,4 +164,8 @@ reader profile.
 `opfs_core::binhex::inspect` reads an RFC 1741 version-zero header from a borrowed byte slice. Set the preamble and
 encoded input budgets and the maximum declared size of each fork. A successful result carries the original filename
 bytes, the Macintosh type and creator codes, flags, and declared data and resource lengths. Header inspection can finish
-before either fork is available. Use the TypeScript reader for fork extraction and terminal verification.
+before either fork is available. Use `opfs_core::binhex::read` with Cargo's `alloc` feature for verified ranges from
+buffered attachments, or `opfs_core::binhex::verify` to check both forks and the terminal framing without retaining
+their bytes. A data read checks the full data fork. A resource read also checks the preceding data fork and closing
+framing. Producer compatibility is explicit. Use the TypeScript reader for a borrowed remote source, streaming output,
+or an unverified prefix.

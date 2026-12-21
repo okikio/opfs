@@ -190,15 +190,16 @@ export const proofs: readonly ProofType[] = [
     lanes: ["cargo_scalar"],
     component: true,
     scope:
-      "Verified RFC 1741 version-zero header fields and declared fork lengths. Fork decoding and terminal framing remain open.",
-    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--lib", "binhex::tests"]],
+      "Buffered BinHex headers, exact fork ranges, CRC refusal and explicit producer padding in Cargo. Streaming and host bindings remain open.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "alloc", "--lib", "binhex::tests"]],
   },
   {
     id: "binhex-wasi",
     records: ["archive-binhex"],
     lanes: ["wasi_host"],
     component: true,
-    scope: "The same header contract exercised inside the Node WASI Preview 1 host.",
+    scope:
+      "Buffered BinHex fork reads and terminal verification inside Node WASI Preview 1; browser artifacts are separate.",
     commands: [["node", "tools/catalog/wasi.ts", "alloc", "binhex::tests"]],
   },
   restricted(
