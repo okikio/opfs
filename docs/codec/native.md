@@ -330,6 +330,37 @@ let size = encode_fixed_parallel(
 let gzip = &output[..size];
 ```
 
+### Use the threaded writer from JavaScript or C
+
+`createNodeNative(addon)` exposes `writeFixedDeflateParallel` when the addon exports it. For C ABI through JavaScript,
+pass `{ deflateWriteFixedParallel: true }` to `createFfiNative` to require the symbol when opening the library. The
+default native builds include this capability. A native build with Cargo's default features disabled can expose it by
+enabling `threads`.
+
+```ts
+const write = native.writeFixedDeflateParallel;
+if (write) {
+  const gzip = write(source, "gzip", 4, maxOutputBytes);
+}
+```
+
+The worker limit is a positive 32-bit integer. The encoder uses at most four workers and joins them before the
+synchronous call returns. It can borrow a private, fixed backing for the duration of the call. If the source is backed
+by shared memory, the JavaScript adapters copy the bytes first. Synchronize concurrent writers before making the call
+when the input must represent a consistent snapshot.
+
+```c
+int32_t opfs_deflate_fixed_write_parallel(
+    const uint8_t *source, size_t source_len, uint32_t format,
+    uint8_t *destination, uint32_t capacity, uint32_t workers);
+```
+
+Use `<stdint.h>` and `<stddef.h>` for the declaration. The format codes are `0` for raw, `1` for zlib, and `2` for gzip.
+The call returns the byte count or a negative status, including `-14` for worker failure. Provide disjoint source and
+destination ranges and keep them valid until the call returns. The source must be immutable and the destination
+exclusively writable. A null source is allowed at length zero. On failure the destination keeps its original bytes. On
+success only the returned byte count is written.
+
 ## Optional Brotli and Zstandard
 
 ```ts

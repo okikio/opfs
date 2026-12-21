@@ -461,6 +461,54 @@ pub fn deflate_fixed_write(source: Uint8Array, format: u32, capacity: f64) -> na
         .map_err(|status| napi::Error::from_reason(format!("DEFLATE write failed ({status})")))
 }
 
+/// Write one fixed stream with a nonzero worker limit using a borrowed ArrayBuffer range.
+/// SharedArrayBuffer is refused at this boundary. The scoped workers join before returning.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[napi]
+#[allow(unsafe_code)]
+pub fn deflate_fixed_write_parallel(
+    #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+    offset: f64,
+    length: f64,
+    format: f64,
+    capacity: f64,
+    workers: f64,
+) -> napi::Result<Uint8Array> {
+    use opfs_core::deflate::binding;
+
+    use napi::bindgen_prelude::{ArrayBuffer, JsValue};
+
+    // The buffer-info API can expose shared backing. Check the brand before creating a Rust slice.
+    if !source.is_arraybuffer()? {
+        return Err(napi::Error::from_reason("DEFLATE input must be an ArrayBuffer."));
+    }
+    // SAFETY: Node-API confirmed this is a non-shared ArrayBuffer. The view and every worker
+    // are scoped to the synchronous call, with no JavaScript re-entry while reading its bytes.
+    let source = unsafe { source.cast::<ArrayBuffer<'_>>()? };
+    let result = (|| {
+        let integer = |value: f64| {
+            if value.fract() == 0.0 && (0.0..=u32::MAX as f64).contains(&value) {
+                Ok(value as u32)
+            } else {
+                Err(binding::RANGE)
+            }
+        };
+        let offset = integer(offset)? as usize;
+        let length = integer(length)? as usize;
+        let input = source
+            .get(offset..)
+            .and_then(|remaining| remaining.get(..length))
+            .ok_or(binding::RANGE)?;
+        binding::write_fixed_parallel(input, integer(format)?, integer(capacity)?, integer(workers)?)
+    })();
+    result
+        .map(|mut bytes| {
+            bytes.shrink_to_fit();
+            Uint8Array::new(bytes)
+        })
+        .map_err(|status| napi::Error::from_reason(format!("DEFLATE write failed ({status})")))
+}
+
 /// Validates the bounded metadata sent by the portable S3 host.
 #[napi]
 pub fn s3_check(frame: Uint8Array) -> i32 {

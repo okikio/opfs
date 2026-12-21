@@ -24,13 +24,16 @@ import {
   admitDeflateEncodeStream,
   admitDeflateStep,
   admitDeflateStream,
+  admitDeflateWorkers,
   admitDeflateWrite,
   checkDeflateStatus,
   type CreateDeflateDecoder,
   type CreateDeflateEncoder,
+  type DeflateParallelWrite,
   type DeflateRead,
   deflateStep,
   type DeflateWrite,
+  fixedWritten,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
@@ -68,6 +71,15 @@ export interface NodeAddon {
   deflateRead?(source: Uint8Array, format: number, length: number): Uint8Array;
   deflateWrite?(source: Uint8Array, format: number, length: number): Uint8Array;
   deflateFixedWrite?(source: Uint8Array, format: number, capacity: number): Uint8Array;
+  /** The raw entry point borrows a non-shared backing and an exact subrange until its workers join. */
+  deflateFixedWriteParallel?(
+    source: ArrayBuffer,
+    offset: number,
+    length: number,
+    format: number,
+    capacity: number,
+    workers: number,
+  ): Uint8Array;
   binhexRead?(source: Uint8Array, offset: number, length: number, flags: number): { bytes: Uint8Array; status: number };
   xzRead?(source: Uint8Array, offset: number, length: number): Uint8Array;
   /** Advances a CRC-32 register over `bytes`. */
@@ -126,6 +138,19 @@ export interface NodeNative extends Native {
   readonly lzma: LzmaKernel;
 }
 
+/** Map only the write statuses owned by the addon. Preserve other host errors. */
+function deflateWriteResult(write: () => Uint8Array): Uint8Array {
+  try {
+    return write();
+  } catch (error) {
+    if (error instanceof Error) {
+      const status = /^DEFLATE write failed \((-\d+)\)$/.exec(error.message)?.[1];
+      if (status) checkDeflateStatus(Number(status));
+    }
+    throw error;
+  }
+}
+
 /** Throws the TypeScript kernel's error for an addon status. */
 function check(status: number): number {
   if (status <= LZ4_STATUS_BASE - 1) throw blockError(LZ4_STATUS_BASE - status);
@@ -181,22 +206,28 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     const encode = fixed ? addon.deflateFixedWrite : addon.deflateWrite;
     if (!encode) throw new TypeError("This addon build does not expose the requested DEFLATE writer.");
     const { bytes, mode, length } = admitDeflateWrite(source, format, limit, fixed);
-    try {
-      return encode.call(addon, toRequestBytes(bytes), mode, length);
-    } catch (error) {
-      if (error instanceof Error) {
-        const status = /^DEFLATE write failed \((-\d+)\)$/.exec(error.message)?.[1];
-        if (status) checkDeflateStatus(Number(status));
-      }
-      throw error;
-    }
+    return deflateWriteResult(() => encode.call(addon, toRequestBytes(bytes), mode, length));
   }
+
+  const parallel = addon.deflateFixedWriteParallel;
+  const writeFixedDeflateParallel: DeflateParallelWrite | undefined = parallel &&
+    ((source, format, workers, maxOutputBytes) => {
+      admitDeflateWorkers(workers);
+      const { bytes, mode, length } = admitDeflateWrite(source, format, maxOutputBytes, true);
+      const input = toRequestBytes(bytes);
+      const output = deflateWriteResult(() =>
+        parallel.call(addon, input.buffer, input.byteOffset, input.byteLength, mode, length, workers)
+      );
+      fixedWritten(output.byteLength, length);
+      return output;
+    });
 
   return {
     backend: "node",
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
+    ...(writeFixedDeflateParallel ? { writeFixedDeflateParallel } : {}),
     checkS3(frame) {
       if (!addon.s3Check) throw new TypeError("This addon build does not expose S3.");
       if (frame.length > 2048) return -23;

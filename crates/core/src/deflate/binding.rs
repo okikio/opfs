@@ -22,6 +22,8 @@ pub const INVALID: i32 = -11;
 pub const CHECKSUM: i32 = -12;
 /// A framed preset dictionary was requested.
 pub const DICTIONARY: i32 = -13;
+/// A native worker could not finish the encoding job.
+pub const WORKER: i32 = -14;
 
 /// Decode raw (0), zlib (1) or gzip (2) into private memory and return only after exact verification.
 ///
@@ -85,21 +87,47 @@ pub fn write(input: &[u8], format: u32, length: u32) -> Result<Vec<u8>, i32> {
 /// # Errors
 /// Rejects an invalid selector, budget or allocation before publishing bytes.
 pub fn write_fixed(input: &[u8], format: u32, capacity: u32) -> Result<Vec<u8>, i32> {
+    fixed_output(input, format, capacity, |format, output, limits| {
+        let mut scratch = zeros(FIXED_SCRATCH_BYTES)?;
+        let mut index = zeros(FIXED_MATCH_SLOTS)?;
+        encode_fixed(format, input, output, &mut scratch, &mut index, limits).map_err(encode_status)
+    })
+}
+
+/// Encode one complete stream through bounded native workers and publish only on success.
+///
+/// # Errors
+/// Rejects a zero worker limit, invalid selector, budget, allocation or worker failure.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub fn write_fixed_parallel(input: &[u8], format: u32, capacity: u32, workers: u32) -> Result<Vec<u8>, i32> {
+    let workers = core::num::NonZeroUsize::new(workers as usize).ok_or(RANGE)?;
+    fixed_output(input, format, capacity, |format, output, limits| {
+        super::encode_fixed_parallel(format, input, output, limits, workers).map_err(|error| match error {
+            super::ParallelEncodeError::Encode(error) => encode_status(error),
+            super::ParallelEncodeError::Worker => WORKER,
+        })
+    })
+}
+
+fn fixed_output(
+    input: &[u8],
+    format: u32,
+    capacity: u32,
+    encode: impl FnOnce(Format, &mut [u8], EncodeLimits) -> Result<usize, i32>,
+) -> Result<Vec<u8>, i32> {
     let capacity = capacity as usize;
     if input.len() > MAX_OUTPUT || capacity > MAX_INPUT {
         return Err(BUDGET);
     }
     let format = framing(format)?;
     let bound = stored_size(format, input.len()).ok_or(BUDGET)?.min(capacity);
-    let mut scratch = zeros(FIXED_SCRATCH_BYTES)?;
-    let mut index = zeros(FIXED_MATCH_SLOTS)?;
     let mut output = zeros(bound)?;
     let limits = EncodeLimits {
         input_bytes: input.len(),
         output_bytes: bound,
         blocks: MAX_BLOCKS as usize,
     };
-    let written = encode_fixed(format, input, &mut output, &mut scratch, &mut index, limits).map_err(encode_status)?;
+    let written = encode(format, &mut output, limits)?;
     output.truncate(written);
     Ok(output)
 }

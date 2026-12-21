@@ -317,7 +317,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["c_abi", "napi_rs"],
     component: true,
     scope:
-      "C ABI and Node-API verify buffered and incremental raw, zlib and gzip reads and both write strategies, including cancellation.",
+      "C ABI and Node-API verify buffered and incremental raw, zlib and gzip reads and writes, including threaded buffered fixed writes, shared input and budget refusal.",
     commands: [
       ["mise", "run", "build:native"],
       ["node", "--test", "tests/native/ffi.native.test.ts", "tests/native/addon.native.test.ts"],

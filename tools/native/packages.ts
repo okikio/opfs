@@ -159,6 +159,19 @@ declare const addon: {
   readonly Xxh32: new () => Checksum & { digest(): number };
   lz4Measure(block: Uint8Array, history: number, maximum: number): number;
   lz4Decode(block: Uint8Array, history: Uint8Array, length: number): Uint8Array;
+  readonly Bzip: new (blockBytes: number) => {
+    start(alphabet: Uint8Array, selectors: Uint8Array, lengths: Uint8Array, trees: number, origin: number): boolean;
+    run(op: number, window: Uint8Array, bit: number, numbers: Float64Array, outLength: number): Float64Array;
+    output(): Uint8Array;
+  };
+  readonly Lzma: new (dictionary: number) => {
+    call(op: number, window: Uint8Array, numbers: Float64Array, outLength: number): Float64Array;
+    output(): Uint8Array;
+  };
+  deflateFixedWrite(source: Uint8Array, format: number, capacity: number): Uint8Array;
+  deflateFixedWriteParallel(
+    source: ArrayBuffer, offset: number, length: number, format: number, capacity: number, workers: number,
+  ): Uint8Array;
 };
 export = addon;
 `;
@@ -219,12 +232,19 @@ function pack(folder: string, into: string): string {
   return join(into, name);
 }
 
-/** The check that a consumer runs on each runtime: the loader picks this host's addon, and CRC-32 is right. */
-const consumerCheck = `import addon from "${loader}";
+/** Verify the installed loader, checksum and bounded threaded writer from an external consumer. */
+const consumerCheck = `import { deepStrictEqual } from "node:assert/strict";
+import { gunzipSync } from "node:zlib";
+import addon from "${loader}";
 const bytes = new TextEncoder().encode("123456789");
 if (addon.ABI_VERSION !== 1) throw new Error("protocol " + addon.ABI_VERSION);
 if (((addon.crc32(bytes, 0xffffffff) ^ 0xffffffff) >>> 0) !== 0xcbf43926) throw new Error("CRC-32 mismatch");
-console.log("loaded the addon through ${loader}");
+const source = Uint8Array.from({ length: 512 * 1024 }, (_, index) => index % 251);
+const expected = addon.deflateFixedWrite(source, 2, source.byteLength);
+const gzip = addon.deflateFixedWriteParallel(source.buffer, 0, source.byteLength, 2, expected.byteLength, 4);
+deepStrictEqual(gzip, expected);
+deepStrictEqual(new Uint8Array(gunzipSync(gzip, { maxOutputLength: source.byteLength })), source);
+console.log("verified the checksum and threaded writer through ${loader}");
 `;
 
 /** Installs the packed loader and this host's platform package into an empty consumer and loads them. */

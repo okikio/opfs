@@ -8,7 +8,7 @@
  * @module
  */
 
-import type { CreateDeflateDecoder, CreateDeflateEncoder } from "./deflate.ts";
+import type { CreateDeflateDecoder, CreateDeflateEncoder, DeflateParallelWrite } from "./deflate.ts";
 
 /** An incremental check or digest that follows a message in chunks. */
 export interface Checksum {
@@ -150,6 +150,8 @@ export interface Native {
   readonly createDeflateEncoder?: CreateDeflateEncoder;
   /** Opens a bounded raw, zlib or gzip fixed-match encoder. */
   readonly createFixedDeflateEncoder?: CreateDeflateEncoder;
+  /** Writes a complete fixed-match stream with a caller-supplied native worker limit. */
+  readonly writeFixedDeflateParallel?: DeflateParallelWrite;
   /** Advances a CRC-32 register over `bytes`. The register starts at `0xffffffff`; the caller applies the final XOR. */
   readonly crc32?: (bytes: Uint8Array, state?: number) => number;
   /** Opens a CRC-64/XZ check. */

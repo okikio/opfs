@@ -8,6 +8,7 @@ import {
   deflateEquivalence,
   deflateWriteEquivalence,
   fixedDeflateEquivalence,
+  parallelDeflateEquivalence,
   streamingDeflateEquivalence,
   streamingDeflateWriteEquivalence,
 } from "#tests/native/deflate.ts";
@@ -52,6 +53,16 @@ describe("C ABI kernels through this runtime's FFI", () => {
     await deflateWriteEquivalence(native.writeDeflate);
     await streamingDeflateWriteEquivalence(native);
     await fixedDeflateEquivalence(native);
+  });
+
+  it("writes one fixed stream through native threads and closes the opted-in writer", async () => {
+    const ffi = await host();
+    using skipped = createFfiNative(library, ffi);
+    expect(skipped.writeFixedDeflateParallel).toBeUndefined();
+    using native = createFfiNative(library, ffi, { deflateWriteFixed: true, deflateWriteFixedParallel: true });
+    parallelDeflateEquivalence(native);
+    native[Symbol.dispose]();
+    expect(() => native.writeFixedDeflateParallel?.(new Uint8Array(), "gzip", 4)).toThrow(TypeError);
   });
 
   it("reads a verified BinHex fork through the C ABI", async () => {

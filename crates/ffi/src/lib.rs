@@ -618,6 +618,50 @@ pub unsafe extern "C" fn opfs_deflate_fixed_write(
     destination: *mut u8,
     capacity: u32,
 ) -> i32 {
+    // SAFETY: the caller supplies the readable and writable ranges for the entire call.
+    unsafe {
+        write_fixed(source, source_len, destination, capacity, |source| {
+            opfs_core::deflate::binding::write_fixed(source, format, capacity)
+        })
+    }
+}
+
+/// Write one fixed stream with a nonzero worker limit. At most four native workers run.
+/// Returns the written size or a negative status. Refusals leave the destination untouched.
+///
+/// # Safety
+/// Source and destination must be valid and disjoint for their declared extents. The source stays
+/// immutable and the destination stays exclusively writable until the call and all workers finish.
+/// An empty source may use a null pointer.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_deflate_fixed_write_parallel(
+    source: *const u8,
+    source_len: usize,
+    format: u32,
+    destination: *mut u8,
+    capacity: u32,
+    workers: u32,
+) -> i32 {
+    // SAFETY: the caller supplies the readable and writable ranges until the scoped workers join.
+    unsafe {
+        write_fixed(source, source_len, destination, capacity, |source| {
+            opfs_core::deflate::binding::write_fixed_parallel(source, format, capacity, workers)
+        })
+    }
+}
+
+/// Check the extent before borrowing input and copy the completed private result only on success.
+///
+/// # Safety
+/// Caller ranges must meet the pointer contract of the exported fixed writers.
+unsafe fn write_fixed(
+    source: *const u8,
+    source_len: usize,
+    destination: *mut u8,
+    capacity: u32,
+    encode: impl FnOnce(&[u8]) -> Result<Vec<u8>, i32> + UnwindSafe,
+) -> i32 {
     guard(|| {
         use opfs_core::deflate::binding;
         if source_len > binding::MAX_OUTPUT || capacity as usize > binding::MAX_INPUT {
@@ -629,7 +673,7 @@ pub unsafe extern "C" fn opfs_deflate_fixed_write(
         let Some(source) = input(source, source_len) else {
             return RANGE;
         };
-        let encoded = match binding::write_fixed(source, format, capacity) {
+        let encoded = match encode(source) {
             Ok(bytes) => bytes,
             Err(status) => return status,
         };
@@ -779,6 +823,37 @@ mod tests {
                 ),
                 STALE
             );
+        }
+    }
+
+    #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+    #[test]
+    fn deflate_parallel_write_keeps_destination_untouched_on_failure() {
+        const LENGTH: usize = 512 * 1024 + 5;
+        const CAPACITY: u32 = 32 * 1024;
+        let source = vec![b'P'; LENGTH];
+        let mut output = vec![0xa5; CAPACITY as usize];
+        // SAFETY: the ranges are separate and valid for the encoded and declared extents.
+        unsafe {
+            let size = opfs_deflate_fixed_write_parallel(source.as_ptr(), LENGTH, 2, output.as_mut_ptr(), CAPACITY, 4);
+            assert!(size > 0 && (size as u32) < CAPACITY);
+            assert!(output[size as usize..].iter().all(|&byte| byte == 0xa5));
+            output.fill(0xa5);
+            for (limit, workers, status) in [
+                (size as u32 - 1, 4, opfs_core::deflate::binding::BUDGET),
+                (CAPACITY, 0, RANGE),
+            ] {
+                assert_eq!(
+                    opfs_deflate_fixed_write_parallel(source.as_ptr(), LENGTH, 2, output.as_mut_ptr(), limit, workers),
+                    status
+                );
+                assert!(output.iter().all(|&byte| byte == 0xa5));
+            }
+            assert_eq!(
+                opfs_deflate_fixed_write_parallel(core::ptr::null(), 0, 0, output.as_mut_ptr(), 2, 4),
+                2
+            );
+            assert_eq!(&output[..2], &[3, 0]);
         }
     }
 

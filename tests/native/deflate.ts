@@ -298,6 +298,49 @@ export async function streamingDeflateWriteEquivalence(
   expect(() => final.step(new Uint8Array(), 1, true)).toThrow("closed");
 }
 
+/** Verify the threaded buffered writer with multiple native batches and an independent inflater. */
+export function parallelDeflateEquivalence(
+  native: Native & { readonly writeFixedDeflate: DeflateWrite },
+): void {
+  const parallel = native.writeFixedDeflateParallel;
+  if (!parallel) throw new Error("The backend does not expose the native parallel DEFLATE writer.");
+  const size = 640 * 1024 + 31;
+  const backing = new Uint8Array(size + 10);
+  const plain = backing.subarray(5, -5);
+  let seed = 0x13579bdf;
+  for (let at = 0; at < size; at++) {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    plain[at] = Math.floor(at / 16384) % 3 === 0 ? seed : at % 251;
+  }
+  const shared = new Uint8Array(new SharedArrayBuffer(size + 2), 1, size);
+  shared.set(plain);
+  for (
+    const [format, decode] of [
+      ["deflate-raw", inflateRawSync],
+      ["deflate", inflateSync],
+      ["gzip", gunzipSync],
+    ] as const
+  ) {
+    const expected = native.writeFixedDeflate(plain, format);
+    const packed = parallel(plain, format, 4, expected.byteLength);
+    const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+    expect(digest(packed)).toBe(digest(expected));
+    expect(digest(decode(packed, { maxOutputLength: size }))).toBe(digest(plain));
+    expect(digest(parallel(shared, format, 2, expected.byteLength))).toBe(digest(expected));
+    expect(digest(parallel(plain, format, 1, expected.byteLength))).toBe(digest(expected));
+    expect(() => parallel(plain, format, 4, expected.byteLength - 1)).toThrow("admitted");
+    expect(() => parallel(plain, format, 4, native.writeFixedDeflate(new Uint8Array(), format).length)).toThrow(
+      "admitted",
+    );
+  }
+  expect(parallel(new Uint8Array(), "deflate-raw", 4)).toEqual(Uint8Array.of(3, 0));
+  for (const workers of [0, -1, 1.5, Number.NaN, 0x1_0000_0000]) {
+    expect(() => parallel(plain, "gzip", workers)).toThrow(RangeError);
+  }
+}
+
 /** Check the fixed ABI against the exact TypeScript wire and an independent inflater. */
 export async function fixedDeflateEquivalence(
   native: Native & { readonly writeFixedDeflate: DeflateWrite },

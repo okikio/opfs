@@ -16,6 +16,24 @@ export type DeflateWrite = (
   maxOutputBytes?: number,
 ) => Uint8Array;
 
+/**
+ * Encodes one complete fixed-match stream synchronously. The worker limit is positive.
+ * The native encoder starts at most four workers and processes small inputs sequentially.
+ */
+export type DeflateParallelWrite = (
+  source: Uint8Array,
+  format: DeflateFormat,
+  workers: number,
+  maxOutputBytes?: number,
+) => Uint8Array;
+
+/** Check the worker limit before crossing the native u32 boundary. */
+export function admitDeflateWorkers(workers: number): void {
+  if (!Number.isInteger(workers) || workers < 1 || workers > 0xffff_ffff) {
+    throw new RangeError("Invalid DEFLATE worker limit.");
+  }
+}
+
 /** Validate the exact stored length or reserve a bounded fixed output before allocating. */
 export function admitDeflateWrite(
   source: Uint8Array,
@@ -174,6 +192,8 @@ export function checkDeflateStatus(status: number): void {
       throw new FormatError("checksum-mismatch", "DEFLATE frame checksum failed.");
     case -13:
       throw new FormatError("unsupported-profile", "Preset-dictionary zlib streams are unsupported.");
+    case -14:
+      throw new Error("A native DEFLATE worker could not finish encoding.");
     default:
       throw new Error(`DEFLATE binding returned unexpected status ${status}.`);
   }

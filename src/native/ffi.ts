@@ -26,10 +26,12 @@ import {
   admitDeflateEncodeStream,
   admitDeflateStep,
   admitDeflateStream,
+  admitDeflateWorkers,
   admitDeflateWrite,
   checkDeflateStatus,
   type CreateDeflateDecoder,
   type CreateDeflateEncoder,
+  type DeflateParallelWrite,
   type DeflateRead,
   deflateStep,
   type DeflateWrite,
@@ -99,6 +101,14 @@ export interface FfiSymbolsType {
   opfs_deflate_read?(source: Uint8Array, size: number, format: number, out: Uint8Array, length: number): number;
   opfs_deflate_write?(source: Uint8Array, size: number, format: number, out: Uint8Array, length: number): number;
   opfs_deflate_fixed_write?(source: Uint8Array, size: number, format: number, out: Uint8Array, length: number): number;
+  opfs_deflate_fixed_write_parallel?(
+    source: Uint8Array,
+    size: number,
+    format: number,
+    out: Uint8Array,
+    length: number,
+    workers: number,
+  ): number;
   opfs_binhex_read?(
     source: Uint8Array,
     size: number,
@@ -217,6 +227,7 @@ function definitions(
     readonly deflateStreaming?: boolean;
     readonly deflateWriteStreaming?: boolean;
     readonly deflateWriteFixed?: boolean;
+    readonly deflateWriteFixedParallel?: boolean;
   },
 ) {
   const { pointer, size, u64, u32, i32 } = types;
@@ -229,6 +240,9 @@ function definitions(
         opfs_deflate_fixed_open: shape([u32, u32, u32, u32], u32),
         opfs_deflate_fixed_write: shape([pointer, size, u32, pointer, u32], i32),
       }
+      : {}),
+    ...(options.deflateWriteFixedParallel
+      ? { opfs_deflate_fixed_write_parallel: shape([pointer, size, u32, pointer, u32, u32], i32) }
       : {}),
     ...(options.deflateStreaming || options.deflateWriteStreaming || options.deflateWriteFixed
       ? { opfs_deflate_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32) }
@@ -258,7 +272,7 @@ function definitions(
 
 /**
  * Opens the library at `path` with the host's FFI. Throws when the protocol differs.
- * Set `xz`, `deflate` or `deflateWrite` to require the corresponding additive symbol at load time.
+ * Options such as `xz`, `deflate` and `deflateWriteFixedParallel` require their symbols at load time.
  */
 export function createFfiNative(
   path: string,
@@ -272,6 +286,7 @@ export function createFfiNative(
     readonly deflateStreaming?: boolean;
     readonly deflateWriteStreaming?: boolean;
     readonly deflateWriteFixed?: boolean;
+    readonly deflateWriteFixedParallel?: boolean;
   } = {},
 ): FfiNative {
   let symbols: FfiSymbolsType;
@@ -418,11 +433,26 @@ export function createFfiNative(
   const createFixedDeflateEncoder: CreateDeflateEncoder | undefined = openFixed && runDeflate &&
     ((format, limits) => bindDeflate(openFixed, runDeflate, admitDeflateEncodeStream(format, limits, true)));
 
+  const parallel = symbols.opfs_deflate_fixed_write_parallel;
+  const writeFixedDeflateParallel: DeflateParallelWrite | undefined = parallel &&
+    ((source, format, workers, maxOutputBytes) => {
+      live();
+      admitDeflateWorkers(workers);
+      const { bytes, mode, length } = admitDeflateWrite(source, format, maxOutputBytes, true);
+      const output = new Uint8Array(length);
+      const written = fixedWritten(
+        parallel(toRequestBytes(bytes), bytes.length, mode, output, length, workers),
+        length,
+      );
+      return written === length ? output : output.slice(0, written);
+    });
+
   return {
     backend: "ffi",
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
+    ...(writeFixedDeflateParallel ? { writeFixedDeflateParallel } : {}),
     checkS3(frame) {
       live();
       const check = symbols.opfs_s3_check;

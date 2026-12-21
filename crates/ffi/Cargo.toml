@@ -12,6 +12,11 @@ publish = false
 name = "opfs"
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["threads"]
+threads = ["opfs-core/threads"]
+native-simd = ["opfs-core/native-simd"]
+
 [dependencies]
 opfs-s3 = { path = "../s3" }
 opfs-core = { workspace = true, features = ["table"] }

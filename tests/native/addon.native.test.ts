@@ -9,6 +9,7 @@ import {
   deflateEquivalence,
   deflateWriteEquivalence,
   fixedDeflateEquivalence,
+  parallelDeflateEquivalence,
   streamingDeflateEquivalence,
   streamingDeflateWriteEquivalence,
 } from "#tests/native/deflate.ts";
@@ -33,6 +34,20 @@ describe("Node-API addon kernels", () => {
     await deflateWriteEquivalence(native.writeDeflate);
     await streamingDeflateWriteEquivalence(native);
     await fixedDeflateEquivalence(native);
+  });
+
+  it("writes one fixed stream through native threads and refuses invalid raw addon ranges", () => {
+    const module = addon();
+    const native = createNodeNative(module);
+    parallelDeflateEquivalence(native);
+    const raw = module.deflateFixedWriteParallel;
+    if (!raw) throw new Error("Missing raw parallel addon entry point.");
+    expect(() => raw(new ArrayBuffer(3), 2, 2, 0, 128, 4)).toThrow("(-2)");
+    expect(() => raw(new ArrayBuffer(3), 0, 2, 0.5, 128, 4)).toThrow("(-2)");
+    expect(() => raw(new ArrayBuffer(3), 0, 2, 0, 128, 1.5)).toThrow("(-2)");
+    expect(() => raw(new SharedArrayBuffer(3) as unknown as ArrayBuffer, 0, 3, 0, 128, 4)).toThrow();
+    const { deflateFixedWriteParallel: _, ...older } = module;
+    expect(createNodeNative(older).writeFixedDeflateParallel).toBeUndefined();
   });
 
   it("reads a verified BinHex fork through the addon", async () => {
