@@ -123,3 +123,23 @@ fn only_finishes_a_complete_body() {
     assert_eq!(long.write(b"6"), Err(Error::Long));
     assert_eq!(long.finish().unwrap_err(), Error::Long);
 }
+
+#[test]
+fn foreign_receipts_match_the_cargo_range() {
+    let mut frame = alloc::vec![1, 1];
+    frame.extend(200u16.to_le_bytes());
+    frame.extend(206u16.to_le_bytes());
+    frame.extend(4u64.to_le_bytes());
+    frame.extend(8u32.to_le_bytes());
+    for field in ["folders/é object", "9", ETAG, "bytes 4-8/9", "15", "", ETAG] {
+        frame.extend((field.len() as u16).to_le_bytes());
+        frame.extend(field.as_bytes());
+    }
+    assert_eq!(wire::check(&frame), 5);
+    for truncated in 0..frame.len() {
+        assert!(wire::check(&frame[..truncated]) < 0);
+    }
+    frame.push(0);
+    assert_eq!(wire::check(&frame), -28);
+    assert_eq!(wire::check(&[0; wire::MAX_FRAME + 1]), -23);
+}
