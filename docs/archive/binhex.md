@@ -186,3 +186,7 @@ because it stops after verifying the data fork. You can also call `readBinHex` o
 library with `{ binhex: true }`. The buffered bindings cap encoded input at 32 MiB, selected output at 16 MiB, and
 decoded work at 64 MiB. Pass `{ macutilsBanner: true }` or `{ perlPadding: true }` only when selecting the corresponding
 producer profile.
+
+Use `node --expose-gc bench/native/binhex.bench.ts` to time the TypeScript and Wasm buffered paths over the same
+resource-fork workload. Set `BENCH_NATIVE=1` after `mise run build:native` to include the Node-API addon. Use
+`mise run catalog:coverage -- --id archive-binhex --run` for independent correctness checks.
