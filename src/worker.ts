@@ -1,6 +1,6 @@
 /** Opt-in browser sessions over a dedicated MessagePort. @module */
 import { FileSystemError, toFileSystemError } from "./error.ts";
-import type { StatType } from "./filesystem.ts";
+import type { StatType } from "./filesystem/types.ts";
 import { normalizePath } from "./path.ts";
 import { maxBytes, maxPending, type OperationType, ReplySchema, type ReplyValueType } from "./worker/protocol.ts";
 

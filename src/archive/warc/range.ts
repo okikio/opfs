@@ -1,5 +1,5 @@
 /** Read one record from a caller-supplied compressed WARC extent. @module */
-import { collectBytes } from "../../stream.ts";
+import { collectBytes } from "../../stream/mod.ts";
 import { assertExtent, createByteSource } from "../../source.ts";
 import type { ByteSourceType } from "../../source.ts";
 import { decompressStream } from "../compress.ts";
