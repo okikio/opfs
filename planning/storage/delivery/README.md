@@ -1,0 +1,70 @@
+# Execute the OPFS format and provider catalog
+
+Use this queue when you want to carry an exact format or provider operation from its current implementation to another
+runtime. The catalog contains 895 parent records and 136 focused records. A focused profile can reference a parent
+without sharing its acceptance evidence. The records include providers, policies, tools and research references. MediaD
+owns 31 records. The 59 reference routes remain available for lookup and crosswalks.
+
+The [delivery matrix](targets.tsv) preserves the existing Rust route review and refreshes the first implementation
+slices. It records the source and public export where known, the owner, a selected operation or implementation lead, the
+first acceptance case and the lane obligations. `mise run check:planning` compares identities, focused links, source
+paths, exports and lane values against the retained [research inputs](../research/README.md).
+
+## Find and execute the next check
+
+```sh
+mise run catalog:coverage -- --id codec-xz
+mise run catalog:coverage -- --lane ts_direct --unmapped --json
+mise run catalog:coverage -- --id codec-xz --lane ts_direct --run
+mise run catalog:coverage -- --id archive-binhex --lane cargo_scalar --lane wasi_host --run
+```
+
+Use repeated IDs or lanes to run a batch. A command shared by several records runs once. Without filters, the report
+orders the registered slices first, then the retained delivery waves and focused profiles linked to them. `--unmapped`
+shows baseline, host-required and optimization lanes that lack a maintained operation check. That includes lanes with
+only component checks. A listed command shows where to collect evidence. Its listing says nothing about the last run.
+
+The runner uses only checked-in commands from [proofs.ts](../../../tools/catalog/proofs.ts). It executes the selected
+checks in order and continues past independent failures. It saves logs and a JSON receipt under `.tmp/reports/catalog/`.
+The receipt records the revision, whether the worktree was dirty, host and Node version, commands, operation scope, and
+passed, failed or blocked results. Keep the actual logs when reporting a qualification. Repeat on each claimed host and
+use the packaged artifact when making an installation claim. Silo uses Docker and curl. The browser checks require
+installed Playwright browsers and local fixture servers, and the shared-Wasm checks also need the pinned nightly shared
+build toolchain.
+
+## Keep the execution modes independent
+
+The matrix has 34 lanes. Direct TypeScript, Workers with transferable buffers, and Workers using `SharedArrayBuffer`
+each have their own lane. Cargo scalar, native SIMD, native threads, SIMD plus native threads, C ABI, Node-API and WASI
+are separate. Raw Wasm, inline uncompressed bytes and gzip-embedded bytes each have eight combinations of SIMD, Workers
+and shared linear-memory threads. The browser combinations with threads and no worker are marked as requiring an
+execution agent. Sharing an ordinary buffer between isolated Wasm instances does not exercise shared Wasm linear memory.
+
+The direct TypeScript checks use a restricted Node process with Wasm, Worker, shared memory, Atomics and host
+compression globals absent. Node permissions deny addon loading, FFI, child processes, Workers, network and writes. The
+test harness reads local inputs; the library runs on its portable source path. Record the actual browser or restricted
+deployment separately when claiming support there. Providers still need an authorized transport on any host expected to
+talk to a real endpoint.
+
+A maintainer can start a slice by identifying the exact operation and its independent oracle. Qualify the direct
+TypeScript path as a baseline, then prove the Cargo operation against the same bytes, receipts and failures. Add foreign
+bindings and Wasm packaging only after the portable Rust operation works. Track feature combinations individually.
+Before marking a feature usable on a host, check allocation bounds, ownership, corrupt input, cancellation or cleanup
+where relevant. Measure acceleration with a separate benchmark. Format readers should keep parser effects separate from
+host I/O. Provider implementations should preserve the caller's authority and the distinction between a request accepted
+and a write confirmed.
+
+## Current slices
+
+| Slice                                                              | Executable evidence                                                                                                                   | Remaining work                                                                                                                                               |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| XZ indexed LZMA2                                                   | Restricted TypeScript, Cargo feature variants, Node-API, C ABI, WASI, private Wasm and Worker fixtures                                | Qualify a production shared-memory Worker owner before exposing it. Extended filter chains and concatenated streams need separate profiles.                  |
+| S3 revision-bound range                                            | Cargo and JS host adapters exercise exact bytes and revision checks against disposable Silo                                           | Multipart uses its own PR. Amazon S3 and other compatible endpoints still need their own provider qualifications.                                            |
+| BinHex 4.0                                                         | Restricted TypeScript fork suite, plus an allocation-free Rust header inspector executed in Cargo and Node WASI                       | Port bounded fork reads and terminal framing before claiming a Rust archive reader. Node-API, C ABI and browser module delivery still need their own checks. |
+| LZ4, BZip2, LZMA-Alone, Snappy, lzip, TAR, CAB, RAR5, 7z and QCOW2 | The first restricted TypeScript suites exercise their selected profiles                                                               | Use the exact profile's next acceptance case to drive Cargo and foreign delivery. Existing leaf kernels are not whole-format readers.                        |
+| XAR                                                                | Small TOCs and compressed members work in restricted TypeScript through the existing raw DEFLATE decoder plus a bounded zlib wrapper. | Larger compressed members still need host decompression.                                                                                                     |
+| CPIO, ARJ, LHA, ISO9660, UDF, WIM and numeric/dataset formats      | Restricted TypeScript has scoped checks for each registered profile.                                                                  | Follow the mapped operation and oracle for each Cargo port.                                                                                                  |
+
+Work through the remaining applicable records in dependency order. Reuse a protocol or codec when its case truly
+matches, and keep any stricter profile as an independent receipt. MediaD keeps rendering, audio and video work. For
+encrypted profiles, use established implementations and verify format interoperability with caller-provided keys.

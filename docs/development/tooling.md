@@ -75,6 +75,7 @@ because the Node and Deno release and packaging scripts both read it. Browser te
 | `check:security`                           | `deno audit` and osv-scanner, with reviewed, expiring exceptions in `osv-scanner.toml`                       |
 | `check:commits`                            | Conventional Commit subjects between `BASE_SHA` and `HEAD_SHA`                                               |
 | `test:deno`, `test:node`, `test:bun`       | The discovered tests for that runtime; accepts files, `--family` and `--shard i/n`                           |
+| `catalog:coverage`                         | Inspect execution obligations and run scoped format and provider checks.                                     |
 | `test:providers`                           | Provider tests against containers started by Testcontainers (Docker required)                                |
 | `test:interop`                             | Archive output compared with installed 7-Zip, bsdtar and unzip                                               |
 | `test:netlify`                             | The Netlify Blobs client against the frozen SDK closure                                                      |

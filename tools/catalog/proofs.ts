@@ -1,0 +1,320 @@
+/** Maintained commands that exercise specific operations in the matrix. @module */
+import type { LaneType } from "./matrix.ts";
+
+type CommandType = readonly [program: string, ...args: string[]];
+export interface ProofType {
+  readonly id: string;
+  readonly records: readonly string[];
+  readonly lanes: readonly LaneType[];
+  readonly scope: string;
+  /** Narrow proof that leaves part of the catalog operation open in this lane. */
+  readonly component?: true;
+  readonly commands: readonly CommandType[];
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly prerequisite?: CommandType;
+}
+
+const xz = ["compression-xz", "codec-xz"];
+const silo = ["amazon-s3"];
+const deliveries = ["raw", "inline", "gzip"] as const;
+
+const wasm = <Flags extends `simd${0 | 1}_workers${0 | 1}_threads${0 | 1}`>(flags: Flags[]) =>
+  deliveries.flatMap((delivery) => flags.map((feature) => `wasm_${delivery}_${feature}` as const));
+
+function restricted(
+  id: string,
+  records: readonly string[],
+  scope: string,
+  suite: string,
+): ProofType {
+  return {
+    id,
+    records,
+    scope: `${scope} Node with no Wasm, workers, shared memory, host compression, network or native addon access.`,
+    lanes: ["ts_direct"],
+    commands: [[
+      "node",
+      "--permission",
+      "--allow-fs-read=*",
+      "--import",
+      "./harness/restricted.ts",
+      "--test",
+      "--test-isolation=none",
+      suite,
+    ]],
+  };
+}
+
+function nativeXz(id: string, lane: LaneType, features: string): ProofType {
+  return {
+    id,
+    records: xz,
+    lanes: [lane],
+    scope: `Cargo indexed LZMA2 range and corruption checks with ${features} on the current CPU.`,
+    commands: [[
+      "cargo",
+      "test",
+      "--locked",
+      "-p",
+      "opfs-core",
+      "--no-default-features",
+      "--features",
+      features,
+      "--lib",
+      "xz::tests",
+    ]],
+  };
+}
+
+/** Ordered by the existing XZ and S3 slices, prerequisite codecs, and archive readers. */
+export const proofs: readonly ProofType[] = [
+  restricted(
+    "xz-ts",
+    xz,
+    "Indexed LZMA2 ranges, integrity receipts, and refusal of unsupported framing.",
+    "tests/archive/xz.test.ts",
+  ),
+  nativeXz("xz-cargo", "cargo_scalar", "alloc"),
+  nativeXz("xz-native-simd", "native_simd", "native-simd"),
+  nativeXz("xz-native-threads", "native_threads", "threads"),
+  nativeXz("xz-native-simd-threads", "native_simd_threads", "native-simd,threads"),
+  {
+    id: "xz-wasi",
+    records: xz,
+    lanes: ["wasi_host"],
+    scope: "Cargo indexed XZ range and corruption tests compiled to wasm32-wasip1 and executed in Node WASI Preview 1.",
+    commands: [["node", "tools/catalog/wasi.ts", "alloc", "xz::tests"]],
+  },
+  {
+    id: "xz-native-bindings",
+    records: xz,
+    lanes: ["c_abi", "napi_rs"],
+    scope: "Selected XZ ranges through the freshly built C ABI library and Node-API addon on the current Node host.",
+    commands: [
+      ["mise", "run", "build:native"],
+      ["node", "--test", "tests/native/ffi.native.test.ts", "tests/native/addon.native.test.ts"],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
+    id: "xz-wasm",
+    records: xz,
+    lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
+    scope:
+      "Node instantiates checked-in raw, inline and gzip artifacts and compares selected XZ ranges for both instruction sets.",
+    commands: [["node", "--test", "tests/native/xz.test.ts"]],
+  },
+  {
+    id: "xz-browser-workers",
+    records: xz,
+    lanes: ["ts_transfer_workers", "ts_sab_workers", ...wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"])],
+    scope:
+      "Playwright projects exercise clone, transfer, binary strings and SharedArrayBuffer transport with independent TypeScript or Wasm workers.",
+    commands: [["mise", "run", "test:browser", "--", "xz.spec.ts"]],
+  },
+  {
+    id: "xz-browser-shared-wasm",
+    component: true,
+    records: xz,
+    lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
+    scope:
+      "Experimental XZ browser fixture with shared Wasm linear memory and separate worker stacks. Requires the pinned shared build toolchain.",
+    commands: [
+      ["mise", "run", "build:wasm", "--", "--shared"],
+      ["mise", "run", "test:browser", "--", "xz-shared.spec.ts"],
+    ],
+    env: { OPFS_TEST_XZ_SHARED: "1" },
+  },
+  {
+    ...restricted(
+      "s3-ts-contract",
+      silo,
+      "Selected S3 object semantics with an injected fixture Fetch implementation.",
+      "tests/backend/s3/objects.test.ts",
+    ),
+    component: true,
+  },
+  {
+    ...restricted(
+      "zlib-ts",
+      ["compression-zlib", "codec-zlib"],
+      "Bounded 32 KiB-window zlib members and exact Adler-32.",
+      "tests/codec/zlib.test.ts",
+    ),
+    component: true,
+  },
+  {
+    id: "s3-silo-range",
+    component: true,
+    records: silo,
+    lanes: ["cargo_scalar", "c_abi", "napi_rs", ...wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"])],
+    scope:
+      "Revision-bound ranged reads against disposable Silo. SIMD artifacts execute the scalar S3 receipt logic. AWS and other endpoints need separate provider evidence.",
+    commands: [["mise", "run", "test:silo"]],
+    prerequisite: ["docker", "info", "--format", "{{.ServerVersion}}"],
+  },
+  restricted(
+    "lz4-ts",
+    ["compression-lz4", "codec-lz4"],
+    "Selected LZ4 frames and block/history checks.",
+    "tests/codec/lz4.test.ts",
+  ),
+  restricted(
+    "bzip2-ts",
+    ["compression-bzip2", "codec-bzip2"],
+    "Selected BZip2 stream framing and resumable block integrity.",
+    "tests/codec/bzip.test.ts",
+  ),
+  restricted(
+    "lzma-ts",
+    ["codec-lzma-alone"],
+    "Selected LZMA-Alone and raw LZMA1/LZMA2 checks.",
+    "tests/codec/lzma.test.ts",
+  ),
+  restricted(
+    "snappy-ts",
+    ["compression-snappy", "codec-snappy-framed"],
+    "Selected framed Snappy and checksum checks.",
+    "tests/snappy.test.ts",
+  ),
+  restricted("lzip-ts", ["codec-lzip"], "Selected bounded lzip members and trailer integrity.", "tests/lzip.test.ts"),
+  restricted(
+    "tar-ts",
+    ["format-tar", "archive-tar-ustar", "archive-tar-pax"],
+    "Selected indexed TAR reads and the write profiles exercised by the main TAR suite.",
+    "tests/archive/tar/mod.test.ts",
+  ),
+  {
+    id: "binhex-cargo",
+    records: ["archive-binhex"],
+    lanes: ["cargo_scalar"],
+    component: true,
+    scope:
+      "Verified RFC 1741 version-zero header fields and declared fork lengths. Fork decoding and terminal framing remain open.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--lib", "binhex::tests"]],
+  },
+  {
+    id: "binhex-wasi",
+    records: ["archive-binhex"],
+    lanes: ["wasi_host"],
+    component: true,
+    scope: "The same header contract exercised inside the Node WASI Preview 1 host.",
+    commands: [["node", "tools/catalog/wasi.ts", "alloc", "binhex::tests"]],
+  },
+  restricted(
+    "binhex-ts",
+    ["archive-binhex"],
+    "Selected BinHex data and resource forks with bounds and integrity checks.",
+    "tests/archive/binhex.test.ts",
+  ),
+  restricted(
+    "cab-ts",
+    ["format-cab", "archive-cab"],
+    "Selected CAB NONE and MSZIP members.",
+    "tests/archive/cab.test.ts",
+  ),
+  restricted(
+    "rar5-ts",
+    ["format-rar", "archive-rar5"],
+    "Selected RAR5 headers and stored ranges.",
+    "tests/archive/rar.test.ts",
+  ),
+  restricted(
+    "seven-ts",
+    ["format-7z", "archive-7z"],
+    "Selected 7z indexing and COPY/LZMA1/LZMA2 members.",
+    "tests/archive/seven.test.ts",
+  ),
+  restricted(
+    "qcow2-ts",
+    ["format-qcow2", "image-qcow2"],
+    "Selected standalone QCOW2 extents and holes.",
+    "tests/image/qcow2.test.ts",
+  ),
+  restricted(
+    "arj-ts",
+    ["archive-arj"],
+    "Single-volume ARJ headers and selected stored ranges.",
+    "tests/archive/arj.test.ts",
+  ),
+  restricted("lha-ts", ["archive-lha"], "Selected LHA headers and member methods.", "tests/archive/lha.test.ts"),
+  restricted(
+    "xar-ts",
+    ["archive-xar"],
+    "Small Apple-profile XAR indexes and selected member ranges using bounded portable zlib.",
+    "tests/archive/xar.test.ts",
+  ),
+  restricted(
+    "cpio-ts",
+    ["format-cpio", "archive-cpio"],
+    "Selected newc and CRC members and hard-link owner resolution.",
+    "tests/archive/cpio.test.ts",
+  ),
+  restricted(
+    "iso-ts",
+    ["format-iso-image", "archive-iso9660"],
+    "ISO9660 primary and Joliet members with bounded extent reads.",
+    "tests/archive/iso.test.ts",
+  ),
+  restricted(
+    "udf-ts",
+    ["format-udf-image", "archive-udf"],
+    "Selected UDF 1.02 physical partitions and recorded extents.",
+    "tests/archive/udf.test.ts",
+  ),
+  restricted(
+    "wim-ts",
+    ["format-wim", "archive-wim"],
+    "Selected WIM image and resource reads.",
+    "tests/archive/wim/mod.test.ts",
+  ),
+  restricted(
+    "fits-ts",
+    ["format-fits"],
+    "Selected primary and IMAGE HDU numeric ranges.",
+    "tests/dataset/fits.test.ts",
+  ),
+  restricted(
+    "orc-ts",
+    ["format-orc"],
+    "Selected uncompressed numeric columns and null masks.",
+    "tests/dataset/orc.test.ts",
+  ),
+  restricted("las-ts", ["format-las"], "Selected LAS 1.2 points and scaled columns.", "tests/dataset/las.test.ts"),
+  restricted(
+    "shapefile-ts",
+    ["format-shapefile"],
+    "Selected Shapefile geometries and bounded record views.",
+    "tests/dataset/shapefile.test.ts",
+  ),
+  restricted(
+    "netcdf-ts",
+    ["format-netcdf"],
+    "Selected classic CDF-1 and CDF-2 numeric reads.",
+    "tests/dataset/netcdf.test.ts",
+  ),
+  restricted(
+    "hdf5-ts",
+    ["format-hdf5"],
+    "Selected contiguous numeric views through classic links.",
+    "tests/dataset/hdf5.test.ts",
+  ),
+  restricted(
+    "arrow-ts",
+    ["format-arrow"],
+    "Selected flat little-endian IPC file and stream batches.",
+    "tests/dataset/arrow/mod.test.ts",
+  ),
+  restricted(
+    "parquet-ts",
+    ["format-parquet"],
+    "Selected PLAIN numeric pages with Snappy and stored CRC evidence.",
+    "tests/dataset/parquet/mod.test.ts",
+  ),
+  restricted(
+    "geotiff-ts",
+    ["format-geotiff"],
+    "Selected uncompressed GeoTIFF strip and tile ranges.",
+    "tests/dataset/geotiff/mod.test.ts",
+  ),
+];
