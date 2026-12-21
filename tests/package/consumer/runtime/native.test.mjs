@@ -14,16 +14,24 @@ describe("packed native kernels", () => {
       return;
     }
     const url = import.meta.resolve("@okikio/opfs/native/opfs.wasm");
-    using native = await createWasmNative(await readFile(fileURLToPath(url)));
-    const state = native.crc32(new TextEncoder().encode("123456789"));
-    if (((state ^ 0xffffffff) >>> 0) !== 0xcbf43926) throw new Error("Packed Wasm CRC-32 mismatch");
+    const native = await createWasmNative(await readFile(fileURLToPath(url)));
+    try {
+      const state = native.crc32(new TextEncoder().encode("123456789"));
+      if (((state ^ 0xffffffff) >>> 0) !== 0xcbf43926) throw new Error("Packed Wasm CRC-32 mismatch");
+    } finally {
+      native[Symbol.dispose]();
+    }
   });
 
   it("loads the installed Wasm module when the addon is not installed", async () => {
-    using loaded = await loadNative();
-    // Deno runs the consumer tests without read access, so it can only report why it skipped both backends.
-    const expected = "Deno" in globalThis ? "pure" : "wasm";
-    if (loaded.backend !== expected) throw new Error(`Expected ${expected}, got ${JSON.stringify(loaded)}`);
-    if (loaded.skipped[0]?.backend !== "node") throw new Error("The missing addon was not reported");
+    const loaded = await loadNative();
+    try {
+      // Deno runs the consumer tests without read access, so it can only report why it skipped both backends.
+      const expected = "Deno" in globalThis ? "pure" : "wasm";
+      if (loaded.backend !== expected) throw new Error(`Expected ${expected}, got ${JSON.stringify(loaded)}`);
+      if (loaded.skipped[0]?.backend !== "node") throw new Error("The missing addon was not reported");
+    } finally {
+      loaded[Symbol.dispose]();
+    }
   });
 });
