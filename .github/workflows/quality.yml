@@ -323,7 +323,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       SHARD: ${{ matrix.shard }}
@@ -467,7 +467,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.selected == 'true' && needs.plan.outputs.interop == 'true'
     name: Archive interoperability with native tools
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       OPFS_SEVEN: /usr/bin/7z
@@ -675,7 +675,7 @@ jobs:
             shard: 3
           - kind: providers
           - kind: browser
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.kind == 'browser' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 10
     env:
       KIND: ${{ matrix.kind }}
