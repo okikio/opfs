@@ -321,6 +321,7 @@
       "src/",
       "tests/",
       "bench/",
+      "harness/",
       "docs/",
       "README.md",
       "AGENTS.md",
@@ -362,6 +363,7 @@
       "src/",
       "tests/",
       "bench/",
+      "harness/",
       "tools/"
     ],
     "exclude": [

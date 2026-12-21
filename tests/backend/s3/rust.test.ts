@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { readS3Range, S3RangeError } from "../../../src/backend/s3/rust.ts";
+import { readS3Range, S3RangeError } from "#src/backend/s3/rust.ts";
 
 const kernel = { checkS3: () => 2 };
 

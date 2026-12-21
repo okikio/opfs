@@ -1,11 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { crc32, Sha256 } from "../../src/hash.ts";
-import { createWasmNative, WASM_ABI_VERSION } from "../../src/native/wasm.ts";
+import { crc32, Sha256 } from "#src/hash.ts";
+import { createWasmNative, WASM_ABI_VERSION } from "#src/native/wasm.ts";
 import { bytes, equivalence } from "./kernels.ts";
 
-const module = () => readFile(new URL("../../src/native/opfs.wasm", import.meta.url));
+const module = () => readFile(new URL(import.meta.resolve("#src/native/opfs.wasm")));
 
 describe("Wasm kernels", () => {
   equivalence(async () => await createWasmNative(await module()));

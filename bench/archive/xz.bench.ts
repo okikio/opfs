@@ -1,79 +1,63 @@
-import { bench, do_not_optimize } from "mitata";
+/** Measures indexed XZ open, whole-stream reads, and selected-block costs. @module */
 import { decodeBase64 } from "@std/encoding/base64";
-import { createBlobSource } from "../../src/source.ts";
-import { openXz } from "../../src/archive/xz/mod.ts";
-import { expectBytes, report } from "../harness/result.ts";
-import fixtures from "../../tests/fixtures/xz/independent.json" with { type: "json" };
+import { bench, do_not_optimize } from "mitata";
+import { type BenchState, report } from "#bench/harness/result.ts";
+import { openXz } from "#src/archive/xz/mod.ts";
+import { createBlobSource } from "#src/source.ts";
+import fixtures from "#tests/fixtures/xz/independent.json" with { type: "json" };
 
-// Question: what work does a short prefix avoid, and what does selected-block
-// verification cost for CRC32, native-default CRC64 and no payload checksum?
-// Native decoded-Blob reads are a lower-bound copy baseline, not an XZ codec.
-// CRC32/CRC64 multi-block fixtures have equal original bytes but their genuine
-// encoders differ (single/threaded); results cannot isolate checksum CPU alone.
-// One index is reused for warm samples. These finite lifetime allowances cover
-// repeated sampling, while individual reads retain the normal default limits.
+const multiblock = ["crc32-blocks", "crc64-default-threaded"] as const;
+const names = [...multiblock, "none-literal"] as const;
+type FixtureName = typeof names[number];
+type RangeMode = "copy" | "prefix" | "verified";
+
+// Keep one index for warm samples while each read retains the normal per-call
+// limits. These lifetime limits accommodate Mitata's repeated sampling.
 const samplingLimits = {
   maxSourceBytes: 64 * 1024 ** 3,
   maxDecodedBytes: 64 * 1024 ** 3,
   maxOutputBytes: 1024 ** 3,
   maxRequests: 10_000_000,
 };
-for (const name of ["crc32-blocks", "crc64-default-threaded", "none-literal"] as const) {
-  const fixture = fixtures.cases.find((item) => item.name === name);
-  if (!fixture) throw new Error(`Missing independent XZ benchmark fixture ${name}`);
-  const bytes = decodeBase64(fixture.archive);
-  const expected = decodeBase64(fixture.body);
-  const source = createBlobSource(new Blob([new Uint8Array(bytes).buffer]));
-  const decoded = new Blob([new Uint8Array(expected).buffer]);
-  const archive = await openXz(source, samplingLimits);
-  const complete = await archive.read();
-  expectBytes(complete.bytes, expected, `xz/${name}/complete-original-byte-oracle`);
-  const integrity = archive.check === "none" ? "not-provided" : `${archive.check}-verified`;
-  if (complete.checks.some((check) => check.integrity !== integrity || check.decoding !== "complete")) {
-    throw new Error("XZ benchmark full-block evidence differs from its declared check profile.");
-  }
-  const label = `xz/${name} archive=${bytes.length}B decoded=${expected.length}B blocks=${archive.blocks.length}`;
-  bench(`${label} cold metadata source=${archive.work.sourceBytes}B requests=${archive.work.requests}`, async () => {
-    do_not_optimize(await openXz(source));
-  });
-  bench(
-    `${label} warm whole stream source=${complete.work.sourceBytes}B work=${complete.work.decodedBytes}B output=${complete.bytes.length}B check=${archive.check}`,
-    async () => {
-      do_not_optimize(await archive.read());
-    },
-  );
-  // Include a late block to distinguish indexed seeking from decoding the
-  // entire stream. Each selected block still starts its own decoder at zero.
-  for (const offset of archive.blocks.length > 1 ? [0, archive.blocks[1]!.decodedOffset + 17] : [0]) {
-    const length = Math.min(3, expected.length - offset);
-    const checked = await archive.read({ offset, length });
-    const prefix = await archive.read({ offset, length, verify: false });
-    const oracle = expected.subarray(offset, offset + length);
-    expectBytes(checked.bytes, oracle, `xz/${name}/${offset}/checked-oracle`);
-    expectBytes(prefix.bytes, oracle, `xz/${name}/${offset}/prefix-oracle`);
-    const native = () => decoded.slice(offset, offset + length).arrayBuffer();
-    expectBytes(new Uint8Array(await native()), oracle, `xz/${name}/${offset}/native-copy-oracle`);
-    if (checked.checks.length !== 1 || checked.work.outputBytes !== length || prefix.work.outputBytes !== length) {
-      throw new Error("XZ benchmark selected-block or output accounting changed.");
-    }
-    const range = `${label} offset=${offset}B output=${length}B`;
-    bench(`${range} native decoded Blob copy integrity=none`, async () => {
-      do_not_optimize(await native());
-    });
-    bench(
-      `${range} warm prefix source=${prefix.work.sourceBytes}B work=${prefix.work.decodedBytes}B termination=${
-        prefix.checks[0]!.decoding
-      }`,
-      async () => {
-        do_not_optimize(await archive.read({ offset, length, verify: false }));
-      },
-    );
-    bench(
-      `${range} warm selected-block verification source=${checked.work.sourceBytes}B work=${checked.work.decodedBytes}B check=${archive.check}`,
-      async () => {
-        do_not_optimize(await archive.read({ offset, length }));
-      },
-    );
-  }
+
+function input(name: FixtureName) {
+  const fixture = fixtures.cases.find((item) => item.name === name)!;
+  const source = createBlobSource(new Blob([new Uint8Array(decodeBase64(fixture.archive))]));
+  return { fixture, source };
 }
+
+bench("XZ $fixture cold metadata", function* (state: BenchState<{ fixture: FixtureName }>) {
+  const { source } = input(state.get("fixture"));
+  yield async () => do_not_optimize(await openXz(source));
+}).args("fixture", [...names]);
+
+bench("XZ $fixture warm whole stream", async function* (state: BenchState<{ fixture: FixtureName }>) {
+  const { source } = input(state.get("fixture"));
+  const archive = await openXz(source, samplingLimits);
+  yield async () => do_not_optimize(await archive.read());
+}).args("fixture", [...names]);
+
+function select(late: boolean) {
+  return async function* (state: BenchState<{ fixture: FixtureName; mode: RangeMode }>) {
+    const { fixture, source } = input(state.get("fixture"));
+    const archive = await openXz(source, samplingLimits);
+    const offset = late ? archive.blocks[1]!.decodedOffset + 17 : 0;
+    const mode = state.get("mode");
+    if (mode === "copy") {
+      // A pre-decoded Blob measures the cost of copying the selected bytes.
+      const decoded = new Blob([new Uint8Array(decodeBase64(fixture.body))]);
+      yield async () => do_not_optimize(await decoded.slice(offset, offset + 3).arrayBuffer());
+    } else {
+      const options = { offset, length: 3, verify: mode === "verified" };
+      yield async () => do_not_optimize(await archive.read(options));
+    }
+  };
+}
+
+// The CRC32 and CRC64 inputs came from different encoder settings. This
+// matrix compares complete read behavior and cannot isolate checksum CPU cost.
+const mode: RangeMode[] = ["copy", "prefix", "verified"];
+bench("XZ $fixture first block $mode", select(false)).args({ fixture: [...names], mode });
+bench("XZ $fixture later block $mode", select(true)).args({ fixture: [...multiblock], mode });
+
 await report();

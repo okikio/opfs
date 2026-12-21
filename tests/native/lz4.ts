@@ -6,9 +6,9 @@
 import { it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { hash32, XxHash32 } from "../../src/codec/lz4/block.ts";
-import { createLz4Decoder } from "../../src/codec/lz4/mod.ts";
-import type { Native } from "../../src/native/types.ts";
+import { hash32, XxHash32 } from "#src/codec/lz4/block.ts";
+import { createLz4Decoder } from "#src/codec/lz4/mod.ts";
+import type { Native } from "#src/native/types.ts";
 import fixtures from "../fixtures/lz4/independent.json" with { type: "json" };
 import { bytes } from "./kernels.ts";
 
@@ -157,7 +157,7 @@ export function lz4Equivalence(open: () => Native | Promise<Native>): void {
         return reason(error);
       }
     };
-    const { pure } = await import("../../src/native/mod.ts");
+    const { pure } = await import("#src/native/mod.ts");
     for (const block of blocks) {
       for (const previous of [new Uint8Array(), history.subarray(0, 3), history]) {
         for (const maximum of [4, 24, 65536]) {

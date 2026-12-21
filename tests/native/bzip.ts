@@ -10,11 +10,11 @@
 import { it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { crc32 } from "../../src/hash.ts";
-import { createBzipDecoder, createFormatLedger } from "../../src/codec/bzip/mod.ts";
-import type { BzipOptionsType, BzipResultType } from "../../src/codec/bzip/mod.ts";
-import type { Native } from "../../src/native/types.ts";
-import { createBlobSource } from "../../src/source.ts";
+import { crc32 } from "#src/hash.ts";
+import { createBzipDecoder, createFormatLedger } from "#src/codec/bzip/mod.ts";
+import type { BzipOptionsType, BzipResultType } from "#src/codec/bzip/mod.ts";
+import type { Native } from "#src/native/types.ts";
+import { createBlobSource } from "#src/source.ts";
 import fixture from "../fixtures/bzip/independent.json" with { type: "json" };
 
 /** The error fields a caller can observe. */

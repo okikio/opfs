@@ -9,7 +9,6 @@ use std::{
     env,
     io::{self, BufRead, BufReader, Read},
     process::{Child, ChildStdout, Command, Stdio},
-    time::Instant,
 };
 
 struct Silo {
@@ -150,25 +149,9 @@ fn main() {
         bucket_url: env::var("OPFS_SILO_BUCKET_URL").expect("disposable bucket URL"),
         fixture_credentials: env::var("OPFS_SILO_CREDENTIALS").expect("disposable credentials"),
     };
-    let benchmark = env::args().any(|arg| arg == "--bench");
-    for size in if benchmark { &[4096, 262144][..] } else { &[4096] } {
-        let expected: Vec<_> = (255..255 + size).map(|index| (index % 251) as u8).collect();
-        let mut samples = Vec::new();
-        let rounds = if benchmark { 25 } else { 1 };
-        for iteration in 0..rounds {
-            let started = Instant::now();
-            let range = read_range(&mut silo, "payload", 255, *size, *size).unwrap();
-            let elapsed = started.elapsed();
-            assert_eq!(range.bytes, expected);
-            assert!(range.etag.is_some());
-            if iteration >= 5 {
-                samples.push(elapsed.as_secs_f64() * 1000.0);
-            }
-        }
-        println!("Cargo read {size} verified bytes from Silo");
-        if benchmark {
-            samples.sort_by(f64::total_cmp);
-            println!("Cargo curl {size}B p50={:.2}ms p95={:.2}ms", samples[9], samples[18]);
-        }
-    }
+    let range = read_range(&mut silo, "payload", 255, 4096, 4096).unwrap();
+    let expected: Vec<_> = (255..255 + 4096).map(|index| (index % 251) as u8).collect();
+    assert_eq!(range.bytes, expected);
+    assert!(range.etag.is_some());
+    println!("Cargo read {} verified bytes from Silo", range.bytes.len());
 }

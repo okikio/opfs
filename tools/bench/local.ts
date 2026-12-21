@@ -1,12 +1,9 @@
 /**
- * Run discovered benchmarks once each, as a correctness and smoke check.
+ * Run discovered benchmarks once each and retain their timing reports.
  *
  * `node tools/bench/local.ts [--shard i/n] [--list] [bench/name.bench.ts ...]`
  *
- * Every `bench/**\/*.bench.ts` file is a benchmark, except under `bench/browser/`, which Playwright runs. Each one
- * checks its result bytes before timing (see
- * `bench/harness/result.ts`), so a run that finishes proves the measured code produced the expected output on that
- * runtime. With `BENCH_JSON=1` (set here) each file writes Mitata's JSON report to stdout, which this tool saves
+ * Every `bench/**\/*.bench.ts` file is a benchmark, except under `bench/browser/`, which Playwright runs. Correctness suites own output assertions. With `BENCH_JSON=1` (set here) each file writes Mitata's JSON report to stdout, which this tool saves
  * under `.tmp/reports/bench/<name>.json`, where a folder becomes a dash prefix (`bench/archive/zip/bzip.bench.ts` writes
  * `zip-bzip.json`). CI keeps those reports; it does not compare timings, because shared
  * runners are too noisy for a pass/fail threshold.
@@ -25,11 +22,13 @@ import { shard } from "../test/discover.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
-/** Benchmarks that start provider or FUSE containers. `bench/provider/run.ts` owns them. */
+/** Benchmarks that require external services and have their own entry points. */
 const containers = new Set([
   "bench/provider/object.bench.ts",
   "bench/provider/mount.bench.ts",
   "bench/provider/bun.bench.ts",
+  // Uses an explicitly provisioned Silo and prefers the native FFI host.
+  "bench/provider/s3-range.bench.ts",
 ]);
 
 /** A discovered benchmark and the command that runs it once. */

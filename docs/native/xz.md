@@ -52,8 +52,9 @@ or SSE2 on x86-64 for padding checks when the target enables that instruction se
 - `mise run test:browser -- xz.spec.ts` runs the TypeScript and Wasm ranges in Chromium, Firefox and WebKit. Each pair
   of workers compares results with bytes from an independent XZ CLI fixture. The spec exercises structured clone,
   transfer with sender detachment, a base64 string, and a SharedArrayBuffer published with an atomic completion flag.
-- `node bench/native/xz.bench.ts` measures the same range with each in-process backend, checks the result before timing,
-  and includes open cost.
+- `node --test tests/native/xz.test.ts` checks the independent byte oracle. The standalone timing command
+  `node --expose-gc bench/native/xz.bench.ts` uses Mitata arguments for scalar and SIMD Wasm and compares a single-block
+  selection with a cross-block read. Each timed operation includes the open cost.
 
 ## Qualify shared Wasm linear memory
 

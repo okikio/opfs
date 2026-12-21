@@ -32,32 +32,44 @@ or runtime dependency.
 ## Reproduce the endpoint test
 
 Use the project's pinned Silo release, a disposable bucket, and disposable credentials. Place a 1 MiB file named
-`payload` in the bucket for the Cargo example, where byte `i` is `i % 251`. The JavaScript tool creates and removes its
-own Unicode-keyed fixture. `--create-bucket` is available when starting with a new disposable server.
+`payload` in the bucket for the Cargo example, where byte `i` is `i % 251`. The JavaScript suites each create and remove
+their own Unicode-keyed object.
 
 ```sh
 mise run build:native
 mise run check:wasm
-cargo run --locked -p opfs-s3 --example silo -- --bench
-node --permission '--allow-fs-read=*' --allow-net --allow-addons --allow-ffi \
-  tools/native/s3-live.ts --bench
+cargo run --locked -p opfs-s3 --example silo
+node --permission '--allow-fs-read=*' --allow-net --allow-addons --allow-ffi tests/native/s3-live.ts
 ```
 
 Set `OPFS_SILO_CREDENTIALS` to the disposable user and password separated by a colon. Cargo uses `OPFS_SILO_BUCKET_URL`.
-The JavaScript tool uses `OPFS_SILO_ENDPOINT` and `OPFS_SILO_BUCKET`. On a host without Node's C FFI, build
-`tools/native/s3-c-host.c` against the produced library and pass its absolute path as `OPFS_SILO_C_HOST`.
+The JavaScript suites use `OPFS_SILO_ENDPOINT` and `OPFS_SILO_BUCKET`. On a host without Node's C FFI, build
+`tools/native/s3-c-host.c` against the produced library, pass its absolute path as `OPFS_SILO_C_HOST`, and grant
+`--allow-child-process` if running Node in permission mode.
 
-## Local verification and benchmark
+## Benchmark the ranged read
+
+```sh
+node --permission '--allow-fs-read=*' --allow-net --allow-addons --allow-ffi --expose-gc bench/provider/s3-range.bench.ts
+```
+
+Mitata expands the backend, artifact, instruction-set, and size parameters and records the timing distribution. Module
+loading and fixture upload happen before timing. Each sample includes HEAD, conditional GET, signing, and body
+consumption. The separate Silo suite verifies expected bytes and failure behavior. The benchmark measures the same
+workload without that assertion work. Development imports use private package subpaths for source, tests, shared
+harnesses, and benchmark tooling. Set `BENCH_JSON=1` to use the repository's native Mitata JSON report.
+
+## Initial cross-architecture evidence
 
 Silo release `2026-10-18T00-00-00Z` served loopback requests on native ARM64 macOS and Linux x86-64 under QEMU. The JS
 harness used Node 26 on ARM64 and Alpine Node 22 on x86-64. Cargo read through a disposable curl transport. The x86-64 C
 ABI path used a dynamically linked C executable for each metadata call. Every adapter checked exact bytes, the EOF
 clamp, empty reads, and HTTP 412 after replacing the object between HEAD and GET.
 
-The table reports milliseconds as p50 / p95 over 20 timed sequential reads per size after five warmups. Timing includes
-HEAD, GET, signing and complete body consumption. Wasm loading happens before measurement. The Cargo example launches
-curl for each request, and the x86 C ABI rows include C process startup. QEMU rows describe the guest and should not be
-compared with native ARM64 to select an architecture or adapter.
+The historical smoke run used 20 timed sequential reads per size after five warmups. The table reports p50 / p95 in
+milliseconds. Timing includes HEAD, GET, signing and complete body consumption. Wasm loading happens before measurement.
+The Cargo example launches curl for each request, and the x86 C ABI rows include C process startup. QEMU rows describe
+the guest and should not be compared with native ARM64 to select an architecture or adapter.
 
 | Adapter                          |   ARM64 4 KiB | ARM64 256 KiB |    x86-64 4 KiB |  x86-64 256 KiB |
 | -------------------------------- | ------------: | ------------: | --------------: | --------------: |

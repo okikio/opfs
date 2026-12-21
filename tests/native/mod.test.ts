@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { crc32 } from "../../src/hash.ts";
-import { inspectNative, pure, resolveKernels, toHex } from "../../src/native/mod.ts";
+import { crc32 } from "#src/hash.ts";
+import { inspectNative, pure, resolveKernels, toHex } from "#src/native/mod.ts";
 import { equivalence } from "./kernels.ts";
 
 describe("native kernel selection", () => {

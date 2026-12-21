@@ -1,16 +1,17 @@
 import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { openXz } from "../../src/archive/xz/mod.ts";
-import { createRawEmbeddedWasmNative } from "../../src/native/embedded-raw.ts";
-import { createEmbeddedWasmNative } from "../../src/native/embedded.ts";
-import { createWasmNative } from "../../src/native/wasm.ts";
-import { createByteSource } from "../../src/source.ts";
-import { fixture, selected, xzEquivalence } from "./xz.ts";
+import { openXz } from "#src/archive/xz/mod.ts";
+import { createRawEmbeddedWasmNative } from "#src/native/embedded-raw.ts";
+import { createEmbeddedWasmNative } from "#src/native/embedded.ts";
+import { createWasmNative } from "#src/native/wasm.ts";
+import { createByteSource } from "#src/source.ts";
+import { xzFixture } from "#harness/xz.ts";
+import { selected, xzEquivalence } from "#tests/native/xz.ts";
 
 describe("buffered XZ cross-runtime parity", () => {
   it("agrees with the portable TypeScript ByteSource reader", async () => {
-    const archive = await openXz(createByteSource(await fixture()));
+    const archive = await openXz(createByteSource(await xzFixture()));
     expect((await archive.read({ offset: 4000, length: 4600 })).bytes).toEqual(selected());
   });
 

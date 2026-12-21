@@ -3,9 +3,9 @@ import { join } from "node:path";
 import process from "node:process";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createNodeNative, type NodeAddon } from "../../src/native/node.ts";
+import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
 import { equivalence } from "./kernels.ts";
-import { xzEquivalence } from "./xz.ts";
+import { xzEquivalence } from "#tests/native/xz.ts";
 
 /** `mise run build:native` writes the addon here; CI sets `OPFS_NATIVE_DIR` to the downloaded build. */
 const folder = process.env.OPFS_NATIVE_DIR ?? join(process.cwd(), ".tmp", "native");

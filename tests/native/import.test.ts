@@ -11,10 +11,10 @@ describe("native entry points", () => {
       throw new Error("An import fetched.");
     }) as typeof globalThis.fetch;
     try {
-      await import("../../src/native/mod.ts");
-      await import("../../src/native/wasm.ts");
-      await import("../../src/native/node.ts");
-      await import("../../src/native/ffi.ts");
+      await import("#src/native/mod.ts");
+      await import("#src/native/wasm.ts");
+      await import("#src/native/node.ts");
+      await import("#src/native/ffi.ts");
     } finally {
       globalThis.fetch = fetch;
     }
