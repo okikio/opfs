@@ -1,4 +1,4 @@
-# Bounded S3 reads in Cargo
+# Bounded S3 operations in Cargo
 
 `opfs-s3` validates one bounded, revision-bound range. The caller owns HTTP,
 authentication, timeouts and cancellation. Use the same endpoint and object
@@ -40,3 +40,32 @@ into that allocation, and a body that accepted too few or too many bytes
 cannot publish a result. Independent requests own separate state. Host
 concurrency, foreign bindings and Wasm packaging can use the same contract as
 their adapters qualify.
+
+## Plan a multipart upload
+
+Use `opfs_s3::upload::Plan` when the source length is known. It computes the
+numbered source ranges and the maximum number of simultaneous part bodies
+before the caller starts reading the source.
+
+```rust
+use opfs_s3::upload::{Limits, Plan};
+
+const MIB: u64 = 1024 * 1024;
+let plan = Plan::new(20 * MIB, Limits {
+    part_bytes: 8 * MIB,
+    in_flight_bytes: 16 * MIB,
+    parallel_parts: 4,
+})?;
+
+assert_eq!(plan.part_count(), 3);
+assert_eq!(plan.parallel_parts(), 2);
+let final_part = plan.part(3).unwrap();
+assert_eq!((final_part.offset, final_part.length), (16 * MIB, 4 * MIB));
+# Ok::<(), opfs_s3::upload::Error>(())
+```
+
+The transport must hold a slot from the first source read through
+acknowledgement or retirement, including retries. The budget covers one
+retained body per slot. The caller also owns HTTP buffers and any extra copies.
+This API plans ranges only. Upload requests, abort and publication are still
+owned by the existing S3 client.
