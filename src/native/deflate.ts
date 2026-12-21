@@ -29,10 +29,15 @@ export function admitDeflateWrite(
   const mode = deflateMode(format);
   const bytes = toView(source);
   if (bytes.length > 16 * 1024 * 1024) checkDeflateStatus(-10);
-  const framing = format === "gzip" ? 18 : format === "deflate" ? 6 : 0;
-  const length = bytes.length + (Math.floor(bytes.length / 16384) + 1) * 5 + framing;
+  const length = storedSize(format, bytes.length);
   if (length > maxOutputBytes) checkDeflateStatus(-10);
   return { bytes, mode, length };
+}
+
+/** Each full 16 KiB block and the mandatory final block carry a five-byte header. */
+function storedSize(format: DeflateFormat, length: number): number {
+  const framing = format === "gzip" ? 18 : format === "deflate" ? 6 : 0;
+  return length + (Math.floor(length / 16384) + 1) * 5 + framing;
 }
 
 export function admitDeflate(source: Uint8Array, format: Parameters<DeflateRead>[1], length: number) {
@@ -68,6 +73,29 @@ export interface DeflateDecoder extends Disposable {
 
 /** Open one independent, bounded DEFLATE stream. */
 export type CreateDeflateDecoder = (format: DeflateFormat, limits?: DeflateLimits) => DeflateDecoder;
+
+/** Cumulative limits for a foreign stored encoder. Byte limits are unsigned 32-bit counts. */
+export interface DeflateEncodeLimits {
+  readonly maxSourceBytes?: number;
+  readonly maxOutputBytes?: number;
+  readonly maxBlocks?: number;
+}
+
+/** Stateful stored encoder with the same progress and disposal protocol as the decoder. */
+export type DeflateEncoder = DeflateDecoder;
+
+/** Open one bounded raw, zlib or gzip stored stream. */
+export type CreateDeflateEncoder = (format: DeflateFormat, limits?: DeflateEncodeLimits) => DeflateEncoder;
+
+export function admitDeflateEncodeStream(format: DeflateFormat, limits: DeflateEncodeLimits = {}) {
+  const args = admitDeflateStream(format, {
+    maxSourceBytes: limits.maxSourceBytes ?? 64 * 1024 * 1024,
+    maxDecodedBytes: limits.maxOutputBytes ?? 16 * 1024 * 1024,
+    maxBlocks: limits.maxBlocks ?? 1_048_576,
+  });
+  if (args[2] < storedSize(format, 0) || args[3] === 0) checkDeflateStatus(-10);
+  return args;
+}
 
 function deflateMode(format: DeflateFormat): number {
   switch (format) {
@@ -131,7 +159,7 @@ export function checkDeflateStatus(status: number): void {
     case -10:
       throw new FormatError("budget-exceeded", "DEFLATE exceeds its admitted work or buffered profile.");
     case -11:
-      throw new FormatError("invalid-archive", "DEFLATE framing or decoded size is invalid.");
+      throw new FormatError("invalid-archive", "DEFLATE framing, size or final input span is invalid.");
     case -12:
       throw new FormatError("checksum-mismatch", "DEFLATE frame checksum failed.");
     case -13:

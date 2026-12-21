@@ -23,11 +23,13 @@ import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
 import {
   admitDeflate,
+  admitDeflateEncodeStream,
   admitDeflateStep,
   admitDeflateStream,
   admitDeflateWrite,
   checkDeflateStatus,
   type CreateDeflateDecoder,
+  type CreateDeflateEncoder,
   type DeflateRead,
   deflateStep,
   type DeflateWrite,
@@ -82,6 +84,7 @@ export interface FfiSymbolsType {
   opfs_s3_check?(frame: Uint8Array, length: number): number;
   /** Reads an XZ range into caller memory. Zero reports success. */
   opfs_deflate_open?(format: number, input: number, output: number, blocks: number): number;
+  opfs_deflate_write_open?(format: number, input: number, output: number, blocks: number): number;
   opfs_deflate_step?(
     handle: number,
     input: Uint8Array,
@@ -207,16 +210,16 @@ function definitions(
     readonly deflate?: boolean;
     readonly deflateWrite?: boolean;
     readonly deflateStreaming?: boolean;
+    readonly deflateWriteStreaming?: boolean;
   },
 ) {
   const { pointer, size, u64, u32, i32 } = types;
   return {
     opfs_abi_version: shape([], u32),
-    ...(options.deflateStreaming
-      ? {
-        opfs_deflate_open: shape([u32, u32, u32, u32], u32),
-        opfs_deflate_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32),
-      }
+    ...(options.deflateStreaming ? { opfs_deflate_open: shape([u32, u32, u32, u32], u32) } : {}),
+    ...(options.deflateWriteStreaming ? { opfs_deflate_write_open: shape([u32, u32, u32, u32], u32) } : {}),
+    ...(options.deflateStreaming || options.deflateWriteStreaming
+      ? { opfs_deflate_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32) }
       : {}),
     ...(options.deflate ? { opfs_deflate_read: shape([pointer, size, u32, pointer, u32], i32) } : {}),
     ...(options.deflateWrite ? { opfs_deflate_write: shape([pointer, size, u32, pointer, u32], i32) } : {}),
@@ -255,6 +258,7 @@ export function createFfiNative(
     readonly deflate?: boolean;
     readonly deflateWrite?: boolean;
     readonly deflateStreaming?: boolean;
+    readonly deflateWriteStreaming?: boolean;
   } = {},
 ): FfiNative {
   let symbols: FfiSymbolsType;
@@ -347,50 +351,60 @@ export function createFfiNative(
     };
   };
 
+  const bindDeflate = (
+    open: NonNullable<FfiSymbolsType["opfs_deflate_open"]>,
+    runDeflate: NonNullable<FfiSymbolsType["opfs_deflate_step"]>,
+    args: ReturnType<typeof admitDeflateStream>,
+  ): ReturnType<CreateDeflateDecoder> => {
+    live();
+    const handle = open(...args);
+    const { shut } = state(handle, 0);
+    let closed = false;
+    const stream = {
+      step(input: Uint8Array, capacity: number, finalInput = false) {
+        live();
+        if (closed) throw new TypeError("The DEFLATE stream is closed.");
+        const bytes = admitDeflateStep(input, capacity, finalInput);
+        const target = new Uint8Array(capacity);
+        const receipt = new Uint8Array(8);
+        const status = runDeflate(
+          handle,
+          toRequestBytes(bytes),
+          bytes.length,
+          target,
+          capacity,
+          Number(finalInput),
+          receipt,
+        );
+        if (status < 0) checkDeflateStatus(status);
+        const view = new DataView(receipt.buffer);
+        const read = view.getUint32(0, true);
+        const written = view.getUint32(4, true);
+        const name = deflateStep(status, read, written, bytes.length, capacity);
+        return { read, bytes: written === capacity ? target : target.slice(0, written), status: name };
+      },
+      [Symbol.dispose]() {
+        closed = true;
+        collected.unregister(stream);
+        shut();
+      },
+    };
+    collected.register(stream, handle, stream);
+    return stream;
+  };
+
   const openDeflate = symbols.opfs_deflate_open;
+  const writeDeflate = symbols.opfs_deflate_write_open;
   const runDeflate = symbols.opfs_deflate_step;
   const createDeflateDecoder: CreateDeflateDecoder | undefined = openDeflate && runDeflate &&
-    ((format, limits) => {
-      live();
-      const handle = openDeflate(...admitDeflateStream(format, limits));
-      const { shut } = state(handle, 0);
-      let closed = false;
-      const decoder = {
-        step(input: Uint8Array, capacity: number, finalInput = false) {
-          live();
-          if (closed) throw new TypeError("The DEFLATE stream is closed.");
-          const bytes = admitDeflateStep(input, capacity, finalInput);
-          const target = new Uint8Array(capacity);
-          const receipt = new Uint8Array(8);
-          const status = runDeflate(
-            handle,
-            toRequestBytes(bytes),
-            bytes.length,
-            target,
-            capacity,
-            Number(finalInput),
-            receipt,
-          );
-          if (status < 0) checkDeflateStatus(status);
-          const view = new DataView(receipt.buffer);
-          const read = view.getUint32(0, true);
-          const written = view.getUint32(4, true);
-          const name = deflateStep(status, read, written, bytes.length, capacity);
-          return { read, bytes: written === capacity ? target : target.slice(0, written), status: name };
-        },
-        [Symbol.dispose]() {
-          closed = true;
-          collected.unregister(decoder);
-          shut();
-        },
-      };
-      collected.register(decoder, handle, decoder);
-      return decoder;
-    });
+    ((format, limits) => bindDeflate(openDeflate, runDeflate, admitDeflateStream(format, limits)));
+  const createDeflateEncoder: CreateDeflateEncoder | undefined = writeDeflate && runDeflate &&
+    ((format, limits) => bindDeflate(writeDeflate, runDeflate, admitDeflateEncodeStream(format, limits)));
 
   return {
     backend: "ffi",
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
+    ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     checkS3(frame) {
       live();
       const check = symbols.opfs_s3_check;

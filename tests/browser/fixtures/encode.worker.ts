@@ -28,7 +28,12 @@ async function encode(data: EncodeRequestType): Promise<ArrayBuffer> {
     : delivery === "gzip"
     ? await createEmbeddedWasmNative(variant)
     : await createWasmNative(await fetch(variant === "simd" ? "/src/native/opfs-simd.wasm" : "/src/native/opfs.wasm"));
-  return native.writeDeflate(bytes, data.format).slice().buffer;
+  const stream = compressStream(toByteStream(bytes), data.format, {
+    native,
+    inputChunkBytes: 719,
+    outputChunkBytes: 257,
+  });
+  return await new Response(stream).arrayBuffer();
 }
 
 globalThis.addEventListener("message", async ({ data }: MessageEvent<EncodeRequestType>) => {

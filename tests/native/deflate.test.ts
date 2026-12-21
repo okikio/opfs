@@ -1,6 +1,11 @@
 import { describe, it } from "node:test";
 import { openWasm, wasmDeliveries, wasmVariants } from "#harness/native.ts";
-import { deflateEquivalence, deflateWriteEquivalence, streamingDeflateEquivalence } from "#tests/native/deflate.ts";
+import {
+  deflateEquivalence,
+  deflateWriteEquivalence,
+  streamingDeflateEquivalence,
+  streamingDeflateWriteEquivalence,
+} from "#tests/native/deflate.ts";
 
 describe("DEFLATE Wasm readers and writers", () => {
   for (const delivery of wasmDeliveries) {
@@ -9,6 +14,7 @@ describe("DEFLATE Wasm readers and writers", () => {
         using native = await openWasm(delivery, variant);
         await deflateEquivalence(native.readDeflate);
         await deflateWriteEquivalence(native.writeDeflate);
+        await streamingDeflateWriteEquivalence(native);
         await streamingDeflateEquivalence(native);
       });
     }

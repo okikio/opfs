@@ -21,11 +21,13 @@ import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
 import {
   admitDeflate,
+  admitDeflateEncodeStream,
   admitDeflateStep,
   admitDeflateStream,
   admitDeflateWrite,
   checkDeflateStatus,
   type CreateDeflateDecoder,
+  type CreateDeflateEncoder,
   type DeflateRead,
   deflateStep,
   type DeflateWrite,
@@ -56,6 +58,7 @@ export interface NodeAddon {
     step(input: Uint8Array, capacity: number, finalInput: boolean): { read: number; status: number; bytes: Uint8Array };
     close(): void;
   };
+  readonly DeflateEncoder?: NodeAddon["DeflateStream"];
   deflateRead?(source: Uint8Array, format: number, length: number): Uint8Array;
   deflateWrite?(source: Uint8Array, format: number, length: number): Uint8Array;
   binhexRead?(source: Uint8Array, offset: number, length: number, flags: number): { bytes: Uint8Array; status: number };
@@ -125,16 +128,18 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   if (addon.ABI_VERSION !== NODE_ABI_VERSION) {
     throw new TypeError(`The addon speaks protocol ${addon.ABI_VERSION}; this adapter needs ${NODE_ABI_VERSION}.`);
   }
-  const Stream = addon.DeflateStream;
-  const createDeflateDecoder: CreateDeflateDecoder | undefined = Stream && ((format, limits) => {
-    const decoder = new Stream(...admitDeflateStream(format, limits));
+  const bindDeflate = (
+    Stream: NonNullable<NodeAddon["DeflateStream"]>,
+    args: ReturnType<typeof admitDeflateStream>,
+  ): ReturnType<CreateDeflateDecoder> => {
+    const stream = new Stream(...args);
     let closed = false;
     return {
       step(input, capacity, finalInput = false) {
         if (closed) throw new TypeError("The DEFLATE stream is closed.");
         const bytes = admitDeflateStep(input, capacity, finalInput);
         try {
-          const result = decoder.step(toRequestBytes(bytes), capacity, finalInput);
+          const result = stream.step(toRequestBytes(bytes), capacity, finalInput);
           const status = deflateStep(result.status, result.read, result.bytes.length, bytes.length, capacity);
           return { read: result.read, bytes: result.bytes, status };
         } catch (error) {
@@ -148,14 +153,22 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
       [Symbol.dispose]() {
         if (closed) return;
         closed = true;
-        decoder.close();
+        stream.close();
       },
     };
-  });
+  };
+
+  const Decoder = addon.DeflateStream;
+  const Encoder = addon.DeflateEncoder;
+  const createDeflateDecoder: CreateDeflateDecoder | undefined = Decoder &&
+    ((format, limits) => bindDeflate(Decoder, admitDeflateStream(format, limits)));
+  const createDeflateEncoder: CreateDeflateEncoder | undefined = Encoder &&
+    ((format, limits) => bindDeflate(Encoder, admitDeflateEncodeStream(format, limits)));
 
   return {
     backend: "node",
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
+    ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     checkS3(frame) {
       if (!addon.s3Check) throw new TypeError("This addon build does not expose S3.");
       if (frame.length > 2048) return -23;

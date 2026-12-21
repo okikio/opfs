@@ -5,7 +5,12 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
 import { equivalence } from "./kernels.ts";
-import { deflateEquivalence, deflateWriteEquivalence, streamingDeflateEquivalence } from "#tests/native/deflate.ts";
+import {
+  deflateEquivalence,
+  deflateWriteEquivalence,
+  streamingDeflateEquivalence,
+  streamingDeflateWriteEquivalence,
+} from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
 import { xzEquivalence } from "#tests/native/xz.ts";
 
@@ -25,6 +30,7 @@ describe("Node-API addon kernels", () => {
   it("writes exact stored raw, zlib and gzip streams", async () => {
     const native = createNodeNative(addon());
     await deflateWriteEquivalence(native.writeDeflate);
+    await streamingDeflateWriteEquivalence(native);
   });
 
   it("reads a verified BinHex fork through the addon", async () => {

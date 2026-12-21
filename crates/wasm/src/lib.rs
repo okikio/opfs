@@ -317,7 +317,7 @@ pub extern "C" fn opfs_update(handle: u32, ptr: *const u8, len: usize) -> i32 {
             State::Crc64(check) => check.update(bytes),
             State::Sha256(digest) => digest.update(bytes),
             State::Xxh32(hash) => hash.update(bytes),
-            State::Bzip(_) | State::Lzma(_) | State::Deflate(_) => return STALE,
+            State::Bzip(_) | State::Lzma(_) | State::Deflate(_) | State::DeflateWriter(_) => return STALE,
         }
         OK
     })
@@ -331,7 +331,7 @@ pub extern "C" fn opfs_reset(handle: u32) -> i32 {
             State::Crc64(check) => check.reset(),
             State::Sha256(digest) => digest.reset(),
             State::Xxh32(hash) => hash.reset(),
-            State::Bzip(_) | State::Lzma(_) | State::Deflate(_) => return STALE,
+            State::Bzip(_) | State::Lzma(_) | State::Deflate(_) | State::DeflateWriter(_) => return STALE,
         }
         OK
     })
@@ -344,7 +344,7 @@ pub extern "C" fn opfs_finish(handle: u32, out: *mut u8) -> i32 {
         State::Crc64(check) => output(out, &check.value().to_le_bytes()),
         State::Sha256(digest) => output(out, &digest.digest()),
         State::Xxh32(hash) => output(out, &hash.digest().to_le_bytes()),
-        State::Bzip(_) | State::Lzma(_) | State::Deflate(_) => STALE,
+        State::Bzip(_) | State::Lzma(_) | State::Deflate(_) | State::DeflateWriter(_) => STALE,
     })
 }
 
@@ -449,6 +449,15 @@ pub extern "C" fn opfs_deflate_open(format: u32, input: u32, output: u32, blocks
     }
 }
 
+/// Opens a bounded stored encoder. Advance it with `opfs_deflate_step` and close it with `opfs_close`.
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_deflate_write_open(format: u32, input: u32, output: u32, blocks: u32) -> u32 {
+    match opfs_core::deflate::binding::StreamingWriter::new(format, input, output, blocks) {
+        Ok(state) => STATES.with_borrow_mut(|table| table.open(State::DeflateWriter(Box::new(state)))),
+        Err(_) => 0,
+    }
+}
+
 /// Advances a stream and writes two little-endian u32 counts, consumed input and written output.
 /// A negative status leaves the output and receipt untouched. Status 2 confirms exact EOF.
 ///
@@ -479,8 +488,12 @@ pub unsafe extern "C" fn opfs_deflate_step(
         return RANGE;
     };
     with_state(handle, |state| {
-        let State::Deflate(decoder) = state else { return STALE };
-        let (step, written) = match decoder.step(bytes, capacity, final_input != 0) {
+        let result = match state {
+            State::Deflate(decoder) => decoder.step(bytes, capacity, final_input != 0),
+            State::DeflateWriter(writer) => writer.step(bytes, capacity, final_input != 0),
+            _ => return STALE,
+        };
+        let (step, written) = match result {
             Ok(result) => result,
             Err(status) => return status,
         };

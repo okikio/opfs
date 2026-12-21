@@ -5,7 +5,7 @@ import { bench, do_not_optimize } from "mitata";
 import { type BenchState, report } from "#bench/harness/result.ts";
 import { openWasm } from "#harness/native.ts";
 import { decompressDeflate } from "#src/codec/inflate.ts";
-import { decompressStream } from "#src/codec/native.ts";
+import { compressStream, decompressStream } from "#src/codec/native.ts";
 import { toByteStream } from "#src/stream/source.ts";
 
 const gzip = new Uint8Array(
@@ -72,5 +72,23 @@ bench(
     yield () => do_not_optimize(wasm.writeDeflate(bytes, format));
   },
 ).args({ format: ["gzip", "deflate", "deflate-raw"], variant: ["scalar", "simd"] });
+
+bench(
+  "stored gzip 512 KiB through $variant streaming Wasm ($inputChunkBytes B input)",
+  async function* (state: BenchState<{ variant: "scalar" | "simd"; inputChunkBytes: number }>) {
+    const bytes = patterns["long distance"]();
+    const inputChunkBytes = state.get("inputChunkBytes");
+    using native = await openWasm("file", state.get("variant"));
+    yield async () =>
+      do_not_optimize(
+        await new Response(compressStream(toByteStream(bytes), "gzip", {
+          native,
+          maxChunkBytes: bytes.length,
+          inputChunkBytes,
+          outputChunkBytes: 4096,
+        })).arrayBuffer(),
+      );
+  },
+).args({ variant: ["scalar", "simd"], inputChunkBytes: [1024, 16384] });
 
 await report();

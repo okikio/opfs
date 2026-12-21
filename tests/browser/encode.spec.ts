@@ -70,19 +70,39 @@ test("DEFLATE writes concurrently into private ranges of one shared Wasm memory"
       { source: 0, offset: 0, size: size + 18, flags: 2 },
       { source: 0, offset: 0, size: size - 1 },
     ];
-    const results = await readShared("deflate-write", [expected], calls);
+    const [buffered, streamed] = await Promise.all([
+      readShared("deflate-write", [expected], calls),
+      readShared("deflate-write-stream", [expected], calls.slice(0, 3)),
+    ]);
     const formats = ["deflate-raw", "deflate", "gzip"] as const;
-    return await Promise.all(results.map(async ({ outputs, statuses, simd }) => {
+    return await Promise.all(buffered.map(async ({ outputs, statuses, simd }, at) => {
       const checks = await Promise.all(formats.map(async (format, index) => {
         const stream = new Blob([outputs[index]!.slice()]).stream().pipeThrough(new DecompressionStream(format));
         const decoded = new Uint8Array(await new Response(stream).arrayBuffer());
         return decoded.length === expected.length && decoded.every((byte, at) => byte === expected[at]);
       }));
-      return { statuses, simd, correct: checks.every(Boolean), refusedUntouched: outputs[3]!.every((b) => b === 0xa5) };
+      const incremental = streamed[at]!;
+      return {
+        statuses,
+        simd,
+        correct: checks.every(Boolean),
+        refusedUntouched: outputs[3]!.every((b) => b === 0xa5),
+        streamed: incremental.statuses,
+        equal: incremental.outputs.every((bytes, index) =>
+          bytes.length === outputs[index]!.length && bytes.every((byte, i) => byte === outputs[index]![i])
+        ),
+      };
     }));
   });
   expect(receipts).toHaveLength(6);
   for (const receipt of receipts) {
-    expect(receipt).toEqual({ statuses: [0, 0, 0, -11], simd: true, correct: true, refusedUntouched: true });
+    expect(receipt).toEqual({
+      statuses: [0, 0, 0, -11],
+      simd: true,
+      correct: true,
+      refusedUntouched: true,
+      streamed: [0, 0, 0],
+      equal: true,
+    });
   }
 });

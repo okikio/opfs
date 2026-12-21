@@ -158,6 +158,7 @@ fn footer(format: Format, checksum: u32, total: usize, bytes: &mut [u8]) {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
 enum Phase {
     Header,
     Collect,
@@ -171,16 +172,8 @@ enum Phase {
 /// Logical blocks are 16 KiB regardless of transport boundaries. The encoder borrows one staging
 /// block for its lifetime and never retains a reference to a step's input or output slices.
 pub struct StoredEncoder<'a> {
-    scratch: &'a mut [u8],
-    limits: EncodeLimits,
-    format: Format,
-    phase: Phase,
-    buffered: usize,
-    sent: usize,
-    total: usize,
-    checksum: u32,
-    final_remaining: Option<usize>,
-    failed: bool,
+    scratch: &'a mut [u8; STORED_SCRATCH_BYTES],
+    writer: Writer,
 }
 
 impl<'a> StoredEncoder<'a> {
@@ -189,19 +182,10 @@ impl<'a> StoredEncoder<'a> {
     /// # Errors
     /// Rejects short scratch and limits that cannot admit an empty stream.
     pub fn new(format: Format, scratch: &'a mut [u8], limits: EncodeLimits) -> Result<Self, EncodeError> {
-        let scratch = scratch.get_mut(..STORED_SCRATCH_BYTES).ok_or(EncodeError::Scratch)?;
-        limits.allows(format, 0)?;
+        let (scratch, _) = scratch.split_first_chunk_mut().ok_or(EncodeError::Scratch)?;
         Ok(Self {
             scratch,
-            limits,
-            format,
-            phase: Phase::Header,
-            buffered: 0,
-            sent: 0,
-            total: 0,
-            checksum: initial_checksum(format),
-            final_remaining: None,
-            failed: false,
+            writer: Writer::new(format, limits)?,
         })
     }
 
@@ -215,6 +199,47 @@ impl<'a> StoredEncoder<'a> {
     /// A final span with a changed length or flag and any limit failure are terminal. Checks run
     /// before this step touches output. A prefix written by earlier steps can still be incomplete.
     pub fn step(&mut self, input: &[u8], output: &mut [u8], final_input: bool) -> Result<Step, EncodeError> {
+        self.writer.step(self.scratch, input, output, final_input)
+    }
+}
+
+/// Cursor and policy independent of whether the caller or the binding owns scratch.
+#[derive(Clone, Debug)]
+pub(super) struct Writer {
+    limits: EncodeLimits,
+    format: Format,
+    phase: Phase,
+    buffered: usize,
+    sent: usize,
+    total: usize,
+    checksum: u32,
+    final_remaining: Option<usize>,
+    failed: bool,
+}
+
+impl Writer {
+    pub(super) fn new(format: Format, limits: EncodeLimits) -> Result<Self, EncodeError> {
+        limits.allows(format, 0)?;
+        Ok(Self {
+            limits,
+            format,
+            phase: Phase::Header,
+            buffered: 0,
+            sent: 0,
+            total: 0,
+            checksum: initial_checksum(format),
+            final_remaining: None,
+            failed: false,
+        })
+    }
+
+    pub(super) fn step(
+        &mut self,
+        scratch: &mut [u8; STORED_SCRATCH_BYTES],
+        input: &[u8],
+        output: &mut [u8],
+        final_input: bool,
+    ) -> Result<Step, EncodeError> {
         if self.failed {
             return Err(EncodeError::Failed);
         }
@@ -234,14 +259,20 @@ impl<'a> StoredEncoder<'a> {
             return Err(error);
         }
 
-        let step = self.drive(input, output, final_input);
+        let step = self.drive(scratch, input, output, final_input);
         if final_input {
             self.final_remaining = Some(input.len() - step.read);
         }
         Ok(step)
     }
 
-    fn drive(&mut self, input: &[u8], output: &mut [u8], final_input: bool) -> Step {
+    fn drive(
+        &mut self,
+        scratch: &mut [u8; STORED_SCRATCH_BYTES],
+        input: &[u8],
+        output: &mut [u8],
+        final_input: bool,
+    ) -> Step {
         let mut read = 0;
         let mut written = 0;
         let status = loop {
@@ -250,24 +281,24 @@ impl<'a> StoredEncoder<'a> {
                 Phase::Collect => {
                     let count = (input.len() - read).min(BLOCK_BYTES - self.buffered);
                     let start = BLOCK_HEADER + self.buffered;
-                    self.scratch[start..start + count].copy_from_slice(&input[read..read + count]);
+                    scratch[start..start + count].copy_from_slice(&input[read..read + count]);
                     self.buffered += count;
                     read += count;
                     self.total += count;
 
                     if self.buffered == BLOCK_BYTES {
-                        self.finish_block(false);
+                        self.finish_block(scratch, false);
                     } else if final_input {
-                        self.finish_block(true);
+                        self.finish_block(scratch, true);
                     } else {
                         break Status::Input;
                     }
                     continue;
                 }
-                Phase::Block { .. } => &self.scratch[..BLOCK_HEADER + self.buffered],
+                Phase::Block { .. } => &scratch[..BLOCK_HEADER + self.buffered],
                 Phase::Footer => {
                     // Scratch is free after the final block has been copied out.
-                    &self.scratch[..footer_bytes(self.format)]
+                    &scratch[..footer_bytes(self.format)]
                 }
                 Phase::Done => break Status::Done,
             };
@@ -286,7 +317,7 @@ impl<'a> StoredEncoder<'a> {
                     Phase::Collect
                 }
                 Phase::Block { final_block: true } => {
-                    footer(self.format, self.checksum, self.total, self.scratch);
+                    footer(self.format, self.checksum, self.total, scratch);
                     Phase::Footer
                 }
                 Phase::Footer => Phase::Done,
@@ -297,9 +328,9 @@ impl<'a> StoredEncoder<'a> {
         Step { read, written, status }
     }
 
-    fn finish_block(&mut self, final_block: bool) {
-        block_header(self.scratch, self.buffered as u16, final_block);
-        let payload = &self.scratch[BLOCK_HEADER..BLOCK_HEADER + self.buffered];
+    fn finish_block(&mut self, scratch: &mut [u8; STORED_SCRATCH_BYTES], final_block: bool) {
+        block_header(scratch, self.buffered as u16, final_block);
+        let payload = &scratch[BLOCK_HEADER..BLOCK_HEADER + self.buffered];
         self.checksum = update_checksum(self.format, self.checksum, payload);
         self.phase = Phase::Block { final_block };
     }

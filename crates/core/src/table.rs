@@ -9,7 +9,7 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use crate::bzip::Bzip;
-use crate::deflate::binding::Streaming;
+use crate::deflate::binding::{Streaming, StreamingWriter};
 use crate::lz4::XxHash32;
 use crate::lzma::Lzma;
 use crate::{Crc64, Sha256};
@@ -29,6 +29,8 @@ pub enum State {
     Lzma(Box<Lzma>),
     /// A raw, zlib or gzip streaming decoder.
     Deflate(Box<Streaming>),
+    /// A raw, zlib or gzip streaming stored encoder.
+    DeflateWriter(Box<StreamingWriter>),
 }
 
 #[derive(Debug)]

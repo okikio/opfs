@@ -2,7 +2,11 @@
 
 use alloc::vec::Vec;
 
-use super::{EncodeLimits, Error, Format, FrameDecoder, Limits, Status, Step, decode, encode_stored, stored_size};
+use super::encode::Writer;
+use super::{
+    EncodeError, EncodeLimits, Error, Format, FrameDecoder, Limits, STORED_SCRATCH_BYTES, Status, Step, decode,
+    encode_stored, stored_size,
+};
 
 /// Maximum admitted compressed bytes per binding call.
 pub const MAX_INPUT: usize = 32 * 1024 * 1024;
@@ -136,6 +140,66 @@ impl Streaming {
                 Error::Checksum => CHECKSUM,
                 Error::Dictionary => DICTIONARY,
                 _ => INVALID,
+            })?;
+        Ok((step, &self.staging[..step.written]))
+    }
+}
+
+/// A foreign stored encoder with private scratch and reusable output staging.
+#[derive(Clone, Debug)]
+pub struct StreamingWriter {
+    writer: Writer,
+    scratch: Vec<u8>,
+    staging: Vec<u8>,
+}
+
+impl StreamingWriter {
+    /// Open a stored writer with the shared format selector and cumulative limits.
+    /// # Errors
+    /// Rejects an invalid format or budgets that cannot admit an empty stream.
+    pub fn new(format: u32, input: u32, output: u32, blocks: u32) -> Result<Self, i32> {
+        if blocks > MAX_BLOCKS {
+            return Err(BUDGET);
+        }
+        let limits = EncodeLimits {
+            input_bytes: input as usize,
+            output_bytes: output as usize,
+            blocks: blocks as usize,
+        };
+        let writer = Writer::new(framing(format)?, limits).map_err(|_| BUDGET)?;
+        let mut scratch = Vec::new();
+        scratch.try_reserve_exact(STORED_SCRATCH_BYTES).map_err(|_| BUDGET)?;
+        scratch.resize(STORED_SCRATCH_BYTES, 0);
+        Ok(Self {
+            writer,
+            scratch,
+            staging: Vec::new(),
+        })
+    }
+
+    /// Encode one admitted span. Return only the written prefix from a successful call.
+    /// # Errors
+    /// Rejects a span wider than 64 KiB, an allocation or limit failure, or an altered final span.
+    pub fn step(&mut self, input: &[u8], capacity: u32, final_input: bool) -> Result<(Step, &[u8]), i32> {
+        let capacity = capacity as usize;
+        if input.len() > QUANTUM || capacity > QUANTUM {
+            return Err(RANGE);
+        }
+        if capacity > self.staging.len() {
+            self.staging
+                .try_reserve_exact(capacity - self.staging.len())
+                .map_err(|_| BUDGET)?;
+            self.staging.resize(capacity, 0);
+        }
+        let scratch = self.scratch.first_chunk_mut().ok_or(BUDGET)?;
+        let step = self
+            .writer
+            .step(scratch, input, &mut self.staging[..capacity], final_input)
+            .map_err(|error| match error {
+                EncodeError::Scratch | EncodeError::InputLimit | EncodeError::OutputLimit | EncodeError::BlockLimit => {
+                    BUDGET
+                }
+                EncodeError::FinalInput | EncodeError::Failed => INVALID,
             })?;
         Ok((step, &self.staging[..step.written]))
     }

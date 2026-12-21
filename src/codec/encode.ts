@@ -1,5 +1,6 @@
 /** Bounded stored-block encoder for hosts without a DEFLATE compression stream. @module */
 import { crc32 } from "../hash.ts";
+import type { DeflateEncoder } from "../native/deflate.ts";
 import { adler32 } from "./zlib.ts";
 
 /** Use 16 KiB blocks so one input write can enqueue only a bounded amount of output. */
@@ -67,6 +68,42 @@ export function encodeDeflate(
         data.setUint32(0, checksum);
       }
       output.enqueue(footer);
+    },
+  });
+}
+
+/** Fill a bounded transform queue from one admitted producer span. The caller owns the encoder. */
+export function encodeForeign(
+  encoder: () => DeflateEncoder,
+  capacity: number,
+): TransformStream<Uint8Array<ArrayBuffer>, Uint8Array> {
+  function write(
+    input: Uint8Array,
+    output: TransformStreamDefaultController<Uint8Array>,
+    finalInput: boolean,
+  ): void {
+    const state = encoder();
+    let offset = 0;
+    while (true) {
+      const step = state.step(input.subarray(offset), capacity, finalInput);
+      offset += step.read;
+      if (step.bytes.length) output.enqueue(step.bytes);
+      if (step.status !== "output") {
+        if (offset !== input.length || (step.status === "done") !== finalInput) {
+          throw new TypeError("The DEFLATE writer ended an input span out of sequence.");
+        }
+        return;
+      }
+      if (step.bytes.length !== capacity) throw new TypeError("The DEFLATE writer did not fill its output span.");
+    }
+  }
+
+  return new TransformStream({
+    transform(input, output) {
+      write(input, output, false);
+    },
+    flush(output) {
+      write(new Uint8Array(), output, true);
     },
   });
 }

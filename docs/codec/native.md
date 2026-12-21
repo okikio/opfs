@@ -248,8 +248,27 @@ size, including wrapper and block overhead, before checking the optional output 
 The C ABI function `opfs_deflate_write` takes format selector 0 for raw DEFLATE, 1 for zlib or 2 for gzip. It requires
 the exact encoded destination length. It accepts a null source only with zero input length and leaves the destination
 untouched on refusal. The raw Wasm module exposes the same function. Workers exercise raw, inline and gzip-embedded Wasm
-in Chromium, Firefox and WebKit using transfers, shared buffers and concurrent writes into shared linear memory.
-Incremental writing through the foreign bindings remains open.
+in Chromium, Firefox and WebKit using transfers, shared buffers and concurrent writes into shared linear memory. Pass a
+loaded backend as `native` to `compressStream()` or in the `compression` options to `createCompressedTar()` to select
+its incremental stored writer. Input budgets and producer cancellation stay in the public stream wrapper. The wrapper
+opens the foreign writer on the first input write or producer EOF and disposes it after complete output, cancellation or
+failure. A backend without an encoder uses the host or TypeScript path.
+
+```ts
+import { compressStream } from "@okikio/opfs/codec/native";
+import { createRawEmbeddedWasmNative } from "@okikio/opfs/native/embedded-raw";
+
+export async function writeGzip(source: ReadableStream<Uint8Array>, sink: WritableStream<Uint8Array>) {
+  using native = await createRawEmbeddedWasmNative();
+  await compressStream(source, "gzip", { native, maxOutputBytes: 16 * 1024 * 1024 }).pipeTo(sink);
+}
+```
+
+To drive the foreign state directly, use `createDeflateEncoder(format, limits)` with optional `maxSourceBytes`,
+`maxOutputBytes` and `maxBlocks`. Each input and output span is at most 64 KiB. After a step requests output, preserve
+the unread suffix and final flag. Open the FFI backend with `{ deflateWriteStreaming: true }` to require the incremental
+writer. The raw ABI opens with `opfs_deflate_write_open`, advances with `opfs_deflate_step` and releases the handle with
+`opfs_close`. A failed step leaves its destination and eight-byte progress receipt untouched.
 
 ## Optional Brotli and Zstandard
 

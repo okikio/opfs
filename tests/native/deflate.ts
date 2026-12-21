@@ -5,7 +5,8 @@ import { readFile } from "node:fs/promises";
 import { expect } from "@std/expect";
 import type { DeflateRead, DeflateWrite } from "#src/native/deflate.ts";
 
-import { decompressStream } from "#src/codec/native.ts";
+import { compressStream, decompressStream } from "#src/codec/native.ts";
+import { createCompressedTar, scanCompressedTar } from "#src/archive/tar/compress.ts";
 import { openZip } from "#src/archive/zip/mod.ts";
 import { createByteSource } from "#src/source.ts";
 import type { Native } from "#src/native/types.ts";
@@ -181,4 +182,118 @@ export async function streamingDeflateEquivalence(native: Native): Promise<void>
   expect(blocked.locked).toBe(false);
   expect(retired).toBe(abort);
   expect(closed).toBe(3);
+}
+
+/** Exercise the incremental ABI directly and check its public stream lifecycle. */
+export async function streamingDeflateWriteEquivalence(
+  native: Native & { readonly writeDeflate: DeflateWrite },
+): Promise<void> {
+  const open = native.createDeflateEncoder?.bind(native);
+  if (!open) throw new Error("The backend does not expose a DEFLATE encoder.");
+  const plain = Uint8Array.from({ length: 33001 }, (_, index) => index % 251);
+
+  for (const format of ["deflate-raw", "deflate", "gzip"] as const) {
+    const expected = native.writeDeflate(plain, format);
+    using state = open(format, { maxSourceBytes: plain.length, maxOutputBytes: expected.length, maxBlocks: 3 });
+    const result = new Uint8Array(expected.length);
+    let read = 0;
+    let written = 0;
+    let end = 521;
+    while (true) {
+      const step = state.step(plain.subarray(read, end), 201, end === plain.length);
+      result.set(step.bytes, written);
+      written += step.bytes.length;
+      read += step.read;
+      if (step.status === "done") break;
+      expect(step.bytes.length + step.read).toBeGreaterThan(0);
+      if (step.status === "input") end = Math.min(end + 521, plain.length);
+    }
+    expect(read).toBe(plain.length);
+    expect(written).toBe(expected.length);
+    expect(result).toEqual(expected);
+
+    const source = Uint8Array.from(plain);
+    const stream = new ReadableStream<Uint8Array>({
+      start(output) {
+        output.enqueue(source.subarray(0, 16384));
+        output.enqueue(new Uint8Array());
+        output.enqueue(source.subarray(16384));
+        output.close();
+      },
+    });
+    const encoded = compressStream(stream, format, {
+      native,
+      maxSourceBytes: plain.length,
+      maxDecodedBytes: plain.length,
+      maxOutputBytes: expected.length,
+      outputChunkBytes: 79,
+      inputChunkBytes: 523,
+    });
+    expect(stream.locked).toBe(false);
+    expect(new Uint8Array(await new Response(encoded).arrayBuffer())).toEqual(expected);
+    expect(stream.locked).toBe(false);
+  }
+
+  const archive = createCompressedTar(
+    [{ name: "payload.bin", size: plain.length, body: new Blob([plain]).stream() }],
+    "gzip",
+    { compression: { native } },
+  );
+  const names: string[] = [];
+  const scanned = await scanCompressedTar(archive, "gzip", async (entry, body) => {
+    names.push(entry.name);
+    expect(new Uint8Array(await new Response(ReadableStream.from(body)).arrayBuffer())).toEqual(plain);
+  });
+  expect(names).toEqual(["payload.bin"]);
+  expect(scanned.compression.integrity).toBe("gzip-crc32");
+
+  let closed = 0;
+  let cancelled: unknown;
+  const watched: Native = {
+    ...native,
+    createDeflateEncoder(format, limits) {
+      const state = open(format, limits);
+      return {
+        step: state.step.bind(state),
+        [Symbol.dispose]() {
+          closed++;
+          state[Symbol.dispose]();
+        },
+      };
+    },
+  };
+  const ongoing = new ReadableStream<Uint8Array>({
+    pull(output) {
+      output.enqueue(plain);
+    },
+    cancel(reason) {
+      cancelled = reason;
+    },
+  }, { highWaterMark: 0 });
+  const writer = compressStream(ongoing, "deflate-raw", { native: watched }).getReader();
+  expect((await writer.read()).value?.length).toBeGreaterThan(0);
+  const reason = new Error("Stop compressing.");
+  await writer.cancel(reason);
+  expect(cancelled).toBe(reason);
+  expect(closed).toBe(1);
+  expect(ongoing.locked).toBe(false);
+
+  const source = new ReadableStream<Uint8Array>({
+    start(output) {
+      output.enqueue(plain);
+      output.close();
+    },
+  });
+  const limited = compressStream(source, "gzip", { native: watched, maxOutputBytes: 24 });
+  await expect(new Response(limited).arrayBuffer()).rejects.toMatchObject({ code: "budget-exceeded" });
+  expect(closed).toBe(2);
+  expect(source.locked).toBe(false);
+
+  using final = open("gzip");
+  const first = final.step(plain, 1, true);
+  expect(first.status).toBe("output");
+  expect(first.read).toBe(0);
+  expect(() => final.step(plain, 1)).toThrow("final input span");
+  final[Symbol.dispose]();
+  expect(() => final.step(new Uint8Array(), 1, true)).toThrow("closed");
 }

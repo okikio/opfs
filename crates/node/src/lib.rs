@@ -313,9 +313,9 @@ pub fn binhex_read(source: Uint8Array, offset: f64, length: f64, flags: u32) -> 
 pub struct DeflateStep {
     /// Input bytes acquired during this call.
     pub read: u32,
-    /// The decoded prefix from this step.
+    /// The output prefix from this step.
     pub bytes: Uint8Array,
-    /// 0 requests input, 1 requests output, and 2 verifies end of stream.
+    /// 0 requests input, 1 requests output, and 2 confirms end of stream.
     pub status: i32,
 }
 
@@ -352,6 +352,43 @@ impl DeflateStream {
     }
 
     /// Release the history and staging buffers. Closing more than once is harmless.
+    #[napi]
+    pub fn close(&mut self) {
+        self.inner = None;
+    }
+}
+
+/// An independent stored encoder. The adapter closes its state explicitly on disposal.
+#[napi]
+pub struct DeflateEncoder {
+    inner: Option<opfs_core::deflate::binding::StreamingWriter>,
+}
+
+#[napi]
+impl DeflateEncoder {
+    /// Open a raw, zlib or gzip stored encoder with cumulative work limits.
+    #[napi(constructor)]
+    pub fn new(format: u32, input: u32, output: u32, blocks: u32) -> napi::Result<Self> {
+        opfs_core::deflate::binding::StreamingWriter::new(format, input, output, blocks)
+            .map(|state| Self { inner: Some(state) })
+            .map_err(deflate_stream_error)
+    }
+
+    /// Encode one input span and return its consumed count and output prefix.
+    #[napi]
+    pub fn step(&mut self, input: Uint8Array, capacity: u32, final_input: bool) -> napi::Result<DeflateStep> {
+        let writer = self.inner.as_mut().ok_or_else(|| deflate_stream_error(-1))?;
+        let (step, bytes) = writer
+            .step(&input, capacity, final_input)
+            .map_err(deflate_stream_error)?;
+        Ok(DeflateStep {
+            read: step.read as u32,
+            status: opfs_core::deflate::binding::stream_status(step.status),
+            bytes: Uint8Array::new(bytes.to_vec()),
+        })
+    }
+
+    /// Release the staging buffers. Closing more than once is harmless.
     #[napi]
     pub fn close(&mut self) {
         self.inner = None;

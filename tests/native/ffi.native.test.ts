@@ -4,7 +4,12 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createFfiNative, type FfiHostType } from "#src/native/ffi.ts";
 import { equivalence } from "./kernels.ts";
-import { deflateEquivalence, deflateWriteEquivalence, streamingDeflateEquivalence } from "#tests/native/deflate.ts";
+import {
+  deflateEquivalence,
+  deflateWriteEquivalence,
+  streamingDeflateEquivalence,
+  streamingDeflateWriteEquivalence,
+} from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
 import { xzEquivalence } from "#tests/native/xz.ts";
 
@@ -38,8 +43,9 @@ describe("C ABI kernels through this runtime's FFI", () => {
   });
 
   it("writes exact stored raw, zlib and gzip streams", async () => {
-    using native = createFfiNative(library, await host(), { deflateWrite: true });
+    using native = createFfiNative(library, await host(), { deflateWrite: true, deflateWriteStreaming: true });
     await deflateWriteEquivalence(native.writeDeflate);
+    await streamingDeflateWriteEquivalence(native);
   });
 
   it("reads a verified BinHex fork through the C ABI", async () => {

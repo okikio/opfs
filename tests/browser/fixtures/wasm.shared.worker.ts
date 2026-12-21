@@ -2,7 +2,7 @@
 
 /** One lane in the shared Wasm qualification fixture. */
 export interface SharedWasmRequestType {
-  readonly operation: "xz" | "binhex" | "deflate" | "deflate-stream" | "deflate-write";
+  readonly operation: "xz" | "binhex" | "deflate" | "deflate-stream" | "deflate-write" | "deflate-write-stream";
   readonly flags: number;
   readonly module: WebAssembly.Module;
   readonly memory: WebAssembly.Memory;
@@ -30,6 +30,7 @@ interface ExportsType {
   ) => number;
   readonly opfs_deflate_read: (input: number, length: number, format: number, output: number, size: number) => number;
   readonly opfs_deflate_write: (input: number, length: number, format: number, output: number, size: number) => number;
+  readonly opfs_deflate_write_open: (format: number, input: number, output: number, blocks: number) => number;
   readonly opfs_deflate_open: (format: number, input: number, output: number, blocks: number) => number;
   readonly opfs_deflate_step: (
     handle: number,
@@ -46,13 +47,14 @@ interface ExportsType {
 
 /** Exercise the raw ABI over several calls while this Worker owns its stack, TLS and destination range. */
 function streamDeflate(lane: ExportsType, data: SharedWasmRequestType): number {
-  const handle = lane.opfs_deflate_open(data.flags, data.length, data.size, 16);
+  const open = data.operation === "deflate-write-stream" ? lane.opfs_deflate_write_open : lane.opfs_deflate_open;
+  const handle = open(data.flags, data.length, data.size, 16);
   if (!handle) throw new RangeError("Shared Wasm could not open a DEFLATE stream.");
   try {
     let read = 0;
     let written = 0;
     while (true) {
-      const offered = Math.min(29, data.length - read);
+      const offered = Math.min(data.operation === "deflate-write-stream" ? 719 : 29, data.length - read);
       const space = Math.min(513, data.size - written);
       const status = lane.opfs_deflate_step(
         handle,

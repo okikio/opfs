@@ -259,7 +259,7 @@ pub extern "C" fn opfs_update(handle: u32, ptr: *const u8, len: usize) -> i32 {
                 State::Crc64(check) => check.update(bytes),
                 State::Sha256(digest) => digest.update(bytes),
                 State::Xxh32(hash) => hash.update(bytes),
-                State::Bzip(_) | State::Lzma(_) | State::Deflate(_) => return STALE,
+                State::Bzip(_) | State::Lzma(_) | State::Deflate(_) | State::DeflateWriter(_) => return STALE,
             }
             OK
         })
@@ -275,7 +275,7 @@ pub extern "C" fn opfs_reset(handle: u32) -> i32 {
                 State::Crc64(check) => check.reset(),
                 State::Sha256(digest) => digest.reset(),
                 State::Xxh32(hash) => hash.reset(),
-                State::Bzip(_) | State::Lzma(_) | State::Deflate(_) => return STALE,
+                State::Bzip(_) | State::Lzma(_) | State::Deflate(_) | State::DeflateWriter(_) => return STALE,
             }
             OK
         })
@@ -292,7 +292,7 @@ pub extern "C" fn opfs_finish(handle: u32, out: *mut u8, capacity: usize) -> i32
                 State::Crc64(check) => &check.value().to_le_bytes(),
                 State::Sha256(digest) => &digest.digest(),
                 State::Xxh32(hash) => &hash.digest().to_le_bytes(),
-                State::Bzip(_) | State::Lzma(_) | State::Deflate(_) => return STALE,
+                State::Bzip(_) | State::Lzma(_) | State::Deflate(_) | State::DeflateWriter(_) => return STALE,
             };
             if out.is_null() || capacity < bytes.len() {
                 return RANGE;
@@ -459,6 +459,15 @@ pub extern "C" fn opfs_deflate_open(format: u32, input: u32, output: u32, blocks
     }
 }
 
+/// Opens a bounded stored encoder. Advance it with `opfs_deflate_step` and close it with `opfs_close`.
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_deflate_write_open(format: u32, input: u32, output: u32, blocks: u32) -> u32 {
+    match opfs_core::deflate::binding::StreamingWriter::new(format, input, output, blocks) {
+        Ok(state) => open(State::DeflateWriter(Box::new(state))),
+        Err(_) => 0,
+    }
+}
+
 /// Advances a stream and writes two little-endian u32 counts, consumed input and written output.
 /// A negative status leaves the output and receipt untouched. Status 2 confirms exact EOF.
 ///
@@ -490,8 +499,12 @@ pub unsafe extern "C" fn opfs_deflate_step(
     };
     guard(|| {
         with_state(handle, |state| {
-            let State::Deflate(decoder) = state else { return STALE };
-            let (step, written) = match decoder.step(bytes, capacity, final_input != 0) {
+            let result = match state {
+                State::Deflate(decoder) => decoder.step(bytes, capacity, final_input != 0),
+                State::DeflateWriter(writer) => writer.step(bytes, capacity, final_input != 0),
+                _ => return STALE,
+            };
+            let (step, written) = match result {
                 Ok(result) => result,
                 Err(status) => return status,
             };
@@ -667,6 +680,61 @@ mod tests {
             assert_eq!(bytes, [99; 2]);
             assert_eq!(receipt, [99; 10]);
             assert_eq!(opfs_close(truncated), OK);
+        }
+    }
+
+    #[test]
+    fn deflate_writer_preserves_output_on_failed_final_span() {
+        let handle = opfs_deflate_write_open(2, 3, 26, 1);
+        assert_ne!(handle, 0);
+        let mut output = [0xa5; 8];
+        let mut receipt = [0xa5; 8];
+
+        // SAFETY: these three regions are valid and disjoint. Output and receipt are owned by the test.
+        unsafe {
+            assert_eq!(
+                opfs_deflate_step(
+                    handle,
+                    b"abc".as_ptr(),
+                    3,
+                    output.as_mut_ptr(),
+                    1,
+                    1,
+                    receipt.as_mut_ptr()
+                ),
+                1
+            );
+            assert_eq!(output, [0x1f, 0xa5, 0xa5, 0xa5, 0xa5, 0xa5, 0xa5, 0xa5]);
+            assert_eq!(receipt, [0, 0, 0, 0, 1, 0, 0, 0]);
+            output.fill(0xa5);
+            receipt.fill(0xa5);
+            assert_eq!(
+                opfs_deflate_step(
+                    handle,
+                    b"abc".as_ptr(),
+                    3,
+                    output.as_mut_ptr(),
+                    8,
+                    0,
+                    receipt.as_mut_ptr()
+                ),
+                opfs_core::deflate::binding::INVALID
+            );
+            assert_eq!(output, [0xa5; 8]);
+            assert_eq!(receipt, [0xa5; 8]);
+            assert_eq!(opfs_close(handle), OK);
+            assert_eq!(
+                opfs_deflate_step(
+                    handle,
+                    b"abc".as_ptr(),
+                    3,
+                    output.as_mut_ptr(),
+                    8,
+                    1,
+                    receipt.as_mut_ptr()
+                ),
+                STALE
+            );
         }
     }
 

@@ -283,7 +283,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["c_abi", "napi_rs"],
     component: true,
     scope:
-      "C ABI and Node-API verify raw, zlib and gzip reads and buffered stored writes, including independent byte and budget checks.",
+      "C ABI and Node-API verify buffered and incremental raw, zlib and gzip reads and stored writes, including cancellation.",
     commands: [
       ["mise", "run", "build:native"],
       ["node", "--test", "tests/native/ffi.native.test.ts", "tests/native/addon.native.test.ts"],
@@ -295,7 +295,8 @@ export const proofs: readonly ProofType[] = [
     records: deflate,
     lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
     component: true,
-    scope: "Raw, inline and gzip Wasm artifacts verify raw, zlib and gzip reads and buffered stored writes.",
+    scope:
+      "Raw, inline and gzip Wasm artifacts verify buffered and incremental raw, zlib and gzip reads and stored writes.",
     commands: [["node", "--test", "tests/native/deflate.test.ts"]],
   },
   {
@@ -326,7 +327,7 @@ export const proofs: readonly ProofType[] = [
     lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
     component: true,
     scope:
-      "Concurrent buffered stored writes with shared Wasm memory, including refusal without changing the destination.",
+      "Concurrent buffered and incremental stored writes with shared Wasm memory, including refusals without changing the destination.",
     commands: [
       ["mise", "run", "build:wasm", "--", "--shared"],
       ["mise", "run", "test:browser", "--", "encode.spec.ts", "-g", "one shared Wasm memory"],

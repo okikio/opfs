@@ -1,12 +1,13 @@
 import { isBytes, toRequestBytes, toView } from "../bytes.ts";
 import { close } from "../close.ts";
 import { FormatError, invalid, unsupported } from "../format/error.ts";
-import { assertInteger, createFormatLedger } from "../format/budget.ts";
+import { assertInteger, createFormatLedger, resolveLimits } from "../format/budget.ts";
 import type { FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+import type { DeflateEncoder } from "../native/deflate.ts";
 import type { NativeOptionsType } from "../native/types.ts";
 import { crc32 } from "../hash.ts";
 import { decompressDeflate } from "./inflate.ts";
-import { encodeDeflate } from "./encode.ts";
+import { encodeDeflate, encodeForeign } from "./encode.ts";
 import { adler32, zlibWindow } from "./zlib.ts";
 
 /** Compression profiles. Gzip, zlib and raw DEFLATE have portable TypeScript implementations. */
@@ -27,7 +28,7 @@ export interface CompressionOptionsType extends FormatLimitsType, NativeOptionsT
 }
 
 /**
- * Compress one source using the runtime's Web codec when available. The portable gzip, zlib and
+ * Compress one source using the selected backend or the runtime's Web codec. The portable gzip, zlib and
  * raw DEFLATE fallback uses stored blocks without reducing payload size. The stream acquires its
  * source on first pull and releases it on EOF, cancel or failure. Codec budgets bound admitted
  * input and output. A native codec can allocate before reporting a chunk.
@@ -66,7 +67,8 @@ export function codecStream(
   ) {
     return decompressDeflate(source, format, options);
   }
-  const ledger = createFormatLedger(options);
+  const limits = resolveLimits(options);
+  const ledger = createFormatLedger(limits);
   const shared = options.ledger;
   const signal = options.signal;
   const maximum = options.maxChunkBytes ?? 65536;
@@ -85,7 +87,17 @@ export function codecStream(
     throw unsupported("Unknown compression profile.");
   }
   signal?.throwIfAborted();
-  const codec = openCodec(format, mode);
+  const createEncoder = options.native?.createDeflateEncoder?.bind(options.native);
+  let writer: DeflateEncoder | undefined;
+  const codec = mode === "compress" && createEncoder &&
+      (format === "gzip" || format === "deflate" || format === "deflate-raw")
+    ? encodeForeign(() => {
+      return writer ??= createEncoder(format, {
+        maxSourceBytes: Math.min(limits.maxSourceBytes, limits.maxDecodedBytes, 0xffffffff),
+        maxOutputBytes: Math.min(limits.maxOutputBytes, 0xffffffff),
+      });
+    }, Math.min(codecMaximum, 16389))
+    : openCodec(format, mode);
   let origin: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let decoded: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let originDone = false;
@@ -143,6 +155,11 @@ export function codecStream(
       // pipeTo has an immediate rejection observer. Its primary codec/source error is
       // delivered by decoded.read(); origin cancellation failures are retained separately.
       await pumping?.catch(() => {});
+      try {
+        writer?.[Symbol.dispose]();
+      } catch (error) {
+        failures.push(error);
+      }
       try {
         await retireOrigin(reason);
       } catch (error) {
