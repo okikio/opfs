@@ -2,7 +2,7 @@
 
 /** One lane in the shared Wasm qualification fixture. */
 export interface SharedWasmRequestType {
-  readonly operation: "xz" | "binhex" | "deflate" | "deflate-stream";
+  readonly operation: "xz" | "binhex" | "deflate" | "deflate-stream" | "deflate-write";
   readonly flags: number;
   readonly module: WebAssembly.Module;
   readonly memory: WebAssembly.Memory;
@@ -29,6 +29,7 @@ interface ExportsType {
     size: number,
   ) => number;
   readonly opfs_deflate_read: (input: number, length: number, format: number, output: number, size: number) => number;
+  readonly opfs_deflate_write: (input: number, length: number, format: number, output: number, size: number) => number;
   readonly opfs_deflate_open: (format: number, input: number, output: number, blocks: number) => number;
   readonly opfs_deflate_step: (
     handle: number,
@@ -97,6 +98,8 @@ globalThis.addEventListener("message", ({ data }: MessageEvent<SharedWasmRequest
       ? lane.opfs_binhex_read(data.input, data.length, data.offset, data.flags, data.output, data.size)
       : data.operation === "deflate"
       ? lane.opfs_deflate_read(data.input, data.length, data.flags, data.output, data.size)
+      : data.operation === "deflate-write"
+      ? lane.opfs_deflate_write(data.input, data.length, data.flags, data.output, data.size)
       : streamDeflate(lane, data);
     Atomics.add(control, 2, 1);
     globalThis.postMessage({ status });

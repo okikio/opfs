@@ -24,10 +24,12 @@ import {
   admitDeflate,
   admitDeflateStep,
   admitDeflateStream,
+  admitDeflateWrite,
   checkDeflateStatus,
   type CreateDeflateDecoder,
   type DeflateRead,
   deflateStep,
+  type DeflateWrite,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
@@ -65,6 +67,7 @@ interface ExportsType {
     receipt: number,
   ): number;
   opfs_deflate_read?(source: number, size: number, format: number, out: number, length: number): number;
+  opfs_deflate_write?(source: number, size: number, format: number, out: number, length: number): number;
   opfs_binhex_read?(source: number, size: number, offset: number, flags: number, out: number, length: number): number;
   opfs_xz_read?(source: number, size: number, offset: bigint, out: number, length: number): number;
   opfs_alloc(length: number): number;
@@ -132,6 +135,8 @@ export interface WasmNative extends Native, Disposable {
   readonly readBinHex: BinHexRead;
   /** Reads one exact, buffered raw DEFLATE, zlib or gzip stream. */
   readonly readDeflate: DeflateRead;
+  /** Writes one bounded DEFLATE stream using stored blocks. */
+  readonly writeDeflate: DeflateWrite;
   /** Reads a verified range from a buffered XZ stream with one LZMA2 filter. */
   readonly readXz: (source: Uint8Array, offset: number, length: number) => Uint8Array<ArrayBuffer>;
   /** Advances a CRC-32 register over `bytes`, as `crc32` in `src/hash.ts` does. */
@@ -318,6 +323,16 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
       const { bytes, mode } = admitDeflate(source, format, length);
       return call([bytes], length, ([input], out) => {
         checkDeflateStatus(read(input!, bytes.length, mode, out, length));
+        return new Uint8Array(exports.memory.buffer, out, length).slice();
+      });
+    },
+    writeDeflate(source, format, maxOutputBytes) {
+      live();
+      const write = exports.opfs_deflate_write;
+      if (!write) throw new TypeError("This Wasm build does not expose DEFLATE writing.");
+      const { bytes, mode, length } = admitDeflateWrite(source, format, maxOutputBytes);
+      return call([bytes], length, ([input], out) => {
+        checkDeflateStatus(write(input!, bytes.length, mode, out, length));
         return new Uint8Array(exports.memory.buffer, out, length).slice();
       });
     },

@@ -253,9 +253,10 @@ export const proofs: readonly ProofType[] = [
   {
     id: "deflate-encode-browser-workers",
     records: deflate,
-    lanes: ["ts_transfer_workers", "ts_sab_workers"],
+    lanes: ["ts_transfer_workers", "ts_sab_workers", ...wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"])],
     component: true,
-    scope: "Portable raw DEFLATE, zlib and gzip writes in Workers using transfer lists or shared input and output.",
+    scope:
+      "Stored raw DEFLATE, zlib and gzip writes with transferred and shared buffers using TypeScript or private Wasm.",
     commands: [["mise", "run", "test:browser", "--", "encode.spec.ts"]],
   },
   {
@@ -282,7 +283,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["c_abi", "napi_rs"],
     component: true,
     scope:
-      "Buffered and incremental raw, zlib and gzip reads through C ABI and Node-API, including ZIP reads, cancellation and budget checks.",
+      "C ABI and Node-API verify raw, zlib and gzip reads and buffered stored writes, including independent byte and budget checks.",
     commands: [
       ["mise", "run", "build:native"],
       ["node", "--test", "tests/native/ffi.native.test.ts", "tests/native/addon.native.test.ts"],
@@ -294,8 +295,7 @@ export const proofs: readonly ProofType[] = [
     records: deflate,
     lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
     component: true,
-    scope:
-      "Buffered and incremental raw, zlib and gzip reads from raw, inline and gzip Wasm artifacts. The decoder itself is scalar.",
+    scope: "Raw, inline and gzip Wasm artifacts verify raw, zlib and gzip reads and buffered stored writes.",
     commands: [["node", "--test", "tests/native/deflate.test.ts"]],
   },
   {
@@ -317,6 +317,19 @@ export const proofs: readonly ProofType[] = [
     commands: [
       ["mise", "run", "build:wasm", "--", "--shared"],
       ["mise", "run", "test:browser", "--", "deflate.spec.ts", "-g", "one shared Wasm memory"],
+    ],
+    env: { OPFS_TEST_DEFLATE_SHARED: "1" },
+  },
+  {
+    id: "deflate-encode-shared-wasm",
+    records: deflate,
+    lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
+    component: true,
+    scope:
+      "Concurrent buffered stored writes with shared Wasm memory, including refusal without changing the destination.",
+    commands: [
+      ["mise", "run", "build:wasm", "--", "--shared"],
+      ["mise", "run", "test:browser", "--", "encode.spec.ts", "-g", "one shared Wasm memory"],
     ],
     env: { OPFS_TEST_DEFLATE_SHARED: "1" },
   },

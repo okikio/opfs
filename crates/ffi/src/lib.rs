@@ -547,6 +547,41 @@ pub unsafe extern "C" fn opfs_deflate_read(
     })
 }
 
+/// Write an exact-sized stored raw DEFLATE, zlib or gzip stream into caller memory.
+/// The destination is untouched on a refused call. A zero-length source may use a null pointer.
+///
+/// # Safety
+/// Source and destination must be disjoint and valid for their declared lengths. Source bytes
+/// stay immutable and the destination exclusively writable until this call returns.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_deflate_write(
+    source: *const u8,
+    source_len: usize,
+    format: u32,
+    destination: *mut u8,
+    length: u32,
+) -> i32 {
+    guard(|| {
+        use opfs_core::deflate::binding;
+        if source_len > binding::MAX_OUTPUT || length as usize > binding::MAX_INPUT {
+            return binding::BUDGET;
+        }
+        if destination.is_null() {
+            return RANGE;
+        }
+        let Some(source) = input(source, source_len) else {
+            return RANGE;
+        };
+        let encoded = match binding::write(source, format, length) {
+            Ok(bytes) => bytes,
+            Err(status) => return status,
+        };
+        // SAFETY: caller memory is writable for exactly length bytes and disjoint from the private result.
+        unsafe { core::ptr::copy_nonoverlapping(encoded.as_ptr(), destination, encoded.len()) };
+        OK
+    })
+}
+
 /// Validates a version-1 S3 metadata frame without retaining caller memory.
 ///
 /// # Safety
@@ -633,6 +668,21 @@ mod tests {
             assert_eq!(receipt, [99; 10]);
             assert_eq!(opfs_close(truncated), OK);
         }
+    }
+
+    #[test]
+    fn deflate_write_checks_exact_capacity_and_accepts_empty_source() {
+        let mut output = [0xa5; 10];
+        // SAFETY: the destination is writable and the empty source needs no allocation.
+        unsafe {
+            assert_eq!(
+                opfs_deflate_write(core::ptr::null(), 0, 0, output.as_mut_ptr(), 4),
+                opfs_core::deflate::binding::INVALID
+            );
+            assert_eq!(output, [0xa5; 10]);
+            assert_eq!(opfs_deflate_write(core::ptr::null(), 0, 0, output.as_mut_ptr(), 5), OK);
+        }
+        assert_eq!(output, [1, 0, 0, 255, 255, 0xa5, 0xa5, 0xa5, 0xa5, 0xa5]);
     }
 
     #[test]

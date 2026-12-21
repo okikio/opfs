@@ -1,4 +1,4 @@
-/** Admission and status mapping shared by native DEFLATE readers. @module */
+/** Admission and status mapping shared by native DEFLATE adapters. @module */
 import { isBytes, toView } from "../bytes.ts";
 import { FormatError } from "../format/error.ts";
 
@@ -8,6 +8,32 @@ export type DeflateRead = (
   format: DeflateFormat,
   length: number,
 ) => Uint8Array;
+
+/** Encodes one stored raw DEFLATE, zlib or gzip stream within an optional encoded byte limit. */
+export type DeflateWrite = (
+  source: Uint8Array,
+  format: DeflateFormat,
+  maxOutputBytes?: number,
+) => Uint8Array;
+
+/** Calculate the ABI's exact output extent before the JavaScript adapter allocates it. */
+export function admitDeflateWrite(
+  source: Uint8Array,
+  format: DeflateFormat,
+  maxOutputBytes = 32 * 1024 * 1024,
+) {
+  if (!isBytes(source)) throw new TypeError("DEFLATE input must be readable bytes.");
+  if (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 0) {
+    throw new RangeError("Invalid DEFLATE output limit.");
+  }
+  const mode = deflateMode(format);
+  const bytes = toView(source);
+  if (bytes.length > 16 * 1024 * 1024) checkDeflateStatus(-10);
+  const framing = format === "gzip" ? 18 : format === "deflate" ? 6 : 0;
+  const length = bytes.length + (Math.floor(bytes.length / 16384) + 1) * 5 + framing;
+  if (length > maxOutputBytes) checkDeflateStatus(-10);
+  return { bytes, mode, length };
+}
 
 export function admitDeflate(source: Uint8Array, format: Parameters<DeflateRead>[1], length: number) {
   if (!isBytes(source)) throw new TypeError("DEFLATE input must be readable bytes.");

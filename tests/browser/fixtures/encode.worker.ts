@@ -1,21 +1,39 @@
 /// <reference lib="webworker" />
 
 import { compressStream } from "#src/codec/native.ts";
+import { createEmbeddedWasmNative } from "#src/native/embedded.ts";
+import { createRawEmbeddedWasmNative } from "#src/native/embedded-raw.ts";
+import { createWasmNative } from "#src/native/wasm.ts";
 import { toByteStream } from "#src/stream/source.ts";
 
 export interface EncodeRequestType {
   readonly input: ArrayBuffer | SharedArrayBuffer;
   readonly format: "gzip" | "deflate" | "deflate-raw";
   readonly output?: SharedArrayBuffer;
+  readonly wasm?: { readonly variant: "scalar" | "simd"; readonly delivery: "raw" | "inline" | "gzip" };
 }
 
 // Disable native compression inside this dedicated test Worker only.
 Object.defineProperty(globalThis, "CompressionStream", { value: undefined });
+/** Return owned bytes before closing the temporary backend. */
+async function encode(data: EncodeRequestType): Promise<ArrayBuffer> {
+  const bytes = new Uint8Array(data.input);
+  if (!data.wasm) {
+    const stream = compressStream(toByteStream(bytes), data.format, { outputChunkBytes: 257 });
+    return new Response(stream).arrayBuffer();
+  }
+  const { variant, delivery } = data.wasm;
+  using native = delivery === "inline"
+    ? await createRawEmbeddedWasmNative(variant)
+    : delivery === "gzip"
+    ? await createEmbeddedWasmNative(variant)
+    : await createWasmNative(await fetch(variant === "simd" ? "/src/native/opfs-simd.wasm" : "/src/native/opfs.wasm"));
+  return native.writeDeflate(bytes, data.format).slice().buffer;
+}
+
 globalThis.addEventListener("message", async ({ data }: MessageEvent<EncodeRequestType>) => {
   try {
-    const source = toByteStream(new Uint8Array(data.input));
-    const stream = compressStream(source, data.format, { outputChunkBytes: 257 });
-    const buffer = await new Response(stream).arrayBuffer();
+    const buffer = await encode(data);
     if (data.output) {
       new Uint8Array(data.output).set(new Uint8Array(buffer));
       globalThis.postMessage({ length: buffer.byteLength });

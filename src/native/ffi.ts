@@ -25,10 +25,12 @@ import {
   admitDeflate,
   admitDeflateStep,
   admitDeflateStream,
+  admitDeflateWrite,
   checkDeflateStatus,
   type CreateDeflateDecoder,
   type DeflateRead,
   deflateStep,
+  type DeflateWrite,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
@@ -90,6 +92,7 @@ export interface FfiSymbolsType {
     receipt: Uint8Array,
   ): number;
   opfs_deflate_read?(source: Uint8Array, size: number, format: number, out: Uint8Array, length: number): number;
+  opfs_deflate_write?(source: Uint8Array, size: number, format: number, out: Uint8Array, length: number): number;
   opfs_binhex_read?(
     source: Uint8Array,
     size: number,
@@ -175,6 +178,8 @@ export interface FfiNative extends Native, Disposable {
   readonly readBinHex: BinHexRead;
   /** Reads one exact, buffered raw DEFLATE, zlib or gzip stream. */
   readonly readDeflate: DeflateRead;
+  /** Writes one bounded DEFLATE stream using stored blocks. */
+  readonly writeDeflate: DeflateWrite;
   /** Reads a verified, buffered range. Open the library with the XZ option. */
   readonly readXz: (source: Uint8Array, offset: number, length: number) => Uint8Array<ArrayBuffer>;
   /** Advances a CRC-32 register over `bytes`, as `crc32` in `src/hash.ts` does. */
@@ -200,6 +205,7 @@ function definitions(
     readonly s3?: boolean;
     readonly binhex?: boolean;
     readonly deflate?: boolean;
+    readonly deflateWrite?: boolean;
     readonly deflateStreaming?: boolean;
   },
 ) {
@@ -213,6 +219,7 @@ function definitions(
       }
       : {}),
     ...(options.deflate ? { opfs_deflate_read: shape([pointer, size, u32, pointer, u32], i32) } : {}),
+    ...(options.deflateWrite ? { opfs_deflate_write: shape([pointer, size, u32, pointer, u32], i32) } : {}),
     ...(options.binhex ? { opfs_binhex_read: shape([pointer, size, u32, u32, pointer, u32], i32) } : {}),
     ...(options.xz ? { opfs_xz_read: shape([pointer, size, u64, pointer, size], i32) } : {}),
     ...(options.s3 ? { opfs_s3_check: shape([pointer, size], i32) } : {}),
@@ -236,7 +243,7 @@ function definitions(
 
 /**
  * Opens the library at `path` with the host's FFI. Throws when the protocol differs.
- * Set `xz` or `deflate` to require the corresponding additive symbol at load time.
+ * Set `xz`, `deflate` or `deflateWrite` to require the corresponding additive symbol at load time.
  */
 export function createFfiNative(
   path: string,
@@ -246,6 +253,7 @@ export function createFfiNative(
     readonly s3?: boolean;
     readonly binhex?: boolean;
     readonly deflate?: boolean;
+    readonly deflateWrite?: boolean;
     readonly deflateStreaming?: boolean;
   } = {},
 ): FfiNative {
@@ -398,6 +406,15 @@ export function createFfiNative(
       const { bytes, mode } = admitDeflate(source, format, length);
       const output = new Uint8Array(length);
       checkDeflateStatus(read(toRequestBytes(bytes), bytes.length, mode, output, length));
+      return output;
+    },
+    writeDeflate(source, format, maxOutputBytes) {
+      live();
+      const write = symbols.opfs_deflate_write;
+      if (!write) throw new TypeError("Open the FFI library with DEFLATE writing enabled.");
+      const { bytes, mode, length } = admitDeflateWrite(source, format, maxOutputBytes);
+      const output = new Uint8Array(length);
+      checkDeflateStatus(write(toRequestBytes(bytes), bytes.length, mode, output, length));
       return output;
     },
     readBinHex(source, fork, offset, length, options) {

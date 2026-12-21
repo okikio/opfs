@@ -1,8 +1,8 @@
-//! Buffered and streaming decoder contracts shared by the C ABI, Node-API and Wasm.
+//! Buffered and streaming codec contracts shared by the C ABI, Node-API and Wasm.
 
 use alloc::vec::Vec;
 
-use super::{Error, Format, FrameDecoder, Limits, Status, Step, decode};
+use super::{EncodeLimits, Error, Format, FrameDecoder, Limits, Status, Step, decode, encode_stored, stored_size};
 
 /// Maximum admitted compressed bytes per binding call.
 pub const MAX_INPUT: usize = 32 * 1024 * 1024;
@@ -49,6 +49,32 @@ pub fn read(input: &[u8], format: u32, length: u32) -> Result<Vec<u8>, i32> {
         return Err(INVALID);
     }
     Ok(bytes)
+}
+
+/// Encode one stored stream into private memory with the exact declared output length.
+///
+/// This caps plaintext at 16 MiB. Callers can compute the output length with `stored_size`.
+/// # Errors
+/// Rejects an invalid selector, length, or allocation before returning any encoded bytes.
+pub fn write(input: &[u8], format: u32, length: u32) -> Result<Vec<u8>, i32> {
+    let length = length as usize;
+    if input.len() > MAX_OUTPUT || length > MAX_INPUT {
+        return Err(BUDGET);
+    }
+    let format = framing(format)?;
+    if stored_size(format, input.len()) != Some(length) {
+        return Err(INVALID);
+    }
+    let mut output = Vec::new();
+    output.try_reserve_exact(length).map_err(|_| BUDGET)?;
+    output.resize(length, 0);
+    let limits = EncodeLimits {
+        input_bytes: input.len(),
+        output_bytes: length,
+        blocks: MAX_BLOCKS as usize,
+    };
+    encode_stored(format, input, &mut output, limits).map_err(|_| BUDGET)?;
+    Ok(output)
 }
 
 /// Largest input or output span in one foreign call.

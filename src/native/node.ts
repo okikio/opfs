@@ -23,10 +23,12 @@ import {
   admitDeflate,
   admitDeflateStep,
   admitDeflateStream,
+  admitDeflateWrite,
   checkDeflateStatus,
   type CreateDeflateDecoder,
   type DeflateRead,
   deflateStep,
+  type DeflateWrite,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
@@ -55,6 +57,7 @@ export interface NodeAddon {
     close(): void;
   };
   deflateRead?(source: Uint8Array, format: number, length: number): Uint8Array;
+  deflateWrite?(source: Uint8Array, format: number, length: number): Uint8Array;
   binhexRead?(source: Uint8Array, offset: number, length: number, flags: number): { bytes: Uint8Array; status: number };
   xzRead?(source: Uint8Array, offset: number, length: number): Uint8Array;
   /** Advances a CRC-32 register over `bytes`. */
@@ -93,6 +96,8 @@ export interface NodeNative extends Native {
   readonly readBinHex: BinHexRead;
   /** Reads one exact, buffered raw DEFLATE, zlib or gzip stream. */
   readonly readDeflate: DeflateRead;
+  /** Writes one bounded DEFLATE stream using stored blocks. */
+  readonly writeDeflate: DeflateWrite;
   /** Reads a verified range from a buffered XZ stream. */
   readonly readXz: (source: Uint8Array, offset: number, length: number) => Uint8Array;
   /** Advances a CRC-32 register over `bytes`, as `crc32` in `src/hash.ts` does. */
@@ -164,6 +169,19 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
       } catch (error) {
         if (error instanceof Error) {
           const status = /^DEFLATE read failed \((-\d+)\)$/.exec(error.message)?.[1];
+          if (status) checkDeflateStatus(Number(status));
+        }
+        throw error;
+      }
+    },
+    writeDeflate(source, format, maxOutputBytes) {
+      if (!addon.deflateWrite) throw new TypeError("This addon build does not expose DEFLATE writing.");
+      const { bytes, mode, length } = admitDeflateWrite(source, format, maxOutputBytes);
+      try {
+        return addon.deflateWrite(toRequestBytes(bytes), mode, length);
+      } catch (error) {
+        if (error instanceof Error) {
+          const status = /^DEFLATE write failed \((-\d+)\)$/.exec(error.message)?.[1];
           if (status) checkDeflateStatus(Number(status));
         }
         throw error;

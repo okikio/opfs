@@ -61,4 +61,16 @@ bench(
   variant: ["scalar", "simd"],
 });
 
+bench(
+  "stored $format 512 KiB through $variant Wasm",
+  async function* (
+    state: BenchState<{ format: "gzip" | "deflate" | "deflate-raw"; variant: "scalar" | "simd" }>,
+  ) {
+    const bytes = patterns["long distance"]();
+    const format = state.get("format");
+    using wasm = await openWasm("file", state.get("variant"));
+    yield () => do_not_optimize(wasm.writeDeflate(bytes, format));
+  },
+).args({ format: ["gzip", "deflate", "deflate-raw"], variant: ["scalar", "simd"] });
+
 await report();

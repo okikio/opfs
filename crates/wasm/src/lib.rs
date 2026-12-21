@@ -533,6 +533,39 @@ pub unsafe extern "C" fn opfs_deflate_read(
     OK
 }
 
+/// Write an exact-sized stored raw DEFLATE, zlib or gzip stream into caller memory.
+/// The destination is untouched on a refused call. A zero-length source may use a null pointer.
+///
+/// # Safety
+/// Source and destination must be disjoint and valid for their declared lengths. Source bytes
+/// stay immutable and the destination exclusively writable until this call returns.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_deflate_write(
+    source: *const u8,
+    source_len: usize,
+    format: u32,
+    destination: *mut u8,
+    length: u32,
+) -> i32 {
+    use opfs_core::deflate::binding;
+    if source_len > binding::MAX_OUTPUT || length as usize > binding::MAX_INPUT {
+        return binding::BUDGET;
+    }
+    if destination.is_null() {
+        return RANGE;
+    }
+    let Some(source) = input(source, source_len) else {
+        return RANGE;
+    };
+    let encoded = match binding::write(source, format, length) {
+        Ok(bytes) => bytes,
+        Err(status) => return status,
+    };
+    // SAFETY: caller memory is writable for exactly length bytes and disjoint from the private result.
+    unsafe { core::ptr::copy_nonoverlapping(encoded.as_ptr(), destination, encoded.len()) };
+    OK
+}
+
 /// Validates a version-1 S3 metadata frame without retaining caller memory.
 ///
 /// # Safety

@@ -1,44 +1,88 @@
+import { env } from "node:process";
 import { expect, test } from "@playwright/test";
 import type { EncodeRequestType } from "./fixtures/encode.worker.ts";
 
-test("portable DEFLATE writes from Workers across transfers and shared buffers", async ({ page }) => {
-  await page.goto("/tests/browser/fixtures/xz.html");
-  const receipts = await page.evaluate(async () => {
-    const bytes = Uint8Array.from({ length: 32771 }, (_, at) => at % 251);
-    const receipts = [];
-    for (const format of ["gzip", "deflate", "deflate-raw"] as const) {
-      for (const shared of [false, true]) {
-        const input = shared ? new SharedArrayBuffer(bytes.length) : bytes.buffer.slice(0);
-        if (shared) new Uint8Array(input).set(bytes);
-        const output = shared ? new SharedArrayBuffer(bytes.length + 64) : undefined;
-        const worker = new Worker("/tests/browser/fixtures/encode.worker.ts", { type: "module" });
-        try {
-          const reply = new Promise<{ buffer?: ArrayBuffer; length?: number; error?: string }>((resolve, reject) => {
-            worker.onmessage = ({ data }) => resolve(data);
-            worker.onerror = (event) => reject(new Error(event.message || "DEFLATE encoder Worker failed."));
-          });
-          const request: EncodeRequestType = { input, format, ...(output ? { output } : {}) };
-          worker.postMessage(request, input instanceof ArrayBuffer ? [input] : []);
-          const published = await reply;
-          if (published.error) throw new Error(published.error);
-          const packed = output
-            ? new Uint8Array(output, 0, published.length).slice()
-            : new Uint8Array(published.buffer!);
-          const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream(format));
-          const decoded = new Uint8Array(await new Response(stream).arrayBuffer());
-          receipts.push({
-            format,
-            shared,
-            detached: input.byteLength === 0,
-            correct: decoded.length === bytes.length && decoded.every((byte, index) => byte === bytes[index]),
-          });
-        } finally {
-          worker.terminate();
+for (const runtime of ["typescript", "scalar", "simd"] as const) {
+  test(`${runtime} DEFLATE writes from Workers across transfers and shared buffers`, async ({ page }) => {
+    await page.goto("/tests/browser/fixtures/xz.html");
+    const receipts = await page.evaluate(async (runtime) => {
+      const bytes = Uint8Array.from({ length: 32771 }, (_, at) => at % 251);
+      const receipts = [];
+      for (const delivery of runtime === "typescript" ? ["raw"] as const : ["raw", "inline", "gzip"] as const) {
+        for (const format of ["gzip", "deflate", "deflate-raw"] as const) {
+          for (const shared of [false, true]) {
+            const input = shared ? new SharedArrayBuffer(bytes.length) : bytes.buffer.slice(0);
+            if (shared) new Uint8Array(input).set(bytes);
+            const output = shared ? new SharedArrayBuffer(bytes.length + 64) : undefined;
+            const worker = new Worker("/tests/browser/fixtures/encode.worker.ts", { type: "module" });
+            try {
+              const reply = new Promise<{ buffer?: ArrayBuffer; length?: number; error?: string }>(
+                (resolve, reject) => {
+                  worker.onmessage = ({ data }) => resolve(data);
+                  worker.onerror = (event) => reject(new Error(event.message || "DEFLATE encoder Worker failed."));
+                },
+              );
+              const request: EncodeRequestType = {
+                input,
+                format,
+                ...(output ? { output } : {}),
+                ...(runtime === "typescript" ? {} : { wasm: { variant: runtime, delivery } }),
+              };
+              worker.postMessage(request, input instanceof ArrayBuffer ? [input] : []);
+              const published = await reply;
+              if (published.error) throw new Error(published.error);
+              const packed = output
+                ? new Uint8Array(output, 0, published.length).slice()
+                : new Uint8Array(published.buffer!);
+              const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream(format));
+              const decoded = new Uint8Array(await new Response(stream).arrayBuffer());
+              receipts.push({
+                format,
+                shared,
+                detached: input.byteLength === 0,
+                correct: decoded.length === bytes.length && decoded.every((byte, index) => byte === bytes[index]),
+              });
+            } finally {
+              worker.terminate();
+            }
+          }
         }
       }
-    }
-    return receipts;
+      return receipts;
+    }, runtime);
+    expect(receipts).toHaveLength(runtime === "typescript" ? 6 : 18);
+    for (const receipt of receipts) expect(receipt).toEqual({ ...receipt, detached: !receipt.shared, correct: true });
+  });
+}
+
+test("DEFLATE writes concurrently into private ranges of one shared Wasm memory", async ({ page }) => {
+  test.skip(env.OPFS_TEST_DEFLATE_SHARED !== "1", "Run with the opt-in shared Wasm build.");
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const receipts = await page.evaluate(async () => {
+    const { readShared } = await import(
+      "/tests/browser/fixtures/wasm.shared.ts" as string
+    ) as typeof import("./fixtures/wasm.shared.ts");
+    const expected = Uint8Array.from({ length: 32771 }, (_, index) => index % 251);
+    const size = expected.length + 15; // Three stored blocks, with five bytes of header each.
+    const calls = [
+      { source: 0, offset: 0, size },
+      { source: 0, offset: 0, size: size + 6, flags: 1 },
+      { source: 0, offset: 0, size: size + 18, flags: 2 },
+      { source: 0, offset: 0, size: size - 1 },
+    ];
+    const results = await readShared("deflate-write", [expected], calls);
+    const formats = ["deflate-raw", "deflate", "gzip"] as const;
+    return await Promise.all(results.map(async ({ outputs, statuses, simd }) => {
+      const checks = await Promise.all(formats.map(async (format, index) => {
+        const stream = new Blob([outputs[index]!.slice()]).stream().pipeThrough(new DecompressionStream(format));
+        const decoded = new Uint8Array(await new Response(stream).arrayBuffer());
+        return decoded.length === expected.length && decoded.every((byte, at) => byte === expected[at]);
+      }));
+      return { statuses, simd, correct: checks.every(Boolean), refusedUntouched: outputs[3]!.every((b) => b === 0xa5) };
+    }));
   });
   expect(receipts).toHaveLength(6);
-  for (const receipt of receipts) expect(receipt).toEqual({ ...receipt, detached: !receipt.shared, correct: true });
+  for (const receipt of receipts) {
+    expect(receipt).toEqual({ statuses: [0, 0, 0, -11], simd: true, correct: true, refusedUntouched: true });
+  }
 });

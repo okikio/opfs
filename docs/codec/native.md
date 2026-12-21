@@ -238,8 +238,18 @@ cancellation or error.
 
 Buffering and streaming produce the same stored-block bytes as the TypeScript fallback. Both Rust APIs are available
 without Cargo features. The fixture manifest generated with Python zlib verifies the bytes across short spans, exact
-block boundaries and multiple blocks. The same Rust tests run under WASI Preview 1. Foreign writing interfaces remain
-open.
+block boundaries and multiple blocks. The same Rust tests run under WASI Preview 1.
+
+Use `writeDeflate(source, format, maxOutputBytes?)` on a loaded Node-API, C ABI or Wasm backend to write a complete
+buffered stream. The binding admits up to 16 MiB of plaintext and returns owned encoded bytes. It computes the exact
+size, including wrapper and block overhead, before checking the optional output budget. Open the FFI backend with
+`{ deflateWrite: true }` to require the additive symbol.
+
+The C ABI function `opfs_deflate_write` takes format selector 0 for raw DEFLATE, 1 for zlib or 2 for gzip. It requires
+the exact encoded destination length. It accepts a null source only with zero input length and leaves the destination
+untouched on refusal. The raw Wasm module exposes the same function. Workers exercise raw, inline and gzip-embedded Wasm
+in Chromium, Firefox and WebKit using transfers, shared buffers and concurrent writes into shared linear memory.
+Incremental writing through the foreign bindings remains open.
 
 ## Optional Brotli and Zstandard
 

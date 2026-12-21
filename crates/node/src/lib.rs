@@ -383,6 +383,22 @@ pub fn deflate_read(source: Uint8Array, format: u32, length: f64) -> napi::Resul
         .map_err(|status| napi::Error::from_reason(format!("DEFLATE read failed ({status})")))
 }
 
+/// Write one exact-sized stored raw DEFLATE, zlib or gzip stream.
+#[napi]
+pub fn deflate_write(source: Uint8Array, format: u32, length: f64) -> napi::Result<Uint8Array> {
+    use opfs_core::deflate::binding;
+    let result = if !length.is_finite() || length < 0.0 || length.fract() != 0.0 {
+        Err(binding::RANGE)
+    } else if length > binding::MAX_INPUT as f64 {
+        Err(binding::BUDGET)
+    } else {
+        binding::write(&source, format, length as u32)
+    };
+    result
+        .map(Uint8Array::new)
+        .map_err(|status| napi::Error::from_reason(format!("DEFLATE write failed ({status})")))
+}
+
 /// Validates the bounded metadata sent by the portable S3 host.
 #[napi]
 pub fn s3_check(frame: Uint8Array) -> i32 {

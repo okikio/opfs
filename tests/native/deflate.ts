@@ -1,7 +1,9 @@
 /** Common checks for the same exact DEFLATE operation through each foreign host. @module */
+import { createHash } from "node:crypto";
+import { gunzipSync, inflateRawSync, inflateSync } from "node:zlib";
 import { readFile } from "node:fs/promises";
 import { expect } from "@std/expect";
-import type { DeflateRead } from "#src/native/deflate.ts";
+import type { DeflateRead, DeflateWrite } from "#src/native/deflate.ts";
 
 import { decompressStream } from "#src/codec/native.ts";
 import { openZip } from "#src/archive/zip/mod.ts";
@@ -33,6 +35,31 @@ export async function deflateEquivalence(read: DeflateRead): Promise<void> {
   }
   expect(() => read(new Uint8Array(), "gzip", 16 * 1024 * 1024 + 1)).toThrow("buffered profile");
   expect(read(Uint8Array.of(3, 0), "deflate-raw", 0)).toEqual(new Uint8Array());
+}
+
+/** Verify write framing and exact bytes with Python wire digests and an independent decoder. */
+export async function deflateWriteEquivalence(write: DeflateWrite): Promise<void> {
+  const manifest = await readFile(new URL("write.tsv", root), "utf8");
+  for (const row of manifest.trim().split("\n")) {
+    const [wrap, count, digest] = row.split("\t");
+    const format = wrap === "gzip" ? "gzip" : wrap === "zlib" ? "deflate" : "deflate-raw";
+    const consume = wrap === "gzip" ? gunzipSync : wrap === "zlib" ? inflateSync : inflateRawSync;
+    const length = Number(count);
+    const view = new Uint8Array(length + 2);
+    const plain = view.subarray(1, -1);
+    for (let at = 0; at < length; at++) plain[at] = (at * 73 + Math.floor(at / 17)) % 251;
+    const packed = write(plain, format);
+    expect(createHash("sha256").update(packed).digest("hex")).toBe(digest);
+    expect(new Uint8Array(consume(packed, { maxOutputLength: Math.max(1, length) }))).toEqual(plain);
+    expect(() => write(plain, format, packed.length - 1)).toThrow("buffered profile");
+  }
+
+  expect(() => write(new Uint8Array(16 * 1024 * 1024 + 1), "gzip")).toThrow("buffered profile");
+  expect(() => write(new Uint8Array(), "gzip", 1.25)).toThrow(RangeError);
+  const saved = write(Uint8Array.of(1), "gzip");
+  const snapshot = saved.slice();
+  write(new Uint8Array(135001), "gzip");
+  expect(saved).toEqual(snapshot);
 }
 
 /** Run the same incremental stream, ZIP and lifecycle checks through each backend. */
