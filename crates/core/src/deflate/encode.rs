@@ -15,6 +15,9 @@ pub const STORED_SCRATCH_BYTES: usize = BLOCK_BYTES + BLOCK_HEADER;
 /// Byte scratch required for fixed encoding, including the plain and candidate block.
 pub const FIXED_SCRATCH_BYTES: usize = STORED_SCRATCH_BYTES + CANDIDATE_BYTES;
 
+/// Maximum scratch for a zlib dictionary writer. Shorter dictionaries reduce this requirement.
+pub const ZLIB_DICTIONARY_SCRATCH_BYTES: usize = FIXED_SCRATCH_BYTES + 32768 + BLOCK_BYTES;
+
 pub(super) const fn header(format: Format) -> &'static [u8] {
     match format {
         Format::Raw => &[],
@@ -264,6 +267,7 @@ pub struct FixedEncoder<'a> {
 struct FixedWork<'a> {
     bytes: &'a mut [u8; CANDIDATE_BYTES],
     positions: &'a mut [u16; FIXED_MATCH_SLOTS],
+    preset: Option<(&'a mut [u8], usize)>,
 }
 
 impl<'a> FixedWork<'a> {
@@ -274,7 +278,14 @@ impl<'a> FixedWork<'a> {
         let (plain, candidate) = scratch.split_first_chunk_mut().ok_or(EncodeError::Scratch)?;
         let (bytes, _) = candidate.split_first_chunk_mut().ok_or(EncodeError::Scratch)?;
         let (positions, _) = positions.split_first_chunk_mut().ok_or(EncodeError::Scratch)?;
-        Ok((plain, Self { bytes, positions }))
+        Ok((
+            plain,
+            Self {
+                bytes,
+                positions,
+                preset: None,
+            },
+        ))
     }
 }
 
@@ -294,6 +305,40 @@ impl<'a> FixedEncoder<'a> {
             scratch,
             candidate,
             writer: Writer::new_fixed(format, limits)?,
+        })
+    }
+
+    /// Start a fixed zlib writer with a preset dictionary.
+    ///
+    /// Supply ordinary fixed scratch plus one logical block and up to 32 KiB for the dictionary suffix.
+    /// The encoder copies that suffix at construction. The full dictionary determines the identifier.
+    /// Only the first logical block uses preset matches. Later blocks use their local match index.
+    /// # Errors
+    /// Refuses short scratch or limits that cannot hold the dictionary frame.
+    pub fn new_zlib_with_dictionary(
+        scratch: &'a mut [u8],
+        positions: &'a mut [u16],
+        dictionary: &[u8],
+        limits: EncodeLimits,
+    ) -> Result<Self, EncodeError> {
+        if dictionary.is_empty() {
+            return Self::new(Format::Zlib, scratch, positions, limits);
+        }
+        let suffix = &dictionary[dictionary.len().saturating_sub(32768)..];
+        let (fixed, history) = scratch
+            .split_at_mut_checked(FIXED_SCRATCH_BYTES)
+            .ok_or(EncodeError::Scratch)?;
+        let history = history
+            .get_mut(..suffix.len() + BLOCK_BYTES)
+            .ok_or(EncodeError::Scratch)?;
+        let (plain, mut candidate) = FixedWork::split(fixed, positions)?;
+        let writer = Writer::new_zlib_dictionary(adler32(dictionary, 1), limits)?;
+        history[..suffix.len()].copy_from_slice(suffix);
+        candidate.preset = Some((history, suffix.len()));
+        Ok(Self {
+            scratch: plain,
+            candidate,
+            writer,
         })
     }
 
@@ -323,6 +368,7 @@ pub(super) struct Writer {
     failed: bool,
     carry: Carry,
     charged: usize,
+    dictionary_header: Option<[u8; 6]>,
 }
 
 impl Writer {
@@ -334,16 +380,39 @@ impl Writer {
         Self::with_policy(format, limits, true)
     }
 
+    pub(super) fn new_zlib_dictionary(id: u32, limits: EncodeLimits) -> Result<Self, EncodeError> {
+        let mut writer = Self::new_fixed(Format::Zlib, limits)?;
+        if limits.output_bytes < writer.charged + 4 + 2 {
+            return Err(EncodeError::OutputLimit);
+        }
+        let mut prefix = [0x78, 0x20, 0, 0, 0, 0]; // FDICT and the 32 KiB window, with a valid FCHECK.
+        prefix[2..].copy_from_slice(&id.to_be_bytes());
+        writer.dictionary_header = Some(prefix);
+        writer.charged += 4;
+        Ok(writer)
+    }
+
+    #[cfg(feature = "alloc")]
+    pub(super) fn preset_finished(&self) -> bool {
+        self.total >= BLOCK_BYTES
+            || matches!(
+                self.phase,
+                Phase::Block { final_block: true, .. } | Phase::Footer | Phase::Done
+            )
+    }
+
     #[cfg(feature = "alloc")]
     pub(super) fn step_fixed(
         &mut self,
         scratch: &mut [u8],
         positions: &mut [u16],
+        preset: Option<(&mut [u8], usize)>,
         input: &[u8],
         output: &mut [u8],
         final_input: bool,
     ) -> Result<Step, EncodeError> {
         let (plain, mut candidate) = FixedWork::split(scratch, positions)?;
+        candidate.preset = preset;
         self.step::<true>(plain, Some(&mut candidate), input, output, final_input)
     }
 
@@ -369,6 +438,7 @@ impl Writer {
             failed: false,
             carry: Carry::default(),
             charged: overhead,
+            dictionary_header: None,
         })
     }
 
@@ -441,7 +511,10 @@ impl Writer {
         let mut written = 0;
         let status = loop {
             let bytes = match self.phase {
-                Phase::Header => header(self.format),
+                Phase::Header => self
+                    .dictionary_header
+                    .as_ref()
+                    .map_or_else(|| header(self.format), |value| &value[..]),
                 Phase::Collect => {
                     let count = (input.len() - read).min(BLOCK_BYTES - self.buffered);
                     let start = BLOCK_HEADER + self.buffered;
@@ -508,9 +581,23 @@ impl Writer {
         self.checksum = update_checksum(self.format, self.checksum, payload);
         let length = if FIXED {
             let work = work.expect("fixed workspace");
-            if let Some((length, carry)) =
-                candidate(payload, work.bytes, work.positions, self.carry, final_block, self.total)
-            {
+            let (input, start) = match work.preset.as_mut() {
+                Some((history, start)) if self.total == self.buffered && !payload.is_empty() => {
+                    let end = *start + payload.len();
+                    history[*start..end].copy_from_slice(payload);
+                    (&history[..end], *start)
+                }
+                _ => (payload, 0),
+            };
+            if let Some((length, carry)) = candidate(
+                input,
+                work.bytes,
+                work.positions,
+                self.carry,
+                final_block,
+                self.total,
+                start,
+            ) {
                 self.carry = carry;
                 length
             } else {

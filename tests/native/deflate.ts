@@ -10,7 +10,7 @@ import { createCompressedTar, scanCompressedTar } from "#src/archive/tar/compres
 import { openZip } from "#src/archive/zip/mod.ts";
 import { createByteSource } from "#src/source.ts";
 import type { Native } from "#src/native/types.ts";
-import { zlibDictionaries } from "#tests/harness/zlib-dictionary.ts";
+import { zlibDictionaries, zlibDictionaryWrites } from "#tests/harness/zlib-dictionary.ts";
 import { zipFixture } from "#tests/harness/zip.ts";
 
 const root = new URL("../../crates/core/tests/fixtures/deflate/", import.meta.url);
@@ -122,6 +122,56 @@ export async function zlibDictionaryEquivalence(native: Native): Promise<void> {
   }
   expect(opened).toBe(8);
   expect(closed).toBe(opened);
+}
+
+/** Verify preset encoding and closure through the real foreign writer selected by the public stream. */
+export async function zlibDictionaryWriteEquivalence(native: Native): Promise<void> {
+  const create = native.createZlibDictionaryEncoder?.bind(native);
+  if (!create) throw new Error("The backend does not expose a zlib dictionary writer.");
+  let closed = 0;
+  const tracked: Native = {
+    ...native,
+    createZlibDictionaryEncoder(dictionary, limits) {
+      const encoder = create(dictionary, limits);
+      return {
+        step: encoder.step.bind(encoder),
+        [Symbol.dispose]() {
+          ++closed;
+          encoder[Symbol.dispose]();
+        },
+      };
+    },
+  };
+  const vectors = zlibDictionaryWrites(await readFile(new URL("zlib-dictionary-write.tsv", root), "utf8"));
+  for (const { dictionary, plain, wire } of vectors) {
+    const source = new Blob([plain]).stream();
+    const options = {
+      native: tracked,
+      zlibDictionary: dictionary,
+      maxOutputBytes: wire.length,
+      outputChunkBytes: 7,
+      maxCodecChunkBytes: 13,
+      inputChunkBytes: 971,
+    };
+    const result = new Uint8Array(await new Response(compressStream(source, "deflate", options)).arrayBuffer());
+    expect(result).toEqual(wire);
+    expect(new Uint8Array(inflateSync(result, { dictionary }))).toEqual(plain);
+    const limited = compressStream(new Blob([plain]).stream(), "deflate", {
+      ...options,
+      maxOutputBytes: wire.length - 1,
+    });
+    await expect(new Response(limited).arrayBuffer()).rejects.toMatchObject({ code: "budget-exceeded" });
+  }
+  const empty = compressStream(new Blob().stream(), "deflate", {
+    zlibDictionary: new Uint8Array(),
+    maxOutputBytes: 8,
+    native: tracked,
+  });
+  const wire = new Uint8Array(await new Response(empty).arrayBuffer());
+  expect(wire[1]! & 32).toBe(0);
+  expect(inflateSync(wire).byteLength).toBe(0);
+  // The too-small ceiling for an empty input with a nonempty dictionary fails before opening a handle.
+  expect(closed).toBe(vectors.length * 2);
 }
 
 /** Run the same incremental stream, ZIP and lifecycle checks through each backend. */

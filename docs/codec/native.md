@@ -102,6 +102,27 @@ Adler32 footer covers decoded plaintext. Wait for successful stream closure befo
 stream that requires a dictionary reports `unsupported-profile` when the caller omits it and `checksum-mismatch` when
 the identifier differs. These checks follow [RFC 1950](https://www.rfc-editor.org/rfc/rfc1950).
 
+To write a dictionary-backed zlib stream, use the same option on `compressStream`. The writer retains the last 32 KiB of
+the dictionary, hashes all of it for the identifier, and looks for matches against that history in the first 16 KiB
+block. Later blocks use their own matches. Each block falls back to stored bytes when fixed Huffman coding would need
+more space. Only the payload contributes to the trailer. The caller must give decoders the original dictionary. An empty
+dictionary produces an ordinary zlib stream.
+
+```ts
+import { compressStream } from "@okikio/opfs/codec/native";
+
+export function pack(input: ReadableStream<Uint8Array>, dictionary: Uint8Array) {
+  return compressStream(input, "deflate", {
+    zlibDictionary: dictionary,
+    maxOutputBytes: 16 * 1024 * 1024,
+  });
+}
+```
+
+A backend with `createZlibDictionaryEncoder` can write the stream. The portable writer covers hosts without that
+constructor. Use `portableCompression: "fixed"` to require TypeScript. The dictionary option currently requires
+sequential fixed encoding. Multiple Workers can run independent streams.
+
 Pass `{ concatenatedGzip: true }` to `decompressStream(source, "gzip", options)` to read a series of gzip members
 through the selected decoder. It validates each header and trailer separately, discards the previous member's DEFLATE
 history, and shares the byte and request budgets across the complete input. Earlier decoded output is only a prefix.
@@ -255,6 +276,12 @@ the foreign counters. Otherwise it uses TypeScript. Set `{ zlibDictionary: true 
 additive C and Wasm constructor `opfs_zlib_dictionary_open` takes an identifier computed over the complete dictionary
 and its final 32 KiB or fewer. It copies the suffix during the call. The same step and close functions serve the
 resulting handle.
+
+Cargo writes with `FixedEncoder::new_zlib_with_dictionary` and caller-owned scratch of at most
+`ZLIB_DICTIONARY_SCRATCH_BYTES`. The C ABI options include `{ zlibDictionaryWrite: true }` to load the additive
+`opfs_zlib_dictionary_write_open` constructor. Wasm exposes the same constructor. It copies the prepared suffix at open,
+then uses the existing step and close protocol. The output budget includes the six-byte dictionary header and four-byte
+zlib trailer.
 
 The C ABI exposes `opfs_deflate_open`, `opfs_deflate_step` and the existing `opfs_close`. The step call writes a receipt
 with two little-endian u32 counts for the consumed and written prefixes. The receipt and output remain untouched on

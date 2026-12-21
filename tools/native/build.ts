@@ -133,6 +133,7 @@ if (import.meta.main) {
         typeof exports.opfs_binhex_read !== "function" || typeof exports.opfs_deflate_write !== "function" ||
         typeof exports.opfs_deflate_write_open !== "function" ||
         typeof exports.opfs_deflate_fixed_open !== "function" ||
+        typeof exports.opfs_zlib_dictionary_write_open !== "function" ||
         typeof exports.opfs_deflate_fixed_write !== "function" ||
         typeof exports.opfs_deflate_fixed_prepare !== "function" ||
         probe?.() !== Number(simd)

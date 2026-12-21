@@ -164,7 +164,7 @@ fn tile(left: &[u8; 16], right: &[u8; 16]) -> usize {
     8 + unsafe { vgetq_lane_u64::<1>(difference) }.trailing_zeros() as usize / 8
 }
 
-/// Try one fixed block. The index is cleared per block, so matches never reference earlier blocks.
+/// Try one fixed block. The prefix before start is available as history without emitting it.
 pub(super) fn candidate(
     input: &[u8],
     output: &mut [u8; CANDIDATE_BYTES],
@@ -172,9 +172,10 @@ pub(super) fn candidate(
     carry: Carry,
     final_block: bool,
     total: usize,
+    start: usize,
 ) -> Option<(usize, Carry)> {
-    let (mut length, mut pending) = fixed_block(input, output, positions, carry, final_block, total);
-    if !fits(input.len(), length, pending.width, carry.width) {
+    let (mut length, mut pending) = fixed_block(input, output, positions, carry, final_block, total, start);
+    if !fits(input.len() - start, length, pending.width, carry.width) {
         return None;
     }
     if final_block && pending.width != 0 {
@@ -199,6 +200,7 @@ pub(super) fn fixed_block(
     carry: Carry,
     final_block: bool,
     total: usize,
+    start: usize,
 ) -> (usize, Carry) {
     // Before the first full block the only candidate is a terminal short block.
     let hash_bits = total.clamp(16, FIXED_MATCH_SLOTS).next_power_of_two().trailing_zeros();
@@ -212,14 +214,19 @@ pub(super) fn fixed_block(
     };
     bits.push(if final_block { 3 } else { 2 }, 3); // BTYPE=01 and BFINAL.
 
-    let mut at = 0;
+    // The prefix can be 32 KiB and the payload 16 KiB. Start+payload fits in the u16 index.
+    // A triple may cross the history boundary when a short-distance match overlaps it.
+    for at in 0..start.min(input.len().saturating_sub(2)) {
+        positions[hash(input, at, shift)] = (at + 1) as u16;
+    }
+    let mut at = start;
     while at + 2 < input.len() {
         let key = hash(input, at, shift);
         let previous = positions[key];
         positions[key] = (at + 1) as u16;
         if previous != 0 {
             let from = usize::from(previous) - 1;
-            if input[from..from + 3] == input[at..at + 3] {
+            if at - from <= 32768 && input[from..from + 3] == input[at..at + 3] {
                 let maximum = (input.len() - at).min(258);
                 let count = 3 + prefix(&input[from + 3..from + maximum], &input[at + 3..at + maximum]);
                 let distance = at - from;

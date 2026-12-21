@@ -141,6 +141,7 @@ fn prepare(input: &[u8], lane: usize, workers: usize, blocks: usize, ready: Sync
                 Carry::default(),
                 offset + 1 == blocks,
                 offset * BLOCK_BYTES + plain.len(),
+                0,
             );
         }
         if ready.send(batch).is_err() || batches - index <= workers {
@@ -279,6 +280,7 @@ mod tests {
                     Carry::default(),
                     final_block,
                     input.len(),
+                    0,
                 );
                 for width in 0..8 {
                     let carry = Carry {
@@ -286,7 +288,7 @@ mod tests {
                         width,
                     };
                     let (length, pending) =
-                        candidate(input, &mut expected, &mut positions, carry, final_block, input.len())
+                        candidate(input, &mut expected, &mut positions, carry, final_block, input.len(), 0)
                             .unwrap_or_else(|| {
                                 (
                                     write_aligned_stored(&mut expected, input, carry, final_block),

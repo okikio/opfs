@@ -378,6 +378,20 @@ pub fn create_zlib_dictionary_decoder(
         .map_err(deflate_stream_error)
 }
 
+/// Opens a fixed zlib encoder using a prepared preset dictionary.
+#[napi]
+pub fn create_zlib_dictionary_encoder(
+    id: u32,
+    suffix: Uint8Array,
+    input: u32,
+    output: u32,
+    blocks: u32,
+) -> napi::Result<DeflateEncoder> {
+    opfs_core::deflate::binding::StreamingWriter::zlib_dictionary(id, &suffix, input, output, blocks)
+        .map(|state| DeflateEncoder { inner: Some(state) })
+        .map_err(deflate_stream_error)
+}
+
 /// An independent DEFLATE encoder. The adapter closes its state explicitly on disposal.
 #[napi]
 pub struct DeflateEncoder {

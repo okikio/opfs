@@ -30,11 +30,13 @@ import {
   admitDeflateWrite,
   admitGzipMembersStream,
   admitZlibDictionary,
+  admitZlibDictionaryEncodeStream,
   checkDeflateStatus,
   type CreateDeflateDecoder,
   type CreateDeflateEncoder,
   type CreateGzipMembersDecoder,
   type CreateZlibDictionaryDecoder,
+  type CreateZlibDictionaryEncoder,
   type DeflateParallelWrite,
   type DeflateRead,
   deflateStep,
@@ -102,6 +104,7 @@ export interface FfiSymbolsType {
     blocks: number,
   ): number;
   opfs_deflate_open?(format: number, input: number, output: number, blocks: number): number;
+  opfs_zlib_dictionary_write_open?: NonNullable<FfiSymbolsType["opfs_zlib_dictionary_open"]>;
   opfs_deflate_write_open?(format: number, input: number, output: number, blocks: number): number;
   opfs_deflate_fixed_open?(format: number, input: number, output: number, blocks: number): number;
   opfs_deflate_step?(
@@ -243,6 +246,7 @@ function definitions(
     readonly deflateStreaming?: boolean;
     readonly deflateGzipMembers?: boolean;
     readonly zlibDictionary?: boolean;
+    readonly zlibDictionaryWrite?: boolean;
     readonly deflateWriteStreaming?: boolean;
     readonly deflateWriteFixed?: boolean;
     readonly deflateWriteFixedParallel?: boolean;
@@ -252,6 +256,9 @@ function definitions(
   return {
     opfs_abi_version: shape([], u32),
     ...(options.zlibDictionary ? { opfs_zlib_dictionary_open: shape([u32, pointer, u32, u32, u32, u32], u32) } : {}),
+    ...(options.zlibDictionaryWrite
+      ? { opfs_zlib_dictionary_write_open: shape([u32, pointer, u32, u32, u32, u32], u32) }
+      : {}),
     ...(options.deflateGzipMembers ? { opfs_deflate_gzip_members: shape([], u32) } : {}),
     ...(options.deflateStreaming || options.deflateGzipMembers
       ? { opfs_deflate_open: shape([u32, u32, u32, u32], u32) }
@@ -267,6 +274,7 @@ function definitions(
       ? { opfs_deflate_fixed_write_parallel: shape([pointer, size, u32, pointer, u32, u32], i32) }
       : {}),
     ...(options.deflateStreaming || options.deflateGzipMembers || options.zlibDictionary ||
+        options.zlibDictionaryWrite ||
         options.deflateWriteStreaming || options.deflateWriteFixed
       ? { opfs_deflate_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32) }
       : {}),
@@ -311,6 +319,7 @@ export function createFfiNative(
     readonly deflateStreaming?: boolean;
     readonly deflateGzipMembers?: boolean;
     readonly zlibDictionary?: boolean;
+    readonly zlibDictionaryWrite?: boolean;
     readonly deflateWriteStreaming?: boolean;
     readonly deflateWriteFixed?: boolean;
     readonly deflateWriteFixedParallel?: boolean;
@@ -469,6 +478,17 @@ export function createFfiNative(
         admitDeflateStream("deflate", limits),
       );
     });
+  const writeZlibDictionary = symbols.opfs_zlib_dictionary_write_open;
+  const createZlibDictionaryEncoder: CreateZlibDictionaryEncoder | undefined = writeZlibDictionary && runDeflate &&
+    ((dictionary, limits) => {
+      const { id, suffix } = admitZlibDictionary(dictionary);
+      return bindDeflate(
+        (_mode, input, output, blocks) =>
+          writeZlibDictionary(id, toRequestBytes(suffix), suffix.length, input, output, blocks),
+        runDeflate,
+        admitZlibDictionaryEncodeStream(suffix.length, limits),
+      );
+    });
   const createDeflateEncoder: CreateDeflateEncoder | undefined = writeDeflate && runDeflate &&
     ((format, limits) => bindDeflate(writeDeflate, runDeflate, admitDeflateEncodeStream(format, limits)));
 
@@ -494,6 +514,7 @@ export function createFfiNative(
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),
     ...(createZlibDictionaryDecoder ? { createZlibDictionaryDecoder } : {}),
+    ...(createZlibDictionaryEncoder ? { createZlibDictionaryEncoder } : {}),
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
     ...(writeFixedDeflateParallel ? { writeFixedDeflateParallel } : {}),

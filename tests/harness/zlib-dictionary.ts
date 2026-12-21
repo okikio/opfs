@@ -15,3 +15,17 @@ export function zlibDictionaries(fixtures: string) {
     return { dictionary, expected, wire };
   });
 }
+
+/** Deterministic writer vectors, checked separately with Python zlib. */
+export function zlibDictionaryWrites(fixtures: string) {
+  const dictionary = presetZlib();
+  return fixtures.trim().split("\n").map((row) => {
+    const [length, hex] = row.split("\t") as [string, string];
+    const plain = Uint8Array.from(
+      { length: Number(length) },
+      (_, at) => dictionary[dictionary.length - 900 + at % 900]!,
+    );
+    const wire = Uint8Array.from(hex.match(/../gu) ?? [], (pair) => Number.parseInt(pair, 16));
+    return { dictionary, plain, wire };
+  });
+}

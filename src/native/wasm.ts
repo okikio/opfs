@@ -30,11 +30,13 @@ import {
   admitDeflateWrite,
   admitGzipMembersStream,
   admitZlibDictionary,
+  admitZlibDictionaryEncodeStream,
   checkDeflateStatus,
   type CreateDeflateDecoder,
   type CreateDeflateEncoder,
   type CreateGzipMembersDecoder,
   type CreateZlibDictionaryDecoder,
+  type CreateZlibDictionaryEncoder,
   type DeflateRead,
   deflateStep,
   type DeflateWrite,
@@ -77,6 +79,7 @@ interface ExportsType {
     blocks: number,
   ): number;
   opfs_deflate_open?(format: number, input: number, output: number, blocks: number): number;
+  opfs_zlib_dictionary_write_open?: NonNullable<ExportsType["opfs_zlib_dictionary_open"]>;
   opfs_deflate_write_open?(format: number, input: number, output: number, blocks: number): number;
   opfs_deflate_fixed_open?(format: number, input: number, output: number, blocks: number): number;
   opfs_deflate_step?(
@@ -359,6 +362,17 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
         admitDeflateStream("deflate", limits),
       );
     });
+  const writeZlibDictionary = exports.opfs_zlib_dictionary_write_open;
+  const createZlibDictionaryEncoder: CreateZlibDictionaryEncoder | undefined = writeZlibDictionary && runDeflate &&
+    ((dictionary, limits) => {
+      const { id, suffix } = admitZlibDictionary(dictionary);
+      return bindDeflate(
+        (_mode, input, output, blocks) =>
+          call([suffix], 0, ([address]) => writeZlibDictionary(id, address!, suffix.length, input, output, blocks)),
+        runDeflate,
+        admitZlibDictionaryEncodeStream(suffix.length, limits),
+      );
+    });
   const createDeflateEncoder: CreateDeflateEncoder | undefined = writeDeflate && runDeflate &&
     ((format, limits) => bindDeflate(writeDeflate, runDeflate, admitDeflateEncodeStream(format, limits)));
 
@@ -387,6 +401,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),
     ...(createZlibDictionaryDecoder ? { createZlibDictionaryDecoder } : {}),
+    ...(createZlibDictionaryEncoder ? { createZlibDictionaryEncoder } : {}),
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
     ...(exports.opfs_s3_plan_upload

@@ -13,6 +13,7 @@ import {
   streamingDeflateEquivalence,
   streamingDeflateWriteEquivalence,
   zlibDictionaryEquivalence,
+  zlibDictionaryWriteEquivalence,
 } from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
 import { xzEquivalence } from "#tests/native/xz.ts";
@@ -32,6 +33,10 @@ describe("Node-API addon kernels", () => {
 
   it("verifies and retires zlib streams with a preset dictionary", async () => {
     await zlibDictionaryEquivalence(createNodeNative(addon()));
+  });
+
+  it("writes exact zlib streams with a preset dictionary", async () => {
+    await zlibDictionaryWriteEquivalence(createNodeNative(addon()));
   });
 
   it("writes exact stored and fixed raw, zlib and gzip streams", async () => {

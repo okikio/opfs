@@ -2,14 +2,20 @@
 import { crc32 } from "../hash.ts";
 import type { DeflateEncoder, DeflateFormat } from "../native/deflate.ts";
 import { blockBytes, FixedBlock } from "./match.ts";
-import { adler32 } from "./zlib.ts";
+import { adler32, type ZlibDictionaryType } from "./zlib.ts";
 
 export const headerBytes = 6; // A stored block after a fixed block may need a second header byte for alignment.
 
-/** Fixed wrapper headers advertise DEFLATE without a dictionary or optional file metadata. */
-export function deflateHeader(format: DeflateFormat): Uint8Array<ArrayBuffer> {
+/** Write the wrapper prefix, including the identifier when a zlib dictionary is supplied. */
+export function deflateHeader(format: DeflateFormat, dictionaryId?: number): Uint8Array<ArrayBuffer> {
   if (format === "gzip") return new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255]);
-  if (format === "deflate") return new Uint8Array([0x78, 0x01]);
+  if (format === "deflate") {
+    if (dictionaryId === undefined) return new Uint8Array([0x78, 0x01]);
+    // 0x7820 sets FDICT, declares a 32 KiB window and already satisfies FCHECK.
+    const prefix = Uint8Array.of(0x78, 0x20, 0, 0, 0, 0);
+    new DataView(prefix.buffer).setUint32(2, dictionaryId);
+    return prefix;
+  }
   return new Uint8Array();
 }
 
@@ -61,6 +67,7 @@ export function openDeflateEncoder(
 export function encodeDeflate(
   format: "gzip" | "deflate" | "deflate-raw",
   strategy: "fixed" | "stored" = "fixed",
+  dictionary?: ZlibDictionaryType,
 ): TransformStream<Uint8Array, Uint8Array<ArrayBuffer>> {
   let block: Uint8Array<ArrayBuffer> | undefined;
   let fixed: FixedBlock | undefined;
@@ -68,6 +75,8 @@ export function encodeDeflate(
   let tail = 0;
   let length = 0;
   let size = 0;
+  const dictionaryId = dictionary?.history.length ? dictionary.id : undefined;
+  let history = dictionary?.history;
   let checksum = format === "gzip" ? 0xffffffff : 1;
 
   function emit(output: TransformStreamDefaultController<Uint8Array<ArrayBuffer>>, final: boolean): void {
@@ -80,8 +89,18 @@ export function encodeDeflate(
       checksum = adler32(payload, checksum);
     }
     // The first emitted block is full-sized unless it is the only block.
+    let input: Uint8Array = payload;
+    let start = 0;
+    if (history?.length && payload.length) {
+      start = history.length;
+      input = new Uint8Array(start + payload.length);
+      input.set(history);
+      input.set(payload, start);
+    }
+    // Only the first logical block references preset history. Later blocks keep the existing local match policy.
+    history = undefined;
     const packed = strategy === "fixed"
-      ? (fixed ??= new FixedBlock(length)).write(payload, final, tail, width)
+      ? (fixed ??= new FixedBlock(length)).write(input, final, tail, width, start)
       : undefined;
     if (packed) {
       if (packed.bytes.length) output.enqueue(packed.bytes);
@@ -99,7 +118,7 @@ export function encodeDeflate(
 
   return new TransformStream<Uint8Array, Uint8Array<ArrayBuffer>>({
     start(output) {
-      if (format !== "deflate-raw") output.enqueue(deflateHeader(format));
+      if (format !== "deflate-raw") output.enqueue(deflateHeader(format, dictionaryId));
     },
     transform(input, output) {
       let offset = 0;

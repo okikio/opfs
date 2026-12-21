@@ -57,6 +57,7 @@ interface ExportsType {
     output: number,
     blocks: number,
   ) => number;
+  readonly opfs_zlib_dictionary_write_open: ExportsType["opfs_zlib_dictionary_open"];
   readonly opfs_deflate_step: (
     handle: number,
     input: number,
@@ -78,8 +79,11 @@ function streamDeflate(lane: ExportsType, data: SharedWasmRequestType): number {
     ? lane.opfs_deflate_write_open
     : lane.opfs_deflate_open;
   const dictionary = data.dictionary;
+  const preset = data.operation === "deflate-fixed-stream"
+    ? lane.opfs_zlib_dictionary_write_open
+    : lane.opfs_zlib_dictionary_open;
   const handle = dictionary
-    ? lane.opfs_zlib_dictionary_open(dictionary.id, dictionary.address, dictionary.length, data.length, data.size, 16)
+    ? preset(dictionary.id, dictionary.address, dictionary.length, data.length, data.size, 16)
     : open(data.flags, data.length, data.size, 16);
   if (!handle) throw new RangeError("Shared Wasm could not open a DEFLATE stream.");
   try {

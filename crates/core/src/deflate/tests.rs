@@ -444,6 +444,64 @@ fn zlib_dictionary_checks_full_identifier_and_seeds_the_declared_window() {
 }
 
 #[test]
+fn zlib_dictionary_writer_matches_reference_wire_across_block_boundaries() {
+    use super::{EncodeError, EncodeLimits, FIXED_MATCH_SLOTS, FixedEncoder, ZLIB_DICTIONARY_SCRATCH_BYTES};
+    let dictionary = (0..40003).map(|at| ((at * 73) ^ (at >> 6)) as u8).collect::<Vec<_>>();
+    let mut scratch = vec![0; ZLIB_DICTIONARY_SCRATCH_BYTES];
+    let mut positions = vec![0; FIXED_MATCH_SLOTS];
+    for row in include_str!("../../tests/fixtures/deflate/zlib-dictionary-write.tsv").lines() {
+        let (length, hex) = row.split_once('\t').unwrap();
+        let length: usize = length.parse().unwrap();
+        let wire = (0..hex.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
+            .collect::<Vec<_>>();
+        let plain = (0..length)
+            .map(|at| dictionary[dictionary.len() - 900 + at % 900])
+            .collect::<Vec<_>>();
+        let budget = EncodeLimits {
+            input_bytes: length,
+            output_bytes: wire.len(),
+            blocks: 3,
+        };
+        for width in [1, 503, 16384] {
+            let mut encoder =
+                FixedEncoder::new_zlib_with_dictionary(&mut scratch, &mut positions, &dictionary, budget).unwrap();
+            let mut result = Vec::new();
+            let mut consumed = 0;
+            let mut edge = width.min(length);
+            let mut span = [0xff; 9];
+            loop {
+                let step = encoder.step(&plain[consumed..edge], &mut span, edge == length).unwrap();
+                consumed += step.read;
+                result.extend_from_slice(&span[..step.written]);
+                match step.status {
+                    Status::Input => {
+                        assert_eq!(consumed, edge);
+                        edge = (edge + width).min(length);
+                    }
+                    Status::Output => assert_eq!(step.written, span.len()),
+                    Status::Done => break,
+                }
+            }
+            assert_eq!(consumed, length);
+            assert_eq!(result, wire);
+        }
+        let tight = EncodeLimits {
+            output_bytes: wire.len() - 1,
+            ..budget
+        };
+        match FixedEncoder::new_zlib_with_dictionary(&mut scratch, &mut positions, &dictionary, tight) {
+            Ok(mut encoder) => assert_eq!(
+                encoder.step(&plain, &mut vec![0; wire.len()], true),
+                Err(EncodeError::OutputLimit)
+            ),
+            Err(error) => assert_eq!(error, EncodeError::OutputLimit),
+        }
+    }
+}
+
+#[test]
 fn keeps_eof_and_footer_failures_terminal_in_a_framed_stream() {
     let mut output = vec![0; 135001];
     let mut history = vec![0; 32768];

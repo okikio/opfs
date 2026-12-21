@@ -35,3 +35,9 @@ at level 9 with window bits 9 and 15 respectively. For both, the preset is 40,00
 `((index * 73) ^ (index >> 6)) & 255`. The plaintext is four copies of the final seed-length bytes followed by
 `00 74 61 69 6c ff`. Python zlib also verified exact decoded bytes and EOF. The narrow-window row uses a distance that
 reaches into the preset, while its identifier covers bytes outside both history windows.
+
+The rows of `zlib-dictionary-write.tsv` contain a plaintext length and the exact fixed-writer zlib bytes in hex. The
+plaintext repeats the last 900 bytes of the same 40,003-byte dictionary. The lengths cover empty input, a short input, a
+full 16 KiB block, and input crossing that block boundary. Python zlib decoded every stream with the original dictionary
+and confirmed physical EOF, the identifier and the payload trailer. It also refused each nonempty raw payload without
+the preset history, which verifies that the writer used dictionary references.

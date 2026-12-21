@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
-import { constants, deflateRawSync, deflateSync } from "node:zlib";
+import { constants, deflateRawSync, deflateSync, inflateRawSync, inflateSync } from "node:zlib";
 import { expect } from "@std/expect";
-import { decompressStream } from "#src/codec/native.ts";
-import { zlibDictionaries } from "#tests/harness/zlib-dictionary.ts";
+import { compressStream, decompressStream } from "#src/codec/native.ts";
+import { zlibDictionaries, zlibDictionaryWrites } from "#tests/harness/zlib-dictionary.ts";
 import { decompressDeflate } from "#src/codec/inflate.ts";
 import { scanCompressedTar } from "#src/archive/tar/compress.ts";
 import { decodeBase64 } from "@std/encoding/base64";
@@ -60,7 +60,7 @@ describe("portable zlib and raw DEFLATE streams", () => {
     });
   }
 
-  it("rejects invalid header checks, preset dictionaries and incorrect Adler-32", async () => {
+  it("rejects invalid header checks, absent preset dictionaries and incorrect Adler-32", async () => {
     const packed = new Uint8Array(deflateSync(text));
     const header = packed.slice();
     header[1] = header[1]! ^ 1;
@@ -114,6 +114,43 @@ describe("portable zlib and raw DEFLATE streams", () => {
       await expect(read(wire.subarray(0, 5), dictionary)).rejects.toMatchObject({ code: "invalid-archive" });
       await expect(read(Uint8Array.of(...wire, 0), dictionary)).rejects.toMatchObject({ code: "invalid-archive" });
     }
+  });
+
+  it("writes deterministic fixed zlib blocks using the preset dictionary", async () => {
+    const vectors = zlibDictionaryWrites(
+      await readFile(
+        new URL("../../crates/core/tests/fixtures/deflate/zlib-dictionary-write.tsv", import.meta.url),
+        "utf8",
+      ),
+    );
+    for (const { dictionary, plain, wire } of vectors) {
+      for (const chunk of [3, 643, 16384]) {
+        const scratch = dictionary.slice();
+        const result = compressStream(source(plain, chunk), "deflate", {
+          zlibDictionary: scratch,
+          maxOutputBytes: wire.length,
+          outputChunkBytes: 3,
+          maxRequests: Math.ceil(plain.length / chunk) + 1,
+        });
+        scratch[0] = scratch[0]! ^ 1;
+        expect(new Uint8Array(await new Response(result).arrayBuffer())).toEqual(wire);
+      }
+      expect(new Uint8Array(inflateSync(wire, { dictionary }))).toEqual(plain);
+      if (plain.length) expect(() => inflateRawSync(wire.subarray(6, -4))).toThrow();
+      const limited = compressStream(source(plain, 8192), "deflate", {
+        zlibDictionary: dictionary,
+        maxOutputBytes: wire.length - 1,
+      });
+      await expect(new Response(limited).arrayBuffer()).rejects.toMatchObject({ code: "budget-exceeded" });
+    }
+  });
+
+  it("writes ordinary zlib for an empty preset dictionary", async () => {
+    const plain = Uint8Array.of(1, 2, 3);
+    const result = compressStream(source(plain, 1), "deflate", { zlibDictionary: new Uint8Array() });
+    const wire = new Uint8Array(await new Response(result).arrayBuffer());
+    expect(wire[1]! & 32).toBe(0);
+    expect(new Uint8Array(inflateSync(wire))).toEqual(plain);
   });
 
   it("cancels an input waiting for the preset identifier", async () => {

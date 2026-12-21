@@ -135,6 +135,19 @@ export type DeflateEncoder = DeflateDecoder;
 /** Open one bounded raw, zlib or gzip encoding stream. */
 export type CreateDeflateEncoder = (format: DeflateFormat, limits?: DeflateEncodeLimits) => DeflateEncoder;
 
+/** Open a fixed zlib writer with the identifier and retained dictionary suffix. */
+export type CreateZlibDictionaryEncoder = (
+  dictionary: ZlibDictionaryType,
+  limits?: DeflateEncodeLimits,
+) => DeflateEncoder;
+
+/** Charge the additional DICTID before opening the foreign writer. */
+export function admitZlibDictionaryEncodeStream(dictionaryBytes: number, limits?: DeflateEncodeLimits) {
+  const args = admitDeflateEncodeStream("deflate", limits, true);
+  if (dictionaryBytes && args[2] < 12) checkDeflateStatus(-10);
+  return args;
+}
+
 export function admitDeflateEncodeStream(format: DeflateFormat, limits: DeflateEncodeLimits = {}, fixed = false) {
   const args = admitDeflateStream(format, {
     maxSourceBytes: limits.maxSourceBytes ?? 64 * 1024 * 1024,

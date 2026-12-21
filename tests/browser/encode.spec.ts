@@ -6,10 +6,18 @@ for (const runtime of ["typescript", "scalar", "simd"] as const) {
   test(`${runtime} DEFLATE writes from Workers across transfers and shared buffers`, async ({ page }) => {
     await page.goto("/tests/browser/fixtures/xz.html");
     const receipts = await page.evaluate(async (runtime) => {
-      const bytes = Uint8Array.from({ length: 32771 }, (_, at) => at % 251);
+      const { zlibDictionaryWrites } = await import(
+        "/tests/harness/zlib-dictionary.ts" as string
+      ) as typeof import("../harness/zlib-dictionary.ts");
+      const response = await fetch("/crates/core/tests/fixtures/deflate/zlib-dictionary-write.tsv");
+      if (!response.ok) throw new Error("Missing preset zlib write fixtures.");
+      const vector = zlibDictionaryWrites(await response.text()).at(-1)!;
+      const ordinary = Uint8Array.from({ length: 32771 }, (_, at) => at % 251);
       const receipts = [];
       for (const delivery of runtime === "typescript" ? ["raw"] as const : ["raw", "inline", "gzip"] as const) {
-        for (const format of ["gzip", "deflate", "deflate-raw"] as const) {
+        for (const profile of ["gzip", "deflate", "deflate-raw", "preset"] as const) {
+          const format = profile === "preset" ? "deflate" : profile;
+          const bytes = profile === "preset" ? vector.plain : ordinary;
           for (const shared of [false, true]) {
             const input = shared ? new SharedArrayBuffer(bytes.length) : bytes.buffer.slice(0);
             if (shared) new Uint8Array(input).set(bytes);
@@ -25,6 +33,7 @@ for (const runtime of ["typescript", "scalar", "simd"] as const) {
               const request: EncodeRequestType = {
                 input,
                 format,
+                ...(profile === "preset" ? { dictionary: vector.dictionary } : {}),
                 ...(output ? { output } : {}),
                 ...(runtime === "typescript" ? {} : { wasm: { variant: runtime, delivery } }),
               };
@@ -34,13 +43,18 @@ for (const runtime of ["typescript", "scalar", "simd"] as const) {
               const packed = output
                 ? new Uint8Array(output, 0, published.length).slice()
                 : new Uint8Array(published.buffer!);
-              const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream(format));
-              const decoded = new Uint8Array(await new Response(stream).arrayBuffer());
+              const outputBytes = profile === "preset" ? packed : new Uint8Array(
+                await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream(format)))
+                  .arrayBuffer(),
+              );
+              // The writer fixture was checked independently with Python zlib.
+              const expected = profile === "preset" ? vector.wire : bytes;
               receipts.push({
-                format,
+                profile,
                 shared,
                 detached: input.byteLength === 0,
-                correct: decoded.length === bytes.length && decoded.every((byte, index) => byte === bytes[index]),
+                correct: outputBytes.length === expected.length &&
+                  outputBytes.every((byte, index) => byte === expected[index]),
               });
             } finally {
               worker.terminate();
@@ -50,7 +64,7 @@ for (const runtime of ["typescript", "scalar", "simd"] as const) {
       }
       return receipts;
     }, runtime);
-    expect(receipts).toHaveLength(runtime === "typescript" ? 6 : 18);
+    expect(receipts).toHaveLength(runtime === "typescript" ? 8 : 24);
     for (const receipt of receipts) expect(receipt).toEqual({ ...receipt, detached: !receipt.shared, correct: true });
   });
 }
@@ -153,5 +167,38 @@ test("fixed DEFLATE writes concurrently into private ranges of one shared Wasm m
       streamed: [0, 0, 0],
       equal: true,
     });
+  }
+});
+
+test("Workers write preset zlib in one shared Wasm memory", async ({ page }) => {
+  test.skip(env.OPFS_TEST_DEFLATE_SHARED !== "1", "Run with the opt-in shared Wasm build.");
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const receipts = await page.evaluate(async () => {
+    const { zlibDictionaryWrites } = await import(
+      "/tests/harness/zlib-dictionary.ts" as string
+    ) as typeof import("../harness/zlib-dictionary.ts");
+    const { prepareZlibDictionary } = await import(
+      "/src/codec/zlib.ts" as string
+    ) as typeof import("../../src/codec/zlib.ts");
+    const { readShared } = await import(
+      "/tests/browser/fixtures/wasm.shared.ts" as string
+    ) as typeof import("./fixtures/wasm.shared.ts");
+    const response = await fetch("/crates/core/tests/fixtures/deflate/zlib-dictionary-write.tsv");
+    if (!response.ok) throw new Error("Missing preset zlib write fixtures.");
+    const vectors = zlibDictionaryWrites(await response.text()).slice(1);
+    const dictionary = prepareZlibDictionary(vectors[0]!.dictionary);
+    const calls = vectors.map(({ wire }, source) => ({ source, offset: 0, size: wire.length, dictionary }));
+    const results = await readShared("deflate-fixed-stream", vectors.map(({ plain }) => plain), calls);
+    return results.map(({ variant, delivery, outputs, statuses, simd }) => ({
+      variant,
+      delivery,
+      statuses,
+      simd,
+      correct: vectors.every(({ wire }, at) => outputs[at]!.every((value, byte) => value === wire[byte])),
+    }));
+  });
+  expect(receipts).toHaveLength(6);
+  for (const receipt of receipts) {
+    expect(receipt).toEqual({ ...receipt, statuses: [0, 0, 0], simd: true, correct: true });
   }
 });

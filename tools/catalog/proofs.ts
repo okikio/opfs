@@ -153,7 +153,7 @@ export const proofs: readonly ProofType[] = [
     ...restricted(
       "zlib-ts",
       ["compression-zlib", "codec-zlib", "compression-deflate", "codec-deflate"],
-      "Raw DEFLATE and zlib decode with exact EOF, window limits, explicit zlib dictionaries, Adler32, and compressed TAR scans.",
+      "Raw DEFLATE and zlib decode with exact EOF, window limits, explicit zlib dictionaries, Adler32, and compressed TAR scans. Fixed zlib writes with a preset dictionary match independent zlib decoding.",
       "tests/codec/zlib.test.ts",
     ),
     component: true,
@@ -291,7 +291,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["ts_transfer_workers", "ts_sab_workers", ...wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"])],
     component: true,
     scope:
-      "Fixed raw DEFLATE, zlib and gzip writes with transferred and shared buffers using TypeScript or private Wasm.",
+      "Fixed raw DEFLATE, zlib including preset dictionaries, and gzip writes with transferred and shared buffers using TypeScript or private Wasm.",
     commands: [["mise", "run", "test:browser", "--", "encode.spec.ts"]],
   },
   {
@@ -345,7 +345,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["cargo_scalar"],
     component: true,
     scope:
-      "Allocation-free raw DEFLATE, zlib and gzip reads, including zlib dictionary admission and concatenated gzip with cumulative budgets and isolated history, and stored or fixed writes.",
+      "Allocation-free raw DEFLATE, zlib and gzip reads, including zlib dictionary admission and concatenated gzip with cumulative budgets and isolated history, and stored or fixed writes including preset zlib.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--no-default-features", "--lib", "deflate::"]],
   },
   {
@@ -385,7 +385,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["wasi_host"],
     component: true,
     scope:
-      "Node WASI Preview 1 runs Rust readers, including zlib dictionaries and concatenated gzip, and stored and fixed writers against independent fixtures and budget controls.",
+      "Node WASI Preview 1 runs Rust readers, including zlib dictionaries and concatenated gzip, and stored and fixed writers including preset zlib against independent fixtures and budget controls.",
     commands: [["node", "tools/catalog/wasi.ts", "alloc", "deflate::tests"]],
   },
   {
@@ -394,7 +394,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["c_abi", "napi_rs"],
     component: true,
     scope:
-      "C ABI and Node-API verify buffered and incremental raw, zlib and gzip reads and writes, including zlib dictionaries, concatenated gzip, threaded buffered fixed writes, shared input and budget refusal.",
+      "C ABI and Node-API verify buffered and incremental raw, zlib and gzip reads and writes, including preset zlib reads and writes, concatenated gzip, threaded buffered fixed writes, shared input and budget refusal.",
     commands: [
       ["mise", "run", "build:native"],
       ["node", "--experimental-ffi", "--test", "tests/native/ffi.native.test.ts", "tests/native/addon.native.test.ts"],
@@ -407,7 +407,7 @@ export const proofs: readonly ProofType[] = [
     lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
     component: true,
     scope:
-      "Raw, inline and gzip Wasm verify buffered and incremental raw, zlib and gzip reads, zlib dictionaries, concatenated gzip and both write strategies.",
+      "Raw, inline and gzip Wasm verify buffered and incremental raw, zlib and gzip reads, preset zlib reads and writes, concatenated gzip and both write strategies.",
     commands: [["node", "--test", "tests/native/deflate.test.ts"]],
   },
   {
@@ -438,7 +438,7 @@ export const proofs: readonly ProofType[] = [
     lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
     component: true,
     scope:
-      "Concurrent buffered and incremental stored and fixed writes using shared Wasm memory, including untouched destinations on refusal.",
+      "Concurrent buffered and incremental stored and fixed writes using shared Wasm memory, including preset zlib streams and untouched destinations on refusal.",
     commands: [
       ["mise", "run", "check:wasm", "--", "--shared"],
       ["mise", "run", "test:browser", "--", "encode.spec.ts", "-g", "one shared Wasm memory"],

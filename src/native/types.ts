@@ -13,6 +13,7 @@ import type {
   CreateDeflateEncoder,
   CreateGzipMembersDecoder,
   CreateZlibDictionaryDecoder,
+  CreateZlibDictionaryEncoder,
   DeflateParallelWrite,
 } from "./deflate.ts";
 
@@ -158,6 +159,8 @@ export interface Native {
   readonly createGzipMembersDecoder?: CreateGzipMembersDecoder;
   /** Opens a zlib decoder with a prepared preset dictionary. Older binaries omit this method. */
   readonly createZlibDictionaryDecoder?: CreateZlibDictionaryDecoder;
+  /** An additive fixed writer for zlib streams with a preset dictionary. */
+  readonly createZlibDictionaryEncoder?: CreateZlibDictionaryEncoder;
   /** Opens a bounded raw, zlib or gzip stored encoder. */
   readonly createDeflateEncoder?: CreateDeflateEncoder;
   /** Opens a bounded raw, zlib or gzip fixed-match encoder. */

@@ -125,9 +125,10 @@ export class FixedBlock {
     this.#shift = 32 - hashBits;
   }
 
-  write(input: Uint8Array, final: boolean, previous: number, width: number) {
-    this.#encode(input, final, previous, width);
-    if (!fitsFixed(input.length, this.#written, this.#width, width)) return undefined;
+  /** Bytes preceding start are immutable history. They may be referenced but never emitted as literals. */
+  write(input: Uint8Array, final: boolean, previous: number, width: number, start = 0) {
+    this.#encode(input, final, previous, width, start);
+    if (!fitsFixed(input.length - start, this.#written, this.#width, width)) return undefined;
     if (final && this.#width) {
       this.#scratch[this.#written++] = this.#tail;
       this.#tail = 0;
@@ -146,20 +147,25 @@ export class FixedBlock {
     return { bytes: this.#scratch.slice(0, this.#written), tail: this.#tail, width: this.#width };
   }
 
-  #encode(input: Uint8Array, final: boolean, previous: number, width: number): void {
+  #encode(input: Uint8Array, final: boolean, previous: number, width: number, start = 0): void {
     this.#positions.fill(0);
     this.#written = 0;
     this.#tail = previous;
     this.#width = width;
     this.#push(final ? 3 : 2, 3); // BTYPE=01, with BFINAL in the first bit.
 
-    let at = 0;
+    // Include triples that cross into plaintext so short-distance matches can overlap the dictionary boundary.
+    for (let at = 0; at < start && at + 2 < input.length; at++) {
+      this.#positions[hash(input, at, this.#shift)] = at + 1;
+    }
+    let at = start;
     while (at + 2 < input.length) {
       const key = hash(input, at, this.#shift);
       const from = this.#positions[key]! - 1;
       this.#positions[key] = at + 1;
       if (
-        from >= 0 && input[from] === input[at] && input[from + 1] === input[at + 1] &&
+        from >= 0 && (start === 0 || at - from <= 32768) && input[from] === input[at] &&
+        input[from + 1] === input[at + 1] &&
         input[from + 2] === input[at + 2]
       ) {
         const maximum = Math.min(258, input.length - at);

@@ -194,6 +194,7 @@ pub fn prepare_fixed_batch(input: &[u8], flags: u32, output: &mut [u8]) -> Resul
             Carry::default(),
             final_batch && index + 1 == blocks,
             total,
+            0,
         );
         output[offset..offset + 2].copy_from_slice(&(length as u16).to_le_bytes());
         output[offset + 2] = pending.width;
@@ -313,6 +314,7 @@ pub struct StreamingWriter {
     scratch: Vec<u8>,
     staging: Vec<u8>,
     positions: Option<Vec<u16>>,
+    preset: Option<(Vec<u8>, usize)>,
 }
 
 impl StreamingWriter {
@@ -328,6 +330,36 @@ impl StreamingWriter {
     /// Rejects invalid framing, insufficient budgets or allocation failure.
     pub fn fixed(format: u32, input: u32, output: u32, blocks: u32) -> Result<Self, i32> {
         Self::with_mode(format, input, output, blocks, true)
+    }
+
+    /// Open a fixed zlib writer with a prepared dictionary. Copies the suffix into owned scratch.
+    /// # Errors
+    /// Rejects an oversized suffix, insufficient budgets or allocation failure.
+    pub fn zlib_dictionary(id: u32, suffix: &[u8], input: u32, output: u32, blocks: u32) -> Result<Self, i32> {
+        if suffix.is_empty() {
+            return Self::fixed(1, input, output, blocks);
+        }
+        if suffix.len() > 32768 {
+            return Err(RANGE);
+        }
+        if blocks > MAX_BLOCKS {
+            return Err(BUDGET);
+        }
+        let limits = EncodeLimits {
+            input_bytes: input as usize,
+            output_bytes: output as usize,
+            blocks: blocks as usize,
+        };
+        let writer = Writer::new_zlib_dictionary(id, limits).map_err(encode_status)?;
+        let mut history = zeros(suffix.len() + BLOCK_BYTES)?;
+        history[..suffix.len()].copy_from_slice(suffix);
+        Ok(Self {
+            writer,
+            scratch: zeros(FIXED_SCRATCH_BYTES)?,
+            staging: Vec::new(),
+            positions: Some(zeros(FIXED_MATCH_SLOTS)?),
+            preset: Some((history, suffix.len())),
+        })
     }
 
     fn with_mode(format: u32, input: u32, output: u32, blocks: u32, fixed: bool) -> Result<Self, i32> {
@@ -358,6 +390,7 @@ impl StreamingWriter {
             scratch,
             staging: Vec::new(),
             positions,
+            preset: None,
         })
     }
 
@@ -377,13 +410,24 @@ impl StreamingWriter {
         }
         let target = &mut self.staging[..capacity];
         let step = if let Some(positions) = &mut self.positions {
-            self.writer
-                .step_fixed(&mut self.scratch, positions, input, target, final_input)
+            self.writer.step_fixed(
+                &mut self.scratch,
+                positions,
+                self.preset
+                    .as_mut()
+                    .map(|(bytes, length)| (bytes.as_mut_slice(), *length)),
+                input,
+                target,
+                final_input,
+            )
         } else {
             let scratch = self.scratch.first_chunk_mut().ok_or(BUDGET)?;
             self.writer.step_stored(scratch, input, target, final_input)
         }
         .map_err(encode_status)?;
+        if self.preset.is_some() && self.writer.preset_finished() {
+            self.preset = None;
+        }
         Ok((step, &self.staging[..step.written]))
     }
 }

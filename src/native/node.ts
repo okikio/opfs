@@ -28,11 +28,13 @@ import {
   admitDeflateWrite,
   admitGzipMembersStream,
   admitZlibDictionary,
+  admitZlibDictionaryEncodeStream,
   checkDeflateStatus,
   type CreateDeflateDecoder,
   type CreateDeflateEncoder,
   type CreateGzipMembersDecoder,
   type CreateZlibDictionaryDecoder,
+  type CreateZlibDictionaryEncoder,
   type DeflateParallelWrite,
   type DeflateRead,
   deflateStep,
@@ -82,6 +84,7 @@ export interface NodeAddon {
     output: number,
     blocks: number,
   ): InstanceType<NonNullable<NodeAddon["DeflateStream"]>>;
+  createZlibDictionaryEncoder?: NonNullable<NodeAddon["createZlibDictionaryDecoder"]>;
   deflateRead?(source: Uint8Array, format: number, length: number): Uint8Array;
   deflateWrite?(source: Uint8Array, format: number, length: number): Uint8Array;
   deflateFixedWrite?(source: Uint8Array, format: number, capacity: number): Uint8Array;
@@ -219,6 +222,13 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
       const [, input, output, blocks] = admitDeflateStream("deflate", limits);
       return bindDeflate(openZlibDictionary(id, toRequestBytes(suffix), input, output, blocks));
     });
+  const writeZlibDictionary = addon.createZlibDictionaryEncoder?.bind(addon);
+  const createZlibDictionaryEncoder: CreateZlibDictionaryEncoder | undefined = writeZlibDictionary &&
+    ((dictionary, limits) => {
+      const { id, suffix } = admitZlibDictionary(dictionary);
+      const [, input, output, blocks] = admitZlibDictionaryEncodeStream(suffix.length, limits);
+      return bindDeflate(writeZlibDictionary(id, toRequestBytes(suffix), input, output, blocks));
+    });
   const createDeflateEncoder: CreateDeflateEncoder | undefined = Encoder &&
     ((format, limits) => bindDeflate(new Encoder(...admitDeflateEncodeStream(format, limits))));
 
@@ -249,6 +259,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),
     ...(createZlibDictionaryDecoder ? { createZlibDictionaryDecoder } : {}),
+    ...(createZlibDictionaryEncoder ? { createZlibDictionaryEncoder } : {}),
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
     ...(writeFixedDeflateParallel ? { writeFixedDeflateParallel } : {}),

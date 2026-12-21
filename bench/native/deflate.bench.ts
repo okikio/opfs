@@ -4,7 +4,7 @@ import { deflateRawSync } from "node:zlib";
 import { bench, do_not_optimize } from "mitata";
 import { type BenchState, report } from "#bench/harness/result.ts";
 import { openWasm } from "#harness/native.ts";
-import { zlibDictionaries } from "#tests/harness/zlib-dictionary.ts";
+import { zlibDictionaries, zlibDictionaryWrites } from "#tests/harness/zlib-dictionary.ts";
 import { decompressDeflate } from "#src/codec/inflate.ts";
 import { compressStream, decompressStream } from "#src/codec/native.ts";
 import { toByteStream } from "#src/stream/source.ts";
@@ -88,6 +88,31 @@ bench("preset zlib $window-byte window / $runtime stream", async function* (
       })).arrayBuffer(),
     );
 }).args("window", [512, 32768]).args("runtime", [...zlibRuntimes]);
+
+const presetWrite = zlibDictionaryWrites(
+  await readFile(
+    new URL("../../crates/core/tests/fixtures/deflate/zlib-dictionary-write.tsv", import.meta.url),
+    "utf8",
+  ),
+).at(-1)!;
+
+// Include admission and framing. Reuse the selected backend and keep verification in the tests.
+bench(
+  "preset zlib 16413 bytes / $runtime writer",
+  async function* (state: BenchState<{ runtime: typeof zlibRuntimes[number] }>) {
+    const runtime = state.get("runtime");
+    using native = runtime === "typescript" ? undefined : await openWasm("file", runtime);
+    yield async () =>
+      do_not_optimize(
+        await new Response(compressStream(toByteStream(presetWrite.plain), "deflate", {
+          ...(native ? { native } : {}),
+          zlibDictionary: presetWrite.dictionary,
+          inputChunkBytes: 4096,
+          outputChunkBytes: 4096,
+        })).arrayBuffer(),
+      );
+  },
+).args("runtime", [...zlibRuntimes]);
 
 const matchBytes = 512 * 1024;
 const patterns = {

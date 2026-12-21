@@ -491,6 +491,32 @@ pub unsafe extern "C" fn opfs_zlib_dictionary_open(
     }
 }
 
+/// Opens a fixed zlib encoder using the full dictionary's Adler-32 and its last 32 KiB at most.
+/// Close a nonzero handle with `opfs_close`.
+///
+/// # Safety
+/// The suffix must be readable and immutable for the call. It must match the full dictionary behind `id`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_zlib_dictionary_write_open(
+    id: u32,
+    suffix: *const u8,
+    length: u32,
+    source: u32,
+    output: u32,
+    blocks: u32,
+) -> u32 {
+    if length > 32768 {
+        return 0;
+    }
+    let Some(bytes) = input(suffix, length as usize) else {
+        return 0;
+    };
+    match opfs_core::deflate::binding::StreamingWriter::zlib_dictionary(id, bytes, source, output, blocks) {
+        Ok(state) => open(State::DeflateWriter(Box::new(state))),
+        Err(_) => 0,
+    }
+}
+
 /// Opens a bounded stored encoder. Advance it with `opfs_deflate_step` and close it with `opfs_close`.
 #[unsafe(no_mangle)]
 pub extern "C" fn opfs_deflate_write_open(format: u32, input: u32, output: u32, blocks: u32) -> u32 {

@@ -10,6 +10,7 @@ export interface EncodeRequestType {
   readonly input: ArrayBuffer | SharedArrayBuffer;
   readonly format: "gzip" | "deflate" | "deflate-raw";
   readonly output?: SharedArrayBuffer;
+  readonly dictionary?: Uint8Array;
   readonly wasm?: { readonly variant: "scalar" | "simd"; readonly delivery: "raw" | "inline" | "gzip" };
 }
 
@@ -18,8 +19,9 @@ Object.defineProperty(globalThis, "CompressionStream", { value: undefined });
 /** Return owned bytes before closing the temporary backend. */
 async function encode(data: EncodeRequestType): Promise<ArrayBuffer> {
   const bytes = new Uint8Array(data.input);
+  const options = data.dictionary ? { zlibDictionary: data.dictionary } : {};
   if (!data.wasm) {
-    const stream = compressStream(toByteStream(bytes), data.format, { outputChunkBytes: 257 });
+    const stream = compressStream(toByteStream(bytes), data.format, { ...options, outputChunkBytes: 257 });
     return new Response(stream).arrayBuffer();
   }
   const { variant, delivery } = data.wasm;
@@ -28,7 +30,11 @@ async function encode(data: EncodeRequestType): Promise<ArrayBuffer> {
     : delivery === "gzip"
     ? await createEmbeddedWasmNative(variant)
     : await createWasmNative(await fetch(variant === "simd" ? "/src/native/opfs-simd.wasm" : "/src/native/opfs.wasm"));
+  if (data.dictionary && !native.createZlibDictionaryEncoder) {
+    throw new Error("This artifact does not expose preset zlib encoding.");
+  }
   const stream = compressStream(toByteStream(bytes), data.format, {
+    ...options,
     native,
     compressionStrategy: "fixed",
     inputChunkBytes: 719,

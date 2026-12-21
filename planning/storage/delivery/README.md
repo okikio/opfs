@@ -104,7 +104,9 @@ Incremental native parallel encoding and decoder-specific SIMD remain open.
 The zlib reader accepts caller-supplied preset dictionaries. Independent streams exercise 512-byte and 32 KiB windows
 and an identifier computed over a dictionary larger than either window. The TypeScript, Cargo, WASI, C ABI, Node-API and
 private Wasm readers share those fixtures. Browser Workers exercise both JavaScript buffer transports and the
-shared-linear-memory ABI fixture. Preset dictionary encoding and a public shared-memory reader remain open.
+shared-linear-memory ABI fixture. The bounded fixed writer uses the same dictionary in its first logical block.
+TypeScript, Cargo, WASI, C ABI, Node-API, raw and embedded Wasm produce the same independent-decoder-verified bytes.
+Single-stream parallel dictionary encoding and public shared-memory streaming for this profile remain open.
 
 Work through the remaining applicable records in dependency order. Reuse a protocol or codec when its case truly
 matches, and keep any stricter profile as an independent receipt. MediaD keeps rendering, audio and video work. For

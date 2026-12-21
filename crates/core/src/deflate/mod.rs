@@ -17,8 +17,8 @@ mod parallel;
 pub use parallel::{ParallelEncodeError, encode_fixed_parallel};
 
 pub use encode::{
-    EncodeError, EncodeLimits, FIXED_SCRATCH_BYTES, FixedEncoder, STORED_SCRATCH_BYTES, StoredEncoder, encode_fixed,
-    encode_stored, stored_size,
+    EncodeError, EncodeLimits, FIXED_SCRATCH_BYTES, FixedEncoder, STORED_SCRATCH_BYTES, StoredEncoder,
+    ZLIB_DICTIONARY_SCRATCH_BYTES, encode_fixed, encode_stored, stored_size,
 };
 pub use frame::{Format, FrameDecoder, decode, decode_gzip_members, decode_zlib_with_dictionary};
 use huffman::{Alphabet, FIXED_DISTANCE, FIXED_LITERAL, Tree};
