@@ -269,7 +269,16 @@ export const proofs: readonly ProofType[] = [
     component: true,
     scope:
       "Allocation-free raw DEFLATE, zlib and gzip reads and stored or fixed writes, with independent wire fixtures and byte limits.",
-    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--no-default-features", "--lib", "deflate::tests"]],
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--no-default-features", "--lib", "deflate::"]],
+  },
+  {
+    id: "deflate-native-simd",
+    records: deflate,
+    lanes: ["native_simd"],
+    component: true,
+    scope:
+      "Fixed DEFLATE match search with ARM64 NEON or x86-64 SSE2, including every mismatch offset in unaligned spans and full independent wire fixtures. This covers encoding only.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "native-simd", "--lib", "deflate::"]],
   },
   {
     id: "deflate-wasi",

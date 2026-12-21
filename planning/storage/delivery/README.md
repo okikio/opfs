@@ -80,13 +80,16 @@ cancellation. Chromium, Firefox and WebKit exercise transfers and shared buffers
 the TypeScript stored profile with either a buffered output or caller-owned spans. Both languages compare exact output
 with the independent Python fixture digests. C ABI, Node-API, and raw and embedded Wasm bind both the buffered and
 incremental stored writers, with concurrent shared-memory proof in browsers. Cargo, WASI and the foreign backends also
-write fixed matches with the same bytes as TypeScript. Acceleration-specific checks remain open.
+write fixed matches with the same bytes as TypeScript. Fixed match search uses portable integer words or vectors on
+Cargo SSE2, Cargo NEON and Wasm SIMD. The native proof checks every mismatch position in unaligned spans and compares
+full wire output with independent zlib fixtures.
 
 Raw DEFLATE, zlib and gzip have a caller-window Rust decoder with Cargo and WASI evidence. The C ABI, Node-API, and raw
 and embedded Wasm cover both buffered and streaming operation. Chromium, Firefox and WebKit exercise transfers, shared
 buffers with private Wasm, and concurrent calls using shared linear memory. The Rust match copier uses bounded bulk
 copies. The Cargo proof compares output and history state with a bytewise oracle across ring wrap and partial matches.
-The Wasm SIMD package runs the same DEFLATE code. Decoder-specific SIMD and parallel scheduling remain open.
+The DEFLATE decoder uses the same code in both Wasm artifacts. Decoder-specific SIMD and single-stream parallel
+scheduling remain open.
 
 Work through the remaining applicable records in dependency order. Reuse a protocol or codec when its case truly
 matches, and keep any stricter profile as an independent receipt. MediaD keeps rendering, audio and video work. For

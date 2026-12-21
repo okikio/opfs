@@ -100,4 +100,20 @@ bench(
   },
 ).args({ variant: ["scalar", "simd"], inputChunkBytes: [1024, 16384], strategy: ["stored", "fixed"] });
 
+let seed = 0x1357_9bdf;
+const highEntropy = Uint8Array.from({ length: matchBytes }, () => {
+  seed ^= seed << 13;
+  seed ^= seed >>> 17;
+  seed ^= seed << 5;
+  return seed;
+});
+
+bench(
+  "fixed gzip 512 KiB of high-entropy input through $variant Wasm",
+  async function* (state: BenchState<{ variant: "scalar" | "simd" }>) {
+    using wasm = await openWasm("file", state.get("variant"));
+    yield () => do_not_optimize(wasm.writeFixedDeflate(highEntropy, "gzip"));
+  },
+).args({ variant: ["scalar", "simd"] });
+
 await report();

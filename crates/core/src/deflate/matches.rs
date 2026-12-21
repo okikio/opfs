@@ -69,6 +69,93 @@ fn hash(bytes: &[u8], at: usize, shift: u32) -> usize {
     (prefix.wrapping_mul(0x9e37_79b1) >> shift) as usize
 }
 
+/// Compare overlapping, immutable byte ranges in wire order. The caller bounds both
+/// ranges by the same remaining input so the vector loop can never read past either one.
+fn prefix(left: &[u8], right: &[u8]) -> usize {
+    scan(left, right, tile)
+}
+
+/// The selected comparison supplies the width, which also bounds both unaligned loads.
+#[inline]
+fn scan<const WIDTH: usize>(left: &[u8], right: &[u8], tile: impl Fn(&[u8; WIDTH], &[u8; WIDTH]) -> usize) -> usize {
+    let left = left.as_chunks::<WIDTH>();
+    let right = right.as_chunks::<WIDTH>();
+    for (offset, (a, b)) in left.0.iter().zip(right.0).enumerate() {
+        let count = tile(a, b);
+        if count != WIDTH {
+            return offset * WIDTH + count;
+        }
+    }
+    let full = left.0.len() * WIDTH;
+    full + left.1.iter().zip(right.1).take_while(|(a, b)| a == b).count()
+}
+
+#[cfg(not(any(
+    all(target_arch = "wasm32", target_feature = "simd128"),
+    all(feature = "native-simd", target_arch = "x86_64", target_feature = "sse2"),
+    all(
+        feature = "native-simd",
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    )
+)))]
+#[inline]
+fn tile(left: &[u8; 8], right: &[u8; 8]) -> usize {
+    let difference = u64::from_le_bytes(*left) ^ u64::from_le_bytes(*right);
+    difference.trailing_zeros() as usize / 8
+}
+
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+#[allow(unsafe_code)]
+#[inline]
+fn tile(left: &[u8; 16], right: &[u8; 16]) -> usize {
+    use core::arch::wasm32::{i8x16_bitmask, i8x16_eq, v128_load};
+
+    // SAFETY: Both arrays contain sixteen readable bytes. v128_load accepts unaligned
+    // pointers. The SIMD artifact is built with the required instruction set.
+    let equal = unsafe { i8x16_eq(v128_load(left.as_ptr().cast()), v128_load(right.as_ptr().cast())) };
+    (!i8x16_bitmask(equal)).trailing_zeros() as usize
+}
+
+#[cfg(all(feature = "native-simd", target_arch = "x86_64", target_feature = "sse2"))]
+#[allow(unsafe_code)]
+#[inline]
+fn tile(left: &[u8; 16], right: &[u8; 16]) -> usize {
+    use core::arch::x86_64::{_mm_cmpeq_epi8, _mm_loadu_si128, _mm_movemask_epi8};
+
+    // SAFETY: Both arrays contain sixteen readable bytes and the loads are unaligned.
+    // This kernel is selected only when SSE2 is enabled for the target.
+    let equal = unsafe {
+        _mm_movemask_epi8(_mm_cmpeq_epi8(
+            _mm_loadu_si128(left.as_ptr().cast()),
+            _mm_loadu_si128(right.as_ptr().cast()),
+        ))
+    };
+    (!(equal as u16)).trailing_zeros() as usize
+}
+
+#[cfg(all(
+    feature = "native-simd",
+    target_arch = "aarch64",
+    target_feature = "neon",
+    target_endian = "little"
+))]
+#[allow(unsafe_code)]
+#[inline]
+fn tile(left: &[u8; 16], right: &[u8; 16]) -> usize {
+    use core::arch::aarch64::{veorq_u8, vgetq_lane_u64, vld1q_u8, vreinterpretq_u64_u8};
+
+    // SAFETY: Both arrays contain sixteen readable bytes and the loads are unaligned.
+    // This kernel is selected only on little-endian targets with NEON enabled.
+    let difference = unsafe { vreinterpretq_u64_u8(veorq_u8(vld1q_u8(left.as_ptr()), vld1q_u8(right.as_ptr()))) };
+    let low = unsafe { vgetq_lane_u64::<0>(difference) };
+    if low != 0 {
+        return low.trailing_zeros() as usize / 8;
+    }
+    8 + unsafe { vgetq_lane_u64::<1>(difference) }.trailing_zeros() as usize / 8
+}
+
 /// Try one fixed block. The index is cleared per block, so matches never reference earlier blocks.
 pub(super) fn candidate(
     input: &[u8],
@@ -99,10 +186,7 @@ pub(super) fn candidate(
             let from = usize::from(previous) - 1;
             if input[from..from + 3] == input[at..at + 3] {
                 let maximum = (input.len() - at).min(258);
-                let mut count = 3;
-                while count < maximum && input[from + count] == input[at + count] {
-                    count += 1;
-                }
+                let count = 3 + prefix(&input[from + 3..from + maximum], &input[at + 3..at + maximum]);
                 let distance = at - from;
                 let length_code = range(&LENGTHS, count);
                 let distance_code = range(&DISTANCES, distance);
@@ -143,4 +227,30 @@ pub(super) fn candidate(
         bits.carry = Carry::default();
     }
     Some((bits.written, bits.carry))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::prefix;
+
+    #[test]
+    fn match_prefix_checks_every_byte_before_the_tail() {
+        let input: [u8; 288] = core::array::from_fn(|index| (index * 37 + 193) as u8);
+        for alignment in 0..16 {
+            let mut copy = [0; 288];
+            for width in 0..=255 {
+                let expected = &input[alignment..alignment + width];
+                copy[15 - alignment..15 - alignment + width].copy_from_slice(expected);
+                let actual = &mut copy[15 - alignment..15 - alignment + width];
+                assert_eq!(prefix(expected, actual), width);
+                for first in 0..width {
+                    actual[first] ^= 0x80;
+                    assert_eq!(prefix(expected, actual), first);
+                    actual[first] ^= 0x80;
+                }
+            }
+        }
+        let repeated = [0xff; 256];
+        assert_eq!(prefix(&repeated[..255], &repeated[1..]), 255);
+    }
 }

@@ -291,6 +291,11 @@ when it reports `Status::Done`.
 The same bytes are emitted by the TypeScript fixed profile. Independent zlib checks cover raw, zlib and gzip framing,
 including mixed fixed and stored blocks and the final trailer.
 
+Fixed encoding scans candidate matches with portable integer words by default. Enable the Cargo `native-simd` feature
+for SSE2 on x86-64 or NEON on little-endian ARM64 when the target enables those instructions. The SIMD Wasm artifact
+uses 128-bit vectors for the same scan. The scan changes neither the selected match nor the wire output. Match-heavy
+input benefits most. High-entropy input still spends most of its time emitting literals.
+
 Use `writeFixedDeflate(source, format, maxOutputBytes?)` for a buffered result from Node-API, C ABI or Wasm. The fixed
 writer checks the actual encoded size against the budget, even when the equivalent stored stream would be larger. For
 direct control of input and output spans, use `createFixedDeflateEncoder(format, limits)`. Open the C ABI backend with
