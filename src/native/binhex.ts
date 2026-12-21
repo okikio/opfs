@@ -8,15 +8,19 @@ export interface BinHexOptionsType {
   readonly macutilsBanner?: boolean;
   /** Require Convert::BinHex padding at the end of the resource fork. */
   readonly perlPadding?: boolean;
+  /** Set false to leave a partial selected fork unchecked. Complete selections still verify. */
+  readonly verify?: boolean;
 }
 
 /** A verified buffered selection, with terminal framing covered only for resource reads. */
 export interface BinHexSelectionType {
   readonly bytes: Uint8Array;
   readonly terminalPadding: number | null;
+  readonly dataVerified: boolean;
+  readonly resourceVerified: boolean;
 }
 
-/** Read an exact selected fork range. The header and complete selected fork must verify. */
+/** Read an exact fork range with explicit integrity results. */
 export type BinHexRead = (
   source: Uint8Array,
   fork: "data" | "resource",
@@ -46,19 +50,21 @@ export function admitBinHex(
     throw new FormatError("budget-exceeded", "BinHex input or output exceeds the buffered profile.");
   }
   const flags = Number(fork === "resource") | (Number(options.macutilsBanner === true) << 1) |
-    (Number(options.perlPadding === true) << 2);
+    (Number(options.perlPadding === true) << 2) | (Number(options.verify === false) << 3);
   return { bytes, flags };
 }
 
 /** Translate the same ABI result for all three delivery paths. */
-export function binHexPadding(status: number): number | null {
+export function binHexEvidence(status: number): Omit<BinHexSelectionType, "bytes"> {
   switch (status) {
     case 0:
-      return null;
+      return { terminalPadding: null, dataVerified: true, resourceVerified: false };
+    case 4:
+      return { terminalPadding: null, dataVerified: false, resourceVerified: false };
     case 1:
     case 2:
     case 3:
-      return status - 1;
+      return { terminalPadding: status - 1, dataVerified: true, resourceVerified: true };
     case -1:
       throw new RangeError("BinHex range lies outside the fork.");
     case -2:

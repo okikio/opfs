@@ -288,7 +288,7 @@ pub fn xz_read(source: Uint8Array, offset: f64, length: f64) -> napi::Result<Uin
 pub struct BinhexSelection {
     /// Exact bytes from the selected fork.
     pub bytes: Uint8Array,
-    /// Terminal padding plus one, or zero for data-only verification.
+    /// Receipt status defined by the portable BinHex ABI.
     pub status: i32,
 }
 
@@ -301,9 +301,9 @@ pub fn binhex_read(source: Uint8Array, offset: f64, length: f64, flags: u32) -> 
         return Err(napi::Error::from_reason("BinHex read failed (-1)"));
     }
     opfs_core::binhex::binding::read(&source, offset as u32, length as u32, flags)
-        .map(|selection| BinhexSelection {
-            status: opfs_core::binhex::binding::status(&selection),
-            bytes: Uint8Array::new(selection.bytes),
+        .map(|(bytes, receipt)| BinhexSelection {
+            status: opfs_core::binhex::binding::status(&receipt),
+            bytes: Uint8Array::new(bytes),
         })
         .map_err(|error| napi::Error::from_reason(format!("BinHex read failed ({error})")))
 }

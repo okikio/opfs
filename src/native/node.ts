@@ -19,7 +19,7 @@
 import { toRequestBytes } from "../bytes.ts";
 import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
-import { admitBinHex, binHexPadding, type BinHexRead } from "./binhex.ts";
+import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
   type BzipKernel,
@@ -116,11 +116,11 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
       const { bytes, flags } = admitBinHex(source, fork, offset, length, options);
       try {
         const value = addon.binhexRead(toRequestBytes(bytes), offset, length, flags);
-        return { bytes: value.bytes, terminalPadding: binHexPadding(value.status) };
+        return { bytes: value.bytes, ...binHexEvidence(value.status) };
       } catch (error) {
         if (error instanceof Error) {
           const status = /^BinHex read failed \((-\d+)\)$/.exec(error.message)?.[1];
-          if (status) binHexPadding(Number(status));
+          if (status) binHexEvidence(Number(status));
         }
         throw error;
       }

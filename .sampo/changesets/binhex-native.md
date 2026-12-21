@@ -13,6 +13,6 @@ export async function resourcePrefix(attachment: Uint8Array) {
 }
 ```
 
-A resource read verifies the preceding data fork, the full resource fork and the terminal framing before returning the
-selected bytes. See the [BinHex guide](docs/archive/binhex.md) for the buffered limits and producer compatibility
-options.
+A default resource read verifies the preceding data fork, the full resource fork and the terminal framing before
+returning the selected bytes. See the [BinHex guide](docs/archive/binhex.md) for the buffered limits and producer
+compatibility options. Pass `{ verify: false }` for a partial selection with explicit pending integrity evidence.

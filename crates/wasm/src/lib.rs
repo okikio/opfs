@@ -429,15 +429,15 @@ pub unsafe extern "C" fn opfs_binhex_read(
     if length != 0 && destination.is_null() {
         return -1;
     }
-    let selection = match binding::read(source, offset, length, flags) {
+    let (bytes, receipt) = match binding::read(source, offset, length, flags) {
         Ok(selection) => selection,
         Err(error) => return error,
     };
     if length != 0 {
         // SAFETY: the caller grants the destination region. The private selection is disjoint.
-        unsafe { std::ptr::copy_nonoverlapping(selection.bytes.as_ptr(), destination, length as usize) };
+        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), destination, length as usize) };
     }
-    binding::status(&selection)
+    binding::status(&receipt)
 }
 
 /// Validates a version-1 S3 metadata frame without retaining caller memory.

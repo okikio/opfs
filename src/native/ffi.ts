@@ -21,7 +21,7 @@
 import { toRequestBytes } from "../bytes.ts";
 import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
-import { admitBinHex, binHexPadding, type BinHexRead } from "./binhex.ts";
+import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
   type BzipKernel,
@@ -314,8 +314,8 @@ export function createFfiNative(
       if (!read) throw new TypeError("Open the FFI library with BinHex enabled.");
       const { bytes, flags } = admitBinHex(source, fork, offset, length, options);
       const output = new Uint8Array(length);
-      const terminalPadding = binHexPadding(read(toRequestBytes(bytes), bytes.length, offset, flags, output, length));
-      return { bytes: output, terminalPadding };
+      const evidence = binHexEvidence(read(toRequestBytes(bytes), bytes.length, offset, flags, output, length));
+      return { bytes: output, ...evidence };
     },
     readXz(source, offset, length) {
       live();

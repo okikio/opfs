@@ -1,6 +1,8 @@
 //! Bounded BinHex profile shared by foreign hosts.
 
-use super::{Compatibility, Error, Fork, Limits, Policy, Selection};
+use alloc::vec::Vec;
+
+use super::{Compatibility, Error, Fork, Limits, Policy, Range, ReadMode, Receipt, format_only};
 
 /// Largest encoded attachment accepted by one call.
 pub const MAX_INPUT: usize = 32 * 1024 * 1024;
@@ -22,9 +24,9 @@ const POLICY: Policy = Policy {
 };
 
 /// Run the version-one buffered contract. Bit 0 selects the resource fork, bit 1 the macutils
-/// banner and bit 2 Convert::BinHex padding. Other bits are rejected.
-pub fn read(source: &[u8], offset: u32, length: u32, flags: u32) -> Result<Selection, i32> {
-    if flags & !7 != 0 {
+/// banner, bit 2 Convert::BinHex padding and bit 3 an unchecked prefix. Other bits are rejected.
+pub fn read(source: &[u8], offset: u32, length: u32, flags: u32) -> Result<(Vec<u8>, Receipt), i32> {
+    if flags & !15 != 0 {
         return Err(-1);
     }
     if source.len() > MAX_INPUT || u64::from(length) > MAX_OUTPUT as u64 {
@@ -35,16 +37,24 @@ pub fn read(source: &[u8], offset: u32, length: u32, flags: u32) -> Result<Selec
         macutils_banner: flags & 2 != 0,
         perl_padding: flags & 4 != 0,
     };
-    super::read(
-        source,
-        fork,
-        offset,
-        length,
+    let mode = if flags & 8 == 0 {
+        ReadMode::Verified
+    } else {
+        ReadMode::Prefix
+    };
+    format_only(super::read_from(
+        source.iter().copied().map(Ok),
+        Range {
+            fork,
+            offset,
+            length,
+            mode,
+        },
         Policy {
             compatibility,
             ..POLICY
         },
-    )
+    ))
     .map_err(|error| match error {
         Error::Range | Error::Cancelled => -1,
         Error::Budget => -2,
@@ -54,8 +64,15 @@ pub fn read(source: &[u8], offset: u32, length: u32, flags: u32) -> Result<Selec
     })
 }
 
-/// Successful status. Zero means the call verified only the selected data fork. Positive values
-/// encode the verified terminal padding byte count plus one.
-pub fn status(selection: &Selection) -> i32 {
-    selection.terminal_padding.map_or(0, |count| i32::from(count) + 1)
+/// Success status. Zero means the data fork alone was checked. Values one through three mean
+/// both forks and terminal framing were checked and encode padding plus one. Four means that
+/// neither fork was checked.
+pub fn status(receipt: &Receipt) -> i32 {
+    if let Some(count) = receipt.terminal_padding {
+        i32::from(count) + 1
+    } else if receipt.data_verified {
+        0
+    } else {
+        4
+    }
 }

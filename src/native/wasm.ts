@@ -20,7 +20,7 @@
  */
 import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
-import { admitBinHex, binHexPadding, type BinHexRead } from "./binhex.ts";
+import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
   type BzipKernel,
@@ -252,8 +252,8 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
       if (!read) throw new TypeError("This Wasm build does not expose BinHex.");
       const { bytes, flags } = admitBinHex(source, fork, offset, length, options);
       return call([bytes], length, ([input], out) => {
-        const terminalPadding = binHexPadding(read(input!, bytes.length, offset, flags, out, length));
-        return { bytes: new Uint8Array(exports.memory.buffer, out, length).slice(), terminalPadding };
+        const evidence = binHexEvidence(read(input!, bytes.length, offset, flags, out, length));
+        return { bytes: new Uint8Array(exports.memory.buffer, out, length).slice(), ...evidence };
       });
     },
     readXz(source, offset, length) {

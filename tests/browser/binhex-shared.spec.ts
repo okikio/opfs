@@ -24,8 +24,14 @@ test("BinHex Workers verify independent forks with shared Wasm memory", async ({
       { source: 0, flags: 0, offset: 7, size: 501 },
       { source: 0, flags: 1, offset: 11, size: 499 },
       { source: 1, flags: 1, offset: 1, size: 17 },
+      { source: 0, flags: 8, offset: 9, size: 14 },
     ];
-    const expected = [data.subarray(7, 508), resource.subarray(11, 510), new Uint8Array(17).fill(0xa5)];
+    const expected = [
+      data.subarray(7, 508),
+      resource.subarray(11, 510),
+      new Uint8Array(17).fill(0xa5),
+      data.subarray(9, 23),
+    ];
     return (await readShared("binhex", [archive, corrupt], cases)).map(({ outputs, statuses, simd }) => ({
       statuses,
       simd,
@@ -35,5 +41,5 @@ test("BinHex Workers verify independent forks with shared Wasm memory", async ({
     }));
   });
   expect(results).toHaveLength(6);
-  for (const result of results) expect(result).toEqual({ statuses: [0, 1, -4], correct: true, simd: true });
+  for (const result of results) expect(result).toEqual({ statuses: [0, 1, -4, 4], correct: true, simd: true });
 });

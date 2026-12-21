@@ -196,7 +196,9 @@ This returns the exact requested bytes and the terminal padding count. A data-fo
 because it stops after verifying the data fork. You can also call `readBinHex` on the Node-API adapter or open the C ABI
 library with `{ binhex: true }`. The buffered bindings cap encoded input at 32 MiB, selected output at 16 MiB, and
 decoded work at 64 MiB. Pass `{ macutilsBanner: true }` or `{ perlPadding: true }` only when selecting the corresponding
-producer profile.
+producer profile. With `{ verify: false }`, partial selections can stop early. Use `dataVerified`, `resourceVerified`
+and `terminalPadding` on the returned receipt to tell which verification took place. A complete selection still verifies
+its fork. An empty, partial selection can stop after verifying the header.
 
 Use `node --expose-gc bench/native/binhex.bench.ts` to time the TypeScript and Wasm buffered paths over the same
 resource-fork workload. Set `BENCH_NATIVE=1` after `mise run build:native` to include the Node-API addon. Use
@@ -208,5 +210,6 @@ with `mise run build:wasm -- --shared` followed by
 `OPFS_TEST_BINHEX_SHARED=1 mise run test:browser -- binhex-shared.spec.ts`. The public Wasm loader still owns private
 memory.
 
-The Cargo streaming suite also ran as a musl-linked x86-64 Linux executable in a QEMU guest. This evidence covers the
-Rust reader and its tests. Installed x86-64 C ABI and Node-API packages still need qualification.
+The Cargo streaming suite also ran as a musl-linked x86-64 Linux executable in a QEMU guest. A C consumer and Node-API
+addon checked exact ranges and CRC refusal in the same Linux guest. Both raw Wasm artifacts executed there. These guest
+checks use local build artifacts. Hosted CI and installed platform packages have separate qualification.
