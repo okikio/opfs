@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { expect } from "@std/expect";
 import type { Native } from "#src/native/types.ts";
-import type { Lz4FrameStepType } from "#src/native/lz4.ts";
+import type { Lz4FrameOfferType, Lz4FrameStepType } from "#src/native/lz4.ts";
 
 import { lz4Frames } from "#tests/harness/lz4-frame.ts";
 
@@ -51,4 +51,49 @@ export async function lz4FrameEquivalence(native: Native): Promise<void> {
       expect(() => limited.step(wire, 65536, true)).toThrow("work");
     }
   }
+}
+
+/** Verify that the foreign adapter pauses for each exact grant before publishing its plaintext. */
+export async function lz4FrameAdmission(native: Native): Promise<void> {
+  const open = native.createLz4FrameDecoder;
+  if (!open) throw new Error("Missing native LZ4 frame reader.");
+  const text = await readFile(new URL("../../crates/core/tests/fixtures/lz4-frame.tsv", import.meta.url), "utf8");
+  const fixture = lz4Frames(text).find(({ profile }) => profile === "linked");
+  if (!fixture) throw new Error("Missing linked LZ4 fixture.");
+  const { wire, plain } = fixture;
+  const limits = { maxSourceBytes: wire.length, maxDecodedBytes: plain.length, maxBlockBytes: 65536 };
+  using decoder = open.call(native, limits);
+  if (!decoder.offer) throw new Error("Missing native LZ4 admission.");
+  const output = new Uint8Array(plain.length);
+  const grants: number[] = [];
+  let grant: number | undefined;
+  let admitted = 0;
+  let read = 0;
+  let written = 0;
+  let result: Lz4FrameOfferType;
+  do {
+    result = decoder.offer(wire.subarray(read), 8191, true, grant);
+    read += result.read;
+    output.set(result.bytes, written);
+    written += result.bytes.length;
+    expect(result.decodedBytes).toBe(admitted);
+    grant = result.status === "admit" ? result.decodedBlockBytes : undefined;
+    if (grant !== undefined) {
+      grants.push(grant);
+      admitted += grant;
+    }
+  } while (result.status !== "done");
+  expect(grants).toEqual([65536, 65536, 99]);
+  expect(result.verifiedBlocks).toBe(grants.length);
+  expect(read).toBe(wire.length);
+  expect(written).toBe(plain.length);
+  expect(output).toEqual(plain);
+
+  using refused = open.call(native, limits);
+  if (!refused.offer) throw new Error("Missing native LZ4 admission.");
+  const before = refused.offer(wire, 8191, true);
+  expect(before.status).toBe("admit");
+  expect(before.decodedBytes).toBe(0);
+  expect(before.bytes.length).toBe(0);
+  expect(() => refused.offer!(wire.subarray(before.read), 8191, true, 65535)).toThrow("work");
 }

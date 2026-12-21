@@ -119,6 +119,12 @@ ABI, Node-API and private Wasm adapters. Browser fixtures qualify transfer, shar
 frame states in one shared Wasm arena. Independent-block scheduling, public native Worker streaming, and additional LZ4
 framing profiles remain open.
 
+The low-level LZ4 reader can pause between measuring a block and expanding it so a caller can debit an aggregate
+decoded-byte budget. Cargo tests cover withheld, refused, and zero-byte grants. The C ABI, Node-API, and private raw and
+embedded scalar and SIMD Wasm tests check the exact grants and decoded bytes against the linked fixture. The shared Wasm
+build exposes the same receipt contract. Connecting that receipt to the public stream and its Worker transport still
+requires a consumer check that budget refusal happens before expansion.
+
 Work through the remaining applicable records in dependency order. Reuse a protocol or codec when its case truly
 matches, and keep any stricter profile as an independent receipt. MediaD keeps rendering, audio and video work. For
 encrypted profiles, use established implementations and verify format interoperability with caller-provided keys.

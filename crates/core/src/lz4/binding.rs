@@ -6,6 +6,8 @@ use super::{ERROR_BASE, FrameDecoder, FrameError, FrameLimits, FrameProgress, Fr
 
 /// Byte width of the little-endian step receipt.
 pub const RECEIPT_BYTES: usize = 32;
+/// A governed receipt adds one u32 for the next block's decoded extent.
+pub const OFFER_BYTES: usize = RECEIPT_BYTES + 4;
 /// Maximum input and output exposed in one call.
 pub const QUANTUM: usize = 65536;
 
@@ -53,19 +55,10 @@ impl StreamingFrame {
         capacity: u32,
         final_input: bool,
     ) -> Result<(i32, [u8; RECEIPT_BYTES], &[u8]), i32> {
-        let capacity = capacity as usize;
-        if input.len() > QUANTUM || capacity > QUANTUM {
-            return Err(-2);
-        }
-        if capacity > self.staging.len() {
-            self.staging
-                .try_reserve_exact(capacity - self.staging.len())
-                .map_err(|_| -10)?;
-            self.staging.resize(capacity, 0);
-        }
+        self.admit(input.len(), capacity as usize)?;
         let step = self
             .frame
-            .step(input, &mut self.staging[..capacity], final_input)
+            .step(input, &mut self.staging[..capacity as usize], final_input)
             .map_err(status)?;
         let status = match step.status {
             FrameStatus::Input => 0,
@@ -77,6 +70,56 @@ impl StreamingFrame {
             receipt(step, self.frame.progress()),
             &self.staging[..step.written],
         ))
+    }
+
+    /// Step until the next encoded block needs exact admission from the host.
+    /// Status 3 asks for the size in the final u32 of the receipt. Grant it on the next call.
+    /// # Errors
+    /// Refuses a bad span, a nonmatching grant or a normal frame failure.
+    pub fn offer(
+        &mut self,
+        input: &[u8],
+        capacity: u32,
+        final_input: bool,
+        grant: Option<u32>,
+    ) -> Result<(i32, [u8; OFFER_BYTES], &[u8]), i32> {
+        self.admit(input.len(), capacity as usize)?;
+        let result = self
+            .frame
+            .offer(
+                input,
+                &mut self.staging[..capacity as usize],
+                final_input,
+                grant.map(|value| value as usize),
+            )
+            .map_err(status)?;
+        let step = result.step;
+        let mut bytes = [0; OFFER_BYTES];
+        bytes[..RECEIPT_BYTES].copy_from_slice(&receipt(step, self.frame.progress()));
+        let code = if let Some(length) = result.admission {
+            bytes[RECEIPT_BYTES..].copy_from_slice(&(length as u32).to_le_bytes());
+            3
+        } else {
+            match step.status {
+                FrameStatus::Input => 0,
+                FrameStatus::Output => 1,
+                FrameStatus::Done => 2,
+            }
+        };
+        Ok((code, bytes, &self.staging[..step.written]))
+    }
+
+    fn admit(&mut self, input: usize, capacity: usize) -> Result<(), i32> {
+        if input > QUANTUM || capacity > QUANTUM {
+            return Err(-2);
+        }
+        if capacity > self.staging.len() {
+            self.staging
+                .try_reserve_exact(capacity - self.staging.len())
+                .map_err(|_| -10)?;
+            self.staging.resize(capacity, 0);
+        }
+        Ok(())
     }
 }
 

@@ -24,14 +24,30 @@ export interface Lz4FrameStepType {
   readonly header?: Lz4HeaderType;
 }
 
+/** Span progress or the exact decoded extent that the caller must admit. */
+export type Lz4FrameOfferType =
+  | Lz4FrameStepType
+  | (Omit<Lz4FrameStepType, "status"> & { readonly status: "admit"; readonly decodedBlockBytes: number });
+
 /** One modern frame. Dispose an abandoned or completed decoder to release its buffers. */
 export interface Lz4FrameDecoderType extends Disposable {
   /** Resubmit the unconsumed suffix after output backpressure. Keep the EOF flag on a final suffix. */
   step(input: Uint8Array, capacity: number, final?: boolean): Lz4FrameStepType;
+  /** Admit each measured block before it expands. After an admission pause, pass the exact grant. */
+  offer?(input: Uint8Array, capacity: number, final: boolean, grant?: number): Lz4FrameOfferType;
 }
 
 export type CreateLz4FrameDecoder = (limits?: Lz4FrameLimitsType) => Lz4FrameDecoderType;
 export const lz4FrameReceiptBytes = 32;
+export const lz4FrameOfferBytes = 36;
+export const lz4NoGrant = 0xffff_ffff;
+
+export function admitLz4Grant(grant: number | undefined) {
+  if (grant !== undefined && (!Number.isInteger(grant) || grant < 0 || grant > 4 * 1024 * 1024)) {
+    throw new RangeError("Invalid LZ4 block grant.");
+  }
+  return grant ?? lz4NoGrant;
+}
 
 export function admitLz4Frame(limits: Lz4FrameLimitsType = {}) {
   const counts = [
@@ -64,6 +80,37 @@ export function lz4FrameStep(
   capacity: number,
   output: (length: number) => Uint8Array,
 ): Lz4FrameStepType {
+  return parseReceipt(code, receipt, input, capacity, output);
+}
+
+export function lz4FrameOffer(
+  code: number,
+  receipt: Uint8Array,
+  input: number,
+  capacity: number,
+  output: (length: number) => Uint8Array,
+): Lz4FrameOfferType {
+  if (code >= 0 && receipt.length !== lz4FrameOfferBytes) {
+    throw new TypeError("The LZ4 binding returned an invalid admission receipt.");
+  }
+  const result = parseReceipt(code, receipt.subarray(0, lz4FrameReceiptBytes), input, capacity, output, code === 3);
+  if (code !== 3) return result;
+  const decodedBlockBytes = new DataView(receipt.buffer, receipt.byteOffset, receipt.byteLength)
+    .getUint32(lz4FrameReceiptBytes, true);
+  if (!result.header || decodedBlockBytes > result.header.blockBytes) {
+    throw new TypeError("The LZ4 binding returned an invalid block admission.");
+  }
+  return { ...result, status: "admit", decodedBlockBytes };
+}
+
+function parseReceipt(
+  code: number,
+  receipt: Uint8Array,
+  input: number,
+  capacity: number,
+  output: (length: number) => Uint8Array,
+  admission = false,
+): Lz4FrameStepType {
   if (code <= LZ4_STATUS_BASE - 1) throw blockError(LZ4_STATUS_BASE - code);
   if (code === -10) throw new FormatError("budget-exceeded", "LZ4 frame exceeds its admitted work.");
   if (code === -11) throw new FormatError("invalid-archive", "LZ4 frame or span is invalid.");
@@ -80,10 +127,10 @@ export function lz4FrameStep(
   const flags = view.getUint32(20, true);
   const blockBytes = view.getUint32(24, true);
   const contentSize = view.getUint32(28, true);
-  const status = (["input", "output", "done"] as const)[code];
+  const status = (["input", "output", "done"] as const)[admission ? 0 : code];
   if (
     status === undefined || read > input || written > capacity || written > decodedBytes || verifiedBlocks > blocks ||
-    (status === "output" ? written !== capacity : read !== input) ||
+    (!admission && (status === "output" ? written !== capacity : read !== input)) ||
     flags > 31 || (flags !== 0 && !(flags & 1)) || (flags && ![65536, 262144, 1048576, 4194304].includes(blockBytes))
   ) throw new TypeError("The LZ4 binding returned invalid frame progress.");
   const header = flags & 1

@@ -47,7 +47,10 @@ import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import {
   admitLz4Frame,
   admitLz4FrameStep,
+  admitLz4Grant,
   type CreateLz4FrameDecoder,
+  lz4FrameOffer,
+  lz4FrameOfferBytes,
   lz4FrameReceiptBytes,
   lz4FrameStep,
 } from "./lz4.ts";
@@ -131,6 +134,16 @@ interface ExportsType {
     output: number,
     capacity: number,
     final: number,
+    receipt: number,
+  ): number;
+  opfs_lz4_frame_offer?(
+    handle: number,
+    input: number,
+    length: number,
+    output: number,
+    capacity: number,
+    final: number,
+    grant: number,
     receipt: number,
   ): number;
   opfs_lz4_measure(pointer: number, length: number, history: number, maximum: number): number;
@@ -436,6 +449,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
 
   const openFrame = exports.opfs_lz4_frame_open;
   const stepFrame = exports.opfs_lz4_frame_step;
+  const offerFrame = exports.opfs_lz4_frame_offer;
   const createLz4FrameDecoder: CreateLz4FrameDecoder | undefined = openFrame && stepFrame && ((limits) => {
     live();
     const handle = openFrame(...admitLz4Frame(limits));
@@ -455,6 +469,32 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
           });
         });
       },
+      ...(offerFrame
+        ? {
+          offer(input: Uint8Array, capacity: number, final: boolean, grant?: number) {
+            live();
+            if (closed) throw new TypeError("The LZ4 frame is closed.");
+            const bytes = admitLz4FrameStep(input, capacity, final);
+            const admitted = admitLz4Grant(grant);
+            return call([bytes], capacity + lz4FrameOfferBytes, ([pointer], target) => {
+              const code = offerFrame(
+                handle,
+                pointer!,
+                bytes.length,
+                target,
+                capacity,
+                Number(final),
+                admitted,
+                target + capacity,
+              );
+              const memory = exports.memory.buffer;
+              const receipt = new Uint8Array(memory, target + capacity, lz4FrameOfferBytes);
+              return lz4FrameOffer(code, receipt, bytes.length, capacity, (length) =>
+                new Uint8Array(memory, target, length).slice());
+            });
+          },
+        }
+        : {}),
       [Symbol.dispose]() {
         closed = true;
         collected.unregister(frame);

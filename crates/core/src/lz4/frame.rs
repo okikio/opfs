@@ -44,7 +44,7 @@ pub struct FrameProgress {
     pub decoded_bytes: usize,
     /// Successfully decoded data blocks.
     pub blocks: usize,
-    /// Blocks whose encoded checksum passed.
+    /// Successfully decoded blocks whose encoded checksum passed.
     pub verified_blocks: usize,
 }
 
@@ -105,6 +105,21 @@ pub struct FrameStep {
     pub status: FrameStatus,
 }
 
+/// A bounded step that can ask the caller to admit the next block's decoded bytes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FrameOffer {
+    /// Span progress made before the pause. A pause can leave input unconsumed.
+    pub step: FrameStep,
+    /// Exact decoded size of the pending block, including zero for an empty data block.
+    pub admission: Option<usize>,
+}
+
+#[derive(Clone, Copy)]
+enum Permit {
+    Automatic,
+    Governed(Option<usize>),
+}
+
 #[derive(Debug)]
 enum Buffer<'a> {
     Borrowed(&'a mut [u8]),
@@ -156,6 +171,7 @@ enum Phase {
     BlockSize,
     Payload { stored: bool, length: usize },
     BlockChecksum { stored: bool, length: usize },
+    Admission { stored: bool, length: usize, size: usize },
     Drain { stored: bool, length: usize },
     ContentChecksum,
     End,
@@ -227,11 +243,45 @@ impl<'a> FrameDecoder<'a> {
     /// # Errors
     /// Any format, work, or scratch failure retires the state and invalidates this step's output.
     pub fn step(&mut self, input: &[u8], output: &mut [u8], final_input: bool) -> Result<FrameStep, FrameError> {
+        self.advance(input, output, final_input, Permit::Automatic)
+            .map(|result| result.step)
+    }
+
+    /// Pause after measuring a block and before allocating its decoded space or expanding it.
+    ///
+    /// On an admission pause, reserve the reported bytes and pass that exact grant on the next call.
+    /// Resubmit the unconsumed suffix and preserve the final flag as for output backpressure.
+    /// With no grant, a pending admission is reported again.
+    /// # Errors
+    /// Refuses a grant that does not match the pending block, or any ordinary frame failure.
+    pub fn offer(
+        &mut self,
+        input: &[u8],
+        output: &mut [u8],
+        final_input: bool,
+        grant: Option<usize>,
+    ) -> Result<FrameOffer, FrameError> {
+        self.advance(input, output, final_input, Permit::Governed(grant))
+    }
+
+    fn advance(
+        &mut self,
+        input: &[u8],
+        output: &mut [u8],
+        final_input: bool,
+        permit: Permit,
+    ) -> Result<FrameOffer, FrameError> {
         if self.failed {
             return Err(FrameError::Failed);
         }
         let offered = self.limits.input_bytes - self.progress.input_bytes;
-        let result = if self
+        let valid_grant = match permit {
+            Permit::Governed(Some(grant)) => matches!(self.phase, Phase::Admission { size, .. } if grant == size),
+            _ => true,
+        };
+        let result = if !valid_grant {
+            Err(FrameError::Budget)
+        } else if self
             .final_remaining
             .is_some_and(|length| !final_input || length != input.len())
         {
@@ -239,19 +289,19 @@ impl<'a> FrameDecoder<'a> {
         } else if input.len() > offered {
             Err(FrameError::Budget)
         } else {
-            self.drive(input, output, final_input)
+            self.drive(input, output, final_input, permit)
         };
         match result {
-            Ok(step) if final_input && step.status == FrameStatus::Input => {
+            Ok(result) if final_input && result.admission.is_none() && result.step.status == FrameStatus::Input => {
                 self.failed = true;
                 Err(FrameError::Truncated)
             }
-            Ok(step) => {
-                self.progress.input_bytes += step.read;
+            Ok(result) => {
+                self.progress.input_bytes += result.step.read;
                 if final_input {
-                    self.final_remaining = Some(input.len() - step.read);
+                    self.final_remaining = Some(input.len() - result.step.read);
                 }
-                Ok(step)
+                Ok(result)
             }
             Err(error) => {
                 self.failed = true;
@@ -260,8 +310,15 @@ impl<'a> FrameDecoder<'a> {
         }
     }
 
-    fn drive(&mut self, input: &[u8], output: &mut [u8], final_input: bool) -> Result<FrameStep, FrameError> {
+    fn drive(
+        &mut self,
+        input: &[u8],
+        output: &mut [u8],
+        final_input: bool,
+        mut permit: Permit,
+    ) -> Result<FrameOffer, FrameError> {
         let mut read = 0;
+        let mut admission = None;
         let mut written = 0;
         let status = loop {
             match self.phase {
@@ -317,7 +374,7 @@ impl<'a> FrameDecoder<'a> {
                     if self.header().block_checksum {
                         self.phase = Phase::BlockChecksum { stored, length };
                     } else {
-                        self.expand(stored, length)?;
+                        self.measure(stored, length)?;
                     }
                 }
                 Phase::BlockChecksum { stored, length } => {
@@ -327,9 +384,17 @@ impl<'a> FrameDecoder<'a> {
                     if self.word() != xxh32(&self.encoded.view()[..length]) {
                         return Err(FrameError::BlockChecksum);
                     }
-                    self.progress.verified_blocks += 1;
                     self.filled = 0;
-                    self.expand(stored, length)?;
+                    self.measure(stored, length)?;
+                }
+                Phase::Admission { stored, length, size } => {
+                    if let Permit::Governed(grant) = &mut permit
+                        && grant.take().is_none()
+                    {
+                        admission = Some(size);
+                        break FrameStatus::Input;
+                    }
+                    self.expand(stored, length, size)?;
                 }
                 Phase::Drain { stored, length } => {
                     let block = if stored {
@@ -369,7 +434,10 @@ impl<'a> FrameDecoder<'a> {
                 }
             }
         };
-        Ok(FrameStep { read, written, status })
+        Ok(FrameOffer {
+            step: FrameStep { read, written, status },
+            admission,
+        })
     }
 
     fn word(&self) -> u32 {
@@ -446,8 +514,8 @@ impl<'a> FrameDecoder<'a> {
         Ok(())
     }
 
-    /// Validate a complete block and its decoded extent before publishing plaintext.
-    fn expand(&mut self, stored: bool, length: usize) -> Result<(), FrameError> {
+    /// Validate the block and decoded extent before requesting an aggregate grant.
+    fn measure(&mut self, stored: bool, length: usize) -> Result<(), FrameError> {
         let header = self.header();
         let input = &self.encoded.view()[..length];
         let size = if stored {
@@ -464,6 +532,14 @@ impl<'a> FrameDecoder<'a> {
         if size > self.limits.decoded_bytes - self.progress.decoded_bytes {
             return Err(FrameError::Budget);
         }
+        self.phase = Phase::Admission { stored, length, size };
+        Ok(())
+    }
+
+    /// Expand only after the local limits and any caller-owned aggregate budget admit the block.
+    fn expand(&mut self, stored: bool, length: usize, size: usize) -> Result<(), FrameError> {
+        let header = self.header();
+        let input = &self.encoded.view()[..length];
         let block = if stored {
             input
         } else {
@@ -487,6 +563,7 @@ impl<'a> FrameDecoder<'a> {
             self.history_length = next;
         }
         self.progress.blocks += 1;
+        self.progress.verified_blocks += usize::from(header.block_checksum);
         self.progress.decoded_bytes += size;
         self.phase = Phase::Drain { stored, length: size };
         Ok(())

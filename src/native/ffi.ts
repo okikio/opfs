@@ -50,7 +50,10 @@ import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import {
   admitLz4Frame,
   admitLz4FrameStep,
+  admitLz4Grant,
   type CreateLz4FrameDecoder,
+  lz4FrameOffer,
+  lz4FrameOfferBytes,
   lz4FrameReceiptBytes,
   lz4FrameStep,
 } from "./lz4.ts";
@@ -182,6 +185,16 @@ export interface FfiSymbolsType {
     final: number,
     receipt: Uint8Array,
   ): number;
+  opfs_lz4_frame_offer?(
+    handle: number,
+    input: Uint8Array,
+    length: number,
+    output: Uint8Array,
+    capacity: number,
+    final: number,
+    grant: number,
+    receipt: Uint8Array,
+  ): number;
   opfs_lz4_measure(block: Uint8Array, length: number, history: number, maximum: number): number;
   /** Decodes one LZ4 block into `out`. Returns 0 or a negative status. */
   opfs_lz4_decode(
@@ -274,6 +287,7 @@ function definitions(
     readonly deflateWrite?: boolean;
     readonly deflateStreaming?: boolean;
     readonly lz4Frame?: boolean;
+    readonly lz4FrameAdmission?: boolean;
     readonly deflateGzipMembers?: boolean;
     readonly zlibDictionary?: boolean;
     readonly zlibDictionaryWrite?: boolean;
@@ -328,11 +342,14 @@ function definitions(
     opfs_finish: shape([u32, pointer, size], i32),
     opfs_close: shape([u32], i32),
     opfs_xxh32_open: shape([], u32),
-    ...(options.lz4Frame
+    ...(options.lz4Frame || options.lz4FrameAdmission
       ? {
         opfs_lz4_frame_open: shape([u32, u32, u32, u32], u32),
         opfs_lz4_frame_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32),
       }
+      : {}),
+    ...(options.lz4FrameAdmission
+      ? { opfs_lz4_frame_offer: shape([u32, pointer, u32, pointer, u32, u32, u32, pointer], i32) }
       : {}),
     opfs_lz4_measure: shape([pointer, size, size, size], i32),
     opfs_lz4_decode: shape([pointer, size, pointer, size, pointer, size], i32),
@@ -347,6 +364,8 @@ function definitions(
 /**
  * Opens the library at `path` with the host's FFI. Throws when the protocol differs.
  * Options such as `xz`, `deflate` and `deflateWriteFixedParallel` require their symbols at load time.
+ * Use `lz4FrameAdmission` for a decoder whose caller reserves each block before it expands.
+ * `lz4Frame` also works with libraries that only expose the original frame reader.
  */
 export function createFfiNative(
   path: string,
@@ -360,6 +379,7 @@ export function createFfiNative(
     readonly deflateWrite?: boolean;
     readonly deflateStreaming?: boolean;
     readonly lz4Frame?: boolean;
+    readonly lz4FrameAdmission?: boolean;
     readonly deflateGzipMembers?: boolean;
     readonly zlibDictionary?: boolean;
     readonly zlibDictionaryWrite?: boolean;
@@ -568,6 +588,7 @@ export function createFfiNative(
 
   const openFrame = symbols.opfs_lz4_frame_open;
   const stepFrame = symbols.opfs_lz4_frame_step;
+  const offerFrame = symbols.opfs_lz4_frame_offer;
   const createLz4FrameDecoder: CreateLz4FrameDecoder | undefined = openFrame && stepFrame && ((limits) => {
     live();
     const handle = openFrame(...admitLz4Frame(limits));
@@ -589,6 +610,30 @@ export function createFfiNative(
           (length) => length === capacity ? target : target.slice(0, length),
         );
       },
+      ...(offerFrame
+        ? {
+          offer(input: Uint8Array, capacity: number, final: boolean, grant?: number) {
+            live();
+            if (closed) throw new TypeError("The LZ4 frame is closed.");
+            const bytes = admitLz4FrameStep(input, capacity, final);
+            const admitted = admitLz4Grant(grant);
+            const target = new Uint8Array(capacity);
+            const receipt = new Uint8Array(lz4FrameOfferBytes);
+            const code = offerFrame(
+              handle,
+              toRequestBytes(bytes),
+              bytes.length,
+              target,
+              capacity,
+              Number(final),
+              admitted,
+              receipt,
+            );
+            return lz4FrameOffer(code, receipt, bytes.length, capacity, (length) =>
+              length === capacity ? target : target.slice(0, length));
+          },
+        }
+        : {}),
       [Symbol.dispose]() {
         closed = true;
         collected.unregister(frame);

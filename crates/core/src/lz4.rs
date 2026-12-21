@@ -10,7 +10,9 @@
 #[cfg(feature = "alloc")]
 pub mod binding;
 mod frame;
-pub use frame::{FrameDecoder, FrameError, FrameHeader, FrameLimits, FrameProgress, FrameStatus, FrameStep};
+pub use frame::{
+    FrameDecoder, FrameError, FrameHeader, FrameLimits, FrameOffer, FrameProgress, FrameStatus, FrameStep,
+};
 
 /// Why a block is invalid. The value is the index of the message in `LZ4_ERRORS` in `src/codec/lz4/block.ts`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

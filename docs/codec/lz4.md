@@ -139,6 +139,12 @@ After each step, advance by the returned input count and resupply the unconsumed
 draining that suffix. The decoder can hold one encoded block, one decoded block and at most 64 KiB of linked history.
 Stored blocks drain from encoded scratch. Only linked blocks use history, and independent streams have separate state.
 
+If a caller shares its decoded-byte budget with other operations, use `offer` instead of `step`. An `"admit"` receipt
+reports the next block's exact decoded extent. Charge `decodedBlockBytes` to the shared budget before passing it as the
+next call's grant. An empty data block still needs an explicit zero grant. Dispose the decoder if admission fails.
+Preserve the EOF flag and resubmit the unread suffix as with `step`. C ABI callers enable this method with
+`{ lz4FrameAdmission: true }`; the original `lz4Frame` option continues to load older frame libraries.
+
 The C and Wasm functions are `opfs_lz4_frame_open`, `opfs_lz4_frame_step` and `opfs_close`. Open takes maximum source
 bytes, decoded bytes, block bytes and data blocks as four unsigned 32-bit counts. Each step accepts up to 64 KiB of
 input and output. Supply a separate, writable 32-byte receipt. Its little-endian words are consumed and written

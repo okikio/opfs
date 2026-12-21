@@ -170,6 +170,54 @@ pub unsafe extern "C" fn opfs_lz4_frame_step(
     })
 }
 
+/// Run a governed LZ4 frame step. Status 3 asks for exactly the decoded extent in the last
+/// receipt word. Supply u32::MAX when no grant is offered. Negative statuses leave both spans untouched.
+/// # Safety
+/// The immutable source, writable destination and writable 36-byte receipt must be valid disjoint ranges.
+/// The source can be null at zero length, and the destination can be null at zero capacity.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_frame_offer(
+    handle: u32,
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    final_input: u32,
+    grant: u32,
+    receipt: *mut u8,
+) -> i32 {
+    use opfs_core::lz4::binding::{OFFER_BYTES, QUANTUM};
+    if length as usize > QUANTUM
+        || capacity as usize > QUANTUM
+        || final_input > 1
+        || (capacity != 0 && destination.is_null())
+        || receipt.is_null()
+    {
+        return RANGE;
+    }
+    let Some(bytes) = input(source, length as usize) else {
+        return RANGE;
+    };
+    with_state(handle, |state| {
+        let State::Lz4Frame(frame) = state else {
+            return STALE;
+        };
+        let (status, info, output) =
+            match frame.offer(bytes, capacity, final_input != 0, (grant != u32::MAX).then_some(grant)) {
+                Ok(result) => result,
+                Err(code) => return code,
+            };
+        // SAFETY: the ABI requires an exclusive receipt and a disjoint destination of the stated size.
+        unsafe {
+            core::ptr::copy_nonoverlapping(info.as_ptr(), receipt, OFFER_BYTES);
+            if !output.is_empty() {
+                core::ptr::copy_nonoverlapping(output.as_ptr(), destination, output.len());
+            }
+        }
+        status
+    })
+}
+
 /// Measures one LZ4 block at `ptr` that follows `history` bytes of earlier output, without writing it.
 ///
 /// Returns the decoded size, which is at most `maximum`, `opfs_core::lz4::ERROR_BASE - e` for block error `e`, or

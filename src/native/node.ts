@@ -45,7 +45,14 @@ import {
   type ZlibDictionaryParallelWrite,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
-import { admitLz4Frame, admitLz4FrameStep, type CreateLz4FrameDecoder, lz4FrameStep } from "./lz4.ts";
+import {
+  admitLz4Frame,
+  admitLz4FrameStep,
+  admitLz4Grant,
+  type CreateLz4FrameDecoder,
+  lz4FrameOffer,
+  lz4FrameStep,
+} from "./lz4.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
   type BzipKernel,
@@ -74,6 +81,12 @@ export interface NodeAddon {
       input: Uint8Array,
       capacity: number,
       final: boolean,
+    ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
+    offer?(
+      input: Uint8Array,
+      capacity: number,
+      final: boolean,
+      grant?: number,
     ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
     close(): void;
   };
@@ -307,6 +320,21 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
           return result.bytes;
         });
       },
+      ...(frame.offer
+        ? {
+          offer(input: Uint8Array, capacity: number, final: boolean, grant?: number) {
+            const bytes = admitLz4FrameStep(input, capacity, final);
+            admitLz4Grant(grant);
+            const result = frame.offer!(toRequestBytes(bytes), capacity, final, grant);
+            return lz4FrameOffer(result.status, result.receipt, bytes.length, capacity, (written) => {
+              if (result.bytes.length !== written) {
+                throw new TypeError("The LZ4 addon returned an invalid output extent.");
+              }
+              return result.bytes;
+            });
+          },
+        }
+        : {}),
       [Symbol.dispose]() {
         frame.close();
       },

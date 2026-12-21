@@ -19,7 +19,13 @@ import type {
 } from "./deflate.ts";
 
 import type { CreateLz4FrameDecoder } from "./lz4.ts";
-export type { CreateLz4FrameDecoder, Lz4FrameDecoderType, Lz4FrameLimitsType, Lz4FrameStepType } from "./lz4.ts";
+export type {
+  CreateLz4FrameDecoder,
+  Lz4FrameDecoderType,
+  Lz4FrameLimitsType,
+  Lz4FrameOfferType,
+  Lz4FrameStepType,
+} from "./lz4.ts";
 
 /** An incremental check or digest that follows a message in chunks. */
 export interface Checksum {

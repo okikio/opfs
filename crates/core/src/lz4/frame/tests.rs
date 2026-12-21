@@ -109,6 +109,78 @@ fn lz4_frame_matches_native_linked_independent_and_stored_frames_across_spans() 
 }
 
 #[test]
+fn lz4_frame_requires_exact_admission_before_expanding_linked_blocks() {
+    let (_, wire, plain) = fixtures().find(|(profile, _, _)| *profile == "linked").unwrap();
+    let mut encoded = vec![0; 65536];
+    let mut decoded = vec![0xa5; 65536];
+    let mut history = vec![0; 65536];
+    let mut output = vec![0xa5; 8191];
+    let budget = limits(&wire, &plain);
+
+    let mut frame = FrameDecoder::new(budget, &mut encoded, &mut decoded, &mut history);
+    let pause = frame.offer(&wire, &mut output, true, None).unwrap();
+    assert_eq!(pause.admission, Some(65536));
+    assert_eq!(pause.step.written, 0);
+    assert_eq!(frame.progress().decoded_bytes, 0);
+    assert_eq!(frame.progress().verified_blocks, 0);
+    let suffix = &wire[pause.step.read..];
+    let retry = frame.offer(suffix, &mut output, true, None).unwrap();
+    assert_eq!(retry.admission, pause.admission);
+    assert_eq!(retry.step.read, 0);
+    assert_eq!(
+        frame.offer(suffix, &mut output, true, Some(65535)),
+        Err(FrameError::Budget)
+    );
+    assert!(output.iter().all(|&byte| byte == 0xa5));
+    assert!(decoded.iter().all(|&byte| byte == 0xa5));
+
+    let mut frame = FrameDecoder::new(budget, &mut encoded, &mut decoded, &mut history);
+    let mut consumed = 0;
+    let mut grant = None;
+    let mut grants = Vec::new();
+    let mut result = Vec::new();
+    loop {
+        let offered = frame.offer(&wire[consumed..], &mut output, true, grant).unwrap();
+        consumed += offered.step.read;
+        result.extend_from_slice(&output[..offered.step.written]);
+        grant = offered.admission;
+        if let Some(size) = grant {
+            assert_eq!(frame.progress().decoded_bytes, grants.iter().sum());
+            grants.push(size);
+        } else if offered.step.status == FrameStatus::Done {
+            break;
+        } else {
+            assert_eq!(offered.step.status, FrameStatus::Output);
+        }
+    }
+    assert_eq!(consumed, wire.len());
+    assert_eq!(grants, [65536, 65536, 99]);
+    assert_eq!(result, plain);
+    assert_eq!(frame.progress().verified_blocks, grants.len());
+}
+
+#[test]
+fn lz4_frame_accepts_explicit_zero_grant_for_an_empty_stored_block() {
+    let (_, wire, plain) = fixtures().find(|(profile, _, _)| *profile == "empty").unwrap();
+    let footer = wire.len() - 8; // End marker and content checksum.
+    let mut with_empty_block = wire[..footer].to_vec();
+    with_empty_block[4] |= 0x10; // Enable block checksums and update the descriptor checksum.
+    with_empty_block[6] = (super::xxh32(&with_empty_block[4..6]) >> 8) as u8;
+    with_empty_block.extend_from_slice(&0x8000_0000u32.to_le_bytes());
+    with_empty_block.extend_from_slice(&super::xxh32(&[]).to_le_bytes());
+    with_empty_block.extend_from_slice(&wire[footer..]);
+
+    let mut frame = FrameDecoder::new(limits(&with_empty_block, &plain), &mut [], &mut [], &mut []);
+    let pause = frame.offer(&with_empty_block, &mut [], true, None).unwrap();
+    assert_eq!(pause.admission, Some(0));
+    let suffix = &with_empty_block[pause.step.read..];
+    assert_eq!(frame.offer(suffix, &mut [], true, None).unwrap().admission, Some(0));
+    let done = frame.offer(suffix, &mut [], true, Some(0)).unwrap();
+    assert_eq!(done.step.status, FrameStatus::Done);
+    assert_eq!(frame.progress().verified_blocks, 1);
+}
+
+#[test]
 fn lz4_frame_checks_visible_extent_checksum_and_work_before_publication() {
     let (_, wire, plain) = fixtures().find(|(profile, _, _)| *profile == "stored").unwrap();
     let mut encoded = vec![0; 65536];

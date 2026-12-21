@@ -441,6 +441,28 @@ impl Lz4Frame {
         }
     }
 
+    /// Measure the next block before it uses the host's shared decoded-byte budget.
+    #[napi]
+    pub fn offer(&mut self, input: Uint8Array, capacity: u32, final_input: bool, grant: Option<u32>) -> Lz4FrameStep {
+        match self
+            .inner
+            .as_mut()
+            .ok_or(-1)
+            .and_then(|state| state.offer(&input, capacity, final_input, grant))
+        {
+            Ok((status, receipt, bytes)) => Lz4FrameStep {
+                status,
+                receipt: Uint8Array::new(receipt.to_vec()),
+                bytes: Uint8Array::new(bytes.to_vec()),
+            },
+            Err(status) => Lz4FrameStep {
+                status,
+                receipt: Uint8Array::new(Vec::new()),
+                bytes: Uint8Array::new(Vec::new()),
+            },
+        }
+    }
+
     /// Release the frame's buffers. Closing twice is harmless.
     #[napi]
     pub fn close(&mut self) {
