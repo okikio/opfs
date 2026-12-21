@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "devDependencies": {
+    "@commitlint/cli": "21.2.1",
     "@deno/dnt": "jsr:0.43.2",
     "sampo": "0.24.1"
   }

@@ -18,7 +18,7 @@ if (!base || /^0+$/u.test(base)) {
   if (!result.success) throw new Error("Cannot select the first commit.");
   base = new TextDecoder().decode(result.stdout).trim();
 }
-const status = await new Deno.Command("node_modules/.bin/commitlint", {
+const status = await new Deno.Command("tools/node_modules/.bin/commitlint", {
   args: [
     "--default-config",
     "--from",
