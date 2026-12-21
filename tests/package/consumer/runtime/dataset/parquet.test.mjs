@@ -51,7 +51,11 @@ describe("packed dataset parquet", () => {
         const expected = parquetExpected(column.name, fromBase64(column.physicalLittleEndian.base64));
         const mask = fromBase64(column.validity.base64);
         parquetCompare(await dataset.read(descriptor.id), expected, mask);
-        parquetCompare(await dataset.read(descriptor.id, { offset: 5, length: 3 }), expected.slice(5, 8), mask.slice(5, 8));
+        parquetCompare(
+          await dataset.read(descriptor.id, { offset: 5, length: 3 }),
+          expected.slice(5, 8),
+          mask.slice(5, 8),
+        );
         continue;
       }
       if (!fixture.supported) {
