@@ -154,6 +154,43 @@ an appropriate framed profile. Zlib checksum validation was added because the sa
 also accepted corrupt/missing Adler32 bytes. Tests record these native differences without requiring other engines to
 share them.
 
+### Read through a dedicated Worker with shared Wasm
+
+Use `decompressSharedDeflate` from `@okikio/opfs/native/shared` to run the same sequential decoder in a dedicated
+Worker. The caller supplies a compiled module that imports shared Wasm memory. Browsers need a cross-origin isolated
+page and an isolated Worker entrypoint. The raw, inline and gzip-embedded artifacts are available in scalar and SIMD
+builds.
+
+```ts
+// inflate.worker.ts
+import { serveSharedDeflateWorker } from "@okikio/opfs/native/shared";
+
+serveSharedDeflateWorker(self);
+```
+
+```ts
+import { compileEmbeddedSharedWasm, decompressSharedDeflate } from "@okikio/opfs/native/shared";
+
+export async function unpack(source: ReadableStream<Uint8Array>, dictionary: Uint8Array) {
+  const module = await compileEmbeddedSharedWasm("scalar", "gzip");
+  return decompressSharedDeflate(source, "deflate", {
+    module,
+    zlibDictionary: dictionary,
+    maxDecodedBytes: 16 * 1024 * 1024,
+    createWorker: () => new Worker(new URL("./inflate.worker.ts", import.meta.url), { type: "module" }),
+  });
+}
+```
+
+The same reader accepts raw DEFLATE, ordinary zlib and gzip. Use `concatenatedGzip: true` for a sequence of gzip
+members. The producer and Worker stay idle until the reader requests output. Each stream uses one decoder history, one
+shared input span and one shared output span. Output chunks are copied into owned buffers before the next Worker step,
+so consumers may keep or transfer them. Source, decoded and request limits still apply.
+
+Use `signal` or cancel the readable to stop decoding. A Worker reply timeout defaults to 30 seconds and is configurable
+through `replyTimeoutMs`. The stream retires its dedicated Worker and drops the entire arena on close, failure, or
+cancellation. Read through EOF to verify the final block and the applicable trailer.
+
 ## Budgets and ownership
 
 Each operation uses finite `FormatLimitsType` defaults: 64 MiB source bytes, 4096 producer reads, 64 MiB decoded bytes

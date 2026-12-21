@@ -108,7 +108,10 @@ shared-linear-memory ABI fixture. The bounded fixed writer uses the same diction
 TypeScript, Cargo, WASI, C ABI, Node-API, raw and embedded Wasm produce the same independent-decoder-verified bytes. The
 single-stream writer also supports native threads and JavaScript Workers with transferable input, shared JavaScript
 buffers, or one shared Wasm memory. Only the first block uses the dictionary suffix, so later blocks remain independent.
-The public shared-memory reader for this profile remains open.
+The public shared-memory reader uses one trusted dedicated Worker and one decoder per stream. Raw, inline, and
+gzip-embedded scalar and SIMD modules exercise preset zlib, ordinary zlib, raw DEFLATE, and single and concatenated
+gzip. Input advances under pull-driven backpressure, and the Worker retires on verified EOF, decoder error,
+cancellation, or reply timeout. Independent streams can use independent arenas.
 
 Work through the remaining applicable records in dependency order. Reuse a protocol or codec when its case truly
 matches, and keep any stricter profile as an independent receipt. MediaD keeps rendering, audio and video work. For

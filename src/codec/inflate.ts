@@ -5,10 +5,26 @@ import { assertInteger, createFormatLedger, resolveLimits } from "../format/budg
 import type { FormatWorkType } from "../format/budget.ts";
 import { FormatError, invalid } from "../format/error.ts";
 import { crc32 } from "../hash.ts";
-import type { DeflateDecoder, DeflateLimits } from "../native/deflate.ts";
+import type { DeflateDecoder, DeflateFormat, DeflateLimits } from "../native/deflate.ts";
 import { DeflateBits, Inflate } from "./deflate.ts";
 import type { CompressionOptionsType } from "./native.ts";
-import { adler32, prepareZlibDictionary, zlibWindow } from "./zlib.ts";
+import { adler32, prepareZlibDictionary, type ZlibDictionaryType, zlibWindow } from "./zlib.ts";
+
+/** A remote sequential decoder uses the same progress receipts as the local Wasm binding. */
+interface RemoteDecoderType {
+  step(input: Uint8Array, capacity: number, final: boolean): Promise<ReturnType<DeflateDecoder["step"]>>;
+  close(reason?: unknown): Promise<void>;
+}
+
+/** Bind a remote decoder after the stream has resolved framing and budgets. */
+export type OpenRemoteDeflateType = (profile: {
+  readonly format: DeflateFormat;
+  readonly concatenated: boolean;
+  readonly dictionary?: ZlibDictionaryType;
+  readonly limits: DeflateLimits;
+  readonly inputCapacity: number;
+  readonly outputCapacity: number;
+}) => RemoteDecoderType;
 
 /**
  * Decode with one admitted producer chunk, a 32 KiB history, and one bounded destination.
@@ -16,10 +32,11 @@ import { adler32, prepareZlibDictionary, zlibWindow } from "./zlib.ts";
  */
 export function decompressDeflate(
   source: ReadableStream<Uint8Array> | (() => ReadableStream<Uint8Array>),
-  format: "gzip" | "deflate" | "deflate-raw",
+  format: DeflateFormat,
   options: CompressionOptionsType,
+  remote?: OpenRemoteDeflateType,
 ): ReadableStream<Uint8Array> {
-  return decode(source, format, options);
+  return decode(source, format, options, undefined, remote);
 }
 
 /** Decode the first gzip member and report its exact compressed size after validating its trailer.
@@ -40,9 +57,11 @@ function decode(
   format: "gzip" | "deflate" | "deflate-raw",
   options: CompressionOptionsType,
   memberEnd?: (bytes: number) => void,
+  remote?: OpenRemoteDeflateType,
 ): ReadableStream<Uint8Array> {
   const limits = resolveLimits(options);
   const ledger = createFormatLedger(limits);
+  const sharedLedger = options.ledger;
   let remaining = Math.min(limits.maxDecodedBytes, limits.maxOutputBytes);
   const signal = options.signal;
   const maximum = options.maxChunkBytes ?? 65536;
@@ -63,8 +82,20 @@ function decode(
   let dictionary = format === "deflate" && options.zlibDictionary !== undefined
     ? prepareZlibDictionary(options.zlibDictionary)
     : undefined;
-  let build: ((limits: DeflateLimits) => DeflateDecoder) | undefined;
-  if (!memberEnd) {
+  type DecoderType = DeflateDecoder | RemoteDecoderType;
+  let build: ((limits: DeflateLimits) => DecoderType) | undefined;
+  if (remote) {
+    if (!foreignLimits) throw new RangeError("Shared DEFLATE byte limits cannot exceed unsigned 32-bit counts.");
+    build = (limits) =>
+      remote({
+        format,
+        concatenated: concatenated === true,
+        ...(dictionary ? { dictionary } : {}),
+        limits,
+        inputCapacity: inputBytes,
+        outputCapacity: capacity(),
+      });
+  } else if (!memberEnd) {
     if (dictionary) {
       if (foreignLimits) build = native?.createZlibDictionaryDecoder?.bind(native, dictionary);
     } else if (concatenated) {
@@ -72,7 +103,7 @@ function decode(
     } else build = native?.createDeflateDecoder?.bind(native, format);
   }
   const empty = new Uint8Array();
-  let foreign: DeflateDecoder | undefined;
+  let foreign: DecoderType | undefined;
   let needsInput = true;
   const bits = new DeflateBits(empty);
   let input: Uint8Array = empty;
@@ -90,7 +121,7 @@ function decode(
   let retirement: Promise<void> | undefined;
   const reserve = (kind: keyof FormatWorkType, count: number): void => {
     ledger.reserve(kind, count);
-    options.ledger?.reserve(kind, count);
+    sharedLedger?.reserve(kind, count);
   };
 
   /** Share producer retirement across abort, output cancellation, and failed parsing. */
@@ -106,7 +137,7 @@ function decode(
       const decoder = foreign;
       foreign = undefined;
       await close([
-        () => decoder?.[Symbol.dispose](),
+        () => decoder && (Symbol.dispose in decoder ? decoder[Symbol.dispose]() : decoder.close(reason)),
         async () => {
           try {
             if (!ended && !sourceFailed) await reader?.cancel(reason);
@@ -246,12 +277,14 @@ function decode(
   };
 
   /** A kernel can still emit bytes after consuming its input. Drain it before awaiting the next producer read. */
-  async function pullForeign(decoder: DeflateDecoder): Promise<void> {
+  async function pullForeign(decoder: DecoderType): Promise<void> {
     while (!retirement) {
       if (needsInput && !ended) await acquire();
       if (retirement) return;
       const end = Math.min(offset + inputBytes, input.length);
-      const result = decoder.step(input.subarray(offset, end), capacity(), ended);
+      const pending = decoder.step(input.subarray(offset, end), capacity(), ended);
+      const result = pending instanceof Promise ? await pending : pending;
+      if (retirement) return;
       offset += result.read;
       needsInput = result.status === "input";
       if (needsInput && ended) throw invalid("DEFLATE stream ended before completion.");
@@ -259,6 +292,7 @@ function decode(
         if (!ended) throw invalid("DEFLATE decoder reported completion before source EOF.");
         try {
           await retire();
+          if (cancelled) return;
           signal?.throwIfAborted();
           if (result.bytes.length) publish(result.bytes);
           controller.close();
@@ -346,6 +380,7 @@ function decode(
         const consumed = supplied - bits.bytes.length + bits.position / 8;
         try {
           await retire();
+          if (cancelled) return;
           signal?.throwIfAborted();
           memberEnd?.(consumed);
           value.close();

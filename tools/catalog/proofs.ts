@@ -425,10 +425,11 @@ export const proofs: readonly ProofType[] = [
     lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
     component: true,
     scope:
-      "Concurrent buffered and streaming raw DEFLATE, zlib and gzip sequences with shared Wasm memory, including preset zlib dictionary acceptance and refusal and a corrupt later gzip trailer.",
+      "Public shared-memory streaming for raw DEFLATE, zlib dictionaries and gzip members, including exact EOF, corruption, bounded output and Worker retirement. Raw ABI fixtures also exercise independent concurrent streams and a corrupt later gzip trailer.",
     commands: [
       ["mise", "run", "check:wasm", "--", "--shared"],
       ["mise", "run", "test:browser", "--", "deflate.spec.ts", "-g", "one shared Wasm memory"],
+      ["mise", "run", "test:browser", "--", "shared-inflate.spec.ts"],
     ],
     env: { OPFS_TEST_DEFLATE_SHARED: "1" },
   },

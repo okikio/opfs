@@ -1,6 +1,11 @@
-/** Loads the imported-memory Wasm artifacts and exposes verified XZ Worker reads. @module */
+/** Loads the imported-memory Wasm artifacts and exposes verified Worker reads. @module */
 import { decodeWasmText, unpackWasm, verifyWasm } from "./compressed.ts";
 import type { WasmVariantType } from "./embedded.ts";
+export {
+  decompressSharedDeflate,
+  serveSharedDeflateWorker,
+  type SharedDeflateReadOptionsType,
+} from "./shared/inflate.ts";
 export { readSharedXz, serveSharedXzWorker, type SharedXzOptionsType, type XzRangeType } from "./shared/xz.ts";
 
 /** Compile one raw shared module supplied as bytes or a response. Each operation creates its own memory. */
