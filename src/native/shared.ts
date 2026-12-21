@@ -1,0 +1,22 @@
+/** Compiles the imported-memory Wasm artifacts used by shared DEFLATE Worker lanes. @module */
+import { decodeWasmText, unpackWasm, verifyWasm } from "./compressed.ts";
+import type { WasmVariantType } from "./embedded.ts";
+
+/** Compile one raw shared module supplied as bytes or a response. Each encode creates its own memory. */
+export async function compileSharedWasm(source: BufferSource | Response): Promise<WebAssembly.Module> {
+  return await WebAssembly.compile(source instanceof Response ? await source.arrayBuffer() : source);
+}
+
+/** Verify and compile a shipped shared module without fetching a raw Wasm asset. */
+export async function compileEmbeddedSharedWasm(
+  variant: WasmVariantType = "scalar",
+  delivery: "gzip" | "inline" = "gzip",
+): Promise<WebAssembly.Module> {
+  if (delivery === "gzip") {
+    const { embedded } = await import("./shared/bytes.ts");
+    return await compileSharedWasm(await unpackWasm(embedded[variant]));
+  }
+  const { embedded } = await import("./shared/raw-bytes.ts");
+  const entry = embedded[variant];
+  return await compileSharedWasm(await verifyWasm(entry, decodeWasmText(entry.raw)));
+}

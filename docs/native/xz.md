@@ -69,8 +69,7 @@ mise run build:wasm -- --shared
 OPFS_TEST_XZ_SHARED=1 mise run test:browser -- xz-shared.spec.ts
 ```
 
-The opt-in build writes raw and embedded scalar and SIMD artifacts under `.tmp/native/wasm-shared`. It requires a
-cross-origin isolated test page. The fixture discards the entire shared arena after a failure, since a terminated worker
-could have held the allocator lock. The published modules use private memory. The shared build qualifies the ABI and
-memory model for a future production worker pool, where request admission, cancellation and arena retirement need their
-own lifecycle contract.
+The opt-in build writes raw and embedded scalar and SIMD artifacts under `src/native/shared`. It requires a cross-origin
+isolated test page. The fixture discards the entire shared arena after a failure, since a terminated worker could have
+held the allocator lock. The package ships both memory profiles. XZ shared decoding is a fixture-level qualification.
+The independently exposed shared DEFLATE writer owns its own request, cancellation and arena lifecycle.

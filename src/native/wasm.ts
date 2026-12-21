@@ -19,7 +19,7 @@
  * @module
  */
 import { isBytes, toView } from "../bytes.ts";
-import { blockBytes, fixedBatchBlocks, type FixedCandidateType, fixedCapacity } from "../codec/match.ts";
+import { blockBytes, fixedBatchBlocks, type FixedCandidateType, fixedCapacity, fixedRecords } from "../codec/match.ts";
 import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
 import {
@@ -172,31 +172,6 @@ export interface WasmNative extends Native, Disposable {
 
 /** What `createWasmNative()` accepts: module bytes, a response that holds them, or a compiled module. */
 export type WasmSourceType = BufferSource | Response | WebAssembly.Module;
-
-/** Read the compact candidate records from one owned copy of the completed batch. */
-function fixedRecords(packet: Uint8Array<ArrayBuffer>, sourceLength: number, count: number): FixedCandidateType[] {
-  const blocks: FixedCandidateType[] = [];
-  const data = new DataView(packet.buffer, packet.byteOffset, packet.length);
-  let offset = 0;
-  for (let index = 0; index < count; index++) {
-    if (packet.length - offset < 4) throw new TypeError("Truncated DEFLATE batch record.");
-    const length = data.getUint16(offset, true);
-    const width = data.getUint8(offset + 2);
-    const tail = data.getUint8(offset + 3);
-    const plain = Math.min(blockBytes, sourceLength - index * blockBytes);
-    offset += 4;
-    if (
-      length === 0 || length > Math.min(packet.length - offset, fixedCapacity(plain)) || width > 7 ||
-      tail >= (1 << width)
-    ) {
-      throw new TypeError("Invalid DEFLATE batch record.");
-    }
-    blocks.push({ bytes: packet.subarray(offset, offset + length), width, tail });
-    offset += length;
-  }
-  if (offset !== packet.length) throw new TypeError("Trailing DEFLATE batch bytes.");
-  return blocks;
-}
 
 /** Instantiates `opfs.wasm` from `source` and returns its kernels. Throws when the protocol version differs. */
 export async function createWasmNative(source: WasmSourceType): Promise<WasmNative> {

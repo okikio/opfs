@@ -65,6 +65,38 @@ export interface FixedCandidateType {
   readonly width: number;
 }
 
+/** Upper bound for a batch with eight full packed candidates and their headers. */
+export const fixedBatchCapacity = 8 * (fixedCapacity(blockBytes) + 4);
+
+/** Read the compact candidate records from one owned copy of the completed batch. */
+export function fixedRecords(
+  packet: Uint8Array<ArrayBuffer>,
+  sourceLength: number,
+  count: number,
+): FixedCandidateType[] {
+  const blocks: FixedCandidateType[] = [];
+  const data = new DataView(packet.buffer, packet.byteOffset, packet.length);
+  let offset = 0;
+  for (let index = 0; index < count; index++) {
+    if (packet.length - offset < 4) throw new TypeError("Truncated DEFLATE batch record.");
+    const length = data.getUint16(offset, true);
+    const width = data.getUint8(offset + 2);
+    const tail = data.getUint8(offset + 3);
+    const plain = Math.min(blockBytes, sourceLength - index * blockBytes);
+    offset += 4;
+    if (
+      length === 0 || length > Math.min(packet.length - offset, fixedCapacity(plain)) || width > 7 ||
+      tail >= (1 << width)
+    ) {
+      throw new TypeError("Invalid DEFLATE batch record.");
+    }
+    blocks.push({ bytes: packet.subarray(offset, offset + length), width, tail });
+    offset += length;
+  }
+  if (offset !== packet.length) throw new TypeError("Trailing DEFLATE batch bytes.");
+  return blocks;
+}
+
 /** Count each partial byte once when its bits span two logical blocks. */
 export function fitsFixed(plain: number, whole: number, pending: number, incoming: number): boolean {
   return whole + Number(pending !== 0) - Number(incoming !== 0) <= plain + 5;

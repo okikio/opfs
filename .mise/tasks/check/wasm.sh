@@ -2,4 +2,4 @@
 #MISE description="Check that raw and embedded Wasm match both Rust builds"
 #MISE depends=[]
 set -euo pipefail
-exec node tools/native/build.ts wasm --check
+exec node tools/native/build.ts wasm --check "$@"

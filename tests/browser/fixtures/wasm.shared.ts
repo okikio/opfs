@@ -23,7 +23,7 @@ export async function readShared(
   calls: CallType[],
 ) {
   if (!crossOriginIsolated) throw new Error("Shared Wasm requires an isolated document.");
-  const root = "/.tmp/native/wasm-shared";
+  const root = "/src/native/shared";
   const { embedded: gzip } = await import(`${root}/bytes.ts`);
   const { embedded: inline } = await import(`${root}/raw-bytes.ts`);
   const results = [];

@@ -15,6 +15,13 @@ import {
 } from "./match.ts";
 import { adler32 } from "./zlib.ts";
 import type { WasmNative } from "../native/wasm.ts";
+import {
+  createDeflateArena,
+  openDeflateLane,
+  publishDeflateJob,
+  readDeflateJob,
+  type SharedDeflateJobType,
+} from "../native/shared/deflate.ts";
 
 const maxWorkers = 4;
 
@@ -27,8 +34,10 @@ export interface ParallelDeflateOptionsType {
   readonly createWorker?: () => DeflateWorkerType;
   /** Positive worker limit. Defaults to four, the largest count the encoder can use. */
   readonly workers?: number;
-  /** Transfer private copies of input batches, or share one read-only snapshot across workers. */
-  readonly memory?: "transfer" | "shared";
+  /** Transfer private batches, share a JavaScript input snapshot, or use shared Wasm linear memory. */
+  readonly memory?: "transfer" | "shared" | "wasm-shared";
+  /** Compiled imported-memory module used when memory is "wasm-shared". */
+  readonly sharedWasm?: WebAssembly.Module;
   /** Encoded byte ceiling, including framing. */
   readonly maxOutputBytes?: number;
   /** Maximum time from posting a batch to receipt. Default 30 seconds. */
@@ -49,7 +58,10 @@ interface ReplyType {
   readonly job: number;
   readonly blocks?: readonly FixedCandidateType[];
   readonly invalid?: true;
+  readonly written?: number;
 }
+
+type WorkerJobType = BatchType | SharedDeflateJobType;
 
 /** Accepts one batch from a trusted owner of a dedicated endpoint. */
 function batchInput({ job, input, offset, length, final }: BatchType): Uint8Array {
@@ -88,7 +100,8 @@ export function serveDeflateWorker(
   let closed = false;
   let busy = false;
   let release: Promise<void> | undefined;
-  const receive = async ({ data }: MessageEvent<BatchType>) => {
+  let sharedLane: ReturnType<typeof openDeflateLane> | undefined;
+  const receive = async ({ data }: MessageEvent<WorkerJobType>) => {
     if (closed) return;
     if (busy) {
       scope.postMessage({ job: data?.job, invalid: true } satisfies ReplyType);
@@ -96,6 +109,12 @@ export function serveDeflateWorker(
     }
     busy = true;
     try {
+      if ("shared" in data) {
+        if (data.lane && !sharedLane) sharedLane = openDeflateLane(data.lane);
+        else if (data.lane || !sharedLane) throw new TypeError("Invalid shared DEFLATE Worker setup.");
+        scope.postMessage(sharedLane(data.job));
+        return;
+      }
       const plain = batchInput(data);
       let blocks: readonly FixedCandidateType[];
       if (loadWasm) {
@@ -122,6 +141,7 @@ export function serveDeflateWorker(
     // Drop the cached instance even if the caller keeps the release function.
     const pending = loading;
     loading = undefined;
+    sharedLane = undefined;
     // The request owns a failed startup. Closing only releases a successfully loaded instance.
     return release = (pending ?? Promise.resolve(undefined)).then(
       (native) => native?.[Symbol.dispose](),
@@ -133,9 +153,10 @@ export function serveDeflateWorker(
 /** Keep a worker's next reply and teardown paired with its one active job. */
 function request(
   worker: DeflateWorkerType,
-  batch: BatchType,
+  batch: WorkerJobType,
   signal: AbortSignal,
   timeout: number,
+  read?: (data: ReplyType) => readonly FixedCandidateType[],
 ): Promise<readonly FixedCandidateType[]> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
@@ -151,11 +172,15 @@ function request(
       reject(reason);
     };
     const received = ({ data }: MessageEvent<ReplyType>) => {
-      if (data?.job !== batch.job || data.invalid || !Array.isArray(data.blocks)) {
-        fail(new TypeError("Invalid DEFLATE Worker reply."));
-      } else {
+      try {
+        if (data?.job !== batch.job || data.invalid || (!read && !Array.isArray(data.blocks))) {
+          throw new TypeError("Invalid DEFLATE Worker reply.");
+        }
+        const blocks = read ? read(data) : data.blocks!;
         off();
-        resolve(data.blocks);
+        resolve(blocks);
+      } catch (reason) {
+        fail(reason);
       }
     };
     const failed = () => fail(new Error("The DEFLATE Worker failed."));
@@ -166,7 +191,7 @@ function request(
       worker.addEventListener("message", received);
       worker.addEventListener("error", failed);
       worker.addEventListener("messageerror", failed);
-      worker.postMessage(batch, isBuffer(batch.input) ? [batch.input] : []);
+      worker.postMessage(batch, "input" in batch && isBuffer(batch.input) ? [batch.input] : []);
     } catch (reason) {
       fail(reason);
     }
@@ -255,12 +280,16 @@ export async function encodeDeflateParallel(
   options: ParallelDeflateOptionsType = {},
 ): Promise<Uint8Array<ArrayBuffer>> {
   const { bytes, length: capacity } = admitDeflateWrite(source, format, options.maxOutputBytes, true);
-  const { createWorker, workers = maxWorkers, memory = "transfer", replyTimeoutMs = 30_000, signal } = options;
+  const { createWorker, workers = maxWorkers, memory = "transfer", sharedWasm, replyTimeoutMs = 30_000, signal } =
+    options;
   admitDeflateWorkers(workers);
   if (!Number.isInteger(replyTimeoutMs) || replyTimeoutMs < 1 || replyTimeoutMs > 0x7fff_ffff) {
     throw new RangeError("Invalid DEFLATE Worker reply timeout.");
   }
-  if (memory !== "transfer" && memory !== "shared") throw new TypeError("Invalid DEFLATE Worker memory mode.");
+  if (memory !== "transfer" && memory !== "shared" && memory !== "wasm-shared") {
+    throw new TypeError("Invalid DEFLATE Worker memory mode.");
+  }
+  if (memory === "wasm-shared" && !sharedWasm) throw new TypeError("A shared DEFLATE Wasm module is required.");
   signal?.throwIfAborted();
 
   const lanes = createWorker && workers > 1
@@ -268,8 +297,12 @@ export async function encodeDeflateParallel(
     : 0;
   const shared = lanes > 1 && memory === "shared";
   if (shared && typeof SharedArrayBuffer !== "function") throw new TypeError("SharedArrayBuffer is unavailable.");
-  const snapshot = shared ? new Uint8Array(new SharedArrayBuffer(bytes.length)) : new Uint8Array(bytes.length);
-  snapshot.set(bytes);
+  const arena = lanes > 1 && memory === "wasm-shared" && sharedWasm
+    ? createDeflateArena(sharedWasm, bytes, lanes)
+    : undefined;
+  const snapshot = arena?.snapshot ??
+    (shared ? new Uint8Array(new SharedArrayBuffer(bytes.length)) : new Uint8Array(bytes.length));
+  if (!arena) snapshot.set(bytes);
   const output = new Output(deflateHeader(format), capacity);
   const active: DeflateWorkerType[] = [];
   const lifetime = new AbortController();
@@ -295,6 +328,15 @@ export async function encodeDeflateParallel(
         const start = job * fixedBatchBytes;
         const length = Math.min(fixedBatchBytes, snapshot.length - start);
         const worker = active[index];
+        const lane = arena?.lanes[index];
+        if (worker && lane) {
+          return request(worker, publishDeflateJob(lane, job, from === 0), lifetime.signal, replyTimeoutMs, (reply) => {
+            if (!Number.isInteger(reply.written) || reply.written === 0) {
+              throw new TypeError("Invalid shared DEFLATE Worker extent.");
+            }
+            return readDeflateJob(lane, { job, written: reply.written! }, length, job + 1 === jobs);
+          });
+        }
         const input = worker && !shared ? snapshot.slice(start, start + length).buffer : snapshot.buffer;
         const batch = { job, input, offset: worker && !shared ? 0 : start, length, final: job + 1 === jobs };
         return worker ? request(worker, batch, lifetime.signal, replyTimeoutMs) : prepare(batch, batchInput(batch));

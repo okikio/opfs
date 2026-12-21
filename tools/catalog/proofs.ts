@@ -128,7 +128,7 @@ export const proofs: readonly ProofType[] = [
     scope:
       "Experimental XZ browser fixture with shared Wasm linear memory and separate worker stacks. Requires the pinned shared build toolchain.",
     commands: [
-      ["mise", "run", "build:wasm", "--", "--shared"],
+      ["mise", "run", "check:wasm", "--", "--shared"],
       ["mise", "run", "test:browser", "--", "xz-shared.spec.ts"],
     ],
     env: { OPFS_TEST_XZ_SHARED: "1" },
@@ -281,6 +281,15 @@ export const proofs: readonly ProofType[] = [
     commands: [["mise", "run", "test:browser", "--", "parallel-wasm.spec.ts"]],
   },
   {
+    id: "deflate-parallel-shared-wasm",
+    records: deflate,
+    lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
+    component: true,
+    scope:
+      "One fixed raw DEFLATE, zlib or gzip stream from ordered batches in one shared Wasm linear arena. Raw and embedded scalar and SIMD builds preserve exact wire bytes, budgets and Worker teardown.",
+    commands: [["mise", "run", "test:browser", "--", "parallel-shared.spec.ts"]],
+  },
+  {
     id: "deflate-cargo",
     records: deflate,
     lanes: ["cargo_scalar"],
@@ -368,7 +377,7 @@ export const proofs: readonly ProofType[] = [
     scope:
       "Concurrent buffered and streaming raw DEFLATE, zlib and gzip with shared Wasm memory, including a corrupt gzip trailer.",
     commands: [
-      ["mise", "run", "build:wasm", "--", "--shared"],
+      ["mise", "run", "check:wasm", "--", "--shared"],
       ["mise", "run", "test:browser", "--", "deflate.spec.ts", "-g", "one shared Wasm memory"],
     ],
     env: { OPFS_TEST_DEFLATE_SHARED: "1" },
@@ -381,7 +390,7 @@ export const proofs: readonly ProofType[] = [
     scope:
       "Concurrent buffered and incremental stored and fixed writes using shared Wasm memory, including untouched destinations on refusal.",
     commands: [
-      ["mise", "run", "build:wasm", "--", "--shared"],
+      ["mise", "run", "check:wasm", "--", "--shared"],
       ["mise", "run", "test:browser", "--", "encode.spec.ts", "-g", "one shared Wasm memory"],
     ],
     env: { OPFS_TEST_DEFLATE_SHARED: "1" },
@@ -441,7 +450,7 @@ export const proofs: readonly ProofType[] = [
     scope:
       "Concurrent buffer reads in one Wasm linear-memory arena. Independent Workers verify two forks while a corrupt fork leaves its destination intact.",
     commands: [
-      ["mise", "run", "build:wasm", "--", "--shared"],
+      ["mise", "run", "check:wasm", "--", "--shared"],
       ["mise", "run", "test:browser", "--", "binhex-shared.spec.ts"],
     ],
     env: { OPFS_TEST_BINHEX_SHARED: "1" },

@@ -225,7 +225,7 @@ The Rust workspace is at the repository root: `crates/core` holds the kernels, a
 
 | Task                        | What it does                                                               |
 | --------------------------- | -------------------------------------------------------------------------- |
-| `build:wasm`, `check:wasm`  | Build `crates/wasm` into `src/native/opfs.wasm`, or check that it matches  |
+| `build:wasm`, `check:wasm`  | Build or check raw and embedded Wasm. Pass `--shared` for imported memory. |
 | `build:native`              | Build the addon and the C library into `.tmp/native`                       |
 | `check:rust`, `test:rust`   | rustfmt, Clippy with warnings denied (host and Wasm), and the Rust tests   |
 | `test:miri`                 | The core, Wasm and C ABI tests under Miri, on one dated nightly            |

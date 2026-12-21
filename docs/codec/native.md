@@ -416,6 +416,39 @@ host supports Wasm SIMD. Explicit Wasm load and capability errors reject the Wor
 TypeScript. If an application owns the Worker scope independently, call the asynchronous release returned by
 `serveDeflateWorker` to remove its listener and dispose the loaded instance.
 
+#### Share Wasm linear memory across Workers
+
+Use the imported-memory module when all Workers should read one snapshot directly from Wasm memory. The browser page
+must be cross-origin isolated. Supply a fresh dedicated Worker for each lane as in the browser example above. The Worker
+script only needs to call `serveDeflateWorker(self)` because the coordinator sends the compiled module and lane
+addresses with the first batch.
+
+```ts
+import { encodeDeflateParallel } from "@okikio/opfs/codec/parallel";
+import { compileEmbeddedSharedWasm } from "@okikio/opfs/native/shared";
+
+const sharedWasm = await compileEmbeddedSharedWasm("scalar", "gzip");
+const encoded = await encodeDeflateParallel(bytes, "gzip", {
+  createWorker: () => new Worker(new URL("./deflate-worker.ts", import.meta.url), { type: "module" }),
+  memory: "wasm-shared",
+  sharedWasm,
+  workers: 4,
+  maxOutputBytes: 4 * 1024 * 1024,
+  signal,
+});
+```
+
+Use `compileSharedWasm` with the raw asset at `@okikio/opfs/native/shared/opfs.wasm` or
+`@okikio/opfs/native/shared/opfs-simd.wasm`. The embedded loader also accepts `"inline"` for the base64 asset and
+`"simd"` when the host supports Wasm SIMD. `mise run build:wasm -- --shared` regenerates all six artifacts with the
+pinned nightly. `mise run check:wasm -- --shared` checks reproducibility.
+
+The coordinator owns the arena for one operation. Each Worker receives a separate stack, thread-local storage and
+destination. It publishes an output extent atomically before the caller reads that range. The caller assembles the wire
+stream in order and copies each candidate result before reusing that lane. Failure or cancellation terminates the
+workers and discards the arena as a unit. Nonparallel calls below 256 KiB or capped at one Worker use the local
+TypeScript encoder.
+
 ## Optional Brotli and Zstandard
 
 ```ts
