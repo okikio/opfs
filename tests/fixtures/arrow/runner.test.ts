@@ -50,8 +50,9 @@ async function retired(pid: number, group: number): Promise<boolean> {
 }
 
 describe("native producer supervisor", () => {
-  it("retires an inherited-group worker after its parent exits unsuccessfully", async () => {
-    expect(platform, "The native supervisor regression requires isolated Linux qualification.").toBe("linux");
+  it("retires an inherited-group worker after its parent exits unsuccessfully", {
+    skip: platform !== "linux" && "Process-group observation uses Linux /proc.",
+  }, async () => {
     mkdirSync(".tmp", { recursive: true });
     const root = resolve(mkdtempSync(".tmp/arrow-supervisor-"));
     let owned: { readonly pid: number; readonly group: number } | undefined;
