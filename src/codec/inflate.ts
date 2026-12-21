@@ -18,6 +18,28 @@ export function decompressDeflate(
   format: "gzip" | "deflate" | "deflate-raw",
   options: CompressionOptionsType,
 ): ReadableStream<Uint8Array> {
+  return decode(source, format, options);
+}
+
+/** Decode the first gzip member and report its exact compressed size after validating its trailer.
+ *
+ * The producer may have delivered a chunk that extends past the member. A caller with an addressable
+ * source can reuse that chunk for the next member. Normal codec streams still require exact input EOF.
+ */
+export function decompressGzipMember(
+  source: ReadableStream<Uint8Array>,
+  options: CompressionOptionsType,
+  memberEnd: (bytes: number) => void,
+): ReadableStream<Uint8Array> {
+  return decode(source, "gzip", options, memberEnd);
+}
+
+function decode(
+  source: ReadableStream<Uint8Array> | (() => ReadableStream<Uint8Array>),
+  format: "gzip" | "deflate" | "deflate-raw",
+  options: CompressionOptionsType,
+  memberEnd?: (bytes: number) => void,
+): ReadableStream<Uint8Array> {
   const ledger = createFormatLedger(options);
   const signal = options.signal;
   const maximum = options.maxChunkBytes ?? 65536;
@@ -35,6 +57,7 @@ export function decompressDeflate(
   const bits = new DeflateBits(empty);
   let input: Uint8Array = empty;
   let offset = 0;
+  let supplied = 0;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let ended = false;
   let sourceFailed = false;
@@ -105,6 +128,7 @@ export function decompressDeflate(
     }
     const end = Math.min(offset + inputBytes, input.length);
     bits.supply(input.subarray(offset, end));
+    supplied += end - offset;
     offset = end;
     return true;
   }
@@ -167,7 +191,9 @@ export function decompressDeflate(
         throw new FormatError("checksum-mismatch", "Zlib Adler32 differs from decoded content.");
       }
     }
-    if (bits.position < bits.bytes.length * 8 || await refill()) throw invalid("Data follows the compressed stream.");
+    if (!memberEnd && (bits.position < bits.bytes.length * 8 || await refill())) {
+      throw invalid("Data follows the compressed stream.");
+    }
   }
 
   return new ReadableStream<Uint8Array>({
@@ -197,7 +223,7 @@ export function decompressDeflate(
           if (at > 0) {
             reserve("decodedBytes", at);
             reserve("outputBytes", at);
-            const chunk = output.subarray(0, at);
+            const chunk = at === output.length ? output : output.slice(0, at);
             if (format === "gzip") {
               checksum = crc32(chunk, checksum);
               size = (size + at) >>> 0;
@@ -208,8 +234,15 @@ export function decompressDeflate(
         }
         await finish();
         if (retirement) return;
-        await retire();
-        value.close();
+        const consumed = supplied - bits.bytes.length + bits.position / 8;
+        try {
+          await retire();
+          signal?.throwIfAborted();
+          memberEnd?.(consumed);
+          value.close();
+        } catch (reason) {
+          if (!cancelled) value.error(reason);
+        }
       } catch (error) {
         if (!retirement) await fail(error);
       }

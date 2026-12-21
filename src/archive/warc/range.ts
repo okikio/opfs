@@ -2,7 +2,7 @@
 import { collectBytes } from "../../stream/mod.ts";
 import { assertExtent, createByteSource } from "../../source.ts";
 import type { ByteSource } from "../../source.ts";
-import { decompressStream } from "../../codec/native.ts";
+import { decompressDeflate } from "../../codec/inflate.ts";
 import type { CompressionOptionsType } from "../../codec/native.ts";
 import { FormatBudget } from "../../format/budget.ts";
 import { invalid, unsupported } from "../../format/error.ts";
@@ -76,7 +76,7 @@ export async function openWarcGzipRecord(
     },
   }, { highWaterMark: 0 });
   const record = await collectBytes(
-    decompressStream(compressed, "gzip", codecPolicy),
+    decompressDeflate(compressed, "gzip", codecPolicy),
     budget.limits.maxOutputBytes,
     policy.signal,
     "read",

@@ -2,8 +2,8 @@ import { deepEqual, equal, rejects } from "node:assert/strict";
 import { it } from "node:test";
 import { Buffer } from "node:buffer";
 import { gzipSync } from "node:zlib";
-import { openWarcGzipRecord } from "../src/archive/warc/range.ts";
-import { createByteSource } from "../src/source.ts";
+import { openWarcGzipRecord } from "#src/archive/warc/range.ts";
+import { createByteSource } from "#src/source.ts";
 
 function record(body: string, id: string): Buffer {
   return Buffer.from(
@@ -34,6 +34,11 @@ it("refuses corrupt compression and more than one decoded record", async () => {
   const packed = gzipSync(record("selected", "one"));
   packed[packed.length - 8]! ^= 1;
   await rejects(openWarcGzipRecord(createByteSource(packed), { offset: 0, length: packed.length }));
+  const prefixed = Buffer.concat([gzipSync(new Uint8Array()), gzipSync(record("selected", "one"))]);
+  await rejects(
+    openWarcGzipRecord(createByteSource(prefixed), { offset: 0, length: prefixed.length }),
+    /Data follows the compressed stream/,
+  );
   const both = gzipSync(Buffer.concat([record("one", "one"), record("two", "two")]));
   await rejects(
     openWarcGzipRecord(createByteSource(both), { offset: 0, length: both.length }),

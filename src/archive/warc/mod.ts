@@ -16,7 +16,8 @@ import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 import { base32, type HeaderLimitsType, type HeaderType, isSeparator, parseHeader } from "./header.ts";
 import type { WarcFieldType } from "./header.ts";
-import { inflate, isGzip, scanMember } from "./gzip.ts";
+import { isGzip } from "./gzip.ts";
+import { createMemberReader } from "./member.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatErrorCodeType } from "../../format/error.ts";
@@ -169,8 +170,8 @@ interface LimitsType extends HeaderLimitsType {
  *
  * Plain files and `.warc.gz` files with one record per gzip member are both
  * supported; the first bytes decide which. A `.warc.gz` index decodes every
- * member once, so `maxDecodedBytes` must cover the uncompressed file. Gzip
- * decoding uses the host's `DecompressionStream`.
+ * member once, so `maxDecodedBytes` must cover the uncompressed file. The gzip reader validates each member
+ * and keeps compressed lookahead for the following record.
  *
  * ARC, logical segment assembly, revisit resolution and a file compressed as
  * one gzip member remain unsupported.
@@ -212,6 +213,7 @@ export async function openWarc(input: ByteSource, options: WarcOpenOptionsType =
     throw unsupported("ARC requires a separate descriptor/framing reader.");
   }
   const compression: WarcCompressionType = isGzip(magic) ? "gzip" : "none";
+  const readMember = createMemberReader(budget, options.signal, magic);
   const entries: WarcEntryType[] = [];
   const slots: SlotType[] = [];
   let offset = 0;
@@ -240,7 +242,7 @@ export async function openWarc(input: ByteSource, options: WarcOpenOptionsType =
       length = header.end + header.size + 4 - offset;
       slots.push({ block: header.end });
     } else {
-      const found = await scanMember(budget, source.size, offset, headerLimits.maxHeaderBytes);
+      const found = await readMember(offset, source.size, { take: headerLimits.maxHeaderBytes });
       if (found === undefined) throw invalid("WARC gzip member is truncated or corrupt.");
       const { end, member } = found;
       // The decoded prefix holds at most maxHeaderBytes. A header that needs
@@ -294,15 +296,17 @@ export async function openWarc(input: ByteSource, options: WarcOpenOptionsType =
     entry: WarcEntryType,
     start: number,
     length: number,
+    signal?: AbortSignal,
   ): Promise<Uint8Array> {
     const block = slots[entry.id]!.block;
     if (compression === "none") return await work.read(block + start, length);
-    const member = await inflate(work, entry.offset, entry.offset + entry.length, block + start, length);
+    const end = entry.offset + entry.length;
+    const result = await createMemberReader(work, signal)(entry.offset, end, { from: block + start, take: length });
     // The index already accepted this member; a failure now means the source changed.
-    if (member === undefined || member.bytes.length !== length) {
+    if (result?.end !== end || result.member.bytes.length !== length) {
       throw invalid("WARC gzip member changed after it was indexed.");
     }
-    return member.bytes;
+    return result.member.bytes;
   }
   return Object.freeze({
     entries: Object.freeze(entries),
@@ -326,7 +330,7 @@ export async function openWarc(input: ByteSource, options: WarcOpenOptionsType =
       // A plain read decodes only the requested bytes. A gzip read decodes the
       // member, which `inflate` charges as it goes.
       if (compression === "none") work.decoded(length);
-      const bytes = await readBlock(work, entry, start, length);
+      const bytes = await readBlock(work, entry, start, length, readOptions.signal);
       return { bytes, integrity: compression === "none" ? "none" : "gzip-member", work: work.inspect() };
     },
     async verifyBlock(id: number, verifyOptions: WarcVerifyOptionsType): Promise<WarcVerificationType> {
@@ -348,7 +352,7 @@ export async function openWarc(input: ByteSource, options: WarcOpenOptionsType =
       const work = new FormatBudget(source, verifyOptions, verifyOptions.signal);
       // No payload is returned: verifier allocation belongs to decoded work, not output.
       if (compression === "none") work.decoded(entry.size);
-      const bytes = await readBlock(work, entry, 0, entry.size);
+      const bytes = await readBlock(work, entry, 0, entry.size, verifyOptions.signal);
       const digest = new Uint8Array(await verifyOptions.subtle.digest(algorithm, new Uint8Array(bytes).buffer));
       verifyOptions.signal?.throwIfAborted();
       if (base32(digest) !== match[2]) {

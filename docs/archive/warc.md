@@ -65,22 +65,21 @@ const archive = await openWarc(source, { maxDecodedBytes: 512 * 1024 * 1024 });
 const entry = archive.entries.find((entry) => entry.offset === line.offset);
 ```
 
-Gzip stores no member length, so the reader finds each boundary by decoding. It uses the host's native
-`DecompressionStream("gzip")`, which throws a `TypeError` for a truncated member and for bytes after a member's end, as
-the Compression Streams standard requires. The reader tries each later offset that starts with `1f 8b 08`, in order, and
-keeps the first extent the decoder accepts. Magic bytes inside compressed data cost one extra partial decode and are
-then skipped. The CRC-32 trailer rejects any other accidental match.
+Gzip stores no compressed member length. OPFS follows each member's DEFLATE blocks through the final block and validates
+CRC-32 and ISIZE before recording the boundary. The reader keeps any already acquired suffix for the next member, so the
+index reads each compressed byte once. Gzip signature bytes inside a compressed payload have no effect on the boundary.
+The decoder uses TypeScript and Web Streams and also works without host decompression.
 
-| Cost of a `.warc.gz` operation | Plain file             | `.warc.gz`                            |
-| ------------------------------ | ---------------------- | ------------------------------------- |
-| `openWarc()`                   | headers only           | every member decoded once             |
-| `read(id, { offset, length })` | the requested bytes    | that record's member decoded          |
-| memory                         | header lookahead, read | one 64 KiB chunk plus requested range |
+| Cost of a `.warc.gz` operation | Plain file             | `.warc.gz`                                    |
+| ------------------------------ | ---------------------- | --------------------------------------------- |
+| `openWarc()`                   | headers only           | every member decoded once                     |
+| `read(id, { offset, length })` | the requested bytes    | that record's member decoded                  |
+| memory                         | header lookahead, read | bounded codec buffers plus the selected bytes |
 
 Set `maxDecodedBytes` to at least the uncompressed size of the file for `openWarc()`. A read of a `.warc.gz` record
-returns `integrity: "gzip-member"`: the member's CRC-32 was checked while decoding. It detects accidental corruption,
-not tampering. One member that holds several records fails with `unsupported-profile`; decompress such a file first. A
-truncated or corrupt member fails with `invalid-archive`.
+returns `integrity: "gzip-member"`: the member's CRC-32 and ISIZE were checked while decoding. It detects accidental
+corruption, not tampering. One member that holds several records fails with `unsupported-profile`; decompress such a
+file first. A truncated or corrupt member fails with `invalid-archive`.
 
 ## Write WARC files
 

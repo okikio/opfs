@@ -49,7 +49,10 @@ if (hit) {
 so a record's range is too. A compressed or encrypted WARC member fails with `unsupported-profile`.
 
 Gzip indexes can be several concatenated gzip members, as ZipNum `.cdx.gz` files are. `readIndex()` decodes them all and
-parses the lines. ZipNum `.idx` secondary indexes are skipped; the records come from the `.cdx.gz` file itself.
+parses the lines. ZipNum `.idx` secondary indexes are skipped; the records come from the `.cdx.gz` file itself. The gzip
+paths also run with Web Streams and typed arrays on a host without native decompression. Use STORED ZIP entries for the
+index, its lookup table, the manifest, and the WARC when reading in such an environment. Each ZipNum lookup requires one
+complete gzip member and checks its trailer before parsing the selected block.
 
 `findRecords(url)` is the lookup a replay tool does. It matches on the URL's SURT key, so `http://` and `https://`
 captures of one page both come back, oldest first. With a compressed index it reads `index.idx` once, binary-searches

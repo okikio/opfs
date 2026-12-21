@@ -25,7 +25,7 @@ function restricted(
   id: string,
   records: readonly string[],
   scope: string,
-  suite: string,
+  ...suites: string[]
 ): ProofType {
   return {
     id,
@@ -40,7 +40,7 @@ function restricted(
       "./harness/restricted.ts",
       "--test",
       "--test-isolation=none",
-      suite,
+      ...suites,
     ]],
   };
 }
@@ -193,6 +193,25 @@ export const proofs: readonly ProofType[] = [
       ["archive-ar"],
       "GNU and BSD ar member reads, including a gzip-compressed TAR nested inside a package.",
       "tests/archive/ar.test.ts",
+    ),
+    component: true,
+  },
+  {
+    ...restricted(
+      "warc-ts",
+      ["format-warc", "package-warc"],
+      "WARC 1.0/1.1 gzip record reads, exact compressed coordinates, verified trailers, and an indexed extent read.",
+      "tests/archive/warc/gzip.test.ts",
+      "tests/warc-gzip-range.test.ts",
+    ),
+    component: true,
+  },
+  {
+    ...restricted(
+      "wacz-zipnum-ts",
+      ["package-wacz"],
+      "WACZ URL lookup, multi-member CDXJ reads and WARC capture reads over a STORED ZIP container.",
+      "tests/archive/wacz/portable.test.ts",
     ),
     component: true,
   },

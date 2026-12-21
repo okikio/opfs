@@ -31,7 +31,7 @@ import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import { openZip } from "../zip/mod.ts";
 import type { ZipArchive, ZipEntryType } from "../zip/types.ts";
 import { openWarc as openWarcFile, type WarcArchive, type WarcOpenOptionsType } from "../warc/mod.ts";
-import { scanMember } from "../warc/gzip.ts";
+import { createMemberReader } from "../warc/member.ts";
 import { type CdxjRecordType, parseCdxj, surt } from "./cdxj.ts";
 import { checkManifest, WaczPackageSchema } from "./manifest.ts";
 import type {
@@ -99,16 +99,19 @@ function toSource(zip: ZipArchive, entry: ZipEntryType): ByteSource {
 
 /** Decodes a gzip file that may hold several members, as ZipNum `.cdx.gz` files do. */
 async function gunzip(source: ByteSource, maximum: number): Promise<Uint8Array> {
-  const budget = new FormatBudget(source, { maxDecodedBytes: maximum * 2, maxSourceBytes: source.size * 4 + 1024 });
+  const budget = new FormatBudget(source, { maxDecodedBytes: maximum, maxSourceBytes: source.size });
+  const readMember = createMemberReader(budget);
   const parts: Uint8Array[] = [];
   let total = 0;
   let start = 0;
   while (start < source.size) {
-    const found = await scanMember(budget, source.size, start, maximum - total + 1);
+    const found = await readMember(start, source.size, {
+      onChunk(chunk) {
+        parts.push(chunk);
+        total += chunk.length;
+      },
+    });
     if (found === undefined) throw invalid("Gzip index member is truncated or corrupt.");
-    total += found.member.size;
-    if (total > maximum) throw unsupported(`Index text exceeds ${maximum} bytes.`);
-    parts.push(found.member.bytes);
     start = found.end;
   }
   const result = new Uint8Array(total);

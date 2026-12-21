@@ -69,6 +69,10 @@ The gzip reader also works without a host decompression stream. Its restricted T
 with optional headers and checks CRC32 and ISIZE at EOF. The ar proof uses an independently produced package with a
 nested `control.tar.gz`. Gzip writing, concatenated members, and Rust and binding qualification remain open.
 
+Restricted WARC reads index exact gzip member boundaries in one pass. The WACZ check finds one target in a ZipNum block,
+reads the complete compressed index, and opens the referenced capture from a STORED ZIP container. Cargo, foreign
+bindings, and WACZ packages with DEFLATED ZIP entries remain open for these paths.
+
 Work through the remaining applicable records in dependency order. Reuse a protocol or codec when its case truly
 matches, and keep any stricter profile as an independent receipt. MediaD keeps rendering, audio and video work. For
 encrypted profiles, use established implementations and verify format interoperability with caller-provided keys.

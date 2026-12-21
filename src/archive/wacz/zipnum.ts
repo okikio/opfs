@@ -25,7 +25,9 @@
  * @module
  */
 import { Sha256 } from "../../hash.ts";
-import { FormatError, invalid } from "../../format/error.ts";
+import { invalid } from "../../format/error.ts";
+import { decompressDeflate } from "../../codec/inflate.ts";
+import { collectBytes, toByteStream } from "../../stream/source.ts";
 import { hex } from "../../bytes.ts";
 
 /**
@@ -111,35 +113,16 @@ async function gzip(bytes: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-/**
- * Inflates one gzip block through the platform `DecompressionStream`.
- *
- * Stops with `budget-exceeded` once the output passes `maxBytes`, so a small
- * block cannot inflate into a large allocation.
- */
+/** Verify one complete ZipNum member and enforce the index text limit before retaining decoded chunks. */
 export async function gunzipBlock(bytes: Uint8Array, maxBytes: number): Promise<Uint8Array> {
-  const stream = new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream("gzip"));
-  const reader = stream.getReader();
-  const parts: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const next = await reader.read();
-      if (next.done) break;
-      total += next.value.length;
-      if (total > maxBytes) throw new FormatError("budget-exceeded", `A CDXJ block inflates past ${maxBytes} bytes.`);
-      parts.push(next.value);
-    }
-  } finally {
-    await reader.cancel().catch(() => undefined);
-  }
-  const result = new Uint8Array(total);
-  let at = 0;
-  for (const part of parts) {
-    result.set(part, at);
-    at += part.length;
-  }
-  return result;
+  const stream = decompressDeflate(toByteStream(bytes), "gzip", {
+    maxSourceBytes: bytes.length,
+    maxChunkBytes: Math.max(bytes.length, 1),
+    maxRequests: 2,
+    maxDecodedBytes: maxBytes,
+    maxOutputBytes: maxBytes,
+  });
+  return await collectBytes(stream, maxBytes, undefined, "read", "WACZ ZipNum member");
 }
 
 /**
