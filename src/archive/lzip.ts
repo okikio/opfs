@@ -1,7 +1,8 @@
 /** Indexed and verified Lzip version 1 reads over a borrowed byte source. @module */
 import { createLzmaDecoder } from "./lzma.ts";
 import type { LzmaLimitsType } from "./lzma.ts";
-import { ArchiveBudget, ArchiveError, crc32, invalid, unsupported, createView } from "./record.ts";
+import { crc32 } from "../hash.ts";
+import { ArchiveBudget, ArchiveError, createView, invalid, unsupported } from "./record.ts";
 import type { ByteSourceType } from "../source.ts";
 
 export { ArchiveError } from "./record.ts";

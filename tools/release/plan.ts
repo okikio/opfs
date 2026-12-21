@@ -1,7 +1,7 @@
 /**
  * Preview the next release without writing anything: `node tools/release/plan.ts`.
  *
- * Pull requests run this. It fails when `package.json` and `deno.json` disagree, then prints the version and
+ * Pull requests run this. It fails when `package.json` and `deno.jsonc` disagree, then prints the version and
  * changelog Sampo would produce from the pending changesets.
  *
  * @module

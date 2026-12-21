@@ -1,5 +1,5 @@
 /** Native UPYUN file metadata and whole-file downloads. @module */
-import { HttpError } from "./http.ts";
+import { HttpError } from "./backend/http/client.ts";
 import type { FetchType } from "./request.ts";
 import { readResponse } from "./response.ts";
 import type { SignedReadRequestType } from "./signed-source.ts";

@@ -1,8 +1,8 @@
 /** Open a plain CDXJ index and its stored gzip records inside one WACZ package. @module */
 import { z } from "zod";
 import { ArchiveError, assertInteger, invalid, unsupported } from "./record.ts";
-import { Sha256 } from "./sha256.ts";
-import { openZip } from "./zip.ts";
+import { Sha256 } from "../hash.ts";
+import { openZip } from "./zip/mod.ts";
 import { parseCdxj } from "./wacz/cdxj.ts";
 import type { CdxjRecordType } from "./wacz/cdxj.ts";
 import { openWarcGzipRecord } from "./warc/gzip.ts";
@@ -110,7 +110,9 @@ export async function openWacz(
     async verifyResource(path) {
       const file = files.get(path);
       const resource = resources.get(path);
-      if (!file || !resource || file.size !== resource.bytes) throw invalid("WACZ resource is missing or its size differs.");
+      if (!file || !resource || file.size !== resource.bytes) {
+        throw invalid("WACZ resource is missing or its size differs.");
+      }
       if (file.encrypted || file.kind !== "file") throw unsupported("WACZ resource cannot be verified as a file.");
       const hash = new Sha256();
       if (file.method === 0 && file.size !== 0) {

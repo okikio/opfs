@@ -1,8 +1,8 @@
 /** Bounded BAI and CSI interval selection over a caller-asserted BAM/index pair. @module */
-import { assertInteger, invalid, unsupported, createView } from "../archive/record.ts";
-import { Budget, Cursor, marker } from "./bam/bgzf.ts";
+import { assertInteger, createView, invalid, unsupported } from "../archive/record.ts";
+import { assertEndMarker, Budget, Cursor } from "./bam/bgzf.ts";
 import { openHeader } from "./bam/header.ts";
-import { record } from "./bam/record.ts";
+import { parseRecord } from "./bam/record.ts";
 import type { BamHeaderType, BamOptionsType, BamRecordType, BamWorkType, ByteSourceType } from "./bam.ts";
 
 export type { BamHeaderType, BamOptionsType, BamRecordType, BamWorkType, ByteSourceType };
@@ -51,7 +51,7 @@ async function indexBytes(source: ByteSourceType, options: BamOptionsType) {
   if (prefix[0] !== 31 || prefix[1] !== 139) {
     return { bytes: await budget.read(0, source.size, options.signal), budget, compressed: false };
   }
-  await marker(budget, options.signal);
+  await assertEndMarker(budget, options.signal);
   const cursor = new Cursor(budget, options.signal), blocks: Uint8Array[] = [];
   let extent = 0;
   for (let block = await cursor.member(); block !== null; block = await cursor.member()) {
@@ -195,7 +195,9 @@ export async function openIndexedBam(
         let ordinal = 0, last = -1n;
         const cursor = new Cursor(budget, signal);
         for (const chunk of select(tables[referenceId]!, start, end)) {
-          if (first === null || chunk.start < first) throw invalid("BAM index chunk starts before the first alignment.");
+          if (first === null || chunk.start < first) {
+            throw invalid("BAM index chunk starts before the first alignment.");
+          }
           await cursor.seek(chunk.start);
           for (
             let location = await cursor.location();
@@ -210,7 +212,7 @@ export async function openIndexedBam(
             const bytes = await cursor.take(length);
             if (location <= last) continue;
             last = location;
-            const value = record(
+            const value = parseRecord(
               bytes,
               header.references,
               ordinal++,

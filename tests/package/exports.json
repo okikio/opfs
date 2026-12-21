@@ -187,12 +187,6 @@
     "reference DenoKvType",
     "reference DenoKvUsageType"
   ],
-  "./adapter/drizzle": [
-    "function createDrizzleAdapter",
-    "typeAlias DrizzleAdapterOptionsType",
-    "reference DrizzleRowType",
-    "reference DrizzleTableType"
-  ],
   "./adapter/file": [
     "function createFileAdapter",
     "interface FileAdapterOptionsType"
@@ -466,6 +460,20 @@
     "interface Lz4HeaderType",
     "interface Lz4OptionsType",
     "interface Lz4ResultType"
+  ],
+  "./archive/lzip": [
+    "reference ArchiveError",
+    "reference ArchiveErrorCodeType",
+    "reference ArchiveLedgerType",
+    "reference ArchiveLimitsType",
+    "reference ArchiveWorkType",
+    "reference ByteSourceType",
+    "interface LzipIndexType",
+    "interface LzipMemberType",
+    "reference LzmaLimitsType",
+    "function openLzip",
+    "function readLzip",
+    "reference SourceReadOptionsType"
   ],
   "./archive/lzma": [
     "reference ArchiveError",
@@ -915,6 +923,14 @@
     "interface UnixfsVerificationType",
     "interface UnixfsWorkType"
   ],
+  "./cos": [
+    "reference ByteSourceType",
+    "interface CosReadRequestType",
+    "interface CosSourceOptionsType",
+    "reference FetchType",
+    "function openCosSource",
+    "reference SourceReadOptionsType"
+  ],
   "./couchdb": [
     "variable COUCHDB_BUFFER_BYTES",
     "interface CouchdbAttachmentType",
@@ -1360,13 +1376,6 @@
     "interface DenoKvType",
     "typeAlias DenoKvUsageType"
   ],
-  "./driver/drizzle": [
-    "function createDrizzleDriver",
-    "interface DrizzleColumnType",
-    "interface DrizzleDriverOptionsType",
-    "interface DrizzleRowType",
-    "interface DrizzleTableType"
-  ],
   "./driver/file": [
     "function defineFileDriver",
     "interface DefineFileDriverOptionsType",
@@ -1680,8 +1689,6 @@
   "./integration": [
     "variable Db0Integration",
     "function defineIntegration",
-    "variable DrizzleIntegration",
-    "interface DrizzleIntegrationSourceType",
     "variable IntegrationDirectionSchema",
     "variable IntegrationDirectionsSchema",
     "typeAlias IntegrationDirectionsType",
@@ -1812,6 +1819,14 @@
     "variable NextcloudUploadSchema",
     "typeAlias NextcloudUploadType"
   ],
+  "./obs": [
+    "reference ByteSourceType",
+    "reference FetchType",
+    "reference ObsReadRequestType",
+    "reference ObsSourceOptionsType",
+    "function openObsSource",
+    "reference SourceReadOptionsType"
+  ],
   "./oci": [
     "interface OciBlobType",
     "class OciClient",
@@ -1833,6 +1848,14 @@
     "typeAlias OnedriveTargetType",
     "typeAlias OnedriveUploadStatusType",
     "interface OnedriveUploadType"
+  ],
+  "./oss": [
+    "reference ByteSourceType",
+    "reference FetchType",
+    "function openOssSource",
+    "reference OssReadRequestType",
+    "reference OssSourceOptionsType",
+    "reference SourceReadOptionsType"
   ],
   "./path": [
     "function basename",
@@ -1906,6 +1929,14 @@
     "interface PubsubOperationType",
     "class PubsubOutcomeError",
     "interface PubsubPullType"
+  ],
+  "./qingstor": [
+    "reference ByteSourceType",
+    "reference FetchType",
+    "function openQingStorSource",
+    "reference QingStorReadRequestType",
+    "reference QingStorSourceOptionsType",
+    "reference SourceReadOptionsType"
   ],
   "./r2": [
     "function createR2Client",
@@ -2159,6 +2190,14 @@
     "interface SourceFixtureType",
     "function testByteSource"
   ],
+  "./tos": [
+    "reference ByteSourceType",
+    "reference FetchType",
+    "function openTosSource",
+    "reference SourceReadOptionsType",
+    "reference TosReadRequestType",
+    "reference TosSourceOptionsType"
+  ],
   "./transfer": [
     "function cancelTransfer",
     "function createTransferCheckpoint",
@@ -2212,6 +2251,37 @@
     "variable UploadSessionSchema",
     "typeAlias UploadSessionType",
     "interface UploadStatusType"
+  ],
+  "./upyun": [
+    "reference FetchType",
+    "function openUpyunFile",
+    "interface UpyunFileType",
+    "interface UpyunMetadataType",
+    "interface UpyunOptionsType",
+    "reference UpyunReadRequestType"
+  ],
+  "./vercel": [
+    "function createVercelClient",
+    "reference FetchType",
+    "variable VERCEL_PROFILE",
+    "interface VercelBlobType",
+    "interface VercelClient",
+    "class VercelCompletionError",
+    "typeAlias VercelConditionType",
+    "interface VercelDeleteType",
+    "class VercelError",
+    "interface VercelGetOptionsType",
+    "typeAlias VercelGetType",
+    "typeAlias VercelHeadType",
+    "interface VercelListOptionsType",
+    "interface VercelListType",
+    "interface VercelOperationType",
+    "interface VercelOptionsType",
+    "class VercelPublicationError",
+    "interface VercelPutOptionsType",
+    "interface VercelPutType",
+    "interface VercelReceiptType",
+    "interface VercelWorkType"
   ],
   "./view/cpio": [
     "interface CpioViewOptionsType",
