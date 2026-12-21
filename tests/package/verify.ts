@@ -113,9 +113,7 @@ try {
   });
   await command("bun", ["imports/optional.mjs"], { cwd: consumer });
 
-  const specs = expected.map((key) =>
-    key === "." ? "@okikio/opfs" : `@okikio/opfs/${key.slice(2)}`
-  );
+  const specs = expected.map((key) => key === "." ? "@okikio/opfs" : `@okikio/opfs/${key.slice(2)}`);
   if (Object.keys(manifest.exports ?? {}).some((key) => key === "./aws" || key.includes("*"))) {
     throw new Error("Internal AWS signing must remain outside the explicit public export map.");
   }
