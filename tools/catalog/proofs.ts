@@ -280,6 +280,28 @@ export const proofs: readonly ProofType[] = [
       "Fixed DEFLATE match search with ARM64 NEON or x86-64 SSE2, including every mismatch offset in unaligned spans and full independent wire fixtures. This covers encoding only.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "native-simd", "--lib", "deflate::"]],
   },
+  ...([
+    ["native_threads", "threads"],
+    ["native_simd_threads", "threads,native-simd"],
+  ] as const).map(([lane, features]): ProofType => ({
+    id: `deflate-${lane.replaceAll("_", "-")}`,
+    records: deflate,
+    lanes: [lane],
+    component: true,
+    scope:
+      "Cargo fixed raw DEFLATE, zlib and gzip produce one ordered stream from native worker batches, with exact sequential output and budget refusals.",
+    commands: [[
+      "cargo",
+      "test",
+      "--locked",
+      "-p",
+      "opfs-core",
+      "--features",
+      features,
+      "--lib",
+      "deflate::",
+    ]],
+  })),
   {
     id: "deflate-wasi",
     records: deflate,

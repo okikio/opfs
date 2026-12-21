@@ -304,6 +304,32 @@ direct control of input and output spans, use `createFixedDeflateEncoder(format,
 status and leaves the destination untouched on refusal. The stateful call uses the same step and close protocol as the
 stored writer.
 
+### Encode a complete stream with native threads
+
+Enable the `opfs-core` Cargo feature `threads` and call `encode_fixed_parallel` with the format, complete input,
+destination and budgets. Pass a nonzero worker limit. The encoder uses at most four workers and runs smaller inputs
+below 256 KiB sequentially. Workers own bounded batches of eight 16 KiB blocks. The caller assembles them in order, runs
+the wrapper checksum, and joins the workers before returning. Discard the destination if the call returns a budget or
+worker error. For incremental input or Wasm, use the sequential APIs.
+
+```rust
+use opfs_core::deflate::{EncodeLimits, Format, encode_fixed_parallel, stored_size};
+use std::num::NonZeroUsize;
+
+let source = vec![b'A'; 4 * 1024 * 1024];
+let capacity = stored_size(Format::Gzip, source.len()).unwrap();
+let mut output = vec![0; capacity];
+let limits = EncodeLimits {
+    input_bytes: source.len(),
+    output_bytes: capacity,
+    blocks: source.len() / (16 * 1024) + 1,
+};
+let size = encode_fixed_parallel(
+    Format::Gzip, &source, &mut output, limits, NonZeroUsize::new(4).unwrap(),
+).unwrap();
+let gzip = &output[..size];
+```
+
 ## Optional Brotli and Zstandard
 
 ```ts

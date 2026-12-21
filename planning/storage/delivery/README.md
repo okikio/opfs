@@ -88,8 +88,9 @@ Raw DEFLATE, zlib and gzip have a caller-window Rust decoder with Cargo and WASI
 and embedded Wasm cover both buffered and streaming operation. Chromium, Firefox and WebKit exercise transfers, shared
 buffers with private Wasm, and concurrent calls using shared linear memory. The Rust match copier uses bounded bulk
 copies. The Cargo proof compares output and history state with a bytewise oracle across ring wrap and partial matches.
-The DEFLATE decoder uses the same code in both Wasm artifacts. Decoder-specific SIMD and single-stream parallel
-scheduling remain open.
+The DEFLATE decoder uses the same code in both Wasm artifacts. Cargo's native `threads` feature also writes one fixed
+stream from parallel block batches. It preserves the sequential output and stops workers on a budget failure. Parallel
+bindings, streaming and browser scheduling for one member, plus decoder-specific SIMD, remain open.
 
 Work through the remaining applicable records in dependency order. Reuse a protocol or codec when its case truly
 matches, and keep any stricter profile as an independent receipt. MediaD keeps rendering, audio and video work. For

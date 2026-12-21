@@ -20,5 +20,5 @@ alloc = []
 table = ["alloc"]
 # Use the target baseline instruction set for XZ padding and fixed DEFLATE match search.
 native-simd = ["alloc"]
-# Native XZ range reads with disjoint blocks and bounded scoped workers.
+# Native XZ range reads and fixed DEFLATE writes with bounded scoped workers.
 threads = ["alloc"]

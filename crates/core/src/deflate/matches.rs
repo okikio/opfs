@@ -78,16 +78,24 @@ fn prefix(left: &[u8], right: &[u8]) -> usize {
 /// The selected comparison supplies the width, which also bounds both unaligned loads.
 #[inline]
 fn scan<const WIDTH: usize>(left: &[u8], right: &[u8], tile: impl Fn(&[u8; WIDTH], &[u8; WIDTH]) -> usize) -> usize {
-    let left = left.as_chunks::<WIDTH>();
-    let right = right.as_chunks::<WIDTH>();
-    for (offset, (a, b)) in left.0.iter().zip(right.0).enumerate() {
-        let count = tile(a, b);
+    let mut left = left.chunks_exact(WIDTH);
+    let mut right = right.chunks_exact(WIDTH);
+    let full = left.len() * WIDTH;
+    for (offset, (a, b)) in left.by_ref().zip(right.by_ref()).enumerate() {
+        let count = tile(
+            a.try_into().expect("full match tile"),
+            b.try_into().expect("full match tile"),
+        );
         if count != WIDTH {
             return offset * WIDTH + count;
         }
     }
-    let full = left.0.len() * WIDTH;
-    full + left.1.iter().zip(right.1).take_while(|(a, b)| a == b).count()
+    full + left
+        .remainder()
+        .iter()
+        .zip(right.remainder())
+        .take_while(|(a, b)| a == b)
+        .count()
 }
 
 #[cfg(not(any(
@@ -165,6 +173,33 @@ pub(super) fn candidate(
     final_block: bool,
     total: usize,
 ) -> Option<(usize, Carry)> {
+    let (mut length, mut pending) = fixed_block(input, output, positions, carry, final_block, total);
+    if !fits(input.len(), length, pending.width, carry.width) {
+        return None;
+    }
+    if final_block && pending.width != 0 {
+        output[length] = pending.bits as u8;
+        length += 1;
+        pending = Carry::default();
+    }
+    Some((length, pending))
+}
+
+/// Count a partial byte once even when its bits span two logical blocks. This keeps
+/// the stream within its all-stored bound without dropping valid carry bits.
+pub(super) fn fits(input: usize, whole: usize, pending: u8, incoming: u8) -> bool {
+    whole + usize::from(pending != 0) - usize::from(incoming != 0) <= input + 5
+}
+
+/// Write a fixed block including its EOB. The returned carry is never padded.
+pub(super) fn fixed_block(
+    input: &[u8],
+    output: &mut [u8; CANDIDATE_BYTES],
+    positions: &mut [u16; FIXED_MATCH_SLOTS],
+    carry: Carry,
+    final_block: bool,
+    total: usize,
+) -> (usize, Carry) {
     // Before the first full block the only candidate is a terminal short block.
     let hash_bits = total.clamp(16, FIXED_MATCH_SLOTS).next_power_of_two().trailing_zeros();
     let positions = &mut positions[..1 << hash_bits];
@@ -215,18 +250,7 @@ pub(super) fn candidate(
     }
     bits.symbol(256);
 
-    // Count a partial byte once, even when its bits span two logical blocks. This keeps the
-    // complete stream within its all-stored bound without dropping valid carry bits.
-    let partial = usize::from(bits.carry.width != 0);
-    if bits.written + partial - usize::from(carry.width != 0) > input.len() + 5 {
-        return None;
-    }
-    if final_block && partial != 0 {
-        bits.bytes[bits.written] = bits.carry.bits as u8;
-        bits.written += 1;
-        bits.carry = Carry::default();
-    }
-    Some((bits.written, bits.carry))
+    (bits.written, bits.carry)
 }
 
 #[cfg(test)]

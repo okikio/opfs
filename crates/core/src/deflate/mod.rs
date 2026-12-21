@@ -1,8 +1,8 @@
-//! Bounded DEFLATE decoding and stored-block writing with caller-owned work buffers.
+//! Bounded DEFLATE decoding and stored or fixed encoding with caller-owned work buffers.
 //!
 //! `Decoder` never retains input or output buffers. It carries block and token state between calls, and
 //! leaves bytes after the final block in the caller's input. Use `decode` to require a complete raw stream
-//! or validate its zlib or gzip framing. The core uses no allocator, host APIs or unsafe code.
+//! or validate its zlib or gzip framing. The portable decoder uses caller-owned memory and no host APIs.
 
 #[cfg(feature = "alloc")]
 pub mod binding;
@@ -10,6 +10,11 @@ mod encode;
 mod frame;
 mod huffman;
 mod matches;
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+mod parallel;
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub use parallel::{ParallelEncodeError, encode_fixed_parallel};
 
 pub use encode::{
     EncodeError, EncodeLimits, FIXED_SCRATCH_BYTES, FixedEncoder, STORED_SCRATCH_BYTES, StoredEncoder, encode_fixed,

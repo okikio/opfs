@@ -7,7 +7,7 @@ use super::{
 };
 
 pub(super) const BLOCK_BYTES: usize = 16 * 1024;
-const BLOCK_HEADER: usize = 5;
+pub(super) const BLOCK_HEADER: usize = 5;
 
 /// Capacity of the single caller-owned block buffer, including the stored-block header.
 pub const STORED_SCRATCH_BYTES: usize = BLOCK_BYTES + BLOCK_HEADER;
@@ -15,7 +15,7 @@ pub const STORED_SCRATCH_BYTES: usize = BLOCK_BYTES + BLOCK_HEADER;
 /// Byte scratch required for fixed encoding, including the plain and candidate block.
 pub const FIXED_SCRATCH_BYTES: usize = STORED_SCRATCH_BYTES + CANDIDATE_BYTES;
 
-const fn header(format: Format) -> &'static [u8] {
+pub(super) const fn header(format: Format) -> &'static [u8] {
     match format {
         Format::Raw => &[],
         Format::Zlib => &[0x78, 0x01],
@@ -24,7 +24,7 @@ const fn header(format: Format) -> &'static [u8] {
     }
 }
 
-const fn footer_bytes(format: Format) -> usize {
+pub(super) const fn footer_bytes(format: Format) -> usize {
     match format {
         Format::Raw => 0,
         Format::Zlib => 4,
@@ -71,7 +71,7 @@ pub enum EncodeError {
 
 impl EncodeLimits {
     /// All writers know the logical block count from plaintext length.
-    fn allows_input(self, plain_bytes: usize) -> Result<(), EncodeError> {
+    pub(super) fn allows_input(self, plain_bytes: usize) -> Result<(), EncodeError> {
         if plain_bytes > self.input_bytes {
             return Err(EncodeError::InputLimit);
         }
@@ -143,14 +143,14 @@ fn block_header(bytes: &mut [u8], length: u16, final_block: bool) {
     bytes[3..5].copy_from_slice(&(!length).to_le_bytes());
 }
 
-const fn initial_checksum(format: Format) -> u32 {
+pub(super) const fn initial_checksum(format: Format) -> u32 {
     match format {
         Format::Gzip => u32::MAX,
         Format::Raw | Format::Zlib => 1,
     }
 }
 
-fn update_checksum(format: Format, checksum: u32, bytes: &[u8]) -> u32 {
+pub(super) fn update_checksum(format: Format, checksum: u32, bytes: &[u8]) -> u32 {
     match format {
         Format::Raw => checksum,
         Format::Zlib => adler32(bytes, checksum),
@@ -158,7 +158,7 @@ fn update_checksum(format: Format, checksum: u32, bytes: &[u8]) -> u32 {
     }
 }
 
-fn footer(format: Format, checksum: u32, total: usize, bytes: &mut [u8]) {
+pub(super) fn footer(format: Format, checksum: u32, total: usize, bytes: &mut [u8]) {
     match format {
         Format::Raw => (),
         Format::Zlib => bytes[..4].copy_from_slice(&checksum.to_be_bytes()),
@@ -534,7 +534,7 @@ impl Writer {
 }
 
 /// A stored header can finish the previous fixed byte before aligning LEN and NLEN.
-fn write_aligned_stored(out: &mut [u8; CANDIDATE_BYTES], plain: &[u8], carry: Carry, final_block: bool) -> usize {
+pub(super) fn write_aligned_stored(out: &mut [u8], plain: &[u8], carry: Carry, final_block: bool) -> usize {
     let extra = usize::from(carry.width > 5);
     let count = write_block(&mut out[extra..], plain, false) + extra;
     out[0] = (carry.bits | (u16::from(final_block) << carry.width)) as u8;
