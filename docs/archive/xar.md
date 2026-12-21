@@ -69,11 +69,13 @@ authenticity mechanism. Unknown member digest labels remain inert metadata; veri
 Explicit `verify: false` leaves their status pending. MD5 verification is not implemented.
 
 Heap `offset` and `length` identify stored bytes; `size` is the decoded length. Stored `application/octet-stream` data
-requires equal stored/decoded lengths. Native XAR's `application/x-gzip` member encoding uses a **zlib** stream, not a
-gzip container, and is decoded through the existing native compression module. Bzip2, LZMA, encryption, inline content,
-and whole-heap transforms have no read implementation. Recognized transform declarations fail explicitly; this is not an
-arbitrary XAR-extension interpreter. Unsupported member codecs can be indexed but cannot be read. No codec SDK or
-fallback dependency is acquired.
+requires equal stored/decoded lengths. Native XAR's `application/x-gzip` member encoding uses a zlib stream. When
+`DecompressionStream` is available, XAR uses it for the TOC and compressed members. On restricted runtimes, the
+TypeScript fallback verifies one zlib member with a 32 KiB window and no preset dictionary. The raw compressed payload
+and exact decoded length each have a 64 KiB limit in that fallback. It verifies Adler-32 before returning bytes. Bzip2,
+LZMA, encryption, inline content, and whole-heap transforms have no read implementation. Recognized transform
+declarations fail explicitly; this is not an arbitrary XAR-extension interpreter. Unsupported member codecs can be
+indexed but cannot be read. No codec SDK or fallback dependency is acquired.
 
 File IDs and logical paths must be unique. Names are single UTF8 components; empty names, dot components, slash,
 backslash, control characters, and encoded-name attributes are refused. Paths are metadata, never host destinations.
