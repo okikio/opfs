@@ -16,11 +16,12 @@ export type DeflateWrite = (
   maxOutputBytes?: number,
 ) => Uint8Array;
 
-/** Calculate the ABI's exact output extent before the JavaScript adapter allocates it. */
+/** Validate the exact stored length or reserve a bounded fixed output before allocating. */
 export function admitDeflateWrite(
   source: Uint8Array,
   format: DeflateFormat,
   maxOutputBytes = 32 * 1024 * 1024,
+  fixed = false,
 ) {
   if (!isBytes(source)) throw new TypeError("DEFLATE input must be readable bytes.");
   if (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 0) {
@@ -30,14 +31,23 @@ export function admitDeflateWrite(
   const bytes = toView(source);
   if (bytes.length > 16 * 1024 * 1024) checkDeflateStatus(-10);
   const length = storedSize(format, bytes.length);
-  if (length > maxOutputBytes) checkDeflateStatus(-10);
-  return { bytes, mode, length };
+  if ((fixed ? storedSize(format, 0) - 3 : length) > maxOutputBytes) checkDeflateStatus(-10);
+  return { bytes, mode, length: Math.min(length, maxOutputBytes) };
 }
 
 /** Each full 16 KiB block and the mandatory final block carry a five-byte header. */
 function storedSize(format: DeflateFormat, length: number): number {
   const framing = format === "gzip" ? 18 : format === "deflate" ? 6 : 0;
   return length + (Math.floor(length / 16384) + 1) * 5 + framing;
+}
+
+/** The fixed ABI returns its actual extent on success, or a negative status. */
+export function fixedWritten(result: number, capacity: number): number {
+  if (result < 0) checkDeflateStatus(result);
+  if (!Number.isInteger(result) || result <= 0 || result > capacity) {
+    throw new TypeError("The DEFLATE writer returned an invalid encoded size.");
+  }
+  return result;
 }
 
 export function admitDeflate(source: Uint8Array, format: Parameters<DeflateRead>[1], length: number) {
@@ -74,26 +84,26 @@ export interface DeflateDecoder extends Disposable {
 /** Open one independent, bounded DEFLATE stream. */
 export type CreateDeflateDecoder = (format: DeflateFormat, limits?: DeflateLimits) => DeflateDecoder;
 
-/** Cumulative limits for a foreign stored encoder. Byte limits are unsigned 32-bit counts. */
+/** Cumulative limits for a foreign DEFLATE encoder. Byte limits are unsigned 32-bit counts. */
 export interface DeflateEncodeLimits {
   readonly maxSourceBytes?: number;
   readonly maxOutputBytes?: number;
   readonly maxBlocks?: number;
 }
 
-/** Stateful stored encoder with the same progress and disposal protocol as the decoder. */
+/** Stateful DEFLATE encoder with the same progress and disposal protocol as the decoder. */
 export type DeflateEncoder = DeflateDecoder;
 
-/** Open one bounded raw, zlib or gzip stored stream. */
+/** Open one bounded raw, zlib or gzip encoding stream. */
 export type CreateDeflateEncoder = (format: DeflateFormat, limits?: DeflateEncodeLimits) => DeflateEncoder;
 
-export function admitDeflateEncodeStream(format: DeflateFormat, limits: DeflateEncodeLimits = {}) {
+export function admitDeflateEncodeStream(format: DeflateFormat, limits: DeflateEncodeLimits = {}, fixed = false) {
   const args = admitDeflateStream(format, {
     maxSourceBytes: limits.maxSourceBytes ?? 64 * 1024 * 1024,
     maxDecodedBytes: limits.maxOutputBytes ?? 16 * 1024 * 1024,
     maxBlocks: limits.maxBlocks ?? 1_048_576,
   });
-  if (args[2] < storedSize(format, 0) || args[3] === 0) checkDeflateStatus(-10);
+  if (args[2] < storedSize(format, 0) - (fixed ? 3 : 0) || args[3] === 0) checkDeflateStatus(-10);
   return args;
 }
 

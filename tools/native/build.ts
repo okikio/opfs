@@ -110,6 +110,8 @@ if (import.meta.main) {
         typeof exports.opfs_xz_read !== "function" || typeof exports.opfs_s3_check !== "function" ||
         typeof exports.opfs_binhex_read !== "function" || typeof exports.opfs_deflate_write !== "function" ||
         typeof exports.opfs_deflate_write_open !== "function" ||
+        typeof exports.opfs_deflate_fixed_open !== "function" ||
+        typeof exports.opfs_deflate_fixed_write !== "function" ||
         probe?.() !== Number(simd)
       ) {
         throw new Error(`Invalid range exports in the ${variant} Wasm build.`);

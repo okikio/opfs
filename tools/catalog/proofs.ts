@@ -259,7 +259,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["ts_transfer_workers", "ts_sab_workers", ...wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"])],
     component: true,
     scope:
-      "Stored raw DEFLATE, zlib and gzip writes with transferred and shared buffers using TypeScript or private Wasm.",
+      "Fixed raw DEFLATE, zlib and gzip writes with transferred and shared buffers using TypeScript or private Wasm.",
     commands: [["mise", "run", "test:browser", "--", "encode.spec.ts"]],
   },
   {
@@ -286,7 +286,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["c_abi", "napi_rs"],
     component: true,
     scope:
-      "C ABI and Node-API verify buffered and incremental raw, zlib and gzip reads and stored writes, including cancellation.",
+      "C ABI and Node-API verify buffered and incremental raw, zlib and gzip reads and both write strategies, including cancellation.",
     commands: [
       ["mise", "run", "build:native"],
       ["node", "--test", "tests/native/ffi.native.test.ts", "tests/native/addon.native.test.ts"],
@@ -299,7 +299,7 @@ export const proofs: readonly ProofType[] = [
     lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
     component: true,
     scope:
-      "Raw, inline and gzip Wasm artifacts verify buffered and incremental raw, zlib and gzip reads and stored writes.",
+      "Raw, inline and gzip Wasm verify buffered and incremental raw, zlib and gzip reads and both write strategies.",
     commands: [["node", "--test", "tests/native/deflate.test.ts"]],
   },
   {
@@ -330,7 +330,7 @@ export const proofs: readonly ProofType[] = [
     lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
     component: true,
     scope:
-      "Concurrent buffered and incremental stored writes with shared Wasm memory, including refusals without changing the destination.",
+      "Concurrent buffered and incremental stored and fixed writes using shared Wasm memory, including untouched destinations on refusal.",
     commands: [
       ["mise", "run", "build:wasm", "--", "--shared"],
       ["mise", "run", "test:browser", "--", "encode.spec.ts", "-g", "one shared Wasm memory"],

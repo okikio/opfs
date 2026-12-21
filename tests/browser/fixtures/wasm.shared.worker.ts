@@ -2,7 +2,15 @@
 
 /** One lane in the shared Wasm qualification fixture. */
 export interface SharedWasmRequestType {
-  readonly operation: "xz" | "binhex" | "deflate" | "deflate-stream" | "deflate-write" | "deflate-write-stream";
+  readonly operation:
+    | "xz"
+    | "binhex"
+    | "deflate"
+    | "deflate-stream"
+    | "deflate-write"
+    | "deflate-write-stream"
+    | "deflate-fixed"
+    | "deflate-fixed-stream";
   readonly flags: number;
   readonly module: WebAssembly.Module;
   readonly memory: WebAssembly.Memory;
@@ -31,6 +39,14 @@ interface ExportsType {
   readonly opfs_deflate_read: (input: number, length: number, format: number, output: number, size: number) => number;
   readonly opfs_deflate_write: (input: number, length: number, format: number, output: number, size: number) => number;
   readonly opfs_deflate_write_open: (format: number, input: number, output: number, blocks: number) => number;
+  readonly opfs_deflate_fixed_open: (format: number, input: number, output: number, blocks: number) => number;
+  readonly opfs_deflate_fixed_write: (
+    input: number,
+    length: number,
+    format: number,
+    output: number,
+    size: number,
+  ) => number;
   readonly opfs_deflate_open: (format: number, input: number, output: number, blocks: number) => number;
   readonly opfs_deflate_step: (
     handle: number,
@@ -47,14 +63,18 @@ interface ExportsType {
 
 /** Exercise the raw ABI over several calls while this Worker owns its stack, TLS and destination range. */
 function streamDeflate(lane: ExportsType, data: SharedWasmRequestType): number {
-  const open = data.operation === "deflate-write-stream" ? lane.opfs_deflate_write_open : lane.opfs_deflate_open;
+  const open = data.operation === "deflate-fixed-stream"
+    ? lane.opfs_deflate_fixed_open
+    : data.operation === "deflate-write-stream"
+    ? lane.opfs_deflate_write_open
+    : lane.opfs_deflate_open;
   const handle = open(data.flags, data.length, data.size, 16);
   if (!handle) throw new RangeError("Shared Wasm could not open a DEFLATE stream.");
   try {
     let read = 0;
     let written = 0;
     while (true) {
-      const offered = Math.min(data.operation === "deflate-write-stream" ? 719 : 29, data.length - read);
+      const offered = Math.min(data.operation === "deflate-stream" ? 29 : 719, data.length - read);
       const space = Math.min(513, data.size - written);
       const status = lane.opfs_deflate_step(
         handle,
@@ -83,6 +103,14 @@ function streamDeflate(lane: ExportsType, data: SharedWasmRequestType): number {
   }
 }
 
+/** The fixed ABI returns an extent, while this fixture reports zero on full success. */
+function writeFixed(lane: ExportsType, data: SharedWasmRequestType): number {
+  const written = lane.opfs_deflate_fixed_write(data.input, data.length, data.flags, data.output, data.size);
+  if (written < 0) return written;
+  if (written !== data.size) throw new Error("Shared fixed DEFLATE completion was short.");
+  return 0;
+}
+
 /** Every worker receives distinct stack and TLS allocations from the owner. */
 globalThis.addEventListener("message", ({ data }: MessageEvent<SharedWasmRequestType>) => {
   try {
@@ -102,6 +130,8 @@ globalThis.addEventListener("message", ({ data }: MessageEvent<SharedWasmRequest
       ? lane.opfs_deflate_read(data.input, data.length, data.flags, data.output, data.size)
       : data.operation === "deflate-write"
       ? lane.opfs_deflate_write(data.input, data.length, data.flags, data.output, data.size)
+      : data.operation === "deflate-fixed"
+      ? writeFixed(lane, data)
       : streamDeflate(lane, data);
     Atomics.add(control, 2, 1);
     globalThis.postMessage({ status });

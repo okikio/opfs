@@ -468,6 +468,15 @@ pub extern "C" fn opfs_deflate_write_open(format: u32, input: u32, output: u32, 
     }
 }
 
+/// Opens a fixed-match encoder. Advance with opfs_deflate_step and release with opfs_close.
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_deflate_fixed_open(format: u32, input: u32, output: u32, blocks: u32) -> u32 {
+    match opfs_core::deflate::binding::StreamingWriter::fixed(format, input, output, blocks) {
+        Ok(state) => open(State::DeflateWriter(Box::new(state))),
+        Err(_) => 0,
+    }
+}
+
 /// Advances a stream and writes two little-endian u32 counts, consumed input and written output.
 /// A negative status leaves the output and receipt untouched. Status 2 confirms exact EOF.
 ///
@@ -592,6 +601,41 @@ pub unsafe extern "C" fn opfs_deflate_write(
         // SAFETY: caller memory is writable for exactly length bytes and disjoint from the private result.
         unsafe { core::ptr::copy_nonoverlapping(encoded.as_ptr(), destination, encoded.len()) };
         OK
+    })
+}
+
+/// Write raw, zlib or gzip using fixed matches. Returns the written size or a negative status.
+/// A refused call leaves the destination untouched. An empty source may use a null pointer.
+///
+/// # Safety
+/// Source and destination must be valid and disjoint for their declared extents. The source stays
+/// immutable and the destination stays exclusively writable until the call returns.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_deflate_fixed_write(
+    source: *const u8,
+    source_len: usize,
+    format: u32,
+    destination: *mut u8,
+    capacity: u32,
+) -> i32 {
+    guard(|| {
+        use opfs_core::deflate::binding;
+        if source_len > binding::MAX_OUTPUT || capacity as usize > binding::MAX_INPUT {
+            return binding::BUDGET;
+        }
+        if destination.is_null() && capacity != 0 {
+            return RANGE;
+        }
+        let Some(source) = input(source, source_len) else {
+            return RANGE;
+        };
+        let encoded = match binding::write_fixed(source, format, capacity) {
+            Ok(bytes) => bytes,
+            Err(status) => return status,
+        };
+        // SAFETY: a successful fixed frame is nonempty and fits the writable, disjoint destination.
+        unsafe { core::ptr::copy_nonoverlapping(encoded.as_ptr(), destination, encoded.len()) };
+        encoded.len() as i32
     })
 }
 
@@ -735,6 +779,30 @@ mod tests {
                 ),
                 STALE
             );
+        }
+    }
+
+    #[test]
+    fn deflate_fixed_write_publishes_only_the_actual_extent() {
+        let source = [b'A'; 512];
+        let mut out = [0xa5; 64];
+        // SAFETY: the pointers name separate valid regions for the given lengths.
+        unsafe {
+            let packed = opfs_deflate_fixed_write(source.as_ptr(), source.len(), 2, out.as_mut_ptr(), 64);
+            assert!(packed > 0 && packed < 64);
+            assert!(out[packed as usize..].iter().all(|&byte| byte == 0xa5));
+            let mut recovered = [0xa5; 512];
+            assert_eq!(
+                opfs_deflate_read(out.as_ptr(), packed as usize, 2, recovered.as_mut_ptr(), 512),
+                OK
+            );
+            assert_eq!(recovered, source);
+            out.fill(0xa5);
+            assert_eq!(
+                opfs_deflate_fixed_write(source.as_ptr(), source.len(), 2, out.as_mut_ptr(), packed as u32 - 1),
+                opfs_core::deflate::binding::BUDGET
+            );
+            assert_eq!(out, [0xa5; 64]);
         }
     }
 

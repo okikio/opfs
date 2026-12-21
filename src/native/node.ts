@@ -58,9 +58,16 @@ export interface NodeAddon {
     step(input: Uint8Array, capacity: number, finalInput: boolean): { read: number; status: number; bytes: Uint8Array };
     close(): void;
   };
-  readonly DeflateEncoder?: NodeAddon["DeflateStream"];
+  readonly DeflateEncoder?: new (
+    format: number,
+    input: number,
+    output: number,
+    blocks: number,
+    fixed?: boolean,
+  ) => InstanceType<NonNullable<NodeAddon["DeflateStream"]>>;
   deflateRead?(source: Uint8Array, format: number, length: number): Uint8Array;
   deflateWrite?(source: Uint8Array, format: number, length: number): Uint8Array;
+  deflateFixedWrite?(source: Uint8Array, format: number, capacity: number): Uint8Array;
   binhexRead?(source: Uint8Array, offset: number, length: number, flags: number): { bytes: Uint8Array; status: number };
   xzRead?(source: Uint8Array, offset: number, length: number): Uint8Array;
   /** Advances a CRC-32 register over `bytes`. */
@@ -101,6 +108,8 @@ export interface NodeNative extends Native {
   readonly readDeflate: DeflateRead;
   /** Writes one bounded DEFLATE stream using stored blocks. */
   readonly writeDeflate: DeflateWrite;
+  /** Writes one bounded DEFLATE stream using fixed matches with stored fallback. */
+  readonly writeFixedDeflate: DeflateWrite;
   /** Reads a verified range from a buffered XZ stream. */
   readonly readXz: (source: Uint8Array, offset: number, length: number) => Uint8Array;
   /** Advances a CRC-32 register over `bytes`, as `crc32` in `src/hash.ts` does. */
@@ -129,10 +138,11 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     throw new TypeError(`The addon speaks protocol ${addon.ABI_VERSION}; this adapter needs ${NODE_ABI_VERSION}.`);
   }
   const bindDeflate = (
-    Stream: NonNullable<NodeAddon["DeflateStream"]>,
+    Stream: NonNullable<NodeAddon["DeflateEncoder"]>,
     args: ReturnType<typeof admitDeflateStream>,
+    fixed?: boolean,
   ): ReturnType<CreateDeflateDecoder> => {
-    const stream = new Stream(...args);
+    const stream = fixed ? new Stream(...args, true) : new Stream(...args);
     let closed = false;
     return {
       step(input, capacity, finalInput = false) {
@@ -165,10 +175,28 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   const createDeflateEncoder: CreateDeflateEncoder | undefined = Encoder &&
     ((format, limits) => bindDeflate(Encoder, admitDeflateEncodeStream(format, limits)));
 
+  const createFixedDeflateEncoder: CreateDeflateEncoder | undefined = Encoder && addon.deflateFixedWrite &&
+    ((format, limits) => bindDeflate(Encoder, admitDeflateEncodeStream(format, limits, true), true));
+  function write(source: Uint8Array, format: Parameters<DeflateWrite>[1], limit: number | undefined, fixed: boolean) {
+    const encode = fixed ? addon.deflateFixedWrite : addon.deflateWrite;
+    if (!encode) throw new TypeError("This addon build does not expose the requested DEFLATE writer.");
+    const { bytes, mode, length } = admitDeflateWrite(source, format, limit, fixed);
+    try {
+      return encode.call(addon, toRequestBytes(bytes), mode, length);
+    } catch (error) {
+      if (error instanceof Error) {
+        const status = /^DEFLATE write failed \((-\d+)\)$/.exec(error.message)?.[1];
+        if (status) checkDeflateStatus(Number(status));
+      }
+      throw error;
+    }
+  }
+
   return {
     backend: "node",
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
+    ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
     checkS3(frame) {
       if (!addon.s3Check) throw new TypeError("This addon build does not expose S3.");
       if (frame.length > 2048) return -23;
@@ -187,19 +215,8 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
         throw error;
       }
     },
-    writeDeflate(source, format, maxOutputBytes) {
-      if (!addon.deflateWrite) throw new TypeError("This addon build does not expose DEFLATE writing.");
-      const { bytes, mode, length } = admitDeflateWrite(source, format, maxOutputBytes);
-      try {
-        return addon.deflateWrite(toRequestBytes(bytes), mode, length);
-      } catch (error) {
-        if (error instanceof Error) {
-          const status = /^DEFLATE write failed \((-\d+)\)$/.exec(error.message)?.[1];
-          if (status) checkDeflateStatus(Number(status));
-        }
-        throw error;
-      }
-    },
+    writeDeflate: (source, format, limit) => write(source, format, limit, false),
+    writeFixedDeflate: (source, format, limit) => write(source, format, limit, true),
     readBinHex(source, fork, offset, length, options) {
       if (!addon.binhexRead) throw new TypeError("This addon build does not expose BinHex.");
       const { bytes, flags } = admitBinHex(source, fork, offset, length, options);

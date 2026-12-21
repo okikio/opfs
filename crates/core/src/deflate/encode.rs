@@ -266,6 +266,18 @@ struct FixedWork<'a> {
     positions: &'a mut [u16; FIXED_MATCH_SLOTS],
 }
 
+impl<'a> FixedWork<'a> {
+    fn split(
+        scratch: &'a mut [u8],
+        positions: &'a mut [u16],
+    ) -> Result<(&'a mut [u8; STORED_SCRATCH_BYTES], Self), EncodeError> {
+        let (plain, candidate) = scratch.split_first_chunk_mut().ok_or(EncodeError::Scratch)?;
+        let (bytes, _) = candidate.split_first_chunk_mut().ok_or(EncodeError::Scratch)?;
+        let (positions, _) = positions.split_first_chunk_mut().ok_or(EncodeError::Scratch)?;
+        Ok((plain, Self { bytes, positions }))
+    }
+}
+
 impl<'a> FixedEncoder<'a> {
     /// Start with caller-owned scratch for the plain block, candidate bytes and match index.
     ///
@@ -277,13 +289,11 @@ impl<'a> FixedEncoder<'a> {
         positions: &'a mut [u16],
         limits: EncodeLimits,
     ) -> Result<Self, EncodeError> {
-        let (plain, candidate) = scratch.split_first_chunk_mut().ok_or(EncodeError::Scratch)?;
-        let (bytes, _) = candidate.split_first_chunk_mut().ok_or(EncodeError::Scratch)?;
-        let (positions, _) = positions.split_first_chunk_mut().ok_or(EncodeError::Scratch)?;
+        let (scratch, candidate) = FixedWork::split(scratch, positions)?;
         Ok(Self {
-            scratch: plain,
-            candidate: FixedWork { bytes, positions },
-            writer: Writer::with_policy(format, limits, true)?,
+            scratch,
+            candidate,
+            writer: Writer::new_fixed(format, limits)?,
         })
     }
 
@@ -318,6 +328,23 @@ pub(super) struct Writer {
 impl Writer {
     pub(super) fn new(format: Format, limits: EncodeLimits) -> Result<Self, EncodeError> {
         Self::with_policy(format, limits, false)
+    }
+
+    pub(super) fn new_fixed(format: Format, limits: EncodeLimits) -> Result<Self, EncodeError> {
+        Self::with_policy(format, limits, true)
+    }
+
+    #[cfg(feature = "alloc")]
+    pub(super) fn step_fixed(
+        &mut self,
+        scratch: &mut [u8],
+        positions: &mut [u16],
+        input: &[u8],
+        output: &mut [u8],
+        final_input: bool,
+    ) -> Result<Step, EncodeError> {
+        let (plain, mut candidate) = FixedWork::split(scratch, positions)?;
+        self.step::<true>(plain, Some(&mut candidate), input, output, final_input)
     }
 
     fn with_policy(format: Format, limits: EncodeLimits, fixed: bool) -> Result<Self, EncodeError> {

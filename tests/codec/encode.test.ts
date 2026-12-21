@@ -102,6 +102,34 @@ describe("portable DEFLATE encoding", () => {
     }
   });
 
+  it("keeps the chosen wire strategy when the supplied backend lacks it", async () => {
+    const bytes = new Uint8Array(16384).fill(65);
+    const portableFixed = await collect(compressStream(input(bytes, 1025), "gzip", { portableCompression: "fixed" }));
+    const fallback = await collect(compressStream(input(bytes, 1025), "gzip", {
+      compressionStrategy: "fixed",
+      native: {
+        backend: "wasm",
+        createDeflateEncoder() {
+          throw new Error("The stored writer must not receive a fixed request.");
+        },
+      },
+    }));
+    expect(fallback).toEqual(portableFixed);
+
+    const portableStored = await collect(compressStream(input(bytes, 1025), "gzip", {
+      compressionStrategy: "fixed",
+      portableCompression: "stored",
+      native: {
+        backend: "wasm",
+        createFixedDeflateEncoder() {
+          throw new Error("The explicit portable strategy takes precedence.");
+        },
+      },
+    }));
+    expect(portableStored.length).toBe(bytes.length + 28);
+    expect(new Uint8Array(gunzipSync(portableStored))).toEqual(bytes);
+  });
+
   it("joins unaligned fixed and stored blocks in both directions", async () => {
     const block = 16384;
     const expected = new Uint8Array(3 * block + 61);

@@ -4,8 +4,8 @@ use alloc::vec::Vec;
 
 use super::encode::Writer;
 use super::{
-    EncodeError, EncodeLimits, Error, Format, FrameDecoder, Limits, STORED_SCRATCH_BYTES, Status, Step, decode,
-    encode_stored, stored_size,
+    EncodeError, EncodeLimits, Error, FIXED_MATCH_SLOTS, FIXED_SCRATCH_BYTES, Format, FrameDecoder, Limits,
+    STORED_SCRATCH_BYTES, Status, Step, decode, encode_fixed, encode_stored, stored_size,
 };
 
 /// Maximum admitted compressed bytes per binding call.
@@ -81,6 +81,43 @@ pub fn write(input: &[u8], format: u32, length: u32) -> Result<Vec<u8>, i32> {
     Ok(output)
 }
 
+/// Encode one fixed or stored stream into private memory, up to the supplied capacity.
+/// # Errors
+/// Rejects an invalid selector, budget or allocation before publishing bytes.
+pub fn write_fixed(input: &[u8], format: u32, capacity: u32) -> Result<Vec<u8>, i32> {
+    let capacity = capacity as usize;
+    if input.len() > MAX_OUTPUT || capacity > MAX_INPUT {
+        return Err(BUDGET);
+    }
+    let format = framing(format)?;
+    let bound = stored_size(format, input.len()).ok_or(BUDGET)?.min(capacity);
+    let mut scratch = zeros(FIXED_SCRATCH_BYTES)?;
+    let mut index = zeros(FIXED_MATCH_SLOTS)?;
+    let mut output = zeros(bound)?;
+    let limits = EncodeLimits {
+        input_bytes: input.len(),
+        output_bytes: bound,
+        blocks: MAX_BLOCKS as usize,
+    };
+    let written = encode_fixed(format, input, &mut output, &mut scratch, &mut index, limits).map_err(encode_status)?;
+    output.truncate(written);
+    Ok(output)
+}
+
+fn zeros<T: Copy + Default>(length: usize) -> Result<Vec<T>, i32> {
+    let mut values = Vec::new();
+    values.try_reserve_exact(length).map_err(|_| BUDGET)?;
+    values.resize(length, T::default());
+    Ok(values)
+}
+
+fn encode_status(error: EncodeError) -> i32 {
+    match error {
+        EncodeError::Scratch | EncodeError::InputLimit | EncodeError::OutputLimit | EncodeError::BlockLimit => BUDGET,
+        EncodeError::FinalInput | EncodeError::Failed => INVALID,
+    }
+}
+
 /// Largest input or output span in one foreign call.
 pub const QUANTUM: usize = 65536;
 
@@ -145,12 +182,13 @@ impl Streaming {
     }
 }
 
-/// A foreign stored encoder with private scratch and reusable output staging.
+/// A foreign encoder with private scratch and reusable output staging.
 #[derive(Clone, Debug)]
 pub struct StreamingWriter {
     writer: Writer,
     scratch: Vec<u8>,
     staging: Vec<u8>,
+    positions: Option<Vec<u16>>,
 }
 
 impl StreamingWriter {
@@ -158,6 +196,17 @@ impl StreamingWriter {
     /// # Errors
     /// Rejects an invalid format or budgets that cannot admit an empty stream.
     pub fn new(format: u32, input: u32, output: u32, blocks: u32) -> Result<Self, i32> {
+        Self::with_mode(format, input, output, blocks, false)
+    }
+
+    /// Open a fixed-match writer with the shared format selector and cumulative limits.
+    /// # Errors
+    /// Rejects invalid framing, insufficient budgets or allocation failure.
+    pub fn fixed(format: u32, input: u32, output: u32, blocks: u32) -> Result<Self, i32> {
+        Self::with_mode(format, input, output, blocks, true)
+    }
+
+    fn with_mode(format: u32, input: u32, output: u32, blocks: u32, fixed: bool) -> Result<Self, i32> {
         if blocks > MAX_BLOCKS {
             return Err(BUDGET);
         }
@@ -166,14 +215,25 @@ impl StreamingWriter {
             output_bytes: output as usize,
             blocks: blocks as usize,
         };
-        let writer = Writer::new(framing(format)?, limits).map_err(|_| BUDGET)?;
-        let mut scratch = Vec::new();
-        scratch.try_reserve_exact(STORED_SCRATCH_BYTES).map_err(|_| BUDGET)?;
-        scratch.resize(STORED_SCRATCH_BYTES, 0);
+        let format = framing(format)?;
+        let (writer, scratch, positions) = if fixed {
+            (
+                Writer::new_fixed(format, limits).map_err(encode_status)?,
+                zeros(FIXED_SCRATCH_BYTES)?,
+                Some(zeros(FIXED_MATCH_SLOTS)?),
+            )
+        } else {
+            (
+                Writer::new(format, limits).map_err(encode_status)?,
+                zeros(STORED_SCRATCH_BYTES)?,
+                None,
+            )
+        };
         Ok(Self {
             writer,
             scratch,
             staging: Vec::new(),
+            positions,
         })
     }
 
@@ -191,16 +251,15 @@ impl StreamingWriter {
                 .map_err(|_| BUDGET)?;
             self.staging.resize(capacity, 0);
         }
-        let scratch = self.scratch.first_chunk_mut().ok_or(BUDGET)?;
-        let step = self
-            .writer
-            .step_stored(scratch, input, &mut self.staging[..capacity], final_input)
-            .map_err(|error| match error {
-                EncodeError::Scratch | EncodeError::InputLimit | EncodeError::OutputLimit | EncodeError::BlockLimit => {
-                    BUDGET
-                }
-                EncodeError::FinalInput | EncodeError::Failed => INVALID,
-            })?;
+        let target = &mut self.staging[..capacity];
+        let step = if let Some(positions) = &mut self.positions {
+            self.writer
+                .step_fixed(&mut self.scratch, positions, input, target, final_input)
+        } else {
+            let scratch = self.scratch.first_chunk_mut().ok_or(BUDGET)?;
+            self.writer.step_stored(scratch, input, target, final_input)
+        }
+        .map_err(encode_status)?;
         Ok((step, &self.staging[..step.written]))
     }
 }

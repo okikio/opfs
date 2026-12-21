@@ -19,6 +19,8 @@ export interface CompressionOptionsType extends FormatLimitsType, NativeOptionsT
   readonly signal?: AbortSignal;
   /** Force the TypeScript writer for raw DEFLATE, zlib or gzip. The fixed mode can emit stored blocks. */
   readonly portableCompression?: "fixed" | "stored";
+  /** Choose a DEFLATE strategy on the selected backend, with the same TypeScript strategy as fallback. */
+  readonly compressionStrategy?: "fixed" | "stored";
   /** Maximum acquired producer chunk, before splitting it into codec input. Default 64 KiB. */
   readonly maxChunkBytes?: number;
   /** Maximum bytes submitted in one native write. Default 1024; must not exceed 64 KiB. */
@@ -89,14 +91,21 @@ export function codecStream(
     throw unsupported("Unknown compression profile.");
   }
   signal?.throwIfAborted();
-  const createEncoder = options.native?.createDeflateEncoder?.bind(options.native);
   let writer: DeflateEncoder | undefined;
-  const portable = mode === "compress" ? options.portableCompression : undefined;
-  if (portable !== undefined && portable !== "fixed" && portable !== "stored") {
-    throw new TypeError("Unknown portable compression strategy.");
+  const strategy = mode === "compress" ? options.compressionStrategy : undefined;
+  const explicitPortable = mode === "compress" ? options.portableCompression : undefined;
+  for (const value of [strategy, explicitPortable]) {
+    if (value !== undefined && value !== "fixed" && value !== "stored") {
+      throw new TypeError("Unknown DEFLATE compression strategy.");
+    }
   }
-  const codec = mode === "compress" && portable === undefined && createEncoder &&
-      (format === "gzip" || format === "deflate" || format === "deflate-raw")
+  const native = options.native;
+  const framedDeflate = format === "gzip" || format === "deflate" || format === "deflate-raw";
+  const createEncoder = framedDeflate
+    ? (strategy === "fixed" ? native?.createFixedDeflateEncoder : native?.createDeflateEncoder)?.bind(native)
+    : undefined;
+  const portable = explicitPortable ?? (createEncoder ? undefined : strategy);
+  const codec = mode === "compress" && portable === undefined && createEncoder && framedDeflate
     ? encodeForeign(() => {
       return writer ??= createEncoder(format, {
         maxSourceBytes: Math.min(limits.maxSourceBytes, limits.maxDecodedBytes, 0xffffffff),

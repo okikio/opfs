@@ -148,6 +148,8 @@ export interface Native {
   readonly createDeflateDecoder?: CreateDeflateDecoder;
   /** Opens a bounded raw, zlib or gzip stored encoder. */
   readonly createDeflateEncoder?: CreateDeflateEncoder;
+  /** Opens a bounded raw, zlib or gzip fixed-match encoder. */
+  readonly createFixedDeflateEncoder?: CreateDeflateEncoder;
   /** Advances a CRC-32 register over `bytes`. The register starts at `0xffffffff`; the caller applies the final XOR. */
   readonly crc32?: (bytes: Uint8Array, state?: number) => number;
   /** Opens a CRC-64/XZ check. */

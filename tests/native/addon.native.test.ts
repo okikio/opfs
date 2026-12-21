@@ -8,6 +8,7 @@ import { equivalence } from "./kernels.ts";
 import {
   deflateEquivalence,
   deflateWriteEquivalence,
+  fixedDeflateEquivalence,
   streamingDeflateEquivalence,
   streamingDeflateWriteEquivalence,
 } from "#tests/native/deflate.ts";
@@ -27,10 +28,11 @@ describe("Node-API addon kernels", () => {
     await streamingDeflateEquivalence(native);
   });
 
-  it("writes exact stored raw, zlib and gzip streams", async () => {
+  it("writes exact stored and fixed raw, zlib and gzip streams", async () => {
     const native = createNodeNative(addon());
     await deflateWriteEquivalence(native.writeDeflate);
     await streamingDeflateWriteEquivalence(native);
+    await fixedDeflateEquivalence(native);
   });
 
   it("reads a verified BinHex fork through the addon", async () => {

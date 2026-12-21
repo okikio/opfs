@@ -3,6 +3,7 @@ import { openWasm, wasmDeliveries, wasmVariants } from "#harness/native.ts";
 import {
   deflateEquivalence,
   deflateWriteEquivalence,
+  fixedDeflateEquivalence,
   streamingDeflateEquivalence,
   streamingDeflateWriteEquivalence,
 } from "#tests/native/deflate.ts";
@@ -15,6 +16,7 @@ describe("DEFLATE Wasm readers and writers", () => {
         await deflateEquivalence(native.readDeflate);
         await deflateWriteEquivalence(native.writeDeflate);
         await streamingDeflateWriteEquivalence(native);
+        await fixedDeflateEquivalence(native);
         await streamingDeflateEquivalence(native);
       });
     }

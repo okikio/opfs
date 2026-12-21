@@ -30,6 +30,7 @@ async function encode(data: EncodeRequestType): Promise<ArrayBuffer> {
     : await createWasmNative(await fetch(variant === "simd" ? "/src/native/opfs-simd.wasm" : "/src/native/opfs.wasm"));
   const stream = compressStream(toByteStream(bytes), data.format, {
     native,
+    compressionStrategy: "fixed",
     inputChunkBytes: 719,
     outputChunkBytes: 257,
   });

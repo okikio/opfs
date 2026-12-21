@@ -7,6 +7,7 @@ import { equivalence } from "./kernels.ts";
 import {
   deflateEquivalence,
   deflateWriteEquivalence,
+  fixedDeflateEquivalence,
   streamingDeflateEquivalence,
   streamingDeflateWriteEquivalence,
 } from "#tests/native/deflate.ts";
@@ -42,10 +43,15 @@ describe("C ABI kernels through this runtime's FFI", () => {
     await streamingDeflateEquivalence(native);
   });
 
-  it("writes exact stored raw, zlib and gzip streams", async () => {
-    using native = createFfiNative(library, await host(), { deflateWrite: true, deflateWriteStreaming: true });
+  it("writes exact stored and fixed raw, zlib and gzip streams", async () => {
+    using native = createFfiNative(library, await host(), {
+      deflateWrite: true,
+      deflateWriteStreaming: true,
+      deflateWriteFixed: true,
+    });
     await deflateWriteEquivalence(native.writeDeflate);
     await streamingDeflateWriteEquivalence(native);
+    await fixedDeflateEquivalence(native);
   });
 
   it("reads a verified BinHex fork through the C ABI", async () => {

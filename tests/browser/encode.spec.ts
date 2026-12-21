@@ -106,3 +106,52 @@ test("DEFLATE writes concurrently into private ranges of one shared Wasm memory"
     });
   }
 });
+
+test("fixed DEFLATE writes concurrently into private ranges of one shared Wasm memory", async ({ page }) => {
+  test.skip(env.OPFS_TEST_DEFLATE_SHARED !== "1", "Run with the opt-in shared Wasm build.");
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const receipts = await page.evaluate(async () => {
+    const { readShared } = await import(
+      "/tests/browser/fixtures/wasm.shared.ts" as string
+    ) as typeof import("./fixtures/wasm.shared.ts");
+    const { compressStream } = await import("/src/codec/native.ts" as string) as typeof import("#src/codec/native.ts");
+    const plain = Uint8Array.from({ length: 32771 }, (_, index) => index % 251);
+    const formats = ["deflate-raw", "deflate", "gzip"] as const;
+    const wire = await Promise.all(
+      formats.map(async (format) =>
+        new Uint8Array(
+          await new Response(compressStream(new Blob([plain]).stream(), format, {
+            portableCompression: "fixed",
+          })).arrayBuffer(),
+        )
+      ),
+    );
+    const calls = wire.map((bytes, flags) => ({ source: 0, offset: 0, flags, size: bytes.length }));
+    const refused = { ...calls[0]!, size: calls[0]!.size - 1 };
+    const [buffered, streamed] = await Promise.all([
+      readShared("deflate-fixed", [plain], [...calls, refused]),
+      readShared("deflate-fixed-stream", [plain], calls),
+    ]);
+    const equal = (bytes: Uint8Array, at: number) =>
+      bytes.length === wire[at]!.length && bytes.every((byte, index) => byte === wire[at]![index]);
+    return buffered.map(({ outputs, statuses, simd }, at) => ({
+      statuses,
+      simd,
+      buffered: outputs.slice(0, 3).every(equal),
+      untouched: outputs[3]!.every((byte) => byte === 0xa5),
+      streamed: streamed[at]!.statuses,
+      equal: streamed[at]!.outputs.every(equal),
+    }));
+  });
+  expect(receipts).toHaveLength(6);
+  for (const receipt of receipts) {
+    expect(receipt).toEqual({
+      statuses: [0, 0, 0, -10],
+      simd: true,
+      buffered: true,
+      untouched: true,
+      streamed: [0, 0, 0],
+      equal: true,
+    });
+  }
+});

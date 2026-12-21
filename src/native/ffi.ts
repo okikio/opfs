@@ -33,6 +33,7 @@ import {
   type DeflateRead,
   deflateStep,
   type DeflateWrite,
+  fixedWritten,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
@@ -85,6 +86,7 @@ export interface FfiSymbolsType {
   /** Reads an XZ range into caller memory. Zero reports success. */
   opfs_deflate_open?(format: number, input: number, output: number, blocks: number): number;
   opfs_deflate_write_open?(format: number, input: number, output: number, blocks: number): number;
+  opfs_deflate_fixed_open?(format: number, input: number, output: number, blocks: number): number;
   opfs_deflate_step?(
     handle: number,
     input: Uint8Array,
@@ -96,6 +98,7 @@ export interface FfiSymbolsType {
   ): number;
   opfs_deflate_read?(source: Uint8Array, size: number, format: number, out: Uint8Array, length: number): number;
   opfs_deflate_write?(source: Uint8Array, size: number, format: number, out: Uint8Array, length: number): number;
+  opfs_deflate_fixed_write?(source: Uint8Array, size: number, format: number, out: Uint8Array, length: number): number;
   opfs_binhex_read?(
     source: Uint8Array,
     size: number,
@@ -183,6 +186,8 @@ export interface FfiNative extends Native, Disposable {
   readonly readDeflate: DeflateRead;
   /** Writes one bounded DEFLATE stream using stored blocks. */
   readonly writeDeflate: DeflateWrite;
+  /** Writes one bounded DEFLATE stream using fixed matches with stored fallback. */
+  readonly writeFixedDeflate: DeflateWrite;
   /** Reads a verified, buffered range. Open the library with the XZ option. */
   readonly readXz: (source: Uint8Array, offset: number, length: number) => Uint8Array<ArrayBuffer>;
   /** Advances a CRC-32 register over `bytes`, as `crc32` in `src/hash.ts` does. */
@@ -211,6 +216,7 @@ function definitions(
     readonly deflateWrite?: boolean;
     readonly deflateStreaming?: boolean;
     readonly deflateWriteStreaming?: boolean;
+    readonly deflateWriteFixed?: boolean;
   },
 ) {
   const { pointer, size, u64, u32, i32 } = types;
@@ -218,7 +224,13 @@ function definitions(
     opfs_abi_version: shape([], u32),
     ...(options.deflateStreaming ? { opfs_deflate_open: shape([u32, u32, u32, u32], u32) } : {}),
     ...(options.deflateWriteStreaming ? { opfs_deflate_write_open: shape([u32, u32, u32, u32], u32) } : {}),
-    ...(options.deflateStreaming || options.deflateWriteStreaming
+    ...(options.deflateWriteFixed
+      ? {
+        opfs_deflate_fixed_open: shape([u32, u32, u32, u32], u32),
+        opfs_deflate_fixed_write: shape([pointer, size, u32, pointer, u32], i32),
+      }
+      : {}),
+    ...(options.deflateStreaming || options.deflateWriteStreaming || options.deflateWriteFixed
       ? { opfs_deflate_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32) }
       : {}),
     ...(options.deflate ? { opfs_deflate_read: shape([pointer, size, u32, pointer, u32], i32) } : {}),
@@ -259,6 +271,7 @@ export function createFfiNative(
     readonly deflateWrite?: boolean;
     readonly deflateStreaming?: boolean;
     readonly deflateWriteStreaming?: boolean;
+    readonly deflateWriteFixed?: boolean;
   } = {},
 ): FfiNative {
   let symbols: FfiSymbolsType;
@@ -395,16 +408,21 @@ export function createFfiNative(
 
   const openDeflate = symbols.opfs_deflate_open;
   const writeDeflate = symbols.opfs_deflate_write_open;
+  const openFixed = symbols.opfs_deflate_fixed_open;
   const runDeflate = symbols.opfs_deflate_step;
   const createDeflateDecoder: CreateDeflateDecoder | undefined = openDeflate && runDeflate &&
     ((format, limits) => bindDeflate(openDeflate, runDeflate, admitDeflateStream(format, limits)));
   const createDeflateEncoder: CreateDeflateEncoder | undefined = writeDeflate && runDeflate &&
     ((format, limits) => bindDeflate(writeDeflate, runDeflate, admitDeflateEncodeStream(format, limits)));
 
+  const createFixedDeflateEncoder: CreateDeflateEncoder | undefined = openFixed && runDeflate &&
+    ((format, limits) => bindDeflate(openFixed, runDeflate, admitDeflateEncodeStream(format, limits, true)));
+
   return {
     backend: "ffi",
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
+    ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
     checkS3(frame) {
       live();
       const check = symbols.opfs_s3_check;
@@ -430,6 +448,15 @@ export function createFfiNative(
       const output = new Uint8Array(length);
       checkDeflateStatus(write(toRequestBytes(bytes), bytes.length, mode, output, length));
       return output;
+    },
+    writeFixedDeflate(source, format, maxOutputBytes) {
+      live();
+      const write = symbols.opfs_deflate_fixed_write;
+      if (!write) throw new TypeError("Open the FFI library with fixed DEFLATE writing enabled.");
+      const { bytes, mode, length } = admitDeflateWrite(source, format, maxOutputBytes, true);
+      const output = new Uint8Array(length);
+      const written = fixedWritten(write(toRequestBytes(bytes), bytes.length, mode, output, length), length);
+      return written === length ? output : output.slice(0, written);
     },
     readBinHex(source, fork, offset, length, options) {
       live();

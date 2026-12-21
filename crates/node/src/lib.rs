@@ -358,7 +358,7 @@ impl DeflateStream {
     }
 }
 
-/// An independent stored encoder. The adapter closes its state explicitly on disposal.
+/// An independent DEFLATE encoder. The adapter closes its state explicitly on disposal.
 #[napi]
 pub struct DeflateEncoder {
     inner: Option<opfs_core::deflate::binding::StreamingWriter>,
@@ -366,10 +366,16 @@ pub struct DeflateEncoder {
 
 #[napi]
 impl DeflateEncoder {
-    /// Open a raw, zlib or gzip stored encoder with cumulative work limits.
+    /// Open a raw, zlib or gzip encoder with cumulative work limits.
     #[napi(constructor)]
-    pub fn new(format: u32, input: u32, output: u32, blocks: u32) -> napi::Result<Self> {
-        opfs_core::deflate::binding::StreamingWriter::new(format, input, output, blocks)
+    pub fn new(format: u32, input: u32, output: u32, blocks: u32, fixed: Option<bool>) -> napi::Result<Self> {
+        use opfs_core::deflate::binding::StreamingWriter;
+        let state = if fixed == Some(true) {
+            StreamingWriter::fixed(format, input, output, blocks)
+        } else {
+            StreamingWriter::new(format, input, output, blocks)
+        };
+        state
             .map(|state| Self { inner: Some(state) })
             .map_err(deflate_stream_error)
     }
@@ -433,6 +439,25 @@ pub fn deflate_write(source: Uint8Array, format: u32, length: f64) -> napi::Resu
     };
     result
         .map(Uint8Array::new)
+        .map_err(|status| napi::Error::from_reason(format!("DEFLATE write failed ({status})")))
+}
+
+/// Write a fixed-match stream within the supplied encoded byte budget.
+#[napi]
+pub fn deflate_fixed_write(source: Uint8Array, format: u32, capacity: f64) -> napi::Result<Uint8Array> {
+    use opfs_core::deflate::binding;
+    let result = if !capacity.is_finite() || capacity < 0.0 || capacity.fract() != 0.0 {
+        Err(binding::RANGE)
+    } else if capacity > binding::MAX_INPUT as f64 {
+        Err(binding::BUDGET)
+    } else {
+        binding::write_fixed(&source, format, capacity as u32)
+    };
+    result
+        .map(|mut bytes| {
+            bytes.shrink_to_fit();
+            Uint8Array::new(bytes)
+        })
         .map_err(|status| napi::Error::from_reason(format!("DEFLATE write failed ({status})")))
 }
 

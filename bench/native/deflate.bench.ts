@@ -62,33 +62,42 @@ bench(
 });
 
 bench(
-  "stored $format 512 KiB through $variant Wasm",
+  "$strategy $format 512 KiB through $variant Wasm",
   async function* (
-    state: BenchState<{ format: "gzip" | "deflate" | "deflate-raw"; variant: "scalar" | "simd" }>,
+    state: BenchState<{
+      format: "gzip" | "deflate" | "deflate-raw";
+      variant: "scalar" | "simd";
+      strategy: "fixed" | "stored";
+    }>,
   ) {
     const bytes = patterns["long distance"]();
     const format = state.get("format");
     using wasm = await openWasm("file", state.get("variant"));
-    yield () => do_not_optimize(wasm.writeDeflate(bytes, format));
+    const write = state.get("strategy") === "fixed" ? wasm.writeFixedDeflate : wasm.writeDeflate;
+    yield () => do_not_optimize(write(bytes, format));
   },
-).args({ format: ["gzip", "deflate", "deflate-raw"], variant: ["scalar", "simd"] });
+).args({ format: ["gzip", "deflate", "deflate-raw"], variant: ["scalar", "simd"], strategy: ["stored", "fixed"] });
 
 bench(
-  "stored gzip 512 KiB through $variant streaming Wasm ($inputChunkBytes B input)",
-  async function* (state: BenchState<{ variant: "scalar" | "simd"; inputChunkBytes: number }>) {
+  "$strategy gzip 512 KiB through $variant streaming Wasm ($inputChunkBytes B input)",
+  async function* (
+    state: BenchState<{ variant: "scalar" | "simd"; inputChunkBytes: number; strategy: "fixed" | "stored" }>,
+  ) {
     const bytes = patterns["long distance"]();
     const inputChunkBytes = state.get("inputChunkBytes");
+    const compressionStrategy = state.get("strategy");
     using native = await openWasm("file", state.get("variant"));
     yield async () =>
       do_not_optimize(
         await new Response(compressStream(toByteStream(bytes), "gzip", {
           native,
+          compressionStrategy,
           maxChunkBytes: bytes.length,
           inputChunkBytes,
           outputChunkBytes: 4096,
         })).arrayBuffer(),
       );
   },
-).args({ variant: ["scalar", "simd"], inputChunkBytes: [1024, 16384] });
+).args({ variant: ["scalar", "simd"], inputChunkBytes: [1024, 16384], strategy: ["stored", "fixed"] });
 
 await report();

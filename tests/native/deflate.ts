@@ -297,3 +297,95 @@ export async function streamingDeflateWriteEquivalence(
   final[Symbol.dispose]();
   expect(() => final.step(new Uint8Array(), 1, true)).toThrow("closed");
 }
+
+/** Check the fixed ABI against the exact TypeScript wire and an independent inflater. */
+export async function fixedDeflateEquivalence(
+  native: Native & { readonly writeFixedDeflate: DeflateWrite },
+): Promise<void> {
+  const open = native.createFixedDeflateEncoder?.bind(native);
+  if (!open) throw new Error("The backend does not expose a fixed DEFLATE encoder.");
+  const rows = (await readFile(new URL("fixed-write.tsv", root), "utf8")).trim().split("\n");
+  for (const row of rows) {
+    const [wrapper, kind, lengthText, writtenText, digest] = row.split(" ");
+    const format = wrapper === "gzip" ? "gzip" : wrapper === "zlib" ? "deflate" : "deflate-raw";
+    const consume = wrapper === "gzip" ? gunzipSync : wrapper === "zlib" ? inflateSync : inflateRawSync;
+    const length = Number(lengthText);
+    const size = Number(writtenText);
+    let seed = 0x13579bdf;
+    const randomByte = () => {
+      seed ^= seed << 13;
+      seed ^= seed >>> 17;
+      seed ^= seed << 5;
+      return seed & 255;
+    };
+    const pattern = kind === "long" ? Uint8Array.from({ length: 8193 }, randomByte) : undefined;
+    const plain = Uint8Array.from({ length }, (_, index) => {
+      if (pattern) return pattern[index % pattern.length]!;
+      if (kind === "mixed") return index < 16384 ? 0 : index < 32768 ? randomByte() : index % 7;
+      return (index * 31 + 17) % 251;
+    });
+    const packed = native.writeFixedDeflate(plain, format, size);
+    expect(packed.length).toBe(size);
+    expect(createHash("sha256").update(packed).digest("hex")).toBe(digest);
+    expect(new Uint8Array(consume(packed, { maxOutputLength: Math.max(1, length) }))).toEqual(plain);
+    expect(() => native.writeFixedDeflate(plain, format, size - 1)).toThrow("admitted");
+    let closed = 0;
+    const tracked: Native = {
+      ...native,
+      createFixedDeflateEncoder(wrapper, limits) {
+        const state = open(wrapper, limits);
+        return {
+          step: state.step.bind(state),
+          [Symbol.dispose]() {
+            closed++;
+            state[Symbol.dispose]();
+          },
+        };
+      },
+    };
+    const source = new Blob([plain]).stream();
+    const stream = compressStream(source, format, {
+      native: tracked,
+      compressionStrategy: "fixed",
+      maxSourceBytes: length,
+      maxOutputBytes: size,
+      maxChunkBytes: Math.max(length, 1),
+      inputChunkBytes: 4093,
+      outputChunkBytes: 251,
+    });
+    expect(new Uint8Array(await new Response(stream).arrayBuffer())).toEqual(packed);
+    expect(closed).toBe(1);
+    expect(source.locked).toBe(false);
+  }
+
+  let closed = 0;
+  const tracked: Native = {
+    ...native,
+    createFixedDeflateEncoder(format, limits) {
+      const state = open(format, limits);
+      return {
+        step: state.step.bind(state),
+        [Symbol.dispose]() {
+          closed++;
+          state[Symbol.dispose]();
+        },
+      };
+    },
+  };
+  let abandoned: unknown;
+  const source = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.enqueue(new Uint8Array(16384));
+    },
+    cancel(reason) {
+      abandoned = reason;
+    },
+  }, { highWaterMark: 0 });
+  const reader = compressStream(source, "deflate-raw", { native: tracked, compressionStrategy: "fixed" }).getReader();
+  expect((await reader.read()).done).toBe(false);
+  const reason = new Error("Writer cancelled by caller.");
+  await reader.cancel(reason);
+  expect(abandoned).toBe(reason);
+  expect(closed).toBe(1);
+  expect(source.locked).toBe(false);
+}

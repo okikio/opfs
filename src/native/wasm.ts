@@ -32,6 +32,7 @@ import {
   type DeflateRead,
   deflateStep,
   type DeflateWrite,
+  fixedWritten,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
@@ -60,6 +61,7 @@ interface ExportsType {
   opfs_s3_check?(frame: number, length: number): number;
   opfs_deflate_open?(format: number, input: number, output: number, blocks: number): number;
   opfs_deflate_write_open?(format: number, input: number, output: number, blocks: number): number;
+  opfs_deflate_fixed_open?(format: number, input: number, output: number, blocks: number): number;
   opfs_deflate_step?(
     handle: number,
     input: number,
@@ -71,6 +73,7 @@ interface ExportsType {
   ): number;
   opfs_deflate_read?(source: number, size: number, format: number, out: number, length: number): number;
   opfs_deflate_write?(source: number, size: number, format: number, out: number, length: number): number;
+  opfs_deflate_fixed_write?(source: number, size: number, format: number, out: number, length: number): number;
   opfs_binhex_read?(source: number, size: number, offset: number, flags: number, out: number, length: number): number;
   opfs_xz_read?(source: number, size: number, offset: bigint, out: number, length: number): number;
   opfs_alloc(length: number): number;
@@ -140,6 +143,8 @@ export interface WasmNative extends Native, Disposable {
   readonly readDeflate: DeflateRead;
   /** Writes one bounded DEFLATE stream using stored blocks. */
   readonly writeDeflate: DeflateWrite;
+  /** Writes one bounded DEFLATE stream using fixed matches with stored fallback. */
+  readonly writeFixedDeflate: DeflateWrite;
   /** Reads a verified range from a buffered XZ stream with one LZMA2 filter. */
   readonly readXz: (source: Uint8Array, offset: number, length: number) => Uint8Array<ArrayBuffer>;
   /** Advances a CRC-32 register over `bytes`, as `crc32` in `src/hash.ts` does. */
@@ -311,16 +316,21 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
 
   const openDeflate = exports.opfs_deflate_open;
   const writeDeflate = exports.opfs_deflate_write_open;
+  const openFixed = exports.opfs_deflate_fixed_open;
   const runDeflate = exports.opfs_deflate_step;
   const createDeflateDecoder: CreateDeflateDecoder | undefined = openDeflate && runDeflate &&
     ((format, limits) => bindDeflate(openDeflate, runDeflate, admitDeflateStream(format, limits)));
   const createDeflateEncoder: CreateDeflateEncoder | undefined = writeDeflate && runDeflate &&
     ((format, limits) => bindDeflate(writeDeflate, runDeflate, admitDeflateEncodeStream(format, limits)));
 
+  const createFixedDeflateEncoder: CreateDeflateEncoder | undefined = openFixed && runDeflate &&
+    ((format, limits) => bindDeflate(openFixed, runDeflate, admitDeflateEncodeStream(format, limits, true)));
+
   return {
     backend: "wasm",
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
+    ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
     checkS3(frame) {
       live();
       const check = exports.opfs_s3_check;
@@ -347,6 +357,16 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
       return call([bytes], length, ([input], out) => {
         checkDeflateStatus(write(input!, bytes.length, mode, out, length));
         return new Uint8Array(exports.memory.buffer, out, length).slice();
+      });
+    },
+    writeFixedDeflate(source, format, maxOutputBytes) {
+      live();
+      const write = exports.opfs_deflate_fixed_write;
+      if (!write) throw new TypeError("This Wasm build does not expose fixed DEFLATE writing.");
+      const { bytes, mode, length } = admitDeflateWrite(source, format, maxOutputBytes, true);
+      return call([bytes], length, ([input], out) => {
+        const written = fixedWritten(write(input!, bytes.length, mode, out, length), length);
+        return new Uint8Array(exports.memory.buffer, out, written).slice();
       });
     },
     readBinHex(source, fork, offset, length, options) {

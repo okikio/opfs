@@ -263,7 +263,11 @@ import { createRawEmbeddedWasmNative } from "@okikio/opfs/native/embedded-raw";
 
 export async function writeGzip(source: ReadableStream<Uint8Array>, sink: WritableStream<Uint8Array>) {
   using native = await createRawEmbeddedWasmNative();
-  await compressStream(source, "gzip", { native, maxOutputBytes: 16 * 1024 * 1024 }).pipeTo(sink);
+  await compressStream(source, "gzip", {
+    native,
+    compressionStrategy: "fixed",
+    maxOutputBytes: 16 * 1024 * 1024,
+  }).pipeTo(sink);
 }
 ```
 
@@ -285,7 +289,15 @@ caller must resubmit the unread suffix and keep the final flag when a step reque
 when it reports `Status::Done`.
 
 The same bytes are emitted by the TypeScript fixed profile. Independent zlib checks cover raw, zlib and gzip framing,
-including mixed fixed and stored blocks and the final trailer. Foreign backends still expose the stored writer.
+including mixed fixed and stored blocks and the final trailer.
+
+Use `writeFixedDeflate(source, format, maxOutputBytes?)` for a buffered result from Node-API, C ABI or Wasm. The fixed
+writer checks the actual encoded size against the budget, even when the equivalent stored stream would be larger. For
+direct control of input and output spans, use `createFixedDeflateEncoder(format, limits)`. Open the C ABI backend with
+`{ deflateWriteFixed: true }` to require both fixed-write symbols. The raw C and Wasm ABI expose
+`opfs_deflate_fixed_open` and `opfs_deflate_fixed_write`. The buffered call returns the written byte count or a negative
+status and leaves the destination untouched on refusal. The stateful call uses the same step and close protocol as the
+stored writer.
 
 ## Optional Brotli and Zstandard
 
