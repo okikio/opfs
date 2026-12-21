@@ -5,6 +5,12 @@
     "tools"
   ],
   "type": "module",
+  "imports": {
+    "#src/*": "./src/*",
+    "#tests/*": "./tests/*",
+    "#harness/*": "./harness/*",
+    "#bench/*": "./bench/*"
+  },
   "sideEffects": false,
   "description": "An OPFS-shaped filesystem abstraction for browsers, Deno, Bun, Node, and storage adapters.",
   "license": "MIT",

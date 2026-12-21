@@ -10,11 +10,11 @@
 import { it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { crc32 } from "../../src/hash.ts";
-import { createFormatLedger, createLzmaDecoder } from "../../src/codec/lzma/mod.ts";
-import type { LzmaOptionsType, LzmaResultType } from "../../src/codec/lzma/mod.ts";
-import type { Native } from "../../src/native/types.ts";
-import { createBlobSource } from "../../src/source.ts";
+import { crc32 } from "#src/hash.ts";
+import { createFormatLedger, createLzmaDecoder } from "#src/codec/lzma/mod.ts";
+import type { LzmaOptionsType, LzmaResultType } from "#src/codec/lzma/mod.ts";
+import type { Native } from "#src/native/types.ts";
+import { createBlobSource } from "#src/source.ts";
 import fixtures from "../fixtures/lzma/independent.json" with { type: "json" };
 
 type FixtureType = typeof fixtures.cases[number];

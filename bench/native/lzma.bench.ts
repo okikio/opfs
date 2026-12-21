@@ -10,16 +10,15 @@
  * - `lzma2-mixed`: 2,297,152 bytes of raw LZMA2 with compressed and stored chunks.
  * - `lzma2-continuation`: 2,400,000 bytes of raw LZMA2 that is almost all long matches.
  *
- * Every lane checks its bytes against the fixture's decoded body before timing. Read MiB/s from the decoded size and
- * the reported time. See `backends.ts` for which lanes load.
+ * The native test family checks the decoded bytes separately. See `backends.ts` for which lanes load.
  */
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createLzmaDecoder, type LzmaOptionsType } from "../../src/codec/lzma/mod.ts";
-import type { Native } from "../../src/native/types.ts";
-import { createBlobSource } from "../../src/source.ts";
-import fixtures from "../../tests/fixtures/lzma/independent.json" with { type: "json" };
-import { report } from "../harness/result.ts";
+import { createLzmaDecoder, type LzmaOptionsType } from "#src/codec/lzma/mod.ts";
+import type { Native } from "#src/native/types.ts";
+import { createBlobSource } from "#src/source.ts";
+import fixtures from "#tests/fixtures/lzma/independent.json" with { type: "json" };
+import { type BenchState, report } from "#bench/harness/result.ts";
 import { backends } from "./backends.ts";
 
 type FixtureType = typeof fixtures.cases[number];
@@ -34,44 +33,32 @@ function framing(fixture: FixtureType): LzmaOptionsType {
   };
 }
 
-/** Decodes the whole stream and returns the decoded bytes, or only their count when `keep` is false. */
-async function decode(fixture: FixtureType, packed: Uint8Array, native: Native, keep: boolean) {
+/** Drains the decoded output and returns its size without retaining chunks. */
+async function decode(fixture: FixtureType, packed: Uint8Array, native: Native): Promise<number> {
   const decoder = createLzmaDecoder(createBlobSource(new Blob([packed as Uint8Array<ArrayBuffer>])), {
     ...framing(fixture),
     native,
   } as LzmaOptionsType);
-  const parts: Uint8Array[] = [];
   let size = 0;
-  for await (const part of decoder.stream) {
-    size += part.length;
-    if (keep) parts.push(part);
-  }
+  for await (const part of decoder.stream) size += part.length;
   await decoder.finished;
-  if (!keep) return size;
-  const out = new Uint8Array(size);
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
+  return size;
 }
 
 const kernels = await backends();
-for (const name of ["alone-wrap", "lzma2-mixed", "lzma2-continuation"] as const) {
+const byName = new Map(kernels.map((native) => [native.backend, native]));
+const names = ["alone-wrap", "lzma2-mixed", "lzma2-continuation"] as const;
+
+bench("lzma/$name $backend", function* (state: BenchState<{ name: typeof names[number]; backend: Native["backend"] }>) {
+  const name = state.get("name");
+  const native = byName.get(state.get("backend"))!;
   const fixture = fixtures.cases.find((entry) => entry.name === name)!;
   const packed = decodeBase64(fixture.packed);
-  const body = decodeBase64(fixture.body);
-  for (const native of kernels) {
-    const bytes = await decode(fixture, packed, native, true) as Uint8Array;
-    if (bytes.length !== body.length || bytes.some((value, index) => value !== body[index])) {
-      throw new Error(`${native.backend} decoded ${name} differently from the fixture body.`);
-    }
-    bench(
-      `lzma/${name} ${body.length}B ${native.backend}`,
-      async () => do_not_optimize(await decode(fixture, packed, native, false)),
-    );
-  }
+  yield async () => do_not_optimize(await decode(fixture, packed, native));
+}).args({ name: [...names], backend: [...byName.keys()] });
+
+try {
+  await report();
+} finally {
+  for (const native of kernels) (native as Partial<Disposable>)[Symbol.dispose]?.();
 }
-await report();
-for (const native of kernels) (native as Partial<Disposable>)[Symbol.dispose]?.();

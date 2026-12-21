@@ -5,29 +5,29 @@
  *
  * @module
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import process from "node:process";
-import { pure } from "../../src/native/mod.ts";
-import type { Native } from "../../src/native/types.ts";
-import { createWasmNative } from "../../src/native/wasm.ts";
-import { createNodeNative, type NodeAddon } from "../../src/native/node.ts";
-import { createFfiNative, type FfiHostType } from "../../src/native/ffi.ts";
+import { cwd, env, getBuiltinModule, platform } from "node:process";
+import { openWasm } from "#harness/native.ts";
+import { pure } from "#src/native/mod.ts";
+import type { Native } from "#src/native/types.ts";
+import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
+import { createFfiNative, type FfiHostType } from "#src/native/ffi.ts";
 
-const folder = process.env.OPFS_NATIVE_DIR ?? join(process.cwd(), ".tmp", "native");
+const folder = env.OPFS_NATIVE_DIR ?? join(cwd(), ".tmp", "native");
 const library = join(
   folder,
-  process.platform === "win32" ? "opfs.dll" : process.platform === "darwin" ? "libopfs.dylib" : "libopfs.so",
+  platform === "win32" ? "opfs.dll" : platform === "darwin" ? "libopfs.dylib" : "libopfs.so",
 );
 
 /** The backends this run can load. */
 export async function backends(): Promise<Native[]> {
   const result: Native[] = [
     pure,
-    await createWasmNative(readFileSync(new URL("../../src/native/opfs.wasm", import.meta.url))),
+    await openWasm("file", "scalar"),
   ];
-  if (process.env.BENCH_NATIVE !== "1") return result;
+  if (env.BENCH_NATIVE !== "1") return result;
   if (existsSync(join(folder, "opfs.node"))) {
     result.push(createNodeNative(createRequire(import.meta.url)(join(folder, "opfs.node")) as NodeAddon));
   }
@@ -37,7 +37,7 @@ export async function backends(): Promise<Native[]> {
       ? { deno }
       : (globalThis as { Bun?: unknown }).Bun
       ? { bun: await import("bun:ffi" as string) }
-      : { node: process.getBuiltinModule("node:ffi") };
+      : { node: getBuiltinModule("node:ffi") };
     result.push(createFfiNative(library, host as FfiHostType));
   }
   return result;

@@ -1,6 +1,11 @@
 import { env, stdout } from "node:process";
 import { run } from "mitata";
 
+/** The argument names and value types registered for one Mitata generator. */
+export interface BenchState<Args extends object> {
+  get<Key extends keyof Args & string>(key: Key): Args[Key];
+}
+
 /** Exact nonzero bytes reveal stale content, truncation and offsets before timing begins. */
 export function payload(size: number): Uint8Array {
   return Uint8Array.from({ length: size }, (_, index) => (index * 31 + 17) % 251);

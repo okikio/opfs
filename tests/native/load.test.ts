@@ -1,12 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { crc32 } from "../../src/hash.ts";
-import { pure } from "../../src/native/mod.ts";
-import { loadNative } from "../../src/native/load.ts";
+import { crc32 } from "#src/hash.ts";
+import { pure } from "#src/native/mod.ts";
+import { loadNative } from "#src/native/load.ts";
 
 /** The repository's module; an installed package reads it from `@okikio/opfs/native/opfs.wasm`. */
-const wasm = () => readFile(new URL("../../src/native/opfs.wasm", import.meta.url));
+const wasm = () => readFile(new URL(import.meta.resolve("#src/native/opfs.wasm")));
 
 const input = new TextEncoder().encode("123456789");
 

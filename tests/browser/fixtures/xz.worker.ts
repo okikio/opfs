@@ -1,11 +1,11 @@
 /// <reference lib="webworker" />
 
-import { openXz } from "../../../src/archive/xz/mod.ts";
-import { createByteSource } from "../../../src/source.ts";
-import { createEmbeddedWasmNative, type WasmVariantType } from "../../../src/native/embedded.ts";
-import { createRawEmbeddedWasmNative } from "../../../src/native/embedded-raw.ts";
-import { decodeWasmText } from "../../../src/native/compressed.ts";
-import { createWasmNative } from "../../../src/native/wasm.ts";
+import { openXz } from "#src/archive/xz/mod.ts";
+import { createByteSource } from "#src/source.ts";
+import { createEmbeddedWasmNative, type WasmVariantType } from "#src/native/embedded.ts";
+import { createRawEmbeddedWasmNative } from "#src/native/embedded-raw.ts";
+import { decodeWasmText } from "#src/native/compressed.ts";
+import { createWasmNative } from "#src/native/wasm.ts";
 
 /** A dedicated worker borrows shared inputs and owns transferred inputs. */
 interface RequestType {

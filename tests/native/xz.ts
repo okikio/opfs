@@ -1,9 +1,6 @@
-import { readFile } from "node:fs/promises";
+import { xzFixture } from "#harness/xz.ts";
 import { expect } from "@std/expect";
-import { FormatError } from "../../src/format/error.ts";
-
-/** XZ CLI output with three independently compressed blocks and 64 bytes of stream padding. */
-export const fixture = () => readFile(new URL("../../crates/core/tests/fixtures/xz.xz", import.meta.url));
+import { FormatError } from "#src/format/error.ts";
 
 /** Byte oracle for the indexed range crossing both block boundaries. */
 export const selected = () =>
@@ -14,8 +11,10 @@ export const selected = () =>
 
 /** Checks all binding paths against the same independent byte and error oracle. */
 export async function xzEquivalence(read: (bytes: Uint8Array, offset: number, length: number) => Uint8Array) {
-  const input = await fixture();
-  expect(read(input, 4000, 4600)).toEqual(selected());
+  const input = await xzFixture();
+  const expected = selected();
+  expect(read(input, 4000, 4600)).toEqual(expected);
+  expect(read(input, 4000, 96)).toEqual(expected.slice(0, 96));
   expect(read(input, 12288, 0)).toEqual(new Uint8Array());
   expect(() => read(input, 12288, 1)).toThrow(RangeError);
   expect(() => read(input, 0, 16 * 1024 * 1024 + 1)).toThrow(FormatError);

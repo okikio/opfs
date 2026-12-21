@@ -8,10 +8,10 @@
 import { it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createBlobSource } from "../../src/source.ts";
-import { openXz } from "../../src/archive/xz/mod.ts";
-import { crc32, crc32Bitwise, Crc64, Sha256 } from "../../src/hash.ts";
-import type { Native } from "../../src/native/types.ts";
+import { createBlobSource } from "#src/source.ts";
+import { openXz } from "#src/archive/xz/mod.ts";
+import { crc32, crc32Bitwise, Crc64, Sha256 } from "#src/hash.ts";
+import type { Native } from "#src/native/types.ts";
 import fixtures from "../fixtures/xz/independent.json" with { type: "json" };
 import { lz4Equivalence } from "./lz4.ts";
 import { bzipEquivalence } from "./bzip.ts";

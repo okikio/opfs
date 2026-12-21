@@ -2,8 +2,8 @@ import { join } from "node:path";
 import process from "node:process";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { crc32 } from "../../src/hash.ts";
-import { loadNative } from "../../src/native/load.ts";
+import { crc32 } from "#src/hash.ts";
+import { loadNative } from "#src/native/load.ts";
 
 /** `mise run build:native` writes the addon here; CI sets `OPFS_NATIVE_DIR` to the downloaded build. */
 const folder = process.env.OPFS_NATIVE_DIR ?? join(process.cwd(), ".tmp", "native");

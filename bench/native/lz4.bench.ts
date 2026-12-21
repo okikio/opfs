@@ -9,15 +9,14 @@
  * - `dependent`: the same 130 KiB as linked blocks, about half matches.
  * - `block7`: 1.05 MiB that is almost all long overlapping matches.
  *
- * Every lane checks its bytes against the fixture's decoded body before timing. Read MiB/s from the decoded size and
- * the reported time. See `backends.ts` for which lanes load.
+ * The native test family checks the decoded bytes separately. See `backends.ts` for which lanes load.
  */
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createLz4Decoder } from "../../src/codec/lz4/mod.ts";
-import type { Native } from "../../src/native/types.ts";
-import fixtures from "../../tests/fixtures/lz4/independent.json" with { type: "json" };
-import { report } from "../harness/result.ts";
+import { createLz4Decoder } from "#src/codec/lz4/mod.ts";
+import type { Native } from "#src/native/types.ts";
+import fixtures from "#tests/fixtures/lz4/independent.json" with { type: "json" };
+import { type BenchState, report } from "#bench/harness/result.ts";
 import { backends } from "./backends.ts";
 
 /** Borrows the frame in 64 KiB chunks, as a file stream would give it. */
@@ -32,40 +31,28 @@ function input(bytes: Uint8Array): ReadableStream<Uint8Array> {
   }, { highWaterMark: 0 });
 }
 
-/** Decodes the whole frame and returns the decoded bytes, or only their count when `keep` is false. */
-async function decode(frame: Uint8Array, native: Native, keep: boolean): Promise<Uint8Array | number> {
+/** Drains the decoded output and returns its size without retaining chunks. */
+async function decode(frame: Uint8Array, native: Native): Promise<number> {
   const decoder = createLz4Decoder(input(frame), { native, maxBlockBytes: 4 * 1024 * 1024 });
-  const parts: Uint8Array[] = [];
   let size = 0;
-  for await (const part of decoder.stream) {
-    size += part.length;
-    if (keep) parts.push(part);
-  }
+  for await (const part of decoder.stream) size += part.length;
   await decoder.finished;
-  if (!keep) return size;
-  const out = new Uint8Array(size);
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
+  return size;
 }
 
 const kernels = await backends();
-for (const name of ["independent", "dependent", "block7"] as const) {
+const byName = new Map(kernels.map((native) => [native.backend, native]));
+const names = ["independent", "dependent", "block7"] as const;
+
+bench("lz4/$name $backend", function* (state: BenchState<{ name: typeof names[number]; backend: Native["backend"] }>) {
+  const name = state.get("name");
+  const native = byName.get(state.get("backend"))!;
   const frame = decodeBase64(fixtures.frames[name].archive);
-  const body = decodeBase64(fixtures.frames[name].body);
-  for (const native of kernels) {
-    const bytes = await decode(frame, native, true) as Uint8Array;
-    if (bytes.length !== body.length || bytes.some((value, index) => value !== body[index])) {
-      throw new Error(`${native.backend} decoded ${name} differently from the fixture body.`);
-    }
-    bench(
-      `lz4/${name} ${body.length}B ${native.backend}`,
-      async () => do_not_optimize(await decode(frame, native, false)),
-    );
-  }
+  yield async () => do_not_optimize(await decode(frame, native));
+}).args({ name: [...names], backend: [...byName.keys()] });
+
+try {
+  await report();
+} finally {
+  for (const native of kernels) (native as Partial<Disposable>)[Symbol.dispose]?.();
 }
-await report();
-for (const native of kernels) (native as Partial<Disposable>)[Symbol.dispose]?.();
