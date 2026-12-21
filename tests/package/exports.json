@@ -2494,6 +2494,7 @@
     "function opfs_lzma_call",
     "function opfs_lzma_open",
     "function opfs_reset",
+    "function opfs_s3_check",
     "function opfs_sha256_open",
     "function opfs_update",
     "function opfs_xxh32_open",
@@ -2517,6 +2518,7 @@
     "function opfs_lzma_call",
     "function opfs_lzma_open",
     "function opfs_reset",
+    "function opfs_s3_check",
     "function opfs_sha256_open",
     "function opfs_update",
     "function opfs_xxh32_open",
@@ -2810,6 +2812,12 @@
     "reference S3RequestOptionsType",
     "reference S3StoredPartType",
     "reference S3UploadType"
+  ],
+  "./s3/rust": [
+    "function readS3Range",
+    "class S3RangeError",
+    "interface S3RangeKernel",
+    "interface S3RangeResultType"
   ],
   "./s3/types": [
     "typeAlias S3AddressingType",

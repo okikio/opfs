@@ -192,6 +192,7 @@ name = "opfs-ffi"
 version = "0.1.0"
 dependencies = [
  "opfs-core",
+ "opfs-s3",
 ]
 
 [[package]]
@@ -202,6 +203,7 @@ dependencies = [
  "napi-build",
  "napi-derive",
  "opfs-core",
+ "opfs-s3",
 ]
 
 [[package]]
@@ -213,6 +215,7 @@ name = "opfs-wasm"
 version = "0.1.0"
 dependencies = [
  "opfs-core",
+ "opfs-s3",
 ]
 
 [[package]]

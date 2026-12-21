@@ -410,6 +410,20 @@ pub unsafe extern "C" fn opfs_xz_read(
     })
 }
 
+/// Validates a version-1 S3 metadata frame without retaining caller memory.
+///
+/// # Safety
+///
+/// A nonempty frame must point to one readable allocation that remains
+/// immutable for the duration of this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_s3_check(frame: *const u8, length: usize) -> i32 {
+    if length > opfs_s3::wire::MAX_FRAME {
+        return -23;
+    }
+    input(frame, length).map_or(-28, opfs_s3::wire::check)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

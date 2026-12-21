@@ -12,6 +12,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+opfs-s3 = { path = "../s3" }
 opfs-core = { workspace = true, features = ["table"] }
 
 [lints.rust]

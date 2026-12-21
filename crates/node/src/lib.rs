@@ -282,3 +282,9 @@ pub fn xz_read(source: Uint8Array, offset: f64, length: f64) -> napi::Result<Uin
         .map(Uint8Array::new)
         .map_err(|error| napi::Error::from_reason(format!("XZ read failed ({})", error as i32)))
 }
+
+/// Validates the bounded metadata sent by the portable S3 host.
+#[napi]
+pub fn s3_check(frame: Uint8Array) -> i32 {
+    opfs_s3::wire::check(&frame)
+}

@@ -66,6 +66,8 @@ export interface FfiLibraryType {
 export interface FfiSymbolsType {
   /** The protocol version of the library. */
   opfs_abi_version(): number;
+  /** Validates one bounded S3 frame. */
+  opfs_s3_check?(frame: Uint8Array, length: number): number;
   /** Reads an XZ range into caller memory. Zero reports success. */
   opfs_xz_read?(source: Uint8Array, size: number, offset: bigint, out: Uint8Array, length: number): number;
   /** Advances a CRC-32 register over `length` bytes. */
@@ -138,6 +140,8 @@ export interface FfiSymbolsType {
 export interface FfiNative extends Native, Disposable {
   /** Where the kernels run. */
   readonly backend: "ffi";
+  /** Validates a versioned S3 metadata frame and returns the admitted byte count or a negative status. */
+  readonly checkS3: (frame: Uint8Array) => number;
   /** Reads a verified, buffered range. Open the library with the XZ option. */
   readonly readXz: (source: Uint8Array, offset: number, length: number) => Uint8Array<ArrayBuffer>;
   /** Advances a CRC-32 register over `bytes`, as `crc32` in `src/hash.ts` does. */
@@ -158,12 +162,13 @@ export interface FfiNative extends Native, Disposable {
 function definitions(
   types: { pointer: unknown; size: unknown; u64: unknown; u32: unknown; i32: unknown },
   shape: (parameters: unknown[], result: unknown) => unknown,
-  xz: boolean,
+  options: { readonly xz?: boolean; readonly s3?: boolean },
 ) {
   const { pointer, size, u64, u32, i32 } = types;
   return {
     opfs_abi_version: shape([], u32),
-    ...(xz ? { opfs_xz_read: shape([pointer, size, u64, pointer, size], i32) } : {}),
+    ...(options.xz ? { opfs_xz_read: shape([pointer, size, u64, pointer, size], i32) } : {}),
+    ...(options.s3 ? { opfs_s3_check: shape([pointer, size], i32) } : {}),
     opfs_crc32: shape([pointer, size, u32], u32),
     opfs_crc64_open: shape([], u32),
     opfs_sha256_open: shape([], u32),
@@ -186,7 +191,11 @@ function definitions(
  * Opens the library at `path` with the host's FFI. Throws when the protocol differs.
  * Set `xz` to require the additive buffered XZ symbol at load time.
  */
-export function createFfiNative(path: string, host: FfiHostType, options: { readonly xz?: boolean } = {}): FfiNative {
+export function createFfiNative(
+  path: string,
+  host: FfiHostType,
+  options: { readonly xz?: boolean; readonly s3?: boolean } = {},
+): FfiNative {
   let symbols: FfiSymbolsType;
   let close: () => void;
   if ("deno" in host) {
@@ -195,7 +204,7 @@ export function createFfiNative(path: string, host: FfiHostType, options: { read
       definitions(
         { pointer: "buffer", size: "usize", u64: "u64", u32: "u32", i32: "i32" },
         (parameters, result) => ({ parameters, result }),
-        options.xz === true,
+        options,
       ),
     );
     ({ symbols } = library);
@@ -207,7 +216,7 @@ export function createFfiNative(path: string, host: FfiHostType, options: { read
       definitions(
         { pointer: FFIType.ptr, size: FFIType.u64, u64: FFIType.u64, u32: FFIType.u32, i32: FFIType.i32 },
         (args, returns) => ({ args, returns }),
-        options.xz === true,
+        options,
       ),
     );
     ({ symbols } = library);
@@ -218,7 +227,7 @@ export function createFfiNative(path: string, host: FfiHostType, options: { read
       definitions(
         { pointer: "buffer", size: "uint64", u64: "uint64", u32: "uint32", i32: "int32" },
         (parameters, result) => ({ arguments: parameters, return: result }),
-        options.xz === true,
+        options,
       ),
     );
     symbols = library.functions;
@@ -279,6 +288,14 @@ export function createFfiNative(path: string, host: FfiHostType, options: { read
 
   return {
     backend: "ffi",
+    checkS3(frame) {
+      live();
+      const check = symbols.opfs_s3_check;
+      if (!check) throw new TypeError("Open the FFI library with S3 enabled.");
+      if (frame.length > 2048) return -23;
+      const bytes = toRequestBytes(frame);
+      return check(bytes, bytes.length);
+    },
     readXz(source, offset, length) {
       live();
       const bytes = toRequestBytes(admitXz(source, offset, length));

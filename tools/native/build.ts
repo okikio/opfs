@@ -106,8 +106,11 @@ if (import.meta.main) {
       ) {
         throw new Error("Shared Wasm requires per-instance stack and thread-local initialization.");
       }
-      if (typeof exports.opfs_xz_read !== "function" || probe?.() !== Number(simd)) {
-        throw new Error(`Invalid XZ exports in the ${variant} Wasm build.`);
+      if (
+        typeof exports.opfs_xz_read !== "function" || typeof exports.opfs_s3_check !== "function" ||
+        probe?.() !== Number(simd)
+      ) {
+        throw new Error(`Invalid range exports in the ${variant} Wasm build.`);
       }
       const gzip = gzipSync(bytes, { level: 9 });
       gzip[9] = 255; // Make the header independent of the build host OS.
