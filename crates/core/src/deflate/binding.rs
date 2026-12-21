@@ -194,7 +194,7 @@ impl StreamingWriter {
         let scratch = self.scratch.first_chunk_mut().ok_or(BUDGET)?;
         let step = self
             .writer
-            .step(scratch, input, &mut self.staging[..capacity], final_input)
+            .step_stored(scratch, input, &mut self.staging[..capacity], final_input)
             .map_err(|error| match error {
                 EncodeError::Scratch | EncodeError::InputLimit | EncodeError::OutputLimit | EncodeError::BlockLimit => {
                     BUDGET

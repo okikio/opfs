@@ -79,7 +79,8 @@ method 8, WARC gzip and WACZ ZipNum. The encode proof passes output to zlib and 
 cancellation. Chromium, Firefox and WebKit exercise transfers and shared buffers. Cargo and WASI write the same bytes as
 the TypeScript stored profile with either a buffered output or caller-owned spans. Both languages compare exact output
 with the independent Python fixture digests. C ABI, Node-API, and raw and embedded Wasm bind both the buffered and
-incremental stored writers, with concurrent shared-memory proof in browsers. Match-based Rust encoding remains open.
+incremental stored writers, with concurrent shared-memory proof in browsers. Cargo and WASI also write fixed matches
+with the same bytes as TypeScript. Foreign fixed encoding and acceleration-specific checks remain open.
 
 Raw DEFLATE, zlib and gzip have a caller-window Rust decoder with Cargo and WASI evidence. The C ABI, Node-API, and raw
 and embedded Wasm cover both buffered and streaming operation. Chromium, Firefox and WebKit exercise transfers, shared

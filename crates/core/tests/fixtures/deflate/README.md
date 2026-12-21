@@ -16,3 +16,16 @@ complete gzip member. `create.py.snapshot` records how to regenerate each fixtur
 identifies the wrapper and plain-input length. The retained `write.py.snapshot` constructs the wire bytes with Python
 `struct`, computes checksums with stdlib zlib and verifies that zlib decodes the complete plain input. To reproduce the
 manifest, run `python3 crates/core/tests/fixtures/deflate/write.py.snapshot` from the repository root.
+
+`fixed-write.tsv` records wrapper, payload family, plaintext size, encoded size and SHA-256. The TypeScript fixed writer
+at commit `882fe640` produced these bytes on Node 26.15.0. Python zlib 1.2.12 independently checked every stream for
+exact EOF and the full plaintext. The Rust tests reconstruct the plaintext and compare both complete-buffer and
+split-span output with these digests. The payload families are:
+
+- `periodic` uses byte `(index * 31 + 17) % 251`.
+- `mixed` starts with 16 KiB of zeroes, then 16 KiB of xorshift bytes, then byte `index % 7`.
+- `long` repeats an 8,193-byte xorshift pattern, exercising the larger backward-distance codes.
+
+For xorshift bytes, start at `0x13579bdf`, apply XOR with left shift 13, unsigned right shift 17 and left shift 5 in
+that order on a 32-bit word, then use the low byte. Use `portableCompression: "fixed"` with the indicated wrapper to
+recreate the wire bytes. The mixed cases exercise stored headers that start in the preceding fixed block's partial byte.

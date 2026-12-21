@@ -1,12 +1,19 @@
-//! Deterministic RFC 1951 stored blocks with optional zlib and gzip framing.
+//! Deterministic RFC 1951 stored and fixed blocks with optional zlib and gzip framing.
 
-use super::{Format, Status, Step, frame::adler32};
+use super::{
+    Format, Status, Step,
+    frame::adler32,
+    matches::{CANDIDATE_BYTES, Carry, FIXED_MATCH_SLOTS, candidate},
+};
 
-const BLOCK_BYTES: usize = 16 * 1024;
+pub(super) const BLOCK_BYTES: usize = 16 * 1024;
 const BLOCK_HEADER: usize = 5;
 
 /// Capacity of the single caller-owned block buffer, including the stored-block header.
 pub const STORED_SCRATCH_BYTES: usize = BLOCK_BYTES + BLOCK_HEADER;
+
+/// Byte scratch required for fixed encoding, including the plain and candidate block.
+pub const FIXED_SCRATCH_BYTES: usize = STORED_SCRATCH_BYTES + CANDIDATE_BYTES;
 
 const fn header(format: Format) -> &'static [u8] {
     match format {
@@ -34,7 +41,7 @@ pub const fn stored_size(format: Format, plain_bytes: usize) -> Option<usize> {
     plain_bytes.checked_add(blocks * BLOCK_HEADER + header(format).len() + footer_bytes(format))
 }
 
-/// Limits for a complete stored-block stream.
+/// Limits for a complete encoded stream.
 #[derive(Clone, Copy, Debug)]
 pub struct EncodeLimits {
     /// Maximum input bytes before encoding.
@@ -63,14 +70,19 @@ pub enum EncodeError {
 }
 
 impl EncodeLimits {
-    /// Check the cost of closing a stream of this size, including the mandatory final block.
-    fn allows(self, format: Format, plain_bytes: usize) -> Result<(), EncodeError> {
+    /// All writers know the logical block count from plaintext length.
+    fn allows_input(self, plain_bytes: usize) -> Result<(), EncodeError> {
         if plain_bytes > self.input_bytes {
             return Err(EncodeError::InputLimit);
         }
         if plain_bytes / BLOCK_BYTES >= self.blocks {
             return Err(EncodeError::BlockLimit);
         }
+        Ok(())
+    }
+
+    fn allows_stored(self, format: Format, plain_bytes: usize) -> Result<(), EncodeError> {
+        self.allows_input(plain_bytes)?;
         if stored_size(format, plain_bytes).is_none_or(|bytes| bytes > self.output_bytes) {
             return Err(EncodeError::OutputLimit);
         }
@@ -101,7 +113,7 @@ pub fn encode_stored(
     output: &mut [u8],
     limits: EncodeLimits,
 ) -> Result<usize, EncodeError> {
-    limits.allows(format, plain.len())?;
+    limits.allows_stored(format, plain.len())?;
     let size = stored_size(format, plain.len()).ok_or(EncodeError::OutputLimit)?;
     let output = output.get_mut(..size).ok_or(EncodeError::OutputLimit)?;
     let prefix = header(format);
@@ -162,7 +174,7 @@ fn footer(format: Format, checksum: u32, total: usize, bytes: &mut [u8]) {
 enum Phase {
     Header,
     Collect,
-    Block { final_block: bool },
+    Block { final_block: bool, length: usize },
     Footer,
     Done,
 }
@@ -199,7 +211,91 @@ impl<'a> StoredEncoder<'a> {
     /// A final span with a changed length or flag and any limit failure are terminal. Checks run
     /// before this step touches output. A prefix written by earlier steps can still be incomplete.
     pub fn step(&mut self, input: &[u8], output: &mut [u8], final_input: bool) -> Result<Step, EncodeError> {
-        self.writer.step(self.scratch, input, output, final_input)
+        self.writer.step_stored(self.scratch, input, output, final_input)
+    }
+}
+
+/// Write one raw, zlib or gzip stream using fixed matches with stored fallback.
+///
+/// Supply at least [`FIXED_SCRATCH_BYTES`] of byte scratch and [`FIXED_MATCH_SLOTS`] position slots.
+/// [`stored_size`] gives a sufficient output capacity for any input. The actual output can fit a
+/// smaller capacity. On success, only the returned prefix is part of the stream.
+///
+/// ```
+/// use opfs_core::deflate::{EncodeLimits, FIXED_MATCH_SLOTS, FIXED_SCRATCH_BYTES, Format, encode_fixed};
+///
+/// let plain = [b'A'; 512];
+/// let mut output = [0; 64];
+/// let mut scratch = vec![0; FIXED_SCRATCH_BYTES];
+/// let mut positions = vec![0; FIXED_MATCH_SLOTS];
+/// let limits = EncodeLimits { input_bytes: plain.len(), output_bytes: output.len(), blocks: 1 };
+/// assert!(encode_fixed(Format::Gzip, &plain, &mut output, &mut scratch, &mut positions, limits).is_ok());
+/// ```
+///
+/// # Errors
+/// Refuses short scratch or work beyond the configured limits. On error, discard the output.
+pub fn encode_fixed(
+    format: Format,
+    plain: &[u8],
+    output: &mut [u8],
+    scratch: &mut [u8],
+    positions: &mut [u16],
+    mut limits: EncodeLimits,
+) -> Result<usize, EncodeError> {
+    limits.output_bytes = limits.output_bytes.min(output.len());
+    let mut encoder = FixedEncoder::new(format, scratch, positions, limits)?;
+    let step = encoder.step(plain, output, true)?;
+    match step.status {
+        Status::Done => Ok(step.written),
+        _ => Err(EncodeError::OutputLimit),
+    }
+}
+
+/// Write deterministic raw, zlib or gzip streams into caller-owned spans without allocating.
+///
+/// The writer checks one recent match candidate per position, within each logical 16 KiB block.
+/// A fixed block whose encoded size would exceed the corresponding stored block is stored instead.
+pub struct FixedEncoder<'a> {
+    scratch: &'a mut [u8; STORED_SCRATCH_BYTES],
+    candidate: FixedWork<'a>,
+    writer: Writer,
+}
+
+struct FixedWork<'a> {
+    bytes: &'a mut [u8; CANDIDATE_BYTES],
+    positions: &'a mut [u16; FIXED_MATCH_SLOTS],
+}
+
+impl<'a> FixedEncoder<'a> {
+    /// Start with caller-owned scratch for the plain block, candidate bytes and match index.
+    ///
+    /// # Errors
+    /// Refuses short scratch or limits that cannot admit an empty stream.
+    pub fn new(
+        format: Format,
+        scratch: &'a mut [u8],
+        positions: &'a mut [u16],
+        limits: EncodeLimits,
+    ) -> Result<Self, EncodeError> {
+        let (plain, candidate) = scratch.split_first_chunk_mut().ok_or(EncodeError::Scratch)?;
+        let (bytes, _) = candidate.split_first_chunk_mut().ok_or(EncodeError::Scratch)?;
+        let (positions, _) = positions.split_first_chunk_mut().ok_or(EncodeError::Scratch)?;
+        Ok(Self {
+            scratch: plain,
+            candidate: FixedWork { bytes, positions },
+            writer: Writer::with_policy(format, limits, true)?,
+        })
+    }
+
+    /// Advance across the supplied spans. Preserve the unread suffix and final flag after
+    /// [`Status::Output`]. Only [`Status::Done`] confirms that the full wrapper has been written.
+    ///
+    /// # Errors
+    /// A limit error or altered final span makes the state terminal. Discard all output
+    /// from a failed stream. The encoded budget is checked as each block is selected.
+    pub fn step(&mut self, input: &[u8], output: &mut [u8], final_input: bool) -> Result<Step, EncodeError> {
+        self.writer
+            .step::<true>(self.scratch, Some(&mut self.candidate), input, output, final_input)
     }
 }
 
@@ -215,11 +311,25 @@ pub(super) struct Writer {
     checksum: u32,
     final_remaining: Option<usize>,
     failed: bool,
+    carry: Carry,
+    charged: usize,
 }
 
 impl Writer {
     pub(super) fn new(format: Format, limits: EncodeLimits) -> Result<Self, EncodeError> {
-        limits.allows(format, 0)?;
+        Self::with_policy(format, limits, false)
+    }
+
+    fn with_policy(format: Format, limits: EncodeLimits, fixed: bool) -> Result<Self, EncodeError> {
+        let overhead = header(format).len() + footer_bytes(format);
+        if fixed {
+            limits.allows_input(0)?;
+            if limits.output_bytes < overhead + 2 {
+                return Err(EncodeError::OutputLimit);
+            }
+        } else {
+            limits.allows_stored(format, 0)?;
+        }
         Ok(Self {
             limits,
             format,
@@ -230,12 +340,26 @@ impl Writer {
             checksum: initial_checksum(format),
             final_remaining: None,
             failed: false,
+            carry: Carry::default(),
+            charged: overhead,
         })
     }
 
-    pub(super) fn step(
+    pub(super) fn step_stored(
         &mut self,
         scratch: &mut [u8; STORED_SCRATCH_BYTES],
+        input: &[u8],
+        output: &mut [u8],
+        final_input: bool,
+    ) -> Result<Step, EncodeError> {
+        self.step::<false>(scratch, None, input, output, final_input)
+    }
+
+    // Keep the stored instantiation independent of the match search in stored-only bindings.
+    fn step<const FIXED: bool>(
+        &mut self,
+        scratch: &mut [u8; STORED_SCRATCH_BYTES],
+        candidate: Option<&mut FixedWork<'_>>,
         input: &[u8],
         output: &mut [u8],
         final_input: bool,
@@ -252,27 +376,40 @@ impl Writer {
             self.total
                 .checked_add(input.len())
                 .ok_or(EncodeError::InputLimit)
-                .and_then(|total| self.limits.allows(self.format, total))
+                .and_then(|total| {
+                    if FIXED {
+                        self.limits.allows_input(total)
+                    } else {
+                        self.limits.allows_stored(self.format, total)
+                    }
+                })
         };
         if let Err(error) = admitted {
             self.failed = true;
             return Err(error);
         }
 
-        let step = self.drive(scratch, input, output, final_input);
+        let step = match self.drive::<FIXED>(scratch, candidate, input, output, final_input) {
+            Ok(step) => step,
+            Err(error) => {
+                self.failed = true;
+                return Err(error);
+            }
+        };
         if final_input {
             self.final_remaining = Some(input.len() - step.read);
         }
         Ok(step)
     }
 
-    fn drive(
+    fn drive<const FIXED: bool>(
         &mut self,
         scratch: &mut [u8; STORED_SCRATCH_BYTES],
+        mut candidate: Option<&mut FixedWork<'_>>,
         input: &[u8],
         output: &mut [u8],
         final_input: bool,
-    ) -> Step {
+    ) -> Result<Step, EncodeError> {
         let mut read = 0;
         let mut written = 0;
         let status = loop {
@@ -287,15 +424,21 @@ impl Writer {
                     self.total += count;
 
                     if self.buffered == BLOCK_BYTES {
-                        self.finish_block(scratch, false);
+                        self.finish_block::<FIXED>(scratch, candidate.as_deref_mut(), false)?;
                     } else if final_input {
-                        self.finish_block(scratch, true);
+                        self.finish_block::<FIXED>(scratch, candidate.as_deref_mut(), true)?;
                     } else {
                         break Status::Input;
                     }
                     continue;
                 }
-                Phase::Block { .. } => &scratch[..BLOCK_HEADER + self.buffered],
+                Phase::Block { length, .. } => {
+                    if FIXED {
+                        &candidate.as_ref().expect("fixed workspace").bytes[..length]
+                    } else {
+                        &scratch[..length]
+                    }
+                }
                 Phase::Footer => {
                     // Scratch is free after the final block has been copied out.
                     &scratch[..footer_bytes(self.format)]
@@ -312,11 +455,11 @@ impl Writer {
             }
             self.sent = 0;
             self.phase = match self.phase {
-                Phase::Header | Phase::Block { final_block: false } => {
+                Phase::Header | Phase::Block { final_block: false, .. } => {
                     self.buffered = 0;
                     Phase::Collect
                 }
-                Phase::Block { final_block: true } => {
+                Phase::Block { final_block: true, .. } => {
                     footer(self.format, self.checksum, self.total, scratch);
                     Phase::Footer
                 }
@@ -325,13 +468,48 @@ impl Writer {
             };
         };
 
-        Step { read, written, status }
+        Ok(Step { read, written, status })
     }
 
-    fn finish_block(&mut self, scratch: &mut [u8; STORED_SCRATCH_BYTES], final_block: bool) {
-        block_header(scratch, self.buffered as u16, final_block);
+    fn finish_block<const FIXED: bool>(
+        &mut self,
+        scratch: &mut [u8; STORED_SCRATCH_BYTES],
+        work: Option<&mut FixedWork<'_>>,
+        final_block: bool,
+    ) -> Result<(), EncodeError> {
         let payload = &scratch[BLOCK_HEADER..BLOCK_HEADER + self.buffered];
         self.checksum = update_checksum(self.format, self.checksum, payload);
-        self.phase = Phase::Block { final_block };
+        let length = if FIXED {
+            let work = work.expect("fixed workspace");
+            if let Some((length, carry)) =
+                candidate(payload, work.bytes, work.positions, self.carry, final_block, self.total)
+            {
+                self.carry = carry;
+                length
+            } else {
+                let length = write_aligned_stored(work.bytes, payload, self.carry, final_block);
+                self.carry = Carry::default();
+                length
+            }
+        } else {
+            block_header(scratch, self.buffered as u16, final_block);
+            BLOCK_HEADER + self.buffered
+        };
+        if FIXED {
+            if length > self.limits.output_bytes - self.charged {
+                return Err(EncodeError::OutputLimit);
+            }
+            self.charged += length;
+        }
+        self.phase = Phase::Block { final_block, length };
+        Ok(())
     }
+}
+
+/// A stored header can finish the previous fixed byte before aligning LEN and NLEN.
+fn write_aligned_stored(out: &mut [u8; CANDIDATE_BYTES], plain: &[u8], carry: Carry, final_block: bool) -> usize {
+    let extra = usize::from(carry.width > 5);
+    let count = write_block(&mut out[extra..], plain, false) + extra;
+    out[0] = (carry.bits | (u16::from(final_block) << carry.width)) as u8;
+    count
 }

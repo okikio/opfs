@@ -273,6 +273,20 @@ the unread suffix and final flag. Open the FFI backend with `{ deflateWriteStrea
 writer. The raw ABI opens with `opfs_deflate_write_open`, advances with `opfs_deflate_step` and releases the handle with
 `opfs_close`. A failed step leaves its destination and eight-byte progress receipt untouched.
 
+### Encode fixed matches from Cargo
+
+Use `opfs_core::deflate::encode_fixed` for one complete stream or `FixedEncoder` for caller-supplied input and output
+spans. Provide `FIXED_SCRATCH_BYTES` of byte scratch and `FIXED_MATCH_SLOTS` of `u16` scratch once per encoder. The
+encoder performs no allocation and keeps its match search within the current 16 KiB block.
+
+`stored_size` gives a sufficient capacity for any input. A smaller buffer can work when fixed matches reduce the output.
+The encoder checks the encoded budget as it selects each block. Discard the output if a call fails. An incremental
+caller must resubmit the unread suffix and keep the final flag when a step requests more output. The stream is complete
+when it reports `Status::Done`.
+
+The same bytes are emitted by the TypeScript fixed profile. Independent zlib checks cover raw, zlib and gzip framing,
+including mixed fixed and stored blocks and the final trailer. Foreign backends still expose the stored writer.
+
 ## Optional Brotli and Zstandard
 
 ```ts

@@ -9,10 +9,15 @@ pub mod binding;
 mod encode;
 mod frame;
 mod huffman;
+mod matches;
 
-pub use encode::{EncodeError, EncodeLimits, STORED_SCRATCH_BYTES, StoredEncoder, encode_stored, stored_size};
+pub use encode::{
+    EncodeError, EncodeLimits, FIXED_SCRATCH_BYTES, FixedEncoder, STORED_SCRATCH_BYTES, StoredEncoder, encode_fixed,
+    encode_stored, stored_size,
+};
 pub use frame::{Format, FrameDecoder, decode};
 use huffman::{Alphabet, FIXED_DISTANCE, FIXED_LITERAL, Tree};
+pub use matches::FIXED_MATCH_SLOTS;
 
 const ORDER: [usize; 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
 const LENGTHS: [usize; 29] = [

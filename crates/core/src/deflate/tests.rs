@@ -341,7 +341,8 @@ fn match_copy_matches_bytewise_history() {
 mod writer {
     use super::*;
     use crate::deflate::{
-        EncodeError, EncodeLimits, STORED_SCRATCH_BYTES, Step, StoredEncoder, encode_stored, stored_size,
+        EncodeError, EncodeLimits, FIXED_MATCH_SLOTS, FIXED_SCRATCH_BYTES, FixedEncoder, STORED_SCRATCH_BYTES, Step,
+        StoredEncoder, encode_fixed, encode_stored, stored_size,
     };
     use sha2::{Digest, Sha256};
     use std::format;
@@ -355,11 +356,22 @@ mod writer {
         };
         let mut scratch = vec![0xff; STORED_SCRATCH_BYTES];
         let mut encoder = StoredEncoder::new(format, &mut scratch, limits).unwrap();
-        let mut result = Vec::with_capacity(size);
+        streamed(plain, in_size, out_size, |input, output, final_input| {
+            encoder.step(input, output, final_input).unwrap()
+        })
+    }
+
+    fn streamed(
+        plain: &[u8],
+        in_size: usize,
+        out_size: usize,
+        mut advance: impl FnMut(&[u8], &mut [u8], bool) -> Step,
+    ) -> Vec<u8> {
+        let mut result = Vec::new();
         let mut buffer = vec![0xac; out_size];
         let mut read = 0;
         let mut end = in_size.min(plain.len());
-        let start = encoder.step(&plain[..end], &mut [], end == plain.len()).unwrap();
+        let start = advance(&plain[..end], &mut [], end == plain.len());
         assert_eq!(start.written, 0);
         read += start.read;
         assert_ne!(start.status, Status::Done);
@@ -367,9 +379,7 @@ mod writer {
             end = (end + in_size).min(plain.len());
         }
         loop {
-            let step = encoder
-                .step(&plain[read..end], &mut buffer, end == plain.len())
-                .unwrap();
+            let step = advance(&plain[read..end], &mut buffer, end == plain.len());
             assert!(step.read <= end - read && step.written <= buffer.len());
             assert!(buffer[step.written..].iter().all(|&byte| byte == 0xac));
             read += step.read;
@@ -384,7 +394,6 @@ mod writer {
                 }
                 Status::Done => {
                     assert_eq!(read, plain.len());
-                    assert_eq!(result.len(), size);
                     return result;
                 }
             }
@@ -437,6 +446,143 @@ mod writer {
                 assert_eq!(decoded, plain);
             }
         }
+    }
+
+    fn profile(kind: &str, length: usize) -> Vec<u8> {
+        let mut seed = 0x1357_9bdfu32;
+        let mut random_byte = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed as u8
+        };
+        match kind {
+            "periodic" => (0..length).map(|i| ((i * 31 + 17) % 251) as u8).collect(),
+            "mixed" => (0..length)
+                .map(|i| match i {
+                    0..16384 => 0,
+                    16384..32768 => random_byte(),
+                    _ => (i % 7) as u8,
+                })
+                .collect(),
+            "long" => {
+                let pattern: Vec<_> = (0..8193).map(|_| random_byte()).collect();
+                (0..length).map(|i| pattern[i % pattern.len()]).collect()
+            }
+            _ => panic!("unknown fixed writer payload"),
+        }
+    }
+
+    #[test]
+    fn fixed_writer_matches_typescript_wires_checked_by_zlib() {
+        let mut scratch = vec![0xa5; FIXED_SCRATCH_BYTES];
+        let mut positions = vec![0x5555; FIXED_MATCH_SLOTS];
+        for line in include_str!("../../tests/fixtures/deflate/fixed-write.tsv").lines() {
+            let mut fields = line.split_whitespace();
+            let format = match fields.next().unwrap() {
+                "raw" => Format::Raw,
+                "zlib" => Format::Zlib,
+                "gzip" => Format::Gzip,
+                _ => panic!("unknown fixed writer wrapper"),
+            };
+            let kind = fields.next().unwrap();
+            let length = fields.next().unwrap().parse().unwrap();
+            let size = fields.next().unwrap().parse().unwrap();
+            let digest = fields.next().unwrap();
+            let plain = profile(kind, length);
+            assert!(size <= stored_size(format, length).unwrap());
+            let budgets = EncodeLimits {
+                input_bytes: length,
+                output_bytes: size,
+                blocks: length / 16384 + 1,
+            };
+            let mut buffered = vec![0xac; size + 8];
+            assert_eq!(
+                encode_fixed(format, &plain, &mut buffered, &mut scratch, &mut positions, budgets),
+                Ok(size),
+                "{format:?} {kind} {length}",
+            );
+            assert_eq!(
+                format!("{:x}", Sha256::digest(&buffered[..size])),
+                digest,
+                "{format:?} {kind} {length}"
+            );
+            assert_eq!(buffered[size..], [0xac; 8]);
+
+            for (input, output) in [(length + 1, 1), (17, 251), (4093, 65536)] {
+                let mut encoder = FixedEncoder::new(format, &mut scratch, &mut positions, budgets).unwrap();
+                let packed = streamed(&plain, input, output, |input, output, final_input| {
+                    encoder.step(input, output, final_input).unwrap()
+                });
+                assert_eq!(packed, buffered[..size]);
+            }
+            let mut decoded = vec![0; length];
+            let mut history = vec![0; 32768];
+            assert_eq!(
+                decode(
+                    format,
+                    &buffered[..size],
+                    &mut decoded,
+                    &mut history,
+                    limits(size, length)
+                ),
+                Ok(length)
+            );
+            assert_eq!(decoded, plain);
+        }
+    }
+
+    #[test]
+    fn fixed_writer_uses_the_actual_encoded_budget_and_preserves_final_input() {
+        let mut scratch = vec![0; FIXED_SCRATCH_BYTES];
+        let mut positions = vec![0; FIXED_MATCH_SLOTS];
+        let plain = vec![0; 16384 * 2];
+        let mut output = vec![0; 400];
+        let limits = EncodeLimits {
+            input_bytes: plain.len(),
+            output_bytes: output.len(),
+            blocks: 3,
+        };
+
+        assert!(matches!(
+            FixedEncoder::new(
+                Format::Gzip,
+                &mut scratch[..STORED_SCRATCH_BYTES],
+                &mut positions,
+                limits
+            ),
+            Err(EncodeError::Scratch)
+        ));
+        assert!(matches!(
+            FixedEncoder::new(Format::Gzip, &mut scratch, &mut positions[..1], limits),
+            Err(EncodeError::Scratch)
+        ));
+        let used = encode_fixed(Format::Gzip, &plain, &mut output, &mut scratch, &mut positions, limits).unwrap();
+        assert!(used < 400 && used < stored_size(Format::Gzip, plain.len()).unwrap());
+        let mut too_short = FixedEncoder::new(
+            Format::Gzip,
+            &mut scratch,
+            &mut positions,
+            EncodeLimits {
+                output_bytes: used - 1,
+                ..limits
+            },
+        )
+        .unwrap();
+        assert_eq!(too_short.step(&plain, &mut output, true), Err(EncodeError::OutputLimit));
+        assert_eq!(too_short.step(&[], &mut output, true), Err(EncodeError::Failed));
+
+        let mut encoder = FixedEncoder::new(Format::Gzip, &mut scratch, &mut positions, limits).unwrap();
+        let first = encoder.step(&plain, &mut output[..1], true).unwrap();
+        assert_eq!(
+            first,
+            Step {
+                read: 0,
+                written: 1,
+                status: Status::Output
+            }
+        );
+        assert_eq!(encoder.step(&plain, &mut output, false), Err(EncodeError::FinalInput));
     }
 
     #[test]
