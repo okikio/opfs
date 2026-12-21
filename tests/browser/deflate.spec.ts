@@ -4,6 +4,39 @@ import type { DeflateWorkerRequest } from "./fixtures/deflate.worker.ts";
 
 const fixtures = { gzip: "dynamic.gzip", deflate: "dynamic.zlib", "deflate-raw": "dynamic.raw" } as const;
 
+test("portable gzip validates two members in one browser stream", async ({ page }) => {
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const result = await page.evaluate(async () => {
+    const { decompressStream } = await import(
+      "/src/codec/native.ts" as string
+    ) as typeof import("../../src/codec/native.ts");
+    const encoded = new Uint8Array(
+      await (await fetch("/crates/core/tests/fixtures/deflate/dynamic.gzip")).arrayBuffer(),
+    );
+    const input = new Uint8Array(encoded.length * 2);
+    input.set(encoded);
+    input.set(encoded, encoded.length);
+    let at = 0;
+    const source = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (at === input.length) return controller.close();
+        const end = Math.min(at + 1213, input.length);
+        controller.enqueue(input.subarray(at, end));
+        at = end;
+      },
+    }, { highWaterMark: 0 });
+    const decoded = new Uint8Array(
+      await new Response(decompressStream(source, "gzip", {
+        concatenatedGzip: true,
+        maxSourceBytes: input.length,
+        maxDecodedBytes: 270002,
+      })).arrayBuffer(),
+    );
+    return decoded.length === 270002 && decoded.every((value, at) => value === (((at % 135001) % 7001) * 23) % 251);
+  });
+  expect(result).toBe(true);
+});
+
 for (const format of ["gzip", "deflate", "deflate-raw"] as const) {
   test(`Workers verify ${format} bytes across transfers and shared buffers`, async ({ page }) => {
     await page.goto("/tests/browser/fixtures/xz.html");

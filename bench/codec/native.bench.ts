@@ -3,7 +3,7 @@ import { toRequestBytes } from "../../src/bytes.ts";
 import { createFormatLedger } from "../../src/format/budget.ts";
 import { compressStream, decompressStream } from "../../src/codec/native.ts";
 import { createCompressedTar, scanCompressedTar } from "../../src/archive/tar/compress.ts";
-import { expectBytes, payload, report } from "../harness/result.ts";
+import { type BenchState, expectBytes, payload, report } from "#bench/harness/result.ts";
 
 /** Producer chunks are bounded independently of Blob.stream() runtime choices. No per-pull payload allocation. */
 function streamed(bytes: Uint8Array): ReadableStream<Uint8Array<ArrayBuffer>> {
@@ -99,6 +99,31 @@ for (const format of ["gzip", "deflate", "deflate-raw"] as const) {
     },
   );
 }
+
+const gzipSizes = [1, 16, 256] as const;
+const gzipPayload = payload(1024 * 1024);
+const packedGzip = new Map<number, Uint8Array>();
+for (const count of gzipSizes) {
+  const members: Uint8Array[] = [];
+  const size = gzipPayload.length / count;
+  for (let at = 0; at < gzipPayload.length; at += size) {
+    const encoded = streamed(gzipPayload.subarray(at, at + size)).pipeThrough(new CompressionStream("gzip"));
+    members.push(new Uint8Array(await new Response(encoded).arrayBuffer()));
+  }
+  const wire = new Uint8Array(members.reduce((length, member) => length + member.length, 0));
+  let offset = 0;
+  for (const member of members) {
+    wire.set(member, offset);
+    offset += member.length;
+  }
+  packedGzip.set(count, wire);
+}
+bench("gzip 1 MiB portable decode / $members members", function* (
+  state: BenchState<{ members: typeof gzipSizes[number] }>,
+) {
+  const wire = packedGzip.get(state.get("members"))!;
+  yield async () => do_not_optimize(await drain(decompressStream(streamed(wire), "gzip", { concatenatedGzip: true })));
+}).args("members", [...gzipSizes]);
 
 const tarPayload = payload(1024 * 1024);
 const write = () =>

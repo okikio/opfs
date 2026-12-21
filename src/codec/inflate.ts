@@ -1,4 +1,4 @@
-/** Single-stream DEFLATE decoder for hosts without native decompression. @module */
+/** Bounded DEFLATE decoder for hosts without native decompression. @module */
 import { isBytes, toView } from "../bytes.ts";
 import { close } from "../close.ts";
 import { assertInteger, createFormatLedger, resolveLimits } from "../format/budget.ts";
@@ -56,7 +56,9 @@ function decode(
   if (inputBytes > 65536) throw new RangeError("Codec inputChunkBytes cannot exceed 64 KiB.");
   signal?.throwIfAborted();
 
-  const build = memberEnd ? undefined : options.native?.createDeflateDecoder?.bind(options.native);
+  // Exact-member callers use the compressed extent to address indexed archives.
+  const concatenated = !memberEnd && format === "gzip" && options.concatenatedGzip;
+  const build = memberEnd || concatenated ? undefined : options.native?.createDeflateDecoder?.bind(options.native);
   const empty = new Uint8Array();
   let foreign: DeflateDecoder | undefined;
   let needsInput = true;
@@ -69,6 +71,7 @@ function decode(
   let sourceFailed = false;
   let cancelled = false;
   let inflate: Inflate | undefined;
+  let ring: Uint8Array | undefined;
   let checksum = format === "gzip" ? 0xffffffff : 1;
   let size = 0;
   let controller: ReadableStreamDefaultController<Uint8Array>;
@@ -85,6 +88,7 @@ function decode(
       input = empty;
       bits.bytes = empty;
       inflate = undefined;
+      ring = undefined;
       const decoder = foreign;
       foreign = undefined;
       await close([
@@ -193,8 +197,8 @@ function decode(
     }
   }
 
-  /** Require the exact end of the input even when a member ends on a producer boundary. */
-  async function finish(): Promise<void> {
+  /** Validate one trailer. Report whether the next byte belongs to another admitted member. */
+  async function nextMember(): Promise<boolean> {
     if (format === "gzip") {
       const trailer = new Uint8Array(8);
       for (let i = 0; i < trailer.length; i++) trailer[i] = await byte();
@@ -209,9 +213,9 @@ function decode(
         throw new FormatError("checksum-mismatch", "Zlib Adler32 differs from decoded content.");
       }
     }
-    if (!memberEnd && (bits.position < bits.bytes.length * 8 || await refill())) {
-      throw invalid("Data follows the compressed stream.");
-    }
+    if (memberEnd || (bits.position === bits.bytes.length * 8 && !await refill())) return false;
+    if (concatenated) return true;
+    throw invalid("Data follows the compressed stream.");
   }
 
   const capacity = () => Math.min(Math.max(1, remaining), outputBytes, codecMaximum, 65536);
@@ -267,34 +271,42 @@ function decode(
           await pullForeign(foreign);
           return;
         }
-        if (!inflate) {
-          reader = (typeof source === "function" ? source() : source).getReader();
-          let window = 32768;
-          if (format === "gzip") await gzipHeader();
-          if (format === "deflate") window = zlibWindow(await byte(), await byte());
-          if (retirement) return;
-          inflate = new Inflate(bits, { signal, window });
-        }
-        if (!inflate.done) {
-          // At the exact limit, allow a one-byte probe for surplus decoded data or a valid end marker.
-          const output = new Uint8Array(capacity());
-          let at = inflate.fill(output);
-          while (!inflate.done && at < output.length) {
-            if (!await refill()) throw invalid("DEFLATE data is truncated.");
+        reader ??= (typeof source === "function" ? source() : source).getReader();
+        let output: Uint8Array<ArrayBuffer> | undefined;
+        while (!retirement) {
+          if (!inflate) {
+            let window = 32768;
+            if (format === "gzip") await gzipHeader();
+            if (format === "deflate") window = zlibWindow(await byte(), await byte());
             if (retirement) return;
-            at = inflate.fill(output, at);
+            if (concatenated) ring ??= new Uint8Array(window);
+            inflate = new Inflate(bits, { signal, window, ...(ring ? { ring } : {}) });
           }
-          if (at > 0) {
-            const chunk = at === output.length ? output : output.slice(0, at);
-            if (format === "gzip") {
-              checksum = crc32(chunk, checksum);
-              size = (size + at) >>> 0;
-            } else if (format === "deflate") checksum = adler32(chunk, checksum);
-            publish(chunk);
-            return;
+          if (!inflate.done) {
+            // At the exact limit, allow a one-byte probe for surplus decoded data or a valid end marker.
+            output ??= new Uint8Array(capacity());
+            let at = inflate.fill(output);
+            while (!inflate.done && at < output.length) {
+              if (!await refill()) throw invalid("DEFLATE data is truncated.");
+              if (retirement) return;
+              at = inflate.fill(output, at);
+            }
+            if (at > 0) {
+              const chunk = at === output.length ? output : output.slice(0, at);
+              if (format === "gzip") {
+                checksum = crc32(chunk, checksum);
+                size = (size + at) >>> 0;
+              } else if (format === "deflate") checksum = adler32(chunk, checksum);
+              publish(chunk);
+              return;
+            }
           }
+          if (!await nextMember()) break;
+          // The source window and ledger span the whole stream. DEFLATE history and integrity restart per member.
+          inflate = undefined;
+          checksum = 0xffffffff;
+          size = 0;
         }
-        await finish();
         if (retirement) return;
         const consumed = supplied - bits.bytes.length + bits.position / 8;
         try {

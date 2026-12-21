@@ -143,6 +143,14 @@ export const proofs: readonly ProofType[] = [
     component: true,
   },
   {
+    id: "gzip-concatenated-browser",
+    records: ["codec-gzip", "compression-gzip"],
+    lanes: ["ts_direct"],
+    component: true,
+    scope: "Portable gzip decodes and validates two independent gzip members in Chromium, Firefox and WebKit.",
+    commands: [["mise", "run", "test:browser", "--", "deflate.spec.ts", "--grep", "two members"]],
+  },
+  {
     ...restricted(
       "zlib-ts",
       ["compression-zlib", "codec-zlib", "compression-deflate", "codec-deflate"],
@@ -190,7 +198,7 @@ export const proofs: readonly ProofType[] = [
     ...restricted(
       "gzip-ts",
       ["codec-gzip", "compression-gzip"],
-      "Bounded single-member gzip reads with stored, fixed and dynamic DEFLATE, header/footer integrity, and a compressed TAR scan.",
+      "Bounded single-member and concatenated gzip reads with independent framing and history, integrity, stream budgets, cancellation, and a compressed TAR scan.",
       "tests/codec/gzip.test.ts",
     ),
     component: true,

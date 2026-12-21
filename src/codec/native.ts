@@ -24,6 +24,8 @@ export interface CompressionOptionsType extends FormatLimitsType, NativeOptionsT
   readonly compressionStrategy?: "fixed" | "stored";
   /** Prepare fixed DEFLATE batches incrementally in dedicated workers. Omitting the factory uses local TypeScript. */
   readonly parallelDeflate?: Omit<ParallelDeflateOptionsType, "signal" | "maxOutputBytes">;
+  /** Decode and validate every member in a concatenated gzip stream with the portable reader. */
+  readonly concatenatedGzip?: boolean;
   /** Maximum acquired producer chunk, before splitting it into codec input. Default 64 KiB. */
   readonly maxChunkBytes?: number;
   /** Maximum bytes submitted to the codec at once. Default 1024 or 64 KiB for parallel writes. Maximum 64 KiB. */
@@ -69,7 +71,8 @@ export function codecStream(
 ): ReadableStream<Uint8Array> {
   if (
     mode === "decompress" &&
-    (options.native?.createDeflateDecoder || typeof globalThis.DecompressionStream !== "function") &&
+    (options.native?.createDeflateDecoder || typeof globalThis.DecompressionStream !== "function" ||
+      (format === "gzip" && options.concatenatedGzip)) &&
     (format === "gzip" || format === "deflate" || format === "deflate-raw")
   ) {
     return decompressDeflate(source, format, options);

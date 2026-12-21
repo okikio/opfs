@@ -83,6 +83,11 @@ typed arrays. It reads one stream and rejects bytes after the member or final bl
 CRC32/ISIZE at EOF. Output views are at most 64 KiB, further limited by `maxCodecChunkBytes` and `outputChunkBytes`.
 Source, request, decoded and output limits apply to this path.
 
+Pass `{ concatenatedGzip: true }` to `decompressStream(source, "gzip", options)` to read a series of gzip members
+through the TypeScript decoder. It validates each header and trailer separately, discards the previous member's DEFLATE
+history, and shares the byte and request budgets across the complete input. Earlier decoded output is only a prefix.
+Wait for the stream to close successfully before treating the sequence as complete.
+
 When the host has no encoder for raw DEFLATE, zlib or gzip, OPFS tries fixed-Huffman LZ77 matches within each 16 KiB
 block. It stores the block when the fixed representation would take more space. The portable output is deterministic
 across producer chunk boundaries and stays within the size of the corresponding all-stored stream. A chunk can include

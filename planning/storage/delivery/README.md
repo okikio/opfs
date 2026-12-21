@@ -67,7 +67,8 @@ and a write confirmed.
 
 The gzip reader also works without a host decompression stream. Its restricted TypeScript proof covers a single member
 with optional headers and checks CRC32 and ISIZE at EOF. The ar proof uses an independently produced package with a
-nested `control.tar.gz`. Concatenated-member codec profiles remain open.
+nested `control.tar.gz`. The explicit concatenated gzip mode also has restricted TypeScript evidence. Cargo and foreign
+bindings for concatenated gzip, and other concatenated-member profiles, remain open.
 
 Restricted WARC reads index exact gzip member boundaries in one pass. The WACZ check finds one target in a ZipNum block,
 reads the complete compressed index, and opens the referenced capture. The package uses DEFLATED manifest and lookup

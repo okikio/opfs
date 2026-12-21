@@ -1,9 +1,10 @@
 import { describe, it } from "node:test";
-import { constants, gzipSync } from "node:zlib";
+import { constants, gunzipSync, gzipSync } from "node:zlib";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { scanCompressedTar } from "#src/archive/tar/compress.ts";
-import { decompressDeflate } from "#src/codec/inflate.ts";
+import { decompressDeflate, decompressGzipMember } from "#src/codec/inflate.ts";
+import { decompressStream } from "#src/codec/native.ts";
 import { createFormatLedger } from "#src/format/budget.ts";
 import fixtures from "#tests/fixtures/compression/independent.json" with { type: "json" };
 import tarFixtures from "#tests/fixtures/tar/independent.json" with { type: "json" };
@@ -80,6 +81,106 @@ describe("portable gzip stream", () => {
     ) {
       await expect(collect(decompressGzip(stream(bad, 5), {}))).rejects.toThrow();
     }
+  });
+
+  it("reads consecutive members across producer boundaries under one work budget", async () => {
+    const first = decodeBase64(fixtures.gzipHeaders.bytes);
+    const empty = decodeBase64(fixtures.formats.gzip.empty);
+    const last = new Uint8Array(gzipSync(Uint8Array.from({ length: 808 }, (_, at) => at % 251)));
+    const packed = new Uint8Array([...first, ...empty, ...last, ...empty]);
+    const expected = new Uint8Array(gunzipSync(packed));
+    for (const width of [1, first.length, packed.length]) {
+      const source = stream(packed, width);
+      const ledger = createFormatLedger();
+      expect(
+        await collect(decompressStream(source, "gzip", {
+          concatenatedGzip: true,
+          inputChunkBytes: 3,
+          outputChunkBytes: 19,
+          maxSourceBytes: packed.length,
+          maxDecodedBytes: expected.length,
+          maxOutputBytes: expected.length,
+          ledger,
+        })),
+      ).toEqual(expected);
+      expect(ledger.inspect()).toMatchObject({
+        sourceBytes: packed.length,
+        decodedBytes: expected.length,
+        outputBytes: expected.length,
+      });
+      expect(source.locked).toBe(false);
+    }
+    const capped = stream(packed, packed.length);
+    await expect(collect(decompressStream(capped, "gzip", {
+      concatenatedGzip: true,
+      maxDecodedBytes: expected.length - 1,
+    }))).rejects.toMatchObject({ code: "budget-exceeded" });
+    expect(capped.locked).toBe(false);
+
+    let consumed: number | undefined;
+    const member = decompressGzipMember(stream(packed, packed.length), { concatenatedGzip: true }, (bytes) => {
+      consumed = bytes;
+    });
+    expect(await collect(member)).toEqual(decodeBase64(fixtures.payload));
+    expect(consumed).toBe(first.length);
+  });
+
+  it("refuses a corrupt later trailer, a truncated member, or bytes between members", async () => {
+    const member = decodeBase64(fixtures.gzipHeaders.bytes);
+    const corrupt = member.slice();
+    corrupt[corrupt.length - 8] = corrupt[corrupt.length - 8]! ^ 1;
+    for (
+      const [tail, code] of [
+        [corrupt, "checksum-mismatch"],
+        [member.subarray(0, -1), "invalid-archive"],
+        [new Uint8Array([0, ...member]), "invalid-archive"],
+      ] as const
+    ) {
+      const source = stream(new Uint8Array([...member, ...tail]), member.length);
+      await expect(collect(decompressStream(source, "gzip", { concatenatedGzip: true }))).rejects.toMatchObject({
+        code,
+      });
+      expect(source.locked).toBe(false);
+    }
+  });
+
+  it("rejects a DEFLATE match into the previous member's history", async () => {
+    const member = gzipSync("abcd".repeat(64));
+    // Python zlib emitted this raw block with the same plaintext as a preset dictionary.
+    // The initial match requires history and Python rejects the block without that dictionary.
+    const dependent = [0x1b, 0xe9, 0x18, 0x00];
+    const packed = new Uint8Array([...member, ...member.subarray(0, 10), ...dependent, ...member.subarray(-8)]);
+    await expect(collect(decompressStream(stream(packed, 37), "gzip", { concatenatedGzip: true })))
+      .rejects.toMatchObject({ code: "invalid-archive" });
+  });
+
+  it("can abort while waiting for another member after validating an empty one", async () => {
+    const empty = decodeBase64(fixtures.formats.gzip.empty);
+    const waiting = Promise.withResolvers<void>();
+    const abort = new AbortController();
+    const reason = new Error("stop after member");
+    let sent = false;
+    let cancelled: unknown;
+    const source = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent) {
+          waiting.resolve();
+          return;
+        }
+        sent = true;
+        controller.enqueue(empty);
+      },
+      cancel(value) {
+        cancelled = value;
+      },
+    }, { highWaterMark: 0 });
+    const reader = decompressStream(source, "gzip", { concatenatedGzip: true, signal: abort.signal }).getReader();
+    const result = expect(reader.read()).rejects.toBe(reason);
+    await waiting.promise;
+    abort.abort(reason);
+    await result;
+    expect(source.locked).toBe(false);
+    expect(cancelled).toBe(reason);
   });
 
   it("bounds acquired and decoded work and retires a failed or cancelled producer", async () => {
