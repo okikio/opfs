@@ -1,0 +1,537 @@
+//! One modern LZ4 frame over bounded input and output spans.
+
+use super::{Lz4Error, XxHash32, sequences, xxh32};
+
+const MAGIC: [u8; 4] = 0x184d_2204u32.to_le_bytes();
+const WINDOW: usize = 65536;
+
+/// Admission for one LZ4 frame. Input and decoded budgets cover the whole frame.
+#[derive(Clone, Copy, Debug)]
+pub struct FrameLimits {
+    /// Maximum compressed bytes, including framing.
+    pub input_bytes: usize,
+    /// Maximum decoded bytes, including bytes waiting to be drained.
+    pub decoded_bytes: usize,
+    /// Maximum declared block size in bytes, up to the 4 MiB format maximum.
+    pub block_bytes: usize,
+    /// Maximum number of data blocks, including empty stored blocks.
+    pub blocks: usize,
+}
+
+/// The verified frame descriptor.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FrameHeader {
+    /// Each independent block starts without earlier block history.
+    pub independent: bool,
+    /// Declared maximum decoded block size in bytes.
+    pub block_bytes: usize,
+    /// An XXH32 checksum follows each encoded block.
+    pub block_checksum: bool,
+    /// An XXH32 checksum over plaintext follows the end marker.
+    pub content_checksum: bool,
+    /// Optional exact decoded content length.
+    pub content_size: Option<u64>,
+}
+
+/// Accumulated frame facts while the stream is open or successfully closed.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct FrameProgress {
+    /// Descriptor as soon as its checksum has passed.
+    pub header: Option<FrameHeader>,
+    /// Bytes consumed from the input spans, including framing.
+    pub input_bytes: usize,
+    /// Bytes of plaintext decoded, some of which may still be pending output.
+    pub decoded_bytes: usize,
+    /// Successfully decoded data blocks.
+    pub blocks: usize,
+    /// Blocks whose encoded checksum passed.
+    pub verified_blocks: usize,
+}
+
+/// A refusal or failure from the single-frame reader.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FrameError {
+    /// The supplied magic denotes another format or an unsupported LZ4 frame profile.
+    Magic,
+    /// The frame version, reserved bits or block-size code is invalid.
+    Header,
+    /// The frame descriptor checksum did not match.
+    HeaderChecksum,
+    /// A preset dictionary requires a separate framing profile.
+    Dictionary,
+    /// A data block exceeds the size declared in the verified descriptor.
+    BlockSize,
+    /// An encoded data block checksum did not match.
+    BlockChecksum,
+    /// Compressed sequences violated the standalone LZ4 block contract.
+    Block(Lz4Error),
+    /// The full plaintext checksum did not match.
+    ContentChecksum,
+    /// The decoded extent disagrees with the exact content size.
+    ContentSize,
+    /// More bytes follow the verified frame.
+    Trailing,
+    /// The final span ended before the frame closed.
+    Truncated,
+    /// The caller changed the remaining length or flag of a previously offered final span.
+    FinalInput,
+    /// An input, output, block size or block count limit refused the extent.
+    Budget,
+    /// Caller-owned scratch or an owned allocation could not hold a required span.
+    Scratch,
+    /// This decoder is terminal after an earlier error.
+    Failed,
+}
+
+/// Why a successful step stopped.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FrameStatus {
+    /// The supplied input was consumed. Supply more bytes or confirm EOF.
+    Input,
+    /// The output span filled. Resubmit only the unconsumed input.
+    Output,
+    /// Exact physical EOF and all applicable checksums have been confirmed.
+    Done,
+}
+
+/// Progress through the caller's two spans.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FrameStep {
+    /// Consumed input prefix.
+    pub read: usize,
+    /// Written plaintext prefix.
+    pub written: usize,
+    /// Whether to provide input, output, or acknowledge completion.
+    pub status: FrameStatus,
+}
+
+#[derive(Debug)]
+enum Buffer<'a> {
+    Borrowed(&'a mut [u8]),
+    #[cfg(feature = "alloc")]
+    Owned(alloc::vec::Vec<u8>),
+}
+
+impl Buffer<'_> {
+    /// Admit capacity before writing an extent. Owned scratch only grows to a used size.
+    fn reserve(&mut self, length: usize) -> Result<(), FrameError> {
+        match self {
+            Self::Borrowed(bytes) if bytes.len() < length => Err(FrameError::Scratch),
+            Self::Borrowed(_) => Ok(()),
+            #[cfg(feature = "alloc")]
+            Self::Owned(bytes) => {
+                if length > bytes.len() {
+                    bytes
+                        .try_reserve_exact(length - bytes.len())
+                        .map_err(|_| FrameError::Scratch)?;
+                    bytes.resize(length, 0);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    fn view(&self) -> &[u8] {
+        match self {
+            Self::Borrowed(bytes) => bytes,
+            #[cfg(feature = "alloc")]
+            Self::Owned(bytes) => bytes,
+        }
+    }
+
+    fn view_mut(&mut self) -> &mut [u8] {
+        match self {
+            Self::Borrowed(bytes) => bytes,
+            #[cfg(feature = "alloc")]
+            Self::Owned(bytes) => bytes,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Phase {
+    Magic,
+    Flags,
+    Descriptor(usize),
+    BlockSize,
+    Payload { stored: bool, length: usize },
+    BlockChecksum { stored: bool, length: usize },
+    Drain { stored: bool, length: usize },
+    ContentChecksum,
+    End,
+}
+
+/// A single-frame reader with bounded staging and linked history.
+///
+/// Output is provisional until FrameStatus::Done. A failure is terminal and a failed step's
+/// output span is scratch. The decoder rejects concatenation, trailing bytes and dictionary IDs.
+#[derive(Debug)]
+pub struct FrameDecoder<'a> {
+    limits: FrameLimits,
+    progress: FrameProgress,
+    phase: Phase,
+    field: [u8; 19],
+    filled: usize,
+    emitted: usize,
+    history_length: usize,
+    final_remaining: Option<usize>,
+    failed: bool,
+    content: XxHash32,
+    encoded: Buffer<'a>,
+    decoded: Buffer<'a>,
+    history: Buffer<'a>,
+}
+
+impl<'a> FrameDecoder<'a> {
+    /// Borrow disjoint working spans. Smaller scratch succeeds if the frame fits it.
+    ///
+    /// For arbitrary frames within the limits, provide block_bytes for each block buffer and
+    /// 64 KiB for linked history. Independent frames never touch the history buffer. Stored blocks
+    /// drain directly from encoded scratch.
+    pub fn new(limits: FrameLimits, encoded: &'a mut [u8], decoded: &'a mut [u8], history: &'a mut [u8]) -> Self {
+        Self::with_buffers(
+            limits,
+            Buffer::Borrowed(encoded),
+            Buffer::Borrowed(decoded),
+            Buffer::Borrowed(history),
+        )
+    }
+
+    fn with_buffers(limits: FrameLimits, encoded: Buffer<'a>, decoded: Buffer<'a>, history: Buffer<'a>) -> Self {
+        Self {
+            limits,
+            progress: FrameProgress::default(),
+            phase: Phase::Magic,
+            field: [0; 19],
+            filled: 0,
+            emitted: 0,
+            history_length: 0,
+            final_remaining: None,
+            failed: false,
+            content: XxHash32::new(),
+            encoded,
+            decoded,
+            history,
+        }
+    }
+
+    /// Observe the verified header and work already completed.
+    pub const fn progress(&self) -> FrameProgress {
+        self.progress
+    }
+
+    /// Consume an input prefix and write an output prefix.
+    ///
+    /// Set final_input only for a span ending at physical EOF. On output backpressure, preserve
+    /// the flag and re-offer the unconsumed suffix before advancing the producer.
+    /// # Errors
+    /// Any format, work, or scratch failure retires the state and invalidates this step's output.
+    pub fn step(&mut self, input: &[u8], output: &mut [u8], final_input: bool) -> Result<FrameStep, FrameError> {
+        if self.failed {
+            return Err(FrameError::Failed);
+        }
+        let offered = self.limits.input_bytes - self.progress.input_bytes;
+        let result = if self
+            .final_remaining
+            .is_some_and(|length| !final_input || length != input.len())
+        {
+            Err(FrameError::FinalInput)
+        } else if input.len() > offered {
+            Err(FrameError::Budget)
+        } else {
+            self.drive(input, output, final_input)
+        };
+        match result {
+            Ok(step) if final_input && step.status == FrameStatus::Input => {
+                self.failed = true;
+                Err(FrameError::Truncated)
+            }
+            Ok(step) => {
+                self.progress.input_bytes += step.read;
+                if final_input {
+                    self.final_remaining = Some(input.len() - step.read);
+                }
+                Ok(step)
+            }
+            Err(error) => {
+                self.failed = true;
+                Err(error)
+            }
+        }
+    }
+
+    fn drive(&mut self, input: &[u8], output: &mut [u8], final_input: bool) -> Result<FrameStep, FrameError> {
+        let mut read = 0;
+        let mut written = 0;
+        let status = loop {
+            match self.phase {
+                Phase::Magic => {
+                    if !fill(&mut self.field[..4], input, &mut read, &mut self.filled) {
+                        break FrameStatus::Input;
+                    }
+                    if self.field[..4] != MAGIC {
+                        return Err(FrameError::Magic);
+                    }
+                    self.phase = Phase::Flags;
+                }
+                Phase::Flags => {
+                    if !fill(&mut self.field[..6], input, &mut read, &mut self.filled) {
+                        break FrameStatus::Input;
+                    }
+                    let [flags, sizes] = [self.field[4], self.field[5]];
+                    let code = sizes >> 4;
+                    if flags >> 6 != 1 || flags & 2 != 0 || sizes & 0x8f != 0 || !(4..=7).contains(&code) {
+                        return Err(FrameError::Header);
+                    }
+                    if (1usize << (8 + 2 * code)) > self.limits.block_bytes {
+                        return Err(FrameError::Budget);
+                    }
+                    let length = 7 + usize::from(flags & 8 != 0) * 8 + usize::from(flags & 1 != 0) * 4;
+                    self.phase = Phase::Descriptor(length);
+                }
+                Phase::Descriptor(length) => {
+                    if !fill(&mut self.field[..length], input, &mut read, &mut self.filled) {
+                        break FrameStatus::Input;
+                    }
+                    self.descriptor(length)?;
+                    self.filled = 0;
+                    self.phase = Phase::BlockSize;
+                }
+                Phase::BlockSize => {
+                    if !fill(&mut self.field[..4], input, &mut read, &mut self.filled) {
+                        break FrameStatus::Input;
+                    }
+                    self.filled = 0;
+                    self.block_size(read)?;
+                }
+                Phase::Payload { stored, length } => {
+                    if !fill(
+                        &mut self.encoded.view_mut()[..length],
+                        input,
+                        &mut read,
+                        &mut self.filled,
+                    ) {
+                        break FrameStatus::Input;
+                    }
+                    self.filled = 0;
+                    if self.header().block_checksum {
+                        self.phase = Phase::BlockChecksum { stored, length };
+                    } else {
+                        self.expand(stored, length)?;
+                    }
+                }
+                Phase::BlockChecksum { stored, length } => {
+                    if !fill(&mut self.field[..4], input, &mut read, &mut self.filled) {
+                        break FrameStatus::Input;
+                    }
+                    if self.word() != xxh32(&self.encoded.view()[..length]) {
+                        return Err(FrameError::BlockChecksum);
+                    }
+                    self.progress.verified_blocks += 1;
+                    self.filled = 0;
+                    self.expand(stored, length)?;
+                }
+                Phase::Drain { stored, length } => {
+                    let block = if stored {
+                        self.encoded.view()
+                    } else {
+                        self.decoded.view()
+                    };
+                    let count = (length - self.emitted).min(output.len() - written);
+                    output[written..written + count].copy_from_slice(&block[self.emitted..self.emitted + count]);
+                    self.emitted += count;
+                    written += count;
+                    if self.emitted < length {
+                        break FrameStatus::Output;
+                    }
+                    self.emitted = 0;
+                    self.phase = Phase::BlockSize;
+                }
+                Phase::ContentChecksum => {
+                    if !fill(&mut self.field[..4], input, &mut read, &mut self.filled) {
+                        break FrameStatus::Input;
+                    }
+                    if self.word() != self.content.digest() {
+                        return Err(FrameError::ContentChecksum);
+                    }
+                    self.check_size()?;
+                    self.phase = Phase::End;
+                }
+                Phase::End => {
+                    if read != input.len() {
+                        return Err(FrameError::Trailing);
+                    }
+                    break if final_input {
+                        FrameStatus::Done
+                    } else {
+                        FrameStatus::Input
+                    };
+                }
+            }
+        };
+        Ok(FrameStep { read, written, status })
+    }
+
+    fn word(&self) -> u32 {
+        u32::from_le_bytes(self.field[..4].try_into().expect("complete LZ4 word"))
+    }
+
+    fn header(&self) -> FrameHeader {
+        self.progress.header.expect("verified LZ4 descriptor")
+    }
+
+    fn descriptor(&mut self, length: usize) -> Result<(), FrameError> {
+        if self.field[length - 1] != (xxh32(&self.field[4..length - 1]) >> 8) as u8 {
+            return Err(FrameError::HeaderChecksum);
+        }
+        let flags = self.field[4];
+        if flags & 1 != 0 {
+            return Err(FrameError::Dictionary);
+        }
+        let content_size =
+            (flags & 8 != 0).then(|| u64::from_le_bytes(self.field[6..14].try_into().expect("LZ4 content size")));
+        if content_size.is_some_and(|size| size > self.limits.decoded_bytes as u64) {
+            return Err(FrameError::Budget);
+        }
+        self.progress.header = Some(FrameHeader {
+            independent: flags & 32 != 0,
+            block_checksum: flags & 16 != 0,
+            content_checksum: flags & 4 != 0,
+            block_bytes: 1usize << (8 + 2 * (self.field[5] >> 4)),
+            content_size,
+        });
+        Ok(())
+    }
+
+    /// Check the encoded extent before allocating block storage.
+    fn block_size(&mut self, read: usize) -> Result<(), FrameError> {
+        let encoded = self.word();
+        let header = self.header();
+        if encoded == 0 {
+            if header.content_checksum {
+                self.phase = Phase::ContentChecksum;
+            } else {
+                self.check_size()?;
+                self.phase = Phase::End;
+            }
+            return Ok(());
+        }
+        if self.progress.blocks >= self.limits.blocks {
+            return Err(FrameError::Budget);
+        }
+        let length = (encoded & 0x7fff_ffff) as usize;
+        if length > header.block_bytes {
+            return Err(FrameError::BlockSize);
+        }
+        let remaining = self.limits.input_bytes - self.progress.input_bytes - read;
+        if length + usize::from(header.block_checksum) * 4 > remaining {
+            return Err(FrameError::Budget);
+        }
+        self.encoded.reserve(length)?;
+        self.phase = Phase::Payload {
+            stored: encoded >> 31 != 0,
+            length,
+        };
+        Ok(())
+    }
+
+    fn check_size(&self) -> Result<(), FrameError> {
+        if self
+            .header()
+            .content_size
+            .is_some_and(|size| size != self.progress.decoded_bytes as u64)
+        {
+            return Err(FrameError::ContentSize);
+        }
+        Ok(())
+    }
+
+    /// Validate a complete block and its decoded extent before publishing plaintext.
+    fn expand(&mut self, stored: bool, length: usize) -> Result<(), FrameError> {
+        let header = self.header();
+        let input = &self.encoded.view()[..length];
+        let size = if stored {
+            length
+        } else {
+            sequences(input, self.history_length, header.block_bytes, None).map_err(FrameError::Block)?
+        };
+        if header
+            .content_size
+            .is_some_and(|declared| size as u64 > declared - self.progress.decoded_bytes as u64)
+        {
+            return Err(FrameError::ContentSize);
+        }
+        if size > self.limits.decoded_bytes - self.progress.decoded_bytes {
+            return Err(FrameError::Budget);
+        }
+        let block = if stored {
+            input
+        } else {
+            self.decoded.reserve(size)?;
+            let out = &mut self.decoded.view_mut()[..size];
+            let history = &self.history.view()[..self.history_length];
+            sequences(input, history.len(), size, Some((out, history))).map_err(FrameError::Block)?;
+            out
+        };
+        if header.content_checksum {
+            self.content.update(block);
+        }
+        if !header.independent && !block.is_empty() {
+            let tail = block.len().min(WINDOW);
+            let prior = self.history_length.min(WINDOW - tail);
+            let next = prior + tail;
+            self.history.reserve(next)?;
+            let history = self.history.view_mut();
+            history.copy_within(self.history_length - prior..self.history_length, 0);
+            history[prior..next].copy_from_slice(&block[block.len() - tail..]);
+            self.history_length = next;
+        }
+        self.progress.blocks += 1;
+        self.progress.decoded_bytes += size;
+        self.phase = Phase::Drain { stored, length: size };
+        Ok(())
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl FrameDecoder<'static> {
+    /// Own the staging spans. Allocate only as admitted frame data needs them.
+    pub fn owned(limits: FrameLimits) -> Self {
+        Self::with_buffers(
+            limits,
+            Buffer::Owned(Default::default()),
+            Buffer::Owned(Default::default()),
+            Buffer::Owned(Default::default()),
+        )
+    }
+
+    pub(super) fn copy_owned(&self) -> Self {
+        Self {
+            limits: self.limits,
+            progress: self.progress,
+            phase: self.phase,
+            field: self.field,
+            filled: self.filled,
+            emitted: self.emitted,
+            history_length: self.history_length,
+            final_remaining: self.final_remaining,
+            failed: self.failed,
+            content: self.content.clone(),
+            encoded: Buffer::Owned(self.encoded.view().to_vec()),
+            decoded: Buffer::Owned(self.decoded.view().to_vec()),
+            history: Buffer::Owned(self.history.view().to_vec()),
+        }
+    }
+}
+
+/// Fill one bounded field or block without borrowing the input span across calls.
+fn fill(destination: &mut [u8], input: &[u8], read: &mut usize, filled: &mut usize) -> bool {
+    let count = (destination.len() - *filled).min(input.len() - *read);
+    destination[*filled..*filled + count].copy_from_slice(&input[*read..*read + count]);
+    *filled += count;
+    *read += count;
+    *filled == destination.len()
+}
+
+#[cfg(test)]
+mod tests;

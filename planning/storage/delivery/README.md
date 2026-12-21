@@ -113,6 +113,12 @@ gzip-embedded scalar and SIMD modules exercise preset zlib, ordinary zlib, raw D
 gzip. Input advances under pull-driven backpressure, and the Worker retires on verified EOF, decoder error,
 cancellation, or reply timeout. Independent streams can use independent arenas.
 
+The LZ4 frame reader also has a standalone bounded Rust implementation. It validates a complete modern frame over split
+spans and uses the existing block parser and checksum kernels. Cargo and WASI share native LZ4 CLI fixtures with the C
+ABI, Node-API and private Wasm adapters. Browser fixtures qualify transfer, shared JavaScript buffers, and separate
+frame states in one shared Wasm arena. Independent-block scheduling, public native Worker streaming, and additional LZ4
+framing profiles remain open.
+
 Work through the remaining applicable records in dependency order. Reuse a protocol or codec when its case truly
 matches, and keep any stricter profile as an independent receipt. MediaD keeps rendering, audio and video work. For
 encrypted profiles, use established implementations and verify format interoperability with caller-provided keys.

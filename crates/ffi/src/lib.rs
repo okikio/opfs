@@ -9,7 +9,7 @@
 // pointer contract that each export relies on.
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
-use std::panic::{UnwindSafe, catch_unwind};
+use std::panic::{AssertUnwindSafe, UnwindSafe, catch_unwind};
 use std::sync::Mutex;
 
 use opfs_core::bzip::{Bzip, NUMBERS};
@@ -69,12 +69,13 @@ pub extern "C" fn opfs_crc32(ptr: *const u8, len: usize, state: u32) -> u32 {
 
 /// Opens a state and returns its handle, or `0`.
 fn open(state: State) -> u32 {
-    catch_unwind(|| {
+    // The closure consumes the state. Only a successful insertion publishes its handle.
+    catch_unwind(AssertUnwindSafe(|| {
         STATES
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .open(state)
-    })
+    }))
     .unwrap_or(0)
 }
 
@@ -259,7 +260,9 @@ pub extern "C" fn opfs_update(handle: u32, ptr: *const u8, len: usize) -> i32 {
                 State::Crc64(check) => check.update(bytes),
                 State::Sha256(digest) => digest.update(bytes),
                 State::Xxh32(hash) => hash.update(bytes),
-                State::Bzip(_) | State::Lzma(_) | State::Deflate(_) | State::DeflateWriter(_) => return STALE,
+                State::Bzip(_) | State::Lzma(_) | State::Deflate(_) | State::DeflateWriter(_) | State::Lz4Frame(_) => {
+                    return STALE;
+                }
             }
             OK
         })
@@ -275,7 +278,9 @@ pub extern "C" fn opfs_reset(handle: u32) -> i32 {
                 State::Crc64(check) => check.reset(),
                 State::Sha256(digest) => digest.reset(),
                 State::Xxh32(hash) => hash.reset(),
-                State::Bzip(_) | State::Lzma(_) | State::Deflate(_) | State::DeflateWriter(_) => return STALE,
+                State::Bzip(_) | State::Lzma(_) | State::Deflate(_) | State::DeflateWriter(_) | State::Lz4Frame(_) => {
+                    return STALE;
+                }
             }
             OK
         })
@@ -292,7 +297,9 @@ pub extern "C" fn opfs_finish(handle: u32, out: *mut u8, capacity: usize) -> i32
                 State::Crc64(check) => &check.value().to_le_bytes(),
                 State::Sha256(digest) => &digest.digest(),
                 State::Xxh32(hash) => &hash.digest().to_le_bytes(),
-                State::Bzip(_) | State::Lzma(_) | State::Deflate(_) | State::DeflateWriter(_) => return STALE,
+                State::Bzip(_) | State::Lzma(_) | State::Deflate(_) | State::DeflateWriter(_) | State::Lz4Frame(_) => {
+                    return STALE;
+                }
             };
             if out.is_null() || capacity < bytes.len() {
                 return RANGE;
@@ -309,6 +316,62 @@ pub extern "C" fn opfs_finish(handle: u32, out: *mut u8, capacity: usize) -> i32
 #[unsafe(no_mangle)]
 pub extern "C" fn opfs_xxh32_open() -> u32 {
     open(State::Xxh32(XxHash32::new()))
+}
+
+/// Open a modern single-frame LZ4 reader. Close a nonzero handle with opfs_close.
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_lz4_frame_open(input: u32, decoded: u32, block_bytes: u32, blocks: u32) -> u32 {
+    match opfs_core::lz4::binding::StreamingFrame::new(input, decoded, block_bytes, blocks) {
+        Ok(state) => open(State::Lz4Frame(Box::new(state))),
+        Err(_) => 0,
+    }
+}
+
+/// Advance one bounded LZ4 frame span. Negative statuses leave both destination spans untouched.
+/// # Safety
+/// The immutable source, writable destination and writable 32-byte receipt must be valid disjoint ranges.
+/// The source can be null at zero length, and the destination can be null at zero capacity.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_frame_step(
+    handle: u32,
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    final_input: u32,
+    receipt: *mut u8,
+) -> i32 {
+    use opfs_core::lz4::binding::{QUANTUM, RECEIPT_BYTES};
+    if length as usize > QUANTUM
+        || capacity as usize > QUANTUM
+        || final_input > 1
+        || (capacity != 0 && destination.is_null())
+        || receipt.is_null()
+    {
+        return RANGE;
+    }
+    let Some(bytes) = input(source, length as usize) else {
+        return RANGE;
+    };
+    guard(|| {
+        with_state(handle, |state| {
+            let State::Lz4Frame(frame) = state else {
+                return STALE;
+            };
+            let (status, info, output) = match frame.step(bytes, capacity, final_input != 0) {
+                Ok(result) => result,
+                Err(code) => return code,
+            };
+            // SAFETY: the ABI requires an exclusive receipt and a disjoint destination of the stated size.
+            unsafe {
+                core::ptr::copy_nonoverlapping(info.as_ptr(), receipt, RECEIPT_BYTES);
+                if !output.is_empty() {
+                    core::ptr::copy_nonoverlapping(output.as_ptr(), destination, output.len());
+                }
+            }
+            status
+        })
+    })
 }
 
 /// Measures one LZ4 block at `ptr` that follows `history` bytes of earlier output, without writing it. Returns the

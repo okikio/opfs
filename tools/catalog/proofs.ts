@@ -199,6 +199,77 @@ export const proofs: readonly ProofType[] = [
     "Selected LZ4 frames and block/history checks.",
     "tests/codec/lz4.test.ts",
   ),
+  {
+    id: "lz4-frame-cargo",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["cargo_scalar"],
+    component: true,
+    scope:
+      "A caller-owned Rust frame reader validates independent and linked blocks, checksums, exact EOF and scratch limits against native LZ4 fixtures.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--no-default-features", "--lib", "lz4_frame"]],
+  },
+  {
+    id: "lz4-frame-wasi",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["wasi_host"],
+    component: true,
+    scope: "Node WASI Preview 1 runs borrowed and owned Rust frame states on the native corpus.",
+    commands: [["node", "tools/catalog/wasi.ts", "alloc", "lz4_frame"]],
+  },
+  {
+    id: "lz4-frame-native",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["c_abi", "napi_rs"],
+    component: true,
+    scope:
+      "C ABI and Node-API frame consumers verify exact bytes, progression receipts, linked history, corruption and budgets.",
+    commands: [
+      ["mise", "run", "build:native"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern",
+        "native LZ4 frames",
+        "tests/native/ffi.native.test.ts",
+        "tests/native/addon.native.test.ts",
+      ],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
+    id: "lz4-frame-wasm",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
+    component: true,
+    scope:
+      "Raw and both embedded private Wasm deliveries run the native frame decoder and verify receipts and failures. The two artifacts use the same LZ4 algorithm.",
+    commands: [
+      ["mise", "run", "check:wasm"],
+      ["node", "--test", "tests/native/lz4-frame.test.ts"],
+    ],
+  },
+  {
+    id: "lz4-frame-workers",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: [
+      "ts_transfer_workers",
+      "ts_sab_workers",
+      ...wasm([
+        "simd0_workers1_threads0",
+        "simd1_workers1_threads0",
+        "simd0_workers1_threads1",
+        "simd1_workers1_threads1",
+      ]),
+    ],
+    component: true,
+    scope:
+      "Browser fixtures run TypeScript and private Wasm frame readers with transfers and shared buffers, and independent frame states in one shared Wasm arena. Linked blocks remain sequential within a state.",
+    commands: [
+      ["mise", "run", "check:wasm", "--", "--shared"],
+      ["mise", "run", "test:browser", "--", "lz4-frame.spec.ts"],
+    ],
+  },
   restricted(
     "bzip2-ts",
     ["compression-bzip2", "codec-bzip2"],

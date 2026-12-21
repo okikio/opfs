@@ -1,11 +1,16 @@
 //! LZ4 block decoding and XXH32, the two loops that `src/codec/lz4/mod.ts` spends its time in.
 //!
-//! The TypeScript decoder keeps the frame: it reads the source, checks the header, charges the work ledger and
-//! enqueues output. It calls these kernels for each block, so the ledger sees the same charges with any backend.
+//! FrameDecoder owns the native frame phases, cumulative admission and staging. The TypeScript
+//! implementation can also call the block and XXH32 kernels independently.
 //!
 //! [`sequences`] follows `sequences()` in `src/codec/lz4/block.ts` check for check. Each [`Lz4Error`] value is the
 //! index of the same message in the TypeScript table, so a native failure throws the same error as the TypeScript
 //! kernel does.
+
+#[cfg(feature = "alloc")]
+pub mod binding;
+mod frame;
+pub use frame::{FrameDecoder, FrameError, FrameHeader, FrameLimits, FrameProgress, FrameStatus, FrameStep};
 
 /// Why a block is invalid. The value is the index of the message in `LZ4_ERRORS` in `src/codec/lz4/block.ts`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

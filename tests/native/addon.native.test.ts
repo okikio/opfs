@@ -4,6 +4,7 @@ import process from "node:process";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
+import { lz4FrameEquivalence } from "./lz4-frame.ts";
 import { equivalence } from "./kernels.ts";
 import {
   deflateEquivalence,
@@ -25,6 +26,10 @@ const addon = () => createRequire(import.meta.url)(join(folder, "opfs.node")) as
 
 describe("Node-API addon kernels", () => {
   equivalence(() => createNodeNative(addon()));
+
+  it("verifies complete native LZ4 frames and receipts", async () => {
+    await lz4FrameEquivalence(createNodeNative(addon()));
+  });
 
   it("decodes exact buffered raw, zlib and gzip streams", async () => {
     const native = createNodeNative(addon());

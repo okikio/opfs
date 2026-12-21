@@ -106,6 +106,46 @@ while a previous decoded block still has unread output. A synchronous block walk
 finite block and byte limits bound its work, not elapsed CPU time. Abort cancels a pending input read, waits for owned
 cleanup, and rejects the terminal result. The decoder never closes an application-owned provider or filesystem.
 
+## Use the native frame reader
+
+Cargo consumers can open `opfs_core::lz4::FrameDecoder` with borrowed encoded-block, plaintext-block and history
+scratch. The `alloc` feature also exposes `FrameDecoder::owned`, which grows each buffer only after admitting the actual
+extent. Both use the same state machine and accept a bounded source span and writable output span per call. Only
+successful physical EOF confirms the complete frame and optional footer checksum.
+
+The Wasm and Node-API adapters expose `native.createLz4FrameDecoder` when their artifacts support it. For C ABI, pass
+`{ lz4Frame: true }` to `createFfiNative`. Use the low-level reader when the caller already owns input and output
+scheduling. The Web Streams API above continues to own producer cancellation and shared archive ledgers.
+
+```ts
+import type { Native } from "@okikio/opfs/native/types";
+
+export function decodeFrame(native: Native, wire: Uint8Array) {
+  if (!native.createLz4FrameDecoder) throw new TypeError("This backend lacks the LZ4 frame reader.");
+  using decoder = native.createLz4FrameDecoder({ maxSourceBytes: wire.length, maxDecodedBytes: 4 * 1024 * 1024 });
+  const chunks: Uint8Array[] = [];
+  let read = 0;
+  while (true) {
+    const end = Math.min(wire.length, read + 65536);
+    const next = decoder.step(wire.subarray(read, end), 65536, end === wire.length);
+    read += next.read;
+    if (next.bytes.length) chunks.push(next.bytes);
+    if (next.status === "done") return { chunks, header: next.header, verifiedBlocks: next.verifiedBlocks };
+  }
+}
+```
+
+After each step, advance by the returned input count and resupply the unconsumed suffix. Preserve the final flag while
+draining that suffix. The decoder can hold one encoded block, one decoded block and at most 64 KiB of linked history.
+Stored blocks drain from encoded scratch. Only linked blocks use history, and independent streams have separate state.
+
+The C and Wasm functions are `opfs_lz4_frame_open`, `opfs_lz4_frame_step` and `opfs_close`. Open takes maximum source
+bytes, decoded bytes, block bytes and data blocks as four unsigned 32-bit counts. Each step accepts up to 64 KiB of
+input and output. Supply a separate, writable 32-byte receipt. Its little-endian words are consumed and written
+prefixes, cumulative decoded bytes, data blocks, verified blocks, flags, block size, and content size. Flags from low to
+high indicate a verified header, independence, block checksum, content checksum and a present content size. Status 0
+requests input, 1 requests output, and 2 confirms EOF. A negative status leaves both output spans untouched.
+
 ## Independent evidence and format sources
 
 The historical `tests/fixtures/lz4/create.py.snapshot` used the signed Debian LZ4 CLI to produce independent/dependent

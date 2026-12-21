@@ -20,3 +20,16 @@ native codec implementations. The producer imports no OPFS codec.
 remain the authority for that historical run, including its full-byte native FFI comparisons. A new output belongs in a
 separate path until its source, native tools and output have been qualified. A TypeScript port alone does not establish
 successful new native execution.
+
+## Small native frame corpus for Cargo and foreign adapters
+
+The checked-in `crates/core/tests/fixtures/lz4-frame.tsv` contains the profile, plaintext byte count, and hexadecimal
+frame. LZ4 CLI 1.10.0 produced the wires and decoded each one back to its original bytes. The linked and independent
+frames repeat a 997-byte prefix from xorshift32 with seed `0x1a53caf1`, taking the low byte after each round of shifts
+13, 17 and 5. The stored frame takes the first 257 bytes of that same generator. The unchecked frame contains
+`ordinary literal input`.
+
+Use `lz4 -B4 -BD -BX --content-size` for the linked fixture and replace `-BD` with `-BI` for the independent and stored
+fixtures. Use `-B4 -BI` for empty input and add `--no-frame-crc` for the unchecked fixture. Verify the result with
+`lz4 -d -c`. The Cargo test additionally decodes each linked block with zero prior history and checks that at least one
+compressed block requires earlier plaintext.

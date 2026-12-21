@@ -1,0 +1,130 @@
+//! Shared transactional step and status layout for C, Node-API and Wasm.
+
+use alloc::vec::Vec;
+
+use super::{ERROR_BASE, FrameDecoder, FrameError, FrameLimits, FrameProgress, FrameStatus, FrameStep};
+
+/// Byte width of the little-endian step receipt.
+pub const RECEIPT_BYTES: usize = 32;
+/// Maximum input and output exposed in one call.
+pub const QUANTUM: usize = 65536;
+
+/// A frame decoder with a bounded transactional output staging span.
+#[derive(Debug)]
+pub struct StreamingFrame {
+    frame: FrameDecoder<'static>,
+    staging: Vec<u8>,
+}
+
+impl Clone for StreamingFrame {
+    fn clone(&self) -> Self {
+        Self {
+            frame: self.frame.copy_owned(),
+            staging: self.staging.clone(),
+        }
+    }
+}
+
+impl StreamingFrame {
+    /// Open one frame within the foreign caller's admitted byte and block limits.
+    /// # Errors
+    /// Refuses an invalid block-size limit.
+    pub fn new(input: u32, decoded: u32, block_bytes: u32, blocks: u32) -> Result<Self, i32> {
+        if block_bytes == 0 || block_bytes > 4 * 1024 * 1024 {
+            return Err(-2);
+        }
+        Ok(Self {
+            frame: FrameDecoder::owned(FrameLimits {
+                input_bytes: input as usize,
+                decoded_bytes: decoded as usize,
+                block_bytes: block_bytes as usize,
+                blocks: blocks as usize,
+            }),
+            staging: Vec::new(),
+        })
+    }
+
+    /// Decode one quantum and publish only the bytes and metadata of a successful call.
+    /// # Errors
+    /// Returns a negative binding status on an invalid span, budget or frame failure.
+    pub fn step(
+        &mut self,
+        input: &[u8],
+        capacity: u32,
+        final_input: bool,
+    ) -> Result<(i32, [u8; RECEIPT_BYTES], &[u8]), i32> {
+        let capacity = capacity as usize;
+        if input.len() > QUANTUM || capacity > QUANTUM {
+            return Err(-2);
+        }
+        if capacity > self.staging.len() {
+            self.staging
+                .try_reserve_exact(capacity - self.staging.len())
+                .map_err(|_| -10)?;
+            self.staging.resize(capacity, 0);
+        }
+        let step = self
+            .frame
+            .step(input, &mut self.staging[..capacity], final_input)
+            .map_err(status)?;
+        let status = match step.status {
+            FrameStatus::Input => 0,
+            FrameStatus::Output => 1,
+            FrameStatus::Done => 2,
+        };
+        Ok((
+            status,
+            receipt(step, self.frame.progress()),
+            &self.staging[..step.written],
+        ))
+    }
+}
+
+/// Eight u32s recording the two span prefixes, decoded work, blocks, and verified descriptor.
+/// Flags 0 through 4 are header-present, independent, block checksum, content checksum and size-present.
+fn receipt(step: FrameStep, progress: FrameProgress) -> [u8; RECEIPT_BYTES] {
+    let (flags, block_bytes, content_size) = progress.header.map_or((0, 0, 0), |header| {
+        let flags = 1
+            | (u32::from(header.independent) << 1)
+            | (u32::from(header.block_checksum) << 2)
+            | (u32::from(header.content_checksum) << 3)
+            | (u32::from(header.content_size.is_some()) << 4);
+        (
+            flags,
+            header.block_bytes as u32,
+            header.content_size.unwrap_or(0) as u32,
+        )
+    });
+    // The constructor admits u32 cumulative limits and each individual span is limited to 64 KiB.
+    let words = [
+        step.read as u32,
+        step.written as u32,
+        progress.decoded_bytes as u32,
+        progress.blocks as u32,
+        progress.verified_blocks as u32,
+        flags,
+        block_bytes,
+        content_size,
+    ];
+    let mut bytes = [0; RECEIPT_BYTES];
+    for (chunk, word) in bytes.chunks_exact_mut(4).zip(words) {
+        chunk.copy_from_slice(&word.to_le_bytes());
+    }
+    bytes
+}
+
+/// Distinguish block faults from frame integrity, admission, and unsupported profiles.
+fn status(error: FrameError) -> i32 {
+    match error {
+        FrameError::Budget | FrameError::Scratch => -10,
+        FrameError::Header
+        | FrameError::BlockSize
+        | FrameError::ContentSize
+        | FrameError::Truncated
+        | FrameError::FinalInput
+        | FrameError::Failed => -11,
+        FrameError::HeaderChecksum | FrameError::BlockChecksum | FrameError::ContentChecksum => -12,
+        FrameError::Magic | FrameError::Dictionary | FrameError::Trailing => -13,
+        FrameError::Block(error) => ERROR_BASE - i32::from(error as u8),
+    }
+}

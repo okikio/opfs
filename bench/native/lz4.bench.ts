@@ -40,7 +40,7 @@ async function decode(frame: Uint8Array, native: Native): Promise<number> {
   return size;
 }
 
-const kernels = await backends();
+const kernels = await backends({ lz4Frame: true });
 const byName = new Map(kernels.map((native) => [native.backend, native]));
 const names = ["independent", "dependent", "block7"] as const;
 
@@ -50,6 +50,35 @@ bench("lz4/$name $backend", function* (state: BenchState<{ name: typeof names[nu
   const frame = decodeBase64(fixtures.frames[name].archive);
   yield async () => do_not_optimize(await decode(frame, native));
 }).args({ name: [...names], backend: [...byName.keys()] });
+
+const frameBackends = kernels.filter(({ createLz4FrameDecoder }) => createLz4FrameDecoder !== undefined);
+
+// Measure the bounded frame ABI without a Web Streams wrapper. Native frame correctness has its own test suite.
+bench("lz4 frame ABI / $name $backend", function* (
+  state: BenchState<{
+    name: typeof names[number];
+    backend: Native["backend"];
+  }>,
+) {
+  const fixture = fixtures.frames[state.get("name")];
+  const encoded = decodeBase64(fixture.archive);
+  const native = byName.get(state.get("backend"))!;
+  const open = native.createLz4FrameDecoder!;
+  yield () => {
+    using decoder = open({ maxSourceBytes: encoded.length });
+    let offset = 0;
+    let total = 0;
+    let status: "input" | "output" | "done";
+    do {
+      const end = Math.min(offset + 65536, encoded.length);
+      const result = decoder.step(encoded.subarray(offset, end), 65536, end === encoded.length);
+      offset += result.read;
+      total += result.bytes.byteLength;
+      status = result.status;
+    } while (status !== "done");
+    do_not_optimize(total);
+  };
+}).args({ name: [...names], backend: frameBackends.map(({ backend }) => backend) });
 
 try {
   await report();

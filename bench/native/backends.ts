@@ -22,7 +22,7 @@ const library = join(
 );
 
 /** The backends this run can load. */
-export async function backends(): Promise<Native[]> {
+export async function backends(options?: { lz4Frame?: boolean }): Promise<Native[]> {
   const result: Native[] = [
     pure,
     await openWasm("file", "scalar"),
@@ -38,7 +38,7 @@ export async function backends(): Promise<Native[]> {
       : (globalThis as { Bun?: unknown }).Bun
       ? { bun: await import("bun:ffi" as string) }
       : { node: getBuiltinModule("node:ffi") };
-    result.push(createFfiNative(library, host as FfiHostType));
+    result.push(createFfiNative(library, host as FfiHostType, options));
   }
   return result;
 }

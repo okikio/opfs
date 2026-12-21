@@ -44,6 +44,13 @@ import {
   GZIP_MEMBERS,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
+import {
+  admitLz4Frame,
+  admitLz4FrameStep,
+  type CreateLz4FrameDecoder,
+  lz4FrameReceiptBytes,
+  lz4FrameStep,
+} from "./lz4.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
   type BzipKernel,
@@ -116,6 +123,16 @@ interface ExportsType {
   opfs_finish(handle: number, out: number): number;
   opfs_close(handle: number): number;
   opfs_xxh32_open(): number;
+  opfs_lz4_frame_open?(source: number, output: number, blockBytes: number, blocks: number): number;
+  opfs_lz4_frame_step?(
+    handle: number,
+    input: number,
+    length: number,
+    output: number,
+    capacity: number,
+    final: number,
+    receipt: number,
+  ): number;
   opfs_lz4_measure(pointer: number, length: number, history: number, maximum: number): number;
   opfs_lz4_decode(
     pointer: number,
@@ -417,8 +434,40 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     });
   }
 
+  const openFrame = exports.opfs_lz4_frame_open;
+  const stepFrame = exports.opfs_lz4_frame_step;
+  const createLz4FrameDecoder: CreateLz4FrameDecoder | undefined = openFrame && stepFrame && ((limits) => {
+    live();
+    const handle = openFrame(...admitLz4Frame(limits));
+    const { shut } = state(handle, 0);
+    let closed = false;
+    const frame = {
+      step(input: Uint8Array, capacity: number, final = false) {
+        live();
+        if (closed) throw new TypeError("The LZ4 frame is closed.");
+        const bytes = admitLz4FrameStep(input, capacity, final);
+        return call([bytes], capacity + lz4FrameReceiptBytes, ([pointer], target) => {
+          const code = stepFrame(handle, pointer!, bytes.length, target, capacity, Number(final), target + capacity);
+          const memory = exports.memory.buffer;
+          const receipt = new Uint8Array(memory, target + capacity, lz4FrameReceiptBytes);
+          return lz4FrameStep(code, receipt, bytes.length, capacity, (length) => {
+            return new Uint8Array(memory, target, length).slice();
+          });
+        });
+      },
+      [Symbol.dispose]() {
+        closed = true;
+        collected.unregister(frame);
+        shut();
+      },
+    };
+    collected.register(frame, handle, frame);
+    return frame;
+  });
+
   return {
     backend: "wasm",
+    ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(prepare
       ? {
         prepareDeflateBatch: (source: Uint8Array, final: boolean, first: boolean) => prepareBatch(source, final, first),

@@ -392,6 +392,62 @@ pub fn create_zlib_dictionary_encoder(
         .map_err(deflate_stream_error)
 }
 
+/// Transactional prefix and metadata from one native LZ4 frame step.
+#[napi(object)]
+pub struct Lz4FrameStep {
+    /// Input, output, completion or a negative refusal status.
+    pub status: i32,
+    /// Fixed-width progress metadata, empty when a step failed.
+    pub receipt: Uint8Array,
+    /// Owned plaintext prefix, empty when a step failed.
+    pub bytes: Uint8Array,
+}
+
+/// One complete bounded LZ4 frame, owned by the caller until close.
+#[napi]
+pub struct Lz4Frame {
+    inner: Option<opfs_core::lz4::binding::StreamingFrame>,
+}
+
+#[napi]
+impl Lz4Frame {
+    /// Open a bounded frame decoder.
+    #[napi(constructor)]
+    pub fn new(input: u32, decoded: u32, block_bytes: u32, blocks: u32) -> napi::Result<Self> {
+        opfs_core::lz4::binding::StreamingFrame::new(input, decoded, block_bytes, blocks)
+            .map(|state| Self { inner: Some(state) })
+            .map_err(|status| napi::Error::from_reason(format!("LZ4 frame refused limits ({status})")))
+    }
+
+    /// Consume one bounded span and return owned output and its receipt.
+    #[napi]
+    pub fn step(&mut self, input: Uint8Array, capacity: u32, final_input: bool) -> Lz4FrameStep {
+        match self
+            .inner
+            .as_mut()
+            .ok_or(-1)
+            .and_then(|state| state.step(&input, capacity, final_input))
+        {
+            Ok((status, receipt, bytes)) => Lz4FrameStep {
+                status,
+                receipt: Uint8Array::new(receipt.to_vec()),
+                bytes: Uint8Array::new(bytes.to_vec()),
+            },
+            Err(status) => Lz4FrameStep {
+                status,
+                receipt: Uint8Array::new(Vec::new()),
+                bytes: Uint8Array::new(Vec::new()),
+            },
+        }
+    }
+
+    /// Release the frame's buffers. Closing twice is harmless.
+    #[napi]
+    pub fn close(&mut self) {
+        self.inner = None;
+    }
+}
+
 /// An independent DEFLATE encoder. The adapter closes its state explicitly on disposal.
 #[napi]
 pub struct DeflateEncoder {

@@ -45,6 +45,7 @@ import {
   type ZlibDictionaryParallelWrite,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
+import { admitLz4Frame, admitLz4FrameStep, type CreateLz4FrameDecoder, lz4FrameStep } from "./lz4.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
   type BzipKernel,
@@ -68,6 +69,14 @@ export interface NodeAddon {
   /** Validates one bounded S3 frame. */
   s3Check?(frame: Uint8Array): number;
   s3PlanUpload?(frame: Uint8Array): number | Uint8Array;
+  readonly Lz4Frame?: new (source: number, output: number, blockBytes: number, blocks: number) => {
+    step(
+      input: Uint8Array,
+      capacity: number,
+      final: boolean,
+    ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
+    close(): void;
+  };
   readonly DeflateStream?: new (format: number, input: number, output: number, blocks: number) => {
     step(input: Uint8Array, capacity: number, finalInput: boolean): { read: number; status: number; bytes: Uint8Array };
     close(): void;
@@ -286,8 +295,27 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
       return result;
     });
 
+  const Frame = addon.Lz4Frame;
+  const createLz4FrameDecoder: CreateLz4FrameDecoder | undefined = Frame && ((limits) => {
+    const frame = new Frame(...admitLz4Frame(limits));
+    return {
+      step(input, capacity, final = false) {
+        const bytes = admitLz4FrameStep(input, capacity, final);
+        const result = frame.step(toRequestBytes(bytes), capacity, final);
+        return lz4FrameStep(result.status, result.receipt, bytes.length, capacity, (written) => {
+          if (result.bytes.length !== written) throw new TypeError("The LZ4 addon returned an invalid output extent.");
+          return result.bytes;
+        });
+      },
+      [Symbol.dispose]() {
+        frame.close();
+      },
+    };
+  });
+
   return {
     backend: "node",
+    ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),
     ...(createZlibDictionaryDecoder ? { createZlibDictionaryDecoder } : {}),

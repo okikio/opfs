@@ -47,6 +47,13 @@ import {
   type ZlibDictionaryParallelWrite,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
+import {
+  admitLz4Frame,
+  admitLz4FrameStep,
+  type CreateLz4FrameDecoder,
+  lz4FrameReceiptBytes,
+  lz4FrameStep,
+} from "./lz4.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
   type BzipKernel,
@@ -165,6 +172,16 @@ export interface FfiSymbolsType {
   /** Opens an XXH32 state and returns its handle, or 0 when the table is full. */
   opfs_xxh32_open(): number;
   /** Measures one LZ4 block: its decoded size, or a negative status. */
+  opfs_lz4_frame_open?(source: number, output: number, blockBytes: number, blocks: number): number;
+  opfs_lz4_frame_step?(
+    handle: number,
+    input: Uint8Array,
+    length: number,
+    output: Uint8Array,
+    capacity: number,
+    final: number,
+    receipt: Uint8Array,
+  ): number;
   opfs_lz4_measure(block: Uint8Array, length: number, history: number, maximum: number): number;
   /** Decodes one LZ4 block into `out`. Returns 0 or a negative status. */
   opfs_lz4_decode(
@@ -256,6 +273,7 @@ function definitions(
     readonly deflate?: boolean;
     readonly deflateWrite?: boolean;
     readonly deflateStreaming?: boolean;
+    readonly lz4Frame?: boolean;
     readonly deflateGzipMembers?: boolean;
     readonly zlibDictionary?: boolean;
     readonly zlibDictionaryWrite?: boolean;
@@ -310,6 +328,12 @@ function definitions(
     opfs_finish: shape([u32, pointer, size], i32),
     opfs_close: shape([u32], i32),
     opfs_xxh32_open: shape([], u32),
+    ...(options.lz4Frame
+      ? {
+        opfs_lz4_frame_open: shape([u32, u32, u32, u32], u32),
+        opfs_lz4_frame_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32),
+      }
+      : {}),
     opfs_lz4_measure: shape([pointer, size, size, size], i32),
     opfs_lz4_decode: shape([pointer, size, pointer, size, pointer, size], i32),
     opfs_bzip_open: shape([u32], u32),
@@ -335,6 +359,7 @@ export function createFfiNative(
     readonly deflate?: boolean;
     readonly deflateWrite?: boolean;
     readonly deflateStreaming?: boolean;
+    readonly lz4Frame?: boolean;
     readonly deflateGzipMembers?: boolean;
     readonly zlibDictionary?: boolean;
     readonly zlibDictionaryWrite?: boolean;
@@ -541,8 +566,42 @@ export function createFfiNative(
       return written === length ? output : output.slice(0, written);
     });
 
+  const openFrame = symbols.opfs_lz4_frame_open;
+  const stepFrame = symbols.opfs_lz4_frame_step;
+  const createLz4FrameDecoder: CreateLz4FrameDecoder | undefined = openFrame && stepFrame && ((limits) => {
+    live();
+    const handle = openFrame(...admitLz4Frame(limits));
+    const { shut } = state(handle, 0);
+    let closed = false;
+    const frame = {
+      step(input: Uint8Array, capacity: number, final = false) {
+        live();
+        if (closed) throw new TypeError("The LZ4 frame is closed.");
+        const bytes = admitLz4FrameStep(input, capacity, final);
+        const target = new Uint8Array(capacity);
+        const receipt = new Uint8Array(lz4FrameReceiptBytes);
+        const code = stepFrame(handle, toRequestBytes(bytes), bytes.length, target, capacity, Number(final), receipt);
+        return lz4FrameStep(
+          code,
+          receipt,
+          bytes.length,
+          capacity,
+          (length) => length === capacity ? target : target.slice(0, length),
+        );
+      },
+      [Symbol.dispose]() {
+        closed = true;
+        collected.unregister(frame);
+        shut();
+      },
+    };
+    collected.register(frame, handle, frame);
+    return frame;
+  });
+
   return {
     backend: "ffi",
+    ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),
     ...(createZlibDictionaryDecoder ? { createZlibDictionaryDecoder } : {}),
