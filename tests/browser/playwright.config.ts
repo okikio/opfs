@@ -22,7 +22,7 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 /** Serve the fixtures from a separate Vite process for each required origin. */
 function server(port: number, url: string) {
   const command =
-    `deno run --frozen -A npm:vite@^8.3.8 --configLoader native --config tests/browser/vite.config.ts --host 127.0.0.1 --port ${port} --strictPort`;
+    `node node_modules/vite/bin/vite.js --configLoader native --config tests/browser/vite.config.ts --host 127.0.0.1 --port ${port} --strictPort`;
   return { command: benchmark ? command : `${command} --bypass-lock`, cwd: root, url, reuseExistingServer: false };
 }
 

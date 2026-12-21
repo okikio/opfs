@@ -20,6 +20,7 @@
  */
 import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
+import { admitDeflate, checkDeflateStatus, type DeflateRead } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
@@ -45,6 +46,7 @@ interface ExportsType {
   opfs_abi_version(): number;
   opfs_xz_simd?(): number;
   opfs_s3_check?(frame: number, length: number): number;
+  opfs_deflate_read?(source: number, size: number, format: number, out: number, length: number): number;
   opfs_binhex_read?(source: number, size: number, offset: number, flags: number, out: number, length: number): number;
   opfs_xz_read?(source: number, size: number, offset: bigint, out: number, length: number): number;
   opfs_alloc(length: number): number;
@@ -108,9 +110,11 @@ export interface WasmNative extends Native, Disposable {
   readonly checkS3: (frame: Uint8Array) => number;
   /** Whether this module uses SIMD for XZ padding checks. */
   readonly xzSimd: boolean;
-  /** Reads a verified range from a buffered XZ stream with one LZMA2 filter. */
   /** Reads a verified buffered BinHex fork range. */
   readonly readBinHex: BinHexRead;
+  /** Reads one exact, buffered raw DEFLATE, zlib or gzip stream. */
+  readonly readDeflate: DeflateRead;
+  /** Reads a verified range from a buffered XZ stream with one LZMA2 filter. */
   readonly readXz: (source: Uint8Array, offset: number, length: number) => Uint8Array<ArrayBuffer>;
   /** Advances a CRC-32 register over `bytes`, as `crc32` in `src/hash.ts` does. */
   readonly crc32: (bytes: Uint8Array, state?: number) => number;
@@ -246,6 +250,16 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
       return call([frame], 0, ([input]) => check(input!, frame.length));
     },
     xzSimd: exports.opfs_xz_simd?.() === 1,
+    readDeflate(source, format, length) {
+      live();
+      const read = exports.opfs_deflate_read;
+      if (!read) throw new TypeError("This Wasm build does not expose DEFLATE.");
+      const { bytes, mode } = admitDeflate(source, format, length);
+      return call([bytes], length, ([input], out) => {
+        checkDeflateStatus(read(input!, bytes.length, mode, out, length));
+        return new Uint8Array(exports.memory.buffer, out, length).slice();
+      });
+    },
     readBinHex(source, fork, offset, length, options) {
       live();
       const read = exports.opfs_binhex_read;

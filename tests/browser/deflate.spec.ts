@@ -1,0 +1,81 @@
+import { env } from "node:process";
+import { expect, test } from "@playwright/test";
+import type { DeflateWorkerRequest } from "./fixtures/deflate.worker.ts";
+
+test("Workers verify gzip bytes across transfers and shared buffers", async ({ page }) => {
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const receipts = await page.evaluate(async () => {
+    if (!crossOriginIsolated) throw new Error("Shared transport requires cross-origin isolation.");
+    const response = await fetch("/crates/core/tests/fixtures/deflate/dynamic.gzip");
+    if (!response.ok) throw new Error("Missing gzip fixture.");
+    const archive = new Uint8Array(await response.arrayBuffer());
+    const length = 135001;
+    const receipts = [];
+    for (const variant of ["typescript", "scalar", "simd"] as const) {
+      for (const delivery of variant === "typescript" ? ["raw"] as const : ["raw", "inline", "gzip"] as const) {
+        for (const shared of [false, true]) {
+          const input = shared ? new SharedArrayBuffer(archive.length) : archive.buffer.slice(0);
+          if (shared) new Uint8Array(input).set(archive);
+          const output = shared ? new SharedArrayBuffer(length) : undefined;
+          const worker = new Worker("/tests/browser/fixtures/deflate.worker.ts", { type: "module" });
+          try {
+            const reply = new Promise<{ output?: Uint8Array; error?: string }>((resolve, reject) => {
+              worker.onmessage = ({ data }) => resolve(data);
+              worker.onerror = (event) => reject(new Error(event.message || "DEFLATE Worker failed to load."));
+            });
+            const request: DeflateWorkerRequest = { input, variant, delivery, length, ...(output ? { output } : {}) };
+            worker.postMessage(request, shared ? [] : [input as ArrayBuffer]);
+            const received = await reply;
+            if (received.error) throw new Error(received.error);
+            const bytes = output ? new Uint8Array(output) : received.output!;
+            receipts.push({
+              detached: input.byteLength === 0,
+              shared,
+              correct: bytes.length === length && bytes.every((byte, at) => byte === ((at % 7001) * 23) % 251),
+            });
+          } finally {
+            worker.terminate();
+          }
+        }
+      }
+    }
+    return receipts;
+  });
+  expect(receipts).toHaveLength(14);
+  for (const receipt of receipts) expect(receipt).toEqual({ ...receipt, detached: !receipt.shared, correct: true });
+});
+
+test("gzip Workers verify private output ranges in one shared Wasm memory", async ({ page }) => {
+  test.skip(env.OPFS_TEST_DEFLATE_SHARED !== "1", "Run with the opt-in shared Wasm build.");
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const receipts = await page.evaluate(async () => {
+    const { readShared } = await import(
+      "/tests/browser/fixtures/wasm.shared.ts" as string
+    ) as typeof import("./fixtures/wasm.shared.ts");
+    const root = "/crates/core/tests/fixtures/deflate";
+    const load = async (name: string) => {
+      const response = await fetch(`${root}/${name}`);
+      if (!response.ok) throw new Error(`Missing fixture: ${name}`);
+      return new Uint8Array(await response.arrayBuffer());
+    };
+    const [gzip, zlib] = await Promise.all([load("dynamic.gzip"), load("dynamic.zlib")]);
+    const corrupt = gzip.slice();
+    corrupt[corrupt.length - 8] = corrupt[corrupt.length - 8]! ^ 1;
+    const size = 135001;
+    const calls = [
+      { source: 0, flags: 2, offset: 0, size },
+      { source: 1, flags: 1, offset: 0, size },
+      { source: 2, flags: 2, offset: 0, size },
+    ];
+    return (await readShared("deflate", [gzip, zlib, corrupt], calls)).map(({ outputs, statuses, simd }) => ({
+      statuses,
+      simd,
+      correct: outputs.every((bytes, index) =>
+        bytes.length === size &&
+        bytes.every((byte, at) => byte === (index === 2 ? 0xa5 : ((at % 7001) * 23) % 251))
+      ),
+    }));
+  });
+  expect(receipts).toHaveLength(6);
+  for (const receipt of receipts) expect(receipt).toEqual({ statuses: [0, 0, -12], simd: true, correct: true });
+});

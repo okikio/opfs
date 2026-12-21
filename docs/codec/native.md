@@ -164,6 +164,23 @@ definitions from [RFC1950](https://www.rfc-editor.org/rfc/rfc1950), [RFC1951](ht
 and [RFC1952](https://www.rfc-editor.org/rfc/rfc1952). This implementation supports the three profiles listed here;
 newer native codec names do not automatically expand its public profile set.
 
+## Use the Rust decoder and bindings
+
+`opfs_core::deflate::Decoder` resumes raw DEFLATE across caller-owned input and output slices. It borrows a history
+window and keeps only the current bit, block and match state. Its step reports the exact input prefix it acquired and
+the decoded prefix it wrote. Use `opfs_core::deflate::decode` to verify one complete raw, zlib or gzip stream. Provide a
+decoded ceiling and a block ceiling along with the available input. A failed step leaves its output provisional. A
+caller can stop at a step boundary and discard the state to cancel.
+
+The Node-API, C ABI, and raw and embedded Wasm facades expose `readDeflate(source, format, length)` for exact buffered
+reads. Supply the expected decoded length from trusted application or container metadata. The shared binding caps
+compressed input at 32 MiB and output at 16 MiB. The C ABI leaves the destination untouched on error. Pass
+`{ deflate: true }` when opening a C ABI library to require the additive symbol. The buffered operation validates record
+framing before returning the output.
+
+The portable stream APIs remain the entry point for incremental TypeScript reads. The two Wasm artifacts include the
+same scalar DEFLATE decoder. The SIMD artifact can use SIMD in other kernels.
+
 ## Optional Brotli and Zstandard
 
 ```ts

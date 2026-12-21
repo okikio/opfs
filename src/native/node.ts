@@ -19,6 +19,7 @@
 import { toRequestBytes } from "../bytes.ts";
 import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
+import { admitDeflate, checkDeflateStatus, type DeflateRead } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
@@ -41,7 +42,7 @@ export interface NodeAddon {
   readonly ABI_VERSION: number;
   /** Validates one bounded S3 frame. */
   s3Check?(frame: Uint8Array): number;
-  /** Reads a verified range from a buffered XZ stream. */
+  deflateRead?(source: Uint8Array, format: number, length: number): Uint8Array;
   binhexRead?(source: Uint8Array, offset: number, length: number, flags: number): { bytes: Uint8Array; status: number };
   xzRead?(source: Uint8Array, offset: number, length: number): Uint8Array;
   /** Advances a CRC-32 register over `bytes`. */
@@ -78,6 +79,9 @@ export interface NodeNative extends Native {
   /** Reads a verified range from a buffered XZ stream with one LZMA2 filter. */
   /** Reads a verified buffered BinHex fork range. */
   readonly readBinHex: BinHexRead;
+  /** Reads one exact, buffered raw DEFLATE, zlib or gzip stream. */
+  readonly readDeflate: DeflateRead;
+  /** Reads a verified range from a buffered XZ stream. */
   readonly readXz: (source: Uint8Array, offset: number, length: number) => Uint8Array;
   /** Advances a CRC-32 register over `bytes`, as `crc32` in `src/hash.ts` does. */
   readonly crc32: (bytes: Uint8Array, state?: number) => number;
@@ -110,6 +114,19 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
       if (!addon.s3Check) throw new TypeError("This addon build does not expose S3.");
       if (frame.length > 2048) return -23;
       return addon.s3Check(toRequestBytes(frame));
+    },
+    readDeflate(source, format, length) {
+      if (!addon.deflateRead) throw new TypeError("This addon build does not expose DEFLATE.");
+      const { bytes, mode } = admitDeflate(source, format, length);
+      try {
+        return addon.deflateRead(toRequestBytes(bytes), mode, length);
+      } catch (error) {
+        if (error instanceof Error) {
+          const status = /^DEFLATE read failed \((-\d+)\)$/.exec(error.message)?.[1];
+          if (status) checkDeflateStatus(Number(status));
+        }
+        throw error;
+      }
     },
     readBinHex(source, fork, offset, length, options) {
       if (!addon.binhexRead) throw new TypeError("This addon build does not expose BinHex.");

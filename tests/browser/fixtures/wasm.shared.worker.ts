@@ -2,7 +2,7 @@
 
 /** One lane in the shared Wasm qualification fixture. */
 export interface SharedWasmRequestType {
-  readonly operation: "xz" | "binhex";
+  readonly operation: "xz" | "binhex" | "deflate";
   readonly flags: number;
   readonly module: WebAssembly.Module;
   readonly memory: WebAssembly.Memory;
@@ -27,6 +27,7 @@ interface ExportsType {
     output: number,
     size: number,
   ) => number;
+  readonly opfs_deflate_read: (input: number, length: number, format: number, output: number, size: number) => number;
   readonly opfs_xz_read: (input: number, length: number, offset: bigint, output: number, size: number) => number;
 }
 
@@ -43,7 +44,9 @@ globalThis.addEventListener("message", ({ data }: MessageEvent<SharedWasmRequest
     if (Atomics.wait(control, 1, 0, 10_000) === "timed-out") throw new Error("Shared Wasm admission timed out.");
     const status = data.operation === "xz"
       ? lane.opfs_xz_read(data.input, data.length, BigInt(data.offset), data.output, data.size)
-      : lane.opfs_binhex_read(data.input, data.length, data.offset, data.flags, data.output, data.size);
+      : data.operation === "binhex"
+      ? lane.opfs_binhex_read(data.input, data.length, data.offset, data.flags, data.output, data.size)
+      : lane.opfs_deflate_read(data.input, data.length, data.flags, data.output, data.size);
     Atomics.add(control, 2, 1);
     globalThis.postMessage({ status });
   } catch (error) {

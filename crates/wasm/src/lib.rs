@@ -440,6 +440,41 @@ pub unsafe extern "C" fn opfs_binhex_read(
     binding::status(&receipt)
 }
 
+/// Decode one raw, zlib or gzip stream into caller memory after exact verification.
+///
+/// # Safety
+///
+/// Both nonempty regions must be valid for the given lengths and disjoint. Input stays immutable
+/// and the destination is exclusively owned until the function returns.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_deflate_read(
+    source: *const u8,
+    source_len: usize,
+    format: u32,
+    destination: *mut u8,
+    length: u32,
+) -> i32 {
+    use opfs_core::deflate::binding;
+    if source_len > binding::MAX_INPUT || length as usize > binding::MAX_OUTPUT {
+        return binding::BUDGET;
+    }
+    let Some(source) = input(source, source_len) else {
+        return RANGE;
+    };
+    if length != 0 && destination.is_null() {
+        return RANGE;
+    }
+    let bytes = match binding::read(source, format, length) {
+        Ok(bytes) => bytes,
+        Err(status) => return status,
+    };
+    if length != 0 {
+        // SAFETY: caller-owned destination is writable and disjoint from the private result.
+        unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), destination, bytes.len()) };
+    }
+    OK
+}
+
 /// Validates a version-1 S3 metadata frame without retaining caller memory.
 ///
 /// # Safety
@@ -457,6 +492,22 @@ pub unsafe extern "C" fn opfs_s3_check(frame: *const u8, length: usize) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deflate_does_not_publish_failed_output() {
+        let packed = [0x73, 4, 0];
+        let mut output = [99];
+        // SAFETY: the local buffers are live, disjoint and match their lengths.
+        unsafe {
+            assert_eq!(
+                opfs_deflate_read(packed.as_ptr(), 2, 0, output.as_mut_ptr(), 1),
+                opfs_core::deflate::binding::INVALID
+            );
+            assert_eq!(output, [99]);
+            assert_eq!(opfs_deflate_read(packed.as_ptr(), 3, 0, output.as_mut_ptr(), 1), OK);
+            assert_eq!(output, [65]);
+        }
+    }
 
     #[test]
     fn the_exports_follow_the_protocol() {

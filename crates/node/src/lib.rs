@@ -308,6 +308,27 @@ pub fn binhex_read(source: Uint8Array, offset: f64, length: f64, flags: u32) -> 
         .map_err(|error| napi::Error::from_reason(format!("BinHex read failed ({error})")))
 }
 
+/// Decode one exact raw, zlib or gzip stream into an owned Node-API byte array.
+#[napi]
+pub fn deflate_read(source: Uint8Array, format: u32, length: f64) -> napi::Result<Uint8Array> {
+    use opfs_core::deflate::binding;
+    if !length.is_finite() || length < 0.0 || length.fract() != 0.0 {
+        return Err(napi::Error::from_reason(format!(
+            "DEFLATE read failed ({})",
+            binding::RANGE
+        )));
+    }
+    if length > binding::MAX_OUTPUT as f64 {
+        return Err(napi::Error::from_reason(format!(
+            "DEFLATE read failed ({})",
+            binding::BUDGET
+        )));
+    }
+    binding::read(&source, format, length as u32)
+        .map(Uint8Array::new)
+        .map_err(|status| napi::Error::from_reason(format!("DEFLATE read failed ({status})")))
+}
+
 /// Validates the bounded metadata sent by the portable S3 host.
 #[napi]
 pub fn s3_check(frame: Uint8Array) -> i32 {

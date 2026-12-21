@@ -15,6 +15,14 @@ export interface ProofType {
 }
 
 const xz = ["compression-xz", "codec-xz"];
+const deflate = [
+  "compression-deflate",
+  "codec-deflate",
+  "compression-zlib",
+  "codec-zlib",
+  "compression-gzip",
+  "codec-gzip",
+];
 const silo = ["amazon-s3"];
 const deliveries = ["raw", "inline", "gzip"] as const;
 
@@ -233,6 +241,64 @@ export const proofs: readonly ProofType[] = [
     "Selected indexed TAR reads and the write profiles exercised by the main TAR suite.",
     "tests/archive/tar/mod.test.ts",
   ),
+  {
+    id: "deflate-cargo",
+    records: deflate,
+    lanes: ["cargo_scalar"],
+    component: true,
+    scope: "Allocation-free raw DEFLATE across arbitrary spans, and exact bounded raw, zlib and gzip reads.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--no-default-features", "--lib", "deflate::tests"]],
+  },
+  {
+    id: "deflate-wasi",
+    records: deflate,
+    lanes: ["wasi_host"],
+    component: true,
+    scope:
+      "Node WASI Preview 1 executes the Rust state machine against the same independent fixtures and budget controls.",
+    commands: [["node", "tools/catalog/wasi.ts", "alloc", "deflate::tests"]],
+  },
+  {
+    id: "deflate-native-bindings",
+    records: deflate,
+    lanes: ["c_abi", "napi_rs"],
+    component: true,
+    scope: "Exact buffered raw, zlib and gzip reads through freshly built C ABI and Node-API binaries.",
+    commands: [
+      ["mise", "run", "build:native"],
+      ["node", "--test", "tests/native/ffi.native.test.ts", "tests/native/addon.native.test.ts"],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
+    id: "deflate-wasm",
+    records: deflate,
+    lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
+    component: true,
+    scope:
+      "Exact buffered raw, zlib and gzip reads from raw, inline and gzip Wasm artifacts. The decoder itself is scalar.",
+    commands: [["node", "--test", "tests/native/deflate.test.ts"]],
+  },
+  {
+    id: "deflate-browser-workers",
+    records: deflate,
+    lanes: ["ts_transfer_workers", "ts_sab_workers", ...wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"])],
+    component: true,
+    scope: "Gzip reads through transferred and shared buffers using portable TypeScript or private Wasm instances.",
+    commands: [["mise", "run", "test:browser", "--", "deflate.spec.ts", "-g", "across transfers"]],
+  },
+  {
+    id: "deflate-browser-shared-wasm",
+    records: deflate,
+    lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
+    component: true,
+    scope: "Concurrent gzip and zlib reads with shared Wasm memory, including untouched output for a corrupt trailer.",
+    commands: [
+      ["mise", "run", "build:wasm", "--", "--shared"],
+      ["mise", "run", "test:browser", "--", "deflate.spec.ts", "-g", "one shared Wasm memory"],
+    ],
+    env: { OPFS_TEST_DEFLATE_SHARED: "1" },
+  },
   {
     id: "binhex-cargo",
     records: ["archive-binhex"],

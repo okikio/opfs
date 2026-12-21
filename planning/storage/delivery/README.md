@@ -74,6 +74,11 @@ reads the complete compressed index, and opens the referenced capture. The packa
 entries and STORED WARC and gzip index data. A separate ZIP proof covers method-8 reads, exact prefix budgets and the
 existing encrypted read profiles. Cargo and foreign bindings remain open for these paths.
 
+Raw DEFLATE now has a caller-window Rust decoder with Cargo and WASI evidence. Exact buffered raw, zlib and gzip reads
+also have C ABI, Node-API and raw and embedded Wasm checks. Chromium, Firefox and WebKit exercise transferred and shared
+buffers with private Wasm, and concurrent calls using shared linear memory. Streaming foreign delivery and
+decoder-specific SIMD or parallel scheduling remain open.
+
 Work through the remaining applicable records in dependency order. Reuse a protocol or codec when its case truly
 matches, and keep any stricter profile as an independent receipt. MediaD keeps rendering, audio and video work. For
 encrypted profiles, use established implementations and verify format interoperability with caller-provided keys.

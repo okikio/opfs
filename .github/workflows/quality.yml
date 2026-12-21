@@ -362,15 +362,16 @@ jobs:
         if: steps.passed.outputs.hit != 'true'
       - run: mise run ci:lane -- browser --shard "$SHARD/3"
         if: steps.passed.outputs.hit != 'true'
-      - name: Qualify shared XZ and BinHex Wasm
+      - name: Qualify shared XZ, BinHex, and DEFLATE Wasm
         if: steps.passed.outputs.hit != 'true' && needs.plan.outputs.rust == 'true' && matrix.shard == 1
         env:
           OPFS_TEST_XZ_SHARED: '1'
           OPFS_TEST_BINHEX_SHARED: '1'
+          OPFS_TEST_DEFLATE_SHARED: '1'
         run: |
           rustup toolchain install nightly-2026-11-28 --profile minimal --component rust-src --target wasm32-unknown-unknown
           mise run build:wasm -- --shared
-          mise run test:browser -- '(xz|binhex)-shared[.]spec[.]ts'
+          mise run test:browser -- '((xz|binhex)-shared|deflate)[.]spec[.]ts'
       - name: Retain reports
         if: steps.passed.outputs.hit != 'true' && always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -899,21 +900,22 @@ jobs:
           key: opfs-cargo-native-v2-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
       - run: mise run test:rust
         if: steps.passed.outputs.hit != 'true'
-      - run: node --test tests/native/xz.test.ts
+      - run: node --test tests/native/xz.test.ts tests/native/deflate.test.ts
         if: steps.passed.outputs.hit != 'true'
       - run: mise run ci:lane -- native
         if: steps.passed.outputs.hit != 'true'
-      - name: Qualify XZ and BinHex browser Workers on ARM64
+      - name: Qualify XZ, BinHex, and DEFLATE browser Workers on ARM64
         if: steps.passed.outputs.hit != 'true' && matrix.os == 'macos-latest'
         env:
           OPFS_TEST_XZ_SHARED: '1'
           OPFS_TEST_BINHEX_SHARED: '1'
+          OPFS_TEST_DEFLATE_SHARED: '1'
         run: |
           test "$(uname -m)" = arm64
           rustup toolchain install nightly-2026-11-28 --profile minimal --component rust-src --target wasm32-unknown-unknown
           mise run build:wasm -- --shared
           mise run prepare:browser -- chromium
-          mise run test:browser -- '(xz|binhex)(-shared)?[.]spec[.]ts' --project=chromium
+          mise run test:browser -- '(xz|binhex|deflate)(-shared)?[.]spec[.]ts' --project=chromium
       - name: Record this pass for identical inputs
         if: steps.passed.outputs.hit != 'true'
         uses: $/.github/actions/cache/result

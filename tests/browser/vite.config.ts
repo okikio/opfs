@@ -8,13 +8,14 @@ export default defineConfig({
     name: "opfs-worker-isolation",
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
-        if (request.url?.startsWith("/src/")) {
+        if (request.url?.startsWith("/src/") || request.url?.startsWith("/node_modules/.vite/")) {
           response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
           response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
         }
         if (
           request.url?.startsWith("/tests/browser/fixtures/xz.") ||
           request.url?.startsWith("/tests/browser/fixtures/binhex.worker.ts") ||
+          request.url?.startsWith("/tests/browser/fixtures/deflate.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/wasm.shared.worker.ts")
         ) {
           response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
