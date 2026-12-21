@@ -64,6 +64,12 @@ in clean consumers and retains their logs.
 
 `operation: validate` runs the evidence and Quality checks without publishing.
 
+When the npm release should include native addons, enable **native_addons** in the same dispatch. Each platform job
+installs and loads the exact addon it uploads. The publish job validates that all five platform manifests and the loader
+match the selected version, then publishes the platforms before the loader. The registry's trusted-publisher entries for
+those packages use this workflow and the `publish` environment. The npm job can be retried after a partial addon
+publication because the task checks the exact registered versions first.
+
 ## JSR constraints
 
 JSR publishes ESM TypeScript source and generates npm compatibility artifacts. Direct npm packages built here are a
