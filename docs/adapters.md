@@ -21,32 +21,32 @@ metrics, provider-specific operations, or a custom translation.
 
 ## First-party matrix
 
-| Storage              | Driver                 | Adapter                 | Native family |
-| -------------------- | ---------------------- | ----------------------- | ------------- |
-| browser OPFS         | `driver/opfs`          | `adapter/opfs`          | file          |
-| Node filesystem      | `driver/node`          | `adapter/node`          | file          |
-| Deno filesystem      | `driver/deno`          | `adapter/deno`          | file          |
-| Bun filesystem       | `driver/bun`           | `adapter/bun`           | file          |
-| memory               | `driver/memory`        | `adapter/memory`        | record        |
-| Deno KV              | `driver/deno-kv`       | `adapter/deno-kv`       | record        |
-| localStorage         | `driver/localstorage`  | `adapter/localstorage`  | record        |
-| WebExtensions storage    | `driver/extension`     | `adapter/extension`     | record        |
-| IndexedDB            | `driver/indexeddb`     | `adapter/indexeddb`     | record        |
-| Cache Storage        | `driver/cache`         | `adapter/cache`         | record        |
-| SQLite rows          | `driver/sqlite`        | `adapter/sqlite`        | record        |
-| unstorage Storage    | `driver/unstorage`     | `adapter/unstorage`     | record        |
-| RxDB collection      | `driver/rxdb`          | `adapter/rxdb`          | record        |
-| db0 Database         | `driver/db0`           | `adapter/db0`           | record        |
-| S3                   | `driver/s3`            | `adapter/s3`            | object        |
-| Azure Blob           | `driver/azure`         | `adapter/azure`         | object        |
-| Google Cloud Storage | `driver/gcs`           | `adapter/gcs`           | object        |
-| Backblaze B2 native  | `driver/b2`            | `adapter/b2`            | object        |
-| OpenStack Swift      | `driver/swift`         | `adapter/swift`         | object        |
-| WebDAV               | `driver/webdav`        | `adapter/webdav`        | file          |
-| WebHDFS              | `driver/webhdfs`       | `adapter/webhdfs`       | file          |
-| R2 binding           | `driver/r2`            | `adapter/r2`            | object        |
-| Workers KV binding   | `driver/cloudflare-kv` | `adapter/cloudflare-kv` | record        |
-| D1 binding           | `driver/d1`            | `adapter/d1`            | record        |
+| Storage               | Driver                 | Adapter                 | Native family |
+| --------------------- | ---------------------- | ----------------------- | ------------- |
+| browser OPFS          | `driver/opfs`          | `adapter/opfs`          | file          |
+| Node filesystem       | `driver/node`          | `adapter/node`          | file          |
+| Deno filesystem       | `driver/deno`          | `adapter/deno`          | file          |
+| Bun filesystem        | `driver/bun`           | `adapter/bun`           | file          |
+| memory                | `driver/memory`        | `adapter/memory`        | record        |
+| Deno KV               | `driver/deno-kv`       | `adapter/deno-kv`       | record        |
+| localStorage          | `driver/localstorage`  | `adapter/localstorage`  | record        |
+| WebExtensions storage | `driver/extension`     | `adapter/extension`     | record        |
+| IndexedDB             | `driver/indexeddb`     | `adapter/indexeddb`     | record        |
+| Cache Storage         | `driver/cache`         | `adapter/cache`         | record        |
+| SQLite rows           | `driver/sqlite`        | `adapter/sqlite`        | record        |
+| unstorage Storage     | `driver/unstorage`     | `adapter/unstorage`     | record        |
+| RxDB collection       | `driver/rxdb`          | `adapter/rxdb`          | record        |
+| db0 Database          | `driver/db0`           | `adapter/db0`           | record        |
+| S3                    | `driver/s3`            | `adapter/s3`            | object        |
+| Azure Blob            | `driver/azure`         | `adapter/azure`         | object        |
+| Google Cloud Storage  | `driver/gcs`           | `adapter/gcs`           | object        |
+| Backblaze B2 native   | `driver/b2`            | `adapter/b2`            | object        |
+| OpenStack Swift       | `driver/swift`         | `adapter/swift`         | object        |
+| WebDAV                | `driver/webdav`        | `adapter/webdav`        | file          |
+| WebHDFS               | `driver/webhdfs`       | `adapter/webhdfs`       | file          |
+| R2 binding            | `driver/r2`            | `adapter/r2`            | object        |
+| Workers KV binding    | `driver/cloudflare-kv` | `adapter/cloudflare-kv` | record        |
+| D1 binding            | `driver/d1`            | `adapter/d1`            | record        |
 
 These rows identify implemented entrypoints, not identical capabilities or hosted-service certification. See the
 [GCS](gcs.md), [B2](b2.md), [Swift](swift.md) and [WebDAV](webdav.md) guides for exact profile and concurrency limits.

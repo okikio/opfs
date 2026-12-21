@@ -30,7 +30,22 @@ import { openWarc as openWarcFile, type WarcArchiveType, type WarcOpenOptionsTyp
 import { scanMember } from "../warc/gzip.ts";
 import { type CdxjRecordType, parseCdxj } from "./cdxj.ts";
 import { openWaczIndex, type WaczIndexType, type WaczOptionsType } from "./indexed.ts";
-export type { WaczIndexType, WaczOptionsType };
+export type {
+  ArchiveLedgerType,
+  ArchiveLimitsType,
+  ArchiveWorkType,
+  ByteSourceType,
+  SourceReadOptionsType,
+  WaczIndexType,
+  WaczOptionsType,
+  WarcArchiveType,
+  WarcEntryType,
+  WarcFieldType,
+  WarcReadOptionsType,
+  WarcReadType,
+  WarcVerificationType,
+  WarcVerifyOptionsType,
+} from "./indexed.ts";
 export { createCdxj, getSurt, getTimestamp, parseCdxj } from "./cdxj.ts";
 export type { CdxjInputType, CdxjLimitsType, CdxjRecordType } from "./cdxj.ts";
 

@@ -1,6 +1,6 @@
 /** Read one record from a caller-supplied compressed WARC extent. @module */
 import { collectBytes } from "../../stream.ts";
-import { createByteSource, assertExtent } from "../../source.ts";
+import { assertExtent, createByteSource } from "../../source.ts";
 import type { ByteSourceType } from "../../source.ts";
 import { decompressStream } from "../compress.ts";
 import type { CompressionOptionsType } from "../compress.ts";
@@ -45,9 +45,9 @@ export async function openWarcGzipRecord(
 ): Promise<WarcArchiveType> {
   const { offset, length } = range;
   const policy = { ...options };
-  if (source.stability === undefined) unsupported("Indexed WARC gzip requires stable source evidence.");
+  if (source.stability === undefined) throw unsupported("Indexed WARC gzip requires stable source evidence.");
   assertExtent(source.size, offset, length);
-  if (length < 20) invalid("Truncated WARC gzip member.");
+  if (length < 20) throw invalid("Truncated WARC gzip member.");
   const budget = new ArchiveBudget(source, policy, policy.signal);
   const { ledger, ...limits } = policy;
   // The input owner charges physical reads. The codec charges decoded and output
@@ -86,6 +86,6 @@ export async function openWarcGzipRecord(
     ...(policy.signal === undefined ? {} : { signal: policy.signal }),
     maxEntries: 1,
   });
-  if (archive.entries.length !== 1) invalid("WARC gzip extent must contain exactly one record.");
+  if (archive.entries.length !== 1) throw invalid("WARC gzip extent must contain exactly one record.");
   return archive;
 }

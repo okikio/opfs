@@ -19,8 +19,6 @@
  * @module
  */
 import type { ArchiveBudget } from "../budget.ts";
-export { openWarcGzipRecord } from "./range.ts";
-export type { WarcGzipRangeType } from "./range.ts";
 
 /** Bytes read per source request while scanning or decoding. */
 const CHUNK = 64 * 1024;

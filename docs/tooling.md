@@ -101,7 +101,7 @@ long suites are split into shards.
 - **Download caches.** Deno's package downloads, Deno's compiler state and the stored fixtures are cached separately. A
   restored download is still verified: `deno ci` checks the lockfile and fixtures are hashed before use.
 - **Playwright.** `prepare:browser` uses the locked Playwright CLI to install browser binaries and their system
-  dependencies on the current runner image. The browser test suite installs all three engines, and the browser
-  benchmark installs Chromium.
+  dependencies on the current runner image. The browser test suite installs all three engines, and the browser benchmark
+  installs Chromium.
 - **Evidence.** A push to `main` selects work changed since the last commit whose CI passed. Release requires a passing
   main-push CI run on the exact commit being published.
