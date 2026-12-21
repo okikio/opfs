@@ -1,6 +1,7 @@
 /** Fixed DEFLATE encoding over caller-provided dedicated Workers. @module */
 import { isBuffer } from "../bytes.ts";
 import { close } from "../close.ts";
+import { type DedicatedWorkerType, requestWorker } from "../worker/request.ts";
 import { crc32 } from "../hash.ts";
 import { admitDeflateWorkers, admitDeflateWrite, checkDeflateStatus, type DeflateFormat } from "../native/deflate.ts";
 import { deflateFooter, deflateHeader, headerBytes, storedHeader } from "./encode.ts";
@@ -26,7 +27,7 @@ import {
 const maxWorkers = 4;
 
 /** The client owns these fresh endpoints for one encode, including termination. */
-export type DeflateWorkerType = Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener" | "terminate">;
+export type DeflateWorkerType = DedicatedWorkerType;
 
 /** Policy for one complete raw, zlib or gzip stream. */
 export interface ParallelDeflateOptionsType {
@@ -158,44 +159,13 @@ function request(
   timeout: number,
   read?: (data: ReplyType) => readonly FixedCandidateType[],
 ): Promise<readonly FixedCandidateType[]> {
-  return new Promise((resolve, reject) => {
-    signal.throwIfAborted();
-    const off = () => {
-      clearTimeout(timer);
-      worker.removeEventListener("message", received);
-      worker.removeEventListener("error", failed);
-      worker.removeEventListener("messageerror", failed);
-      signal.removeEventListener("abort", cancelled);
-    };
-    const fail = (reason: unknown) => {
-      off();
-      reject(reason);
-    };
-    const received = ({ data }: MessageEvent<ReplyType>) => {
-      try {
-        if (data?.job !== batch.job || data.invalid || (!read && !Array.isArray(data.blocks))) {
-          throw new TypeError("Invalid DEFLATE Worker reply.");
-        }
-        const blocks = read ? read(data) : data.blocks!;
-        off();
-        resolve(blocks);
-      } catch (reason) {
-        fail(reason);
-      }
-    };
-    const failed = () => fail(new Error("The DEFLATE Worker failed."));
-    const cancelled = () => fail(signal.reason);
-    const timer = setTimeout(() => fail(new Error("The DEFLATE Worker did not reply in time.")), timeout);
-    try {
-      signal.addEventListener("abort", cancelled, { once: true });
-      worker.addEventListener("message", received);
-      worker.addEventListener("error", failed);
-      worker.addEventListener("messageerror", failed);
-      worker.postMessage(batch, "input" in batch && isBuffer(batch.input) ? [batch.input] : []);
-    } catch (reason) {
-      fail(reason);
+  const transfer = "input" in batch && isBuffer(batch.input) ? [batch.input] : [];
+  return requestWorker(worker, batch, "DEFLATE", signal, timeout, (data: ReplyType) => {
+    if (data?.job !== batch.job || data.invalid || (!read && !Array.isArray(data.blocks))) {
+      throw new TypeError("Invalid DEFLATE Worker reply.");
     }
-  });
+    return read ? read(data) : data.blocks!;
+  }, transfer);
 }
 
 /** Append candidates in source order with the same bit carry and stored-block decision as the stream writer. */

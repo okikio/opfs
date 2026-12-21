@@ -122,11 +122,10 @@ export const proofs: readonly ProofType[] = [
   },
   {
     id: "xz-browser-shared-wasm",
-    component: true,
     records: xz,
     lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
     scope:
-      "Experimental XZ browser fixture with shared Wasm linear memory and separate worker stacks. Requires the pinned shared build toolchain.",
+      "Indexed XZ range reads through the public shared-memory Worker batch and its underlying ABI. Exercises the selected check profiles with raw and embedded scalar and SIMD builds, verified output, cancellation and timeout.",
     commands: [
       ["mise", "run", "check:wasm", "--", "--shared"],
       ["mise", "run", "test:browser", "--", "xz-shared.spec.ts"],

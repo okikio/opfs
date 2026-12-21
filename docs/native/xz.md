@@ -56,20 +56,53 @@ or SSE2 on x86-64 for padding checks when the target enables that instruction se
   `node --expose-gc bench/native/xz.bench.ts` uses Mitata arguments for scalar and SIMD Wasm and compares a single-block
   selection with a cross-block read. Each timed operation includes the open cost.
 
-## Qualify shared Wasm linear memory
+## Read multiple ranges through shared Wasm
 
-The transport test uses private linear memory for each Wasm instance. The shared-memory build exercises a separate
-route. Each dedicated worker starts its own Wasm instance with the same imported memory, a distinct stack and
-thread-local storage, and a disjoint range of the output. The coordinator allocates these ranges before dispatch. A
-barrier admits the three workers together and the page reads output after all three calls finish.
+Use `readSharedXz` when a browser already has the buffered archive and needs several decoded ranges. Create one
+dedicated Worker per selected range. The application owns the Worker script and URL.
 
-```sh
-rustup toolchain install nightly-2026-11-28 --profile minimal --component rust-src --target wasm32-unknown-unknown
-mise run build:wasm -- --shared
-OPFS_TEST_XZ_SHARED=1 mise run test:browser -- xz-shared.spec.ts
+```ts
+// xz-worker.ts
+import { serveSharedXzWorker } from "@okikio/opfs/native/shared";
+
+serveSharedXzWorker(self);
 ```
 
-The opt-in build writes raw and embedded scalar and SIMD artifacts under `src/native/shared`. It requires a cross-origin
-isolated test page. The fixture discards the entire shared arena after a failure, since a terminated worker could have
-held the allocator lock. The package ships both memory profiles. XZ shared decoding is a fixture-level qualification.
-The independently exposed shared DEFLATE writer owns its own request, cancellation and arena lifecycle.
+```ts
+import { compileEmbeddedSharedWasm, readSharedXz } from "@okikio/opfs/native/shared";
+
+const module = await compileEmbeddedSharedWasm("scalar", "gzip");
+const [first, second] = await readSharedXz(encodedBytes, [
+  { offset: 4000, length: 96 },
+  { offset: 8192, length: 408 },
+], {
+  module,
+  createWorker: () => new Worker(new URL("./xz-worker.ts", import.meta.url), { type: "module" }),
+  signal,
+});
+```
+
+The browser document must be cross-origin isolated. `compileSharedWasm` also accepts the raw shared Wasm asset and
+`compileEmbeddedSharedWasm` accepts `"inline"` for the uncompressed embedded bytes. Both deliveries are available in
+scalar and SIMD builds. A private Wasm module cannot serve a shared arena. Use the portable
+[XZ archive reader](../archive/xz.md) when the host or the deployment cannot provide shared memory and dedicated
+Workers.
+
+The operation accepts one to four ranges and up to 16 MiB of output in total. It snapshots the encoded input before
+calling the Worker factory. Keep the input stable until that copy, especially when the caller already uses shared
+memory. Each Worker has its own stack, thread-local storage and destination. It verifies the blocks intersecting its
+range. Overlapping ranges can repeat block decoding. Successful results have independent buffers and follow request
+order.
+
+Abort, timeout, and decode failure reject the whole batch. The reader terminates each Worker it created and discards the
+operation's shared memory. A Worker interrupted inside Wasm could hold the allocator lock, so a retry creates new
+Workers and memory. The default reply timeout is 30 seconds. Set `replyTimeoutMs` to change it.
+
+Run the maintained qualification with `OPFS_TEST_XZ_SHARED=1 mise run test:browser -- xz-shared.spec.ts`. It checks the
+public reader and the underlying shared ABI in Chromium, Firefox, and WebKit. The raw and embedded shared artifacts are
+checked by `mise run check:wasm -- --shared`.
+
+With XZ Utils and Playwright Chromium installed, run `node bench/native/xz-shared.bench.ts` to measure four disjoint
+ranges in one Chromium instance. It compares a private Wasm instance with one shared batch on 1 MiB and 4 MiB blocks.
+The timed operations include instance setup, Worker startup and termination where used, and copying output. Wasm
+compilation and fixture compression take place before sampling.

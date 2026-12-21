@@ -1,6 +1,9 @@
 import { isBytes, toView } from "../bytes.ts";
 import { FormatError } from "../format/error.ts";
 
+/** Maximum returned bytes for the buffered Cargo profile. */
+export const maxXzBufferedOutputBytes = 16 * 1024 * 1024;
+
 /** Applies the buffered Cargo profile limits before allocating across a binding. */
 export function admitXz(source: Uint8Array, offset: number, length: number): Uint8Array {
   if (!isBytes(source)) throw new TypeError("XZ input must be readable bytes.");
@@ -8,7 +11,7 @@ export function admitXz(source: Uint8Array, offset: number, length: number): Uin
   if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isInteger(length) || length < 0) {
     throw new RangeError("Invalid XZ range.");
   }
-  if (bytes.length > 32 * 1024 * 1024 || length > 16 * 1024 * 1024) {
+  if (bytes.length > 32 * 1024 * 1024 || length > maxXzBufferedOutputBytes) {
     throw new FormatError("budget-exceeded", "XZ input or output exceeds the buffered profile.");
   }
   return bytes;

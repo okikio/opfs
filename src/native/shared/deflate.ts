@@ -1,32 +1,16 @@
 /** The imported-memory Wasm ABI for one DEFLATE operation. @module */
 import { fixedBatchBlocks, fixedBatchCapacity, fixedRecords } from "../../codec/match.ts";
 import { fixedWritten } from "../deflate.ts";
-import { WASM_ABI_VERSION } from "../wasm.ts";
+import { createSharedArena, openSharedLane, sharedBuffer, type SharedLaneType } from "./arena.ts";
 
-/** These limits match the shipped Wasm linker configuration. */
-const initialPages = 256;
-const maximumPages = 4096;
-const stackBytes = 1024 * 1024;
-
-interface ExportsType {
-  readonly __stack_pointer: WebAssembly.Global;
-  readonly __tls_align: WebAssembly.Global;
-  readonly __tls_size: WebAssembly.Global;
-  __wasm_init_tls(address: number): void;
-  opfs_abi_version(): number;
-  opfs_alloc(bytes: number): number;
-  opfs_deflate_fixed_prepare(input: number, length: number, flags: number, output: number, capacity: number): number;
-}
+const operation = "opfs_deflate_fixed_prepare";
+type Prepare = (input: number, length: number, flags: number, output: number, capacity: number) => number;
 
 /** Addresses are assigned once per lane and borrowed only by its dedicated Worker. */
-export interface SharedDeflateLaneType {
-  readonly module: WebAssembly.Module;
-  readonly memory: WebAssembly.Memory;
+export interface SharedDeflateLaneType extends SharedLaneType {
   readonly input: number;
   readonly length: number;
   readonly output: number;
-  readonly stack: number;
-  readonly tls: number;
   readonly state: number;
 }
 
@@ -45,28 +29,6 @@ export interface SharedDeflateReplyType {
   readonly written: number;
 }
 
-function instantiate(module: WebAssembly.Module, memory: WebAssembly.Memory): ExportsType {
-  const exports = new WebAssembly.Instance(module, { env: { memory } }).exports as unknown as ExportsType;
-  if (
-    exports.opfs_abi_version?.() !== WASM_ABI_VERSION ||
-    typeof exports.opfs_deflate_fixed_prepare !== "function" ||
-    typeof exports.opfs_alloc !== "function" ||
-    typeof exports.__wasm_init_tls !== "function" ||
-    !(exports.__stack_pointer instanceof WebAssembly.Global) ||
-    !(exports.__tls_align instanceof WebAssembly.Global) ||
-    !(exports.__tls_size instanceof WebAssembly.Global)
-  ) {
-    throw new TypeError("Invalid shared DEFLATE Wasm module.");
-  }
-  return exports;
-}
-
-function sharedBuffer(memory: WebAssembly.Memory): SharedArrayBuffer {
-  const buffer: unknown = memory.buffer;
-  if (!(buffer instanceof SharedArrayBuffer)) throw new TypeError("Expected shared Wasm linear memory.");
-  return buffer;
-}
-
 function control(lane: SharedDeflateLaneType): Int32Array<SharedArrayBuffer> {
   return new Int32Array(sharedBuffer(lane.memory), lane.state, 2);
 }
@@ -78,39 +40,12 @@ function control(lane: SharedDeflateLaneType): Int32Array<SharedArrayBuffer> {
  * a terminated Worker might still hold. No lane allocates or grows memory during batch preparation.
  */
 export function createDeflateArena(module: WebAssembly.Module, length: number, count: number) {
-  if (typeof SharedArrayBuffer !== "function" || globalThis.crossOriginIsolated === false) {
-    throw new TypeError("Shared Wasm requires SharedArrayBuffer and an isolated browser context.");
-  }
-  const imports = WebAssembly.Module.imports(module);
-  if (
-    imports.length !== 1 || imports[0]?.kind !== "memory" || imports[0].module !== "env" || imports[0].name !== "memory"
-  ) {
-    throw new TypeError("The DEFLATE Wasm module must import its shared memory.");
-  }
-  const memory = new WebAssembly.Memory({ initial: initialPages, maximum: maximumPages, shared: true });
-  const host = instantiate(module, memory);
-  const tlsSize = Math.max(1, Number(host.__tls_size.value));
-  const tlsAlign = Math.max(1, Number(host.__tls_align.value));
-  if (
-    !Number.isSafeInteger(tlsSize) || !Number.isSafeInteger(tlsAlign) ||
-    tlsAlign > memory.buffer.byteLength || tlsSize > memory.buffer.byteLength || (tlsAlign & (tlsAlign - 1)) !== 0
-  ) {
-    throw new TypeError("Invalid shared Wasm thread-local layout.");
-  }
-  const allocate = (length: number, alignment: number) => {
-    const address = host.opfs_alloc(length + alignment - 1) >>> 0;
-    if (!address) throw new RangeError("Shared Wasm could not allocate a DEFLATE lane.");
-    return Math.ceil(address / alignment) * alignment;
-  };
-
-  const input = allocate(Math.max(length, 1), 16);
+  const { memory, allocate, lane } = createSharedArena(module, operation);
+  const input = allocate(length, 16);
   const lanes: SharedDeflateLaneType[] = Array.from({ length: count }, () => ({
-    module,
-    memory,
+    ...lane(),
     input,
     length,
-    stack: allocate(stackBytes, 16) + stackBytes,
-    tls: allocate(tlsSize, tlsAlign),
     output: allocate(fixedBatchCapacity, 16),
     state: allocate(8, 4),
   }));
@@ -148,9 +83,7 @@ export function readDeflateJob(
 
 /** Give this Worker its own stack and TLS even though the initial module and memory are shared. */
 export function openDeflateLane(lane: SharedDeflateLaneType) {
-  const exports = instantiate(lane.module, lane.memory);
-  exports.__stack_pointer.value = lane.stack;
-  exports.__wasm_init_tls(lane.tls);
+  const prepare = openSharedLane(lane, operation)[operation] as Prepare;
   const state = control(lane);
   let previous = -1;
   return ({ job, offset, length, final }: SharedDeflateJobType): SharedDeflateReplyType => {
@@ -164,7 +97,7 @@ export function openDeflateLane(lane: SharedDeflateLaneType) {
     }
     previous = job;
     const flags = Number(final) | (Number(job === 0) << 1);
-    const written = exports.opfs_deflate_fixed_prepare(
+    const written = prepare(
       lane.input + offset,
       length,
       flags,

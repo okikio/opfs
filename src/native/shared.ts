@@ -1,8 +1,9 @@
-/** Compiles the imported-memory Wasm artifacts used by shared DEFLATE Worker lanes. @module */
+/** Loads the imported-memory Wasm artifacts and exposes verified XZ Worker reads. @module */
 import { decodeWasmText, unpackWasm, verifyWasm } from "./compressed.ts";
 import type { WasmVariantType } from "./embedded.ts";
+export { readSharedXz, serveSharedXzWorker, type SharedXzOptionsType, type XzRangeType } from "./shared/xz.ts";
 
-/** Compile one raw shared module supplied as bytes or a response. Each encode creates its own memory. */
+/** Compile one raw shared module supplied as bytes or a response. Each operation creates its own memory. */
 export async function compileSharedWasm(source: BufferSource | Response): Promise<WebAssembly.Module> {
   return await WebAssembly.compile(source instanceof Response ? await source.arrayBuffer() : source);
 }
