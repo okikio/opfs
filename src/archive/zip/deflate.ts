@@ -1,4 +1,5 @@
 /** Select a ZIP method-8 decoder without acquiring its compressed source. @module */
+import { toRequestBytes } from "../../bytes.ts";
 import { decompressDeflate } from "../../codec/inflate.ts";
 import type { Native } from "../../native/types.ts";
 import type { ZipInflateType } from "./types.ts";
@@ -16,7 +17,15 @@ export function zipInflate(
   if (complete || native?.createDeflateDecoder) return undefined;
   try {
     const Decoder = globalThis.DecompressionStream;
-    return typeof Decoder === "function" ? new Decoder("deflate-raw") : undefined;
+    if (typeof Decoder !== "function") return undefined;
+    const decoder = new Decoder("deflate-raw");
+    // Web compression takes a fixed BufferSource. The ZIP input may have shared backing.
+    const input = new TransformStream<Uint8Array, Uint8Array<ArrayBuffer>>({
+      transform(bytes, output) {
+        output.enqueue(toRequestBytes(bytes));
+      },
+    });
+    return { readable: input.readable.pipeThrough(decoder), writable: input.writable };
   } catch {
     return undefined;
   }

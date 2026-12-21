@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import { deflateRawSync } from "node:zlib";
 import { expect } from "@std/expect";
+import { zipInflate } from "#src/archive/zip/deflate.ts";
 import { openZip } from "#src/archive/zip/mod.ts";
 import { createByteSource } from "#src/source.ts";
 import { zipDeflated, zipFixture } from "#tests/harness/zip.ts";
@@ -30,6 +31,28 @@ describe("ZIP method-8 reads", () => {
     expect(result.bytes).toEqual(bytes.slice(offset, offset + length));
     expect(result.integrity).toBe("checksum-pending");
     expect(result.work.decodedBytes).toBe(offset + length);
+  });
+
+  it("admits shared input at the host preview decoder boundary", {
+    skip: !nativeRawDeflate || typeof SharedArrayBuffer !== "function",
+  }, async (context) => {
+    const decoder = zipInflate(false);
+    if (!decoder) {
+      context.skip("Host raw DEFLATE decoder unavailable");
+      return;
+    }
+    const plain = Uint8Array.from({ length: 700 }, (_, index) => index % 251);
+    const packed = deflateRawSync(plain);
+    const shared = new Uint8Array(new SharedArrayBuffer(packed.length));
+    shared.set(packed);
+    const input = new ReadableStream<Uint8Array>({
+      start(output) {
+        output.enqueue(shared);
+        output.close();
+      },
+    });
+    const decoded = new Uint8Array(await new Response(input.pipeThrough(decoder)).arrayBuffer());
+    expect(decoded).toEqual(plain);
   });
 
   it("rejects decoded bytes that disagree with the stored CRC", async () => {
