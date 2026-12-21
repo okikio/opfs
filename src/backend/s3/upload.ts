@@ -18,8 +18,13 @@ export const DEFAULT_PART_SIZE = 8 * 1024 * 1024;
 export const DEFAULT_COPY_PART_SIZE = 1024 * 1024 * 1024;
 
 /** Owns a numbered byte source before multipart initiation can fail. */
-export function readParts(source: ReadableStream<Uint8Array>, size: number, signal?: AbortSignal): S3ChunkSource {
-  const chunks = open(source, size, signal);
+export function readParts(
+  source: ReadableStream<Uint8Array>,
+  size: number,
+  signal?: AbortSignal,
+  expected?: number,
+): S3ChunkSource {
+  const chunks = open(source, size, signal, expected);
   let number = 0;
   return {
     async next() {

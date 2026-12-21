@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Verify Rust S3 ranged reads from a disposable Silo bucket"
+#MISE description="Verify ranged reads and multipart writes against disposable Silo"
 #MISE depends=["prepare:deps", "build:native", "check:wasm"]
 set -euo pipefail
-exec node harness/silo-run.ts
+exec node harness/silo-run.ts "$@"

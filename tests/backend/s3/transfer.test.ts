@@ -104,6 +104,17 @@ describe("S3 multipart continuation", () => {
     }
     expect(server.requests).toEqual([]);
   });
+  it("refuses a session that cannot hold one part before remote allocation", async () => {
+    const server = fixture();
+    await expect(createS3Session(server.client(), {
+      key: "data",
+      size: partBytes + 3,
+      token,
+      partBytes,
+      multipart: { maxInFlightBytes: partBytes - 1 },
+    })).rejects.toThrow("one complete part");
+    expect(server.requests).toEqual([]);
+  });
   it("owns admitted part bytes before asynchronous provider reconciliation", async () => {
     const server = fixture();
     const client = server.client();
@@ -125,7 +136,13 @@ describe("S3 multipart continuation", () => {
   });
   it("reconciles a retained part and final publication after both acknowledgments are lost", async () => {
     const server = fixture();
-    const session = await createS3Session(server.client(), { key: "data", size: partBytes + 3, token, partBytes });
+    const session = await createS3Session(server.client(), {
+      key: "data",
+      size: partBytes + 3,
+      token,
+      partBytes,
+      multipart: { maxInFlightBytes: partBytes },
+    });
     let destination = createS3UploadDestination(server.client(), session);
     const reads: number[] = [];
     const source = {

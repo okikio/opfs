@@ -29,13 +29,46 @@ Cargo callers use `opfs_s3::transport::read_range` with a transport that owns it
 cleanup. The crate example supplies curl's established S3 signing on a disposable endpoint. The Rust library has no HTTP
 or runtime dependency.
 
+## Upload a known-size stream within a part-body budget
+
+Set `multipart.maxInFlightBytes` on the S3 client and pass the exact source size to `put()`. Set `multipart.native` to
+use a loaded Rust backend for the same admission. Earlier backends fall back to TypeScript. For C ABI, open the library
+with `{ s3Multipart: true }`.
+
+```ts
+const client = createS3Client({
+  ...connection,
+  partSize: 5 * 1024 * 1024,
+  concurrency: 4,
+  multipart: { maxInFlightBytes: 10 * 1024 * 1024, native: rust },
+});
+
+const receipt = await client.put(key, stream, { size, signal });
+```
+
+The client computes the part size, count, and available slots before locking the source. The budget covers active part
+bodies, including their retries. The producer and HTTP runtime own their own buffers. The known-size path checks input
+against the declared size and waits for an acknowledged completion before returning a receipt. Empty streams use
+PutObject. A budgeted nonempty stream uses multipart even when it fits in one part.
+
+On a part or source failure, the client stops input, joins admitted parts, and attempts remote abort. A lost completion
+receipt leaves publication uncertain. The client preserves that outcome for inspection. For durable recovery, start with
+a [persisted S3 transfer session](../transfer/s3.md), which can use the same planner and establish publication with its
+session marker and exact size.
+[AWS completion response contract](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CompleteMultipartUpload.html)
+
+Cargo uses `opfs_s3::upload::Plan` and `opfs_s3::put::put` with a stable addressable source and a caller-owned
+transport. The synchronous Rust path reuses one part buffer and returns the upload identity when completion is
+uncertain. The transport supplies signing, response validation and a separate abort deadline.
+
 ## Reproduce the endpoint test
 
 Run `mise run test:silo` on a host with Docker and curl. The task starts a pinned Silo container, checks Cargo and the
 JavaScript adapters against its bucket, then stops the container. CI runs this task on Linux x86-64 and ARM64.
 
 To run either consumer against an existing disposable bucket, place a 1 MiB file named `payload` in the bucket for the
-Cargo example, where byte `i` is `i % 251`. The JavaScript suites each create and remove their own Unicode-keyed object.
+Cargo example, where byte `i` is `i % 251`. The Cargo example also writes `cargo-multipart`; use a disposable bucket.
+The JavaScript suites each create and remove their own Unicode-keyed object.
 
 ```sh
 mise run build:native
@@ -47,7 +80,8 @@ node --permission '--allow-fs-read=*' --allow-net --allow-addons --allow-ffi tes
 Set `OPFS_SILO_CREDENTIALS` to the disposable user and password separated by a colon. Cargo uses `OPFS_SILO_BUCKET_URL`.
 The JavaScript suites use `OPFS_SILO_ENDPOINT` and `OPFS_SILO_BUCKET`. On a host without Node's C FFI, build
 `tools/native/s3-c-host.c` against the produced library, pass its absolute path as `OPFS_SILO_C_HOST`, and grant
-`--allow-child-process` if running Node in permission mode.
+`--allow-child-process` if running Node in permission mode. That C executable covers the ranged-read ABI. Multipart
+through the JavaScript C ABI adapter needs a Node build with FFI support.
 
 ## Benchmark the ranged read
 
@@ -87,5 +121,6 @@ the guest and should not be compared with native ARM64 to select an architecture
 | Gzip embedded SIMD build         |   1.92 / 2.26 |   2.53 / 3.85 |   56.69 / 76.11 |   66.53 / 86.85 |
 
 The S3 work in the Wasm variants runs the same scalar metadata logic. The measurements give no reason to enable a
-different S3 dispatch policy. The larger performance decision remains how to overlap network I/O while bounding bytes in
-flight. This checkpoint covers the ranged read only.
+different S3 ranged-read dispatch policy. Measure budgeted upload separately with `mise run bench:silo`. That run
+compares one and two active slots over the same object and includes part formation, signing, transport and completion.
+Module loading and fixture setup happen before timing.

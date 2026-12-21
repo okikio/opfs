@@ -63,6 +63,7 @@ interface ExportsType {
   readonly memory: WebAssembly.Memory;
   opfs_abi_version(): number;
   opfs_xz_simd?(): number;
+  opfs_s3_plan_upload?(frame: number, length: number, output: number): number;
   opfs_s3_check?(frame: number, length: number): number;
   opfs_deflate_gzip_members?(): number;
   opfs_deflate_open?(format: number, input: number, output: number, blocks: number): number;
@@ -366,6 +367,19 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
+    ...(exports.opfs_s3_plan_upload
+      ? {
+        planS3Multipart(frame, result) {
+          live();
+          if (frame.length !== 27 || result.length !== 12) return -28;
+          return call([frame], 12, ([input], output) => {
+            const status = exports.opfs_s3_plan_upload!(input!, frame.length, output);
+            if (status === 0) result.set(new Uint8Array(exports.memory.buffer, output, 12));
+            return status;
+          });
+        },
+      }
+      : {}),
     checkS3(frame) {
       live();
       const check = exports.opfs_s3_check;

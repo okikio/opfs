@@ -90,3 +90,66 @@ pub fn check(frame: &[u8]) -> i32 {
         Err(Error::Metadata | Error::Short | Error::Long) => -28,
     }
 }
+
+/// Width of a version-1 multipart planning request.
+pub const UPLOAD_FRAME: usize = 27;
+/// Width of the successful multipart plan.
+pub const UPLOAD_RESULT: usize = 12;
+
+/// Admit a known-size upload through the foreign metadata ABI.
+///
+/// The request starts with version 1, then size, preferred part bytes and in-flight bytes (u64),
+/// then requested parallel parts (u16). The reply holds actual largest part bytes (u64),
+/// part count and admitted parallel parts (u16 each). All integers are little-endian.
+/// # Errors
+/// Returns the shared range, budget or malformed-metadata status.
+pub fn plan_upload(frame: &[u8]) -> Result<[u8; UPLOAD_RESULT], i32> {
+    if frame.len() != UPLOAD_FRAME || frame[0] != 1 {
+        return Err(-28);
+    }
+    let word = |offset| -> Result<u64, i32> {
+        Ok(u64::from_le_bytes(
+            frame[offset..offset + 8].try_into().map_err(|_| -28)?,
+        ))
+    };
+    let limit = crate::upload::Limits {
+        part_bytes: word(9)?,
+        in_flight_bytes: word(17)?,
+        parallel_parts: u16::from_le_bytes([frame[25], frame[26]]),
+    };
+    let plan = crate::upload::Plan::new(word(1)?, limit).map_err(|error| match error {
+        crate::upload::Error::Budget => -23,
+        _ => -22,
+    })?;
+    let mut result = [0; UPLOAD_RESULT];
+    let first = plan.part(1).ok_or(-28)?;
+    result[..8].copy_from_slice(&first.length.to_le_bytes());
+    result[8..10].copy_from_slice(&plan.part_count().to_le_bytes());
+    result[10..].copy_from_slice(&plan.parallel_parts().to_le_bytes());
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn multipart_plan_wire_preserves_large_lengths_and_refuses_invalid_frames() {
+        let part = 5 * 1024 * 1024 * 1024_u64;
+        let mut request = [0; UPLOAD_FRAME];
+        request[0] = 1;
+        request[1..9].copy_from_slice(&(part * 10000).to_le_bytes());
+        request[9..17].copy_from_slice(&part.to_le_bytes());
+        request[17..25].copy_from_slice(&(part * 2).to_le_bytes());
+        request[25..].copy_from_slice(&4_u16.to_le_bytes());
+        let response = plan_upload(&request).unwrap();
+        assert_eq!(response[..8], part.to_le_bytes());
+        assert_eq!(response[8..10], 10000_u16.to_le_bytes());
+        assert_eq!(response[10..], 2_u16.to_le_bytes());
+        assert_eq!(plan_upload(&request[..26]), Err(-28));
+        request[17..25].copy_from_slice(&(part - 1).to_le_bytes());
+        assert_eq!(plan_upload(&request), Err(-23));
+        request[0] = 2;
+        assert_eq!(plan_upload(&request), Err(-28));
+    }
+}

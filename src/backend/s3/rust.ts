@@ -1,7 +1,13 @@
-/** Bounded S3 range reads using Rust metadata admission and the existing signed transport. @module */
+/** Rust S3 metadata admission for bounded reads and known-size uploads. @module */
 import { raceAbort } from "../../cancellation.ts";
 import { close } from "../../close.ts";
 import type { S3Client } from "./client.ts";
+export {
+  planS3Multipart,
+  type S3MultipartKernel,
+  type S3MultipartOptionsType,
+  type S3MultipartPlanType,
+} from "./plan.ts";
 
 /** A loaded Rust adapter. The client retains authority over endpoint, signing and retries. */
 export interface S3RangeKernel {

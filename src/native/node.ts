@@ -16,7 +16,7 @@
  *
  * @module
  */
-import { toRequestBytes } from "../bytes.ts";
+import { isBytes, toRequestBytes } from "../bytes.ts";
 import { blockError } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
 import {
@@ -61,6 +61,7 @@ export interface NodeAddon {
   readonly DEFLATE_GZIP_MEMBERS?: number;
   /** Validates one bounded S3 frame. */
   s3Check?(frame: Uint8Array): number;
+  s3PlanUpload?(frame: Uint8Array): number | Uint8Array;
   readonly DeflateStream?: new (format: number, input: number, output: number, blocks: number) => {
     step(input: Uint8Array, capacity: number, finalInput: boolean): { read: number; status: number; bytes: Uint8Array };
     close(): void;
@@ -237,6 +238,18 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
     ...(writeFixedDeflateParallel ? { writeFixedDeflateParallel } : {}),
+    ...(addon.s3PlanUpload
+      ? {
+        planS3Multipart(frame, result) {
+          if (frame.length !== 27 || result.length !== 12) return -28;
+          const output = addon.s3PlanUpload!(toRequestBytes(frame));
+          if (typeof output === "number") return output;
+          if (!isBytes(output) || output.length !== result.length) return -28;
+          result.set(output);
+          return 0;
+        },
+      }
+      : {}),
     checkS3(frame) {
       if (!addon.s3Check) throw new TypeError("This addon build does not expose S3.");
       if (frame.length > 2048) return -23;

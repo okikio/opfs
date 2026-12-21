@@ -660,6 +660,24 @@ pub unsafe extern "C" fn opfs_deflate_fixed_prepare(
     }
 }
 
+/// Plans an S3 multipart upload without borrowing body bytes.
+///
+/// # Safety
+/// `frame` is readable for `length` bytes. `destination` is a distinct writable 12-byte span.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_s3_plan_upload(frame: *const u8, length: usize, destination: *mut u8) -> i32 {
+    if length != opfs_s3::wire::UPLOAD_FRAME || destination.is_null() {
+        return -28;
+    }
+    let Some(frame) = input(frame, length) else {
+        return -28;
+    };
+    match opfs_s3::wire::plan_upload(frame) {
+        Ok(result) => output(destination, &result),
+        Err(status) => status,
+    }
+}
+
 /// Validates a version-1 S3 metadata frame without retaining caller memory.
 ///
 /// # Safety

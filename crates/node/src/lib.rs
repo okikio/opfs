@@ -3,7 +3,7 @@
 //! `src/native/node.ts` adapts the loaded module. Inputs are borrowed only for the call, and outputs are new
 //! buffers. A panic turns into a JavaScript error, because the `native` profile unwinds.
 
-use napi::bindgen_prelude::{Float64Array, Uint8Array};
+use napi::bindgen_prelude::{Either, Float64Array, Uint8Array};
 use napi_derive::napi;
 
 /// The protocol version that `src/native/node.ts` checks before it uses the addon.
@@ -517,4 +517,13 @@ pub fn deflate_fixed_write_parallel(
 #[napi]
 pub fn s3_check(frame: Uint8Array) -> i32 {
     opfs_s3::wire::check(&frame)
+}
+
+/// Plans an S3 multipart upload and returns owned metadata or a negative refusal.
+#[napi]
+pub fn s3_plan_upload(frame: Uint8Array) -> Either<i32, Uint8Array> {
+    match opfs_s3::wire::plan_upload(&frame) {
+        Ok(result) => Either::B(result.to_vec().into()),
+        Err(status) => Either::A(status),
+    }
 }

@@ -41,6 +41,7 @@ class Chunks implements ChunkSource {
   readonly #reader: ByteReader;
   readonly #size: number;
   readonly #signal: AbortSignal | undefined;
+  #remaining: number | undefined;
   #pieces: Uint8Array[] = [];
   #length = 0;
   #buffer: Uint8Array | undefined;
@@ -55,9 +56,13 @@ class Chunks implements ChunkSource {
   #releasing = false;
 
   /** Local admission precedes acquisition; a failed lock is never stolen. */
-  constructor(source: ReadableStream<Uint8Array>, size: number, signal?: AbortSignal) {
+  constructor(source: ReadableStream<Uint8Array>, size: number, signal?: AbortSignal, expected?: number) {
     if (!Number.isSafeInteger(size) || size < 1) throw new RangeError("Chunk size must be a positive integer.");
+    if (expected !== undefined && (!Number.isSafeInteger(expected) || expected < 0)) {
+      throw new RangeError("Expected source size must be a nonnegative safe integer.");
+    }
     signal?.throwIfAborted();
+    this.#remaining = expected;
     this.#reader = openBytes(source);
     // A native error rejects closed even before a pending read's wrapper
     // reactions finish. This is stream-state evidence, never an EOF certificate.
@@ -92,6 +97,9 @@ class Chunks implements ChunkSource {
         continue;
       }
       if (this.#terminal) {
+        if (this.#remaining !== undefined && this.#remaining !== 0) {
+          throw new RangeError("Upload source ended before its declared size.");
+        }
         if (this.#length > 0) {
           const value = concat(this.#pieces);
           this.#pieces = [];
@@ -125,7 +133,12 @@ class Chunks implements ChunkSource {
       if (this.#stopped) return { done: true, value: undefined };
       if (result.value.done) continue;
       if (!isBytes(result.value.value)) throw new TypeError("An upload body chunk must be a Uint8Array.");
-      this.#buffer = toView(result.value.value);
+      const buffer = toView(result.value.value);
+      if (this.#remaining !== undefined) {
+        if (buffer.length > this.#remaining) throw new RangeError("Upload source exceeds its declared size.");
+        this.#remaining -= buffer.length;
+      }
+      this.#buffer = buffer;
     }
   }
 
@@ -145,6 +158,10 @@ class Chunks implements ChunkSource {
   interrupt(): Promise<void> {
     if (this.#closing !== undefined) return this.#closing.catch(() => {});
     this.#stopped = true;
+    this.#pieces = [];
+    this.#buffer = undefined;
+    this.#length = 0;
+    this.#offset = 0;
     this.#signal?.removeEventListener("abort", this.#onAbort);
     this.#closing = (async () => {
       // Give the immediately registered native state observer its queued turn.
@@ -194,8 +211,13 @@ class Chunks implements ChunkSource {
 }
 
 /** Opens an interruptible native input after local byte-size admission. */
-export function open(source: ReadableStream<Uint8Array>, size: number, signal?: AbortSignal): ChunkSource {
-  return new Chunks(source, size, signal);
+export function open(
+  source: ReadableStream<Uint8Array>,
+  size: number,
+  signal?: AbortSignal,
+  expected?: number,
+): ChunkSource {
+  return new Chunks(source, size, signal, expected);
 }
 
 /**

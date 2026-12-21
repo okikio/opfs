@@ -8,6 +8,7 @@ import { createEmbeddedWasmNative, type WasmVariantType } from "#src/native/embe
 import { createRawEmbeddedWasmNative } from "#src/native/embedded-raw.ts";
 import { createFfiNative, type FfiHostType } from "#src/native/ffi.ts";
 import { createNodeNative } from "#src/native/node.ts";
+import type { S3MultipartKernel } from "#src/backend/s3/plan.ts";
 import { createWasmNative } from "#src/native/wasm.ts";
 
 const require = createRequire(import.meta.url);
@@ -40,7 +41,10 @@ export function openAddon() {
 }
 
 /** Runs the C ABI either in process or through the independent C test host. */
-export function openFfi(): { checkS3(frame: Uint8Array): number; [Symbol.dispose](): void } {
+export function openFfi(s3Multipart = false): Partial<S3MultipartKernel> & {
+  checkS3(frame: Uint8Array): number;
+  [Symbol.dispose](): void;
+} {
   const executable = env.OPFS_SILO_C_HOST;
   if (executable) {
     return {
@@ -56,5 +60,5 @@ export function openFfi(): { checkS3(frame: Uint8Array): number; [Symbol.dispose
   }
   const name = platform === "darwin" ? "libopfs.dylib" : platform === "win32" ? "opfs.dll" : "libopfs.so";
   const host = { node: getBuiltinModule("node:ffi") } as unknown as FfiHostType;
-  return createFfiNative(resolve(env.OPFS_NATIVE_DIR ?? ".tmp/native", name), host, { s3: true });
+  return createFfiNative(resolve(env.OPFS_NATIVE_DIR ?? ".tmp/native", name), host, { s3: true, s3Multipart });
 }

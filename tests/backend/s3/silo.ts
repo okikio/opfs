@@ -16,7 +16,7 @@ export interface SiloFixtureType extends AsyncDisposable {
 }
 
 /** Starts a pinned test-only service; no Docker, credentials or networking occurs on import. */
-export async function openSilo(): Promise<SiloFixtureType> {
+export async function openSilo(storageMiB = 256): Promise<SiloFixtureType> {
   const { GenericContainer, Wait } = await import("testcontainers");
   const { CreateBucketCommand, S3Client } = await import("@aws-sdk/client-s3");
   const credentials = { accessKeyId: "opfs-fixture", secretAccessKey: crypto.randomUUID() };
@@ -32,8 +32,8 @@ export async function openSilo(): Promise<SiloFixtureType> {
       MINIO_BROWSER: "off",
     })
     .withExposedPorts(9000)
-    .withTmpFs({ "/data": "rw,size=256m,uid=1000,gid=1000,mode=0700" })
-    .withResourcesQuota({ memory: 0.5, cpu: 1 })
+    .withTmpFs({ "/data": `rw,size=${storageMiB}m,uid=1000,gid=1000,mode=0700` })
+    .withResourcesQuota({ memory: Math.max(0.5, storageMiB / 1024 + 0.25), cpu: 1 })
     .withDroppedCapabilities("ALL")
     .withSecurityOpt("no-new-privileges")
     .withStartupTimeout(90_000)

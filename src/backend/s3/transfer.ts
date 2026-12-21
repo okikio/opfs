@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isBytes, toView } from "../../bytes.ts";
 import { S3_LIMITS, S3Error } from "./client.ts";
 import type { S3Client, S3StoredPartType } from "./client.ts";
+import { planS3Multipart, type S3MultipartOptionsType } from "./plan.ts";
 import type { UploadDestination, UploadRequestOptionsType, UploadStatusType } from "../../transfer/mod.ts";
 
 /** Refuse replacement encoding, so a persisted key cannot alias a different UTF-8 object name. */
@@ -43,8 +44,10 @@ export interface S3SessionOptionsType {
   readonly size: number;
   /** 22–128 URL-safe characters, never reused across sessions or copied to another object. */
   readonly token: string;
-  /** Use this same value as resumeTransfer.chunkBytes. Defaults to 8 MiB; maximum 64 MiB. */
+  /** Preferred part size. Defaults to 8 MiB, with a maximum of 64 MiB. Resume with the persisted part size. */
   readonly partBytes?: number;
+  /** Admit the retained part body before allocating a durable session. Continuation uses one sequential slot. */
+  readonly multipart?: S3MultipartOptionsType;
   /** Content type to set on the completed object. */
   readonly mediaType?: string;
   /** Cancels the operation. The caller keeps ownership of the signal. */
@@ -53,6 +56,9 @@ export interface S3SessionOptionsType {
 
 /** Creates an exclusively owned multipart session; a lost creation receipt requires caller cleanup. */
 export async function createS3Session(client: S3Client, options: S3SessionOptionsType): Promise<S3SessionType> {
+  options.signal?.throwIfAborted();
+  const preferred = options.partBytes ?? 8 * 1024 * 1024;
+  const plan = options.multipart ? planS3Multipart(options.size, preferred, 1, options.multipart) : undefined;
   const session = S3SessionSchema.parse({
     version: 1,
     backend: client.identity,
@@ -60,7 +66,7 @@ export async function createS3Session(client: S3Client, options: S3SessionOption
     id: "not-allocated",
     token: options.token,
     size: options.size,
-    partBytes: options.partBytes ?? 8 * 1024 * 1024,
+    partBytes: plan === undefined ? preferred : Math.max(preferred, plan.partBytes),
   });
   const upload = await client.createUpload(session.key, {
     metadata: { "opfs-session": session.token },

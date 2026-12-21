@@ -87,6 +87,7 @@ export interface FfiSymbolsType {
   /** The protocol version of the library. */
   opfs_abi_version(): number;
   /** Validates one bounded S3 frame. */
+  opfs_s3_plan_upload?(frame: Uint8Array, length: number, output: Uint8Array): number;
   opfs_s3_check?(frame: Uint8Array, length: number): number;
   /** Reads an XZ range into caller memory. Zero reports success. */
   opfs_deflate_gzip_members?(): number;
@@ -225,6 +226,7 @@ function definitions(
   options: {
     readonly xz?: boolean;
     readonly s3?: boolean;
+    readonly s3Multipart?: boolean;
     readonly binhex?: boolean;
     readonly deflate?: boolean;
     readonly deflateWrite?: boolean;
@@ -260,6 +262,7 @@ function definitions(
     ...(options.deflateWrite ? { opfs_deflate_write: shape([pointer, size, u32, pointer, u32], i32) } : {}),
     ...(options.binhex ? { opfs_binhex_read: shape([pointer, size, u32, u32, pointer, u32], i32) } : {}),
     ...(options.xz ? { opfs_xz_read: shape([pointer, size, u64, pointer, size], i32) } : {}),
+    ...(options.s3Multipart ? { opfs_s3_plan_upload: shape([pointer, size, pointer], i32) } : {}),
     ...(options.s3 ? { opfs_s3_check: shape([pointer, size], i32) } : {}),
     opfs_crc32: shape([pointer, size, u32], u32),
     opfs_crc64_open: shape([], u32),
@@ -289,6 +292,7 @@ export function createFfiNative(
   options: {
     readonly xz?: boolean;
     readonly s3?: boolean;
+    readonly s3Multipart?: boolean;
     readonly binhex?: boolean;
     readonly deflate?: boolean;
     readonly deflateWrite?: boolean;
@@ -468,6 +472,18 @@ export function createFfiNative(
     ...(createDeflateEncoder ? { createDeflateEncoder } : {}),
     ...(createFixedDeflateEncoder ? { createFixedDeflateEncoder } : {}),
     ...(writeFixedDeflateParallel ? { writeFixedDeflateParallel } : {}),
+    ...(symbols.opfs_s3_plan_upload
+      ? {
+        planS3Multipart(frame, result) {
+          live();
+          if (frame.length !== 27 || result.length !== 12) return -28;
+          const output = new Uint8Array(12);
+          const status = symbols.opfs_s3_plan_upload!(toRequestBytes(frame), frame.length, output);
+          if (status === 0) result.set(output);
+          return status;
+        },
+      }
+      : {}),
     checkS3(frame) {
       live();
       const check = symbols.opfs_s3_check;

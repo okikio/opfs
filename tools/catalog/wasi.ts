@@ -5,16 +5,15 @@ import { readFile } from "node:fs/promises";
 import { argv } from "node:process";
 import { WASI } from "node:wasi";
 
-const [features, filter] = argv.slice(2);
-assert(features && filter, "Supply the opfs-core Cargo features and a test filter");
+const [features, filter, crate = "opfs-core"] = argv.slice(2);
+assert(features && filter, "Supply Cargo features (or -), a test filter, and optionally a crate");
 const build = spawnSync("cargo", [
   "test",
   "--locked",
   "-p",
-  "opfs-core",
+  crate,
   "--lib",
-  "--features",
-  features,
+  ...(features === "-" ? [] : ["--features", features]),
   "--target",
   "wasm32-wasip1",
   "--no-run",
@@ -28,7 +27,7 @@ const artifacts = build.stdout.trim().split("\n").map((line) =>
 assert.equal(artifacts.length, 1, "Expected exactly one Cargo test artifact");
 
 const wasm = await WebAssembly.compile(await readFile(artifacts[0]!.executable!));
-const wasi = new WASI({ version: "preview1", args: ["opfs-core", "--test-threads=1", filter], returnOnExit: true });
+const wasi = new WASI({ version: "preview1", args: [crate, "--test-threads=1", filter], returnOnExit: true });
 console.log(`WASI Preview 1 artifact: ${artifacts[0]!.executable}`);
 const instance = await WebAssembly.instantiate(wasm, wasi.getImportObject() as WebAssembly.Imports);
 assert.equal(wasi.start(instance), 0, "WASI test suite failed");

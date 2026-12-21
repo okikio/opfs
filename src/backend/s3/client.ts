@@ -38,6 +38,7 @@ import {
   sha256Hex,
   signStep,
 } from "./sign.ts";
+import { planS3Multipart, type S3MultipartOptionsType } from "./plan.ts";
 import { S3CommitError, S3Error } from "./error.ts";
 import type {
   S3AddressingType,
@@ -146,6 +147,7 @@ class Client implements S3Client {
   readonly #copyPartSize: number;
   /** Maximum count of active multipart requests. */
   readonly #concurrency: number;
+  readonly #multipart: S3MultipartOptionsType | undefined;
   /** Headers copied into each request before operation-specific headers. */
   readonly #headers: HeadersInit | undefined;
   /** Maximum time allowed for owned AbortMultipartUpload cleanup. */
@@ -177,6 +179,12 @@ class Client implements S3Client {
     this.#partSize = options.partSize ?? DEFAULT_PART_SIZE;
     this.#copyPartSize = options.copyPartSize ?? DEFAULT_COPY_PART_SIZE;
     this.#concurrency = options.concurrency ?? 4;
+    this.#multipart = options.multipart === undefined ? undefined : { ...options.multipart };
+    if (
+      this.#multipart && (
+        !Number.isSafeInteger(this.#multipart.maxInFlightBytes) || this.#multipart.maxInFlightBytes < 1
+      )
+    ) throw new RangeError("S3 multipart maxInFlightBytes must be a positive safe integer.");
     this.#headers = options.headers;
     this.#abortTimeoutMs = options.abortTimeoutMs ?? DEFAULT_ABORT_TIMEOUT_MS;
     this.#requestPolicy = options.request;
@@ -270,6 +278,22 @@ class Client implements S3Client {
       throw new RangeError(`S3 object requires multipart parts larger than ${S3_LIMITS.maxPartBytes} bytes.`);
     }
     return size;
+  }
+
+  /** Applies the configured upload budget. Preflight uses the same arithmetic without calling a borrowed backend. */
+  #planMultipart(size: number | undefined, useNative: boolean) {
+    const budget = this.#multipart;
+    if (!budget) return;
+    if (size === undefined) throw new TypeError("Budgeted S3 multipart requires options.size.");
+    if (size === 0) return;
+    return planS3Multipart(
+      size,
+      this.#partSize,
+      this.#concurrency,
+      useNative ? budget : {
+        maxInFlightBytes: budget.maxInFlightBytes,
+      },
+    );
   }
 
   /** Adds S3 source and destination copy preconditions to one request. */
@@ -494,6 +518,9 @@ class Client implements S3Client {
         throw new RangeError("Materialized S3 writes exceed PutObject; supply a stream for multipart upload.");
       }
       if (input.operation === "write" && input.source === "stream") {
+        const budgeted = this.#planMultipart(input.size, false);
+        if (budgeted) return { ...plan, support: "partitioned", partBytes: budgeted.partBytes, parts: budgeted.parts };
+        if (this.#multipart && input.size === 0) return plan;
         const partBytes = this.#getPartSize(input.size);
         return {
           ...plan,
@@ -814,7 +841,15 @@ class Client implements S3Client {
       throw new TypeError("An upload body must be readable Uint8Array bytes or a native ReadableStream.");
     }
 
-    const chunks = readParts(body, this.#getPartSize(options.size), options.signal);
+    const budget = this.#multipart;
+    const expected = options.size;
+    const plan = this.#planMultipart(expected, true);
+    const chunks = readParts(
+      body,
+      plan?.partBytes ?? this.#getPartSize(expected),
+      options.signal,
+      budget ? expected : undefined,
+    );
     const disposition: S3PublicationType = { phase: "not-dispatched" };
     let retired = false;
     let upload: S3UploadType | undefined;
@@ -828,7 +863,7 @@ class Client implements S3Client {
     };
     try {
       const prefix: S3ChunkType[] = [];
-      if (this.optimizations.delayedMultipart) {
+      if ((!plan && this.optimizations.delayedMultipart) || (budget && expected === 0)) {
         const first = await chunks.next();
         if (first.done) {
           await retire();
@@ -869,7 +904,7 @@ class Client implements S3Client {
       const parts: S3PartType[] = [];
       for await (
         const result of pooledMap(
-          this.#concurrency,
+          plan?.concurrency ?? this.#concurrency,
           input,
           (chunk) => this.#uploadChunk(active, chunk, options.signal),
           { interrupt: () => input.interrupt() },

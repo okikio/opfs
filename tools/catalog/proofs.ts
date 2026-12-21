@@ -162,11 +162,36 @@ export const proofs: readonly ProofType[] = [
     id: "s3-silo-range",
     component: true,
     records: silo,
-    lanes: ["cargo_scalar", "c_abi", "napi_rs", ...wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"])],
+    lanes: [
+      "ts_direct",
+      "cargo_scalar",
+      "c_abi",
+      "napi_rs",
+      ...wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
+    ],
     scope:
-      "Revision-bound ranged reads against disposable Silo. SIMD artifacts execute the scalar S3 receipt logic. AWS and other endpoints need separate provider evidence.",
+      "Revision-bound range reads and known-size multipart upload readback against disposable Silo. TypeScript and Rust planners retain scalar metadata logic. AWS and other endpoints need separate provider evidence.",
     commands: [["mise", "run", "test:silo"]],
     prerequisite: ["docker", "info", "--format", "{{.ServerVersion}}"],
+  },
+  {
+    ...restricted(
+      "s3-multipart-ts",
+      silo,
+      "Known-size part limits, one-slot streamed admission, ambiguous completion, and restart reconciliation.",
+      "tests/backend/s3/multipart-budget.test.ts",
+      "tests/backend/s3/transfer.test.ts",
+    ),
+    component: true,
+  },
+  {
+    id: "s3-multipart-wasi",
+    records: silo,
+    lanes: ["wasi_host"],
+    component: true,
+    scope:
+      "Node WASI Preview 1 runs the Rust multipart planner and upload lifecycle with a deterministic borrowed transport.",
+    commands: [["node", "tools/catalog/wasi.ts", "-", "multipart", "opfs-s3"]],
   },
   restricted(
     "lz4-ts",

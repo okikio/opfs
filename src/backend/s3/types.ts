@@ -3,6 +3,7 @@
  *
  * @module
  */
+import type { S3MultipartOptionsType } from "./plan.ts";
 import { type FetchType, type RequestMetricsType, type RequestPolicyType } from "../../client/request.ts";
 import { type MetricsModeType } from "../../schema/mod.ts";
 import type {
@@ -78,6 +79,8 @@ export interface S3ClientOptionsType {
   readonly partSize?: number;
   /** Maximum simultaneous multipart requests. Defaults to 4. */
   readonly concurrency?: number;
+  /** Opt into a part-body budget for streamed uploads with a declared size. */
+  readonly multipart?: S3MultipartOptionsType;
   /** Server-side multipart-copy part size. Defaults to 1 GiB. */
   readonly copyPartSize?: number;
   /** Additional headers sent with every request, such as provider-specific controls. */
