@@ -423,6 +423,8 @@ jobs:
         if: steps.passed.outputs.hit != 'true'
       - run: mise run ci:run -- --lane providers --shard "$SHARD/4"
         if: steps.passed.outputs.hit != 'true'
+        env:
+          DEBUG: testcontainers:build
       - name: Retain reports
         if: steps.passed.outputs.hit != 'true' && always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
