@@ -190,3 +190,9 @@ producer profile.
 Use `node --expose-gc bench/native/binhex.bench.ts` to time the TypeScript and Wasm buffered paths over the same
 resource-fork workload. Set `BENCH_NATIVE=1` after `mise run build:native` to include the Node-API addon. Use
 `mise run catalog:coverage -- --id archive-binhex --run` for independent correctness checks.
+
+The shared Wasm browser fixture runs independent reads with separate Worker stacks and disjoint destinations in one
+linear memory. A corrupt fork leaves its destination unchanged while the other Workers finish. Run the opt-in fixture
+with `mise run build:wasm -- --shared` followed by
+`OPFS_TEST_BINHEX_SHARED=1 mise run test:browser -- binhex-shared.spec.ts`. The public Wasm loader still owns private
+memory.

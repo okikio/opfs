@@ -14,7 +14,8 @@ export default defineConfig({
         }
         if (
           request.url?.startsWith("/tests/browser/fixtures/xz.") ||
-          request.url?.startsWith("/tests/browser/fixtures/binhex.worker.ts")
+          request.url?.startsWith("/tests/browser/fixtures/binhex.worker.ts") ||
+          request.url?.startsWith("/tests/browser/fixtures/wasm.shared.worker.ts")
         ) {
           response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
           response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");

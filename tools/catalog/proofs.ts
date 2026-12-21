@@ -232,6 +232,19 @@ export const proofs: readonly ProofType[] = [
       "Per-Worker TypeScript or Wasm reads through transferred and shared byte buffers. Wasm instances use private linear memory.",
     commands: [["mise", "run", "test:browser", "--", "binhex.spec.ts"]],
   },
+  {
+    id: "binhex-browser-shared-wasm",
+    records: ["archive-binhex"],
+    lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
+    component: true,
+    scope:
+      "Concurrent buffer reads in one Wasm linear-memory arena. Independent Workers verify two forks while a corrupt fork leaves its destination intact.",
+    commands: [
+      ["mise", "run", "build:wasm", "--", "--shared"],
+      ["mise", "run", "test:browser", "--", "binhex-shared.spec.ts"],
+    ],
+    env: { OPFS_TEST_BINHEX_SHARED: "1" },
+  },
   restricted(
     "binhex-ts",
     ["archive-binhex"],
