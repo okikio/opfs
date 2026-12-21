@@ -1,22 +1,22 @@
 /** Open a plain CDXJ index and its stored gzip records inside one WACZ package. @module */
 import { z } from "zod";
-import { ArchiveError, invalid, unsupported } from "../error.ts";
-import { assertInteger } from "../budget.ts";
+import { FormatError, invalid, unsupported } from "../../format/error.ts";
+import { assertInteger } from "../../format/budget.ts";
 import { Sha256 } from "../../hash.ts";
 import { openZip } from "../zip/mod.ts";
 import { parseCdxj } from "./cdxj.ts";
 import type { CdxjRecordType } from "./cdxj.ts";
 import { openWarcGzipRecord } from "../warc/range.ts";
-import type { WarcArchiveType } from "../warc/mod.ts";
-import type { ByteSourceType } from "../../source.ts";
+import type { WarcArchive } from "../warc/mod.ts";
+import type { ByteSource } from "../../source.ts";
 
-export type { ByteSourceType, SourceReadOptionsType } from "../../source.ts";
+export type { ByteSource, SourceReadOptionsType } from "../../source.ts";
 export type { CdxjRecordType } from "./cdxj.ts";
 export type {
-  ArchiveLedgerType,
-  ArchiveLimitsType,
-  ArchiveWorkType,
-  WarcArchiveType,
+  FormatLedger,
+  FormatLimitsType,
+  FormatWorkType,
+  WarcArchive,
   WarcEntryType,
   WarcFieldType,
   WarcReadOptionsType,
@@ -53,7 +53,7 @@ export interface WaczIndexType {
   /** Plain CDXJ captures in index order. */
   readonly captures: readonly CdxjRecordType[];
   /** Open the gzip record at the zero-based capture index. */
-  openRecord(index: number): Promise<WarcArchiveType>;
+  openRecord(index: number): Promise<WarcArchive>;
   /** Check one complete resource against the SHA-256 declaration in the manifest. */
   verifyResource(path: string): Promise<void>;
 }
@@ -68,7 +68,7 @@ export interface WaczIndexType {
  * is not authenticated. Pages, compressed indexes, and revisit records are separate profiles.
  */
 export async function openWaczIndex(
-  source: ByteSourceType,
+  source: ByteSource,
   indexPath: string,
   options: WaczOptionsType = {},
 ): Promise<WaczIndexType> {
@@ -90,7 +90,7 @@ export async function openWaczIndex(
     if (!entry || entry.encrypted || entry.kind !== "file") {
       throw invalid(`WACZ text file is missing or unreadable: ${path}.`);
     }
-    if (entry.size > maxTextBytes) throw new ArchiveError("budget-exceeded", "WACZ text file exceeds its byte limit.");
+    if (entry.size > maxTextBytes) throw new FormatError("budget-exceeded", "WACZ text file exceeds its byte limit.");
     const { bytes } = await zip.read(entry.id, { verify: true, maxOutputBytes: maxTextBytes });
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   }
@@ -129,7 +129,7 @@ export async function openWaczIndex(
       }
       signal?.throwIfAborted();
       if ("sha256:" + hash.hex() !== resource.hash.toLowerCase()) {
-        throw new ArchiveError("checksum-mismatch", "WACZ resource SHA-256 differs from its manifest.");
+        throw new FormatError("checksum-mismatch", "WACZ resource SHA-256 differs from its manifest.");
       }
     },
     async openRecord(ordinal) {

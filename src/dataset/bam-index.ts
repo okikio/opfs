@@ -1,35 +1,45 @@
 /** Bounded BAI and CSI interval selection over a caller-asserted BAM/index pair. @module */
-import { assertInteger } from "../archive/budget.ts";
-import { createView } from "../archive/field.ts";
-import { invalid, unsupported } from "../archive/error.ts";
+import { assertInteger } from "../format/budget.ts";
+import { createView } from "../format/field.ts";
+import { invalid, unsupported } from "../format/error.ts";
 import { assertEndMarker, Budget, Cursor } from "./bam/bgzf.ts";
 import { openHeader } from "./bam/header.ts";
 import { parseRecord } from "./bam/record.ts";
-import type { BamHeaderType, BamOptionsType, BamRecordType, BamWorkType, ByteSourceType } from "./bam.ts";
+import type { BamHeaderType, BamOptionsType, BamRecordType, BamWorkType, ByteSource } from "./bam/mod.ts";
 
-export type { BamHeaderType, BamOptionsType, BamRecordType, BamWorkType, ByteSourceType };
-export type { BamAuxiliaryType, BamLimitsType, BamReferenceType, SourceReadOptionsType } from "./bam.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "../archive/budget.ts";
+export type { BamHeaderType, BamOptionsType, BamRecordType, BamWorkType, ByteSource };
+export type { BamAuxiliaryType, BamLimitsType, BamReferenceType, SourceReadOptionsType } from "./bam/mod.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 
 /** The caller obtained the index for this stable BAM and trusts its chunk boundaries. */
 export interface IndexedBamOptionsType extends BamOptionsType {
+  /** Confirms that the caller obtained this index for the exact, stable BAM source. */
   readonly pairing: "caller-asserted";
 }
 
 /** Select alignments overlapping the zero-based interval [start, end). */
 export interface BamRegionType {
+  /** Zero-based reference ordinal from the BAM header. */
   readonly referenceId: number;
+  /** First zero-based reference position included in the query. */
   readonly start: number;
+  /** Exclusive reference position at the end of the query. */
   readonly end: number;
+  /** Cancels this query without closing either borrowed source. */
   readonly signal?: AbortSignal;
 }
 
+/** An open BAM and index pair that can serve interval reads. Both sources remain borrowed. */
 export interface IndexedBamType {
+  /** Reference names and metadata admitted from the BAM header. */
   readonly header: BamHeaderType;
+  /** The index framing detected during open. */
   readonly format: "bai" | "csi";
   /** Checked blocks and complete records, with coverage dependent on the supplied index. */
   readonly completeness: "index-dependent";
+  /** Streams alignments overlapping the interval, with bounded reads of the indexed BGZF blocks. */
   query(region: BamRegionType): AsyncGenerator<BamRecordType>;
+  /** Read the accumulated work counters for the BAM and index sources. */
   inspect(): { readonly bam: BamWorkType; readonly index: BamWorkType };
 }
 
@@ -43,7 +53,7 @@ interface BinType {
   readonly chunks: readonly ChunkType[];
 }
 
-async function indexBytes(source: ByteSourceType, options: BamOptionsType) {
+async function indexBytes(source: ByteSource, options: BamOptionsType) {
   if (source.stability !== "immutable" && source.stability !== "provider" && source.stability !== "caller") {
     throw new TypeError("The BAM index must be a stable byte source.");
   }
@@ -166,8 +176,8 @@ function select(bins: readonly BinType[], start: number, end: number): ChunkType
 
 /** Borrow a stable BAM and its index. Queries share the dataset's finite read budget. */
 export async function openIndexedBam(
-  source: ByteSourceType,
-  index: ByteSourceType,
+  source: ByteSource,
+  index: ByteSource,
   options: IndexedBamOptionsType,
 ): Promise<IndexedBamType> {
   if (options.pairing !== "caller-asserted") throw new TypeError("Supply an explicit BAM/index pairing assertion.");

@@ -1,10 +1,10 @@
 /** Read one explicitly addressed object through the native Tencent Cloud COS API. @module */
 import { openSignedSource } from "./signed-source.ts";
 import type { SignedSourceOptionsType } from "./signed-source.ts";
-import type { ByteSourceType } from "./source.ts";
+import type { ByteSource } from "./source.ts";
 
-export type { FetchType } from "./request.ts";
-export type { ByteSourceType, SourceReadOptionsType } from "./source.ts";
+export type { FetchType } from "./client/request.ts";
+export type { ByteSource, SourceReadOptionsType } from "./source.ts";
 export type {
   SignedReadRequestType as CosReadRequestType,
   SignedSourceOptionsType as CosSourceOptionsType,
@@ -18,7 +18,7 @@ export type {
  * range. The signer runs after those fields are set. No redirects or automatic retries
  * occur in this profile. An object-wide CRC64 receipt does not verify a partial range.
  */
-export function openCosSource(input: string | URL, options: SignedSourceOptionsType): Promise<ByteSourceType> {
+export function openCosSource(input: string | URL, options: SignedSourceOptionsType): Promise<ByteSource> {
   return openSignedSource(input, options, {
     name: "COS",
     auth: ["authorization", "date", "x-cos-security-token"],

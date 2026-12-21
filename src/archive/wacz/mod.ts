@@ -45,14 +45,14 @@ import { checkReplay, checkZipnum } from "./verify.ts";
 import { findBlocks, getBlockDigest, gunzipBlock, parseZipnum, type ZipnumIndexType } from "./zipnum.ts";
 import { openWaczIndex, type WaczIndexType, type WaczOptionsType } from "./indexed.ts";
 export type {
-  ArchiveLedgerType,
-  ArchiveLimitsType,
-  ArchiveWorkType,
-  ByteSourceType,
+  ByteSource,
+  FormatLedger,
+  FormatLimitsType,
+  FormatWorkType,
   SourceReadOptionsType,
   WaczIndexType,
   WaczOptionsType,
-  WarcArchiveType,
+  WarcArchive,
   WarcEntryType,
   WarcFieldType,
   WarcReadOptionsType,

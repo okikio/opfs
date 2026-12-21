@@ -81,7 +81,7 @@ Read `README.md` and `docs/design.md` before changing architecture or public API
 - `tests/package/consumer/` contains actual installed-artifact fixtures. Keep package imports intact and use
   `mise run check:package` for their runtime and declaration checks. Native runners discover the `.test.mjs` scenarios;
   the installed TypeScript compilers discover the portable type modules. The repository source checker must not supply
-  its ambient Deno namespace to these fixtures. See [package verification](docs/package.md).
+  its ambient Deno namespace to these fixtures. See [package verification](docs/development/package.md).
 - `tools/npm/declarations.ts` checks the native Deno leaf's emitted local declaration graph before attaching its
   `deno-types` reference. Keep that graph complete when moving resource owners. Installed consumer compilers must still
   verify the actual public signatures and the portable graph's lack of Deno globals.

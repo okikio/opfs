@@ -1,13 +1,13 @@
 /** Private shared BAM header admission. @module */
-import type { BamOptionsType } from "../bam.ts";
-import type { ByteSourceType } from "../../source.ts";
-import { invalid, unsupported } from "../../archive/error.ts";
-import { createView } from "../../archive/field.ts";
+import type { BamOptionsType } from "./mod.ts";
+import type { ByteSource } from "../../source.ts";
+import { invalid, unsupported } from "../../format/error.ts";
+import { createView } from "../../format/field.ts";
 import { assertEndMarker, Budget, Cursor } from "./bgzf.ts";
 import { parseReferenceName } from "./record.ts";
 import type { BamReferenceType } from "./record.ts";
 
-export async function openHeader(source: ByteSourceType, options: BamOptionsType) {
+export async function openHeader(source: ByteSource, options: BamOptionsType) {
   options.signal?.throwIfAborted();
   if (source.stability !== "immutable" && source.stability !== "provider" && source.stability !== "caller") {
     throw new TypeError("BAM requires an explicitly stable byte source.");

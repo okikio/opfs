@@ -120,10 +120,10 @@ containers, independent SDK writes and revision-bound ZIP preview. Their factori
 test namespaces, bounded container resources and awaited cleanup after partial acquisition or failure.
 
 Silo exercises S3 semantics; it is not a GCS substitute. GCS emulator status-query behavior has an explicitly documented
-exclusion in [the GCS guide](../provider/gcs.md). No test discovers cloud credentials or claims live IAM/CORS verification. The
-provider CI lane runs these commands after the existing SeaweedFS/Azurite suite. Tink fixtures come from an
-independently pinned official producer; see their [provenance](../../tests/fixtures/tink/README.md). A fixture match is not
-a cryptographic security audit.
+exclusion in [the GCS guide](../provider/gcs.md). No test discovers cloud credentials or claims live IAM/CORS
+verification. The provider CI lane runs these commands after the existing SeaweedFS/Azurite suite. Tink fixtures come
+from an independently pinned official producer; see their [provenance](../../tests/fixtures/tink/README.md). A fixture
+match is not a cryptographic security audit.
 
 ## Local memory budget
 

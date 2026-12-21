@@ -1,15 +1,15 @@
-import { withFileSystem } from "./reliability.ts";
+import { withFileSystem } from "../harness/facade.ts";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 
-import { createFileSystem } from "../mod.ts";
-import { createDb0Adapter } from "../src/backend/db0/adapter.ts";
-import { createMemoryAdapter } from "../src/backend/memory/adapter.ts";
-import { createRxDbAdapter, RxDbRecordJsonSchema } from "../src/backend/rxdb/adapter.ts";
-import { createKeyValueBridge } from "../src/bridge/kv.ts";
-import { createUnstorageBridge } from "../src/bridge/unstorage.ts";
-import { Db0Integration, RxDbIntegration, UnstorageIntegration } from "../src/integration/mod.ts";
-import { defineIntegration } from "../src/integration/definition.ts";
+import { createFileSystem } from "../../mod.ts";
+import { createDb0Adapter } from "../../src/backend/db0/adapter.ts";
+import { createMemoryAdapter } from "../../src/backend/memory/adapter.ts";
+import { createRxDbAdapter, RxDbRecordJsonSchema } from "../../src/backend/rxdb/adapter.ts";
+import { createKeyValueBridge } from "../../src/bridge/kv.ts";
+import { createUnstorageBridge } from "../../src/bridge/unstorage.ts";
+import { Db0Integration, RxDbIntegration, UnstorageIntegration } from "../../src/integration/mod.ts";
+import { defineIntegration } from "../../src/integration/definition.ts";
 
 /** Minimal RxDocument-shaped value that preserves JSON reads and incremental removal. */
 class FakeRxDocument {

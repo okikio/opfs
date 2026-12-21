@@ -1,29 +1,29 @@
 /** Indexed and verified Lzip version 1 reads over a borrowed byte source. @module */
-import { createLzmaDecoder } from "./lzma.ts";
-import type { LzmaLimitsType } from "./lzma.ts";
+import { createLzmaDecoder } from "../codec/lzma/mod.ts";
+import type { LzmaLimitsType } from "../codec/lzma/mod.ts";
 import { crc32 } from "../hash.ts";
-import { ArchiveBudget } from "./budget.ts";
-import { ArchiveError, invalid, unsupported } from "./error.ts";
-import { createView } from "./field.ts";
-import type { ByteSourceType } from "../source.ts";
+import { FormatBudget } from "../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../format/error.ts";
+import { createView } from "../format/field.ts";
+import type { ByteSource } from "../source.ts";
 
-export { ArchiveError } from "./error.ts";
-export type { ArchiveErrorCodeType } from "./error.ts";
-export type { ArchiveLedgerType, ArchiveLimitsType, ArchiveWorkType } from "./budget.ts";
-export type { LzmaLimitsType } from "./lzma.ts";
-export type { ByteSourceType, SourceReadOptionsType } from "../source.ts";
+export { FormatError } from "../format/error.ts";
+export type { FormatErrorCodeType } from "../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
+export type { LzmaLimitsType } from "../codec/lzma/mod.ts";
+export type { ByteSource, SourceReadOptionsType } from "../source.ts";
 
 /**
  * Return owned decoded bytes after checking the LZMA end marker, member extent, size, and CRC32.
  * This profile accepts one version 1 member with no trailing bytes. The full decoded member is
  * retained within the output budget. The caller retains the source.
  */
-export async function readLzip(source: ByteSourceType, options: LzmaLimitsType = {}): Promise<Uint8Array> {
+export async function readLzip(source: ByteSource, options: LzmaLimitsType = {}): Promise<Uint8Array> {
   const policy = { ...options };
   const { size, stability } = source;
   if (!stability && !policy.allowUnverifiedSource) throw unsupported("Lzip requires stable source evidence.");
   if (size < 36) throw invalid("Truncated Lzip member.");
-  const envelope = new ArchiveBudget(source, policy, policy.signal);
+  const envelope = new FormatBudget(source, policy, policy.signal);
   const dictionary = dictionarySize(await envelope.read(0, 6));
   const trailer = createView(await envelope.read(size - 20, 20));
   const expected = trailer.getUint32(0, true);
@@ -32,13 +32,13 @@ export async function readLzip(source: ByteSourceType, options: LzmaLimitsType =
     throw invalid("Lzip member extent differs from the source size.");
   }
   if (decodedSize > BigInt(envelope.limits.maxOutputBytes) || decodedSize > BigInt(envelope.limits.maxDecodedBytes)) {
-    throw new ArchiveError("budget-exceeded", "Lzip decoded size exceeds the output policy.");
+    throw new FormatError("budget-exceeded", "Lzip decoded size exceeds the output policy.");
   }
   const properties = new Uint8Array(5);
   properties[0] = 93;
   createView(properties).setUint32(1, dictionary, true);
   const packedSize = size - 26;
-  const packed: ByteSourceType = {
+  const packed: ByteSource = {
     size: packedSize,
     ...(stability === undefined ? {} : { stability }),
     // LZMA admits reads against this exact payload extent. The shared ledger still sees physical reads.
@@ -63,7 +63,7 @@ export async function readLzip(source: ByteSourceType, options: LzmaLimitsType =
   }
   const result = await decoder.finished;
   if (result.termination !== "end-marker" || written !== output.length) throw invalid("Incomplete Lzip member.");
-  if (((crc ^ 0xffffffff) >>> 0) !== expected) throw new ArchiveError("checksum-mismatch", "Lzip CRC32 mismatch.");
+  if (((crc ^ 0xffffffff) >>> 0) !== expected) throw new FormatError("checksum-mismatch", "Lzip CRC32 mismatch.");
   return output;
 }
 
@@ -107,11 +107,11 @@ export interface LzipIndexType {
  *
  * The input must contain only complete version 1 members, without trailing data.
  */
-export async function openLzip(source: ByteSourceType, options: LzmaLimitsType = {}): Promise<LzipIndexType> {
+export async function openLzip(source: ByteSource, options: LzmaLimitsType = {}): Promise<LzipIndexType> {
   const policy = { ...options };
   const { size, stability } = source;
   if (!stability && !policy.allowUnverifiedSource) throw unsupported("Lzip requires stable source evidence.");
-  const budget = new ArchiveBudget(source, policy, policy.signal);
+  const budget = new FormatBudget(source, policy, policy.signal);
   if (size < 36) throw invalid("Truncated Lzip member.");
   const members: LzipMemberType[] = [];
   let end = size;

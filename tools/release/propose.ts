@@ -12,10 +12,10 @@ import process from "node:process";
 /** The branch, files and pull request text of a version proposal. */
 export const proposal = {
   branch: "release/versions",
-  files: [".sampo", "package.json", "deno.json", "CHANGELOG.md"],
+  files: [".sampo", "package.json", "deno.jsonc", "CHANGELOG.md"],
   title: "chore(release): prepare the next version",
   body:
-    "Sampo consumed the pending changesets and wrote the version and CHANGELOG.md. deno.json carries the same version. Review the changelog, dispatch CI on this branch, then merge. Publication is a separate manual Release operation.",
+    "Sampo consumed the pending changesets and wrote the version and CHANGELOG.md. deno.jsonc carries the same version. Review the changelog, dispatch CI on this branch, then merge. Publication is a separate manual Release operation.",
 } as const;
 
 /** Runs one command with inherited output and throws on a nonzero exit. */

@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { StartedTestContainer } from "testcontainers";
-import { close } from "../../close.ts";
+import { close } from "../../harness/close.ts";
 import { VERCEL_ARTIFACTS, VERCEL_ROOTS } from "./artifacts.ts";
 import { VERCEL_ORACLE, VERCEL_SERVER, VERCEL_WRITER } from "./programs.ts";
 

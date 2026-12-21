@@ -234,13 +234,13 @@ There is no global registration. Applications import the integration definitions
 
 Start from the resource the application already owns.
 
-| Existing resource                             | Preferred path                            |
-| --------------------------------------------- | ----------------------------------------- |
-| unstorage `Storage`                           | `driver/unstorage` -> `adapter/unstorage` |
-| RxDB `RxCollection`                           | `driver/rxdb` -> `adapter/rxdb`           |
-| db0 `Database`                                | `driver/db0` -> `adapter/db0`             |
-| connected SQLite database                     | `driver/sqlite` -> `adapter/sqlite`       |
-| custom value/document storage                 | `driver/record` -> `adapter/record`       |
+| Existing resource                         | Preferred path                            |
+| ----------------------------------------- | ----------------------------------------- |
+| unstorage `Storage`                       | `driver/unstorage` -> `adapter/unstorage` |
+| RxDB `RxCollection`                       | `driver/rxdb` -> `adapter/rxdb`           |
+| db0 `Database`                            | `driver/db0` -> `adapter/db0`             |
+| connected SQLite database                 | `driver/sqlite` -> `adapter/sqlite`       |
+| custom value/document storage             | `driver/record` -> `adapter/record`       |
 | existing `FileSystem` needed as KV        | `bridge/kv`                               |
 | existing `FileSystem` needed by unstorage | `bridge/unstorage`                        |
 
