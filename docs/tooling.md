@@ -50,7 +50,7 @@ because the Node and Deno release and packaging scripts both read it. Browser te
 | `check:fixtures`                           | No tracked fixture is over 256 KiB, and the fixture manifest is consistent                    |
 | `check:jsr`, `check:package`               | JSR dry run; npm tarball built and tested from a clean consumer                               |
 | `check:exports`                            | Public symbols per subpath match `tests/package/exports.json` (`build:exports` rewrites it)   |
-| `check:versions`                           | `package.json` and `deno.jsonc` carry the same version                                         |
+| `check:versions`                           | `package.json` and `deno.jsonc` carry the same version                                        |
 | `check:actions`                            | Workflows and local actions: jactionlint, zizmor and pinact                                   |
 | `check:shell`, `check:tasks`               | shellcheck on shell scripts; `mise tasks validate`                                            |
 | `check:secrets`                            | gitleaks on the Git history, with exact reviewed exceptions in `.gitleaksignore`              |
@@ -63,7 +63,7 @@ because the Node and Deno release and packaging scripts both read it. Browser te
 | `test:browser`                             | Playwright browser tests (Chromium, Firefox, WebKit)                                          |
 | `test:stress`, `test:coverage`             | Shuffled repeats of the portable suite; Deno coverage                                         |
 | `test:ecosystems`                          | unstorage, db0 and RxDB installed fresh at pinned versions                                    |
-| `bench:local`                                | Every container-free benchmark once, as a correctness check; reports in `.tmp/reports/bench/` |
+| `bench:local`                              | Every container-free benchmark once, as a correctness check; reports in `.tmp/reports/bench/` |
 | `bench:providers`, `bench:browser`         | Provider baselines and browser OPFS benchmarks                                                |
 | `release:plan`, `release:version`          | Preview, then write, the next version from Sampo changesets; see [releasing](releasing.md)    |
 | `release:publish`, `release:verify`        | Publish to one registry (`--target npm\|jsr`); install it back in a fresh consumer            |

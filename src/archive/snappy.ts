@@ -2,7 +2,7 @@
 import { unpackSnappy } from "./snappy-block.ts";
 import { checksum32c } from "../crc32c.ts";
 import type { ByteSourceType } from "../source.ts";
-import { ArchiveBudget, invalid, unsupported, createView } from "./record.ts";
+import { ArchiveBudget, createView, invalid, unsupported } from "./record.ts";
 import type { ArchiveLimitsType } from "./record.ts";
 
 export { ArchiveError } from "./record.ts";

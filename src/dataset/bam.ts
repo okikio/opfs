@@ -2,7 +2,7 @@
 import type { ByteSourceType } from "../source.ts";
 import type { BamLimitsType, BamWorkType } from "./bam/bgzf.ts";
 import type { BamRecordType, BamReferenceType } from "./bam/record.ts";
-import { assertInteger, invalid, createView } from "../archive/record.ts";
+import { assertInteger, createView, invalid } from "../archive/record.ts";
 import { Cursor } from "./bam/bgzf.ts";
 import { parseRecord } from "./bam/record.ts";
 import { openHeader } from "./bam/header.ts";
