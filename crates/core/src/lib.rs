@@ -29,6 +29,7 @@ extern crate std;
 #[cfg(feature = "table")]
 pub mod table;
 
+pub mod binhex;
 pub mod lz4;
 
 #[cfg(feature = "alloc")]

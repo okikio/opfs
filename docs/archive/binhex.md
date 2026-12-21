@@ -158,3 +158,10 @@ relevant banner policy is selected; twelve padded Perl cases require the explici
 authored corruptions are refused by native C with CRC diagnostics; Perl is only a full-byte oracle. A genuine nested ZIP
 exercises `openZip(archive.member("data"))`. No whole-format or archive-writer completeness claim follows from this
 reader profile.
+
+## Inspect a header in Cargo
+
+`opfs_core::binhex::inspect` reads an RFC 1741 version-zero header from a borrowed byte slice. Set the preamble and
+encoded input budgets and the maximum declared size of each fork. A successful result carries the original filename
+bytes, the Macintosh type and creator codes, flags, and declared data and resource lengths. Header inspection can finish
+before either fork is available. Use the TypeScript reader for fork extraction and terminal verification.

@@ -1,0 +1,12 @@
+# BinHex header fixtures
+
+These files preserve the exact bytes from the repository's independently produced BinHex corpus.
+
+- `data.hqx` and `rsrc.hqx` are the Perl `data` and `rsrc` records in
+  [independent.json](../../../../../tests/fixtures/binhex/independent.json). Their declared forks contain nine data or
+  resource bytes respectively.
+- `header-type.hqx` is the `header-type` control in [negative.json](../../../../../tests/fixtures/binhex/negative.json).
+  The existing native reference rejects its header CRC.
+
+The files were base64-decoded and checked against the SHA-256 values in the corresponding source records. See the
+[corpus acquisition notes](../../../../../tests/fixtures/binhex/README.md) for producer provenance.
