@@ -1,6 +1,6 @@
 //! Scoped native decoding of complete modern LZ4 frames.
 
-use super::frame::{MAGIC, admit_decoded, block_length, check_size, descriptor, descriptor_length};
+use super::frame::{MAGIC, admit_decoded, block_length, check_size, descriptor, descriptor_length, dictionary};
 use super::{
     FrameDecoder, FrameError, FrameHeader, FrameLimits, FrameProgress, FrameStatus, Lz4Error, XxHash32, sequences,
     xxh32,
@@ -43,20 +43,39 @@ pub fn decode_frame_parallel(
     limits: FrameLimits,
     workers: usize,
 ) -> Result<FrameProgress, ParallelFrameError> {
+    decode_frame_parallel_with_dictionary(input, output, limits, workers, |_| None)
+}
+
+/// Decode a complete frame with one external preset shared by all independent block lanes.
+///
+/// The resolver receives the optional ID after descriptor validation. Independent lanes borrow
+/// the final 64 KiB of the same preset, while a linked frame extends it in sequential order.
+///
+/// # Errors
+/// Refuses a missing tagged dictionary or any failure reported by [decode_frame_parallel].
+pub fn decode_frame_parallel_with_dictionary<'d>(
+    input: &[u8],
+    output: &mut [u8],
+    limits: FrameLimits,
+    workers: usize,
+    mut resolve: impl FnMut(Option<u32>) -> Option<&'d [u8]>,
+) -> Result<FrameProgress, ParallelFrameError> {
     if !(1..=MAX_WORKERS).contains(&workers) {
         return Err(ParallelFrameError::WorkerCount);
     }
     if workers == 1 {
-        return sequential(input, output, limits);
+        return sequential(input, output, limits, resolve);
     }
     let (header, position) = read_header(input, limits)?;
+    let history = dictionary(header, &mut resolve)?;
     if !header.independent {
-        return sequential(input, output, limits);
+        return sequential(input, output, limits, |_| Some(history));
     }
     let mut scan = Scan {
         input,
         position,
         header,
+        history_length: history.len(),
         limits,
         decoded: 0,
         blocks: 0,
@@ -79,7 +98,7 @@ pub fn decode_frame_parallel(
         }
         let (decoded, remaining) = tail.split_at_mut(scan.decoded - start);
         tail = remaining;
-        decode_batch(&batch[..count], decoded, workers)?;
+        decode_batch(&batch[..count], decoded, workers, history)?;
         if header.content_checksum {
             content.update(decoded);
         }
@@ -96,9 +115,14 @@ pub fn decode_frame_parallel(
     }
 }
 
-fn sequential(input: &[u8], output: &mut [u8], limits: FrameLimits) -> Result<FrameProgress, ParallelFrameError> {
+fn sequential<'d>(
+    input: &[u8],
+    output: &mut [u8],
+    limits: FrameLimits,
+    resolve: impl FnMut(Option<u32>) -> Option<&'d [u8]>,
+) -> Result<FrameProgress, ParallelFrameError> {
     let mut frame = FrameDecoder::owned(limits);
-    if frame.step(input, output, true)?.status != FrameStatus::Done {
+    if frame.step_with_dictionary(input, output, true, resolve)?.status != FrameStatus::Done {
         return Err(FrameError::Scratch.into());
     }
     Ok(frame.progress())
@@ -130,6 +154,7 @@ struct Scan<'a> {
     input: &'a [u8],
     position: usize,
     header: FrameHeader,
+    history_length: usize,
     limits: FrameLimits,
     decoded: usize,
     blocks: usize,
@@ -170,7 +195,7 @@ impl<'a> Scan<'a> {
         let size = if stored {
             length
         } else {
-            sequences(input, 0, self.header.block_bytes, None).map_err(FrameError::Block)?
+            sequences(input, self.history_length, self.header.block_bytes, None).map_err(FrameError::Block)?
         };
         admit_decoded(self.header, self.decoded, self.limits.decoded_bytes, size)?;
         if size > output_length - self.decoded {
@@ -193,9 +218,14 @@ impl<'a> Scan<'a> {
     }
 }
 
-fn decode_batch(blocks: &[Block<'_>], output: &mut [u8], workers: usize) -> Result<(), ParallelFrameError> {
+fn decode_batch(
+    blocks: &[Block<'_>],
+    output: &mut [u8],
+    workers: usize,
+    history: &[u8],
+) -> Result<(), ParallelFrameError> {
     if blocks.len() <= 1 || blocks.iter().all(|block| block.stored) {
-        return decode_lane(blocks, output).map_err(Into::into);
+        return decode_lane(blocks, output, history).map_err(Into::into);
     }
     let per_lane = blocks.len().div_ceil(workers);
     thread::scope(|scope| {
@@ -209,10 +239,10 @@ fn decode_batch(blocks: &[Block<'_>], output: &mut [u8], workers: usize) -> Resu
             let (target, remaining) = tail.split_at_mut(length);
             tail = remaining;
             if index == last {
-                result = decode_lane(group, target).map_err(Into::into);
+                result = decode_lane(group, target, history).map_err(Into::into);
                 break;
             }
-            match thread::Builder::new().spawn_scoped(scope, move || decode_lane(group, target)) {
+            match thread::Builder::new().spawn_scoped(scope, move || decode_lane(group, target, history)) {
                 Ok(child) => threads[index] = Some(child),
                 Err(_) => {
                     result = Err(ParallelFrameError::Worker);
@@ -231,12 +261,14 @@ fn decode_batch(blocks: &[Block<'_>], output: &mut [u8], workers: usize) -> Resu
     })
 }
 
-fn decode_lane(blocks: &[Block<'_>], mut output: &mut [u8]) -> Result<(), FrameError> {
+fn decode_lane(blocks: &[Block<'_>], mut output: &mut [u8], history: &[u8]) -> Result<(), FrameError> {
     for block in blocks {
         let (target, tail) = output.split_at_mut(block.size);
         if block.stored {
             target.copy_from_slice(block.input);
-        } else if sequences(block.input, 0, target.len(), Some((target, &[]))).map_err(FrameError::Block)? != block.size
+        } else if sequences(block.input, history.len(), target.len(), Some((target, history)))
+            .map_err(FrameError::Block)?
+            != block.size
         {
             return Err(FrameError::Block(Lz4Error::Output));
         }

@@ -17,7 +17,7 @@ pub use frame::{
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 mod parallel;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
-pub use parallel::{ParallelFrameError, decode_frame_parallel};
+pub use parallel::{ParallelFrameError, decode_frame_parallel, decode_frame_parallel_with_dictionary};
 
 mod sequence;
 pub use sequence::{SequenceDecoder, SequenceLimits, SequenceProgress};
@@ -363,3 +363,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod dictionary_tests;

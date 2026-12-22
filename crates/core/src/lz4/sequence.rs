@@ -1,6 +1,6 @@
 //! Exact physical EOF for a bounded sequence of modern and skippable LZ4 frames.
 
-use super::frame::{MAGIC, Permit};
+use super::frame::{DictionaryResolver, MAGIC, Permit};
 use super::{FrameDecoder, FrameError, FrameLimits, FrameOffer, FrameStatus, FrameStep};
 
 /// Cumulative policy for successive frames.
@@ -93,7 +93,23 @@ impl<'a> SequenceDecoder<'a> {
     /// # Errors
     /// Refuses truncated, unsupported or corrupt framing and exceeded work or scratch admission.
     pub fn step(&mut self, input: &[u8], output: &mut [u8], final_input: bool) -> Result<FrameStep, FrameError> {
-        self.advance(input, output, final_input, Permit::Automatic)
+        self.step_with_dictionary(input, output, final_input, |_| None)
+    }
+
+    /// Read with an external dictionary selected once for each verified modern frame descriptor.
+    ///
+    /// Receives the declared ID, including zero, or `None` for an untagged frame. The decoder
+    /// copies only the final 64 KiB and retains no borrow across calls.
+    /// # Errors
+    /// In addition to ordinary decode failures, a tagged frame requires a dictionary.
+    pub fn step_with_dictionary<'d>(
+        &mut self,
+        input: &[u8],
+        output: &mut [u8],
+        final_input: bool,
+        mut resolve: impl FnMut(Option<u32>) -> Option<&'d [u8]>,
+    ) -> Result<FrameStep, FrameError> {
+        self.advance(input, output, final_input, Permit::Automatic, &mut resolve)
             .map(|offer| offer.step)
     }
 
@@ -107,15 +123,30 @@ impl<'a> SequenceDecoder<'a> {
         final_input: bool,
         grant: Option<usize>,
     ) -> Result<FrameOffer, FrameError> {
-        self.advance(input, output, final_input, Permit::Governed(grant))
+        self.offer_with_dictionary(input, output, final_input, grant, |_| None)
     }
 
-    fn advance(
+    /// Select external history and pause for exact block admission, as in [Self::offer].
+    /// # Errors
+    /// Refuses a wrong grant, a missing tagged dictionary or any ordinary decode failure.
+    pub fn offer_with_dictionary<'d>(
+        &mut self,
+        input: &[u8],
+        output: &mut [u8],
+        final_input: bool,
+        grant: Option<usize>,
+        mut resolve: impl FnMut(Option<u32>) -> Option<&'d [u8]>,
+    ) -> Result<FrameOffer, FrameError> {
+        self.advance(input, output, final_input, Permit::Governed(grant), &mut resolve)
+    }
+
+    fn advance<'d>(
         &mut self,
         input: &[u8],
         output: &mut [u8],
         final_input: bool,
         permit: Permit,
+        resolve: &mut DictionaryResolver<'_, 'd>,
     ) -> Result<FrameOffer, FrameError> {
         if self.failed {
             return Err(FrameError::Failed);
@@ -130,7 +161,7 @@ impl<'a> SequenceDecoder<'a> {
         {
             Err(FrameError::Budget)
         } else {
-            self.drive(input, output, final_input, permit)
+            self.drive(input, output, final_input, permit, resolve)
         };
         match result {
             Ok(offer) => {
@@ -147,12 +178,13 @@ impl<'a> SequenceDecoder<'a> {
         }
     }
 
-    fn drive(
+    fn drive<'d>(
         &mut self,
         input: &[u8],
         output: &mut [u8],
         final_input: bool,
         mut permit: Permit,
+        resolve: &mut DictionaryResolver<'_, 'd>,
     ) -> Result<FrameOffer, FrameError> {
         let (mut read, mut written, mut admission) = (0, 0, None);
         let status = loop {
@@ -213,9 +245,9 @@ impl<'a> SequenceDecoder<'a> {
                         Permit::Automatic => Permit::Automatic,
                         Permit::Governed(grant) => Permit::Governed(grant.take()),
                     };
-                    let offer = self
-                        .member
-                        .advance(&input[read..], &mut output[written..], final_input, next)?;
+                    let offer =
+                        self.member
+                            .advance(&input[read..], &mut output[written..], final_input, next, resolve)?;
                     written += offer.step.written;
                     read += offer.step.read;
                     if offer.step.status != FrameStatus::Done {

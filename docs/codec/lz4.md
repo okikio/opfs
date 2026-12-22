@@ -103,9 +103,18 @@ dictionary selection. The reader snapshots the last 64 KiB of the returned buffe
 for each block, and linked blocks use it as the initial history before the normal 64 KiB window advances. Sequence
 readers resolve a new preset for each modern member.
 
-Use the TypeScript frame parser to select dictionaries. It can call native block kernels. Independent compressed blocks
-can also run in transferable Workers, ordinary shared-buffer Workers, or shared Wasm lanes. Linked blocks consume
-earlier output and run in order.
+The Rust crate exposes the same selection on `FrameDecoder` and `SequenceDecoder`. Call
+`step_with_dictionary(input, output, final_input, resolve)` for streaming, or `offer_with_dictionary` when the caller
+grants decoded block space. The resolver takes an `Option<u32>` and returns an `Option<&[u8]>`. For example,
+`|id| id.and_then(|id| presets.get(&id).map(Vec::as_slice))` looks up named dictionaries in a map of byte vectors. Keep
+its lookup policy available until the reader reaches the final member. A borrowed decoder needs history scratch for the
+preset suffix and any linked history. The reader copies the preset before returning to the caller.
+
+With the Cargo `threads` feature, `decode_frame_parallel_with_dictionary` shares the preset suffix across independent
+block lanes for a complete buffer and decodes linked frames in order. The whole-frame C ABI, Node-API and Wasm
+entrypoints still require frames without a named dictionary. The TypeScript parser can select dictionaries and call
+foreign block kernels. Independent compressed blocks can run in transferable Workers, ordinary shared-buffer Workers, or
+shared Wasm lanes. Linked blocks consume earlier output and run in order.
 
 ## Decode a sequence of modern and skippable frames
 

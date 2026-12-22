@@ -44,3 +44,6 @@ Run in an empty scratch directory with liblz4 1.10 or later installed. Build the
 `cc -std=c11 /path/to/dictionary.c $(pkg-config --cflags --libs liblz4) -o create`, then run `./create`. It writes
 `dictionary.bin`, `plain.bin`, and the three named `.lz4` files. The JSON stores these five files as Base64, keyed by
 their basename except that `dictionary.bin` and `plain.bin` use `dictionary` and `plain`.
+
+The [Rust fixture](../../../crates/core/tests/fixtures/lz4-dictionary.tsv) stores the same liblz4 dictionary, plaintext
+and three frames in hex so the Cargo and WASI tests can read the bytes without a Base64 dependency.

@@ -454,6 +454,27 @@ export const proofs: readonly ProofType[] = [
     scope: "Node WASI Preview 1 runs borrowed and owned Rust frame states on the native corpus.",
     commands: [["node", "tools/catalog/wasi.ts", "alloc", "lz4_frame"]],
   },
+  ...([
+    ["cargo_scalar", "--no-default-features"],
+    ["native_threads", "--features=threads"],
+    ["native_simd_threads", "--features=threads,native-simd"],
+  ] as const).map(([lane, features]): ProofType => ({
+    id: `lz4-dictionary-${lane.replaceAll("_", "-")}`,
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: [lane],
+    component: true,
+    scope:
+      "Rust frame and sequence readers match liblz4 dictionary fixtures in bounded spans. Native worker profiles also share one preset across admitted independent blocks.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", features, "--lib", "lz4_dictionary"]],
+  })),
+  {
+    id: "lz4-dictionary-wasi",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["wasi_host"],
+    component: true,
+    scope: "WASI Preview 1 resolves tagged and untagged dictionaries with bounded frame and sequence readers.",
+    commands: [["node", "tools/catalog/wasi.ts", "alloc", "lz4_dictionary"]],
+  },
   {
     id: "lz4-sequence-cargo",
     records: ["compression-lz4", "codec-lz4"],

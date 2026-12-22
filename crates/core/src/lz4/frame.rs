@@ -31,12 +31,14 @@ pub struct FrameHeader {
     pub content_checksum: bool,
     /// Optional exact decoded content length.
     pub content_size: Option<u64>,
+    /// Optional external dictionary identifier. Zero is a valid ID.
+    pub dictionary_id: Option<u32>,
 }
 
 /// Accumulated frame facts while the stream is open or successfully closed.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct FrameProgress {
-    /// Descriptor as soon as its checksum has passed.
+    /// Descriptor after its checksum and initial history have been accepted.
     pub header: Option<FrameHeader>,
     /// Bytes consumed from the input spans, including framing.
     pub input_bytes: usize,
@@ -57,7 +59,7 @@ pub enum FrameError {
     Header,
     /// The frame descriptor checksum did not match.
     HeaderChecksum,
-    /// A preset dictionary requires a separate framing profile.
+    /// The frame names a dictionary the caller did not supply.
     Dictionary,
     /// A data block exceeds the size declared in the verified descriptor.
     BlockSize,
@@ -177,10 +179,11 @@ enum Phase {
     End,
 }
 
-/// A single-frame reader with bounded staging and linked history.
+/// A single-frame reader with bounded staging and a 64 KiB history window.
 ///
 /// Output is provisional until FrameStatus::Done. A failure is terminal and a failed step's
-/// output span is scratch. The decoder rejects concatenation, trailing bytes and dictionary IDs.
+/// output span is scratch. Use a sequence reader for concatenated frames and a dictionary resolver
+/// for frames that name external history.
 #[derive(Debug)]
 pub struct FrameDecoder<'a> {
     limits: FrameLimits,
@@ -203,7 +206,7 @@ impl<'a> FrameDecoder<'a> {
     /// Borrow disjoint working spans. Smaller scratch succeeds if the frame fits it.
     ///
     /// For arbitrary frames within the limits, provide block_bytes for each block buffer and
-    /// 64 KiB for linked history. Independent frames never touch the history buffer. Stored blocks
+    /// 64 KiB for linked history or an external dictionary. Independent blocks reuse the same preset. Stored blocks
     /// drain directly from encoded scratch.
     pub fn new(limits: FrameLimits, encoded: &'a mut [u8], decoded: &'a mut [u8], history: &'a mut [u8]) -> Self {
         Self::with_buffers(
@@ -263,7 +266,23 @@ impl<'a> FrameDecoder<'a> {
     /// # Errors
     /// Any format, work, or scratch failure retires the state and invalidates this step's output.
     pub fn step(&mut self, input: &[u8], output: &mut [u8], final_input: bool) -> Result<FrameStep, FrameError> {
-        self.advance(input, output, final_input, Permit::Automatic)
+        self.step_with_dictionary(input, output, final_input, |_| None)
+    }
+
+    /// Read with an external dictionary selected once for each verified modern frame descriptor.
+    ///
+    /// Receives the declared ID, including zero, or `None` for an untagged frame. The decoder
+    /// copies only the final 64 KiB and retains no borrow across calls.
+    /// # Errors
+    /// In addition to ordinary decode failures, a tagged frame requires a dictionary.
+    pub fn step_with_dictionary<'d>(
+        &mut self,
+        input: &[u8],
+        output: &mut [u8],
+        final_input: bool,
+        mut resolve: impl FnMut(Option<u32>) -> Option<&'d [u8]>,
+    ) -> Result<FrameStep, FrameError> {
+        self.advance(input, output, final_input, Permit::Automatic, &mut resolve)
             .map(|result| result.step)
     }
 
@@ -281,15 +300,30 @@ impl<'a> FrameDecoder<'a> {
         final_input: bool,
         grant: Option<usize>,
     ) -> Result<FrameOffer, FrameError> {
-        self.advance(input, output, final_input, Permit::Governed(grant))
+        self.offer_with_dictionary(input, output, final_input, grant, |_| None)
     }
 
-    pub(super) fn advance(
+    /// Select external history and pause for exact block admission, as in [Self::offer].
+    /// # Errors
+    /// Refuses a wrong grant, a missing tagged dictionary or any ordinary decode failure.
+    pub fn offer_with_dictionary<'d>(
+        &mut self,
+        input: &[u8],
+        output: &mut [u8],
+        final_input: bool,
+        grant: Option<usize>,
+        mut resolve: impl FnMut(Option<u32>) -> Option<&'d [u8]>,
+    ) -> Result<FrameOffer, FrameError> {
+        self.advance(input, output, final_input, Permit::Governed(grant), &mut resolve)
+    }
+
+    pub(super) fn advance<'d>(
         &mut self,
         input: &[u8],
         output: &mut [u8],
         final_input: bool,
         permit: Permit,
+        resolve: &mut DictionaryResolver<'_, 'd>,
     ) -> Result<FrameOffer, FrameError> {
         if self.failed {
             return Err(FrameError::Failed);
@@ -309,7 +343,7 @@ impl<'a> FrameDecoder<'a> {
         } else if input.len() > offered {
             Err(FrameError::Budget)
         } else {
-            self.drive(input, output, final_input, permit)
+            self.drive(input, output, final_input, permit, resolve)
         };
         match result {
             Ok(result) if final_input && result.admission.is_none() && result.step.status == FrameStatus::Input => {
@@ -330,12 +364,13 @@ impl<'a> FrameDecoder<'a> {
         }
     }
 
-    fn drive(
+    fn drive<'d>(
         &mut self,
         input: &[u8],
         output: &mut [u8],
         final_input: bool,
         mut permit: Permit,
+        resolve: &mut DictionaryResolver<'_, 'd>,
     ) -> Result<FrameOffer, FrameError> {
         let mut read = 0;
         let mut admission = None;
@@ -362,7 +397,12 @@ impl<'a> FrameDecoder<'a> {
                     if !fill(&mut self.field[..length], input, &mut read, &mut self.filled) {
                         break FrameStatus::Input;
                     }
-                    self.progress.header = Some(descriptor(&self.field[..length], self.limits.decoded_bytes)?);
+                    let header = descriptor(&self.field[..length], self.limits.decoded_bytes)?;
+                    let preset = dictionary(header, resolve)?;
+                    self.history.reserve(preset.len())?;
+                    self.history.view_mut()[..preset.len()].copy_from_slice(preset);
+                    self.history_length = preset.len();
+                    self.progress.header = Some(header);
                     self.filled = 0;
                     self.phase = Phase::BlockSize;
                 }
@@ -589,9 +629,6 @@ pub(super) fn descriptor(bytes: &[u8], decoded_limit: usize) -> Result<FrameHead
         return Err(FrameError::HeaderChecksum);
     }
     let flags = bytes[4];
-    if flags & 1 != 0 {
-        return Err(FrameError::Dictionary);
-    }
     let content_size =
         (flags & 8 != 0).then(|| u64::from_le_bytes(bytes[6..14].try_into().expect("complete LZ4 content size")));
     if content_size.is_some_and(|size| size > decoded_limit as u64) {
@@ -603,7 +640,29 @@ pub(super) fn descriptor(bytes: &[u8], decoded_limit: usize) -> Result<FrameHead
         content_checksum: flags & 4 != 0,
         block_bytes: 1usize << (8 + 2 * (bytes[5] >> 4)),
         content_size,
+        dictionary_id: (flags & 1 != 0).then(|| {
+            u32::from_le_bytes(
+                bytes[length - 5..length - 1]
+                    .try_into()
+                    .expect("complete LZ4 dictionary ID"),
+            )
+        }),
     })
+}
+
+/// Source of per-frame preset history. The decoder takes a snapshot before returning to its caller.
+pub(super) type DictionaryResolver<'call, 'd> = dyn FnMut(Option<u32>) -> Option<&'d [u8]> + 'call;
+
+/// Select the suffix that fits in the LZ4 history window after the descriptor is validated.
+pub(super) fn dictionary<'d>(
+    header: FrameHeader,
+    resolve: &mut DictionaryResolver<'_, 'd>,
+) -> Result<&'d [u8], FrameError> {
+    match resolve(header.dictionary_id) {
+        Some(bytes) => Ok(&bytes[bytes.len().saturating_sub(WINDOW)..]),
+        None if header.dictionary_id.is_none() => Ok(&[]),
+        None => Err(FrameError::Dictionary),
+    }
 }
 
 /// Admit encoded block bytes and the optional checksum, after excluding the end marker.
