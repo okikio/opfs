@@ -21,6 +21,7 @@ import type {
 import type {
   CreateLz4FrameDecoder,
   CreateLz4SequenceSession,
+  CreateLz4ThreadedWriter,
   CreateLz4Writer,
   ReadLz4FrameParallel,
   WriteLz4FrameParallel,
@@ -28,6 +29,7 @@ import type {
 export type {
   CreateLz4FrameDecoder,
   CreateLz4SequenceSession,
+  CreateLz4ThreadedWriter,
   CreateLz4Writer,
   Lz4FrameDecoderType,
   Lz4FrameLimitsType,
@@ -212,6 +214,8 @@ export interface Native {
   readonly createLz4SequenceSession?: CreateLz4SequenceSession;
   /** Opens an independent modern LZ4 frame writer when this backend provides it. */
   readonly createLz4Writer?: CreateLz4Writer;
+  /** Creates an incremental frame writer with scoped native threads. */
+  readonly createLz4ThreadedWriter?: CreateLz4ThreadedWriter;
   /** Reads a complete LZ4 frame with native scoped workers if the binding supports it. */
   readonly readLz4FrameParallel?: ReadLz4FrameParallel;
   /** Writes a complete buffered frame with scoped native workers. */

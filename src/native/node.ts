@@ -52,9 +52,11 @@ import {
   admitLz4Parallel,
   admitLz4ParallelWriter,
   admitLz4Sequence,
+  admitLz4Threads,
   admitLz4Writer,
   type CreateLz4FrameDecoder,
   type CreateLz4SequenceSession,
+  type CreateLz4ThreadedWriter,
   type CreateLz4Writer,
   lz4FrameOffer,
   lz4FrameStep,
@@ -81,6 +83,15 @@ import {
 export const NODE_ABI_VERSION = 1;
 
 /** The exports of the `@okikio/opfs-native` addon, protocol version 1. */
+interface NodeLz4WriterType {
+  step(source: ArrayBuffer, offset: number, length: number, capacity: number, final: boolean): {
+    status: number;
+    receipt: Uint8Array;
+    bytes: Uint8Array;
+  };
+  close(): void;
+}
+
 export interface NodeAddon {
   /** The protocol version of the addon. */
   readonly ABI_VERSION: number;
@@ -130,21 +141,10 @@ export interface NodeAddon {
     };
     close(): void;
   };
-  readonly Lz4Writer?: new (
-    source: number,
-    output: number,
-    blockBytes: number,
-    blocks: number,
-    flags: number,
-    size: number,
-  ) => {
-    step(source: ArrayBuffer, offset: number, length: number, capacity: number, final: boolean): {
-      status: number;
-      receipt: Uint8Array;
-      bytes: Uint8Array;
-    };
-    close(): void;
+  readonly Lz4Writer?: {
+    new (...limits: ReturnType<typeof admitLz4Writer>): NodeLz4WriterType;
   };
+  createLz4ThreadedWriter?(...limits: [...ReturnType<typeof admitLz4Writer>, workers: number]): NodeLz4WriterType;
   readonly DeflateStream?: new (format: number, input: number, output: number, blocks: number) => {
     step(input: Uint8Array, capacity: number, finalInput: boolean): { read: number; status: number; bytes: Uint8Array };
     close(): void;
@@ -463,8 +463,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   });
 
   const Writer = addon.Lz4Writer;
-  const createLz4Writer: CreateLz4Writer | undefined = Writer && ((limits) => {
-    const writer = new Writer(...admitLz4Writer(limits));
+  function bindLz4Writer(writer: NodeLz4WriterType): ReturnType<CreateLz4Writer> {
     return {
       step(input, capacity, final) {
         const bytes = toRequestBytes(admitLz4FrameStep(input, capacity, final));
@@ -478,13 +477,19 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
         writer.close();
       },
     };
-  });
+  }
+  const createLz4Writer: CreateLz4Writer | undefined = Writer &&
+    ((limits) => bindLz4Writer(new Writer(...admitLz4Writer(limits))));
+  const threaded = addon.createLz4ThreadedWriter;
+  const createLz4ThreadedWriter: CreateLz4ThreadedWriter | undefined = threaded &&
+    ((limits, workers = 2) => bindLz4Writer(threaded(...admitLz4Writer(limits), admitLz4Threads(workers))));
 
   return {
     backend: "node",
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
+    ...(createLz4ThreadedWriter ? { createLz4ThreadedWriter } : {}),
     ...(readLz4FrameParallel ? { readLz4FrameParallel } : {}),
     ...(writeLz4FrameParallel ? { writeLz4FrameParallel } : {}),
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),

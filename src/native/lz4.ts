@@ -302,6 +302,17 @@ export interface Lz4WriterSessionType extends Disposable {
 
 export type CreateLz4Writer = (limits?: Lz4WriterLimitsType) => Lz4WriterSessionType;
 
+/** Open an incremental frame writer with scoped native threads. Workers default to two. */
+export type CreateLz4ThreadedWriter = (limits?: Lz4WriterLimitsType, workers?: number) => Lz4WriterSessionType;
+
+/** Check the requested thread count before opening native state. */
+export function admitLz4Threads(workers: number): number {
+  if (!Number.isInteger(workers) || workers < 1 || workers > 4) {
+    throw new RangeError("Invalid LZ4 writer worker count.");
+  }
+  return workers;
+}
+
 export const lz4WriteReceiptBytes = 24;
 
 /** Convert writer options into the fixed C ABI arguments, without truncating counts. */
@@ -344,6 +355,7 @@ export function lz4WriteStep(
   capacity: number,
   output: (length: number) => Uint8Array,
 ): Lz4WriteStepType {
+  if (code === -14) throw new Error("A native LZ4 writer thread failed.");
   if (code === -10) throw new FormatError("budget-exceeded", "LZ4 writer exceeds its admitted work.");
   if (code === -11) throw new FormatError("invalid-archive", "LZ4 writer refused the input length or final span.");
   if (code < 0) throw new TypeError("The LZ4 writer is closed or refused the supplied span.");
@@ -410,7 +422,6 @@ export function lz4ParallelWrite(
   blocks: number,
   output: (length: number) => Uint8Array,
 ): ReturnType<WriteLz4FrameParallel> {
-  if (code === -14) throw new Error("A native LZ4 writer thread failed.");
   const step = lz4WriteStep(code, receipt, input, capacity, output);
   if (
     step.status !== "done" || step.inputBytes !== input || step.outputBytes !== step.bytes.length ||

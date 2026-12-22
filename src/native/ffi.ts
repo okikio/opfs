@@ -54,9 +54,11 @@ import {
   admitLz4Parallel,
   admitLz4ParallelWriter,
   admitLz4Sequence,
+  admitLz4Threads,
   admitLz4Writer,
   type CreateLz4FrameDecoder,
   type CreateLz4SequenceSession,
+  type CreateLz4ThreadedWriter,
   type CreateLz4Writer,
   lz4FrameOffer,
   lz4FrameOfferBytes,
@@ -228,6 +230,15 @@ export interface FfiSymbolsType {
     flags: number,
     size: number,
   ): number;
+  opfs_lz4_write_threaded_open?(
+    source: number,
+    output: number,
+    blockBytes: number,
+    blocks: number,
+    flags: number,
+    size: number,
+    workers: number,
+  ): number;
   opfs_lz4_write_step?(
     handle: number,
     input: Uint8Array,
@@ -356,6 +367,7 @@ function definitions(
     readonly lz4WriteParallel?: boolean;
     readonly lz4Sequence?: boolean;
     readonly lz4Write?: boolean;
+    readonly lz4WriteThreaded?: boolean;
     readonly deflateGzipMembers?: boolean;
     readonly zlibDictionary?: boolean;
     readonly zlibDictionaryWrite?: boolean;
@@ -425,11 +437,12 @@ function definitions(
         opfs_lz4_sequence_offer: shape([u32, pointer, u32, pointer, u32, u32, u32, pointer], i32),
       }
       : {}),
-    ...(options.lz4Write
-      ? {
-        opfs_lz4_write_open: shape([u32, u32, u32, u32, u32, u32], u32),
-        opfs_lz4_write_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32),
-      }
+    ...(options.lz4Write ? { opfs_lz4_write_open: shape([u32, u32, u32, u32, u32, u32], u32) } : {}),
+    ...(options.lz4WriteThreaded
+      ? { opfs_lz4_write_threaded_open: shape([u32, u32, u32, u32, u32, u32, u32], u32) }
+      : {}),
+    ...(options.lz4Write || options.lz4WriteThreaded
+      ? { opfs_lz4_write_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32) }
       : {}),
     ...(options.lz4FrameParallel
       ? { opfs_lz4_frame_read_parallel: shape([pointer, u32, pointer, u32, u32, u32, u32, pointer], i32) }
@@ -452,6 +465,7 @@ function definitions(
  * Options such as `xz`, `deflate` and `deflateWriteFixedParallel` require their symbols at load time.
  * Use `lz4FrameAdmission` for a decoder whose caller reserves each block before it expands.
  * Use `lz4FrameParallel` or `lz4WriteParallel` for complete-frame reads or writes with scoped native workers.
+ * Use `lz4WriteThreaded` to select the incremental native threaded writer.
  * `lz4Frame` also works with libraries that only expose the original frame reader.
  */
 export function createFfiNative(
@@ -471,6 +485,7 @@ export function createFfiNative(
     readonly lz4WriteParallel?: boolean;
     readonly lz4Sequence?: boolean;
     readonly lz4Write?: boolean;
+    readonly lz4WriteThreaded?: boolean;
     readonly deflateGzipMembers?: boolean;
     readonly zlibDictionary?: boolean;
     readonly zlibDictionaryWrite?: boolean;
@@ -828,9 +843,8 @@ export function createFfiNative(
 
   const openLz4Writer = symbols.opfs_lz4_write_open;
   const stepLz4Writer = symbols.opfs_lz4_write_step;
-  const createLz4Writer: CreateLz4Writer | undefined = openLz4Writer && stepLz4Writer && ((limits) => {
-    live();
-    const handle = openLz4Writer(...admitLz4Writer(limits));
+  const openLz4ThreadedWriter = symbols.opfs_lz4_write_threaded_open;
+  const bindLz4Writer = (handle: number, step: NonNullable<typeof stepLz4Writer>) => {
     const { shut } = state(handle, 0);
     let closed = false;
     const writer: ReturnType<CreateLz4Writer> = {
@@ -840,7 +854,7 @@ export function createFfiNative(
         const bytes = admitLz4FrameStep(input, capacity, final);
         const output = new Uint8Array(capacity);
         const receipt = new Uint8Array(lz4WriteReceiptBytes);
-        const code = stepLz4Writer(
+        const code = step(
           handle,
           toRequestBytes(bytes),
           bytes.length,
@@ -865,13 +879,23 @@ export function createFfiNative(
     };
     collected.register(writer, handle, writer);
     return writer;
+  };
+  const createLz4Writer: CreateLz4Writer | undefined = openLz4Writer && stepLz4Writer && ((limits) => {
+    live();
+    return bindLz4Writer(openLz4Writer(...admitLz4Writer(limits)), stepLz4Writer);
   });
+  const createLz4ThreadedWriter: CreateLz4ThreadedWriter | undefined = openLz4ThreadedWriter && stepLz4Writer &&
+    ((limits, workers = 2) => {
+      live();
+      return bindLz4Writer(openLz4ThreadedWriter(...admitLz4Writer(limits), admitLz4Threads(workers)), stepLz4Writer);
+    });
 
   return {
     backend: "ffi",
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
+    ...(createLz4ThreadedWriter ? { createLz4ThreadedWriter } : {}),
     ...(readLz4FrameParallel ? { readLz4FrameParallel } : {}),
     ...(writeLz4FrameParallel ? { writeLz4FrameParallel } : {}),
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),

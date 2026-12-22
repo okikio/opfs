@@ -2584,6 +2584,7 @@
     "interface Checksum",
     "interface Crc64Check",
     "typeAlias CreateLz4SequenceSession",
+    "typeAlias CreateLz4ThreadedWriter",
     "typeAlias CreateLz4Writer",
     "interface KernelsType",
     "variable LZ4_STATUS_BASE",

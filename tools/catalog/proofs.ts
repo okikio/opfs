@@ -392,6 +392,27 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lz4-write-incremental-thread-bindings",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["c_abi", "napi_rs"],
+    component: true,
+    scope:
+      "The C ABI and Node-API expose the scoped incremental writer through the ordinary LZ4 stream entry point. The fixtures check exact frame bytes, short transport spans, cancellation, budget failure and the C registry close race.",
+    commands: [
+      ["mise", "run", "build:native"],
+      ["cargo", "test", "--locked", "-p", "opfs-ffi", "lz4_writer_threaded_ffi"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern",
+        "writes native LZ4 spans on threads",
+        "tests/native/ffi.native.test.ts",
+        "tests/native/addon.native.test.ts",
+      ],
+    ],
+  },
+  {
     id: "lz4-write-wasm",
     records: ["compression-lz4", "codec-lz4"],
     lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),

@@ -255,18 +255,81 @@ impl StreamingEncoder {
         capacity: u32,
         final_input: bool,
     ) -> Result<(i32, [u8; WRITE_RECEIPT_BYTES], &[u8]), i32> {
-        admit(&mut self.staging, input.len(), capacity as usize)?;
-        let step = self
-            .writer
-            .step(input, &mut self.staging[..capacity as usize], final_input)
-            .map_err(encode_status)?;
-        let work = self.writer.progress();
-        Ok((
-            span_status(step.status),
-            write_receipt(step, work),
-            &self.staging[..step.written],
-        ))
+        write_span(&mut self.staging, input.len(), capacity, |output| {
+            let step = self.writer.step(input, output, final_input).map_err(encode_status)?;
+            Ok((step, self.writer.progress()))
+        })
     }
+}
+
+/// Transactional foreign steps over a bounded native threaded writer.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[derive(Debug)]
+pub struct StreamingParallelEncoder {
+    writer: super::ParallelFrameEncoder,
+    staging: Vec<u8>,
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+impl StreamingParallelEncoder {
+    /// Open an incremental writer with the same flags and limits as the sequential binding.
+    /// # Errors
+    /// Refuses invalid format options, limits, and worker counts outside one to four.
+    pub fn new(
+        input: u32,
+        output: u32,
+        block_bytes: u32,
+        blocks: u32,
+        flags: u32,
+        size: u32,
+        workers: u32,
+    ) -> Result<Self, i32> {
+        let options = writer_options(block_bytes, flags, size)?;
+        let limits = EncodeLimits {
+            input_bytes: input as usize,
+            output_bytes: output as usize,
+            blocks: blocks as usize,
+        };
+        let writer =
+            super::ParallelFrameEncoder::new(options, limits, workers as usize).map_err(parallel_encode_status)?;
+        Ok(Self {
+            writer,
+            staging: Vec::new(),
+        })
+    }
+
+    /// Advance a single bounded step. The workers have joined before a receipt or output is exposed.
+    /// # Errors
+    /// Refuses invalid spans, limits, final input and failed workers.
+    pub fn step(
+        &mut self,
+        input: &[u8],
+        capacity: u32,
+        final_input: bool,
+    ) -> Result<(i32, [u8; WRITE_RECEIPT_BYTES], &[u8]), i32> {
+        write_span(&mut self.staging, input.len(), capacity, |output| {
+            let step = self
+                .writer
+                .step(input, output, final_input)
+                .map_err(parallel_encode_status)?;
+            Ok((step, self.writer.progress()))
+        })
+    }
+}
+
+fn write_span(
+    staging: &mut Vec<u8>,
+    length: usize,
+    capacity: u32,
+    encode: impl FnOnce(&mut [u8]) -> Result<(super::EncodeStep, super::EncodeProgress), i32>,
+) -> Result<(i32, [u8; WRITE_RECEIPT_BYTES], &[u8]), i32> {
+    admit(staging, length, capacity as usize)?;
+    let (step, work) = encode(&mut staging[..capacity as usize])?;
+    Ok((
+        span_status(step.status),
+        write_receipt(step, work),
+        &staging[..step.written],
+    ))
 }
 
 fn writer_options(block_bytes: u32, flags: u32, size: u32) -> Result<EncodeOptions, i32> {
@@ -316,7 +379,7 @@ pub fn write_parallel(
     size: u32,
     workers: u32,
 ) -> Result<([u8; WRITE_RECEIPT_BYTES], usize), i32> {
-    use super::{ParallelEncodeError, encode_frame_parallel};
+    use super::encode_frame_parallel;
     if u32::try_from(input.len()).is_err() || u32::try_from(output.len()).is_err() {
         return Err(-2);
     }
@@ -327,17 +390,22 @@ pub fn write_parallel(
         blocks: blocks as usize,
     };
     let work =
-        encode_frame_parallel(input, output, options, limits, workers as usize).map_err(|error| match error {
-            ParallelEncodeError::Frame(error) => encode_status(error),
-            ParallelEncodeError::WorkerCount => -2,
-            ParallelEncodeError::Worker => -14,
-        })?;
+        encode_frame_parallel(input, output, options, limits, workers as usize).map_err(parallel_encode_status)?;
     let step = super::EncodeStep {
         read: input.len(),
         written: work.output_bytes,
         status: FrameStatus::Done,
     };
     Ok((write_receipt(step, work), step.written))
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+fn parallel_encode_status(error: super::ParallelEncodeError) -> i32 {
+    match error {
+        super::ParallelEncodeError::Frame(error) => encode_status(error),
+        super::ParallelEncodeError::WorkerCount => -2,
+        super::ParallelEncodeError::Worker => -14,
+    }
 }
 
 fn encode_status(error: EncodeError) -> i32 {

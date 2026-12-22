@@ -3,7 +3,7 @@ import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
 import { assertInteger, createFormatLedger, type FormatWorkType } from "../../format/budget.ts";
 import { FormatError, invalid } from "../../format/error.ts";
-import type { Lz4WriterSessionType, Lz4WriteStepType } from "../../native/lz4.ts";
+import { admitLz4Threads, type Lz4WriterSessionType, type Lz4WriteStepType } from "../../native/lz4.ts";
 import { hash32, LZ4_BLOCK_MAXIMUM, XxHash32 } from "./block.ts";
 import { Lz4MatchTable } from "./encode.ts";
 import type { Lz4EncodeResultType, Lz4EncoderOptionsType, Lz4EncoderType } from "./types.ts";
@@ -38,6 +38,7 @@ export function writeLz4(
     blockBytes = 65536,
     encoderBackend = "portable",
     native,
+    nativeWorkers,
     strategy = "fast",
     blockChecksum = true,
     contentChecksum = true,
@@ -54,7 +55,15 @@ export function writeLz4(
   if (encoderBackend !== "native" && encoderBackend !== "portable") {
     throw new TypeError("Invalid LZ4 encoder backend.");
   }
-  const open = encoderBackend === "native" ? native?.createLz4Writer : undefined;
+  if (nativeWorkers !== undefined) {
+    admitLz4Threads(nativeWorkers);
+    if (encoderBackend !== "native" || !native?.createLz4ThreadedWriter) {
+      throw new TypeError("Native LZ4 threads require a backend with an incremental threaded writer.");
+    }
+  }
+  const open = encoderBackend === "native"
+    ? nativeWorkers === undefined ? native?.createLz4Writer : native?.createLz4ThreadedWriter
+    : undefined;
   if (encoderBackend === "native" && !open) throw new TypeError("This backend has no native LZ4 writer.");
   const blockCode = [65536, 262144, 1048576, LZ4_BLOCK_MAXIMUM].indexOf(blockBytes);
   if (blockCode < 0) throw new RangeError("Invalid LZ4 encoder block size.");
@@ -312,7 +321,7 @@ export function writeLz4(
       maxDecodedBytes,
       maxOutputBytes,
       maxBlocks,
-    });
+    }, nativeWorkers);
     while (nativeStatus !== "done") {
       if (nativeStatus === "input") await more();
       assertActive();

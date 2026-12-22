@@ -410,7 +410,7 @@ function writtenBytes(reply: EncodeReplyType, index: number, inputBytes: number)
 
 /** Work and transport options for the parallel encoder. The Worker service chooses its matcher. */
 export interface ParallelLz4EncoderOptionsType
-  extends Lz4WorkerOptionsType, Omit<Lz4EncoderOptionsType, "encoderBackend" | "native"> {}
+  extends Lz4WorkerOptionsType, Omit<Lz4EncoderOptionsType, "encoderBackend" | "native" | "nativeWorkers"> {}
 
 /**
  * Write one modern LZ4 frame in source order while dedicated Workers compress independent blocks.

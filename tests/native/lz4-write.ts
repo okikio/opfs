@@ -199,3 +199,80 @@ export async function lz4ParallelWriteEquivalence(native: Native): Promise<void>
   const framed = write(empty, stored.wire.length, { strategy: "stored", blockChecksum: false, contentChecksum: false });
   expectBytes(framed.bytes, stored.wire, "empty frame without checksums");
 }
+
+/** Drive the ordinary stream entry point through native threaded spans and cancellation. */
+export async function lz4ThreadedWriteEquivalence(native: Native): Promise<void> {
+  const open = native.createLz4ThreadedWriter;
+  if (!open) throw new Error("Expected an incremental native threaded LZ4 writer.");
+  let state = 0x176ab343;
+  const plain = Uint8Array.from({ length: 6 * 65536 + 21 }, (_, index) => {
+    if (Math.floor(index / 65536) % 2 === 0) return index % 53;
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return state;
+  });
+  for (const [workers, inputChunk, outputChunkBytes] of [[1, 16319, 71], [2, 1331, 47], [4, plain.length, 65536]]) {
+    const options = { contentSize: plain.length, outputChunkBytes, maxInputChunkBytes: inputChunk };
+    const local = await encode(plain, inputChunk, options);
+    const threaded = await encode(plain, inputChunk, {
+      ...options,
+      native,
+      encoderBackend: "native",
+      nativeWorkers: workers,
+    });
+    expectBytes(threaded.wire, local.wire, `incremental native frame with ${workers} workers`);
+    expect(threaded.receipt).toEqual(local.receipt);
+  }
+
+  let opened = 0;
+  let closed = 0;
+  const observed: Native = {
+    ...native,
+    createLz4ThreadedWriter(limits, workers) {
+      opened++;
+      const writer = open(limits, workers);
+      return {
+        step: writer.step.bind(writer),
+        [Symbol.dispose]() {
+          closed++;
+          writer[Symbol.dispose]();
+        },
+      };
+    },
+  };
+  const input = chunks(plain, 65536);
+  const encoder = createLz4Encoder(input, {
+    native: observed,
+    encoderBackend: "native",
+    nativeWorkers: 2,
+    outputChunkBytes: 17,
+  });
+  const reader = encoder.stream.getReader();
+  try {
+    expect(opened).toBe(0);
+    expect((await reader.read()).value?.length).toBe(7);
+    expect((await reader.read()).value?.length).toBe(17);
+    await reader.cancel("caller stopped after the first data prefix");
+    expect(await encoder.finished).toMatchObject({ status: "cancelled", compressedBlocks: 1 });
+    expect({ opened, closed }).toEqual({ opened: 1, closed: 1 });
+    expect(input.locked).toBe(false);
+  } finally {
+    reader.releaseLock();
+  }
+
+  const ledger = createFormatLedger({ maxOutputBytes: 7 });
+  const source = chunks(plain, 65536);
+  const budgeted = createLz4Encoder(source, { native, encoderBackend: "native", nativeWorkers: 2, ledger });
+  const budgetReader = budgeted.stream.getReader();
+  try {
+    expect((await budgetReader.read()).value?.length).toBe(7);
+    await expect(budgetReader.read()).rejects.toMatchObject({ code: "budget-exceeded" });
+    await expect(budgeted.finished).rejects.toMatchObject({ code: "budget-exceeded" });
+    expect(source.locked).toBe(false);
+  } finally {
+    budgetReader.releaseLock();
+  }
+  expect(() => createLz4Encoder(chunks(plain, 64), { nativeWorkers: 4 })).toThrow("backend");
+  expect(() => open({}, 5)).toThrow("worker count");
+}

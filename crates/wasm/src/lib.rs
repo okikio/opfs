@@ -650,14 +650,7 @@ pub extern "C" fn opfs_update(handle: u32, ptr: *const u8, len: usize) -> i32 {
             State::Crc64(check) => check.update(bytes),
             State::Sha256(digest) => digest.update(bytes),
             State::Xxh32(hash) => hash.update(bytes),
-            State::Bzip(_)
-            | State::Lzma(_)
-            | State::Deflate(_)
-            | State::DeflateWriter(_)
-            | State::Lz4Frame(_)
-            | State::Lz4Sequence(_)
-            | State::Lz4Writer(_)
-            | State::Lz4BlockWriter(_) => {
+            _ => {
                 return STALE;
             }
         }
@@ -673,14 +666,7 @@ pub extern "C" fn opfs_reset(handle: u32) -> i32 {
             State::Crc64(check) => check.reset(),
             State::Sha256(digest) => digest.reset(),
             State::Xxh32(hash) => hash.reset(),
-            State::Bzip(_)
-            | State::Lzma(_)
-            | State::Deflate(_)
-            | State::DeflateWriter(_)
-            | State::Lz4Frame(_)
-            | State::Lz4Sequence(_)
-            | State::Lz4Writer(_)
-            | State::Lz4BlockWriter(_) => {
+            _ => {
                 return STALE;
             }
         }
@@ -695,14 +681,7 @@ pub extern "C" fn opfs_finish(handle: u32, out: *mut u8) -> i32 {
         State::Crc64(check) => output(out, &check.value().to_le_bytes()),
         State::Sha256(digest) => output(out, &digest.digest()),
         State::Xxh32(hash) => output(out, &hash.digest().to_le_bytes()),
-        State::Bzip(_)
-        | State::Lzma(_)
-        | State::Deflate(_)
-        | State::DeflateWriter(_)
-        | State::Lz4Frame(_)
-        | State::Lz4Sequence(_)
-        | State::Lz4Writer(_)
-        | State::Lz4BlockWriter(_) => STALE,
+        _ => STALE,
     })
 }
 

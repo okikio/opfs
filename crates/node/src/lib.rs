@@ -639,7 +639,13 @@ impl Lz4Sequence {
 /// An independent modern LZ4 writer with disposed-state detection.
 #[napi]
 pub struct Lz4Writer {
-    inner: Option<opfs_core::lz4::binding::StreamingEncoder>,
+    inner: Option<Lz4StreamWriter>,
+}
+
+enum Lz4StreamWriter {
+    Serial(opfs_core::lz4::binding::StreamingEncoder),
+    #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+    Threaded(opfs_core::lz4::binding::StreamingParallelEncoder),
 }
 
 #[napi]
@@ -658,7 +664,9 @@ impl Lz4Writer {
             )
         };
         open()
-            .map(|state| Self { inner: Some(state) })
+            .map(|state| Self {
+                inner: Some(Lz4StreamWriter::Serial(state)),
+            })
             .map_err(|status| napi::Error::from_reason(format!("LZ4 writer refused limits ({status})")))
     }
 
@@ -676,7 +684,11 @@ impl Lz4Writer {
         let result = (|| {
             let span = buffer_extent(&source, offset, length)?;
             let capacity = native_u32(capacity)?;
-            let (status, receipt, bytes) = self.inner.as_mut().ok_or(-1)?.step(span, capacity, final_input)?;
+            let (status, receipt, bytes) = match self.inner.as_mut().ok_or(-1)? {
+                Lz4StreamWriter::Serial(writer) => writer.step(span, capacity, final_input)?,
+                #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+                Lz4StreamWriter::Threaded(writer) => writer.step(span, capacity, final_input)?,
+            };
             Ok(Lz4FrameStep {
                 status,
                 receipt: Uint8Array::new(receipt.to_vec()),
@@ -695,6 +707,36 @@ impl Lz4Writer {
     pub fn close(&mut self) {
         self.inner = None;
     }
+}
+
+/// Open a scoped threaded writer with the same span protocol as the sequential constructor.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[napi]
+pub fn create_lz4_threaded_writer(
+    input: f64,
+    output: f64,
+    block_bytes: f64,
+    blocks: f64,
+    flags: f64,
+    size: f64,
+    workers: f64,
+) -> napi::Result<Lz4Writer> {
+    let open = || {
+        opfs_core::lz4::binding::StreamingParallelEncoder::new(
+            native_u32(input)?,
+            native_u32(output)?,
+            native_u32(block_bytes)?,
+            native_u32(blocks)?,
+            native_u32(flags)?,
+            native_u32(size)?,
+            native_u32(workers)?,
+        )
+    };
+    open()
+        .map(|state| Lz4Writer {
+            inner: Some(Lz4StreamWriter::Threaded(state)),
+        })
+        .map_err(|status| napi::Error::from_reason(format!("LZ4 writer refused limits ({status})")))
 }
 
 /// An independent DEFLATE encoder. The adapter closes its state explicitly on disposal.

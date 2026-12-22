@@ -91,8 +91,8 @@ memory with disjoint Worker spans and match tables. Raw, inline and gzip-embedde
 path. Cargo now writes buffered frames with bounded native threads, with or without SIMD. The writer reuses the
 descriptor and packet builders and charges encoded bytes in order. The C ABI and Node-API expose the same buffered
 threaded writer and publish receipts only on completion. Cargo also writes native incremental batches through bounded
-input and output spans, with each step joining its scoped workers. Incremental threaded foreign bindings and other frame
-profiles remain open.
+input and output spans, with each step joining its scoped workers. The C ABI and Node-API expose that incremental
+threaded state with transactional steps. Other frame profiles remain open.
 
 Restricted WARC reads index exact gzip member boundaries in one pass. The WACZ check finds one target in a ZipNum block,
 reads the complete compressed index, and opens the referenced capture. The package uses DEFLATED manifest and lookup

@@ -32,6 +32,9 @@ pub enum State {
     Lz4Sequence(Box<StreamingSequence>),
     /// An independent modern LZ4 writer.
     Lz4Writer(Box<StreamingEncoder>),
+    /// A scoped native writer keeps its own lock once the FFI registry lends out a reference.
+    #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+    Lz4ParallelWriter(std::sync::Arc<std::sync::Mutex<crate::lz4::binding::StreamingParallelEncoder>>),
     /// Match positions reused by independent block jobs.
     Lz4BlockWriter(Box<[u32; crate::lz4::MATCH_SLOTS]>),
     /// A BZip2 block decoder.

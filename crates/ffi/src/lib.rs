@@ -260,14 +260,7 @@ pub extern "C" fn opfs_update(handle: u32, ptr: *const u8, len: usize) -> i32 {
                 State::Crc64(check) => check.update(bytes),
                 State::Sha256(digest) => digest.update(bytes),
                 State::Xxh32(hash) => hash.update(bytes),
-                State::Bzip(_)
-                | State::Lzma(_)
-                | State::Deflate(_)
-                | State::DeflateWriter(_)
-                | State::Lz4Frame(_)
-                | State::Lz4Sequence(_)
-                | State::Lz4Writer(_)
-                | State::Lz4BlockWriter(_) => {
+                _ => {
                     return STALE;
                 }
             }
@@ -285,14 +278,7 @@ pub extern "C" fn opfs_reset(handle: u32) -> i32 {
                 State::Crc64(check) => check.reset(),
                 State::Sha256(digest) => digest.reset(),
                 State::Xxh32(hash) => hash.reset(),
-                State::Bzip(_)
-                | State::Lzma(_)
-                | State::Deflate(_)
-                | State::DeflateWriter(_)
-                | State::Lz4Frame(_)
-                | State::Lz4Sequence(_)
-                | State::Lz4Writer(_)
-                | State::Lz4BlockWriter(_) => {
+                _ => {
                     return STALE;
                 }
             }
@@ -311,14 +297,7 @@ pub extern "C" fn opfs_finish(handle: u32, out: *mut u8, capacity: usize) -> i32
                 State::Crc64(check) => &check.value().to_le_bytes(),
                 State::Sha256(digest) => &digest.digest(),
                 State::Xxh32(hash) => &hash.digest().to_le_bytes(),
-                State::Bzip(_)
-                | State::Lzma(_)
-                | State::Deflate(_)
-                | State::DeflateWriter(_)
-                | State::Lz4Frame(_)
-                | State::Lz4Sequence(_)
-                | State::Lz4Writer(_)
-                | State::Lz4BlockWriter(_) => {
+                _ => {
                     return STALE;
                 }
             };
@@ -520,6 +499,32 @@ pub extern "C" fn opfs_lz4_write_open(
     }
 }
 
+/// Open a threaded modern LZ4 writer. Use the standard writer-step and close functions.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_lz4_write_threaded_open(
+    input: u32,
+    output: u32,
+    block_bytes: u32,
+    blocks: u32,
+    flags: u32,
+    size: u32,
+    workers: u32,
+) -> u32 {
+    match opfs_core::lz4::binding::StreamingParallelEncoder::new(
+        input,
+        output,
+        block_bytes,
+        blocks,
+        flags,
+        size,
+        workers,
+    ) {
+        Ok(writer) => open(State::Lz4ParallelWriter(std::sync::Arc::new(Mutex::new(writer)))),
+        Err(_) => 0,
+    }
+}
+
 /// Run one writer step. Negative statuses leave both writable ranges untouched.
 /// # Safety
 /// The immutable source, writable destination and writable 24-byte receipt must be valid disjoint ranges.
@@ -546,15 +551,8 @@ pub unsafe extern "C" fn opfs_lz4_write_step(
     let Some(bytes) = input(source, length as usize) else {
         return RANGE;
     };
-    guard(|| {
-        with_state(handle, |state| {
-            let State::Lz4Writer(writer) = state else {
-                return STALE;
-            };
-            let (status, info, output) = match writer.step(bytes, capacity, final_input != 0) {
-                Ok(result) => result,
-                Err(code) => return code,
-            };
+    let publish = |result: Result<(i32, [u8; WRITE_RECEIPT_BYTES], &[u8]), i32>| match result {
+        Ok((status, info, output)) => {
             // SAFETY: the ABI requires an exclusive receipt and a disjoint destination of the stated size.
             unsafe {
                 core::ptr::copy_nonoverlapping(info.as_ptr(), receipt, WRITE_RECEIPT_BYTES);
@@ -563,7 +561,23 @@ pub unsafe extern "C" fn opfs_lz4_write_step(
                 }
             }
             status
-        })
+        }
+        Err(code) => code,
+    };
+    guard(|| {
+        let mut table = STATES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        match table.get(handle) {
+            Some(State::Lz4Writer(writer)) => publish(writer.step(bytes, capacity, final_input != 0)),
+            #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+            Some(State::Lz4ParallelWriter(writer)) => {
+                // Hold this state alive and release the registry before running or joining its workers.
+                let writer = std::sync::Arc::clone(writer);
+                drop(table);
+                let Ok(mut writer) = writer.lock() else { return PANIC };
+                publish(writer.step(bytes, capacity, final_input != 0))
+            }
+            _ => STALE,
+        }
     })
 }
 
@@ -1200,6 +1214,89 @@ mod tests {
             STALE,
         );
         assert_eq!(receipt, [0x5a; WRITE_RECEIPT_BYTES]);
+    }
+
+    #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+    #[test]
+    fn lz4_writer_threaded_ffi_validates_spans_and_releases_registry_lock() {
+        use std::{
+            thread,
+            time::{Duration, Instant},
+        };
+        assert_eq!(opfs_lz4_write_threaded_open(131072, 500, 65536, 2, 15, 131072, 0), 0);
+        let handle = opfs_lz4_write_threaded_open(131072, 500, 65536, 2, 15, 131072, 2);
+        assert_ne!(handle, 0);
+        let mut receipt = [0xa5u8; 24];
+        let mut output = [0xa5u8; 17];
+        // SAFETY: the byte ranges are live and disjoint. A null source is allowed for zero input.
+        assert_eq!(
+            unsafe {
+                opfs_lz4_write_step(
+                    handle,
+                    std::ptr::null(),
+                    0,
+                    output.as_mut_ptr(),
+                    17,
+                    1,
+                    receipt.as_mut_ptr(),
+                )
+            },
+            -11
+        );
+        assert_eq!(output, [0xa5; 17]);
+        assert_eq!(receipt, [0xa5; 24]);
+        assert_eq!(opfs_close(handle), OK);
+
+        let handle = opfs_lz4_write_threaded_open(0, 64, 65536, 2, 7, 0, 2);
+        let writer = {
+            let mut table = STATES.lock().unwrap();
+            let Some(State::Lz4ParallelWriter(writer)) = table.get(handle) else {
+                panic!("threaded writer")
+            };
+            std::sync::Arc::clone(writer)
+        };
+        let held = writer.lock().unwrap();
+        let step = thread::spawn(move || {
+            let mut output = [0u8; 64];
+            let mut receipt = [0u8; 24];
+            // SAFETY: the dedicated output and receipt are initialized and do not alias.
+            unsafe {
+                opfs_lz4_write_step(
+                    handle,
+                    std::ptr::null(),
+                    0,
+                    output.as_mut_ptr(),
+                    64,
+                    1,
+                    receipt.as_mut_ptr(),
+                )
+            }
+        });
+        // The step has cloned the registered Arc and is waiting on this writer, not on the registry.
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while std::sync::Arc::strong_count(&writer) < 3 && Instant::now() < deadline {
+            thread::yield_now();
+        }
+        let lookup_seen = std::sync::Arc::strong_count(&writer) >= 3;
+        let mut closed = false;
+        if lookup_seen {
+            // The step can briefly own the registry between cloning and leaving the match arm.
+            while Instant::now() < deadline {
+                if let Ok(mut table) = STATES.try_lock() {
+                    closed = table.close(handle);
+                    break;
+                }
+                thread::yield_now();
+            }
+        }
+        drop(held);
+        let status = step.join().unwrap();
+        assert!(lookup_seen && closed);
+        assert_eq!(
+            status, 2,
+            "an admitted step owns its state even after the registry closes it"
+        );
+        assert_eq!(opfs_close(handle), STALE);
     }
 
     #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
