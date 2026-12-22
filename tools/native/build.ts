@@ -147,6 +147,8 @@ if (import.meta.main) {
         typeof exports.opfs_zlib_dictionary_write_open !== "function" ||
         typeof exports.opfs_deflate_fixed_write !== "function" ||
         typeof exports.opfs_lz4_frame_open !== "function" ||
+        typeof exports.opfs_lzo1x_read !== "function" ||
+        typeof exports.opfs_lzo1x_write !== "function" ||
         typeof exports.opfs_lz4_legacy_frame_open !== "function" ||
         typeof exports.opfs_lz4_legacy_write_open !== "function" ||
         typeof exports.opfs_lz4_frame_step !== "function" ||

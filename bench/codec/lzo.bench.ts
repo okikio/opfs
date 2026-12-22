@@ -4,6 +4,7 @@ import { bench, do_not_optimize } from "mitata";
 import { resolve } from "node:path";
 import { env, getBuiltinModule, platform } from "node:process";
 import { type BenchState, report } from "#bench/harness/result.ts";
+import { openWasm, wasmVariants } from "#harness/native.ts";
 import { decodeLzo1x, encodeLzo1x } from "#src/codec/lzo.ts";
 import { createByteSource } from "#src/source.ts";
 import { lzoCases } from "#tests/fixtures/lzo/cases.ts";
@@ -50,6 +51,28 @@ function open(): LibraryType | undefined {
 }
 
 const library = open();
+if (env.BENCH_WASM === "1") {
+  bench("LZO1X Wasm decode / $variant / $input", async function* (
+    state: BenchState<{ variant: typeof wasmVariants[number]; input: InputType }>,
+  ) {
+    using native = await openWasm("file", state.get("variant"));
+    const input = state.get("input");
+    const source = fixtures[input];
+    const length = cases[input].input.length;
+    const read = native.readLzoBlock!;
+    yield () => do_not_optimize(read(source, length));
+  }).args({ variant: wasmVariants, input: Object.keys(fixtures) });
+
+  bench("LZO1X Wasm encode / $variant / $input", async function* (
+    state: BenchState<{ variant: typeof wasmVariants[number]; input: InputType }>,
+  ) {
+    using native = await openWasm("file", state.get("variant"));
+    const { input } = cases[state.get("input")];
+    const capacity = input.length + Math.floor(input.length / 4) + 8;
+    const write = native.writeLzoBlock!;
+    yield () => do_not_optimize(write(input, capacity));
+  }).args({ variant: wasmVariants, input: Object.keys(fixtures) });
+}
 if (library) {
   const { opfs_lzo1x_read: read, opfs_lzo1x_write: write } = library.functions;
   bench("LZO1X C ABI decode / $input", function* (state: BenchState<{ input: InputType }>) {

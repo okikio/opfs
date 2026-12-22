@@ -13,7 +13,10 @@
 // pointer contract that each export relies on.
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
+mod lzo;
 mod xar;
+
+pub use lzo::{opfs_lzo1x_read, opfs_lzo1x_write};
 
 use std::alloc::{Layout, alloc, dealloc};
 use std::cell::RefCell;

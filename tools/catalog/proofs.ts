@@ -1948,6 +1948,27 @@ export const proofs: readonly ProofType[] = [
     commands: [["node", "tools/native/lzo-c.ts"]],
   },
   {
+    id: "lzo1x-private-wasm",
+    records: ["codec-lzo"],
+    lanes: [
+      "ts_transfer_workers",
+      "ts_sab_workers",
+      ...wasm([
+        "simd0_workers0_threads0",
+        "simd0_workers1_threads0",
+        "simd1_workers0_threads0",
+        "simd1_workers1_threads0",
+      ]),
+    ],
+    component: true,
+    scope:
+      "Scalar and SIMD private-memory Wasm decode independently encoded liblzo2 blocks and return owned version 0 blocks through raw, inline, and gzip delivery. Native tests verify exact extents and untouched raw ABI destinations. Browser pages and Workers check both directions with transferred and shared input.",
+    commands: [
+      ["node", "--test", "tests/native/lzo.test.ts"],
+      ["mise", "run", "test:browser", "--", "lzo.spec.ts"],
+    ],
+  },
+  {
     ...restricted(
       "gzip-ts",
       ["codec-gzip", "compression-gzip"],

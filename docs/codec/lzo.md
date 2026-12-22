@@ -69,9 +69,41 @@ C consumers can call `opfs_lzo1x_read` and `opfs_lzo1x_write` from `opfs_lzo.h`.
 writer allocates its bounded match table for the call. Both C entrypoints limit each input and output extent to 64 MiB.
 In restricted Rust hosts, provide the scratch directly through Cargo.
 
+## Call the Wasm kernel
+
+Use the Wasm binding when the caller already has one complete encoded block and knows the exact decoded size. The
+binding copies caller bytes into private linear memory and returns a separate owned array. A Worker can call the same
+binding with transferred input or a shared input view. Keep shared input stable until the call returns.
+
+```ts
+import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
+
+using native = await createEmbeddedWasmNative();
+const source = new TextEncoder().encode("hello hello hello");
+const packed = native.writeLzoBlock!(source, 1024);
+const restored = native.readLzoBlock!(packed, source.length);
+console.log(new TextDecoder().decode(restored));
+```
+
+The loader takes `"simd"` for SIMD match search. Use `createRawEmbeddedWasmNative` from
+`@okikio/opfs/native/embedded-raw` on hosts without gzip decompression. To supply a Wasm file or response yourself, pass
+it to `createWasmNative` from `@okikio/opfs/native/wasm`. Older Wasm binaries may omit these methods. Each extent is
+capped at 64 MiB. Use the portable reader when decoding ranges or when the enclosing format omits the decoded size.
+Direct raw Wasm calls must initialize every byte in both disjoint regions before calling `opfs_lzo1x_read` or
+`opfs_lzo1x_write`. The TypeScript binding initializes the destination and frees both regions after each call.
+
+Run `node --test tests/native/lzo.test.ts` and `mise run test:browser -- lzo.spec.ts` to check the exact bytes, raw ABI
+failure behavior, and Worker input ownership. Imported shared Wasm memory and parallel processing across independent
+blocks have separate qualification requirements.
+
 To compare the TypeScript and C entrypoints on the same fixtures, build with `mise run build:native` and run the
 following command on Node. Both paths include their output allocations and the C path includes FFI dispatch.
 
 ```sh
 BENCH_NATIVE=1 BENCH_JSON=1 node --experimental-ffi bench/codec/lzo.bench.ts
 ```
+
+Use `BENCH_WASM=1 BENCH_JSON=1 node bench/codec/lzo.bench.ts` to compare already-loaded scalar and SIMD Wasm. Timed
+calls include linear-memory copies and output allocation. Wasm loading and compilation happen before measurement. On the
+256 KiB repeated fixture with Node 26.13.1 on Apple M1 Pro, median decode/encode times were 366/111 µs for TypeScript,
+29/83 µs for scalar Wasm and 30/25 µs for SIMD Wasm. This run measures warm calls on one workload.

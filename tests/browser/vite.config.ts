@@ -18,7 +18,8 @@ export default defineConfig({
       server.middlewares.use((request, response, next) => {
         if (
           request.url?.startsWith("/src/") || request.url?.startsWith("/node_modules/.vite/") ||
-          request.url?.startsWith("/tests/browser/fixtures/lzip.")
+          request.url?.startsWith("/tests/browser/fixtures/lzip.") ||
+          request.url?.startsWith("/tests/browser/fixtures/lzo.")
         ) {
           response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
           response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
@@ -41,6 +42,7 @@ export default defineConfig({
           request.url?.startsWith("/tests/browser/fixtures/encode.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/parallel.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/lzip.worker.ts") ||
+          request.url?.startsWith("/tests/browser/fixtures/lzo.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/lzip-write.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-lzip.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-lzip-write.worker.ts") ||

@@ -17,6 +17,7 @@ import type {
 } from "./bzip.ts";
 import type { SnappyChunkRead, SnappyChunkWrite, SnappyParallelRead, SnappyParallelWrite } from "./snappy.ts";
 import type { LzipMemberRead, LzipMemberWrite, LzipParallelWrite } from "./lzip.ts";
+import type { LzoBlockRead, LzoBlockWrite } from "./lzo.ts";
 import type {
   CreateDeflateDecoder,
   CreateDeflateEncoder,
@@ -213,6 +214,10 @@ export type NativeBackendType = "pure" | "wasm" | "node" | "ffi";
 export interface Native {
   /** Where the kernels run. */
   readonly backend: NativeBackendType;
+  /** Decodes a raw LZO1X block with a caller-supplied exact decoded length. */
+  readonly readLzoBlock?: LzoBlockRead;
+  /** Encodes a raw version 0 LZO1X block within a caller-supplied byte limit. */
+  readonly writeLzoBlock?: LzoBlockWrite;
   /** Verifies one complete buffered Lzip member. */
   readonly readLzipMember?: LzipMemberRead;
   /** Encodes one complete buffered Lzip member within the supplied capacity. */

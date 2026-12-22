@@ -47,6 +47,14 @@ import {
   type LzipMemberWrite,
 } from "./lzip.ts";
 import { createXarWasmBatch, type XarBatchExportsType } from "./xar-wasm.ts";
+import {
+  admitLzoBlock,
+  checkLzoStatus,
+  checkLzoWritten,
+  type LzoBlockRead,
+  type LzoBlockWrite,
+  lzoCapacity,
+} from "./lzo.ts";
 import { isBytes, toView } from "../bytes.ts";
 import { blockBytes, fixedBatchBlocks, type FixedCandidateType, fixedCapacity, fixedRecords } from "../codec/match.ts";
 import { FormatError } from "../format/error.ts";
@@ -184,6 +192,8 @@ interface ExportsType extends XarBatchExportsType {
   opfs_snappy_write_chunk?(strategy: number, source: number, size: number, out: number, capacity: number): number;
   opfs_lzip_member?(source: number, size: number, out: number, length: number): number;
   opfs_lzip_write_member?(source: number, size: number, out: number, capacity: number): number;
+  opfs_lzo1x_read?(source: number, size: number, out: number, length: number): number;
+  opfs_lzo1x_write?(source: number, size: number, out: number, capacity: number): number;
   opfs_snappy_chunk?(kind: number, body: number, size: number, out: number, length: number): number;
   opfs_binhex_read?(source: number, size: number, offset: number, flags: number, out: number, length: number): number;
   opfs_xar_index?(source: number, size: number, out: number, capacity: number): number;
@@ -1080,6 +1090,31 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     });
   });
 
+  const lzo = exports.opfs_lzo1x_read;
+  const readLzoBlock: LzoBlockRead | undefined = lzo && ((source, length) => {
+    live();
+    const bytes = admitLzoBlock(source, length);
+    return call([bytes], length, ([input], output) => {
+      // Rust borrows initialized output. The generic allocator lends uninitialized storage.
+      new Uint8Array(exports.memory.buffer, output, length).fill(0);
+      checkLzoStatus(lzo(input!, bytes.length, output, length));
+      return new Uint8Array(exports.memory.buffer, output, length).slice();
+    });
+  });
+
+  const lzoWrite = exports.opfs_lzo1x_write;
+  const writeLzoBlock: LzoBlockWrite | undefined = lzoWrite && ((source, limit) => {
+    live();
+    const bytes = admitLzoBlock(source, limit);
+    const capacity = lzoCapacity(bytes.length, limit);
+    return call([bytes], capacity, ([input], output) => {
+      new Uint8Array(exports.memory.buffer, output, capacity).fill(0);
+      const written = lzoWrite(input!, bytes.length, output, capacity);
+      checkLzoWritten(written, capacity);
+      return new Uint8Array(exports.memory.buffer, output, written).slice();
+    });
+  });
+
   const snappy = exports.opfs_snappy_chunk;
   const readSnappyChunk: SnappyChunkRead | undefined = snappy && ((kind, body, length) => {
     live();
@@ -1105,6 +1140,8 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     backend: "wasm",
     ...(readLzipMember ? { readLzipMember } : {}),
     ...(writeLzipMember ? { writeLzipMember } : {}),
+    ...(readLzoBlock ? { readLzoBlock } : {}),
+    ...(writeLzoBlock ? { writeLzoBlock } : {}),
     ...(readSnappyChunk ? { readSnappyChunk } : {}),
     ...(writeSnappyChunk ? { writeSnappyChunk } : {}),
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
