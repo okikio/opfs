@@ -473,4 +473,4 @@ mod tests;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 mod parallel;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
-pub use parallel::{ParallelEncodeError, ParallelEncodeResult, encode_parallel};
+pub use parallel::{ParallelEncodeError, ParallelEncodeResult, ParallelWriter, encode_parallel};

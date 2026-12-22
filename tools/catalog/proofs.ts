@@ -1262,6 +1262,27 @@ export const proofs: readonly ProofType[] = [
     ]],
   },
   {
+    id: "bzip2-write-incremental-native-threads",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["native_threads"],
+    component: true,
+    scope:
+      "The Cargo BZh1 cursor accepts fragmented plaintext and output spans with one to four native lanes. Check exact portable bytes and work, final suffix handling, receipts on terminal refusal, and decoding by bzip2 and 7-Zip.",
+    commands: [
+      [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "opfs-core",
+        "--features",
+        "threads,native-simd",
+        "bzip_writer_parallel_stream",
+      ],
+      ["node", "tests/fixtures/bzip/check-writer.ts", "--rust-threaded-stream"],
+    ],
+  },
+  {
     id: "bzip2-write-native-thread-bindings",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: ["c_abi", "napi_rs", "native_threads"],

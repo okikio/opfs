@@ -7,6 +7,9 @@ use super::{
 use core::mem::size_of;
 use std::{thread, vec::Vec};
 
+mod streaming;
+pub use streaming::ParallelWriter;
+
 const MAX_LANES: usize = 4;
 const STACK_BYTES: usize = 256 * 1024;
 
@@ -65,9 +68,7 @@ pub fn encode_parallel(
     let block_bytes = size_of::<Blocks>() + Blocks::heap_bytes(capacity);
     let workspace = |lanes: usize| base + lanes * block_bytes + if lanes > 1 { lanes * STACK_BYTES } else { 0 };
     let grant = preparation_grant(capacity);
-    // The block framing includes at most nine bits per symbol, one selector bit per
-    // 50 symbols, and fixed metadata. Hold this allowance before dispatching any batch.
-    let framed_grant = grant + 2048 + 10 * capacity as u64;
+    let framed_grant = framing_grant(grant, capacity);
     let remaining_memory = (1..=workers.min(count))
         .rev()
         .find(|&lanes| workspace(lanes) <= limits.memory_bytes)
@@ -104,16 +105,9 @@ pub fn encode_parallel(
         let (batch, suffix) = plain.split_at(length);
         let count = batch.len().div_ceil(INPUT_BLOCK_BYTES);
         peak = peak.max(count);
-        if count == 1 {
-            let block = slots[0].prepare(batch, &mut work)?;
-            emit(&mut bits, &block, &mut work, &mut combined, destination, &mut output_at)?;
-        } else {
-            let prepared = prepare_batch(batch, &mut slots[..count], grant)?;
-            for (block, steps) in prepared.into_iter().flatten() {
-                work.step(steps).map_err(|_| EncodeError::Budget)?;
-                emit(&mut bits, &block, &mut work, &mut combined, destination, &mut output_at)?;
-            }
-        }
+        visit_prepared(batch, &mut slots[..count], grant, &mut work, |block, work| {
+            emit(&mut bits, &block, work, &mut combined, destination, &mut output_at)
+        })?;
         plain = suffix;
     }
     footer(&mut bits, combined, &mut work)?;
@@ -135,6 +129,12 @@ fn preparation_grant(capacity: usize) -> u64 {
     // 3 * capacity + 256, refinements cost at most 4 * capacity each, and each MTF rank costs at most 256.
     let passes = capacity.max(1).next_power_of_two().ilog2() as usize;
     (256 + capacity * (2 + 3 + 4 * passes + 256)) as u64
+}
+
+fn framing_grant(preparation: u64, capacity: usize) -> u64 {
+    // The block framing includes at most nine bits per symbol, one selector bit per
+    // 50 symbols, and fixed metadata. Hold this allowance before dispatching any batch.
+    preparation + 2048 + 10 * capacity as u64
 }
 
 fn batch_width(remaining: u64, framed_grant: u64) -> usize {
@@ -180,6 +180,26 @@ fn prepare_batch<'a>(input: &[u8], slots: &'a mut [Blocks], grant: u64) -> Resul
         }
         failure.map_or(Ok(prepared), Err)
     })
+}
+
+/// Visit the prepared blocks in wire order, charging work before handing each to the framer.
+fn visit_prepared(
+    input: &[u8],
+    slots: &mut [Blocks],
+    grant: u64,
+    work: &mut Counters,
+    mut visit: impl FnMut(Block<'_>, &mut Counters) -> Result<(), EncodeError>,
+) -> Result<(), ParallelEncodeError> {
+    if slots.len() == 1 {
+        let block = slots[0].prepare(input, work)?;
+        visit(block, work)?;
+    } else {
+        for (block, steps) in prepare_batch(input, slots, grant)?.into_iter().flatten() {
+            work.step(steps).map_err(|_| EncodeError::Budget)?;
+            visit(block, work)?;
+        }
+    }
+    Ok(())
 }
 
 fn emit(

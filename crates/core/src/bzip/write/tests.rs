@@ -242,6 +242,113 @@ fn bzip_writer_parallel_matches_serial_across_batches_and_exact_grants() {
     );
 }
 
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[test]
+fn bzip_writer_parallel_stream_matches_wire_and_work_across_transport_cuts() {
+    let plain = b"pQrSt".repeat(92_000);
+    let limits = EncodeLimits {
+        memory_bytes: 16 << 20,
+        ..EncodeLimits::default()
+    };
+    let (proof, expected) = write(&plain, 0, 65537, 37, limits);
+    let proof = proof.unwrap();
+    for (offer, output_size, tight) in [(32771, 129, false), (plain.len(), 5, false), (7, 1023, true)] {
+        let grant = if tight {
+            EncodeLimits {
+                steps: proof.steps,
+                output_bytes: proof.output_bytes,
+                ..limits
+            }
+        } else {
+            limits
+        };
+        let (writer, packed) = stream_parallel(&plain, offer, output_size, grant);
+        assert_eq!(packed, expected);
+        assert_eq!(writer.progress(), proof);
+        assert_eq!(writer.lanes(), if tight { 1 } else { 4 });
+        assert!(writer.workspace_bytes() <= grant.memory_bytes);
+    }
+    let (empty, packet) = stream_parallel(&[], 1, 2, limits);
+    assert_eq!(packet, b"BZh1\x17\x72\x45\x38\x50\x90\0\0\0\0");
+    assert_eq!(empty.lanes(), 0);
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+fn stream_parallel(plain: &[u8], offer: usize, output_size: usize, limits: EncodeLimits) -> (ParallelWriter, Vec<u8>) {
+    let mut writer = ParallelWriter::new(limits, 4).unwrap();
+    let mut output = vec![0; output_size];
+    let mut packed = Vec::new();
+    let mut offset = 0;
+    let mut end = plain.len().min(offer);
+    loop {
+        let step = writer
+            .step(&plain[offset..end], &mut output, end == plain.len())
+            .unwrap();
+        packed.extend_from_slice(&output[..step.written]);
+        offset += step.read;
+        match step.need {
+            EncodeNeed::Input => {
+                assert_eq!(offset, end);
+                assert!(end < plain.len());
+                end = plain.len().min(end + offer);
+            }
+            EncodeNeed::Done => {
+                assert_eq!(offset, plain.len());
+                return (writer, packed);
+            }
+            EncodeNeed::Output | EncodeNeed::Yield => {}
+        }
+    }
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[test]
+fn bzip_writer_parallel_stream_retires_on_changed_final_suffix() {
+    let mut writer = ParallelWriter::new(
+        EncodeLimits {
+            memory_bytes: 16 << 20,
+            ..EncodeLimits::default()
+        },
+        4,
+    )
+    .unwrap();
+    let input = vec![1; 4 * INPUT_BLOCK_BYTES + 9];
+    let mut empty = [];
+    let step = writer.step(&input, &mut empty, true).unwrap();
+    assert_eq!(step.read, 4 * INPUT_BLOCK_BYTES);
+    assert_eq!(step.need, EncodeNeed::Output);
+    assert_eq!(step.written, 0);
+    assert_eq!(writer.lanes(), 4);
+    assert_eq!(
+        writer.step(&input[step.read..], &mut empty, false),
+        Err(EncodeError::FinalInput.into())
+    );
+    assert_eq!(
+        writer.step(&input[step.read..], &mut empty, true),
+        Err(EncodeError::Failed.into())
+    );
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[test]
+fn bzip_writer_parallel_stream_keeps_last_receipt_when_a_batch_refuses_output() {
+    let limits = EncodeLimits {
+        output_bytes: 1,
+        memory_bytes: 16 << 20,
+        ..EncodeLimits::default()
+    };
+    let mut writer = ParallelWriter::new(limits, 4).unwrap();
+    let input = [2u8; 16];
+    let mut output = [0xa5; 64];
+    assert_eq!(writer.step(&input, &mut output, false).unwrap().need, EncodeNeed::Input);
+    let prior = writer.progress();
+    assert_eq!(prior.input_bytes, input.len() as u64);
+    assert_eq!(writer.step(&[], &mut output, true), Err(EncodeError::Budget.into()));
+    assert_eq!(writer.progress(), prior);
+    assert_eq!(writer.lanes(), 0);
+    assert_eq!(output, [0xa5; 64]);
+}
+
 /// Deterministic plaintext authored independently by the external decoder fixture harness.
 fn interop_cases() -> [(&'static str, Vec<u8>); 5] {
     let mut state = 50519u32;
@@ -298,5 +405,22 @@ fn bzip_writer_parallel_interop_payloads() {
             assert_eq!(result.lanes, 4);
         }
         emit_interop_packet(name, result.progress, &bytes[..result.progress.output_bytes as usize]);
+    }
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[test]
+#[ignore = "exports incremental native threaded packets for tests/fixtures/bzip/check-writer.ts --rust-threaded-stream"]
+fn bzip_writer_parallel_stream_interop_payloads() {
+    for (name, plain) in interop_cases() {
+        let limits = EncodeLimits {
+            memory_bytes: 16 << 20,
+            ..EncodeLimits::default()
+        };
+        let (writer, bytes) = stream_parallel(&plain, 8191, 2047, limits);
+        if plain.len() > 3 * INPUT_BLOCK_BYTES {
+            assert_eq!(writer.lanes(), 4);
+        }
+        emit_interop_packet(name, writer.progress(), &bytes);
     }
 }

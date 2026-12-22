@@ -223,6 +223,16 @@ receipt gives the initialized prefix, exact work and actual concurrency.
 To verify the buffered Cargo writer with bzip2 and 7-Zip, run
 `node tests/fixtures/bzip/check-writer.ts --rust-parallel`.
 
+Use `opfs_core::bzip::write::ParallelWriter` when plaintext arrives in fragments. Its `step` accepts an input span and a
+caller-owned output span. It can hold partial input until a batch is ready, then drain the encoded bytes over multiple
+calls. After a partial write, present the unconsumed input suffix again. Once a span is marked final, keep that flag set
+while draining the member. The caller can inspect progress, workspace and peak lanes. Native threads borrow only the
+cursor's batch and always join before a step returns. A terminal refusal releases the batch while preserving the last
+successful receipt.
+
+To verify the incremental native-threaded path against bzip2 and 7-Zip, run
+`node tests/fixtures/bzip/check-writer.ts --rust-threaded-stream`.
+
 Native callers can open the same writer with `opfs_bzip_write_open`, drain it in caller-owned buffers with
 `opfs_bzip_write_step`, and release it with `opfs_close`. All successful statuses can carry bytes, including completion.
 The written count identifies the initialized prefix of the output buffer. A refusal leaves the caller's output and

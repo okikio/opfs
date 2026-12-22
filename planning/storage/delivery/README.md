@@ -92,7 +92,8 @@ runs scalar and SIMD block preparation in private Wasm over either transport. Im
 prepare blocks in a single arena with separate stacks, input and output regions and commit in source order. Cargo can
 also write complete buffered members with up to four native threads, verified against the portable bytes and work totals
 and independent bzip2 and 7-Zip decoders. C ABI, TypeScript FFI, and Node-API expose the same buffered threaded writer.
-Incremental threaded bindings remain open.
+Cargo also streams a bounded threaded batch over fragmented input and output, with exact receipts and reciprocal decoder
+checks. Incremental threaded foreign bindings remain open.
 
 The gzip reader also works without a host decompression stream. Its restricted TypeScript proof covers a single member
 with optional headers and checks CRC32 and ISIZE at EOF. The ar proof uses an independently produced package with a
