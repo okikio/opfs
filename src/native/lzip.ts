@@ -32,10 +32,15 @@ export function admitLzipWrite(source: Uint8Array, limit: number): { bytes: Uint
   if (!isBytes(source)) throw new TypeError("Lzip source must be readable bytes.");
   const bytes = toView(source);
   if (bytes.length > lzipMemberInputBytes || limit < lzipMinimumBytes) checkLzipWriteStatus(-10);
+  return { bytes, capacity: lzipWriteCapacity(bytes.length, limit) };
+}
+
+/** Bound the encoded extent of one admitted plaintext span. */
+export function lzipWriteCapacity(length: number, limit: number): number {
   // The encoder makes at most nine range-coder decisions per input byte.
   // Each can emit at most one byte on average across a pending carry run.
   // Reserve 42 more for the end marker, five final shifts and 26 framing bytes.
-  return { bytes, capacity: Math.min(limit, 9 * bytes.length + 73) };
+  return Math.min(limit, lzipBufferedBytes, 9 * length + 73);
 }
 
 /** Map output capacity and allocation refusals to the archive writer's budget error. */

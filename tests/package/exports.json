@@ -2726,6 +2726,7 @@
     "function serveSharedLz4EncodeWorker",
     "function serveSharedLz4Worker",
     "function serveSharedLzipWorker",
+    "function serveSharedLzipWriteWorker",
     "function serveSharedSnappyWorker",
     "function serveSharedSnappyWriteWorker",
     "function serveSharedXarWorker",
@@ -2736,6 +2737,7 @@
     "interface SharedLz4OptionsType",
     "interface SharedLz4SequenceOptionsType",
     "interface SharedLzipOptionsType",
+    "interface SharedLzipWriteOptionsType",
     "interface SharedParallelLegacyLz4EncoderOptionsType",
     "interface SharedParallelLegacyLz4OptionsType",
     "interface SharedParallelLz4EncoderOptionsType",
@@ -2747,6 +2749,7 @@
     "interface SharedXarOptionsType",
     "interface SharedXarRangeType",
     "interface SharedXzOptionsType",
+    "function writeSharedLzip",
     "function writeSharedSnappy",
     "interface XzRangeType"
   ],

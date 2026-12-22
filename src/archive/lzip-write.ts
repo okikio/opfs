@@ -20,6 +20,32 @@ export interface LzipWriteOptionsType extends FormatLimitsType, NativeOptionsTyp
   readonly signal?: AbortSignal;
 }
 
+/** Admit a stable source and reuse the same member policy across writer backends. */
+export function openLzipWrite(
+  source: ByteSource,
+  memberBytes = defaultMemberBytes,
+  limits: FormatLimitsType = {},
+  signal?: AbortSignal,
+): { budget: FormatBudget; size: number; count: number; memberBytes: number } {
+  signal?.throwIfAborted();
+  if (!Number.isSafeInteger(memberBytes) || memberBytes < 1 || memberBytes > lzipMemberInputBytes) {
+    throw new RangeError("Invalid Lzip member size.");
+  }
+  const { size, stability } = source;
+  if (stability !== "immutable" && stability !== "provider" && stability !== "caller") {
+    throw new TypeError("Lzip requires a stable byte source.");
+  }
+  const budget = new FormatBudget({ size, stability, read: source.read.bind(source) }, limits, signal);
+  const count = Math.max(1, Math.ceil(size / memberBytes));
+  if (
+    size > budget.limits.maxSourceBytes || size > budget.limits.maxDecodedBytes ||
+    (size > 0 && count > budget.limits.maxRequests)
+  ) {
+    throw new FormatError("budget-exceeded", "Lzip source exceeds the write policy.");
+  }
+  return { budget, size, count, memberBytes };
+}
+
 /** Encode into a capped member buffer, keeping room for its CRC and size trailer. */
 function packet(input: Uint8Array, limit: number, admit: (bytes: number) => void): Uint8Array<ArrayBuffer> {
   let bytes = new Uint8Array(Math.min(limit, Math.min(input.length + lzipMinimumBytes, 65536)));
@@ -52,24 +78,9 @@ function packet(input: Uint8Array, limit: number, admit: (bytes: number) => void
  */
 export async function* writeLzip(
   source: ByteSource,
-  { memberBytes = defaultMemberBytes, native, signal, ...limits }: LzipWriteOptionsType = {},
+  { memberBytes: requestedMemberBytes, native, signal, ...limits }: LzipWriteOptionsType = {},
 ): AsyncGenerator<Uint8Array<ArrayBuffer>> {
-  signal?.throwIfAborted();
-  if (!Number.isSafeInteger(memberBytes) || memberBytes < 1 || memberBytes > lzipMemberInputBytes) {
-    throw new RangeError("Invalid Lzip member size.");
-  }
-  const { size, stability } = source;
-  if (stability !== "immutable" && stability !== "provider" && stability !== "caller") {
-    throw new TypeError("Lzip requires a stable byte source.");
-  }
-  const budget = new FormatBudget({ size, stability, read: source.read.bind(source) }, limits, signal);
-  const count = Math.max(1, Math.ceil(size / memberBytes));
-  if (
-    size > budget.limits.maxSourceBytes || size > budget.limits.maxDecodedBytes ||
-    (size > 0 && count > budget.limits.maxRequests)
-  ) {
-    throw new FormatError("budget-exceeded", "Lzip source exceeds the write policy.");
-  }
+  const { budget, size, count, memberBytes } = openLzipWrite(source, requestedMemberBytes, limits, signal);
   const admit = (bytes: number) => budget.output(bytes);
   const encode = native?.writeLzipMember?.bind(native);
   for (let index = 0; index < count; index++) {

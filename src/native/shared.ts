@@ -41,6 +41,7 @@ export {
   writeSharedSnappy,
 } from "./shared/snappy.ts";
 export { readSharedLzipBatch, serveSharedLzipWorker, type SharedLzipOptionsType } from "./shared/lzip.ts";
+export { serveSharedLzipWriteWorker, type SharedLzipWriteOptionsType, writeSharedLzip } from "./shared/lzip-write.ts";
 export { readSharedXz, serveSharedXzWorker, type SharedXzOptionsType, type XzRangeType } from "./shared/xz.ts";
 export { readSharedXarBatchAt, type SharedXarAtOptionsType } from "./shared/xar-positional.ts";
 export {

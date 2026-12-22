@@ -1,9 +1,17 @@
 import { fileURLToPath } from "node:url";
+import { env } from "node:process";
 import { defineConfig } from "vite";
 
 /** Serves fixed correctness and benchmark fixtures without watching output or dependency trees. */
 export default defineConfig({
   root: fileURLToPath(new URL("../..", import.meta.url)),
+  resolve: {
+    // Mitata imports native counters only on server runtimes. Keep that
+    // optional dependency resolvable without installing it for the browser.
+    alias: env.OPFS_BROWSER_MODE === "benchmark"
+      ? { "@mitata/counters": fileURLToPath(new URL("../../bench/browser/counters.ts", import.meta.url)) }
+      : {},
+  },
   plugins: [{
     name: "opfs-worker-isolation",
     configureServer(server) {
@@ -34,6 +42,7 @@ export default defineConfig({
           request.url?.startsWith("/tests/browser/fixtures/parallel.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/lzip.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-lzip.worker.ts") ||
+          request.url?.startsWith("/tests/browser/fixtures/shared-lzip-write.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-inflate.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-bzip.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-lz4.worker.ts") ||

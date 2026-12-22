@@ -5,7 +5,12 @@ import {
   readLzipBuffered,
   writeLzip,
 } from "@okikio/opfs/archive/lzip";
-import { readSharedLzipBatch, type SharedLzipOptionsType } from "@okikio/opfs/native/shared";
+import {
+  readSharedLzipBatch,
+  type SharedLzipOptionsType,
+  type SharedLzipWriteOptionsType,
+  writeSharedLzip,
+} from "@okikio/opfs/native/shared";
 import type { Native } from "@okikio/opfs/native/types";
 import type { ByteSource } from "@okikio/opfs/source";
 
@@ -29,3 +34,7 @@ const packets: AsyncIterable<Uint8Array<ArrayBuffer>> = writeLzip(archive, limit
 // @ts-expect-error Member size is counted in plaintext bytes.
 writeLzip(archive, { memberBytes: "65536" });
 void packets;
+
+declare const sharedWrite: SharedLzipWriteOptionsType;
+const sharedPackets: AsyncIterable<Uint8Array<ArrayBuffer>> = writeSharedLzip(archive, sharedWrite);
+void sharedPackets;

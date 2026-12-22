@@ -33,3 +33,33 @@ export async function pack(bytes: Uint8Array, native?: Native) {
 Native C consumers can write one member with `opfs_lzip_write_member` from `opfs_lzip.h`. Pass caller-owned output
 storage and use the positive return value as the exact member length. A negative status leaves the destination
 untouched. The caller can retry with a larger buffer when the input and output bounds permit it.
+
+For concurrent writes in an isolated browser, use `writeSharedLzip` and the shared-memory Wasm build. Each Worker uses a
+separate stack and request span in the same memory. A slow member delays publication of later members so the archive
+stays in source order. Stop through the provided signal or close the iterator to retire the Workers. `memberBytes` and
+`workers` together determine whether the worst-case spans fit. Use smaller members or fewer Workers if the arena refuses
+the request.
+
+```ts
+// lzip.worker.ts
+import { serveSharedLzipWriteWorker } from "@okikio/opfs/native/shared";
+
+serveSharedLzipWriteWorker(globalThis);
+```
+
+```ts
+// pack.ts
+import { compileEmbeddedSharedWasm, writeSharedLzip } from "@okikio/opfs/native/shared";
+import { createByteSource } from "@okikio/opfs/source";
+
+export async function packWithWorkers(input: Uint8Array, signal: AbortSignal) {
+  const module = await compileEmbeddedSharedWasm("simd");
+  const members = await Array.fromAsync(writeSharedLzip(createByteSource(input), {
+    module,
+    createWorker: () => new Worker(new URL("./lzip.worker.ts", import.meta.url), { type: "module" }),
+    workers: 2,
+    signal,
+  }));
+  return new Blob(members, { type: "application/lzip" });
+}
+```

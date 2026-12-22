@@ -116,6 +116,8 @@ export function openSharedStream<Lane extends SharedStreamLaneType, Result>(
   read: (
     status: number,
     receipt: Uint8Array,
+    // A caller may defer copying until publication while it still owns
+    // the completed span, before its next request or retirement.
     copy: (written: number) => Uint8Array<ArrayBuffer>,
     length: number,
     capacity: number,
@@ -190,7 +192,7 @@ export function openSharedStream<Lane extends SharedStreamLaneType, Result>(
         return read(
           status,
           receipt,
-          (written) => new Uint8Array(buffer, lane.output, written).slice(),
+          (written) => new Uint8Array(sharedBuffer(lane.memory), lane.output, written).slice(),
           length,
           capacity,
           final,

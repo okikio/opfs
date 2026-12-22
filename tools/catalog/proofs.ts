@@ -1862,6 +1862,18 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lzip-write-shared-wasm",
+    records: ["codec-lzip"],
+    lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
+    component: true,
+    scope:
+      "Raw and embedded scalar/SIMD Workers write ordered independent members in one imported memory. Browser cases pin XZ-verified wire bytes, reused source backing stores, out-of-order replies, output and memory limits, and retirement after cancellation, malformed replies and early iterator close.",
+    commands: [
+      ["mise", "run", "test:browser", "--", "lzip-shared-write.spec.ts"],
+      ["mise", "run", "check:package"],
+    ],
+  },
+  {
     ...restricted(
       "gzip-ts",
       ["codec-gzip", "compression-gzip"],
