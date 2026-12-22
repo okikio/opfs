@@ -7,7 +7,15 @@ const fixture = fixtures.objects.find(({ algorithm, compression }) =>
 
 const bzip = fixtures.objects.find(({ compression }) => compression === "bzip2")!;
 
-for (const member of [fixture, bzip]) {
+const lzma = fixtures.objects.find(({ compression }) => compression === "lzma")!;
+
+for (
+  const [member, textPacked, dataPacked] of [
+    [fixture, 28, 284],
+    [bzip, 62, 493],
+    [lzma, 44, 258],
+  ] as const
+) {
   for (const variant of ["scalar", "simd"] as const) {
     for (const delivery of ["raw", "inline", "gzip"] as const) {
       test(`XAR ${member.compression} batches four selections in one ${variant} shared arena via ${delivery}`, async ({ page }) => {
@@ -88,14 +96,14 @@ for (const member of [fixture, bzip]) {
           receipts: [
             {
               bytes: [88, 65, 82, 32, 111, 114, 97],
-              packedBytes: member.compression === "bzip2" ? 62 : 28,
+              packedBytes: textPacked,
               decodedBytes: 20,
               archived: "verified",
               extracted: "verified",
             },
             {
               bytes: [252, 253, 254, 255, 0, 1, 2, 3],
-              packedBytes: member.compression === "bzip2" ? 493 : 284,
+              packedBytes: dataPacked,
               decodedBytes: 768,
               archived: "verified",
               extracted: "verified",
@@ -103,7 +111,7 @@ for (const member of [fixture, bzip]) {
             { bytes: [], packedBytes: 0, decodedBytes: 0, archived: "not-provided", extracted: "not-provided" },
             {
               bytes: [97, 117, 116, 104, 111, 114, 101, 100],
-              packedBytes: member.compression === "bzip2" ? 62 : 28,
+              packedBytes: textPacked,
               decodedBytes: 20,
               archived: "verified",
               extracted: "verified",

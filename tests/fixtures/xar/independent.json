@@ -285,6 +285,40 @@
         }
       ],
       "nativeExtractExact": true
+    },
+    {
+      "producer": "bsdtar",
+      "compression": "lzma",
+      "algorithm": "sha1",
+      "base64": "eGFyIQAcAAEAAAAAAAAC7AAAAAAAAAw7AAAAAXic7ZfLcqMwEEX3+QqKvQ16gESKkN18QWYzOyG1bCo8XEBcdr5+JBnbeAwZJ5nMKqs0rVZL3L6cctLHXVV6W2i7oqkffLQMfQ9q2aiiXj34P59+LLj/mN2lO9Fmd17aN9L88VLZgujNjkVfVJDhEMcLhBcYP4XJfcjuKU2DyxK3aQ3yuXupvK7fl/Dgd2uBfLvipY3WHfRZmAZD5LJd8Wqbp4ELbIvg2MM96aIEr1Dm2kObWpijoNr0+zRwscv2+w1ktjYNXOiSRd0oyGKOCGKYmTMOCbemYFtIqJsMxYwxTMzqKeUKKlsaxvY1q9Oul0JlUYjSwAaHTAdt1jwXz0VjsvbBpVdm3b7V6li3apuXTdb1QmuTdQ8uL+fU/WWEOMpqbvNGWXUuE2+UiXMZCCdpeJDUS0uoV/06I1EaDOEhPwwKX85sGBpC56HZnoOjjpMXm01ZSGePYLcoXyvhB0OpaOW62IJaTLuFcsJEJHgOOCaa8whR4IkmCdOJQBqAx0gyai571eh4l13fCtnPnpBEOFJ5bozBVUJiKQnnWgJgjXiMaQQERYhAngbXnYYjnPVkUy3te8Jy0zZbqEUtYezKAMTB0taZl3bGYzuvoSybZb/r32fpmH1b+oOWjqJvS3/G0sZtoheXWltfTWmdTOJjzPx/qrVWHDMkhWQhYUhr86EoTEkSsjikVMQUq1ByrT6uNdO5ApBM5MDzRBGOseASAyEkN1InVEaMSQSzWpsPc1BvCg1kjIYaOrP9iguqaEH2Tbsfw+HUgfrjkdqzlnlRj5pM0+VPvCRjvPydL9OAmSDMHGKuGTMLmVspcytmbuXMFWhmSXOyPyL00v+TsHnPF/D1uPkfvLkNOGfijJFzUh1HfE52a98J2VnMv0x3JggWwLSCCLhMKM9zAaEGjnMVUUlRDDnCBD6hu5BY4JhKDhJpis15NOSRGS8mSS6JiBODJaTwG5w/wWdMn2NkcGB//6eB+2/gN9P8nyo/SjHzqwaGtLc/iQEtsu23MIW1lF0AAIAA//////////8AAICcxO93gQqjDd9uTkCO///vXQAAXQAAgAD//////////wAAgJzE73eBCqMN325OQI7//+9dAABdAACAAP//////////ADCdStWT1eD2dyXXO5qwOEXes7V6mwWV13//8xlAAF0AAIAA//////////8AAICcxO93gQqjDd9uTkCO///vXQAAXQAAgAD//////////wAAAFJQCoT5m7KAIalp1ifgPgZaXwSNU9QEujlXBQnBVSTenbhxWTFgoZ/5b0lz8sjqjLoaiylpIYD+M4Nmr0Zt7J6JiguD8DwOiY4/7V/nnpDZHP8y9LLgOVGy0hQVtMVxutsG43man7s4wbAArJMLqgYZAxIIFVubyEjwMi7+LaCHyPCk4NJR641nVpKyTYTF8YYx32piW8J5Ldn3PHO6dHQH2DypViIkoWb4WoRfMGfS9ktJLn8g69v4EA6UeHfHP2vvtM2V4m/2RG4GzwuCGsvbevBXjZj/kMA+5sESQXXuAyiW6xP7pyjL0s/av//+PjRgeJztl8tyozAQRff5Coq9DXqARIo=",
+      "sha256": "9ba25d82d11ed2dcee616c3f9da9fa65614433de0b2c908345a91fdfced4fe9c",
+      "oracle": {
+        "headerBytes": 28,
+        "checksumCode": 1,
+        "tocBytes": 3131,
+        "memberChecksumWalk": false
+      },
+      "bsdtar": [
+        {
+          "path": "hello.txt",
+          "exitCode": 0,
+          "stderr": "",
+          "exact": true
+        },
+        {
+          "path": "nested/data.bin",
+          "exitCode": 0,
+          "stderr": "",
+          "exact": true
+        },
+        {
+          "path": "empty",
+          "exitCode": 0,
+          "stderr": "",
+          "exact": true
+        }
+      ],
+      "nativeExtractExact": true
     }
   ]
 }

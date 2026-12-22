@@ -114,11 +114,12 @@ static void verify(const char *filename, int stored, uint32_t packed) {
 }
 
 int main(int argc, char **argv) {
-    assert(argc == 5);
+    assert(argc == 6);
     verify(argv[1], 0, 28);
     verify(argv[2], 1, 20);
     verify(argv[3], 1, 20);
     verify(argv[4], 0, 62);
-    puts("XAR C ABI verified four Apple archives");
+    verify(argv[5], 0, 44);
+    puts("XAR C ABI verified five native-produced archives");
     return 0;
 }

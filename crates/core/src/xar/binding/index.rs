@@ -78,6 +78,7 @@ impl Packet {
             Encoding::Stored => "application/octet-stream",
             Encoding::Zlib => "application/x-gzip",
             Encoding::Bzip => "application/x-bzip2",
+            Encoding::Lzma => "application/x-lzma",
             Encoding::Other(label) => label,
         };
         self.field(encoding.as_bytes())?;

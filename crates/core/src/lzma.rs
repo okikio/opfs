@@ -24,6 +24,9 @@
 
 use alloc::vec::Vec;
 
+mod alone;
+pub use alone::{AloneError, decode_alone};
+
 /// The first status of an error: error `e` is reported as `ERROR_BASE - e`. It matches `LZMA_STATUS_BASE` in
 /// `src/native/types.ts`.
 pub const ERROR_BASE: i32 = -16;

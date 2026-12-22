@@ -29,4 +29,7 @@ one index, optionally uses up to four native lanes, and returns ordered receipts
 Preview Apple BZip2 members with the same range API. The decoder verifies the full BZip2 stream before returning the
 requested bytes, including on restricted TypeScript hosts.
 
+XAR also reads libarchive LZMA-Alone members, including the unknown-size streams emitted by `bsdtar`. Each read checks
+the packed extent and decoded length before returning the selected bytes.
+
 See the [XAR guide](docs/archive/xar.md) for caller-owned resources, finite work and unsupported profiles.

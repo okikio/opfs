@@ -73,10 +73,13 @@ try {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, bytes, { flag: "wx" });
   }
-  const plans = (["none", "gzip", "bzip2"] as const).flatMap((compression) =>
-    (["sha1", "sha256", "sha512"] as const).map((algorithm) => ({ producer: "xar", compression, algorithm }))
-  )
-    .concat([{ producer: "bsdtar", compression: "gzip", algorithm: "sha1" }]);
+  const plans = [
+    ...(["none", "gzip", "bzip2"] as const).flatMap((compression) =>
+      (["sha1", "sha256", "sha512"] as const).map((algorithm) => ({ producer: "xar", compression, algorithm }))
+    ),
+    { producer: "bsdtar", compression: "gzip", algorithm: "sha1" },
+    { producer: "bsdtar", compression: "lzma", algorithm: "sha1" },
+  ];
   const objects = [];
   for (const { producer, compression, algorithm } of plans) {
     const id = `${producer}-${compression}-${algorithm}`, archive = join(root, id + ".xar");
@@ -89,7 +92,16 @@ try {
         `--file-cksum=${algorithm}`,
         ...expected.keys(),
       ], { cwd: root });
-    } else command(bsdtar, ["-cf", archive, "--format=xar", ...expected.keys()], { cwd: root });
+    } else {
+      const order = [...expected.keys()];
+      command(
+        bsdtar,
+        ["-cf", archive, "--format=xar", "--options", `xar:compression=${compression}`, ...order.sort()],
+        {
+          cwd: root,
+        },
+      );
+    }
     const data = read(archive), oracle = check(data), receipts = [];
     for (const [name, original] of expected) {
       const result = command(bsdtar, ["-xOf", archive, name], { allowFailure: algorithm !== "sha1" });
@@ -99,7 +111,8 @@ try {
     }
     const output = join(root, id + "-native");
     mkdirSync(output);
-    command(xar, ["-xf", archive, "-C", output]);
+    const extractor = compression === "lzma" ? bsdtar : xar;
+    command(extractor, ["-xf", archive, "-C", output]);
     let count = 0;
     const extracted = new Map<string, Buffer>();
     const walk = (directory: string, prefix = ""): void => {

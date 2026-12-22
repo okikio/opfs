@@ -1520,6 +1520,24 @@ export const proofs: readonly ProofType[] = [
     "Selected LZMA-Alone and raw LZMA1/LZMA2 checks.",
     "tests/codec/lzma.test.ts",
   ),
+  {
+    id: "lzma-alone-cargo",
+    records: ["codec-lzma-alone"],
+    lanes: ["cargo_scalar"],
+    component: true,
+    scope:
+      "The Rust exact-size LZMA-Alone reader accepts known-size native streams without end markers and requires a marker when the codec header omits the size.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "alloc", "lzma_alone"]],
+  },
+  ...([["scalar", "-simd128"], ["simd", "+simd128"]] as const).map(([profile, target]): ProofType => ({
+    id: `lzma-alone-wasi-${profile}`,
+    records: ["codec-lzma-alone"],
+    lanes: ["wasi_host"],
+    component: true,
+    scope: `Node WASI Preview 1 verifies LZMA-Alone known-size and required-marker termination with ${target}.`,
+    commands: [["node", "tools/catalog/wasi.ts", "alloc", "lzma_alone"]],
+    env: { RUSTFLAGS: `-C target-feature=${target}` },
+  })),
   restricted(
     "snappy-ts",
     ["compression-snappy", "codec-snappy-framed"],
@@ -1856,7 +1874,7 @@ export const proofs: readonly ProofType[] = [
     ...restricted(
       "xar-ts",
       ["archive-xar"],
-      "Apple-profile XAR index and member reads with zlib TOCs, zlib and BZip2 members, and complete codec trailer and member integrity checks.",
+      "Apple-profile XAR index and member reads with zlib TOCs, zlib, BZip2 and LZMA-Alone members, and complete codec trailer and member integrity checks.",
       "tests/archive/xar.test.ts",
     ),
     component: true,
@@ -1874,7 +1892,7 @@ export const proofs: readonly ProofType[] = [
     records: ["archive-xar"],
     lanes: ["cargo_scalar"],
     scope:
-      "Apple XAR1 indexes, verified TOC checksums and selected stored, zlib and BZip2 member reads from native archives.",
+      "Apple XAR1 indexes, verified TOC checksums and selected stored, zlib, BZip2 and LZMA-Alone member reads from native archives.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "xar", "xar_index"]],
   },
   {
@@ -1884,6 +1902,15 @@ export const proofs: readonly ProofType[] = [
     component: true,
     scope: "Apple BZip2 members verify embedded block CRCs even when optional XAR member digests are disabled.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "xar", "xar_bzip"]],
+  },
+  {
+    id: "xar-lzma-termination",
+    records: ["archive-xar", "codec-lzma-alone"],
+    lanes: ["cargo_scalar"],
+    component: true,
+    scope:
+      "A native LZMA-Alone XAR member verifies exact termination and matching sizes. Truncated input and excessive dictionaries are refused before selected bytes are published.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "xar", "xar_lzma"]],
   },
   {
     id: "xar-range-cargo",
@@ -1902,7 +1929,7 @@ export const proofs: readonly ProofType[] = [
     lanes: [lane],
     component: true,
     scope:
-      "Native Cargo batch reads reuse one verified index and match serial receipts across up to four lanes. Tests cover aggregate admission, checksum failure ordering, and stored, zlib and BZip2 members.",
+      "Native Cargo batch reads reuse one verified index and match serial receipts across up to four lanes. Tests cover aggregate admission, checksum failure ordering, and stored, zlib, BZip2 and LZMA-Alone members.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", features, "xar_parallel"]],
   })),
   {
@@ -1975,7 +2002,7 @@ export const proofs: readonly ProofType[] = [
     lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
     component: true,
     scope:
-      "Private scalar and SIMD Wasm index and read verified zlib and BZip2 XAR ranges from file, inline and gzip artifacts in Node and browsers.",
+      "Private scalar and SIMD Wasm index and read verified zlib, BZip2 and LZMA-Alone XAR ranges from file, inline and gzip artifacts in Node and browsers.",
     commands: [
       ["node", "--test", "tests/native/xar.test.ts"],
       ["mise", "run", "test:browser", "--", "xar.spec.ts"],
@@ -1996,7 +2023,7 @@ export const proofs: readonly ProofType[] = [
     ],
     component: true,
     scope:
-      "Browsers read verified zlib and BZip2 XAR members in dedicated Workers with restricted TypeScript, private Wasm over both transports, and one lane using imported shared Wasm memory. Failures retire the Worker.",
+      "Browsers read verified zlib, BZip2 and LZMA-Alone XAR members in dedicated Workers with restricted TypeScript, private Wasm over both transports, and one lane using imported shared Wasm memory. Failures retire the Worker.",
     commands: [["mise", "run", "test:browser", "--", "xar-worker.spec.ts"]],
   },
   {

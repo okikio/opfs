@@ -78,7 +78,13 @@ stream CRCs and require exact decoded size and physical EOF. These checks apply 
 controls the separate XAR member digests. The TypeScript reader charges BZip2 transform and replay work to the read's
 decoded budget. The Rust reader also caps BZip2 block count, scratch memory, intermediate bytes, and decoder steps. A
 compressed preview decodes the entire member before returning the requested bytes. BZip2 members remain outside the
-random-access source API. LZMA, encryption, inline content, and whole-heap transforms remain open format profiles.
+random-access source API.
+
+Libarchive uses `application/x-lzma` for LZMA-Alone members. A known size in the codec header must match the TOC. An
+unknown size requires a codec end marker, and both forms must consume the exact packed extent and produce the declared
+number of bytes. The member reader admits dictionaries up to 8 MiB and bounds range decisions and decoder work.
+LZMA-Alone supplies structural termination only. The two XAR digests supply member integrity when declared and verified.
+XZ members, encryption, inline content, and whole-heap transforms remain open format profiles.
 
 File IDs and logical paths must be unique. Names are single UTF8 components; empty names, dot components, slash,
 backslash, control characters, and encoded-name attributes are refused. Paths are metadata, never host destinations.

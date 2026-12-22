@@ -135,13 +135,14 @@ mod index {
     use super::*;
     use std::{cell::RefCell, format, string::String, vec::Vec};
 
+    const LZMA: &[u8] = include_bytes!("../../tests/fixtures/xar/libarchive-lzma-sha1.xar");
     const BZIP: &[u8] = include_bytes!("../../tests/fixtures/xar/apple-bzip2-sha1.xar");
     const SHA1: &[u8] = include_bytes!("../../tests/fixtures/xar/apple-stored-sha1.xar");
     const SHA512: &[u8] = include_bytes!("../../tests/fixtures/xar/apple-stored-sha512.xar");
 
     #[test]
     fn xar_range_reads_only_header_toc_digest_then_selected_bytes() {
-        for archive in [SHA1, ARCHIVE, SHA512, BZIP] {
+        for archive in [SHA1, ARCHIVE, SHA512, BZIP, LZMA] {
             let requests = RefCell::new(Vec::new());
             let mut history = vec![0; 32768];
             let mut index = RangeIndex::open(
@@ -169,7 +170,12 @@ mod index {
             );
             let native = Index::open(archive, &mut history, IndexLimits::default()).unwrap();
             assert_eq!(index.entries(), native.entries());
-            let data = native.entries()[3].data.as_ref().unwrap();
+            let hello = native
+                .entries()
+                .iter()
+                .position(|entry| entry.path == "hello.txt")
+                .unwrap();
+            let data = native.entries()[hello].data.as_ref().unwrap();
             let stored = data.encoding == Encoding::Stored;
             let size = (data.range.end - data.range.start) as usize;
             let member = heap + data.range.start;
@@ -179,7 +185,7 @@ mod index {
             };
             requests.borrow_mut().clear();
             let mut preview = [0; 7];
-            let received = index.read(3, 9..16, &mut preview, &mut history, limits).unwrap();
+            let received = index.read(hello, 9..16, &mut preview, &mut history, limits).unwrap();
             assert_eq!(&preview, b"XAR ora");
             assert_eq!(
                 &*requests.borrow(),
@@ -188,19 +194,19 @@ mod index {
             let mut expected = [0; 7];
             assert_eq!(
                 received,
-                native.read(3, 9..16, &mut expected, &mut history, limits).unwrap()
+                native.read(hello, 9..16, &mut expected, &mut history, limits).unwrap()
             );
             assert_eq!(preview, expected);
 
             requests.borrow_mut().clear();
             let tight = ReadLimits { packed: 0, ..limits };
             assert_eq!(
-                index.read(3, 9..16, &mut preview, &mut history, tight),
+                index.read(hello, 9..16, &mut preview, &mut history, tight),
                 Err(IndexError::Limit.into())
             );
             assert!(requests.borrow().is_empty());
             index
-                .read(3, 9..16, &mut preview, &mut history, ReadLimits::default())
+                .read(hello, 9..16, &mut preview, &mut history, ReadLimits::default())
                 .unwrap();
             assert_eq!(&*requests.borrow(), &[(member, size)]);
         }
@@ -267,6 +273,7 @@ mod index {
             (SHA1, Checksum::Sha1, Encoding::Stored),
             (ARCHIVE, Checksum::Sha256, Encoding::Zlib),
             (BZIP, Checksum::Sha1, Encoding::Bzip),
+            (LZMA, Checksum::Sha1, Encoding::Lzma),
             (SHA512, Checksum::Sha512, Encoding::Stored),
         ] {
             let mut history = vec![0; 32768];
@@ -275,13 +282,23 @@ mod index {
             let entries = index.entries();
             assert_eq!(
                 entries.iter().map(|entry| entry.path.as_str()).collect::<Vec<_>>(),
-                ["empty", "nested", "nested/data.bin", "hello.txt"]
+                if encoding == Encoding::Lzma {
+                    ["empty", "hello.txt", "nested", "nested/data.bin"]
+                } else {
+                    ["empty", "nested", "nested/data.bin", "hello.txt"]
+                }
             );
-            assert_eq!(entries[1].kind, "directory");
-            assert_eq!(entries[2].data.as_ref().unwrap().encoding, encoding);
+            let nested = entries.iter().position(|entry| entry.path == "nested").unwrap();
+            let data = entries
+                .iter()
+                .position(|entry| entry.path == "nested/data.bin")
+                .unwrap();
+            let hello = entries.iter().position(|entry| entry.path == "hello.txt").unwrap();
+            assert_eq!(entries[nested].kind, "directory");
+            assert_eq!(entries[data].data.as_ref().unwrap().encoding, encoding);
             let mut output = [0u8; 768];
             let receipt = index
-                .read(2, 0..768, &mut output, &mut history, ReadLimits::default())
+                .read(data, 0..768, &mut output, &mut history, ReadLimits::default())
                 .unwrap();
             assert_eq!(output, core::array::from_fn(|index| (index % 256) as u8));
             assert_eq!(receipt.archived, ChecksumStatus::Verified);
@@ -291,23 +308,23 @@ mod index {
                 verify_checksums: false,
                 ..ReadLimits::default()
             };
-            let receipt = index.read(3, 9..16, &mut preview, &mut history, limits).unwrap();
+            let receipt = index.read(hello, 9..16, &mut preview, &mut history, limits).unwrap();
             assert_eq!(&preview, b"XAR ora");
             assert_eq!(receipt.archived, ChecksumStatus::Pending);
             assert_eq!(receipt.extracted, ChecksumStatus::Pending);
             assert_eq!(receipt.decoded, if encoding == Encoding::Stored { 7 } else { 20 });
             assert_eq!(
-                index.read(1, 0..0, &mut [], &mut history, limits),
+                index.read(nested, 0..0, &mut [], &mut history, limits),
                 Err(IndexError::Profile)
             );
             let reversed = core::ops::Range { start: 16, end: 9 };
             assert_eq!(
-                index.read(3, reversed, &mut preview, &mut history, limits),
+                index.read(hello, reversed, &mut preview, &mut history, limits),
                 Err(IndexError::Extent)
             );
             #[cfg(target_pointer_width = "32")]
             assert_eq!(
-                index.read(3, 0..(u32::MAX as u64 + 1), &mut preview, &mut history, limits),
+                index.read(hello, 0..(u32::MAX as u64 + 1), &mut preview, &mut history, limits),
                 Err(IndexError::Extent)
             );
             assert_eq!(index.read(0, 0..0, &mut [], &mut history, limits).unwrap().written, 0);
@@ -321,46 +338,23 @@ mod index {
 
         #[test]
         fn xar_parallel_preserves_selection_order_and_serial_receipts() {
-            let selections = [
-                Selection {
-                    entry: 3,
-                    offset: 9,
-                    length: 7,
-                },
-                Selection {
-                    entry: 0,
-                    offset: 0,
-                    length: 0,
-                },
-                Selection {
-                    entry: 2,
-                    offset: 250,
-                    length: 64,
-                },
-                Selection {
-                    entry: 3,
-                    offset: 2,
-                    length: 11,
-                },
-                Selection {
-                    entry: 2,
-                    offset: 0,
-                    length: 768,
-                },
-                Selection {
-                    entry: 3,
-                    offset: 9,
-                    length: 7,
-                },
-                Selection {
-                    entry: 2,
-                    offset: 750,
-                    length: 18,
-                },
+            let paths = [
+                ("hello.txt", 9, 7),
+                ("empty", 0, 0),
+                ("nested/data.bin", 250, 64),
+                ("hello.txt", 2, 11),
+                ("nested/data.bin", 0, 768),
+                ("hello.txt", 9, 7),
+                ("nested/data.bin", 750, 18),
             ];
-            for archive in [SHA1, ARCHIVE, SHA512, BZIP] {
+            for archive in [SHA1, ARCHIVE, SHA512, BZIP, LZMA] {
                 let mut history = vec![0; 32768];
                 let index = Index::open(archive, &mut history, IndexLimits::default()).unwrap();
+                let selections = paths.map(|(path, offset, length)| Selection {
+                    entry: index.entries().iter().position(|entry| entry.path == path).unwrap(),
+                    offset,
+                    length,
+                });
                 let expected: Vec<_> = selections
                     .iter()
                     .map(|selection| {
@@ -455,6 +449,53 @@ mod index {
                 );
             }
         }
+    }
+
+    #[test]
+    fn xar_lzma_checks_exact_size_dictionary_and_marker_before_publication() {
+        use crate::lzma::{AloneError, decode_alone};
+
+        let mut history = vec![0; 32768];
+        let index = Index::open(LZMA, &mut history, IndexLimits::default()).unwrap();
+        let data = index
+            .entries()
+            .iter()
+            .find(|entry| entry.path == "hello.txt")
+            .unwrap()
+            .data
+            .as_ref()
+            .unwrap();
+        let base = index.heap_offset();
+        let packed = &LZMA[base + data.range.start as usize..base + data.range.end as usize];
+        let mut output = [0; 20];
+        assert_eq!(decode_alone(packed, &mut output), Ok(()));
+        assert_eq!(&output, b"authored XAR oracle\n");
+
+        let mut known = packed.to_vec();
+        known[5..13].copy_from_slice(&20u64.to_le_bytes());
+        assert_eq!(decode_alone(&known, &mut output), Ok(()));
+        assert_eq!(decode_alone(&known, &mut [0; 21]), Err(AloneError::Size));
+        assert_eq!(decode_alone(packed, &mut [0; 21]), Err(AloneError::Size));
+        assert_eq!(decode_alone(packed, &mut [0; 19]), Err(AloneError::Size));
+
+        let mut trailing = packed.to_vec();
+        trailing.push(0);
+        assert_eq!(decode_alone(&trailing, &mut output), Err(AloneError::Trailing));
+        known[1..5].copy_from_slice(&((8u32 << 20) + 1).to_le_bytes());
+        assert_eq!(decode_alone(&known, &mut output), Err(AloneError::Limit));
+
+        let mut damaged = unsigned(&format!(
+            "<xar><toc><file id='1'><name>f</name><type>file</type><data><offset>0</offset><length>{}</length><size>20</size><encoding style='application/x-lzma'/></data></file></toc></xar>",
+            packed.len() - 1,
+        ));
+        damaged.extend_from_slice(&packed[..packed.len() - 1]);
+        let damaged = Index::open(&damaged, &mut history, IndexLimits::default()).unwrap();
+        let mut preview = [7; 7];
+        assert!(matches!(
+            damaged.read(0, 9..16, &mut preview, &mut history, ReadLimits::default()),
+            Err(IndexError::Lzma(AloneError::Kernel(_)))
+        ));
+        assert_eq!(preview, [7; 7]);
     }
 
     #[test]

@@ -58,6 +58,8 @@ pub enum IndexError {
     Frame(Error),
     /// BZip2 member framing or transform failed.
     Bzip(crate::bzip::stream::Error),
+    /// LZMA-Alone member framing or range decoding failed.
+    Lzma(crate::lzma::AloneError),
     /// An XML syntax, hierarchy, or field error.
     Xml,
     /// An unsupported XML or archive feature.
@@ -85,6 +87,8 @@ pub enum Encoding {
     Zlib,
     /// Apple's application/x-bzip2 label carries one BZip2 member.
     Bzip,
+    /// The application/x-lzma label carries one LZMA-Alone stream.
+    Lzma,
     /// A method whose payload format is outside this reader's profile.
     Other(String),
 }
@@ -440,6 +444,7 @@ impl Builder {
             }
             Some("application/x-gzip") => Encoding::Zlib,
             Some("application/x-bzip2") => Encoding::Bzip,
+            Some("application/x-lzma") => Encoding::Lzma,
             Some(label) => Encoding::Other(label.into()),
         };
         Ok(Data {

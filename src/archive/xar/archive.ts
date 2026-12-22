@@ -12,7 +12,7 @@ import type {
   XarReadOptionsType,
   XarReadType,
 } from "./types.ts";
-import { algorithm, check, collect, inflate, unbzip, XarBudget } from "./work.ts";
+import { algorithm, check, collect, inflate, unbzip, unlzma, XarBudget } from "./work.ts";
 import type { DataType } from "./work.ts";
 
 /** What `openXar` hands to the archive after it has parsed the TOC. */
@@ -75,7 +75,8 @@ export class Archive implements XarArchive {
     }
     const stored = extent.encoding === "application/octet-stream";
     const bzip = extent.encoding === "application/x-bzip2";
-    if (!stored && !bzip && extent.encoding !== "application/x-gzip") {
+    const lzma = extent.encoding === "application/x-lzma";
+    if (!stored && !bzip && !lzma && extent.encoding !== "application/x-gzip") {
       throw unsupported(`XAR member encoding ${extent.encoding} is unsupported.`);
     }
     const verify = call.verify !== false && (!!archived || !!extracted);
@@ -97,11 +98,10 @@ export class Archive implements XarArchive {
       heap + extent.offset + (complete ? 0 : offset),
       complete ? extent.length : length,
     );
-    const bytes = stored
-      ? packed
-      : bzip
-      ? await unbzip(packed, size, work, signal)
-      : await inflate(packed, size, signal);
+    let bytes = packed;
+    if (bzip) bytes = await unbzip(packed, size, work, signal);
+    else if (lzma) bytes = await unlzma(packed, size, work, signal);
+    else if (!stored) bytes = await inflate(packed, size, signal);
     if (verify && archived) {
       await check(packed, archived, subtle!, signal);
       a = "verified";

@@ -35,4 +35,5 @@ spawn(executable, [
   join(fixtures, "apple-stored-sha1.xar"),
   join(fixtures, "apple-stored-sha512.xar"),
   join(fixtures, "apple-bzip2-sha1.xar"),
+  join(fixtures, "libarchive-lzma-sha1.xar"),
 ]);

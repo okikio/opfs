@@ -4,6 +4,7 @@ import type { XmlElement } from "@std/xml/types";
 import type { ByteSource } from "../../source.ts";
 import { close } from "../../close.ts";
 import { createBzipDecoder } from "../../codec/bzip/mod.ts";
+import { createLzmaDecoder } from "../../codec/lzma/mod.ts";
 import { decompressStream } from "../../codec/native.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
@@ -180,25 +181,54 @@ export async function unbzip(
   work: XarBudget,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
-  const decoder = createBzipDecoder({
+  const decoder = createBzipDecoder(packedSource(bytes), codecLimits(bytes.length, size, work, signal));
+  return await exact(decoder.stream, size, decoder.finished);
+}
+
+/** Decode one LZMA-Alone member with agreeing container and codec widths. */
+export async function unlzma(
+  bytes: Uint8Array,
+  size: number,
+  work: XarBudget,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  if (bytes.length < 13) throw invalid("XAR LZMA member has a truncated header.");
+  const declared = new DataView(bytes.buffer, bytes.byteOffset, 13).getBigUint64(5, true);
+  if (declared !== 0xffffffffffffffffn && declared !== BigInt(size)) {
+    throw invalid("XAR LZMA header size disagrees with TOC.");
+  }
+  const decoder = createLzmaDecoder(packedSource(bytes), {
+    ...codecLimits(bytes.length, size, work, signal),
+    format: "alone",
+  });
+  return await exact(decoder.stream, size, decoder.finished);
+}
+
+/** The archive already owns and admitted this complete packed extent. */
+function packedSource(bytes: Uint8Array): ByteSource {
+  return {
     size: bytes.length,
     stability: "immutable",
     async read(offset, count) {
       return bytes.subarray(offset, offset + count);
     },
-  }, {
+  };
+}
+
+/** Charge internal decode work to the owning archive read without charging its source and output twice. */
+function codecLimits(packed: number, size: number, work: XarBudget, signal?: AbortSignal) {
+  return {
     ...(signal ? { signal } : {}),
-    maxSourceBytes: bytes.length,
+    maxSourceBytes: packed,
     maxDecodedBytes: Math.min(64 * 1024 * 1024, work.limits.maxDecodedBytes - work.inspect().decodedBytes),
     maxOutputBytes: size,
     ledger: {
-      reserve(kind, count) {
+      reserve(kind: keyof FormatWorkType, count: number) {
         if (kind === "decodedBytes") work.decoded(count);
       },
       inspect: () => work.inspect(),
     },
-  });
-  return await exact(decoder.stream, size, decoder.finished);
+  };
 }
 
 /** Keep decoded bytes private and join the codec before returning the admitted allocation. */

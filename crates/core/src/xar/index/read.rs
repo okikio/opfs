@@ -3,7 +3,7 @@
 use alloc::borrow::Cow;
 use core::ops::Range;
 
-use crate::{bzip::stream as bzip, deflate};
+use crate::{bzip::stream as bzip, deflate, lzma};
 
 use super::{
     Catalog, Data, Digest, Encoding, Error, Index, IndexError, SourceError, matches_digest, source, xml::extent,
@@ -219,6 +219,16 @@ impl ReadPlan<'_> {
             Encoding::Bzip => {
                 scratch = alloc::vec![0; self.decoded];
                 decode_bzip(&packed, &mut scratch, self.limits.blocks)?;
+                scratch.as_slice()
+            }
+            Encoding::Lzma => {
+                scratch = alloc::vec![0; self.decoded];
+                lzma::decode_alone(&packed, &mut scratch).map_err(|error| match error {
+                    lzma::AloneError::Limit => IndexError::Limit,
+                    lzma::AloneError::Profile => IndexError::Profile,
+                    lzma::AloneError::Size => IndexError::Frame(Error::Size),
+                    _ => IndexError::Lzma(error),
+                })?;
                 scratch.as_slice()
             }
             Encoding::Other(_) => return Err(IndexError::Profile.into()),

@@ -82,8 +82,9 @@ describe("Apple-profile XAR1 bounded heap preview", () => {
       expect([...result.bytes]).toEqual([250, 251, 252, 253, 254, 255, 0, 1, 2]);
       expect(result.archived).toBe("pending");
       expect(result.extracted).toBe("pending");
-      if (object.compression === "bzip2") expect(result.work.decodedBytes).toBeGreaterThan(768);
-      else expect(result.work.decodedBytes).toBe(object.compression === "none" ? 9 : 768);
+      if (object.compression === "bzip2" || object.compression === "lzma") {
+        expect(result.work.decodedBytes).toBeGreaterThan(768);
+      } else expect(result.work.decodedBytes).toBe(object.compression === "none" ? 9 : 768);
       const empty = await archive.read(entry.id, { offset: entry.data!.size, length: 0 });
       expect(empty.archived).toBe("verified");
       expect(empty.work.sourceBytes).toBe(entry.data!.length);
@@ -204,6 +205,30 @@ describe("Apple-profile XAR1 bounded heap preview", () => {
     const bad = await from(corrupt);
     await expect(bad.read(0, range)).rejects.toThrow("CRC mismatch");
     expect(() => good.source(0)).toThrow("Only stored");
+  });
+
+  it("checks LZMA-Alone size, dictionary and exact termination for a preview", async () => {
+    const native = fixture.objects.find(({ compression }) => compression === "lzma")!;
+    const bytes = decodeBase64(native.base64);
+    const index = await open(source(bytes));
+    const { data: extent } = index.entries.find(({ path }) => path === "hello.txt")!;
+    const packed = bytes.slice(index.heapOffset + extent!.offset, index.heapOffset + extent!.offset + extent!.length);
+    const from = async (input: Uint8Array, size = 20) =>
+      await open(source(authored(file(data("", size, input.length, 0, "application/x-lzma")), input)));
+    const range = { offset: 9, length: 7, verify: false };
+    const exact = await from(packed);
+    expect((await exact.read(0, range)).bytes).toEqual(encode("XAR ora"));
+    await expect(exact.read(0, { ...range, maxDecodedBytes: 20 })).rejects.toThrow("Decoded byte limit");
+
+    const known = packed.slice();
+    new DataView(known.buffer).setBigUint64(5, 20n, true);
+    expect((await (await from(known)).read(0, range)).bytes).toEqual(encode("XAR ora"));
+    await expect((await from(known, 21)).read(0, range)).rejects.toThrow("header size disagrees");
+    await expect((await from(packed, 21)).read(0, range)).rejects.toThrow("length disagrees");
+    await expect((await from(packed.slice(0, -1))).read(0, range)).rejects.toThrow(/(truncated|ended)/i);
+    await expect((await from(Uint8Array.of(...packed, 0))).read(0, range)).rejects.toThrow("trailing bytes");
+    new DataView(known.buffer).setUint32(1, (8 << 20) + 1, true);
+    await expect((await from(known)).read(0, range)).rejects.toThrow("dictionary limit");
   });
 
   it("distinguishes digest mismatch, pending, absent and unsupported checksum algorithms", async () => {

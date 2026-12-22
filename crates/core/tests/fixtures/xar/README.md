@@ -22,3 +22,9 @@ the receipt. It verifies the compressed TOC digest and both stored and decoded m
 `26ed64897e69c7bfcfa1e10e173f2d03fef5ca822d146a4cf422c81ac94a7c2f`. Apple `xar` and `bsdtar` both extracted the full
 original files. The archive labels the 62-byte encoded `hello.txt` member `application/x-bzip2`. Its decoded content is
 the 20-byte text in the same independent receipt.
+
+`libarchive-lzma-sha1.xar` comes from the `lzma` record in the independent receipt. Its SHA-256 is
+`9ba25d82d11ed2dcee616c3f9da9fa65614433de0b2c908345a91fdfced4fe9c`. Libarchive 3.7.4 wrote and extracted the full
+archive. Python's liblzma-backed LZMA-Alone decoder also reproduced the original member bytes from the TOC extents. The
+44-byte `hello.txt` member and 258-byte `nested/data.bin` member both declare unknown sizes in their LZMA-Alone headers
+and terminate with end markers. Libarchive's TOC orders `hello.txt` before `nested`.
