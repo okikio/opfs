@@ -4,16 +4,16 @@ import { encodeLzipPayload } from "../codec/lzma/encode.ts";
 import { FormatBudget, type FormatLimitsType } from "../format/budget.ts";
 import { FormatError } from "../format/error.ts";
 import { crc32 } from "../hash.ts";
+import { checkLzipWritten, lzipBufferedBytes, lzipMemberInputBytes, lzipMinimumBytes } from "../native/lzip.ts";
+import type { NativeOptionsType } from "../native/types.ts";
 import type { ByteSource } from "../source.ts";
 
 const headerBytes = 6;
 const trailerBytes = 20;
-const minimumBytes = 36;
 const defaultMemberBytes = 1 << 20;
-const maximumMemberBytes = 8 << 20;
 
 /** Limits for writing complete, independently decodable Lzip members. */
-export interface LzipWriteOptionsType extends FormatLimitsType {
+export interface LzipWriteOptionsType extends FormatLimitsType, NativeOptionsType {
   /** Plaintext per member, from 1 byte to 8 MiB. Defaults to 1 MiB. */
   readonly memberBytes?: number;
   /** Stop before reading or publishing the next member. */
@@ -22,8 +22,7 @@ export interface LzipWriteOptionsType extends FormatLimitsType {
 
 /** Encode into a capped member buffer, keeping room for its CRC and size trailer. */
 function packet(input: Uint8Array, limit: number, admit: (bytes: number) => void): Uint8Array<ArrayBuffer> {
-  if (limit < minimumBytes) throw new FormatError("budget-exceeded", "Lzip member exceeds the output limit.");
-  let bytes = new Uint8Array(Math.min(limit, Math.max(minimumBytes, Math.min(input.length + minimumBytes, 65536))));
+  let bytes = new Uint8Array(Math.min(limit, Math.min(input.length + lzipMinimumBytes, 65536)));
   bytes.set([0x4c, 0x5a, 0x49, 0x50, 1, 16]); // LZIP, version 1, 64 KiB dictionary.
   let at = headerBytes;
   encodeLzipPayload(input, (byte) => {
@@ -48,13 +47,15 @@ function packet(input: Uint8Array, limit: number, admit: (bytes: number) => void
  * Yield owned version 1 members in source order. A zero-byte source yields one
  * empty member. The caller retains the source. Closing the iterator prevents
  * future reads. Publish a destination only after the iterator completes.
+ * A supplied native writer encodes one member synchronously. Cancellation is
+ * checked before and after that call. Backends without a writer use TypeScript.
  */
 export async function* writeLzip(
   source: ByteSource,
-  { memberBytes = defaultMemberBytes, signal, ...limits }: LzipWriteOptionsType = {},
+  { memberBytes = defaultMemberBytes, native, signal, ...limits }: LzipWriteOptionsType = {},
 ): AsyncGenerator<Uint8Array<ArrayBuffer>> {
   signal?.throwIfAborted();
-  if (!Number.isSafeInteger(memberBytes) || memberBytes < 1 || memberBytes > maximumMemberBytes) {
+  if (!Number.isSafeInteger(memberBytes) || memberBytes < 1 || memberBytes > lzipMemberInputBytes) {
     throw new RangeError("Invalid Lzip member size.");
   }
   const { size, stability } = source;
@@ -70,16 +71,26 @@ export async function* writeLzip(
     throw new FormatError("budget-exceeded", "Lzip source exceeds the write policy.");
   }
   const admit = (bytes: number) => budget.output(bytes);
+  const encode = native?.writeLzipMember?.bind(native);
   for (let index = 0; index < count; index++) {
     const offset = index * memberBytes;
     const length = Math.min(memberBytes, size - offset);
     signal?.throwIfAborted();
     const remaining = budget.limits.maxOutputBytes - budget.inspect().outputBytes;
-    if (remaining < minimumBytes) throw new FormatError("budget-exceeded", "Lzip member exceeds the output limit.");
+    if (remaining < lzipMinimumBytes) throw new FormatError("budget-exceeded", "Lzip member exceeds the output limit.");
     budget.decoded(length);
     const read = budget.read(offset, length);
     const input = await (signal ? raceAbort(read, signal) : read);
     signal?.throwIfAborted();
-    yield packet(input, remaining, admit);
+    if (!encode) {
+      yield packet(input, remaining, admit);
+      continue;
+    }
+    const capacity = Math.min(remaining, lzipBufferedBytes);
+    const bytes = encode(input, capacity);
+    signal?.throwIfAborted();
+    checkLzipWritten(bytes.length, capacity);
+    admit(bytes.length);
+    yield bytes;
   }
 }

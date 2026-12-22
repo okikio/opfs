@@ -11,6 +11,24 @@ can index the output and decode each member independently. An empty source produ
 interrupted write can leave a valid prefix of the intended file, so publish the destination only after iteration
 finishes.
 
+Pass `{ native }` to use a compatible Node-API addon or a C ABI backend opened with `{ lzipWrite: true }`. Each native
+call writes one complete member synchronously within the remaining output budget. If the backend does not expose a Lzip
+writer, the portable implementation still handles the request.
+
+```ts
+import { writeLzip } from "@okikio/opfs/archive/lzip";
+import type { Native } from "@okikio/opfs/native/types";
+import { createByteSource } from "@okikio/opfs/source";
+
+export async function pack(bytes: Uint8Array, native?: Native) {
+  const source = createByteSource(bytes);
+  const members = await Array.fromAsync(
+    writeLzip(source, { ...(native && { native }), maxOutputBytes: 8 * 1024 * 1024 }),
+  );
+  return new Blob(members, { type: "application/lzip" });
+}
+```
+
 Native C consumers can write one member with `opfs_lzip_write_member` from `opfs_lzip.h`. Pass caller-owned output
 storage and use the positive return value as the exact member length. A negative status leaves the destination
 untouched. The caller can retry with a larger buffer when the input and output bounds permit it.

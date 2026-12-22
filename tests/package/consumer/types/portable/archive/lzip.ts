@@ -6,6 +6,7 @@ import {
   writeLzip,
 } from "@okikio/opfs/archive/lzip";
 import { readSharedLzipBatch, type SharedLzipOptionsType } from "@okikio/opfs/native/shared";
+import type { Native } from "@okikio/opfs/native/types";
 import type { ByteSource } from "@okikio/opfs/source";
 
 declare const source: Uint8Array;
@@ -22,7 +23,8 @@ const selected: Promise<Uint8Array<ArrayBuffer>[]> = readSharedLzipBatch(archive
 readSharedLzipBatch(archive, ["1"], shared);
 void selected;
 
-const limits: LzipWriteOptionsType = { memberBytes: 65536, maxOutputBytes: 131072 };
+declare const native: Native;
+const limits: LzipWriteOptionsType = { memberBytes: 65536, maxOutputBytes: 131072, native };
 const packets: AsyncIterable<Uint8Array<ArrayBuffer>> = writeLzip(archive, limits);
 // @ts-expect-error Member size is counted in plaintext bytes.
 writeLzip(archive, { memberBytes: "65536" });

@@ -1811,12 +1811,22 @@ export const proofs: readonly ProofType[] = [
   {
     id: "lzip-write-c-abi",
     records: ["codec-lzip"],
-    lanes: ["c_abi"],
+    lanes: ["c_abi", "napi_rs"],
     component: true,
     scope:
-      "A C consumer writes a version 1 member byte-identical to the XZ-verified fixture, decodes an empty member, and checks that a short destination stays untouched and a successful call leaves its unused suffix intact.",
+      "The C consumer writes a version 1 member matching the XZ-verified fixture and checks destination preservation. The public archive API writes the same bytes through Node-API and opt-in FFI, verifies empty output, refuses a second member that exceeds the aggregate byte budget, and falls back for older native builds.",
     prerequisite: ["mise", "run", "build:native"],
-    commands: [["node", "tools/native/lzip-c.ts"]],
+    commands: [
+      ["node", "tools/native/lzip-c.ts"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern=Lzip",
+        "tests/native/addon.native.test.ts",
+        "tests/native/ffi.native.test.ts",
+      ],
+    ],
   },
   {
     id: "lzip-member-private-wasm",

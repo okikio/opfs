@@ -520,12 +520,12 @@ pub struct SnappyChunk {
     pub bytes: Uint8Array,
 }
 
-/// A verified Lzip member or a negative ABI status.
+/// Owned Lzip output or a negative ABI status.
 #[napi(object)]
 pub struct LzipMember {
     /// Zero on success.
     pub status: i32,
-    /// Owned decoded bytes. An error returns an empty array.
+    /// Owned encoded or decoded bytes. An error returns an empty array.
     pub bytes: Uint8Array,
 }
 
@@ -538,9 +538,27 @@ pub fn lzip_member(
     length: f64,
 ) -> napi::Result<LzipMember> {
     let source = borrow_array_buffer(source)?;
-    let decoded = buffer_extent(&source, offset, size)
-        .and_then(|member| opfs_core::lzip::binding::read(member, native_u32(length)?));
-    Ok(match decoded {
+    Ok(lzip_result(buffer_extent(&source, offset, size).and_then(|member| {
+        opfs_core::lzip::binding::read(member, native_u32(length)?)
+    })))
+}
+
+/// Encode one complete Lzip member from a borrowed plain ArrayBuffer.
+#[napi]
+pub fn lzip_write_member(
+    #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+    offset: f64,
+    size: f64,
+    capacity: f64,
+) -> napi::Result<LzipMember> {
+    let source = borrow_array_buffer(source)?;
+    Ok(lzip_result(buffer_extent(&source, offset, size).and_then(|input| {
+        opfs_core::lzip::binding::write(input, native_u32(capacity)?)
+    })))
+}
+
+fn lzip_result(result: Result<Vec<u8>, i32>) -> LzipMember {
+    match result {
         Ok(bytes) => LzipMember {
             status: 0,
             bytes: bytes.into(),
@@ -549,7 +567,7 @@ pub fn lzip_member(
             status,
             bytes: Vec::new().into(),
         },
-    })
+    }
 }
 
 /// Verify a Snappy data chunk borrowed from a plain ArrayBuffer.
