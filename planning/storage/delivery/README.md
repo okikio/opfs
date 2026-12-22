@@ -97,7 +97,8 @@ Node-API writers accept tagged and out-of-band presets for either block mode. Th
 interoperate with liblz4 in portable TypeScript. The legacy reader also uses C ABI, Node-API and private Wasm block
 kernels. Cargo owns incremental legacy framing with borrowed or allocated buffers, and complete buffers use scoped
 native threads. Scalar and SIMD WASI exercise the same incremental codec. C ABI, Node-API and private Wasm expose
-incremental whole-frame legacy sessions. The buffered threaded bindings, Workers and legacy sequence paths remain open.
+incremental whole-frame legacy sessions. C ABI and Node-API also read and write complete legacy buffers on native
+threads. Legacy Workers and sequence paths remain open.
 
 The first LZ4 writer produces interoperable modern frames with independent compressed or stored blocks, optional block
 and content checksums, and optional declared size. The portable TypeScript proof checks budgeted streaming and compares

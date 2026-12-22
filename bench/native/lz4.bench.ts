@@ -58,6 +58,7 @@ const kernels = await backends({
   lz4WriteDictionary: true,
   lz4WriteDictionaryParallel: true,
   lz4Legacy: true,
+  lz4LegacyParallel: true,
 });
 const byName = new Map(kernels.map((native) => [native.backend, native]));
 const names = ["independent", "dependent", "block7"] as const;
@@ -196,6 +197,30 @@ bench("lz4 legacy read / $backend", function* (state: BenchState<{ backend: Nati
     do_not_optimize(await reader.finished);
   };
 }).args({ backend: legacyBackends.map(({ backend }) => backend) });
+
+const bufferedLegacy = kernels.filter(({ readLegacyLz4FrameParallel, writeLegacyLz4FrameParallel }) =>
+  readLegacyLz4FrameParallel !== undefined && writeLegacyLz4FrameParallel !== undefined
+);
+if (bufferedLegacy.length) {
+  const plain = new Uint8Array(32 * 1024 * 1024).fill(77);
+  const reference = createLegacyLz4Encoder(input(plain));
+  const wire = new Uint8Array(await new Response(reference.stream).arrayBuffer());
+  await reference.finished;
+  bench("lz4 legacy buffered write / $backend $workers", function* (
+    state: BenchState<{ backend: Native["backend"]; workers: number }>,
+  ) {
+    const write = byName.get(state.get("backend"))!.writeLegacyLz4FrameParallel!;
+    const options = { workers: state.get("workers") };
+    yield () => do_not_optimize(write(plain, wire.length, options));
+  }).args({ backend: bufferedLegacy.map(({ backend }) => backend), workers: [1, 4] });
+  bench("lz4 legacy buffered read / $backend $workers", function* (
+    state: BenchState<{ backend: Native["backend"]; workers: number }>,
+  ) {
+    const read = byName.get(state.get("backend"))!.readLegacyLz4FrameParallel!;
+    const options = { workers: state.get("workers") };
+    yield () => do_not_optimize(read(wire, plain.length, options));
+  }).args({ backend: bufferedLegacy.map(({ backend }) => backend), workers: [1, 4] });
+}
 
 try {
   await report();

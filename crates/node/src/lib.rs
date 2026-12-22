@@ -416,28 +416,98 @@ pub fn lz4_frame_read_parallel(
     blocks: f64,
     workers: f64,
 ) -> napi::Result<Lz4FrameStep> {
-    use opfs_core::lz4::binding::{MAX_BUFFERED_OUTPUT, read_parallel};
+    let source = borrow_array_buffer(source)?;
+    let result = buffer_extent(&source, offset, length)
+        .and_then(|input| read_buffered_lz4(input, capacity, block_bytes, blocks, workers, false));
+    Ok(lz4_buffered_result(result))
+}
+
+/// Decode one complete legacy frame into owned output after all scoped workers join.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[napi]
+pub fn lz4_legacy_frame_read_parallel(
+    #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+    offset: f64,
+    length: f64,
+    capacity: f64,
+    block_bytes: f64,
+    blocks: f64,
+    workers: f64,
+) -> napi::Result<Lz4FrameStep> {
+    let source = borrow_array_buffer(source)?;
+    let result = buffer_extent(&source, offset, length)
+        .and_then(|input| read_buffered_lz4(input, capacity, block_bytes, blocks, workers, true));
+    Ok(lz4_buffered_result(result))
+}
+
+/// Validate the complete-buffer contract before allocating a Rust-owned destination.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+fn read_buffered_lz4(
+    input: &[u8],
+    capacity: f64,
+    block_bytes: f64,
+    blocks: f64,
+    workers: f64,
+    legacy: bool,
+) -> Result<([u8; opfs_core::lz4::binding::RECEIPT_BYTES], Vec<u8>), i32> {
+    use opfs_core::lz4::{
+        LEGACY_BLOCK_BYTES, MAX_BLOCK_BYTES,
+        binding::{read_legacy_parallel, read_parallel},
+    };
+    let capacity = native_u32(capacity)?;
+    let block_bytes = native_u32(block_bytes)?;
+    let blocks = native_u32(blocks)?;
+    let workers = native_u32(workers)?;
+    let maximum = if legacy { LEGACY_BLOCK_BYTES } else { MAX_BLOCK_BYTES };
+    if !(1..=4).contains(&workers) || !(1..=maximum).contains(&(block_bytes as usize)) {
+        return Err(-2);
+    }
+    let mut output = buffered_lz4_output(capacity)?;
+    let read = if legacy { read_legacy_parallel } else { read_parallel };
+    let (receipt, written) = read(input, &mut output, block_bytes, blocks, workers)?;
+    output.truncate(written);
+    Ok((receipt, output))
+}
+
+/// Encode one complete legacy frame into owned output after all scoped workers join.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[napi]
+pub fn lz4_legacy_frame_write_parallel(
+    #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+    offset: f64,
+    length: f64,
+    capacity: f64,
+    blocks: f64,
+    workers: f64,
+) -> napi::Result<Lz4FrameStep> {
+    use opfs_core::lz4::binding::write_legacy_parallel;
     let source = borrow_array_buffer(source)?;
     let result = (|| {
         let input = buffer_extent(&source, offset, length)?;
         let capacity = native_u32(capacity)?;
-        let block_bytes = native_u32(block_bytes)?;
         let blocks = native_u32(blocks)?;
         let workers = native_u32(workers)?;
-        if !(1..=4).contains(&workers) || !(1..=4 * 1024 * 1024).contains(&block_bytes) {
+        if !(1..=4).contains(&workers) {
             return Err(-2);
         }
-        if capacity > MAX_BUFFERED_OUTPUT {
-            return Err(-10);
-        }
-        let mut output = Vec::new();
-        output.try_reserve_exact(capacity as usize).map_err(|_| -10)?;
-        output.resize(capacity as usize, 0);
-        let (receipt, written) = read_parallel(input, &mut output, block_bytes, blocks, workers)?;
+        let mut output = buffered_lz4_output(capacity)?;
+        let (receipt, written) = write_legacy_parallel(input, &mut output, blocks, workers)?;
         output.truncate(written);
+        output.shrink_to_fit();
         Ok((receipt, output))
     })();
     Ok(lz4_buffered_result(result))
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+fn buffered_lz4_output(capacity: u32) -> Result<Vec<u8>, i32> {
+    if capacity > opfs_core::lz4::binding::MAX_BUFFERED_OUTPUT {
+        return Err(-10);
+    }
+    let mut output = Vec::new();
+    output.try_reserve_exact(capacity as usize).map_err(|_| -10)?;
+    output.resize(capacity as usize, 0);
+    Ok(output)
 }
 
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
@@ -519,9 +589,7 @@ fn write_buffered_lz4(
     [capacity, block_bytes, blocks, flags, size, workers]: [f64; 6],
     preset: Option<(u32, &[u8])>,
 ) -> Result<([u8; opfs_core::lz4::binding::WRITE_RECEIPT_BYTES], Vec<u8>), i32> {
-    use opfs_core::lz4::binding::{
-        MAX_BUFFERED_OUTPUT, admit_writer_options, write_parallel_with_dictionary, writer_dictionary,
-    };
+    use opfs_core::lz4::binding::{admit_writer_options, write_parallel_with_dictionary, writer_dictionary};
     let capacity = native_u32(capacity)?;
     let block_bytes = native_u32(block_bytes)?;
     let blocks = native_u32(blocks)?;
@@ -537,12 +605,7 @@ fn write_buffered_lz4(
     if !(1..=4).contains(&workers) {
         return Err(-2);
     }
-    if capacity > MAX_BUFFERED_OUTPUT {
-        return Err(-10);
-    }
-    let mut output = Vec::new();
-    output.try_reserve_exact(capacity as usize).map_err(|_| -10)?;
-    output.resize(capacity as usize, 0);
+    let mut output = buffered_lz4_output(capacity)?;
     let (receipt, written) = write_parallel_with_dictionary(
         input,
         &mut output,

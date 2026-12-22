@@ -26,6 +26,7 @@ import type {
   CreateLz4ThreadedWriter,
   CreateLz4Writer,
   ReadLz4FrameParallel,
+  WriteLegacyLz4FrameParallel,
   WriteLz4FrameParallel,
 } from "./lz4.ts";
 export type {
@@ -40,6 +41,7 @@ export type {
   Lz4FrameLimitsType,
   Lz4FrameOfferType,
   Lz4FrameStepType,
+  Lz4LegacyParallelWriterOptionsType,
   Lz4LegacyWriterLimitsType,
   Lz4ParallelFrameOptionsType,
   Lz4ParallelWriterOptionsType,
@@ -51,6 +53,7 @@ export type {
   Lz4WriterSessionType,
   Lz4WriteStepType,
   ReadLz4FrameParallel,
+  WriteLegacyLz4FrameParallel,
   WriteLz4FrameParallel,
 } from "./lz4.ts";
 
@@ -230,8 +233,12 @@ export interface Native {
   readonly createLz4ThreadedWriter?: CreateLz4ThreadedWriter;
   /** Reads a complete LZ4 frame with native scoped workers if the binding supports it. */
   readonly readLz4FrameParallel?: ReadLz4FrameParallel;
+  /** Reads a complete legacy frame with scoped native workers. */
+  readonly readLegacyLz4FrameParallel?: ReadLz4FrameParallel;
   /** Writes a complete buffered frame with scoped native workers. */
   readonly writeLz4FrameParallel?: WriteLz4FrameParallel;
+  /** Writes a complete legacy frame with scoped native workers. */
+  readonly writeLegacyLz4FrameParallel?: WriteLegacyLz4FrameParallel;
   /** The BZip2 block phases. Without it, `createBzipDecoder` runs its TypeScript loops. */
   readonly bzip?: BzipKernel;
   /** The LZMA symbol loop. Without it, `createLzmaDecoder` runs its TypeScript loop. */

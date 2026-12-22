@@ -48,6 +48,7 @@ import {
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import {
+  admitLegacyLz4ParallelWriter,
   admitLegacyLz4Writer,
   admitLz4DictionaryWriter,
   admitLz4Frame,
@@ -76,6 +77,7 @@ import {
   lz4WriteReceiptBytes,
   lz4WriteStep,
   type ReadLz4FrameParallel,
+  type WriteLegacyLz4FrameParallel,
   type WriteLz4FrameParallel,
 } from "./lz4.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
@@ -295,6 +297,16 @@ export interface FfiSymbolsType {
     presetLength: number,
     receipt: Uint8Array,
   ): number;
+  opfs_lz4_legacy_frame_read_parallel?: FfiSymbolsType["opfs_lz4_frame_read_parallel"];
+  opfs_lz4_legacy_frame_write_parallel?(
+    input: Uint8Array,
+    length: number,
+    output: Uint8Array,
+    capacity: number,
+    blocks: number,
+    workers: number,
+    receipt: Uint8Array,
+  ): number;
   opfs_lz4_frame_read_parallel?(
     input: Uint8Array,
     length: number,
@@ -399,6 +411,7 @@ function definitions(
     readonly lz4Frame?: boolean;
     readonly lz4FrameAdmission?: boolean;
     readonly lz4Legacy?: boolean;
+    readonly lz4LegacyParallel?: boolean;
     readonly lz4Dictionary?: boolean;
     readonly lz4FrameParallel?: boolean;
     readonly lz4WriteParallel?: boolean;
@@ -495,6 +508,12 @@ function definitions(
     ...(options.lz4Write || options.lz4WriteDictionary || options.lz4WriteThreaded || options.lz4Legacy
       ? { opfs_lz4_write_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32) }
       : {}),
+    ...(options.lz4LegacyParallel
+      ? {
+        opfs_lz4_legacy_frame_read_parallel: shape([pointer, u32, pointer, u32, u32, u32, u32, pointer], i32),
+        opfs_lz4_legacy_frame_write_parallel: shape([pointer, u32, pointer, u32, u32, u32, pointer], i32),
+      }
+      : {}),
     ...(options.lz4FrameParallel
       ? { opfs_lz4_frame_read_parallel: shape([pointer, u32, pointer, u32, u32, u32, u32, pointer], i32) }
       : {}),
@@ -543,6 +562,7 @@ export function createFfiNative(
     readonly lz4Frame?: boolean;
     readonly lz4FrameAdmission?: boolean;
     readonly lz4Legacy?: boolean;
+    readonly lz4LegacyParallel?: boolean;
     readonly lz4Dictionary?: boolean;
     readonly lz4FrameParallel?: boolean;
     readonly lz4WriteParallel?: boolean;
@@ -757,10 +777,18 @@ export function createFfiNative(
       return written === length ? output : output.slice(0, written);
     });
 
-  const readFrame = symbols.opfs_lz4_frame_read_parallel;
-  const readLz4FrameParallel: ReadLz4FrameParallel | undefined = readFrame && ((source, limit, options) => {
+  const bindBufferedLz4Reader = (
+    readFrame: NonNullable<FfiSymbolsType["opfs_lz4_frame_read_parallel"]>,
+    legacy: boolean,
+  ): ReadLz4FrameParallel =>
+  (source, limit, options) => {
     live();
-    const { bytes, capacity, blockBytes, blocks, workers } = admitLz4Parallel(source, limit, options);
+    const { bytes, capacity, blockBytes, blocks, workers } = admitLz4Parallel(
+      source,
+      limit,
+      options,
+      legacy ? LZ4_LEGACY_BLOCK_BYTES : undefined,
+    );
     const target = new Uint8Array(capacity);
     const receipt = new Uint8Array(lz4FrameReceiptBytes);
     const code = readFrame(toRequestBytes(bytes), bytes.length, target, capacity, blockBytes, blocks, workers, receipt);
@@ -770,8 +798,31 @@ export function createFfiNative(
       bytes.length,
       capacity,
       (written) => written === capacity ? target : target.slice(0, written),
+      legacy,
     );
-  });
+  };
+  const readFrame = symbols.opfs_lz4_frame_read_parallel;
+  const readLegacyFrame = symbols.opfs_lz4_legacy_frame_read_parallel;
+  const readLz4FrameParallel = readFrame && bindBufferedLz4Reader(readFrame, false);
+  const readLegacyLz4FrameParallel = readLegacyFrame && bindBufferedLz4Reader(readLegacyFrame, true);
+  const writeLegacyFrame = symbols.opfs_lz4_legacy_frame_write_parallel;
+  const writeLegacyLz4FrameParallel: WriteLegacyLz4FrameParallel | undefined = writeLegacyFrame &&
+    ((source, limit, options) => {
+      live();
+      const { bytes, capacity, maxBlocks, blocks, workers } = admitLegacyLz4ParallelWriter(source, limit, options);
+      const target = new Uint8Array(capacity);
+      const receipt = new Uint8Array(lz4WriteReceiptBytes);
+      const code = writeLegacyFrame(toRequestBytes(bytes), bytes.length, target, capacity, maxBlocks, workers, receipt);
+      return lz4ParallelWrite(
+        code,
+        receipt,
+        bytes.length,
+        capacity,
+        blocks,
+        (written) => written === capacity ? target : target.slice(0, written),
+        true,
+      );
+    });
 
   const writeFrame = symbols.opfs_lz4_frame_write_parallel;
   const writeDictionaryFrame = symbols.opfs_lz4_frame_write_dictionary_parallel;
@@ -1015,6 +1066,8 @@ export function createFfiNative(
     ...(createLz4DictionaryWriter ? { createLz4DictionaryWriter } : {}),
     ...(createLz4ThreadedWriter ? { createLz4ThreadedWriter } : {}),
     ...(readLz4FrameParallel ? { readLz4FrameParallel } : {}),
+    ...(readLegacyLz4FrameParallel ? { readLegacyLz4FrameParallel } : {}),
+    ...(writeLegacyLz4FrameParallel ? { writeLegacyLz4FrameParallel } : {}),
     ...(writeLz4FrameParallel ? { writeLz4FrameParallel } : {}),
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),

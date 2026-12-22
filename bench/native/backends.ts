@@ -32,6 +32,7 @@ export async function backends(
     | "lz4WriteDictionary"
     | "lz4WriteDictionaryParallel"
     | "lz4Legacy"
+    | "lz4LegacyParallel"
   >,
 ): Promise<Native[]> {
   const result: Native[] = [

@@ -697,7 +697,81 @@ pub unsafe extern "C" fn opfs_lz4_frame_read_parallel(
     receipt: *mut u8,
 ) -> i32 {
     use opfs_core::lz4::binding::{RECEIPT_BYTES, read_parallel};
-    if (capacity != 0 && destination.is_null()) || receipt.is_null() {
+    // SAFETY: the caller provides the documented live and disjoint ranges.
+    unsafe {
+        with_lz4_parallel_spans::<RECEIPT_BYTES>(source, length, destination, capacity, receipt, |input, output| {
+            read_parallel(input, output, block_bytes, blocks, workers).map(|(info, _)| info)
+        })
+    }
+}
+
+/// Decode one complete legacy LZ4 frame. Returns 2 and a 32-byte receipt only on success.
+/// # Safety
+/// Uses the same range and ownership contract as [opfs_lz4_frame_read_parallel].
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_legacy_frame_read_parallel(
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    block_bytes: u32,
+    blocks: u32,
+    workers: u32,
+    receipt: *mut u8,
+) -> i32 {
+    use opfs_core::lz4::binding::{RECEIPT_BYTES, read_legacy_parallel};
+    // SAFETY: the caller provides the documented live and disjoint ranges.
+    unsafe {
+        with_lz4_parallel_spans::<RECEIPT_BYTES>(source, length, destination, capacity, receipt, |input, output| {
+            read_legacy_parallel(input, output, block_bytes, blocks, workers).map(|(info, _)| info)
+        })
+    }
+}
+
+/// Encode one complete legacy LZ4 frame. Returns 2 and a 24-byte receipt only on success.
+/// # Safety
+/// Uses the same range and ownership contract as [opfs_lz4_frame_write_parallel].
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_legacy_frame_write_parallel(
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    blocks: u32,
+    workers: u32,
+    receipt: *mut u8,
+) -> i32 {
+    use opfs_core::lz4::binding::{WRITE_RECEIPT_BYTES, write_legacy_parallel};
+    // SAFETY: the caller provides the documented live and disjoint ranges.
+    unsafe {
+        with_lz4_parallel_spans::<WRITE_RECEIPT_BYTES>(
+            source,
+            length,
+            destination,
+            capacity,
+            receipt,
+            |input, output| write_legacy_parallel(input, output, blocks, workers).map(|(info, _)| info),
+        )
+    }
+}
+
+/// Borrow the foreign spans until the operation and its scoped workers return.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+unsafe fn with_lz4_parallel_spans<const RECEIPT: usize>(
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    receipt: *mut u8,
+    operation: impl FnOnce(&[u8], &mut [u8]) -> Result<[u8; RECEIPT], i32> + UnwindSafe,
+) -> i32 {
+    if length as usize > isize::MAX as usize
+        || capacity as usize > isize::MAX as usize
+        || (capacity != 0 && destination.is_null())
+        || receipt.is_null()
+    {
         return RANGE;
     }
     guard(|| {
@@ -710,10 +784,10 @@ pub unsafe extern "C" fn opfs_lz4_frame_read_parallel(
         } else {
             unsafe { std::slice::from_raw_parts_mut(destination, capacity as usize) }
         };
-        match read_parallel(bytes, output, block_bytes, blocks, workers) {
-            Ok((info, _)) => {
+        match operation(bytes, output) {
+            Ok(info) => {
                 // SAFETY: the receipt is a distinct destination of the fixed ABI width.
-                unsafe { core::ptr::copy_nonoverlapping(info.as_ptr(), receipt, RECEIPT_BYTES) };
+                unsafe { core::ptr::copy_nonoverlapping(info.as_ptr(), receipt, RECEIPT) };
                 2
             }
             Err(code) => code,
@@ -1529,6 +1603,76 @@ mod tests {
             );
         }
         assert_eq!(receipt, [0xa5; 32]);
+    }
+
+    #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+    #[test]
+    fn lz4_legacy_parallel_ffi_preserves_receipts_on_failure() {
+        let plain = [97u8];
+        let mut wire = [0xc7u8; 14];
+        let mut plain_out = [0xc7u8; 2];
+        let mut write_receipt = [0xa5u8; 24];
+        let mut read_receipt = [0xa5u8; 32];
+        // SAFETY: each call uses disjoint, initialized caller spans of the stated extent.
+        unsafe {
+            assert_eq!(
+                opfs_lz4_legacy_frame_write_parallel(
+                    plain.as_ptr(),
+                    1,
+                    wire.as_mut_ptr(),
+                    9,
+                    1,
+                    2,
+                    write_receipt.as_mut_ptr(),
+                ),
+                -10
+            );
+            assert_eq!(write_receipt, [0xa5; 24]);
+            wire.fill(0xc7);
+            assert_eq!(
+                opfs_lz4_legacy_frame_write_parallel(
+                    plain.as_ptr(),
+                    1,
+                    wire.as_mut_ptr(),
+                    wire.len() as u32,
+                    1,
+                    2,
+                    write_receipt.as_mut_ptr(),
+                ),
+                2
+            );
+            assert_eq!(&wire[..10], &[2, 33, 76, 24, 2, 0, 0, 0, 16, 97]);
+            assert_eq!(&wire[10..], &[0xc7; 4]);
+            assert_eq!(
+                opfs_lz4_legacy_frame_read_parallel(
+                    wire.as_ptr(),
+                    9,
+                    plain_out.as_mut_ptr(),
+                    2,
+                    65536,
+                    1,
+                    2,
+                    read_receipt.as_mut_ptr(),
+                ),
+                -10
+            );
+            assert_eq!(read_receipt, [0xa5; 32]);
+            assert_eq!(
+                opfs_lz4_legacy_frame_read_parallel(
+                    wire.as_ptr(),
+                    10,
+                    plain_out.as_mut_ptr(),
+                    2,
+                    65536,
+                    1,
+                    2,
+                    read_receipt.as_mut_ptr(),
+                ),
+                2
+            );
+        }
+        assert_eq!(plain_out, [97, 0xc7]);
+        assert_eq!(u32::from_le_bytes(read_receipt[4..8].try_into().unwrap()), 1);
     }
 
     #[test]

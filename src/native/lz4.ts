@@ -164,10 +164,15 @@ export function admitLz4FrameStep(input: Uint8Array, capacity: number, final: bo
 }
 
 /** Admit before the native call or its managed output allocation. */
-export function admitLz4Parallel(input: Uint8Array, capacity: number, options: Lz4ParallelFrameOptionsType = {}) {
+export function admitLz4Parallel(
+  input: Uint8Array,
+  capacity: number,
+  options: Lz4ParallelFrameOptionsType = {},
+  maximum = LZ4_BLOCK_MAXIMUM,
+) {
   if (!isBytes(input)) throw new TypeError("Invalid LZ4 frame input.");
   const bytes = toView(input);
-  const [source, decoded, blockBytes, blocks] = admitLz4Frame(options);
+  const [source, decoded, blockBytes, blocks] = admitLz4Frame(options, maximum);
   const { workers = 2 } = options;
   if (!Number.isInteger(capacity) || capacity < 0 || capacity > 64 * 1024 * 1024) {
     throw new RangeError("Buffered native LZ4 output capacity must be between 0 and 64 MiB.");
@@ -186,9 +191,10 @@ export function lz4ParallelFrame(
   input: number,
   capacity: number,
   output: (length: number) => Uint8Array,
+  legacy = false,
 ): Lz4FrameStepType {
   if (code === -14) throw new Error("A native LZ4 worker failed.");
-  const frame = lz4FrameStep(code, receipt, input, capacity, output);
+  const frame = lz4FrameStep(code, receipt, input, capacity, output, legacy);
   if (frame.status !== "done" || !frame.header || frame.decodedBytes !== frame.bytes.length) {
     throw new TypeError("Invalid native LZ4 completion receipt.");
   }
@@ -514,21 +520,40 @@ export type WriteLz4FrameParallel = (
   options?: Lz4ParallelWriterOptionsType,
 ) => Lz4WriteStepType & { readonly status: "done" };
 
+/** Cumulative source limits and one to four workers for a complete legacy frame. */
+export interface Lz4LegacyParallelWriterOptionsType extends Omit<Lz4LegacyWriterLimitsType, "maxOutputBytes"> {
+  readonly workers?: number;
+}
+
+export type WriteLegacyLz4FrameParallel = (
+  input: Uint8Array,
+  capacity: number,
+  options?: Lz4LegacyParallelWriterOptionsType,
+) => ReturnType<WriteLz4FrameParallel>;
+
+/** Validate source, capacity and the fixed legacy block count before lending any bytes. */
+export function admitLegacyLz4ParallelWriter(
+  source: Uint8Array,
+  capacity: number,
+  { workers = 2, ...options }: Lz4LegacyParallelWriterOptionsType = {},
+) {
+  const bytes = admitLz4BufferedWrite(source, capacity, workers);
+  const [inputLimit, , maxBlocks] = admitLegacyLz4Writer({ ...options, maxOutputBytes: capacity });
+  const blocks = Math.ceil(bytes.length / LZ4_LEGACY_BLOCK_BYTES);
+  if (bytes.length > inputLimit || blocks > maxBlocks) {
+    throw new FormatError("budget-exceeded", "Native legacy LZ4 writer input exceeds its work budget.");
+  }
+  return { bytes, capacity, maxBlocks, blocks, workers };
+}
+
 /** Check the whole buffered write before allocating the destination or lending bytes to Rust. */
 export function admitLz4ParallelWriter(
   source: Uint8Array,
   capacity: number,
   { workers = 2, dictionary, ...options }: Lz4ParallelWriterOptionsType = {},
 ) {
-  if (!isBytes(source)) throw new TypeError("The LZ4 writer needs bytes.");
-  if (!Number.isInteger(workers) || workers < 1 || workers > 4) {
-    throw new RangeError("Invalid LZ4 writer worker count.");
-  }
-  if (!Number.isInteger(capacity) || capacity < 0 || capacity > 64 * 1024 * 1024) {
-    throw new RangeError("Invalid native LZ4 output capacity.");
-  }
+  const bytes = admitLz4BufferedWrite(source, capacity, workers);
   const [inputLimit, , blockBytes, maxBlocks, flags, size] = admitLz4Writer({ ...options, maxOutputBytes: capacity });
-  const bytes = toView(source);
   const blocks = Math.ceil(bytes.length / blockBytes);
   if (bytes.length > inputLimit || blocks > maxBlocks) {
     throw new FormatError("budget-exceeded", "Native LZ4 writer input exceeds its work budget.");
@@ -540,6 +565,17 @@ export function admitLz4ParallelWriter(
   return { bytes, capacity, blockBytes, maxBlocks, blocks, flags: flags | (preset?.flag ?? 0), size, workers, preset };
 }
 
+function admitLz4BufferedWrite(source: Uint8Array, capacity: number, workers: number): Uint8Array {
+  if (!isBytes(source)) throw new TypeError("The LZ4 writer needs bytes.");
+  if (!Number.isInteger(workers) || workers < 1 || workers > 4) {
+    throw new RangeError("Invalid LZ4 writer worker count.");
+  }
+  if (!Number.isInteger(capacity) || capacity < 0 || capacity > 64 * 1024 * 1024) {
+    throw new RangeError("Invalid native LZ4 output capacity.");
+  }
+  return toView(source);
+}
+
 /** A buffered writer can only succeed with its complete and internally consistent receipt. */
 export function lz4ParallelWrite(
   code: number,
@@ -548,11 +584,12 @@ export function lz4ParallelWrite(
   capacity: number,
   blocks: number,
   output: (length: number) => Uint8Array,
+  legacy = false,
 ): ReturnType<WriteLz4FrameParallel> {
   const step = lz4WriteStep(code, receipt, input, capacity, output);
   if (
     step.status !== "done" || step.inputBytes !== input || step.outputBytes !== step.bytes.length ||
-    step.compressedBlocks + step.storedBlocks !== blocks
+    step.compressedBlocks + step.storedBlocks !== blocks || (legacy && step.storedBlocks !== 0)
   ) throw new TypeError("Invalid native LZ4 buffered writer receipt.");
   return { ...step, status: step.status };
 }

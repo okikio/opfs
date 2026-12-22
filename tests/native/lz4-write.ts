@@ -459,3 +459,52 @@ export async function lz4LegacyFrameEquivalence(native: Native): Promise<void> {
   using empty = native.createLegacyLz4Writer!();
   expectBytes(empty.step(new Uint8Array(), 4, true).bytes, Uint8Array.of(2, 33, 76, 24), "native empty legacy frame");
 }
+
+/** Four full blocks exercise all native lanes, including one incompressible literal packet. */
+export async function lz4LegacyBufferedEquivalence(native: Native): Promise<void> {
+  const write = native.writeLegacyLz4FrameParallel;
+  const read = native.readLegacyLz4FrameParallel;
+  if (!write || !read) throw new Error("Expected both native legacy LZ4 buffered operations.");
+  const block = 8 * 1024 * 1024;
+  const plain = new Uint8Array(new SharedArrayBuffer(4 * block + 6)).subarray(3, -3);
+  plain.fill(77);
+  let random = 0x2f7ac149;
+  for (let index = block; index < 2 * block; index++) {
+    random ^= random << 13;
+    random ^= random >>> 17;
+    random ^= random << 5;
+    plain[index] = random;
+  }
+  const portable = createLegacyLz4Encoder(chunks(plain, 65521));
+  const expected = new Uint8Array(await new Response(portable.stream).arrayBuffer());
+  await portable.finished;
+  for (const workers of [1, 2, 4]) {
+    const written = write(plain, expected.length, { workers });
+    expectBytes(written.bytes, expected, "legacy buffered frame parity");
+    expect(written).toMatchObject({
+      status: "done",
+      inputBytes: plain.length,
+      outputBytes: expected.length,
+      compressedBlocks: 4,
+      storedBlocks: 0,
+    });
+    const decoded = read(written.bytes, plain.length, { workers });
+    expectBytes(decoded.bytes, plain, "legacy buffered plaintext");
+    expect(decoded).toMatchObject({
+      status: "done",
+      decodedBytes: plain.length,
+      blocks: 4,
+      verifiedBlocks: 0,
+      header: { independent: true, blockBytes: block, blockChecksum: false, contentChecksum: false },
+    });
+  }
+  throws(() => write(plain, expected.length - 1, { workers: 2 }), { code: "budget-exceeded" });
+  throws(() => read(expected, plain.length - 1, { workers: 2 }), { code: "budget-exceeded" });
+  throws(() => read(expected, plain.length, { maxBlockBytes: block - 1 }), { code: "budget-exceeded" });
+  throws(() => read(expected, plain.length, { workers: 5 }), RangeError);
+  const empty = write(new Uint8Array(), 4);
+  expectBytes(empty.bytes, Uint8Array.of(2, 33, 76, 24), "empty legacy buffered frame");
+  expect(read(empty.bytes, 0).bytes.length).toBe(0);
+  const short = plain.subarray(0, 17);
+  expectBytes(read(write(short, 64).bytes, short.length).bytes, short, "short legacy buffered frame");
+}

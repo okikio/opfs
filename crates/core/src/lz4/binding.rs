@@ -614,12 +614,40 @@ pub fn write_parallel_with_dictionary(
         super::encode_frame_parallel_with_dictionary(input, output, options, limits, workers as usize, dictionary)
     }
     .map_err(parallel_encode_status)?;
+    Ok(buffered_write_receipt(input.len(), work))
+}
+
+/// Encode one legacy frame with scoped native workers.
+/// # Errors
+/// Refuses invalid spans, exceeded limits, and failed workers without publishing a receipt.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub fn write_legacy_parallel(
+    input: &[u8],
+    output: &mut [u8],
+    blocks: u32,
+    workers: u32,
+) -> Result<([u8; WRITE_RECEIPT_BYTES], usize), i32> {
+    if u32::try_from(input.len()).is_err() || u32::try_from(output.len()).is_err() {
+        return Err(-2);
+    }
+    let limits = EncodeLimits {
+        input_bytes: input.len(),
+        output_bytes: output.len(),
+        blocks: blocks as usize,
+    };
+    let progress =
+        super::encode_legacy_frame_parallel(input, output, limits, workers as usize).map_err(parallel_encode_status)?;
+    Ok(buffered_write_receipt(input.len(), progress))
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+fn buffered_write_receipt(input: usize, work: super::EncodeProgress) -> ([u8; WRITE_RECEIPT_BYTES], usize) {
     let step = super::EncodeStep {
-        read: input.len(),
+        read: input,
         written: work.output_bytes,
         status: FrameStatus::Done,
     };
-    Ok((write_receipt(step, work), step.written))
+    (write_receipt(step, work), step.written)
 }
 
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
@@ -710,8 +738,39 @@ pub fn read_parallel(
     blocks: u32,
     workers: u32,
 ) -> Result<([u8; RECEIPT_BYTES], usize), i32> {
-    use super::{ParallelFrameError, decode_frame_parallel};
-    if !(1..=4 * 1024 * 1024).contains(&block_bytes)
+    read_buffered_frame(input, output, block_bytes, blocks, workers, false)
+}
+
+/// Decode one complete legacy frame. A refused call publishes no receipt.
+/// # Errors
+/// Refuses invalid limits, failed workers, and ordinary legacy frame errors.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub fn read_legacy_parallel(
+    input: &[u8],
+    output: &mut [u8],
+    block_bytes: u32,
+    blocks: u32,
+    workers: u32,
+) -> Result<([u8; RECEIPT_BYTES], usize), i32> {
+    read_buffered_frame(input, output, block_bytes, blocks, workers, true)
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+fn read_buffered_frame(
+    input: &[u8],
+    output: &mut [u8],
+    block_bytes: u32,
+    blocks: u32,
+    workers: u32,
+    legacy: bool,
+) -> Result<([u8; RECEIPT_BYTES], usize), i32> {
+    use super::{ParallelFrameError, decode_frame_parallel, decode_legacy_frame_parallel};
+    let maximum = if legacy {
+        LEGACY_BLOCK_BYTES
+    } else {
+        super::MAX_BLOCK_BYTES
+    };
+    if !(1..=maximum).contains(&(block_bytes as usize))
         || u32::try_from(input.len()).is_err()
         || u32::try_from(output.len()).is_err()
     {
@@ -723,7 +782,12 @@ pub fn read_parallel(
         block_bytes: block_bytes as usize,
         blocks: blocks as usize,
     };
-    let progress = decode_frame_parallel(input, output, limits, workers as usize).map_err(|error| match error {
+    let read = if legacy {
+        decode_legacy_frame_parallel
+    } else {
+        decode_frame_parallel
+    };
+    let progress = read(input, output, limits, workers as usize).map_err(|error| match error {
         ParallelFrameError::Frame(error) => status(error),
         ParallelFrameError::WorkerCount => -2,
         ParallelFrameError::Worker => -14,

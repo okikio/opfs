@@ -46,6 +46,7 @@ import {
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import {
+  admitLegacyLz4ParallelWriter,
   admitLegacyLz4Writer,
   admitLz4DictionaryWriter,
   admitLz4Frame,
@@ -70,6 +71,7 @@ import {
   lz4SequenceOffer,
   lz4WriteStep,
   type ReadLz4FrameParallel,
+  type WriteLegacyLz4FrameParallel,
   type WriteLz4FrameParallel,
 } from "./lz4.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
@@ -110,6 +112,15 @@ export interface NodeAddon {
     length: number,
     capacity: number,
     blockBytes: number,
+    blocks: number,
+    workers: number,
+  ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
+  lz4LegacyFrameReadParallel?: NodeAddon["lz4FrameReadParallel"];
+  lz4LegacyFrameWriteParallel?(
+    source: ArrayBuffer,
+    offset: number,
+    length: number,
+    capacity: number,
     blocks: number,
     workers: number,
   ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
@@ -398,9 +409,17 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
       return result;
     });
 
-  const readFrame = addon.lz4FrameReadParallel;
-  const readLz4FrameParallel: ReadLz4FrameParallel | undefined = readFrame && ((source, limit, options) => {
-    const { bytes, capacity, blockBytes, blocks, workers } = admitLz4Parallel(source, limit, options);
+  const bindBufferedLz4Reader = (
+    readFrame: NonNullable<NodeAddon["lz4FrameReadParallel"]>,
+    legacy: boolean,
+  ): ReadLz4FrameParallel =>
+  (source, limit, options) => {
+    const { bytes, capacity, blockBytes, blocks, workers } = admitLz4Parallel(
+      source,
+      limit,
+      options,
+      legacy ? LZ4_LEGACY_BLOCK_BYTES : undefined,
+    );
     const input = toRequestBytes(bytes);
     const { status, receipt, bytes: output } = readFrame.call(
       addon,
@@ -415,8 +434,31 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     return lz4ParallelFrame(status, receipt, input.byteLength, capacity, (written) => {
       if (written !== output.length) throw new TypeError("Invalid native LZ4 output extent.");
       return output;
+    }, legacy);
+  };
+  const readFrame = addon.lz4FrameReadParallel;
+  const readLegacyFrame = addon.lz4LegacyFrameReadParallel;
+  const readLz4FrameParallel = readFrame && bindBufferedLz4Reader(readFrame, false);
+  const readLegacyLz4FrameParallel = readLegacyFrame && bindBufferedLz4Reader(readLegacyFrame, true);
+  const writeLegacyFrame = addon.lz4LegacyFrameWriteParallel;
+  const writeLegacyLz4FrameParallel: WriteLegacyLz4FrameParallel | undefined = writeLegacyFrame &&
+    ((source, limit, options) => {
+      const { bytes, capacity, maxBlocks, blocks, workers } = admitLegacyLz4ParallelWriter(source, limit, options);
+      const input = toRequestBytes(bytes);
+      const { status, receipt, bytes: output } = writeLegacyFrame.call(
+        addon,
+        input.buffer,
+        input.byteOffset,
+        input.byteLength,
+        capacity,
+        maxBlocks,
+        workers,
+      );
+      return lz4ParallelWrite(status, receipt, input.byteLength, capacity, blocks, (written) => {
+        if (written !== output.length) throw new TypeError("Invalid native legacy LZ4 output extent.");
+        return output;
+      }, true);
     });
-  });
 
   const writeFrame = addon.lz4FrameWriteParallel;
   const writeDictionaryFrame = addon.lz4FrameWriteDictionaryParallel;
@@ -586,6 +628,8 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     ...(createLz4DictionaryWriter ? { createLz4DictionaryWriter } : {}),
     ...(createLz4ThreadedWriter ? { createLz4ThreadedWriter } : {}),
     ...(readLz4FrameParallel ? { readLz4FrameParallel } : {}),
+    ...(readLegacyLz4FrameParallel ? { readLegacyLz4FrameParallel } : {}),
+    ...(writeLegacyLz4FrameParallel ? { writeLegacyLz4FrameParallel } : {}),
     ...(writeLz4FrameParallel ? { writeLz4FrameParallel } : {}),
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),

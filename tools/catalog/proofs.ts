@@ -582,6 +582,28 @@ export const proofs: readonly ProofType[] = [
     env: { OPFS_NATIVE_DIR: undefined },
   },
   {
+    id: "lz4-legacy-buffered-native",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["c_abi", "napi_rs"],
+    component: true,
+    scope:
+      "The buffered C ABI and Node-API operations match complete portable legacy frames with four full blocks. Tests cover empty and short frames, literal fallback, insufficient output capacity, block limits, and receipts that stay untouched after a failed C ABI call.",
+    commands: [
+      ["mise", "run", "build:native"],
+      ["cargo", "test", "--locked", "-p", "opfs-ffi", "--features", "threads", "--lib", "lz4_legacy_parallel"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern",
+        "buffered legacy LZ4",
+        "tests/native/addon.native.test.ts",
+        "tests/native/ffi.native.test.ts",
+      ],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
     id: "lz4-legacy-whole-frame-bindings",
     records: ["compression-lz4", "codec-lz4"],
     lanes: ["c_abi", "napi_rs", ...wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"])],

@@ -119,6 +119,17 @@ For complete buffers, `decode_legacy_frame_parallel` and `encode_legacy_frame_pa
 workers with the Cargo `threads` feature. The caller owns the output and reads the written length from the successful
 receipt. Failed calls can leave earlier packets in the destination, so discard the output on failure.
 
+Node-API and C ABI expose the complete-buffer operations as `native.readLegacyLz4FrameParallel` and
+`native.writeLegacyLz4FrameParallel`. Pass a byte view, an explicit output capacity up to 64 MiB, and optional limits
+and worker count. Both calls return owned bytes and the complete receipt after joining the workers. Enable them for C
+ABI with `createFfiNative(library, host, { lz4LegacyParallel: true })`.
+
+Direct C callers use
+`opfs_lz4_legacy_frame_read_parallel(input, length, output, capacity, blockBytes, blocks, workers, receipt)` and
+`opfs_lz4_legacy_frame_write_parallel(input, length, output, capacity, blocks, workers, receipt)`. Use the same span and
+receipt contracts as the modern buffered functions. The legacy reader's `blockBytes` is an admission limit up to 8 MiB.
+The legacy writer uses the format's fixed block size.
+
 ### Resolve an external dictionary
 
 Supply a resolver to read a frame that refers to preset bytes. The frame header checksum passes before the reader calls
