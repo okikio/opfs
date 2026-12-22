@@ -13,6 +13,12 @@ import type { FormatError } from "../../format/error.ts";
 /** Largest declared member block size in the modern LZ4 frame format. */
 export const LZ4_BLOCK_MAXIMUM = 4 * 1024 * 1024;
 
+/** The LZ4Demo framing predates modern descriptors and uses a fixed 8 MiB block. */
+export const LZ4_LEGACY_BLOCK_BYTES = 8 * 1024 * 1024;
+export const LZ4_LEGACY_MAGIC = 0x184c2102;
+/** liblz4's compression bound for one full legacy block, including literal length extensions. */
+export const LZ4_LEGACY_PACKED_MAXIMUM = LZ4_LEGACY_BLOCK_BYTES + Math.floor(LZ4_LEGACY_BLOCK_BYTES / 255) + 16;
+
 /**
  * The message of each block error code. The index is the code that `crates/core/src/lz4.rs` reports as `Lz4Error`;
  * code 9 only means that a host passed an output of the wrong size.

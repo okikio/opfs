@@ -104,3 +104,14 @@ function writeExtension(output: Uint8Array, at: number, length: number): number 
   output[at++] = length;
   return at;
 }
+
+/** Size of a compressed block consisting of one final literal sequence. */
+export function literalBlockBytes(length: number): number {
+  return 1 + extensionBytes(length) + length;
+}
+
+/** Write a final literal sequence to an admitted destination of exactly the required size. */
+export function writeLiteralBlock(input: Uint8Array, output: Uint8Array): void {
+  output[0] = Math.min(15, input.length) << 4;
+  output.set(input, writeExtension(output, 1, input.length));
+}

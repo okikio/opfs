@@ -23,6 +23,12 @@ export interface Lz4OptionsType extends FormatLimitsType, NativeOptionsType {
   readonly outputChunkBytes?: number;
 }
 
+/** One legacy frame with the usual stream budgets and optional raw block kernels. */
+export interface Lz4LegacyOptionsType extends Omit<Lz4OptionsType, "frameBackend" | "dictionary" | "maxBlockBytes"> {
+  /** Maximum decoded bytes per block. Defaults to the legacy format ceiling of 8 MiB. */
+  readonly maxBlockBytes?: number;
+}
+
 /** Header checksum has already passed when this metadata becomes available. */
 export interface Lz4HeaderType {
   /** True when each block is independent of earlier blocks. */
@@ -131,6 +137,12 @@ export interface Lz4EncoderOptionsType extends FormatLimitsType, NativeOptionsTy
   readonly signal?: AbortSignal;
 }
 
+/** Legacy framing fixes the block size and carries no dictionary, checksum or content size. */
+export type Lz4LegacyEncoderOptionsType = Pick<
+  Lz4EncoderOptionsType,
+  keyof FormatLimitsType | "signal" | "maxInputChunkBytes" | "maxBlocks" | "outputChunkBytes"
+>;
+
 /** Work charged and blocks admitted to output before normal completion or consumer cancellation. */
 export interface Lz4EncodeResultType {
   readonly status: "complete" | "cancelled";
@@ -139,7 +151,7 @@ export interface Lz4EncodeResultType {
   readonly work: FormatWorkType;
 }
 
-/** Read one modern LZ4 frame and observe when its footer and cleanup are complete. */
+/** Read the encoded frame and observe when framing and cleanup are complete. */
 export interface Lz4EncoderType {
   readonly stream: ReadableStream<Uint8Array>;
   readonly finished: Promise<Lz4EncodeResultType>;

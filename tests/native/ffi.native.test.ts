@@ -9,6 +9,7 @@ import { lz4SequenceEquivalence } from "./lz4-sequence.ts";
 import {
   lz4BufferedPresetEquivalence,
   lz4DictionaryWriteEquivalence,
+  lz4LegacyReadEquivalence,
   lz4LinkedWriteEquivalence,
   lz4ParallelWriteEquivalence,
   lz4ThreadedWriteEquivalence,
@@ -131,6 +132,11 @@ describe("C ABI kernels through this runtime's FFI", () => {
   it("writes buffered LZ4 preset frames", async () => {
     using native = createFfiNative(library, await host(), { lz4WriteDictionaryParallel: true });
     await lz4BufferedPresetEquivalence(native);
+  });
+
+  it("reads legacy LZ4 frames through raw block kernels", async () => {
+    using native = createFfiNative(library, await host());
+    await lz4LegacyReadEquivalence(native);
   });
 
   it("writes native LZ4 spans on threads through the optional C ABI", async () => {

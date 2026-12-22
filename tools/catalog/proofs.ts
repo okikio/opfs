@@ -502,6 +502,41 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lz4-legacy-portable",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["ts_direct"],
+    component: true,
+    scope:
+      "Reads and writes one legacy LZ4 frame, with independent 8 MiB blocks, a legal literal fallback, and EOF completion. Tests exchange empty, short and multi-block frames with liblz4 and exercise bad boundaries and cancellation.",
+    commands: [
+      ["node", "--test", "tests/codec/lz4-legacy.test.ts"],
+      ["mise", "run", "test:interop", "--", "tests/codec/lz4-write.consumer.test.ts"],
+      ["mise", "run", "test:browser", "--", "lz4-write.spec.ts", "--grep", "legacy LZ4"],
+    ],
+  },
+  {
+    id: "lz4-legacy-read-block-kernels",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["c_abi", "napi_rs", ...wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"])],
+    component: true,
+    scope:
+      "The legacy parser admits blocks in TypeScript and verifies an 8 MiB block and short tail through the C ABI, Node-API, and scalar and SIMD raw and embedded Wasm block decoders.",
+    commands: [
+      ["mise", "run", "build:native"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern",
+        "reads legacy LZ4 frames",
+        "tests/native/addon.native.test.ts",
+        "tests/native/ffi.native.test.ts",
+        "tests/native/lz4-write.test.ts",
+      ],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
     id: "lz4-preset-write-buffered-native",
     records: ["compression-lz4", "codec-lz4"],
     lanes: ["c_abi", "napi_rs"],

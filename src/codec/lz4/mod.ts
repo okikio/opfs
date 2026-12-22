@@ -1,8 +1,14 @@
 /** Bounded LZ4 frame and sequence decoding; checksum evidence becomes complete only at successful EOF. @module */
 import { decodeLz4, type OpenLz4StreamType } from "./stream.ts";
 import type { Lz4SequenceOfferType } from "../../native/lz4.ts";
-import type { Lz4DecoderType, Lz4OptionsType, Lz4SequenceDecoderType, Lz4SequenceOptionsType } from "./types.ts";
-export { createLz4Encoder } from "./write.ts";
+import type {
+  Lz4DecoderType,
+  Lz4LegacyOptionsType,
+  Lz4OptionsType,
+  Lz4SequenceDecoderType,
+  Lz4SequenceOptionsType,
+} from "./types.ts";
+export { createLegacyLz4Encoder, createLz4Encoder } from "./write.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export {
@@ -22,6 +28,8 @@ export type {
   Lz4EncoderOptionsType,
   Lz4EncoderType,
   Lz4HeaderType,
+  Lz4LegacyEncoderOptionsType,
+  Lz4LegacyOptionsType,
   Lz4OptionsType,
   Lz4ResultType,
   Lz4SequenceDecoderType,
@@ -54,6 +62,14 @@ export function createLz4Decoder(source: ReadableStream<Uint8Array>, options: Lz
     }
     : undefined;
   return decodeLz4(source, options, open);
+}
+
+/** Decode one legacy LZ4Demo frame. EOF at a block boundary or a final Linux zero word ends it. */
+export function createLegacyLz4Decoder(
+  source: ReadableStream<Uint8Array>,
+  options: Lz4LegacyOptionsType = {},
+): Lz4DecoderType {
+  return decodeLz4(source, options, undefined, undefined, undefined, true);
 }
 
 /** Decode successive modern frames and discard skippable payloads under one aggregate budget. */

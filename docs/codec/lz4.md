@@ -73,8 +73,29 @@ cannot accept that outcome. `finished` rejects terminal parser, producer and cle
 rejection observer so reading output before awaiting it does not create an unhandled-rejection window. Cleanup failures
 are retained with the primary failure rather than replaced by a successful cancellation result.
 
-The single-frame entrypoint rejects skippable frames, concatenation and trailing bytes. Both entrypoints reject legacy
-frames and standalone raw LZ4 blocks.
+The modern single-frame entrypoint rejects skippable frames, concatenation and trailing bytes. Use the legacy
+entrypoints for an LZ4Demo frame. Standalone raw LZ4 blocks use the block kernel.
+
+### Read and write legacy files
+
+Use these entrypoints when a consumer expects the old `lz4 -l` wire format. Legacy frames contain independent 8 MiB
+plaintext blocks and may end with a short block. They carry no content size or checksums.
+
+```ts
+import { createLegacyLz4Decoder } from "@okikio/opfs/codec/lz4";
+
+export async function readLegacy(source: ReadableStream<Uint8Array>, destination: WritableStream<Uint8Array>) {
+  const reader = createLegacyLz4Decoder(source, { maxDecodedBytes: 32 * 1024 * 1024 });
+  await reader.stream.pipeTo(destination);
+  return await reader.finished;
+}
+```
+
+`createLegacyLz4Encoder(source, options)` ends at EOF and encodes incompressible blocks as literal sequences.
+`createLegacyLz4Decoder` accepts EOF at a block boundary or a final Linux zero word. It reads exactly one frame and
+reports `integrity: "not-provided"`. A short nonterminal block, partial size word, or truncated payload rejects
+`finished`. The reader can use an optional C ABI, Node-API, or private Wasm block kernel through `native`. The writer
+uses portable TypeScript.
 
 ### Resolve an external dictionary
 

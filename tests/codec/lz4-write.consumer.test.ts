@@ -6,10 +6,45 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { env } from "node:process";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createLz4Decoder, createLz4Encoder } from "#src/codec/lz4/mod.ts";
+import {
+  createLegacyLz4Decoder,
+  createLegacyLz4Encoder,
+  createLz4Decoder,
+  createLz4Encoder,
+} from "#src/codec/lz4/mod.ts";
 import { linkedWritePlain } from "#tests/harness/lz4-linked-write.ts";
 import { expectBytes } from "#tests/harness/bytes.ts";
 import corpus from "#tests/fixtures/lz4/dictionary.json" with { type: "json" };
+
+it("exchanges legacy empty, short, and multi-block frames with liblz4", async () => {
+  let random = 0x2f7ac149;
+  const multi = Uint8Array.from({ length: 8 * 1024 * 1024 + 17 }, () => {
+    random ^= random << 13;
+    random ^= random >>> 17;
+    random ^= random << 5;
+    return random & 255;
+  });
+  const run = (args: string[], bytes: Uint8Array) => {
+    const result = spawnSync(env.OPFS_LZ4 ?? "lz4", args, { input: bytes, maxBuffer: 10 * 1024 * 1024 });
+    expect(result.status, result.error?.message ?? result.stderr.toString()).toBe(0);
+    return new Uint8Array(result.stdout);
+  };
+  for (const plain of [multi.subarray(0, 0), multi.subarray(0, 5), multi]) {
+    const cliWire = run(["-q", "-l", "-c"], plain);
+    const reader = createLegacyLz4Decoder(new Blob([cliWire]).stream(), { maxInputChunkBytes: cliWire.length });
+    expectBytes(new Uint8Array(await new Response(reader.stream).arrayBuffer()), plain, "legacy CLI to TypeScript");
+    expect((await reader.finished).integrity).toBe("not-provided");
+
+    const writer = createLegacyLz4Encoder(new Blob([plain]).stream(), {
+      maxInputChunkBytes: Math.max(1, plain.length),
+    });
+    const wire = new Uint8Array(await new Response(writer.stream).arrayBuffer());
+    const blocks = Math.ceil(plain.length / (8 * 1024 * 1024));
+    expect(await writer.finished).toMatchObject({ status: "complete", compressedBlocks: blocks, storedBlocks: 0 });
+    if (plain === multi) expect(new DataView(wire.buffer).getUint32(4, true)).toBeGreaterThan(8 * 1024 * 1024);
+    expectBytes(run(["-q", "-dc"], wire), plain, "legacy TypeScript to CLI");
+  }
+});
 
 describe("LZ4 writer independent consumer", () => {
   it("decodes all declared block sizes and both writer strategies with liblz4", async () => {

@@ -1,6 +1,6 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createLz4Encoder } from "#src/codec/lz4/mod.ts";
+import { createLegacyLz4Encoder, createLz4Encoder } from "#src/codec/lz4/mod.ts";
 import type { Lz4EncoderOptionsType } from "#src/codec/lz4/mod.ts";
 import dictionaries from "#tests/fixtures/lz4/dictionary.json" with { type: "json" };
 import corpus from "#tests/fixtures/lz4/independent.json" with { type: "json" };
@@ -69,5 +69,12 @@ bench(
     };
   },
 ).args({ mode: ["independent", "linked"] });
+
+const legacyInput = new Blob([new Uint8Array(8 * 1024 * 1024 + 17).fill(77)]);
+bench(`lz4 legacy write ${legacyInput.size}B`, async () => {
+  const writer = createLegacyLz4Encoder(legacyInput.stream(), { maxInputChunkBytes: legacyInput.size });
+  for await (const part of writer.stream) do_not_optimize(part);
+  do_not_optimize(await writer.finished);
+});
 
 await report();

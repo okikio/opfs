@@ -11,7 +11,13 @@ import type {
   Lz4SequenceOfferType,
 } from "../../native/lz4.ts";
 import { resolveKernels } from "../../native/mod.ts";
-import { hash32, LZ4_BLOCK_MAXIMUM } from "./block.ts";
+import {
+  hash32,
+  LZ4_BLOCK_MAXIMUM,
+  LZ4_LEGACY_BLOCK_BYTES,
+  LZ4_LEGACY_MAGIC,
+  LZ4_LEGACY_PACKED_MAXIMUM,
+} from "./block.ts";
 import type {
   Lz4DecoderType,
   Lz4HeaderType,
@@ -57,6 +63,8 @@ export function decodeLz4(
   options: Lz4OptionsType,
   openFrame?: OpenLz4StreamType,
   pool?: Lz4BlockPoolType,
+  sequence?: undefined,
+  legacy?: true,
 ): Lz4DecoderType;
 export function decodeLz4(
   source: ReadableStream<Uint8Array>,
@@ -71,22 +79,24 @@ export function decodeLz4(
   openFrame?: OpenLz4StreamType<Lz4FrameOfferType | Lz4SequenceOfferType>,
   pool?: Lz4BlockPoolType,
   sequence?: { readonly maxFrames?: number | undefined },
+  legacy = false,
 ): { stream: ReadableStream<Uint8Array>; finished: Promise<Lz4ResultType | Lz4SequenceResultType> } {
   options = { ...options };
   if (options.dictionary !== undefined && typeof options.dictionary !== "function") {
     throw new TypeError("An LZ4 dictionary resolver must be a function.");
   }
   const inputMaximum = options.maxInputChunkBytes ?? 65536;
-  const blockMaximum = options.maxBlockBytes ?? LZ4_BLOCK_MAXIMUM;
+  const blockCeiling = legacy ? LZ4_LEGACY_BLOCK_BYTES : LZ4_BLOCK_MAXIMUM;
+  const blockMaximum = options.maxBlockBytes ?? blockCeiling;
   const blockCount = options.maxBlocks ?? 100000;
   const outputChunk = options.outputChunkBytes ?? 65536;
   const frameCount = sequence?.maxFrames ?? 4096;
   for (const [name, value] of Object.entries({ inputMaximum, blockMaximum, blockCount, outputChunk, frameCount })) {
     assertInteger(value, name);
   }
-  if (!inputMaximum || !blockMaximum || !outputChunk || blockMaximum > LZ4_BLOCK_MAXIMUM || outputChunk > 65536) {
+  if (!inputMaximum || !blockMaximum || !outputChunk || blockMaximum > blockCeiling || outputChunk > 65536) {
     throw new RangeError(
-      "LZ4 input/block/output chunk limits must be positive; block ceiling is 4 MiB and output ceiling 64 KiB.",
+      `LZ4 chunk limits must be positive; block ceiling is ${blockCeiling} bytes and output ceiling 64 KiB.`,
     );
   }
   const ledger = createFormatLedger({ ...options, maxOutputBytes: options.maxOutputBytes ?? 64 * 1024 * 1024 });
@@ -113,6 +123,7 @@ export function decodeLz4(
   let blocks = 0;
   let verifiedBlocks = 0;
   let decodedBytes = 0;
+  let shortLegacyBlock = false;
   let memberStart = 0;
   let frames = 0;
   let verifiedFrames = 0;
@@ -129,7 +140,7 @@ export function decodeLz4(
   // The block decoder and XXH32 can run in a native kernel; the frame and the ledger stay here, so the work charged is
   // the same with every backend.
   const kernel = openFrame ? undefined : resolveKernels(options.native).lz4;
-  const content = kernel?.createXxh32();
+  const content = legacy ? undefined : kernel?.createXxh32();
   let frame: ReturnType<OpenLz4StreamType<Lz4FrameOfferType | Lz4SequenceOfferType>> | undefined;
   let nativeDictionaryId: number | undefined;
   let frameStatus: Lz4FrameOfferType["status"] = "input";
@@ -170,7 +181,9 @@ export function decodeLz4(
     return {
       ...counts,
       ...(header ? { header } : {}),
-      integrity: status === "cancelled"
+      integrity: legacy
+        ? "not-provided"
+        : status === "cancelled"
         ? "checksum-pending"
         : header?.contentChecksum
         ? "checksum-verified"
@@ -301,6 +314,16 @@ export function decodeLz4(
     });
   };
   const open = async (): Promise<boolean> => {
+    if (legacy) {
+      if (await word() !== LZ4_LEGACY_MAGIC) throw unsupported("Expected the legacy LZ4 frame magic.");
+      header = Object.freeze({
+        independent: true,
+        blockBytes: LZ4_LEGACY_BLOCK_BYTES,
+        blockChecksum: false,
+        contentChecksum: false,
+      });
+      return true;
+    }
     if (!sequence) {
       if (await word() !== 0x184d2204) {
         throw unsupported("Only one modern LZ4 frame is supported; skippable and legacy frames are refused.");
@@ -329,9 +352,16 @@ export function decodeLz4(
 
   /** Read and verify one encoded block. The end marker leaves the footer for ordered completion. */
   const readBlock = async (count: number) => {
+    // Legacy completion is EOF at a block boundary. Once a size word starts it must finish.
+    if (legacy && !await more()) return undefined;
     const encoded = await word();
     if (encoded === 0) return undefined;
     if (count >= blockCount) throw new FormatError("budget-exceeded", "LZ4 block count exceeds maxBlocks.");
+    if (legacy) {
+      if (shortLegacyBlock) throw invalid("Only the last legacy LZ4 block may be short.");
+      if (encoded > LZ4_LEGACY_PACKED_MAXIMUM) throw invalid("Legacy LZ4 compressed block exceeds its format bound.");
+      return { raw: false, bytes: await read(encoded) };
+    }
     const raw = Boolean(encoded & 0x80000000);
     const size = encoded & 0x7fffffff;
     if (size > header!.blockBytes) throw invalid("LZ4 encoded block exceeds declared block maximum.");
@@ -370,6 +400,10 @@ export function decodeLz4(
   };
   const admit = (raw: boolean, bytes: Uint8Array, historyLength: number, admitted: number): number => {
     const size = raw ? bytes.length : kernel!.measure(bytes, historyLength, header!.blockBytes);
+    if (legacy) {
+      if (!size) throw invalid("Legacy LZ4 blocks must contain plaintext.");
+      if (size > blockMaximum) throw new FormatError("budget-exceeded", "Legacy LZ4 block exceeds policy.");
+    }
     if (header!.contentSize !== undefined && size > header!.contentSize - (admitted - memberStart)) {
       throw invalid("LZ4 block exceeds declared remaining content size.");
     }
@@ -382,13 +416,14 @@ export function decodeLz4(
     decodedBytes += bytes.length;
     blocks++;
     if (header!.blockChecksum) verifiedBlocks++;
-    content!.update(bytes);
+    content?.update(bytes);
   };
   const block = async (): Promise<boolean> => {
     const next = await readBlock(blocks);
     if (!next) return await end();
     const previous = header!.independent ? preset : history;
     const size = admit(next.raw, next.bytes, previous.length, decodedBytes);
+    if (legacy) shortLegacyBlock = size < LZ4_LEGACY_BLOCK_BYTES;
     publishBlock(next.raw ? next.bytes : kernel!.decode(next.bytes, previous, size));
     if (!header!.independent) {
       const length = Math.min(windowBytes, history.length + pending.length);

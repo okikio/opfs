@@ -1,6 +1,11 @@
 import { describe, it } from "node:test";
 import { openWasm, wasmDeliveries, wasmVariants } from "#harness/native.ts";
-import { lz4DictionaryWriteEquivalence, lz4LinkedWriteEquivalence, lz4WriteEquivalence } from "./lz4-write.ts";
+import {
+  lz4DictionaryWriteEquivalence,
+  lz4LegacyReadEquivalence,
+  lz4LinkedWriteEquivalence,
+  lz4WriteEquivalence,
+} from "./lz4-write.ts";
 
 describe("native LZ4 writers in private Wasm", () => {
   for (const delivery of wasmDeliveries) {
@@ -16,6 +21,10 @@ describe("native LZ4 writers in private Wasm", () => {
       it(`writes linked frames through ${delivery} ${variant} Wasm`, async () => {
         using native = await openWasm(delivery, variant);
         await lz4LinkedWriteEquivalence(native);
+      });
+      it(`reads legacy LZ4 frames through ${delivery} ${variant} Wasm block kernels`, async () => {
+        using native = await openWasm(delivery, variant);
+        await lz4LegacyReadEquivalence(native);
       });
     }
   }

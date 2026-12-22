@@ -1,4 +1,4 @@
-/** Produces one ordered modern LZ4 frame from a bounded plaintext stream. @module */
+/** Produces one ordered LZ4 frame from a bounded plaintext stream. @module */
 import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
 import { assertInteger, createFormatLedger, type FormatWorkType } from "../../format/budget.ts";
@@ -10,9 +10,14 @@ import {
   type Lz4WriterSessionType,
   type Lz4WriteStepType,
 } from "../../native/lz4.ts";
-import { hash32, LZ4_BLOCK_MAXIMUM, XxHash32 } from "./block.ts";
-import { Lz4MatchTable } from "./encode.ts";
-import type { Lz4EncodeResultType, Lz4EncoderOptionsType, Lz4EncoderType } from "./types.ts";
+import { hash32, LZ4_BLOCK_MAXIMUM, LZ4_LEGACY_BLOCK_BYTES, LZ4_LEGACY_MAGIC, XxHash32 } from "./block.ts";
+import { literalBlockBytes, Lz4MatchTable, writeLiteralBlock } from "./encode.ts";
+import type {
+  Lz4EncodeResultType,
+  Lz4EncoderOptionsType,
+  Lz4EncoderType,
+  Lz4LegacyEncoderOptionsType,
+} from "./types.ts";
 
 /** One owned payload in wire form. Stored payloads contain the original plaintext bytes. */
 export interface Lz4WriteBlockType {
@@ -43,21 +48,30 @@ export function createLz4Encoder(
   return writeLz4(source, options);
 }
 
+/** Write a legacy LZ4Demo frame, with independent 8 MiB blocks and EOF as its terminator. */
+export function createLegacyLz4Encoder(
+  source: ReadableStream<Uint8Array>,
+  options: Lz4LegacyEncoderOptionsType = {},
+): Lz4EncoderType {
+  return writeLz4(source, options, undefined, true);
+}
+
 export function writeLz4(
   source: ReadableStream<Uint8Array>,
   options: Lz4EncoderOptionsType,
   workers?: Lz4WritePoolType,
+  legacy = false,
 ): Lz4EncoderType {
   const {
-    blockBytes = 65536,
+    blockBytes: modernBlockBytes = 65536,
     blockMode = "independent",
     encoderBackend = "portable",
     native,
     nativeWorkers,
     strategy = "fast",
     dictionary,
-    blockChecksum = true,
-    contentChecksum = true,
+    blockChecksum = !legacy,
+    contentChecksum = !legacy,
     contentSize,
     maxBlocks = 100000,
     maxInputChunkBytes = 65536,
@@ -75,8 +89,14 @@ export function writeLz4(
     admitLz4Threads(nativeWorkers);
     if (encoderBackend !== "native") throw new TypeError("LZ4 native threads require the native writer backend.");
   }
-  const blockCode = [65536, 262144, 1048576, LZ4_BLOCK_MAXIMUM].indexOf(blockBytes);
-  if (blockCode < 0) throw new RangeError("Invalid LZ4 encoder block size.");
+  const blockBytes = legacy ? LZ4_LEGACY_BLOCK_BYTES : modernBlockBytes;
+  const blockCode = [65536, 262144, 1048576, LZ4_BLOCK_MAXIMUM].indexOf(modernBlockBytes);
+  if (legacy) {
+    if (
+      options.blockBytes !== undefined || blockMode !== "independent" || dictionary !== undefined ||
+      blockChecksum || contentChecksum || contentSize !== undefined || encoderBackend !== "portable" || workers
+    ) throw new TypeError("Legacy LZ4 uses fixed independent blocks without checksums, presets, or a size field.");
+  } else if (blockCode < 0) throw new RangeError("Invalid LZ4 encoder block size.");
   if (blockMode !== "linked" && blockMode !== "independent") throw new TypeError("Invalid LZ4 block mode.");
   const linked = blockMode === "linked";
   if (linked && workers && !workers.supportsLinked) {
@@ -251,6 +271,12 @@ export function writeLz4(
     return new Uint8Array(length);
   }
   function header() {
+    phase = "blocks";
+    if (legacy) {
+      const out = allocate(4);
+      new DataView(out.buffer).setUint32(0, LZ4_LEGACY_MAGIC, true);
+      return out;
+    }
     const sizeBytes = contentSize === undefined ? 0 : 8;
     const out = allocate(7 + sizeBytes + (dictionaryId === undefined ? 0 : 4));
     const view = new DataView(out.buffer);
@@ -262,7 +288,6 @@ export function writeLz4(
     if (contentSize !== undefined) view.setBigUint64(6, BigInt(contentSize), true);
     if (dictionaryId !== undefined) view.setUint32(6 + sizeBytes, dictionaryId, true);
     out[out.length - 1] = (hash32(out.subarray(4, -1)) >>> 8) & 255;
-    phase = "blocks";
     return out;
   }
   let blocks = 0;
@@ -302,6 +327,15 @@ export function writeLz4(
   }
 
   function blockPacket({ bytes, stored }: Lz4WriteBlockType) {
+    if (legacy && stored) {
+      // Legacy frames have no stored-block flag. Emit incompressible input as a legal literal sequence.
+      const length = literalBlockBytes(bytes.length);
+      const out = allocate(4 + length);
+      new DataView(out.buffer).setUint32(0, length, true);
+      writeLiteralBlock(bytes, out.subarray(4));
+      compressedBlocks++;
+      return out;
+    }
     const out = allocate(4 + bytes.length + (blockChecksum ? 4 : 0));
     const view = new DataView(out.buffer);
     view.setUint32(0, bytes.length + (stored ? 0x80000000 : 0), true);
@@ -370,16 +404,17 @@ export function writeLz4(
         return packet;
       }
     }
+    phase = "end";
+    if (legacy) return empty;
     const out = allocate(contentChecksum ? 8 : 4);
     if (contentChecksum) new DataView(out.buffer).setUint32(4, (content ??= new XxHash32()).digest(), true);
-    phase = "end";
     return out;
   }
 
   /** Hand off an admitted input prefix once. Check the cumulative receipt before exposing any encoded bytes. */
   async function pullNative(): Promise<Uint8Array | undefined> {
     writer ??= open!({
-      blockBytes,
+      blockBytes: modernBlockBytes,
       blockMode,
       strategy,
       blockChecksum,
@@ -473,6 +508,10 @@ export function writeLz4(
           emitted = 0;
           const next = phase === "header" ? header() : await nextBlock();
           assertActive();
+          if (!next.length) {
+            await finish(controller);
+            return;
+          }
           packet = next;
         }
         assertActive();

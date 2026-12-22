@@ -5,6 +5,8 @@ import { expect } from "@std/expect";
 import corpus from "#tests/fixtures/lz4/dictionary.json" with { type: "json" };
 import {
   createFormatLedger,
+  createLegacyLz4Decoder,
+  createLegacyLz4Encoder,
   createLz4Decoder,
   createLz4Encoder,
   type Lz4EncoderOptionsType,
@@ -400,4 +402,14 @@ export async function lz4BufferedPresetEquivalence(native: Native): Promise<void
   }
   expectBytes(preset, saved, "preset remains unchanged");
   expect(() => write(plain, plain.length + 128, { dictionary: { id: -1, bytes: preset } })).toThrow(RangeError);
+}
+
+/** Drive an 8 MiB block and a short tail through the host's raw decode kernel. */
+export async function lz4LegacyReadEquivalence(native: Native): Promise<void> {
+  const plain = new Uint8Array(8 * 1024 * 1024 + 17).fill(77);
+  const writer = createLegacyLz4Encoder(chunks(plain, 65521));
+  const reader = createLegacyLz4Decoder(writer.stream, { native });
+  expectBytes(new Uint8Array(await new Response(reader.stream).arrayBuffer()), plain, "legacy native block decoding");
+  expect(await writer.finished).toMatchObject({ compressedBlocks: 2, storedBlocks: 0 });
+  expect(await reader.finished).toMatchObject({ blocks: 2, integrity: "not-provided" });
 }

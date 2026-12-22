@@ -10,6 +10,7 @@ import { lz4SequenceEquivalence } from "./lz4-sequence.ts";
 import {
   lz4BufferedPresetEquivalence,
   lz4DictionaryWriteEquivalence,
+  lz4LegacyReadEquivalence,
   lz4LinkedWriteEquivalence,
   lz4ParallelWriteEquivalence,
   lz4ThreadedWriteEquivalence,
@@ -81,6 +82,10 @@ describe("Node-API addon kernels", () => {
     const preset = new ArrayBuffer(65537);
     const result = raw(source, 0, 0, 64, 65536, 1, 16, 0, 1, 0, preset, 0, preset.byteLength);
     expect(result).toMatchObject({ status: -2, receipt: new Uint8Array(), bytes: new Uint8Array() });
+  });
+
+  it("reads legacy LZ4 frames through raw block kernels", async () => {
+    await lz4LegacyReadEquivalence(createNodeNative(addon()));
   });
 
   it("writes dictionary frames in serial and native threaded bindings", async () => {
