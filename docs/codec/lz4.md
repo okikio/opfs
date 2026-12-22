@@ -184,6 +184,18 @@ them in frame order, then validates the footer and EOF. A failed budget charge s
 blocks can still reach the reader, and `finished` observes the ordered failure or final checksum result. On early
 cancellation, admitted read-ahead work remains charged.
 
+### Reuse ordinary shared buffers
+
+Pass `transport: "shared"` to `createParallelLz4Decoder` with the same Worker service. Each compressed-block slot uses
+one ordinary `SharedArrayBuffer` with separate encoded input and decoded output spans. Each span reserves the declared
+block maximum. The stream copies its admitted input into the slot and publishes its readiness. The Worker releases the
+result after decoding, and the stream copies those bytes into its own buffer before slot reuse. Reader-held chunks
+remain valid after the Worker accepts another block.
+
+The portable kernel can decode directly into the shared output span. A private Wasm Worker retains its own linear memory
+and copies the decoded bytes back into the shared span. Browsers require a cross-origin isolated context. The default
+`"transfer"` mode continues to work where ordinary shared buffers are unavailable.
+
 ## Schedule independent blocks in shared Wasm memory
 
 When the host supports shared Wasm, `createSharedParallelLz4Decoder` runs the same ordered block stream across one

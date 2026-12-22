@@ -129,6 +129,15 @@ reply to arrive first and verify plaintext and the final checksum in frame order
 pure TypeScript and private scalar and SIMD Wasm, in raw, inline and gzip deliveries. Linked frames keep the sequential
 path because their history belongs to the preceding plaintext.
 
+The same public parallel stream can use ordinary JavaScript shared buffers. The portable Worker writes directly into its
+slot. Private raw, inline and gzip Wasm variants decode in their own memory and publish the result into the ordinary
+shared span. Tests retain earlier output across slot reuse and verify frame order, completion publication, budget
+refusal, and Worker retirement. Browser checks also verify refusal before acquiring a Worker outside isolation.
+
+On the 16 MiB repeated-pattern fixture, two fresh Node Workers on an Apple M1 Pro averaged 92.79 ms with TypeScript and
+78.78 ms with private scalar Wasm using transfers. Ordinary shared buffers averaged 95.74 and 84.08 ms respectively. The
+Mitata measurements include Worker startup, output ownership, and checksum verification. Transfers remain the default.
+
 The shared parallel reader places disjoint lanes in one Wasm linear memory and runs the stateless Rust block decoder on
 each. Browser tests cover scalar and SIMD with raw, inline and gzip delivery, growth before lane publication, and
 out-of-order replies. The same stream owns admission, checksum order, and disposal for both the transfer and shared

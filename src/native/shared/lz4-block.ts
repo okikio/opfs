@@ -12,7 +12,7 @@ import { createStreamLane, openSharedStream, serveSharedStream, type SharedStrea
 const kind = "lz4-shared-block";
 const operation = "opfs_lz4_decode";
 
-export interface SharedParallelLz4OptionsType extends Omit<ParallelLz4OptionsType, "native"> {
+export interface SharedParallelLz4OptionsType extends Omit<ParallelLz4OptionsType, "native" | "transport"> {
   /** Scalar or SIMD Wasm compiled from an artifact that imports shared memory. */
   readonly module: WebAssembly.Module;
 }

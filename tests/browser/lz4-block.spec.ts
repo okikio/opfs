@@ -1,14 +1,19 @@
 import { expect, test } from "@playwright/test";
 
-for (
-  const [variant, delivery] of [
-    ["portable", "typescript"],
-    ...["scalar", "simd"].flatMap((variant) => ["raw", "inline", "gzip"].map((delivery) => [variant, delivery])),
-  ]
-) {
-  test(`parallel LZ4 preserves frame order with ${variant} ${delivery} Workers`, async ({ page }) => {
-    await page.goto("/tests/browser/fixtures/index.html");
-    const result = await page.evaluate(async ({ variant, delivery }) => {
+const deliveries = [
+  ["portable", "typescript"],
+  ...["scalar", "simd"].flatMap((variant) => ["raw", "inline", "gzip"].map((delivery) => [variant, delivery])),
+];
+const cases = (["transfer", "shared"] as const).flatMap((transport) =>
+  deliveries.map(([variant, delivery]) => ({ transport, variant, delivery }))
+);
+
+for (const { transport, variant, delivery } of cases) {
+  test(`parallel LZ4 preserves frame order with ${variant} ${delivery} ${transport} Workers`, async ({ page }) => {
+    await page.goto(
+      transport === "shared" ? "/tests/browser/fixtures/xz.html" : "/tests/browser/fixtures/index.html",
+    );
+    const result = await page.evaluate(async ({ variant, delivery, transport }) => {
       const { createParallelLz4Decoder } = await import(
         "/src/codec/lz4/mod.ts" as string
       ) as typeof import("../../src/codec/lz4/mod.ts");
@@ -19,15 +24,19 @@ for (
       let opened = 0;
       let retired = 0;
       let detached = 0;
+      let reused = 0;
+      const buffers = new Set<SharedArrayBuffer>();
       const order: number[] = [];
       let delayed: (() => void) | undefined;
       let laterReady = false;
       const source = new Blob([wire]).stream();
       const decoded = createParallelLz4Decoder(source, {
+        transport,
         outputChunkBytes: 1871,
         replyTimeoutMs: 8000,
         createWorker() {
           opened++;
+          let span: SharedArrayBuffer | undefined;
           const worker = new Worker(
             `/tests/browser/fixtures/lz4-block.worker.ts?variant=${variant}&delivery=${delivery}`,
             { type: "module" },
@@ -36,9 +45,17 @@ for (
           return {
             postMessage(message: unknown, options?: Transferable[] | StructuredSerializeOptions) {
               const transfer = Array.isArray(options) ? options : options?.transfer;
-              const buffer = (message as { bytes: Uint8Array }).bytes.buffer;
+              const job = message as { bytes?: Uint8Array; buffer?: SharedArrayBuffer };
+              if (transport === "shared") {
+                if (!(job.buffer instanceof SharedArrayBuffer) || transfer?.length) {
+                  throw new Error("Shared blocks must preserve their ordinary shared backing.");
+                }
+                buffers.add(job.buffer);
+                if (span === job.buffer) reused++;
+                span = job.buffer;
+              }
               worker.postMessage(message, transfer ?? []);
-              if (buffer.byteLength === 0) detached++;
+              if (job.bytes?.buffer.byteLength === 0) detached++;
             },
             addEventListener(name: string, listener: EventListener) {
               if (name !== "message") {
@@ -77,7 +94,14 @@ for (
         },
       });
       const lazy = opened === 0 && !source.locked;
-      const bytes = await new Response(decoded.stream).arrayBuffer();
+      const chunks: Uint8Array<ArrayBuffer>[] = [];
+      let owned = true;
+      for await (const part of decoded.stream) {
+        owned &&= part.buffer instanceof ArrayBuffer;
+        chunks.push(part as Uint8Array<ArrayBuffer>);
+      }
+      // Retain all chunks through lane reuse and check the full output after EOF.
+      const bytes = await new Blob(chunks).arrayBuffer();
       const { integrity, blocks, verifiedBlocks, work } = await decoded.finished;
       const digest = await crypto.subtle.digest("SHA-256", bytes);
       const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -85,6 +109,9 @@ for (
         opened,
         retired,
         detached,
+        reused,
+        sharedBuffers: buffers.size,
+        owned,
         order,
         lazy,
         unlocked: !source.locked,
@@ -97,11 +124,14 @@ for (
         outputBytes: work.outputBytes,
         expected: fixture.decoded,
       };
-    }, { variant, delivery });
+    }, { variant, delivery, transport });
     expect(result).toEqual({
       opened: 2,
       retired: 2,
-      detached: 3,
+      detached: transport === "shared" ? 0 : 3,
+      sharedBuffers: transport === "shared" ? 2 : 0,
+      reused: transport === "shared" ? 1 : 0,
+      owned: true,
       order: [1, 0, 2],
       lazy: true,
       unlocked: true,
@@ -116,3 +146,35 @@ for (
     });
   });
 }
+
+test("shared LZ4 reports missing isolation before acquiring a Worker", async ({ page }) => {
+  await page.goto("/tests/browser/fixtures/index.html");
+  const result = await page.evaluate(async () => {
+    const { createParallelLz4Decoder } = await import(
+      "/src/codec/lz4/mod.ts" as string
+    ) as typeof import("../../src/codec/lz4/mod.ts");
+    const response = await fetch("/tests/fixtures/lz4/parallel.json");
+    if (!response.ok) throw new Error("Missing independent LZ4 fixture.");
+    const { wire } = await response.json() as typeof import("../fixtures/lz4/parallel.json");
+    const source = new Blob([Uint8Array.from(atob(wire), (byte) => byte.charCodeAt(0))]).stream();
+    let opened = 0;
+    const decoder = createParallelLz4Decoder(source, {
+      transport: "shared",
+      createWorker() {
+        opened++;
+        throw new Error("Unexpected Worker acquisition.");
+      },
+    });
+    const reader = decoder.stream.getReader();
+    const [read, finish] = await Promise.allSettled([reader.read(), decoder.finished]);
+    reader.releaseLock();
+    return {
+      read: read.status === "rejected" ? read.reason.message : "unexpected-ok",
+      finish: finish.status === "rejected" ? finish.reason.message : "unexpected-ok",
+      opened,
+      unlocked: !source.locked,
+    };
+  });
+  const message = "Shared LZ4 blocks require SharedArrayBuffer and an isolated browser context.";
+  expect(result).toEqual({ read: message, finish: message, opened: 0, unlocked: true });
+});

@@ -287,11 +287,12 @@ export const proofs: readonly ProofType[] = [
     records: ["compression-lz4", "codec-lz4"],
     lanes: [
       "ts_transfer_workers",
+      "ts_sab_workers",
       ...wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"]),
     ],
     component: true,
     scope:
-      "Public independent LZ4 streams verify bounded read-ahead and admission, then reorder transferable Worker replies and check the original liblz4 plaintext digest. Local and private Wasm Worker service use the same framing.",
+      "Public independent LZ4 streams exercise transferable and ordinary shared buffers with TypeScript and private Wasm Workers. Tests verify read-ahead and admission, ordered plaintext, completion publication, buffer ownership, retirement, and the original liblz4 digest.",
     commands: [
       ["node", "--test", "tests/codec/lz4-parallel.test.ts"],
       ["mise", "run", "test:browser", "--", "lz4-block.spec.ts"],
