@@ -35,7 +35,18 @@ import {
   type WriteBzipParallel,
 } from "./bzip.ts";
 import { isBytes, toRequestBytes } from "../bytes.ts";
-import { admitXar, admitXarIndex, checkXarStatus, type XarIndex, xarIndex, type XarRead, xarSelection } from "./xar.ts";
+import {
+  admitXar,
+  admitXarBatch,
+  admitXarIndex,
+  checkXarStatus,
+  type XarBatchRead,
+  xarBatchSelections,
+  type XarIndex,
+  xarIndex,
+  type XarRead,
+  xarSelection,
+} from "./xar.ts";
 import { blockError, LZ4_LEGACY_BLOCK_BYTES } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
 import {
@@ -255,6 +266,14 @@ export interface NodeAddon {
     workers: number,
   ): Uint8Array;
   binhexRead?(source: Uint8Array, offset: number, length: number, flags: number): { bytes: Uint8Array; status: number };
+  xarBatch?(
+    source: ArrayBuffer,
+    sourceOffset: number,
+    sourceLength: number,
+    request: ArrayBuffer,
+    workers: number,
+    flags: number,
+  ): Uint8Array;
   xarIndex?(source: ArrayBuffer, sourceOffset: number, sourceLength: number): Uint8Array;
   xarRead?(
     source: ArrayBuffer,
@@ -330,6 +349,8 @@ export interface NodeNative extends Native {
   readonly readBinHex: BinHexRead;
   /** Reads a buffered XAR member range and returns its checksum receipt. */
   readonly readXar: XarRead;
+  /** Read an ordered batch using a thread-enabled addon. */
+  readonly readXarBatch: XarBatchRead;
   /** Inspect a verified buffered XAR TOC. */
   readonly indexXar: XarIndex;
   /** Reads one exact, buffered raw DEFLATE, zlib or gzip stream. */
@@ -842,6 +863,24 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
       } catch (error) {
         if (error instanceof Error) {
           const status = /^XAR index failed \((-\d+)\)$/.exec(error.message)?.[1];
+          if (status) checkXarStatus(Number(status));
+        }
+        throw error;
+      }
+    },
+    readXarBatch(archive, items, options) {
+      if (!addon.xarBatch) throw new TypeError("This addon build does not expose XAR batch reads.");
+      const { bytes: source, request, workers, flags, capacity, lengths } = admitXarBatch(archive, items, options);
+      const bytes = toRequestBytes(source);
+      try {
+        return xarBatchSelections(
+          addon.xarBatch(bytes.buffer, bytes.byteOffset, bytes.length, request.buffer, workers, flags),
+          lengths,
+          capacity,
+        );
+      } catch (error) {
+        if (error instanceof Error) {
+          const status = /^XAR batch failed \((-\d+)\)$/.exec(error.message)?.[1];
           if (status) checkXarStatus(Number(status));
         }
         throw error;

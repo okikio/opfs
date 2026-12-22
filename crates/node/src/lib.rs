@@ -588,6 +588,28 @@ pub fn xar_read(
         .map_err(|status| napi::Error::from_reason(format!("XAR read failed ({status})")))
 }
 
+/// Read XAR selections into one owned packet after every lane has joined.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[napi]
+pub fn xar_batch(
+    #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+    source_at: f64,
+    source_len: f64,
+    #[napi(ts_arg_type = "ArrayBuffer")] request: napi::bindgen_prelude::Unknown<'_>,
+    workers: f64,
+    flags: f64,
+) -> napi::Result<Uint8Array> {
+    let source = borrow_array_buffer(source)?;
+    let request = borrow_array_buffer(request)?;
+    let result = (|| {
+        let source = buffer_extent(&source, source_at, source_len)?;
+        opfs_core::xar::binding::batch(source, &request, native_u32(workers)?, native_u32(flags)?, None)
+    })();
+    result
+        .map(Uint8Array::new)
+        .map_err(|status| napi::Error::from_reason(format!("XAR batch failed ({status})")))
+}
+
 /// An incremental DEFLATE step with an owned output prefix.
 #[napi(object)]
 pub struct DeflateStep {

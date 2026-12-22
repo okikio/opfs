@@ -172,6 +172,18 @@ For the TypeScript FFI facade, pass `{ xar: true }` as the third argument to `cr
 `native.readXar(archive, "hello.txt", 9, 7)` to read seven decoded bytes and get the work and checksum receipt. Pass
 `{ verify: false }` as the fifth argument to leave member checksums pending. Dispose the native library when finished.
 
+Use `readXarBatch(archive, selections, options)` through Node-API or FFI when several ranges share one archive. For
+example, pass `[{ path: "hello.txt", offset: 9, length: 7 }, { path: "empty", offset: 0, length: 0 }]` and
+`{ workers: 2 }`. The FFI facade loads the batch symbol with `{ xarBatch: true }`. A native library or addon built with
+`threads` accepts 1 to 64 selections and returns an array of independently owned byte buffers and receipts in the same
+order. One lane is the default. The call is synchronous and blocks its caller until the lanes finish. It verifies member
+checksums by default and limits the combined returned bytes to 16 MiB. A failed call throws before returning any
+results.
+
+A C caller can send the same request through `opfs_xar_batch`. The header describes the exact little-endian request
+records and result buffer. Provide space for 16 receipt bytes per selection plus the sum of selection lengths. A failure
+leaves the entire destination unchanged, including selections that finished before a later failure.
+
 Use `indexXar(archive)` on the Node-API or private Wasm facade to discover entries before calling `readXar`. The FFI
 facade loads this operation with `{ xarIndex: true }`, independently of the read option. Indexing verifies the
 compressed TOC digest when declared and returns the heap offset, path and type, payload extents, and separate archived

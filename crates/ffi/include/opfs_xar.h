@@ -42,6 +42,25 @@ int32_t opfs_xar_read(
 );
 
 /*
+ * Read 1 to 64 member ranges with 1 to 4 lanes using one verified index.
+ * Request fields are little-endian and unpadded:
+ *   uint32 count; then count records containing uint64 offset, uint32 length,
+ *   uint32 path_len, and path_len UTF-8 bytes without a terminator.
+ * Flags use the same member-checksum policy as opfs_xar_read.
+ * Output is in request order: for each selection, the 16-byte read receipt
+ * followed by exactly length decoded bytes. Capacity must equal the sum of
+ * those widths. Aggregate decoded output is limited to 16 MiB.
+ * Inputs remain immutable during the synchronous call. Output is writable,
+ * disjoint from both inputs, and stays unchanged on error.
+ * This symbol is exported by native builds with the threads feature.
+ */
+int32_t opfs_xar_batch(
+    const uint8_t *archive, size_t archive_len, const uint8_t *request,
+    size_t request_len, uint32_t workers, uint32_t flags,
+    uint8_t *output, size_t capacity
+);
+
+/*
  * Return the size of the verified XARI index packet. A NULL destination with
  * zero capacity queries the size. If capacity suffices, writes the complete
  * packet. Errors and short buffers preserve the destination.

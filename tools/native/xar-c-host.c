@@ -9,6 +9,46 @@ static uint32_t count(const uint8_t *bytes) {
            (uint32_t)bytes[2] << 16 | (uint32_t)bytes[3] << 24;
 }
 
+/* Build the wire fields explicitly so C struct alignment cannot affect the test. */
+static size_t selection(uint8_t *record, const char *path, uint8_t offset, uint8_t length) {
+    memset(record, 0, 16);
+    record[0] = offset;
+    record[8] = length;
+    record[12] = (uint8_t)strlen(path);
+    memcpy(record + 16, path, strlen(path));
+    return 16 + strlen(path);
+}
+
+static void batch(const uint8_t *archive, size_t length, int stored) {
+    uint8_t request[96] = {3};
+    size_t size = 4;
+    size += selection(request + size, "hello.txt", 9, 7);
+    size += selection(request + size, "empty", 0, 0);
+    size += selection(request + size, "nested/data.bin", 254, 5);
+    uint8_t output[3 * OPFS_XAR_RECEIPT_BYTES + 12];
+    memset(output, 17, sizeof output);
+    assert(opfs_xar_batch(archive, length, request, size, 4, 0, output, sizeof output - 1) == OPFS_XAR_RANGE);
+    assert(opfs_xar_batch(archive, length, request, size - 1, 4, 0, output, sizeof output) == OPFS_XAR_RANGE);
+    assert(opfs_xar_batch(archive, length, request, size + 1, 4, 0, output, sizeof output) == OPFS_XAR_RANGE);
+    assert(opfs_xar_batch(archive, length, request, size, 0, 0, output, sizeof output) == OPFS_XAR_RANGE);
+    assert(opfs_xar_batch(archive, length, request, size, 4, 2, output, sizeof output) == OPFS_XAR_RANGE);
+    request[0] = 65;
+    assert(opfs_xar_batch(archive, length, request, size, 4, 0, output, sizeof output) == OPFS_XAR_RANGE);
+    request[0] = 3;
+    request[20] = 0xff;
+    assert(opfs_xar_batch(archive, length, request, size, 4, 0, output, sizeof output) == OPFS_XAR_RANGE);
+    request[20] = 'h';
+    for (size_t i = 0; i < sizeof output; ++i) assert(output[i] == 17);
+    assert(opfs_xar_batch(archive, length, request, size, 4, 0, output, sizeof output) == OPFS_XAR_OK);
+    assert(count(output) == (stored ? 20u : 28u));
+    assert(output[12] == 2 && output[13] == 2);
+    assert(memcmp(output + 16, "XAR ora", 7) == 0);
+    assert(count(output + 23 + 8) == 0 && output[23 + 12] == 0);
+    assert(count(output + 39 + 8) == 5 && output[39 + 12] == 2);
+    const uint8_t expected[] = {254, 255, 0, 1, 2};
+    assert(memcmp(output + 55, expected, sizeof expected) == 0);
+}
+
 static void verify(const char *filename, int stored) {
     uint8_t archive[4096];
     FILE *input = fopen(filename, "rb");
@@ -26,6 +66,8 @@ static void verify(const char *filename, int stored) {
     assert(opfs_xar_index(archive, length, index, sizeof index) == index_size);
     assert(memcmp(index, "XARI", 4) == 0 && count(index + 4) == 1);
     assert(count(index + 16) == 4 && index[index_size] == 17);
+
+    batch(archive, length, stored);
 
     const uint8_t path[] = "hello.txt";
     uint8_t output[7];

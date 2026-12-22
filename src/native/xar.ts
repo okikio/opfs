@@ -30,7 +30,11 @@ export const maxXarIndexBytes = 8 * 1024 * 1024;
 
 /** Admit caller inputs before allocating output or crossing the ABI. */
 export function admitXar(archive: Uint8Array, path: string, offset: number, length: number) {
-  const bytes = admitXarIndex(archive);
+  return { bytes: admitXarIndex(archive), key: xarKey(path, offset, length) };
+}
+
+/** Validate a logical path and range shared by individual and batch reads. */
+function xarKey(path: string, offset: number, length: number): Uint8Array<ArrayBuffer> {
   if (typeof path !== "string" || !path.length || /\p{Surrogate}/u.test(path)) {
     throw new TypeError("XAR path must be a nonempty Unicode string.");
   }
@@ -43,7 +47,84 @@ export function admitXar(archive: Uint8Array, path: string, offset: number, leng
   }
   const key = new TextEncoder().encode(path);
   if (key.length > 4096) throw new FormatError("budget-exceeded", "XAR path exceeds the UTF-8 byte limit.");
-  return { bytes, key };
+  return key;
+}
+
+/** One member range in a native batch. Results follow this request order. */
+export interface XarBatchItemType {
+  readonly path: string;
+  readonly offset: number;
+  readonly length: number;
+}
+
+/** Read native member ranges on one to four lanes. A failure rejects the whole batch. */
+export type XarBatchRead = (
+  archive: Uint8Array,
+  items: readonly XarBatchItemType[],
+  options?: { readonly verify?: boolean; readonly workers?: number },
+) => XarSelectionType[];
+
+/** Encode bounded requests without lending the caller's path or selection objects to native code. */
+export function admitXarBatch(
+  archive: Uint8Array,
+  items: readonly XarBatchItemType[],
+  options: Parameters<XarBatchRead>[2],
+) {
+  const bytes = admitXarIndex(archive);
+  if (!Array.isArray(items)) throw new TypeError("XAR batch selections must be an array.");
+  const count = items.length;
+  const workers = options?.workers ?? 1;
+  if (!Number.isInteger(count) || count < 1 || count > 64 || !Number.isInteger(workers) || workers < 1 || workers > 4) {
+    throw new RangeError("XAR batches require 1 to 64 selections and 1 to 4 workers.");
+  }
+  const selections = [];
+  let width = 4;
+  let payload = 0;
+  for (let i = 0; i < count; i++) {
+    const { path, offset, length } = items[i]!;
+    const key = xarKey(path, offset, length);
+    if (length > maxXarBufferedOutputBytes - payload) {
+      throw new FormatError("budget-exceeded", "XAR batch output exceeds the buffered profile.");
+    }
+    selections.push({ key, offset, length });
+    width += 16 + key.length;
+    payload += length;
+  }
+  const request = new Uint8Array(width);
+  const view = new DataView(request.buffer);
+  view.setUint32(0, count, true);
+  let at = 4;
+  for (const { key, offset, length } of selections) {
+    view.setBigUint64(at, BigInt(offset), true);
+    view.setUint32(at + 8, length, true);
+    view.setUint32(at + 12, key.length, true);
+    request.set(key, at + 16);
+    at += 16 + key.length;
+  }
+  return {
+    bytes,
+    request,
+    workers,
+    flags: Number(options?.verify === false),
+    capacity: payload + count * xarReceiptBytes,
+    lengths: selections.map(({ length }) => length),
+  };
+}
+
+/** Validate and copy each result so it can be transferred independently. */
+export function xarBatchSelections(
+  packet: Uint8Array,
+  lengths: readonly number[],
+  capacity: number,
+): XarSelectionType[] {
+  if (packet.length !== capacity) throw new Error("XAR batch returned an invalid packet length.");
+  let at = 0;
+  return lengths.map((length) => {
+    const start = at + xarReceiptBytes;
+    const record = packet.subarray(at, start);
+    at = start + length;
+    return xarSelection(0, record, new Uint8Array(packet.subarray(start, at)));
+  });
 }
 
 /** Verified buffered TOC metadata, independent of subsequent member reads. */
@@ -156,6 +237,8 @@ export function checkXarStatus(status: number): void {
       return;
     case -2:
       throw new RangeError("XAR range lies outside the selected member.");
+    case -3:
+      throw new Error("XAR native operation could not finish.");
     case -4:
       throw new FormatError("budget-exceeded", "XAR decoding exceeded the buffered profile.");
     case -5:

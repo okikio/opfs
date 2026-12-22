@@ -34,7 +34,7 @@ import {
   zlibDictionaryWriteEquivalence,
 } from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
-import { xarEquivalence, xarIndexEquivalence } from "#tests/native/xar.ts";
+import { xarBatchEquivalence, xarEquivalence, xarIndexEquivalence } from "#tests/native/xar.ts";
 import { xzEquivalence } from "#tests/native/xz.ts";
 
 /** `mise run build:native` writes the library here; CI sets `OPFS_NATIVE_DIR` to the downloaded build. */
@@ -319,6 +319,16 @@ describe("C ABI kernels through this runtime's FFI", () => {
     await xarEquivalence(native.readXar);
     native[Symbol.dispose]();
     expect(() => native.readXar(archive, "hello.txt", 9, 7)).toThrow(TypeError);
+  });
+
+  it("reads XAR batches through the opt-in C ABI", async () => {
+    const ffi = await host();
+    using baseline = createFfiNative(library, ffi);
+    expect(() => baseline.readXarBatch(new Uint8Array(), [])).toThrow("XAR batch reads enabled");
+    using native = createFfiNative(library, ffi, { xarBatch: true, xar: true });
+    await xarBatchEquivalence(native.readXarBatch, native.readXar);
+    native[Symbol.dispose]();
+    expect(() => native.readXarBatch(new Uint8Array(), [])).toThrow(TypeError);
   });
 
   it("reads an indexed XZ range through the host C ABI", async () => {

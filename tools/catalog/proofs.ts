@@ -1929,6 +1929,38 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "xar-batch-c-abi",
+    records: ["archive-xar"],
+    lanes: ["c_abi"],
+    component: true,
+    scope:
+      "The linked C caller and JavaScript FFI read ordered batches with exact receipts, and failed batch read tests verify output preservation.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-ffi", "xar_ffi"],
+      ["mise", "run", "build:native"],
+      ["node", "tools/native/xar-c.ts"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern=reads XAR batches",
+        "tests/native/ffi.native.test.ts",
+      ],
+    ],
+  },
+  {
+    id: "xar-batch-node-api",
+    records: ["archive-xar"],
+    lanes: ["napi_rs"],
+    component: true,
+    scope:
+      "The Node-API facade compares parallel batch bytes and checksums with the portable reader and verifies all receipts against serial native reads.",
+    commands: [
+      ["mise", "run", "build:native"],
+      ["node", "--test", "--test-name-pattern=reads XAR batches", "tests/native/addon.native.test.ts"],
+    ],
+  },
+  {
     id: "xar-private-wasm",
     records: ["archive-xar"],
     lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),

@@ -22,4 +22,8 @@ Node-API, C ABI, FFI, and private Wasm also index buffered archives and read nam
 native facade, call `indexXar(archive)` to find paths and their extents, then call `readXar` with a path and decoded
 range. Open the FFI facade with `{ xarIndex: true, xar: true }` to enable both operations.
 
+For several ranges in one archive, use `readXarBatch` on Node-API or FFI, or `opfs_xar_batch` in C. The batch verifies
+one index, optionally uses up to four native lanes, and returns ordered receipts after every selection succeeds. Enable
+`{ xarBatch: true }` to load the FFI symbol.
+
 See the [XAR guide](docs/archive/xar.md) for caller-owned resources, finite work and unsupported profiles.

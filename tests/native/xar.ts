@@ -1,7 +1,7 @@
 /** Run the buffered XAR contract against native Apple archives. @module */
 import { readFile } from "node:fs/promises";
 import { expect } from "@std/expect";
-import type { XarIndex, XarRead } from "#src/native/xar.ts";
+import type { XarBatchRead, XarIndex, XarRead } from "#src/native/xar.ts";
 import { openXar } from "#src/archive/xar/mod.ts";
 import { createByteSource } from "#src/source.ts";
 
@@ -52,5 +52,48 @@ export async function xarEquivalence(read: XarRead): Promise<void> {
     const digest = 28 + Number(new DataView(damaged.buffer).getBigUint64(8));
     damaged[digest] = damaged[digest]! ^ 1;
     expect(() => read(damaged, "hello.txt", 9, 7, { verify: false })).toThrow("checksum did not match");
+  }
+}
+
+/** Compare ordered native batches with portable exact selections and checksum work. */
+export async function xarBatchEquivalence(read: XarBatchRead, serial: XarRead): Promise<void> {
+  const selections = [
+    { path: "hello.txt", offset: 9, length: 7 },
+    { path: "empty", offset: 0, length: 0 },
+    { path: "nested/data.bin", offset: 254, length: 5 },
+    { path: "hello.txt", offset: 9, length: 7 },
+  ];
+  for (const name of ["apple-gzip-sha256.xar", "apple-stored-sha512.xar"]) {
+    const original = await readFile(new URL(`../../crates/core/tests/fixtures/xar/${name}`, import.meta.url));
+    const wrapped = new Uint8Array(original.length + 8);
+    wrapped.set(original, 3);
+    const archive = wrapped.subarray(3, 3 + original.length);
+    const portable = await openXar(createByteSource(archive), { subtle: globalThis.crypto.subtle });
+    for (const verify of [true, false]) {
+      const actual = read(archive, selections, { workers: 4, verify });
+      expect(actual).toHaveLength(selections.length);
+      for (const [at, selection] of selections.entries()) {
+        const entry = portable.entries.find(({ path }) => path === selection.path)!;
+        const expected = await portable.read(entry.id, { offset: selection.offset, length: selection.length, verify });
+        expect(actual[at]).toMatchObject({
+          bytes: expected.bytes,
+          archived: expected.archived,
+          extracted: expected.extracted,
+        });
+        expect(actual[at]).toEqual(serial(archive, selection.path, selection.offset, selection.length, { verify }));
+      }
+      expect(actual[0]!.bytes.buffer).not.toBe(actual[3]!.bytes.buffer);
+    }
+    expect(() => read(archive, [], { workers: 4 })).toThrow(RangeError);
+    expect(() => read(archive, selections, { workers: 5 })).toThrow(RangeError);
+    const large = { path: "hello.txt", offset: 0, length: 9 * 1024 * 1024 };
+    expect(() => read(archive, [large, large])).toThrow("output exceeds the buffered profile");
+    expect(() => read(archive, [{ path: "missing", offset: 0, length: 0 }])).toThrow("not found");
+    const member = portable.entries.find(({ path }) => path === "nested/data.bin")!;
+    const damaged = archive.slice();
+    const heap = 28 + Number(new DataView(damaged.buffer).getBigUint64(8));
+    const at = heap + member.data!.offset;
+    damaged[at] = damaged[at]! ^ 1;
+    expect(() => read(damaged, selections, { workers: 4 })).toThrow("checksum did not match");
   }
 }
