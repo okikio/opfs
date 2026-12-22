@@ -16,6 +16,78 @@ fn limits(input: usize, output: usize) -> SequenceLimits {
     }
 }
 
+const LEGACY: &[u8] = &[2, 33, 76, 24, 2, 0, 0, 0, 16, 97];
+const MODERN: &[u8] = &[4, 34, 77, 24, 96, 64, 130, 1, 0, 0, 128, 98, 0, 0, 0, 0];
+const SKIP: &[u8] = &[95, 42, 77, 24, 2, 0, 0, 0, 17, 19];
+
+#[test]
+fn lz4_mixed_sequence_preserves_magic_across_every_split_and_exact_grants() {
+    let wire = [LEGACY, MODERN, LEGACY, SKIP, LEGACY, LEGACY, &[0; 4], MODERN, LEGACY].concat();
+    for split in 0..=wire.len() {
+        let (mut encoded, mut decoded) = ([0; 8], [0; 8]);
+        let mut policy = limits(wire.len(), 7);
+        policy.frames = 8;
+        policy.work.blocks = 7;
+        let mut sequence = SequenceDecoder::new_mixed(policy, &mut encoded, &mut decoded, &mut []);
+        let (mut edge, mut consumed, mut grant) = (split, 0, None);
+        let mut actual = Vec::new();
+        loop {
+            let mut output = [0xa5];
+            let offer = sequence
+                .offer(&wire[consumed..edge], &mut output, edge == wire.len(), grant)
+                .unwrap();
+            consumed += offer.step.read;
+            actual.extend_from_slice(&output[..offer.step.written]);
+            grant = offer.admission;
+            if let Some(size) = grant {
+                assert_eq!(size, 1);
+                continue;
+            }
+            match offer.step.status {
+                FrameStatus::Input => {
+                    assert_eq!(consumed, edge);
+                    assert_ne!(edge, wire.len());
+                    edge = wire.len();
+                }
+                FrameStatus::Output => assert_eq!(offer.step.written, 1),
+                FrameStatus::Done => break,
+            }
+        }
+        assert_eq!(actual, b"abaaaba");
+        assert_eq!(
+            sequence.progress(),
+            SequenceProgress {
+                input_bytes: wire.len(),
+                decoded_bytes: 7,
+                blocks: 7,
+                frames: 2,
+                legacy_frames: 5,
+                skipped_frames: 1,
+                skipped_bytes: 2,
+                ..SequenceProgress::default()
+            }
+        );
+    }
+}
+
+#[test]
+fn lz4_mixed_sequence_rejects_partial_successors_and_counts_legacy_against_policy() {
+    let wire = [LEGACY, MODERN].concat();
+    let mut policy = limits(wire.len(), 2);
+    policy.frames = 1;
+    let (mut encoded, mut decoded, mut output) = ([0; 8], [0; 8], [0; 8]);
+    let mut sequence = SequenceDecoder::new_mixed(policy, &mut encoded, &mut decoded, &mut []);
+    assert_eq!(sequence.step(&wire, &mut output, true), Err(FrameError::Budget));
+    assert_eq!(sequence.step(&[], &mut output, true), Err(FrameError::Failed));
+    let mut sequence = SequenceDecoder::new_mixed(policy, &mut encoded, &mut decoded, &mut []);
+    assert_eq!(
+        sequence.step(&wire[..LEGACY.len() + 3], &mut output, true),
+        Err(FrameError::Truncated)
+    );
+    let mut sequence = SequenceDecoder::new(policy, &mut encoded, &mut decoded, &mut []);
+    assert_eq!(sequence.step(&wire, &mut output, true), Err(FrameError::Magic));
+}
+
 #[test]
 fn lz4_sequence_matches_native_members_across_input_and_output_spans() {
     let mut wire = Vec::new();

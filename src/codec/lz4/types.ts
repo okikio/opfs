@@ -69,11 +69,13 @@ export interface Lz4DecoderType {
   readonly finished: Promise<Lz4ResultType>;
 }
 
-/** Policy for successive modern frames with optional skippable records. Limits apply to the whole source. */
+/** Policy for successive LZ4 frames and skippable records. Limits apply to the whole source. */
 export interface Lz4SequenceOptionsType extends Omit<Lz4OptionsType, "frameBackend"> {
   /** Select a whole-sequence native session. The default keeps the sequence cursor in TypeScript. */
   readonly sequenceBackend?: "portable" | "native";
-  /** Total number of modern and skippable frames. Defaults to 4096. */
+  /** Admit legacy members in the portable sequence cursor. Defaults to false. */
+  readonly allowLegacy?: boolean;
+  /** Total number of modern, skippable and admitted legacy frames. Defaults to 4096. */
   readonly maxFrames?: number;
 }
 
@@ -84,6 +86,8 @@ export interface Lz4SequenceResultType {
   readonly frames: number;
   /** Completed modern frames that carried a content checksum. */
   readonly verifiedFrames: number;
+  /** Completed legacy frames. Present when legacy members are enabled. */
+  readonly legacyFrames?: number;
   /** Completed skippable records and their payload bytes, excluding their eight-byte headers. */
   readonly skippedFrames: number;
   readonly skippedBytes: number;

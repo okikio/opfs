@@ -1,14 +1,14 @@
-//! Exact physical EOF for a bounded sequence of modern and skippable LZ4 frames.
+//! Exact physical EOF for a bounded sequence of LZ4 frames and skippable records.
 
-use super::frame::{DictionaryMode, MAGIC, Permit};
-use super::{FrameDecoder, FrameError, FrameLimits, FrameOffer, FrameStatus, FrameStep};
+use super::frame::{DictionaryMode, MAGIC, Permit, is_skippable_magic};
+use super::{FrameDecoder, FrameError, FrameLimits, FrameOffer, FrameStatus, FrameStep, LEGACY_MAGIC};
 
 /// Cumulative policy for successive frames.
 #[derive(Clone, Copy, Debug)]
 pub struct SequenceLimits {
     /// Source, plaintext and block limits cover the whole sequence. The block extent cap applies to each member.
     pub work: FrameLimits,
-    /// Maximum number of modern and skippable members combined.
+    /// Maximum number of modern, skippable and admitted legacy members combined.
     pub frames: usize,
 }
 
@@ -25,6 +25,8 @@ pub struct SequenceProgress {
     pub verified_blocks: usize,
     /// Complete modern frames.
     pub frames: usize,
+    /// Complete legacy frames in a mixed sequence.
+    pub legacy_frames: usize,
     /// Complete modern frames that carried a verified content checksum.
     pub verified_frames: usize,
     /// Complete skippable frames.
@@ -38,10 +40,10 @@ enum Phase {
     Magic,
     SkipSize,
     Skip { length: usize, remaining: usize },
-    Member,
+    Member { legacy: bool },
 }
 
-/// A pull-driven sequence reader with one reusable modern-frame workspace.
+/// A pull-driven sequence reader with one reusable frame workspace.
 ///
 /// Skippable payloads are discarded directly from the presented spans. Frame history and checksum
 /// state are reset at each member. Any failure retires the sequence and invalidates that call's output.
@@ -55,15 +57,27 @@ pub struct SequenceDecoder<'a> {
     filled: usize,
     final_remaining: Option<usize>,
     failed: bool,
+    allow_legacy: bool,
 }
 
 impl<'a> SequenceDecoder<'a> {
     /// Borrow the same scratch regions as the single-frame decoder.
     pub fn new(limits: SequenceLimits, encoded: &'a mut [u8], decoded: &'a mut [u8], history: &'a mut [u8]) -> Self {
-        Self::open(limits, FrameDecoder::new(limits.work, encoded, decoded, history))
+        Self::open(limits, FrameDecoder::new(limits.work, encoded, decoded, history), false)
     }
 
-    fn open(limits: SequenceLimits, member: FrameDecoder<'a>) -> Self {
+    /// Borrow scratch for modern, skippable and legacy members. Allow up to
+    /// [super::LEGACY_PACKED_MAXIMUM] encoded bytes when accepting full-size legacy blocks.
+    pub fn new_mixed(
+        limits: SequenceLimits,
+        encoded: &'a mut [u8],
+        decoded: &'a mut [u8],
+        history: &'a mut [u8],
+    ) -> Self {
+        Self::open(limits, FrameDecoder::new(limits.work, encoded, decoded, history), true)
+    }
+
+    fn open(limits: SequenceLimits, member: FrameDecoder<'a>, allow_legacy: bool) -> Self {
         Self {
             limits,
             progress: SequenceProgress::default(),
@@ -73,6 +87,7 @@ impl<'a> SequenceDecoder<'a> {
             filled: 0,
             final_remaining: None,
             failed: false,
+            allow_legacy,
         }
     }
 
@@ -80,7 +95,7 @@ impl<'a> SequenceDecoder<'a> {
     #[must_use]
     pub fn progress(&self) -> SequenceProgress {
         let mut progress = self.progress;
-        if matches!(self.phase, Phase::Member) {
+        if matches!(self.phase, Phase::Member { .. }) {
             let member = self.member.progress();
             progress.decoded_bytes += member.decoded_bytes;
             progress.blocks += member.blocks;
@@ -185,7 +200,7 @@ impl<'a> SequenceDecoder<'a> {
         {
             Err(FrameError::FinalInput)
         } else if input.len() > self.limits.work.input_bytes - self.progress.input_bytes
-            || (matches!(permit, Permit::Governed(Some(_))) && !matches!(self.phase, Phase::Member))
+            || (matches!(permit, Permit::Governed(Some(_))) && !matches!(self.phase, Phase::Member { .. }))
         {
             Err(FrameError::Budget)
         } else {
@@ -218,24 +233,33 @@ impl<'a> SequenceDecoder<'a> {
         let status = loop {
             match self.phase {
                 Phase::Magic => {
-                    if read == input.len() && self.filled == 0 && final_input {
+                    let next = self.member.take_next_magic();
+                    if next.is_none() && read == input.len() && self.filled == 0 && final_input {
                         break FrameStatus::Done;
                     }
-                    if read < input.len() && self.progress.frames + self.progress.skipped_frames >= self.limits.frames {
+                    if (next.is_some() || read < input.len())
+                        && self.progress.frames + self.progress.skipped_frames + self.progress.legacy_frames
+                            >= self.limits.frames
+                    {
                         return Err(FrameError::Budget);
                     }
-                    let Some(magic) = self.word(input, &mut read) else {
+                    let Some(magic) = next.or_else(|| self.word(input, &mut read)) else {
                         break FrameStatus::Input;
                     };
-                    if magic == u32::from_le_bytes(MAGIC) {
-                        self.member.begin_member(FrameLimits {
-                            input_bytes: self.limits.work.input_bytes - self.progress.input_bytes - read + MAGIC.len(),
-                            decoded_bytes: self.limits.work.decoded_bytes - self.progress.decoded_bytes,
-                            blocks: self.limits.work.blocks - self.progress.blocks,
-                            block_bytes: self.limits.work.block_bytes,
-                        });
-                        self.phase = Phase::Member;
-                    } else if magic >> 4 == 0x0184_d2a5 {
+                    let legacy = self.allow_legacy && magic == u32::from_le_bytes(LEGACY_MAGIC);
+                    if legacy || magic == u32::from_le_bytes(MAGIC) {
+                        self.member.begin_member(
+                            FrameLimits {
+                                input_bytes: self.limits.work.input_bytes - self.progress.input_bytes - read
+                                    + MAGIC.len(),
+                                decoded_bytes: self.limits.work.decoded_bytes - self.progress.decoded_bytes,
+                                blocks: self.limits.work.blocks - self.progress.blocks,
+                                block_bytes: self.limits.work.block_bytes,
+                            },
+                            legacy,
+                        );
+                        self.phase = Phase::Member { legacy };
+                    } else if is_skippable_magic(magic) {
                         self.phase = Phase::SkipSize;
                     } else {
                         return Err(FrameError::Magic);
@@ -268,7 +292,7 @@ impl<'a> SequenceDecoder<'a> {
                     self.progress.skipped_bytes += length;
                     self.phase = Phase::Magic;
                 }
-                Phase::Member => {
+                Phase::Member { legacy } => {
                     let next = match &mut permit {
                         Permit::Automatic => Permit::Automatic,
                         Permit::Governed(grant) => Permit::Governed(grant.take()),
@@ -287,7 +311,7 @@ impl<'a> SequenceDecoder<'a> {
                         request = offer.dictionary;
                         break offer.step.status;
                     }
-                    self.finish_member();
+                    self.finish_member(legacy);
                 }
             }
         };
@@ -309,7 +333,7 @@ impl<'a> SequenceDecoder<'a> {
         if self.failed {
             return Err(FrameError::Failed);
         }
-        if !matches!(self.phase, Phase::Member) {
+        if !matches!(self.phase, Phase::Member { legacy: false }) {
             return Err(FrameError::Budget);
         }
         let result = self.member.provide_dictionary(bytes);
@@ -330,9 +354,10 @@ impl<'a> SequenceDecoder<'a> {
         Some(u32::from_le_bytes(self.word))
     }
 
-    fn finish_member(&mut self) {
+    fn finish_member(&mut self, legacy: bool) {
         let member = self.member.progress();
-        self.progress.frames += 1;
+        self.progress.legacy_frames += usize::from(legacy);
+        self.progress.frames += usize::from(!legacy);
         self.progress.verified_frames += usize::from(member.header.is_some_and(|header| header.content_checksum));
         self.progress.decoded_bytes += member.decoded_bytes;
         self.progress.blocks += member.blocks;
@@ -354,13 +379,20 @@ impl SequenceDecoder<'static> {
             filled: self.filled,
             final_remaining: self.final_remaining,
             failed: self.failed,
+            allow_legacy: self.allow_legacy,
         }
     }
 
     /// Own and reuse bounded staging and history across members.
     #[must_use]
     pub fn owned(limits: SequenceLimits) -> Self {
-        Self::open(limits, FrameDecoder::owned(limits.work))
+        Self::open(limits, FrameDecoder::owned(limits.work), false)
+    }
+
+    /// Own lazily allocated scratch for a sequence that can also contain legacy members.
+    #[must_use]
+    pub fn owned_mixed(limits: SequenceLimits) -> Self {
+        Self::open(limits, FrameDecoder::owned(limits.work), true)
     }
 }
 

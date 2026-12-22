@@ -1,10 +1,83 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createLegacyLz4Decoder, createLegacyLz4Encoder, createLz4Decoder } from "#src/codec/lz4/mod.ts";
+import {
+  createLegacyLz4Decoder,
+  createLegacyLz4Encoder,
+  createLz4Decoder,
+  createLz4SequenceDecoder,
+} from "#src/codec/lz4/mod.ts";
 import { expectBytes } from "#tests/harness/bytes.ts";
 
 /** One literal 'a' in the final block of a legacy frame. */
 const literal = Uint8Array.of(2, 33, 76, 24, 2, 0, 0, 0, 16, 97);
+
+/** A modern independent 64 KiB frame with one stored byte and no content checksum. */
+const modern = [4, 34, 77, 24, 96, 64, 130, 1, 0, 0, 128, 98, 0, 0, 0, 0];
+
+describe("legacy LZ4 members in a mixed sequence", () => {
+  it("hands split magic words to the next member and charges each byte once", async () => {
+    const skip = [95, 42, 77, 24, 2, 0, 0, 0, 17, 19];
+    const wire = Uint8Array.of(...literal, ...modern, ...literal, ...skip, ...literal, ...literal);
+    const source = ReadableStream.from(Array.from(wire, (byte) => Uint8Array.of(byte)));
+    const decoder = createLz4SequenceDecoder(source, {
+      allowLegacy: true,
+      maxFrames: 6,
+      maxSourceBytes: wire.length,
+      maxDecodedBytes: 5,
+      maxBlocks: 5,
+    });
+    expectBytes(
+      new Uint8Array(await new Response(decoder.stream).arrayBuffer()),
+      Uint8Array.of(97, 98, 97, 97, 97),
+      "mixed members in wire order",
+    );
+    expect(await decoder.finished).toMatchObject({
+      status: "complete",
+      frames: 1,
+      legacyFrames: 4,
+      verifiedFrames: 0,
+      skippedFrames: 1,
+      skippedBytes: 2,
+      work: { sourceBytes: wire.length, decodedBytes: 5 },
+    });
+    expect(source.locked).toBe(false);
+  });
+
+  it("accepts the Linux end word and refuses partial or over-budget members", async () => {
+    const wire = Uint8Array.of(...literal, 0, 0, 0, 0, ...modern);
+    const decoder = createLz4SequenceDecoder(new Blob([wire]).stream(), { allowLegacy: true });
+    expectBytes(
+      new Uint8Array(await new Response(decoder.stream).arrayBuffer()),
+      Uint8Array.of(97, 98),
+      "Linux marker",
+    );
+    expect(await decoder.finished).toMatchObject({ frames: 1, legacyFrames: 1 });
+
+    for (
+      const [bytes, options, code] of [
+        [wire, {}, "unsupported-profile"],
+        [wire, { allowLegacy: true, maxFrames: 1 }, "budget-exceeded"],
+        [wire, { allowLegacy: true, maxDecodedBytes: 1 }, "budget-exceeded"],
+        [Uint8Array.of(...literal, ...modern.slice(0, 3)), { allowLegacy: true }, "invalid-archive"],
+        [Uint8Array.of(...literal, ...literal.subarray(4)), { allowLegacy: true }, "invalid-archive"],
+      ] as const
+    ) {
+      const source = new Blob([bytes]).stream();
+      const failed = createLz4SequenceDecoder(source, options);
+      await expect(new Response(failed.stream).arrayBuffer()).rejects.toBeDefined();
+      await expect(failed.finished).rejects.toMatchObject({ code });
+      expect(source.locked).toBe(false);
+    }
+  });
+
+  it("leaves source ownership with the caller when native mixed framing is requested", () => {
+    const source = new Blob([literal]).stream();
+    expect(() => createLz4SequenceDecoder(source, { allowLegacy: true, sequenceBackend: "native" })).toThrow(
+      "Legacy members require the portable LZ4 sequence cursor.",
+    );
+    expect(source.locked).toBe(false);
+  });
+});
 
 describe("legacy LZ4 frame boundaries", () => {
   it("accepts EOF or a Linux zero word and reports no checksum", async () => {

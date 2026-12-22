@@ -180,12 +180,12 @@ function openWorkers(
   let retirement: Promise<void> | undefined;
   return {
     signal: lifetime.signal,
-    open(slot: number, maximum: number) {
+    open(slot: number, minimum: number, maximum = Infinity) {
       lifetime.signal.throwIfAborted();
       signal?.throwIfAborted();
       let active = slots.get(slot);
       if (!active) {
-        const buffer = transport === "shared" ? sharedSlot(maximum) : undefined;
+        const buffer = transport === "shared" ? sharedSlot(minimum) : undefined;
         const worker = createWorker();
         if ([...slots.values()].some((entry) => entry.worker === worker)) {
           throw new TypeError("Each LZ4 block slot needs a distinct Worker.");
@@ -197,12 +197,14 @@ function openWorkers(
       signal?.throwIfAborted();
       const { worker } = active;
       let { buffer } = active;
-      if (buffer && buffer.byteLength < controlBytes + 2 * maximum) {
-        // A later member may declare larger blocks. Replace the buffer only after the old reply was copied.
+      if (
+        buffer && (buffer.byteLength < controlBytes + 2 * minimum || buffer.byteLength > controlBytes + 2 * maximum)
+      ) {
+        // A later member may need a different extent. Replace only after the prior reply was copied.
         if (Atomics.load(new Int32Array(buffer, 0, 1), 0) !== idle) {
           throw new TypeError("The shared LZ4 block slot is still in use.");
         }
-        buffer = active.buffer = sharedSlot(maximum);
+        buffer = active.buffer = sharedSlot(minimum);
       }
       return { worker, buffer, index: sequence++ };
     },
@@ -226,15 +228,15 @@ function openPool(
   timeout: number,
   transport: NonNullable<Lz4WorkerOptionsType["transport"]>,
   signal?: AbortSignal,
-  legacy = false,
 ): Lz4BlockPoolType {
   const workers = openWorkers(createWorker, capacity, timeout, transport, signal);
   return {
     capacity,
     close: workers.close,
-    async decode(slot, bytes, length, maximum, previous) {
+    async decode(slot, bytes, length, maximum, previous, legacy) {
       const slotBytes = legacy ? Math.max(bytes.length, length) : maximum;
-      const { worker, buffer, index } = workers.open(slot, slotBytes);
+      const spanMaximum = legacy ? LZ4_LEGACY_PACKED_MAXIMUM : LZ4_BLOCK_MAXIMUM;
+      const { worker, buffer, index } = workers.open(slot, slotBytes, spanMaximum);
       const job = {
         kind: operation,
         sequence: index,
@@ -243,12 +245,7 @@ function openPool(
         ...(legacy ? { legacy: true as const } : {}),
       } as const;
       if (buffer) {
-        const { state, input, output } = sharedSpans(
-          buffer,
-          bytes.length,
-          length,
-          legacy ? LZ4_LEGACY_PACKED_MAXIMUM : undefined,
-        );
+        const { state, input, output } = sharedSpans(buffer, bytes.length, length, spanMaximum);
         if (Atomics.load(state, 0) !== idle) throw new TypeError("The shared LZ4 block slot is still in use.");
         input.set(bytes);
         Atomics.store(state, 0, ready);
@@ -314,7 +311,7 @@ export function createParallelLegacyLz4Decoder(
   { createWorker, transport = "transfer", workers = 2, replyTimeoutMs = 30_000, ...options }:
     ParallelLegacyLz4OptionsType,
 ): Lz4DecoderType {
-  const pool = openPool(createWorker, workers, replyTimeoutMs, transport, options.signal, true);
+  const pool = openPool(createWorker, workers, replyTimeoutMs, transport, options.signal);
   return decodeLz4(source, options, undefined, pool, undefined, true);
 }
 
@@ -325,11 +322,11 @@ export interface ParallelLz4SequenceOptionsType
 /** Decode independent blocks in parallel and emit complete members in source order. */
 export function createParallelLz4SequenceDecoder(
   source: ReadableStream<Uint8Array>,
-  { createWorker, transport = "transfer", workers = 2, replyTimeoutMs = 30_000, maxFrames, ...options }:
+  { createWorker, transport = "transfer", workers = 2, replyTimeoutMs = 30_000, maxFrames, allowLegacy, ...options }:
     ParallelLz4SequenceOptionsType,
 ): Lz4SequenceDecoderType {
   const pool = openPool(createWorker, workers, replyTimeoutMs, transport, options.signal);
-  return decodeLz4(source, options, undefined, pool, { maxFrames });
+  return decodeLz4(source, options, undefined, pool, { maxFrames, allowLegacy });
 }
 
 interface EncodeRequestType {

@@ -87,11 +87,14 @@ export function createLegacyLz4Decoder(
   return decodeLz4(source, options, open, undefined, undefined, true);
 }
 
-/** Decode successive modern frames and discard skippable payloads under one aggregate budget. */
+/** Decode successive LZ4 frames and discard skippable payloads under one aggregate budget. */
 export function createLz4SequenceDecoder(
   source: ReadableStream<Uint8Array>,
   options: Lz4SequenceOptionsType = {},
 ): Lz4SequenceDecoderType {
+  if (options.allowLegacy && options.sequenceBackend === "native") {
+    throw new TypeError("Legacy members require the portable LZ4 sequence cursor.");
+  }
   const native = options.native;
   const open: OpenLz4StreamType<Lz4SequenceOfferType> | undefined = options.sequenceBackend === "native"
     ? (limits) => {
@@ -104,5 +107,8 @@ export function createLz4SequenceDecoder(
       };
     }
     : undefined;
-  return decodeLz4(source, options, open, undefined, { maxFrames: options.maxFrames });
+  return decodeLz4(source, options, open, undefined, {
+    maxFrames: options.maxFrames,
+    allowLegacy: options.allowLegacy,
+  });
 }

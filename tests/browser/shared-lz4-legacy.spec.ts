@@ -2,6 +2,75 @@ import { expect, test } from "@playwright/test";
 
 for (const variant of ["scalar", "simd"] as const) {
   for (const delivery of ["raw", "inline", "gzip"] as const) {
+    test(`mixed LZ4 reuses Worker lanes after an oversized legacy literal with ${variant} ${delivery} Wasm`, async ({ page }) => {
+      await page.goto("/tests/browser/fixtures/xz.html");
+      const results = await page.evaluate(async ({ variant, delivery }) => {
+        const { createParallelLz4SequenceDecoder } = await import(
+          "/src/codec/lz4/mod.ts" as string
+        ) as typeof import("../../src/codec/lz4/mod.ts");
+        const { compileEmbeddedSharedWasm, compileSharedWasm, createSharedParallelLz4SequenceDecoder } = await import(
+          "/src/native/shared.ts" as string
+        ) as typeof import("../../src/native/shared.ts");
+        const length = 4 * 1024 * 1024 + 1;
+        const extension = Math.floor((length - 15) / 255) + 1;
+        const packed = new Uint8Array(1 + extension + length);
+        packed[0] = 0xf0;
+        packed.fill(255, 1, extension);
+        packed[extension] = (length - 15) % 255;
+        packed.fill(97, extension + 1);
+        const legacy = Uint8Array.of(2, 33, 76, 24, 0, 0, 0, 0);
+        new DataView(legacy.buffer).setUint32(4, packed.byteLength, true);
+        const modern = Uint8Array.of(4, 34, 77, 24, 96, 64, 130, 2, 0, 0, 0, 16, 98, 0, 0, 0, 0);
+        const wire = new Blob([legacy, packed, modern]);
+        const file = variant === "scalar" ? "opfs.wasm" : "opfs-simd.wasm";
+        const module = delivery === "raw"
+          ? await compileSharedWasm(await fetch(`/src/native/shared/${file}`))
+          : await compileEmbeddedSharedWasm(variant, delivery);
+        const results = [];
+        for (const mode of ["ts-transfer", "ts-shared", "wasm-transfer", "wasm-shared", "wasm-memory"] as const) {
+          let opened = 0;
+          const createWorker = () => {
+            opened++;
+            const path = mode === "wasm-memory"
+              ? "shared-lz4-block.worker.ts"
+              : mode.startsWith("wasm-")
+              ? `lz4-block.worker.ts?variant=${variant}&delivery=${delivery}`
+              : "lz4-block.worker.ts";
+            return new Worker(`/tests/browser/fixtures/${path}`, { type: "module" });
+          };
+          const options = { allowLegacy: true, maxInputChunkBytes: wire.size, maxFrames: 2, workers: 1, createWorker };
+          const decoder = mode === "wasm-memory"
+            ? createSharedParallelLz4SequenceDecoder(wire.stream(), { ...options, module })
+            : createParallelLz4SequenceDecoder(wire.stream(), {
+              ...options,
+              transport: mode.endsWith("-shared") ? "shared" : "transfer",
+            });
+          const output = new Uint8Array(await new Response(decoder.stream).arrayBuffer());
+          const receipt = await decoder.finished;
+          results.push({
+            mode,
+            opened,
+            exact: output.length === length + 1 && output[length] === 98 &&
+              output.subarray(0, length).every((byte) => byte === 97),
+            receipt: { frames: receipt.frames, legacyFrames: receipt.legacyFrames, blocks: receipt.blocks },
+          });
+        }
+        return results;
+      }, { variant, delivery });
+      expect(results).toEqual(
+        ["ts-transfer", "ts-shared", "wasm-transfer", "wasm-shared", "wasm-memory"].map((mode) => ({
+          mode,
+          opened: 1,
+          exact: true,
+          receipt: { frames: 1, legacyFrames: 1, blocks: 2 },
+        })),
+      );
+    });
+  }
+}
+
+for (const variant of ["scalar", "simd"] as const) {
+  for (const delivery of ["raw", "inline", "gzip"] as const) {
     test(`legacy LZ4 uses one shared ${variant} ${delivery} Wasm memory per pool`, async ({ page }) => {
       await page.goto("/tests/browser/fixtures/xz.html");
       const result = await page.evaluate(async ({ variant, delivery }) => {

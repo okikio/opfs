@@ -44,6 +44,17 @@ export type OpenLz4StreamType<Offer extends Lz4FrameOfferType | Lz4SequenceOffer
 };
 
 const windowBytes = 65536;
+const modernMagic = 0x184d2204;
+
+/** A skippable record carries its index in the low four magic bits. */
+function isSkippableMagic(magic: number): boolean {
+  return magic >>> 4 === 0x184d2a5;
+}
+
+interface SequencePolicyType {
+  readonly maxFrames?: number | undefined;
+  readonly allowLegacy?: boolean | undefined;
+}
 
 /** Each slot can borrow one admitted block until its reply is drained in stream order. */
 export interface Lz4BlockPoolType {
@@ -54,6 +65,7 @@ export interface Lz4BlockPoolType {
     length: number,
     maximum: number,
     previous?: Uint8Array<ArrayBuffer>,
+    legacy?: boolean,
   ): Promise<Uint8Array>;
   close(reason?: unknown): Promise<void>;
 }
@@ -71,14 +83,14 @@ export function decodeLz4(
   options: Lz4OptionsType,
   openFrame: OpenLz4StreamType<Lz4SequenceOfferType> | undefined,
   pool: Lz4BlockPoolType | undefined,
-  sequence: { readonly maxFrames?: number | undefined },
+  sequence: SequencePolicyType,
 ): Lz4SequenceDecoderType;
 export function decodeLz4(
   source: ReadableStream<Uint8Array>,
   options: Lz4OptionsType,
   openFrame?: OpenLz4StreamType<Lz4FrameOfferType | Lz4SequenceOfferType>,
   pool?: Lz4BlockPoolType,
-  sequence?: { readonly maxFrames?: number | undefined },
+  sequence?: SequencePolicyType,
   legacy = false,
 ): { stream: ReadableStream<Uint8Array>; finished: Promise<Lz4ResultType | Lz4SequenceResultType> } {
   options = { ...options };
@@ -86,7 +98,8 @@ export function decodeLz4(
     throw new TypeError("An LZ4 dictionary resolver must be a function.");
   }
   const inputMaximum = options.maxInputChunkBytes ?? 65536;
-  const blockCeiling = legacy ? LZ4_LEGACY_BLOCK_BYTES : LZ4_BLOCK_MAXIMUM;
+  const allowLegacy = sequence?.allowLegacy === true;
+  const blockCeiling = legacy || allowLegacy ? LZ4_LEGACY_BLOCK_BYTES : LZ4_BLOCK_MAXIMUM;
   const blockMaximum = options.maxBlockBytes ?? blockCeiling;
   const blockCount = options.maxBlocks ?? 100000;
   const outputChunk = options.outputChunkBytes ?? 65536;
@@ -124,8 +137,12 @@ export function decodeLz4(
   let verifiedBlocks = 0;
   let decodedBytes = 0;
   let shortLegacyBlock = false;
+  let legacyMember = legacy;
+  // A legacy member may read its successor's magic as the next size word. The cursor already charged it.
+  let nextMagic: number | undefined;
   let memberStart = 0;
   let frames = 0;
+  let legacyFrames = 0;
   let verifiedFrames = 0;
   let skippedFrames = 0;
   let skippedBytes = 0;
@@ -177,7 +194,16 @@ export function decodeLz4(
     });
   const result = (status: "complete" | "cancelled"): Lz4ResultType | Lz4SequenceResultType => {
     const counts = { status, blocks, verifiedBlocks, work: ledger.inspect() };
-    if (sequence) return { ...counts, frames, verifiedFrames, skippedFrames, skippedBytes };
+    if (sequence) {
+      return {
+        ...counts,
+        frames,
+        verifiedFrames,
+        skippedFrames,
+        skippedBytes,
+        ...(allowLegacy ? { legacyFrames } : {}),
+      };
+    }
     return {
       ...counts,
       ...(header ? { header } : {}),
@@ -313,34 +339,48 @@ export function decodeLz4(
       ...(dictionaryId === undefined ? {} : { dictionaryId }),
     });
   };
+  /** Legacy metadata is implicit. Only the following size words govern block admission. */
+  const openLegacy = (): void => {
+    legacyMember = true;
+    header = Object.freeze({
+      independent: true,
+      blockBytes: LZ4_LEGACY_BLOCK_BYTES,
+      blockChecksum: false,
+      contentChecksum: false,
+    });
+  };
   const open = async (): Promise<boolean> => {
     if (legacy) {
       if (await word() !== LZ4_LEGACY_MAGIC) throw unsupported("Expected the legacy LZ4 frame magic.");
-      header = Object.freeze({
-        independent: true,
-        blockBytes: LZ4_LEGACY_BLOCK_BYTES,
-        blockChecksum: false,
-        contentChecksum: false,
-      });
+      openLegacy();
       return true;
     }
     if (!sequence) {
-      if (await word() !== 0x184d2204) {
+      if (await word() !== modernMagic) {
         throw unsupported("Only one modern LZ4 frame is supported; skippable and legacy frames are refused.");
       }
       await descriptor();
       return true;
     }
-    while (await more()) {
-      if (frames + skippedFrames >= frameCount) {
+    while (nextMagic !== undefined || await more()) {
+      if (frames + legacyFrames + skippedFrames >= frameCount) {
         throw new FormatError("budget-exceeded", "LZ4 sequence frame count exceeds maxFrames.");
       }
-      const magic = await word();
-      if (magic === 0x184d2204) {
+      const magic = nextMagic ?? await word();
+      nextMagic = undefined;
+      if (magic === modernMagic) {
         await descriptor();
         return true;
       }
-      if ((magic >>> 4) !== 0x184d2a5) throw unsupported("Expected a modern or skippable LZ4 frame.");
+      if (allowLegacy && magic === LZ4_LEGACY_MAGIC) {
+        openLegacy();
+        return true;
+      }
+      if (!isSkippableMagic(magic)) {
+        throw unsupported(
+          allowLegacy ? "Expected a known LZ4 frame magic." : "Expected a modern or skippable LZ4 frame.",
+        );
+      }
       const length = await word();
       await skip(length);
       assertActive();
@@ -353,11 +393,17 @@ export function decodeLz4(
   /** Read and verify one encoded block. The end marker leaves the footer for ordered completion. */
   const readBlock = async (count: number) => {
     // Legacy completion is EOF at a block boundary. Once a size word starts it must finish.
-    if (legacy && !await more()) return undefined;
+    if (legacyMember && !await more()) return undefined;
     const encoded = await word();
     if (encoded === 0) return undefined;
+    if (
+      legacyMember && sequence && (encoded === LZ4_LEGACY_MAGIC || encoded === modernMagic || isSkippableMagic(encoded))
+    ) {
+      nextMagic = encoded;
+      return undefined;
+    }
     if (count >= blockCount) throw new FormatError("budget-exceeded", "LZ4 block count exceeds maxBlocks.");
-    if (legacy) {
+    if (legacyMember) {
       if (shortLegacyBlock) throw invalid("Only the last legacy LZ4 block may be short.");
       if (encoded > LZ4_LEGACY_PACKED_MAXIMUM) throw invalid("Legacy LZ4 compressed block exceeds its format bound.");
       return { raw: false, bytes: await read(encoded) };
@@ -386,9 +432,11 @@ export function decodeLz4(
     // before clearing their EOF flag and starting another member on the same source cursor.
     if (parallelMember()) await scan;
     assertActive();
-    frames++;
+    if (legacyMember) legacyFrames++;
+    else frames++;
     if (header!.contentChecksum) verifiedFrames++;
     header = undefined;
+    legacyMember = shortLegacyBlock = false;
     memberStart = decodedBytes;
     history = preset = empty;
     content!.reset();
@@ -400,7 +448,7 @@ export function decodeLz4(
   };
   const admit = (raw: boolean, bytes: Uint8Array, historyLength: number, admitted: number): number => {
     const size = raw ? bytes.length : kernel!.measure(bytes, historyLength, header!.blockBytes);
-    if (legacy) {
+    if (legacyMember) {
       if (!size) throw invalid("Legacy LZ4 blocks must contain plaintext.");
       if (size > blockMaximum) throw new FormatError("budget-exceeded", "Legacy LZ4 block exceeds policy.");
       // The ordered scanner, rather than a Worker reply, determines whether another block may follow.
@@ -418,7 +466,7 @@ export function decodeLz4(
     decodedBytes += bytes.length;
     blocks++;
     if (header!.blockChecksum) verifiedBlocks++;
-    content?.update(bytes);
+    if (!legacyMember) content?.update(bytes);
   };
   const block = async (): Promise<boolean> => {
     const next = await readBlock(blocks);
@@ -469,7 +517,7 @@ export function decodeLz4(
         if (!next) return undefined;
         return next.raw
           ? next.bytes
-          : pool!.decode(index % capacity, next.bytes, next.size, header!.blockBytes, preset);
+          : pool!.decode(index % capacity, next.bytes, next.size, header!.blockBytes, preset, legacyMember);
       });
       // A later reply can fail while the reader is still draining earlier bytes.
       void decoded.catch(() => {});

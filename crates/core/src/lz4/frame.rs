@@ -5,6 +5,10 @@ use super::{LEGACY_BLOCK_BYTES, LEGACY_MAGIC, LEGACY_PACKED_MAXIMUM, Lz4Error, X
 pub(super) const MAGIC: [u8; 4] = 0x184d_2204u32.to_le_bytes();
 const WINDOW: usize = 65536;
 
+pub(super) const fn is_skippable_magic(magic: u32) -> bool {
+    magic >> 4 == 0x0184_d2a5
+}
+
 /// Admission for one LZ4 frame. Input and decoded budgets cover the whole frame.
 #[derive(Clone, Copy, Debug)]
 pub struct FrameLimits {
@@ -213,6 +217,7 @@ pub struct FrameDecoder<'a> {
     failed: bool,
     member: bool,
     legacy: bool,
+    next_magic: Option<u32>,
     content: XxHash32,
     encoded: Buffer<'a>,
     decoded: Buffer<'a>,
@@ -261,6 +266,7 @@ impl<'a> FrameDecoder<'a> {
             failed: false,
             member: false,
             legacy: false,
+            next_magic: None,
             content: XxHash32::new(),
             encoded,
             decoded,
@@ -269,21 +275,34 @@ impl<'a> FrameDecoder<'a> {
     }
 
     /// Start after the sequence cursor has verified a new member's four-byte magic.
-    pub(super) fn begin_member(&mut self, limits: FrameLimits) {
+    pub(super) fn begin_member(&mut self, limits: FrameLimits, legacy: bool) {
         self.limits = limits;
         self.progress = FrameProgress {
             input_bytes: MAGIC.len(),
             ..FrameProgress::default()
         };
-        self.phase = Phase::Flags;
-        self.field[..MAGIC.len()].copy_from_slice(&MAGIC);
-        self.filled = MAGIC.len();
+        if legacy {
+            self.progress.header = Some(legacy_header());
+            self.phase = Phase::BlockSize;
+            self.filled = 0;
+        } else {
+            self.phase = Phase::Flags;
+            self.field[..MAGIC.len()].copy_from_slice(&MAGIC);
+            self.filled = MAGIC.len();
+        }
         self.emitted = 0;
         self.history_length = 0;
         self.final_remaining = None;
         self.failed = false;
         self.member = true;
+        self.legacy = legacy;
+        self.next_magic = None;
         self.content.reset();
+    }
+
+    /// Give the sequence the successor's already-consumed magic at an implicit legacy boundary.
+    pub(super) fn take_next_magic(&mut self) -> Option<u32> {
+        self.next_magic.take()
     }
 
     /// Observe the verified header and work already completed.
@@ -491,6 +510,17 @@ impl<'a> FrameDecoder<'a> {
                         break FrameStatus::Input;
                     }
                     self.filled = 0;
+                    let word = self.word();
+                    if self.member
+                        && self.legacy
+                        && (word == u32::from_le_bytes(MAGIC)
+                            || word == u32::from_le_bytes(LEGACY_MAGIC)
+                            || is_skippable_magic(word))
+                    {
+                        self.next_magic = Some(word);
+                        self.phase = Phase::End;
+                        continue;
+                    }
                     self.block_size(read)?;
                 }
                 Phase::Payload { stored, length } => {
@@ -773,6 +803,7 @@ impl FrameDecoder<'static> {
             failed: self.failed,
             member: self.member,
             legacy: self.legacy,
+            next_magic: self.next_magic,
             content: self.content.clone(),
             encoded: Buffer::Owned(self.encoded.view().to_vec()),
             decoded: Buffer::Owned(self.decoded.view().to_vec()),

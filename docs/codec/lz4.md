@@ -227,6 +227,20 @@ history and content checksums restart for each modern member. `frames` counts co
 counts those with a verified content checksum, and `skippedFrames` and `skippedBytes` count fully consumed skippable
 members and their payload bytes. A damaged later member rejects completion even if earlier output reached the caller.
 
+Set `allowLegacy: true` to admit legacy members with the TypeScript sequence cursor. The same option works with
+`createParallelLz4SequenceDecoder` and `createSharedParallelLz4SequenceDecoder`. Legacy members end at physical EOF, a
+recognized next magic word, or the Linux zero word. The sequence counts those members in `legacyFrames` and charges them
+to `maxFrames`, `maxBlocks`, and the same byte budgets as modern members. The default block ceiling rises to 8 MiB in
+this mode. Set `maxBlockBytes` explicitly to keep a lower decoded-block limit. A shared Wasm lane still reserves room
+for a legacy literal packet and retains a separate preset area for modern members. Native whole-sequence framing
+currently accepts modern and skippable members through the TypeScript bindings. In Cargo,
+`opfs_core::lz4::SequenceDecoder::new_mixed` borrows scratch and `SequenceDecoder::owned_mixed` owns its scratch. Both
+report completed legacy frames in `legacy_frames`.
+
+The LZ4 1.10.0 command-line decoder accepted legacy followed by modern, and legacy followed by a skippable record and
+another legacy frame. It refused modern followed by legacy in both file and stdin tests. Use modern-only sequences when
+consumers need to decode concatenated streams with that version of the command-line tool.
+
 `createParallelLz4SequenceDecoder` accepts the same worker factory and transfer or shared-buffer options as
 `createParallelLz4Decoder`. Independent compressed blocks can use those workers across member boundaries, with ordinary
 shared buffers growing between jobs if a later member needs more space. Linked blocks decode in order with their

@@ -39,7 +39,9 @@ export interface SharedParallelLz4OptionsType extends Omit<ParallelLz4OptionsTyp
 
 /** Reserve fixed Wasm spans for subsequent members up to the configured block limit. */
 export interface SharedParallelLz4SequenceOptionsType extends SharedParallelLz4OptionsType {
-  /** Total number of modern and skippable members. Defaults to 4096. */
+  /** Admit legacy members and reserve room for a legacy literal packet in each lane. */
+  readonly allowLegacy?: boolean;
+  /** Total number of modern, skippable and admitted legacy members. Defaults to 4096. */
   readonly maxFrames?: number;
 }
 
@@ -126,15 +128,15 @@ function openDecoder(
   capacity: number,
   timeout: number,
   sequenceMaximum?: number,
-  legacy = false,
+  profile: "modern" | "legacy" | "mixed" = "modern",
 ): Lz4BlockPoolType {
   const lanes = openLanes(createWorker, (maximum, fresh) => {
     const arena = createSharedArena(module, operation);
     const size = sequenceMaximum ?? maximum;
-    const inputSize = legacy ? LZ4_LEGACY_PACKED_MAXIMUM : size;
+    const inputSize = profile === "modern" ? size : LZ4_LEGACY_PACKED_MAXIMUM;
     const layout: DecodeLaneType[] = Array.from({ length: capacity }, () => ({
       ...createStreamLane(arena, inputSize, size, 0),
-      ...(legacy ? {} : { history: arena.allocate(historyPrefix + historyBytes, 4) }),
+      ...(profile === "legacy" ? {} : { history: arena.allocate(historyPrefix + historyBytes, 4) }),
     }));
     return layout.map((lane) => {
       const buffer = sharedBuffer(arena.memory);
@@ -206,14 +208,14 @@ export function createSharedParallelLegacyLz4Decoder(
     workers,
     replyTimeoutMs,
     options.maxBlockBytes ?? LZ4_LEGACY_BLOCK_BYTES,
-    true,
+    "legacy",
   );
   return decodeLz4(source, options, undefined, pool, undefined, true);
 }
 
 /**
- * Decode modern and skippable members under one aggregate budget. Independent compressed blocks
- * reuse one arena sized once at maxBlockBytes (4 MiB per input and output span by default).
+ * Decode modern, skippable and optionally legacy members under one aggregate budget.
+ * Independent compressed blocks reuse one arena sized once for the admitted profiles.
  * Linked and stored blocks use the portable reader.
  */
 export function createSharedParallelLz4SequenceDecoder(
@@ -224,7 +226,8 @@ export function createSharedParallelLz4SequenceDecoder(
     workers = 2,
     replyTimeoutMs = 30_000,
     maxFrames,
-    maxBlockBytes = LZ4_BLOCK_MAXIMUM,
+    allowLegacy = false,
+    maxBlockBytes = allowLegacy ? LZ4_LEGACY_BLOCK_BYTES : LZ4_BLOCK_MAXIMUM,
     ...options
   }: SharedParallelLz4SequenceOptionsType,
 ): Lz4SequenceDecoderType {
@@ -233,8 +236,8 @@ export function createSharedParallelLz4SequenceDecoder(
     source,
     { ...options, maxBlockBytes },
     undefined,
-    openDecoder(module, createWorker, workers, replyTimeoutMs, maxBlockBytes),
-    { maxFrames },
+    openDecoder(module, createWorker, workers, replyTimeoutMs, maxBlockBytes, allowLegacy ? "mixed" : "modern"),
+    { maxFrames, allowLegacy },
   );
 }
 
