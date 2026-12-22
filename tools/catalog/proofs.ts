@@ -1946,6 +1946,15 @@ export const proofs: readonly ProofType[] = [
       "Browsers read a verified XAR member in dedicated Workers with restricted TypeScript, private Wasm over both transports, and one lane using imported shared Wasm memory. Failures retire the Worker.",
     commands: [["mise", "run", "test:browser", "--", "xar-worker.spec.ts"]],
   },
+  {
+    id: "xar-shared-batch",
+    records: ["archive-xar"],
+    lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
+    component: true,
+    scope:
+      "Four dedicated XAR Workers share one imported arena, return ordered verified selections after out-of-order replies, and preserve exact output across memory growth. Failures discard the batch.",
+    commands: [["mise", "run", "test:browser", "--", "xar-parallel.spec.ts"]],
+  },
   ...([["scalar", "-simd128"], ["simd", "+simd128"]] as const).map(([profile, target]): ProofType => ({
     id: `xar-range-wasi-${profile}`,
     records: ["archive-xar"],

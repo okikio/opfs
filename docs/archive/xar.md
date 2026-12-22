@@ -197,6 +197,12 @@ selection on its own stack. The host publishes input and checks atomic completio
 Both Worker APIs own termination after success, refusal, timeout, or abort. Aborting discards the in-flight result and,
 for shared Wasm, drops the arena.
 
+Use `readSharedXarBatch(archive, ranges, options)` for one to four selections from the same archive. Each range has
+`path`, `offset`, and `length` fields. The batch limits combined output to 16 MiB, shares one immutable archive
+snapshot, and gives each Worker its own stack, path, output, and receipt. Each lane still opens and verifies its own
+index. Results follow the order of `ranges` and are returned only after every selection succeeds. If a member or Worker
+fails, the call retires all Workers and rejects the entire batch.
+
 [Fixture production](https://github.com/okikio/opfs/blob/54971ba/tests/fixtures/xar/README.md) retains seven complete
 unmodified archives: six produced by native Apple `xar 1.8dev` (stored/zlib with three SHA algorithms), plus a
 bsdtar-produced XAR. Python's independent zlib/hashlib checks every TOC/member checksum and compares each decoded file

@@ -21,6 +21,9 @@ export type XarRead = (
   options?: { readonly verify?: boolean },
 ) => XarSelectionType;
 
+/** Maximum decoded bytes returned by one buffered foreign call. */
+export const maxXarBufferedOutputBytes = 16 * 1024 * 1024;
+
 /** Admit caller inputs before allocating output or crossing the ABI. */
 export function admitXar(archive: Uint8Array, path: string, offset: number, length: number) {
   if (!isBytes(archive)) throw new TypeError("XAR archive must be readable bytes.");
@@ -32,7 +35,7 @@ export function admitXar(archive: Uint8Array, path: string, offset: number, leng
     !Number.isSafeInteger(offset + length)
   ) throw new RangeError("Invalid XAR member range.");
   const bytes = toView(archive);
-  if (bytes.length > 64 * 1024 * 1024 || path.length > 4096 || length > 16 * 1024 * 1024) {
+  if (bytes.length > 64 * 1024 * 1024 || path.length > 4096 || length > maxXarBufferedOutputBytes) {
     throw new FormatError("budget-exceeded", "XAR selection exceeds the buffered profile.");
   }
   const key = new TextEncoder().encode(path);

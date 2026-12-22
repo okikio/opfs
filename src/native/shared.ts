@@ -33,7 +33,13 @@ export {
   type SharedParallelLz4SequenceOptionsType,
 } from "./shared/lz4-block.ts";
 export { readSharedXz, serveSharedXzWorker, type SharedXzOptionsType, type XzRangeType } from "./shared/xz.ts";
-export { readSharedXar, serveSharedXarWorker, type SharedXarOptionsType } from "./shared/xar.ts";
+export {
+  readSharedXar,
+  readSharedXarBatch,
+  serveSharedXarWorker,
+  type SharedXarOptionsType,
+  type SharedXarRangeType,
+} from "./shared/xar.ts";
 
 /** Compile one raw shared module supplied as bytes or a response. Each operation creates its own memory. */
 export async function compileSharedWasm(source: BufferSource | Response): Promise<WebAssembly.Module> {
