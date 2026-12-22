@@ -8,10 +8,31 @@ import { hash32, LZ4_BLOCK_MAXIMUM, XxHash32 } from "./block.ts";
 import { Lz4MatchTable } from "./encode.ts";
 import type { Lz4EncodeResultType, Lz4EncoderOptionsType, Lz4EncoderType } from "./types.ts";
 
+/** One owned payload in wire form. Stored payloads contain the original plaintext bytes. */
+export interface Lz4WriteBlockType {
+  readonly bytes: Uint8Array;
+  readonly stored: boolean;
+}
+
+/** One job per slot. Closing aborts pending replies and retires the Workers. */
+export interface Lz4WritePoolType {
+  readonly capacity: number;
+  encode(slot: number, plain: Uint8Array<ArrayBuffer>, blockBytes: number): Promise<Lz4WriteBlockType>;
+  close(reason?: unknown): Promise<void>;
+}
+
 /** A writer owns at most one upstream snapshot, one plaintext block and one packet waiting to drain. */
 export function createLz4Encoder(
   source: ReadableStream<Uint8Array>,
   options: Lz4EncoderOptionsType = {},
+): Lz4EncoderType {
+  return writeLz4(source, options);
+}
+
+export function writeLz4(
+  source: ReadableStream<Uint8Array>,
+  options: Lz4EncoderOptionsType,
+  workers?: Lz4WritePoolType,
 ): Lz4EncoderType {
   const {
     blockBytes = 65536,
@@ -79,7 +100,7 @@ export function createLz4Encoder(
   let nativeConsumed = 0;
   let nativeEmitted = 0;
   let nativeAdmitted = 0;
-  let block: Uint8Array | undefined;
+  let block: Uint8Array<ArrayBuffer> | undefined;
   let candidate: Uint8Array | undefined;
   let matches: Lz4MatchTable | undefined;
   let content: XxHash32 | undefined;
@@ -104,6 +125,7 @@ export function createLz4Encoder(
       signal?.removeEventListener("abort", onAbort);
       try {
         await close([
+          () => workers?.close(reason),
           () => writer?.[Symbol.dispose](),
           () => sourceDone || sourceFailed ? undefined : reader?.cancel(reason),
           () => reader?.releaseLock(),
@@ -111,6 +133,7 @@ export function createLz4Encoder(
       } finally {
         reader = undefined;
         writer = undefined;
+        queue.length = 0;
         held = packet = empty;
         block =
           candidate =
@@ -185,16 +208,20 @@ export function createLz4Encoder(
     phase = "blocks";
     return out;
   }
-  async function nextBlock() {
+  let blocks = 0;
+
+  /** Reserve a block before copying it. Only one scanner ever advances the source or content checksum. */
+  async function readBlock(reuse: boolean): Promise<Uint8Array<ArrayBuffer> | undefined> {
     let length = 0;
+    let plain: Uint8Array<ArrayBuffer> | undefined = reuse ? block : undefined;
     while (length < blockBytes && await more()) {
-      if (storedBlocks + compressedBlocks >= maxBlocks) {
+      if (!length && blocks >= maxBlocks) {
         throw new FormatError("budget-exceeded", "LZ4 encoder exceeds its block limit.");
       }
       const take = Math.min(blockBytes - length, held.length - offset);
       reserve("decodedBytes", take);
-      block ??= new Uint8Array(Math.min(blockBytes, contentSize ?? blockBytes));
-      block.set(held.subarray(offset, offset + take), length);
+      plain ??= new Uint8Array(Math.min(blockBytes, contentSize ?? blockBytes));
+      plain.set(held.subarray(offset, offset + take), length);
       offset += take;
       length += take;
     }
@@ -202,22 +229,71 @@ export function createLz4Encoder(
     if (sourceDone && contentSize !== undefined && ledger.inspect().sourceBytes !== contentSize) {
       throw invalid("LZ4 input ended before its declared content size.");
     }
-    if (length) {
-      const plain = block!.subarray(0, length);
-      if (contentChecksum) (content ??= new XxHash32()).update(plain);
-      const packed = strategy === "fast" && length >= 13
-        ? (matches ??= new Lz4MatchTable()).encode(plain, candidate ??= new Uint8Array(length))
-        : 0;
-      const payload = packed ? candidate!.subarray(0, packed) : plain;
-      const out = allocate(4 + payload.length + (blockChecksum ? 4 : 0));
-      const view = new DataView(out.buffer);
-      view.setUint32(0, payload.length + (packed ? 0 : 0x80000000), true);
-      out.set(payload, 4);
-      if (blockChecksum) view.setUint32(4 + payload.length, hash32(payload), true);
-      if (packed) compressedBlocks++;
-      else storedBlocks++;
-      return out;
+    if (!length) return undefined;
+    blocks++;
+    if (reuse) block = plain;
+    const span = plain!.subarray(0, length);
+    if (contentChecksum) (content ??= new XxHash32()).update(span);
+    return span;
+  }
+
+  function localBlock(plain: Uint8Array): Lz4WriteBlockType {
+    const packed = strategy === "fast" && plain.length >= 13
+      ? (matches ??= new Lz4MatchTable()).encode(plain, candidate ??= new Uint8Array(plain.length))
+      : 0;
+    return packed ? { bytes: candidate!.subarray(0, packed), stored: false } : { bytes: plain, stored: true };
+  }
+
+  function blockPacket({ bytes, stored }: Lz4WriteBlockType) {
+    const out = allocate(4 + bytes.length + (blockChecksum ? 4 : 0));
+    const view = new DataView(out.buffer);
+    view.setUint32(0, bytes.length + (stored ? 0x80000000 : 0), true);
+    out.set(bytes, 4);
+    if (blockChecksum) view.setUint32(4 + bytes.length, hash32(bytes), true);
+    if (stored) storedBlocks++;
+    else compressedBlocks++;
+    return out;
+  }
+
+  const queue: Promise<Lz4WriteBlockType | undefined>[] = [];
+  let scan = Promise.resolve();
+  let scanEnded = false;
+  let dispatched = 0;
+
+  /** Only block acquisition is serialized. Completed jobs wait behind the earlier ones. */
+  async function nextParallelBlock(pool: Lz4WritePoolType): Promise<Lz4WriteBlockType | undefined> {
+    while (!scanEnded && queue.length < pool.capacity) {
+      const slot = dispatched++ % pool.capacity;
+      const read = scan.then(async () => {
+        if (scanEnded) return undefined;
+        const plain = await readBlock(false);
+        if (!plain) scanEnded = true;
+        return plain;
+      });
+      scan = read.then(() => {}, () => {
+        // The rejecting queue entry carries the failure after the preceding output.
+        scanEnded = true;
+      });
+      const encoded = read.then((plain) => {
+        assertActive();
+        if (!plain) return undefined;
+        if (plain.length < 13) return { bytes: plain, stored: true };
+        return pool.encode(slot, plain, blockBytes);
+      });
+      // Later workers can fail while earlier packets are still draining.
+      void encoded.catch(() => {});
+      queue.push(encoded);
     }
+    return await queue.shift();
+  }
+
+  async function nextBlock() {
+    const next = workers ? await nextParallelBlock(workers) : await readBlock(true).then((plain) => {
+      assertActive();
+      return plain && localBlock(plain);
+    });
+    assertActive();
+    if (next) return blockPacket(next);
     const out = allocate(contentChecksum ? 8 : 4);
     if (contentChecksum) new DataView(out.buffer).setUint32(4, (content ??= new XxHash32()).digest(), true);
     phase = "end";

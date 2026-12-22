@@ -18,6 +18,7 @@ export default defineConfig({
           request.url?.startsWith("/tests/browser/fixtures/deflate.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/lz4-frame.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/lz4-block.worker.ts") ||
+          request.url?.startsWith("/tests/browser/fixtures/lz4-write.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/encode.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/parallel.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-inflate.worker.ts") ||

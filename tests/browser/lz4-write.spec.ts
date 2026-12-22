@@ -93,3 +93,103 @@ test("the native LZ4 writer agrees across private scalar and SIMD Wasm deliverie
     expect(actual).toMatchObject({ exact: true, unlocked: true, receipt: observed.expected });
   }
 });
+
+for (const transport of ["transfer", "shared"] as const) {
+  test(`LZ4 write Workers preserve frame bytes with ${transport}`, async ({ page }) => {
+    await page.goto(transport === "shared" ? "/tests/browser/fixtures/xz.html" : "/tests/browser/fixtures/index.html");
+    const observed = await page.evaluate(async (transport) => {
+      const { createLz4Decoder, createLz4Encoder, createParallelLz4Encoder } = await import(
+        "/src/codec/lz4/mod.ts" as string
+      ) as typeof import("../../src/codec/lz4/mod.ts");
+      const plain = Uint8Array.from({ length: 3 * 65536 + 15 }, (_, index) => index % 131);
+      const open = () =>
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(plain);
+            controller.close();
+          },
+        });
+      const source = open();
+      const options = { contentSize: plain.length, maxInputChunkBytes: plain.length, outputChunkBytes: 11 };
+      const local = createLz4Encoder(open(), options);
+      const expected = new Uint8Array(await new Response(local.stream).arrayBuffer());
+      let opened = 0;
+      let retired = 0;
+      const replies: number[] = [];
+      let releaseFirst: (() => void) | undefined;
+      let secondSeen = false;
+      const writer = createParallelLz4Encoder(source, {
+        ...options,
+        transport,
+        replyTimeoutMs: 8000,
+        createWorker() {
+          opened++;
+          const worker = new Worker("/tests/browser/fixtures/lz4-write.worker.ts", { type: "module" });
+          const listeners = new Map<EventListener, EventListener>();
+          return {
+            postMessage: worker.postMessage.bind(worker),
+            addEventListener(name: string, listener: EventListener) {
+              if (name !== "message") return worker.addEventListener(name, listener);
+              const receive = (event: Event) => {
+                const { sequence } = (event as MessageEvent<{ sequence: number }>).data;
+                const deliver = () => {
+                  replies.push(sequence);
+                  listener(event);
+                };
+                if (sequence === 0 && !secondSeen) {
+                  releaseFirst = deliver;
+                  return;
+                }
+                deliver();
+                if (sequence === 1) {
+                  secondSeen = true;
+                  releaseFirst?.();
+                  releaseFirst = undefined;
+                }
+              };
+              listeners.set(listener, receive);
+              worker.addEventListener(name, receive);
+            },
+            removeEventListener(name: string, listener: EventListener) {
+              worker.removeEventListener(name, listeners.get(listener) ?? listener);
+              listeners.delete(listener);
+            },
+            terminate() {
+              retired++;
+              worker.terminate();
+            },
+          };
+        },
+      });
+      const lazy = !source.locked && opened === 0;
+      const actual = new Uint8Array(await new Response(writer.stream).arrayBuffer());
+      const decoder = createLz4Decoder(new Blob([actual]).stream());
+      const decoded = new Uint8Array(await new Response(decoder.stream).arrayBuffer());
+      return {
+        lazy,
+        opened,
+        retired,
+        firstReplies: replies.slice(0, 2),
+        allReplies: replies.sort((a, b) => a - b),
+        unlocked: !source.locked,
+        exact: actual.length === expected.length && actual.every((byte, index) => byte === expected[index]),
+        roundTrip: decoded.length === plain.length && decoded.every((byte, index) => byte === plain[index]),
+        integrity: (await decoder.finished).integrity,
+        receipt: await writer.finished,
+        localReceipt: await local.finished,
+      };
+    }, transport);
+    expect(observed).toMatchObject({
+      lazy: true,
+      opened: 2,
+      retired: 2,
+      firstReplies: [1, 0],
+      allReplies: [0, 1, 2, 3],
+      unlocked: true,
+      exact: true,
+      roundTrip: true,
+      integrity: "checksum-verified",
+      receipt: observed.localReceipt,
+    });
+  });
+}

@@ -1214,6 +1214,7 @@
     "function createLz4Encoder",
     "function createLz4SequenceDecoder",
     "function createParallelLz4Decoder",
+    "function createParallelLz4Encoder",
     "function createParallelLz4SequenceDecoder",
     "reference FormatError",
     "reference FormatLedger",
@@ -1229,9 +1230,11 @@
     "interface Lz4SequenceDecoderType",
     "interface Lz4SequenceOptionsType",
     "interface Lz4SequenceResultType",
+    "interface ParallelLz4EncoderOptionsType",
     "interface ParallelLz4OptionsType",
     "interface ParallelLz4SequenceOptionsType",
-    "function serveLz4BlockWorker"
+    "function serveLz4BlockWorker",
+    "function serveLz4EncodeWorker"
   ],
   "./codec/lzma": [
     "reference createFormatLedger",

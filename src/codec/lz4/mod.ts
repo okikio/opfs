@@ -7,10 +7,13 @@ export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export {
   createParallelLz4Decoder,
+  createParallelLz4Encoder,
   createParallelLz4SequenceDecoder,
+  type ParallelLz4EncoderOptionsType,
   type ParallelLz4OptionsType,
   type ParallelLz4SequenceOptionsType,
   serveLz4BlockWorker,
+  serveLz4EncodeWorker,
 } from "./parallel.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 export type {

@@ -4,10 +4,20 @@ import { resolveKernels } from "../../native/mod.ts";
 import type { Lz4Kernel, Native } from "../../native/types.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import { blockError, LZ4_BLOCK_MAXIMUM, sequences } from "./block.ts";
+import { Lz4MatchTable } from "./encode.ts";
 import { decodeLz4, type Lz4BlockPoolType } from "./stream.ts";
-import type { Lz4DecoderType, Lz4OptionsType, Lz4SequenceDecoderType, Lz4SequenceOptionsType } from "./types.ts";
+import type {
+  Lz4DecoderType,
+  Lz4EncoderOptionsType,
+  Lz4EncoderType,
+  Lz4OptionsType,
+  Lz4SequenceDecoderType,
+  Lz4SequenceOptionsType,
+} from "./types.ts";
+import { type Lz4WritePoolType, writeLz4 } from "./write.ts";
 
 const operation = "lz4-block";
+const encodeOperation = "lz4-write-block";
 const controlBytes = Int32Array.BYTES_PER_ELEMENT;
 const idle = 0;
 const ready = 1;
@@ -15,8 +25,8 @@ const running = 2;
 const complete = 3;
 type ScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
 
-export interface ParallelLz4OptionsType extends Omit<Lz4OptionsType, "frameBackend"> {
-  /** Supply a fresh trusted dedicated Worker. The decoder takes ownership and terminates it. */
+interface Lz4WorkerOptionsType {
+  /** Supply a fresh trusted dedicated Worker. The stream takes ownership and terminates it. */
   readonly createWorker: () => DedicatedWorkerType;
   /** Transfer owned bytes by default. Select shared to reuse ordinary shared buffers between Workers. */
   readonly transport?: "transfer" | "shared";
@@ -25,6 +35,8 @@ export interface ParallelLz4OptionsType extends Omit<Lz4OptionsType, "frameBacke
   /** Limit on one Worker reply, including startup. Defaults to 30 seconds. */
   readonly replyTimeoutMs?: number;
 }
+
+export interface ParallelLz4OptionsType extends Lz4WorkerOptionsType, Omit<Lz4OptionsType, "frameBackend"> {}
 
 /** All block transports use the same bounded read-ahead and reply deadlines. */
 export function admitLz4Workers(workers: number, replyTimeoutMs: number): void {
@@ -130,13 +142,14 @@ export function serveLz4BlockWorker(
   return () => scope.removeEventListener("message", receive);
 }
 
-function openPool(
+/** Lazily owns one endpoint per slot. Both codecs retire the same request and Worker resources. */
+function openWorkers(
   createWorker: () => DedicatedWorkerType,
   capacity: number,
   timeout: number,
-  transport: NonNullable<ParallelLz4OptionsType["transport"]>,
+  transport: NonNullable<Lz4WorkerOptionsType["transport"]>,
   signal?: AbortSignal,
-): Lz4BlockPoolType {
+) {
   admitLz4Workers(capacity, timeout);
   if (transport !== "transfer" && transport !== "shared") throw new TypeError("Invalid LZ4 block transport.");
   const lifetime = new AbortController();
@@ -144,9 +157,10 @@ function openPool(
   let sequence = 0;
   let retirement: Promise<void> | undefined;
   return {
-    capacity,
-    async decode(slot, bytes, length, maximum) {
+    signal: lifetime.signal,
+    open(slot: number, maximum: number) {
       lifetime.signal.throwIfAborted();
+      signal?.throwIfAborted();
       let active = slots.get(slot);
       if (!active) {
         const buffer = transport === "shared" ? sharedSlot(maximum) : undefined;
@@ -168,7 +182,35 @@ function openPool(
         }
         buffer = active.buffer = sharedSlot(maximum);
       }
-      const index = sequence++;
+      return { worker, buffer, index: sequence++ };
+    },
+    close(reason?: unknown) {
+      lifetime.abort(reason);
+      // Look up any Worker returned by a factory that synchronously aborted as it opened.
+      return retirement ??= Promise.resolve().then(async () => {
+        const terminations = await Promise.allSettled(
+          Array.from(slots.values(), async ({ worker }) => worker.terminate()),
+        );
+        slots.clear();
+        await close([], terminations.flatMap((result) => result.status === "rejected" ? [result.reason] : []));
+      });
+    },
+  };
+}
+
+function openPool(
+  createWorker: () => DedicatedWorkerType,
+  capacity: number,
+  timeout: number,
+  transport: NonNullable<Lz4WorkerOptionsType["transport"]>,
+  signal?: AbortSignal,
+): Lz4BlockPoolType {
+  const workers = openWorkers(createWorker, capacity, timeout, transport, signal);
+  return {
+    capacity,
+    close: workers.close,
+    async decode(slot, bytes, length, maximum) {
+      const { worker, buffer, index } = workers.open(slot, maximum);
       if (buffer) {
         const { state, input, output } = sharedSpans(buffer, bytes.length, length);
         if (Atomics.load(state, 0) !== idle) throw new TypeError("The shared LZ4 block slot is still in use.");
@@ -178,7 +220,7 @@ function openPool(
           worker,
           { kind: operation, sequence: index, buffer, inputBytes: bytes.length, length } satisfies SharedJobType,
           "shared LZ4 block",
-          lifetime.signal,
+          workers.signal,
           timeout,
           (reply: ReplyType) => {
             if (reply?.sequence !== index || reply.shared !== true || Atomics.load(state, 0) !== complete) {
@@ -200,7 +242,7 @@ function openPool(
           length,
         } satisfies TransferJobType,
         "LZ4 block",
-        lifetime.signal,
+        workers.signal,
         timeout,
         (reply: ReplyType) => {
           if (
@@ -212,17 +254,6 @@ function openPool(
         },
         [bytes.buffer],
       );
-    },
-    close(reason) {
-      lifetime.abort(reason);
-      // Look up any Worker returned by a factory that synchronously aborted as it opened.
-      return retirement ??= Promise.resolve().then(async () => {
-        const terminations = await Promise.allSettled(
-          Array.from(slots.values(), async ({ worker }) => worker.terminate()),
-        );
-        slots.clear();
-        await close([], terminations.flatMap((result) => result.status === "rejected" ? [result.reason] : []));
-      });
     },
   };
 }
@@ -255,4 +286,148 @@ export function createParallelLz4SequenceDecoder(
 ): Lz4SequenceDecoderType {
   const pool = openPool(createWorker, workers, replyTimeoutMs, transport, options.signal);
   return decodeLz4(source, options, undefined, pool, { maxFrames });
+}
+
+interface EncodeRequestType {
+  readonly kind: typeof encodeOperation;
+  readonly sequence: number;
+  readonly inputBytes: number;
+}
+
+type EncodeJobType =
+  & EncodeRequestType
+  & (
+    { readonly bytes: Uint8Array<ArrayBuffer> } | { readonly buffer: SharedArrayBuffer }
+  );
+
+interface EncodeReplyType {
+  readonly sequence: number;
+  /** Zero tells the stream to store the plaintext. */
+  readonly written?: number;
+  readonly bytes?: Uint8Array<ArrayBuffer>;
+}
+
+/** Run the TypeScript matcher on a dedicated Worker. The returned function removes the listener. */
+export function serveLz4EncodeWorker(scope: ScopeType): () => void {
+  let matches: Lz4MatchTable | undefined;
+  let scratch = new Uint8Array();
+  const receive = ({ data }: MessageEvent<EncodeJobType>) => {
+    if (data?.kind !== encodeOperation) return;
+    const { sequence, inputBytes } = data;
+    try {
+      if (!Number.isInteger(inputBytes) || inputBytes < 13 || inputBytes > LZ4_BLOCK_MAXIMUM) {
+        throw new TypeError("Invalid LZ4 encode block length.");
+      }
+      if ("buffer" in data) {
+        if (!(data.buffer instanceof SharedArrayBuffer)) throw new TypeError("Invalid shared LZ4 block buffer.");
+        const { state, input, output } = sharedSpans(data.buffer, inputBytes, inputBytes);
+        if (Atomics.compareExchange(state, 0, ready, running) !== ready) {
+          throw new TypeError("The shared LZ4 block was not published.");
+        }
+        const written = (matches ??= new Lz4MatchTable()).encode(input, output);
+        Atomics.store(state, 0, complete);
+        scope.postMessage({ sequence, written } satisfies EncodeReplyType);
+        return;
+      }
+      const input = data.bytes;
+      if (!(input instanceof Uint8Array) || !(input.buffer instanceof ArrayBuffer) || input.length !== inputBytes) {
+        throw new TypeError("Invalid LZ4 encode job.");
+      }
+      if (scratch.length < inputBytes) scratch = new Uint8Array(inputBytes);
+      const written = (matches ??= new Lz4MatchTable()).encode(input, scratch);
+      const bytes = written > 0
+        ? scratch.slice(0, written)
+        : input.byteOffset === 0 && input.length === input.buffer.byteLength
+        ? input
+        : input.slice();
+      scope.postMessage({ sequence, written, bytes } satisfies EncodeReplyType, [bytes.buffer]);
+    } catch {
+      scope.postMessage({ sequence } satisfies EncodeReplyType);
+    }
+  };
+  scope.addEventListener("message", receive);
+  return () => {
+    scope.removeEventListener("message", receive);
+    scratch = new Uint8Array();
+    matches = undefined;
+  };
+}
+
+function writtenBytes(reply: EncodeReplyType, index: number, inputBytes: number): number {
+  const written = reply?.written;
+  if (
+    reply?.sequence !== index || written === undefined || !Number.isInteger(written) || written < 0 ||
+    written >= inputBytes
+  ) {
+    throw new TypeError("Invalid LZ4 encode Worker reply.");
+  }
+  return written;
+}
+
+/** Work and transport options for a parallel TypeScript encoder. */
+export interface ParallelLz4EncoderOptionsType
+  extends Lz4WorkerOptionsType, Omit<Lz4EncoderOptionsType, "encoderBackend" | "native"> {}
+
+/**
+ * Write one modern LZ4 frame in source order while dedicated Workers compress independent blocks.
+ * The stream opens Workers lazily and terminates them at EOF, cancellation or failure. Each slot
+ * admits one block. Transfer mode sends owned bytes; shared mode uses two disjoint spans per slot.
+ * Stored mode and final blocks shorter than thirteen bytes stay in the caller.
+ */
+export function createParallelLz4Encoder(
+  source: ReadableStream<Uint8Array>,
+  { createWorker, transport = "transfer", workers: capacity = 2, replyTimeoutMs: timeout = 30_000, ...options }:
+    ParallelLz4EncoderOptionsType,
+): Lz4EncoderType {
+  const workers = openWorkers(createWorker, capacity, timeout, transport, options.signal);
+  const pool: Lz4WritePoolType = {
+    capacity,
+    close: workers.close,
+    async encode(slot, bytes, maximum) {
+      const { worker, buffer, index } = workers.open(slot, maximum);
+      const inputBytes = bytes.length;
+      const request = { kind: encodeOperation, sequence: index, inputBytes } as const;
+      if (buffer) {
+        const { state, input, output } = sharedSpans(buffer, inputBytes, inputBytes);
+        if (Atomics.load(state, 0) !== idle) throw new TypeError("The shared LZ4 block slot is still in use.");
+        input.set(bytes);
+        Atomics.store(state, 0, ready);
+        return await requestWorker(
+          worker,
+          { ...request, buffer } satisfies EncodeJobType,
+          "shared LZ4 encode block",
+          workers.signal,
+          timeout,
+          (reply: EncodeReplyType) => {
+            const written = writtenBytes(reply, index, inputBytes);
+            if (Atomics.load(state, 0) !== complete) throw new TypeError("The shared LZ4 encode block is incomplete.");
+            const owned = written ? output.slice(0, written) : input.slice();
+            Atomics.store(state, 0, idle);
+            return { bytes: owned, stored: written === 0 };
+          },
+        );
+      }
+      return await requestWorker(
+        worker,
+        { ...request, bytes } satisfies EncodeJobType,
+        "LZ4 encode block",
+        workers.signal,
+        timeout,
+        (reply: EncodeReplyType) => {
+          const written = writtenBytes(reply, index, inputBytes);
+          const bytes = reply.bytes;
+          if (
+            !(bytes instanceof Uint8Array) || !(bytes.buffer instanceof ArrayBuffer) ||
+            bytes.byteOffset !== 0 || bytes.length !== (written || inputBytes) ||
+            bytes.buffer.byteLength !== bytes.length
+          ) {
+            throw new TypeError("Invalid LZ4 encode Worker reply buffer.");
+          }
+          return { bytes, stored: written === 0 };
+        },
+        [bytes.buffer],
+      );
+    },
+  };
+  return writeLz4(source, { ...options, encoderBackend: "portable" }, options.strategy === "stored" ? undefined : pool);
 }

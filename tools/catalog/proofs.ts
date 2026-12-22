@@ -219,6 +219,20 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lz4-write-workers",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["ts_transfer_workers", "ts_sab_workers"],
+    component: true,
+    scope:
+      "The TypeScript writer preserves frame bytes with both Worker buffer transports. Chromium, Firefox and WebKit receive replies out of order. Runtime checks cover source backpressure, shared budget refusal, timeouts and cancellation.",
+    commands: [
+      ["mise", "run", "test:node", "--", "tests/codec/lz4-write-parallel.test.ts"],
+      ["mise", "run", "test:deno", "--", "tests/codec/lz4-write-parallel.test.ts"],
+      ["mise", "run", "test:bun", "--", "tests/codec/lz4-write-parallel.test.ts"],
+      ["mise", "run", "test:browser", "--", "lz4-write.spec.ts", "--grep", "write Workers"],
+    ],
+  },
+  {
     id: "lz4-write-cargo",
     records: ["compression-lz4", "codec-lz4"],
     lanes: ["cargo_scalar"],
