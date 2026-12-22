@@ -161,13 +161,89 @@ fn bzip_writer_keeps_input_output_step_and_block_limits_independent() {
     }
 }
 
-/// The external fixture harness consumes these complete Rust packets and checks
-/// them against independently authored plaintext and the portable writer.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 #[test]
-#[ignore = "exports packets for tests/fixtures/bzip/check-writer.ts --rust"]
-fn bzip_writer_interop_payloads() {
-    use std::{fmt::Write, string::String};
+fn bzip_writer_parallel_matches_serial_across_batches_and_exact_grants() {
+    let plain = b"01bZ".repeat(98_305);
+    let limits = EncodeLimits {
+        memory_bytes: 16 << 20,
+        ..EncodeLimits::default()
+    };
+    let (receipt, packed) = write(&plain, 0, 8191, 71, limits);
+    let expected = receipt.unwrap();
+    let mut output = vec![0xa5; packed.len() + 1];
+    for workers in 1..=4 {
+        let got = encode_parallel(&plain, &mut output, limits, workers).unwrap();
+        assert_eq!(got.lanes, workers);
+        assert_eq!(got.progress, expected);
+        assert_eq!(&output[..packed.len()], packed);
+        assert_eq!(output[packed.len()], 0xa5);
+        assert!(got.workspace_bytes <= limits.memory_bytes);
+    }
 
+    let tight = EncodeLimits {
+        input_bytes: plain.len() as u64,
+        decoded_bytes: plain.len() as u64,
+        output_bytes: packed.len() as u64,
+        blocks: expected.blocks,
+        steps: expected.steps,
+        ..limits
+    };
+    let got = encode_parallel(&plain, &mut output, tight, 4).unwrap();
+    assert_eq!(got.progress, expected);
+    assert_eq!(got.lanes, 1);
+    assert_eq!(&output[..packed.len()], packed);
+
+    let serial_workspace = encode_parallel(&plain, &mut output, limits, 1).unwrap().workspace_bytes;
+    let cramped = EncodeLimits {
+        memory_bytes: serial_workspace,
+        ..limits
+    };
+    assert_eq!(encode_parallel(&plain, &mut output, cramped, 4).unwrap().lanes, 1);
+
+    for refused in [
+        EncodeLimits {
+            input_bytes: tight.input_bytes - 1,
+            ..tight
+        },
+        EncodeLimits {
+            decoded_bytes: tight.decoded_bytes - 1,
+            ..tight
+        },
+        EncodeLimits {
+            output_bytes: tight.output_bytes - 1,
+            ..tight
+        },
+        EncodeLimits {
+            blocks: tight.blocks - 1,
+            ..tight
+        },
+        EncodeLimits {
+            steps: tight.steps - 1,
+            ..tight
+        },
+        EncodeLimits {
+            memory_bytes: serial_workspace - 1,
+            ..tight
+        },
+    ] {
+        assert_eq!(
+            encode_parallel(&plain, &mut output, refused, 4),
+            Err(EncodeError::Budget.into())
+        );
+    }
+    assert_eq!(
+        encode_parallel(&plain, &mut output, limits, 0),
+        Err(ParallelEncodeError::WorkerCount)
+    );
+    assert_eq!(
+        encode_parallel(&plain, &mut output, limits, 5),
+        Err(ParallelEncodeError::WorkerCount)
+    );
+}
+
+/// Deterministic plaintext authored independently by the external decoder fixture harness.
+fn interop_cases() -> [(&'static str, Vec<u8>); 5] {
     let mut state = 50519u32;
     let noise: Vec<u8> = (0..210_000)
         .map(|_| {
@@ -178,19 +254,49 @@ fn bzip_writer_interop_payloads() {
         })
         .collect();
     let runs: Vec<u8> = (0..=65_536).map(|index| (index >> 2) as u8).collect();
-    for (name, plain) in [
+    [
         ("empty", Vec::new()),
         ("run", vec![65; 260]),
         ("periodic", b"abc".repeat(70_000)),
         ("noise", noise),
         ("largest-raw-block-run-expansion", runs),
-    ] {
+    ]
+}
+
+fn emit_interop_packet(name: &str, receipt: EncodeProgress, bytes: &[u8]) {
+    use std::{fmt::Write, string::String};
+
+    let mut hex = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        write!(hex, "{byte:02x}").unwrap();
+    }
+    std::println!("BZIP_WRITE {name} {} {} {hex}", receipt.steps, receipt.blocks);
+}
+
+/// The fixture harness checks these packets with the portable writer and independent readers.
+#[test]
+#[ignore = "exports packets for tests/fixtures/bzip/check-writer.ts --rust"]
+fn bzip_writer_interop_payloads() {
+    for (name, plain) in interop_cases() {
         let (receipt, bytes) = write(&plain, 0, 8191, 2047, EncodeLimits::default());
-        let receipt = receipt.unwrap();
-        let mut hex = String::with_capacity(bytes.len() * 2);
-        for byte in bytes {
-            write!(hex, "{byte:02x}").unwrap();
+        emit_interop_packet(name, receipt.unwrap(), &bytes);
+    }
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[test]
+#[ignore = "exports native threaded packets for tests/fixtures/bzip/check-writer.ts --rust-parallel"]
+fn bzip_writer_parallel_interop_payloads() {
+    for (name, plain) in interop_cases() {
+        let mut bytes = vec![0; 2 * plain.len() + EMPTY_BYTES];
+        let limits = EncodeLimits {
+            memory_bytes: 16 << 20,
+            ..EncodeLimits::default()
+        };
+        let result = encode_parallel(&plain, &mut bytes, limits, 4).unwrap();
+        if plain.len() > 3 * INPUT_BLOCK_BYTES {
+            assert_eq!(result.lanes, 4);
         }
-        std::println!("BZIP_WRITE {name} {} {} {hex}", receipt.steps, receipt.blocks);
+        emit_interop_packet(name, result.progress, &bytes[..result.progress.output_bytes as usize]);
     }
 }

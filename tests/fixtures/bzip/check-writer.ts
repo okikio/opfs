@@ -9,7 +9,8 @@ import { createByteSource } from "#src/source.ts";
 import { command, equal, randomBytes } from "../codec.ts";
 import fixture from "./independent.json" with { type: "json" };
 
-const rust = argv.includes("--rust");
+const parallel = argv.includes("--rust-parallel");
+const rust = parallel || argv.includes("--rust");
 const runs = Buffer.from(Uint8Array.from({ length: 65537 }, (_, index) => (index >>> 2) & 255));
 const cases = rust
   ? [
@@ -32,8 +33,8 @@ if (rust) {
     "-p",
     "opfs-core",
     "--features",
-    "alloc",
-    "bzip_writer_interop_payloads",
+    parallel ? "threads,native-simd" : "alloc",
+    parallel ? "bzip_writer_parallel_interop_payloads" : "bzip_writer_interop_payloads",
     "--",
     "--ignored",
     "--nocapture",

@@ -213,6 +213,16 @@ output, block count, scratch, and steps. Drop the writer to release its workspac
 Cargo and WASI produce the same bytes and work totals as the portable writer. Independent bzip2 and 7-Zip consumers can
 check freshly emitted Rust packets with `node tests/fixtures/bzip/check-writer.ts --rust`.
 
+For a complete plaintext span, Cargo consumers can enable `opfs-core/threads` and call
+`opfs_core::bzip::write::encode_parallel`. It accepts a caller-owned output slice and a width of one through four lanes.
+Each batch borrows disjoint plaintext blocks and joins every started Worker before the caller frames the member in
+source order. The memory grant accounts for work arrays and requested native stack extents. Tight work or memory grants
+reduce concurrency, and one lane uses the caller thread. Treat the destination as scratch on error. On success the
+receipt gives the initialized prefix, exact work and actual concurrency.
+
+The FFI and Node-API encoders currently expose the incremental single-threaded writer. To verify the buffered Cargo
+writer with bzip2 and 7-Zip, run `node tests/fixtures/bzip/check-writer.ts --rust-parallel`.
+
 Native callers can open the same writer with `opfs_bzip_write_open`, drain it in caller-owned buffers with
 `opfs_bzip_write_step`, and release it with `opfs_close`. All successful statuses can carry bytes, including completion.
 The written count identifies the initialized prefix of the output buffer. A refusal leaves the caller's output and

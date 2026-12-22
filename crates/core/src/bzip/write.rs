@@ -209,6 +209,14 @@ fn frame(bits: &mut Bits, block: &Block<'_>, work: &mut Counters) -> Result<(), 
     Ok(())
 }
 
+/// Finish one member after the last block's carried bits.
+fn footer(bits: &mut Bits, combined: u32, work: &mut Counters) -> Result<(), EncodeError> {
+    bits.write(24, 0x0017_7245, work)?;
+    bits.write(24, 0x0038_5090, work)?;
+    bits.write(32, combined, work)?;
+    bits.pad(work)
+}
+
 /// Size of the little-endian prepared-block header before the alphabet and MTF symbols.
 pub const BLOCK_HEADER_BYTES: usize = 24;
 /// Largest prepared-block record, for a whole 64 KiB plaintext span.
@@ -404,10 +412,7 @@ impl Writer {
                     self.open_bits(EMPTY_BYTES)?;
                 }
                 let bits = self.bits.as_mut().expect("admitted writer packet");
-                bits.write(24, 0x0017_7245, &mut self.work)?;
-                bits.write(24, 0x0038_5090, &mut self.work)?;
-                bits.write(32, self.combined, &mut self.work)?;
-                bits.pad(&mut self.work)?;
+                footer(bits, self.combined, &mut self.work)?;
                 self.footer = true;
             } else {
                 return Ok(EncodeStep {
@@ -464,3 +469,8 @@ impl Writer {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+mod parallel;
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub use parallel::{ParallelEncodeError, ParallelEncodeResult, encode_parallel};

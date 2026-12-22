@@ -1262,6 +1262,18 @@ export const proofs: readonly ProofType[] = [
     ]],
   },
   {
+    id: "bzip2-write-native-threads",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["native_threads"],
+    component: true,
+    scope:
+      "The buffered Cargo writer prepares BZh1 blocks with one to four native lanes and commits exact bytes and work across batches. Known plaintext is recovered by bzip2 and 7-Zip from the threaded encoder output. Tight grants fall back to the caller thread.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "threads,native-simd", "bzip_writer_parallel"],
+      ["node", "tests/fixtures/bzip/check-writer.ts", "--rust-parallel"],
+    ],
+  },
+  {
     id: "bzip2-write-private-wasm-workers",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"]),
