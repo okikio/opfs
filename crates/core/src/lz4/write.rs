@@ -1,8 +1,8 @@
-//! Modern LZ4 frames written through bounded spans.
+//! LZ4 frames written through bounded spans.
 
 use super::{
-    FrameStatus, MATCH_SLOTS, MAX_BLOCK_BYTES, XxHash32,
-    encode::{dictionary_suffix, encode_block_with_dictionary},
+    FrameStatus, LEGACY_BLOCK_BYTES, LEGACY_MAGIC, MATCH_SLOTS, MAX_BLOCK_BYTES, XxHash32,
+    encode::{dictionary_suffix, encode_block_with_dictionary, encode_legacy_block, extension_bytes},
     frame::{Buffer, MAGIC},
     xxh32,
 };
@@ -160,6 +160,7 @@ struct Packet {
     prefix_len: usize,
     compressed: bool,
     payload_len: usize,
+    literal_extension: usize,
     suffix: [u8; 4],
     suffix_len: usize,
     emitted: usize,
@@ -172,10 +173,17 @@ impl Packet {
             prefix_len,
             compressed: false,
             payload_len: 0,
+            literal_extension: 0,
             suffix: [0; 4],
             suffix_len: 0,
             emitted: 0,
         }
+    }
+
+    fn legacy_header() -> Self {
+        let mut prefix = [0; 19];
+        prefix[..4].copy_from_slice(&LEGACY_MAGIC);
+        Self::prefix(prefix, 4)
     }
 
     fn block(bytes: &[u8], compressed: bool, checksum: bool) -> Self {
@@ -192,27 +200,65 @@ impl Packet {
         packet
     }
 
+    /// A legacy literal sequence borrows the plaintext just like a stored modern block.
+    fn legacy_literal(length: usize) -> Self {
+        let mut prefix = [0u8; 19];
+        let extension = extension_bytes(length);
+        prefix[..4].copy_from_slice(&((1 + extension + length) as u32).to_le_bytes());
+        prefix[4] = (length.min(15) as u8) << 4;
+        let mut packet = Self::prefix(prefix, 5);
+        packet.literal_extension = extension;
+        packet.payload_len = length;
+        packet
+    }
+
     const fn len(&self) -> usize {
-        self.prefix_len + self.payload_len + self.suffix_len
+        self.prefix_len + self.literal_extension + self.payload_len + self.suffix_len
     }
 
     /// Drain a prefix of the remaining packet without retaining the caller's output.
     fn drain(&mut self, plain: &[u8], compressed: &[u8], output: &mut [u8]) -> usize {
         let payload = if self.compressed { compressed } else { plain };
-        let (mut skip, mut written) = (self.emitted, 0);
-        for part in [
-            &self.prefix[..self.prefix_len],
-            &payload[..self.payload_len],
-            &self.suffix[..self.suffix_len],
-        ] {
-            let start = skip.min(part.len());
+        let mut skip = self.emitted;
+        let mut written = drain_span(&self.prefix[..self.prefix_len], &mut skip, output);
+        if self.literal_extension != 0 {
+            // The extension is a run of 255s terminated by a byte below 255, even at an exact multiple.
+            let run = self.literal_extension - 1;
+            let start = skip.min(run);
             skip -= start;
-            let count = (part.len() - start).min(output.len() - written);
-            output[written..written + count].copy_from_slice(&part[start..start + count]);
+            let count = (run - start).min(output.len() - written);
+            output[written..written + count].fill(255);
             written += count;
+            let tail = ((self.payload_len - 15) % 255) as u8;
+            written += drain_span(&[tail], &mut skip, &mut output[written..]);
         }
+        written += drain_span(&payload[..self.payload_len], &mut skip, &mut output[written..]);
+        written += drain_span(&self.suffix[..self.suffix_len], &mut skip, &mut output[written..]);
         self.emitted += written;
         written
+    }
+}
+
+/// Skip the part already sent on earlier calls and copy only what this output span can hold.
+fn drain_span(part: &[u8], skip: &mut usize, output: &mut [u8]) -> usize {
+    let start = (*skip).min(part.len());
+    *skip -= start;
+    let count = (part.len() - start).min(output.len());
+    output[..count].copy_from_slice(&part[start..start + count]);
+    count
+}
+
+enum FrameLayout {
+    Modern(Option<u32>),
+    Legacy,
+}
+
+fn legacy_options() -> EncodeOptions {
+    EncodeOptions {
+        block_bytes: LEGACY_BLOCK_BYTES,
+        block_checksum: false,
+        content_checksum: false,
+        ..EncodeOptions::default()
     }
 }
 
@@ -299,11 +345,12 @@ fn admit_packet(progress: &mut EncodeProgress, limit: usize, packet: &Packet) ->
     Ok(())
 }
 
-/// One modern frame with a reusable plaintext block, compressed candidate, and match table.
+/// One frame with a reusable plaintext block, compressed candidate, and match table.
 /// Input and output steps borrow spans only for the duration of the call.
 #[derive(Debug)]
 pub struct FrameEncoder<'a> {
     options: EncodeOptions,
+    legacy: bool,
     limits: EncodeLimits,
     progress: EncodeProgress,
     plain: Buffer<'a>,
@@ -360,8 +407,29 @@ impl<'a> FrameEncoder<'a> {
             Buffer::Borrowed(plaintext),
             Buffer::Borrowed(candidate),
             Buffer::Borrowed(positions),
-            dictionary.id,
+            FrameLayout::Modern(dictionary.id),
             History::Borrowed(dictionary_suffix(dictionary.bytes)),
+        )
+    }
+
+    /// Write one legacy frame using caller scratch. Full blocks need 8 MiB of plaintext
+    /// space, up to 8 MiB minus one byte of candidate space, and [MATCH_SLOTS] positions.
+    /// # Errors
+    /// Refuses an output limit smaller than the four-byte header.
+    pub fn new_legacy(
+        limits: EncodeLimits,
+        plaintext: &'a mut [u8],
+        candidate: &'a mut [u8],
+        positions: &'a mut [u32],
+    ) -> Result<Self, EncodeError> {
+        Self::open(
+            legacy_options(),
+            limits,
+            Buffer::Borrowed(plaintext),
+            Buffer::Borrowed(candidate),
+            Buffer::Borrowed(positions),
+            FrameLayout::Legacy,
+            History::Borrowed(&[]),
         )
     }
 
@@ -386,7 +454,7 @@ impl<'a> FrameEncoder<'a> {
             Buffer::Borrowed(plaintext),
             Buffer::Borrowed(candidate),
             Buffer::Borrowed(positions),
-            dictionary.id,
+            FrameLayout::Modern(dictionary.id),
             History::Linked {
                 buffer: Buffer::Borrowed(history),
                 length: 0,
@@ -404,21 +472,25 @@ impl<'a> FrameEncoder<'a> {
         plain: Buffer<'a>,
         candidate: Buffer<'a>,
         positions: Buffer<'a, u32>,
-        dictionary_id: Option<u32>,
+        layout: FrameLayout,
         history: History<'a>,
     ) -> Result<Self, EncodeError> {
-        let packet = header(
-            options,
-            limits.input_bytes,
-            dictionary_id,
-            matches!(history, History::Linked { .. }),
-        )?;
+        let packet = match layout {
+            FrameLayout::Modern(dictionary_id) => header(
+                options,
+                limits.input_bytes,
+                dictionary_id,
+                matches!(history, History::Linked { .. }),
+            )?,
+            FrameLayout::Legacy => Packet::legacy_header(),
+        };
         let length = packet.len();
         if length > limits.output_bytes {
             return Err(EncodeError::OutputLimit);
         }
         Ok(Self {
             options,
+            legacy: matches!(layout, FrameLayout::Legacy),
             limits,
             progress: EncodeProgress {
                 output_bytes: length,
@@ -544,7 +616,11 @@ impl<'a> FrameEncoder<'a> {
                 .view_mut()
                 .split_first_chunk_mut()
                 .expect("admitted positions");
-            encode_block_with_dictionary(plain, self.candidate.view_mut(), positions, self.history.bytes())
+            if self.legacy {
+                encode_legacy_block(plain, self.candidate.view_mut(), positions)
+            } else {
+                encode_block_with_dictionary(plain, self.candidate.view_mut(), positions, self.history.bytes())
+            }
         } else {
             None
         };
@@ -552,13 +628,18 @@ impl<'a> FrameEncoder<'a> {
             Some(length) => &self.candidate.view()[..length],
             None => plain,
         };
-        self.admit(Packet::block(bytes, compressed.is_some(), self.options.block_checksum))?;
+        let packet = if self.legacy && compressed.is_none() {
+            Packet::legacy_literal(bytes.len())
+        } else {
+            Packet::block(bytes, compressed.is_some(), self.options.block_checksum)
+        };
+        self.admit(packet)?;
         // Another block can follow only a full one. Its suffix entirely replaces the old window,
         // including when the current packet stores plaintext.
         if self.options.strategy == EncodeStrategy::Fast && self.filled == self.options.block_bytes {
             self.history.set_linked(&self.plain.view()[..self.filled])?;
         }
-        if compressed.is_some() {
+        if self.legacy || compressed.is_some() {
             self.progress.compressed_blocks += 1;
         } else {
             self.progress.stored_blocks += 1;
@@ -567,7 +648,9 @@ impl<'a> FrameEncoder<'a> {
     }
 
     fn end(&mut self) -> Result<(), EncodeError> {
-        self.admit(footer(self.options.content_checksum, &self.hash))?;
+        if !self.legacy {
+            self.admit(footer(self.options.content_checksum, &self.hash))?;
+        }
         self.footer = true;
         Ok(())
     }
@@ -578,6 +661,7 @@ impl FrameEncoder<'static> {
     pub(super) fn copy_owned(&self) -> Self {
         Self {
             options: self.options,
+            legacy: self.legacy,
             limits: self.limits,
             progress: self.progress,
             plain: Buffer::Owned(self.plain.view().to_vec()),
@@ -606,6 +690,21 @@ impl FrameEncoder<'static> {
         Self::owned_with_dictionary(options, limits, EncodeDictionary { id: None, bytes: &[] })
     }
 
+    /// Open a legacy writer with lazily allocated scratch.
+    /// # Errors
+    /// Refuses an output limit smaller than the four-byte header.
+    pub fn owned_legacy(limits: EncodeLimits) -> Result<Self, EncodeError> {
+        Self::open(
+            legacy_options(),
+            limits,
+            Buffer::Owned(alloc::vec::Vec::new()),
+            Buffer::Owned(alloc::vec::Vec::new()),
+            Buffer::Owned(alloc::vec::Vec::new()),
+            FrameLayout::Legacy,
+            History::Borrowed(&[]),
+        )
+    }
+
     /// Open an owned linked writer with an optional preset for its first block.
     /// # Errors
     /// Refuses invalid framing, exceeded limits, or a history allocation failure.
@@ -620,7 +719,7 @@ impl FrameEncoder<'static> {
             Buffer::Owned(alloc::vec::Vec::new()),
             Buffer::Owned(alloc::vec::Vec::new()),
             Buffer::Owned(alloc::vec::Vec::new()),
-            dictionary.id,
+            FrameLayout::Modern(dictionary.id),
             History::Linked {
                 buffer: Buffer::Owned(alloc::vec::Vec::new()),
                 length: 0,
@@ -646,7 +745,7 @@ impl FrameEncoder<'static> {
             Buffer::Owned(alloc::vec::Vec::new()),
             Buffer::Owned(alloc::vec::Vec::new()),
             Buffer::Owned(alloc::vec::Vec::new()),
-            dictionary.id,
+            FrameLayout::Modern(dictionary.id),
             History::Borrowed(&[]),
         )?;
         encoder.history = History::Owned(snapshot_history(dictionary.bytes)?);
@@ -659,6 +758,7 @@ mod parallel;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 pub use parallel::{
     ParallelEncodeError, encode_frame_parallel, encode_frame_parallel_linked, encode_frame_parallel_with_dictionary,
+    encode_legacy_frame_parallel,
 };
 
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]

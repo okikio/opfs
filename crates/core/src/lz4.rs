@@ -1,4 +1,4 @@
-//! LZ4 block and modern frame codecs with XXH32 checksums.
+//! LZ4 block codecs and bounded modern and legacy frames.
 //!
 //! FrameDecoder owns the native frame phases, cumulative admission and staging. The TypeScript
 //! implementation can also call the block and XXH32 kernels independently.
@@ -15,15 +15,25 @@ pub use frame::{
     FrameStep,
 };
 
+/// Fixed plaintext size of a legacy LZ4 block, except for the final block.
+pub const LEGACY_BLOCK_BYTES: usize = 8 * 1024 * 1024;
+/// liblz4's maximum encoded size for a full legacy block.
+pub const LEGACY_PACKED_MAXIMUM: usize = LEGACY_BLOCK_BYTES + LEGACY_BLOCK_BYTES / 255 + 16;
+const LEGACY_MAGIC: [u8; 4] = 0x184c_2102u32.to_le_bytes();
+
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 mod parallel;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
-pub use parallel::{ParallelFrameError, decode_frame_parallel, decode_frame_parallel_with_dictionary};
+pub use parallel::{
+    ParallelFrameError, decode_frame_parallel, decode_frame_parallel_with_dictionary, decode_legacy_frame_parallel,
+};
 
 mod sequence;
 pub use sequence::{SequenceDecoder, SequenceLimits, SequenceProgress};
 
 mod encode;
+#[cfg(test)]
+mod legacy_tests;
 mod write;
 pub use encode::{MATCH_SLOTS, MAX_BLOCK_BYTES, encode_block, encode_block_with_dictionary};
 pub use write::{
@@ -33,7 +43,7 @@ pub use write::{
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 pub use write::{
     ParallelEncodeError, ParallelFrameEncoder, encode_frame_parallel, encode_frame_parallel_linked,
-    encode_frame_parallel_with_dictionary,
+    encode_frame_parallel_with_dictionary, encode_legacy_frame_parallel,
 };
 
 /// Why a block is invalid. The value is the index of the message in `LZ4_ERRORS` in `src/codec/lz4/block.ts`.
@@ -154,7 +164,7 @@ pub const ERROR_BASE: i32 = -16;
 
 /// [`sequences`] without output, as a host status: the decoded size, or `ERROR_BASE - e`.
 ///
-/// A status is an `i32`, so `maximum` is capped at `i32::MAX`; an LZ4 block is at most 4 MiB.
+/// A status is an `i32`, so `maximum` is capped at `i32::MAX`.
 #[must_use]
 #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
 pub fn measure_status(block: &[u8], history: usize, maximum: usize) -> i32 {

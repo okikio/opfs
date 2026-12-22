@@ -1,9 +1,12 @@
 //! Scoped native decoding of complete modern LZ4 frames.
 
-use super::frame::{MAGIC, admit_decoded, block_length, check_size, descriptor, descriptor_length, preset_bytes};
+use super::frame::{
+    MAGIC, admit_decoded, admit_legacy_block, block_length, check_size, descriptor, descriptor_length,
+    legacy_block_length, legacy_header, preset_bytes,
+};
 use super::{
-    FrameDecoder, FrameError, FrameHeader, FrameLimits, FrameProgress, FrameStatus, Lz4Error, XxHash32, sequences,
-    xxh32,
+    FrameDecoder, FrameError, FrameHeader, FrameLimits, FrameProgress, FrameStatus, LEGACY_MAGIC, Lz4Error, XxHash32,
+    sequences, xxh32,
 };
 use std::thread;
 
@@ -71,7 +74,7 @@ pub fn decode_frame_parallel_with_dictionary<'d>(
     if !header.independent {
         return sequential(input, output, limits, |_| Some(history));
     }
-    let mut scan = Scan {
+    let scan = Scan {
         input,
         position,
         header,
@@ -79,7 +82,50 @@ pub fn decode_frame_parallel_with_dictionary<'d>(
         limits,
         decoded: 0,
         blocks: 0,
+        legacy: false,
     };
+    decode_scanned(scan, output, workers, history)
+}
+
+/// Decode one complete legacy frame into disjoint caller-owned spans on up to four native workers.
+/// Scans and admits each batch before the workers can write it. EOF or a final Linux zero word ends the frame.
+/// # Errors
+/// Refuses invalid legacy framing, exceeded limits, and worker failures. Treat the destination as scratch on failure.
+pub fn decode_legacy_frame_parallel(
+    input: &[u8],
+    output: &mut [u8],
+    limits: FrameLimits,
+    workers: usize,
+) -> Result<FrameProgress, ParallelFrameError> {
+    if !(1..=MAX_WORKERS).contains(&workers) {
+        return Err(ParallelFrameError::WorkerCount);
+    }
+    if input.len() > limits.input_bytes {
+        return Err(FrameError::Budget.into());
+    }
+    if input.get(..4).ok_or(FrameError::Truncated)? != LEGACY_MAGIC {
+        return Err(FrameError::Magic.into());
+    }
+    let scan = Scan {
+        input,
+        position: 4,
+        header: legacy_header(),
+        history_length: 0,
+        limits,
+        decoded: 0,
+        blocks: 0,
+        legacy: true,
+    };
+    decode_scanned(scan, output, workers, &[])
+}
+
+fn decode_scanned(
+    mut scan: Scan<'_>,
+    output: &mut [u8],
+    workers: usize,
+    history: &[u8],
+) -> Result<FrameProgress, ParallelFrameError> {
+    let header = scan.header;
     let mut content = XxHash32::new();
     let output_length = output.len();
     let mut tail = output;
@@ -158,6 +204,7 @@ struct Scan<'a> {
     limits: FrameLimits,
     decoded: usize,
     blocks: usize,
+    legacy: bool,
 }
 
 impl<'a> Scan<'a> {
@@ -176,27 +223,32 @@ impl<'a> Scan<'a> {
     }
 
     fn next(&mut self, output_length: usize) -> Result<Option<Block<'a>>, FrameError> {
+        if self.legacy && self.position == self.input.len() {
+            return Ok(None);
+        }
         let encoded = self.word()?;
         if encoded == 0 {
             return Ok(None);
         }
-        let length = block_length(
-            encoded,
-            self.header,
-            self.blocks,
-            self.limits.blocks,
-            self.limits.input_bytes - self.position,
-        )?;
+        let remaining = self.limits.input_bytes - self.position;
+        let length = if self.legacy {
+            legacy_block_length(encoded, self.decoded, self.blocks, self.limits, remaining)?
+        } else {
+            block_length(encoded, self.header, self.blocks, self.limits.blocks, remaining)?
+        };
         let input = self.read(length)?;
         if self.header.block_checksum && self.word()? != xxh32(input) {
             return Err(FrameError::BlockChecksum);
         }
-        let stored = encoded >> 31 != 0;
+        let stored = !self.legacy && encoded >> 31 != 0;
         let size = if stored {
             length
         } else {
             sequences(input, self.history_length, self.header.block_bytes, None).map_err(FrameError::Block)?
         };
+        if self.legacy {
+            admit_legacy_block(size, self.limits.block_bytes)?;
+        }
         admit_decoded(self.header, self.decoded, self.limits.decoded_bytes, size)?;
         if size > output_length - self.decoded {
             return Err(FrameError::Scratch);

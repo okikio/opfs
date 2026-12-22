@@ -515,6 +515,51 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lz4-legacy-cargo",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["cargo_scalar"],
+    component: true,
+    scope:
+      "Caller-owned Rust spans read and write single legacy frames over split inputs and outputs. An opt-in CLI test exchanges empty, short and multi-block frames with independent liblz4.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--no-default-features", "--lib", "lz4_legacy"],
+      [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "opfs-core",
+        "--no-default-features",
+        "--lib",
+        "lz4_legacy_exchanges_frames_with_reference_cli",
+        "--",
+        "--ignored",
+      ],
+    ],
+  },
+  ...([
+    ["native_threads", "threads"],
+    ["native_simd_threads", "threads,native-simd"],
+  ] as const).map(([lane, features]): ProofType => ({
+    id: `lz4-legacy-${lane.replaceAll("_", "-")}`,
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: [lane],
+    component: true,
+    scope:
+      "Scoped Cargo workers encode and decode complete legacy frames with a compressed full block, a literal full block and a short tail. Exact frame bytes match the serial writer and short destinations fail.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", features, "--lib", "lz4_legacy"]],
+  })),
+  ...([false, true] as const).map((simd): ProofType => ({
+    id: `lz4-legacy-wasi-${simd ? "simd" : "scalar"}`,
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["wasi_host"],
+    component: true,
+    scope:
+      "WASI Preview 1 executes the borrowed legacy reader and writer at an 8 MiB block boundary, verifies literal extension bytes and rejects truncated framing and exceeded budgets.",
+    commands: [["node", "tools/catalog/wasi.ts", simd ? "native-simd" : "-", "lz4_legacy"]],
+    env: { RUSTFLAGS: simd ? "-C target-feature=+simd128" : undefined },
+  })),
+  {
     id: "lz4-legacy-read-block-kernels",
     records: ["compression-lz4", "codec-lz4"],
     lanes: ["c_abi", "napi_rs", ...wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"])],

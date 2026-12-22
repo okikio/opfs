@@ -1,5 +1,6 @@
 //! Deterministic greedy LZ4 blocks, equivalent to the TypeScript writer's match selection.
 
+use super::LEGACY_BLOCK_BYTES;
 use crate::match_prefix::prefix;
 
 /// Number of u32 positions needed by the independent-block match table.
@@ -30,6 +31,22 @@ pub fn encode_block_with_dictionary(
     if !(13..=MAX_BLOCK_BYTES).contains(&input.len()) {
         return None;
     }
+    encode(input, output, positions, dictionary)
+}
+
+/// Use the same match selector with the larger independent legacy block extent.
+pub(super) fn encode_legacy_block(
+    input: &[u8],
+    output: &mut [u8],
+    positions: &mut [u32; MATCH_SLOTS],
+) -> Option<usize> {
+    if !(13..=LEGACY_BLOCK_BYTES).contains(&input.len()) {
+        return None;
+    }
+    encode(input, output, positions, &[])
+}
+
+fn encode(input: &[u8], output: &mut [u8], positions: &mut [u32; MATCH_SLOTS], dictionary: &[u8]) -> Option<usize> {
     positions.fill(u32::MAX);
     let history = dictionary_suffix(dictionary);
     let start = history.len();
@@ -117,7 +134,7 @@ fn read_word(bytes: &[u8], at: usize) -> u32 {
 }
 
 /// A saturated nibble needs a terminating byte even when its extension is zero.
-const fn extension_bytes(length: usize) -> usize {
+pub(super) const fn extension_bytes(length: usize) -> usize {
     if length < 15 { 0 } else { (length - 15) / 255 + 1 }
 }
 

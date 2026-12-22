@@ -97,6 +97,16 @@ reports `integrity: "not-provided"`. A short nonterminal block, partial size wor
 `finished`. The reader can use an optional C ABI, Node-API, or private Wasm block kernel through `native`. The writer
 uses portable TypeScript.
 
+Rust callers can use `FrameDecoder::new_legacy` and `FrameEncoder::new_legacy` with borrowed scratch, or the
+`owned_legacy` constructors with Cargo's `alloc` feature. Drive `step` until `FrameStatus::Done`. Pass
+`final_input: true` only for the last input span and retain its unread suffix if the writer or reader needs output
+space. On error, discard the bytes written by that call. The Rust writer drains literal data directly from its plaintext
+staging span.
+
+For complete buffers, `decode_legacy_frame_parallel` and `encode_legacy_frame_parallel` use one to four scoped native
+workers with the Cargo `threads` feature. The caller owns the output and reads the written length from the successful
+receipt. Failed calls can leave earlier packets in the destination, so discard the output on failure.
+
 ### Resolve an external dictionary
 
 Supply a resolver to read a frame that refers to preset bytes. The frame header checksum passes before the reader calls

@@ -95,7 +95,9 @@ plaintext windows in portable TypeScript, Cargo, WASI, C ABI, Node-API and the p
 Liblz4 reads their portable wire format after a stored predecessor and with an initial preset. The buffered C ABI and
 Node-API writers accept tagged and out-of-band presets for either block mode. The single legacy frame reader and writer
 interoperate with liblz4 in portable TypeScript. The legacy reader also uses C ABI, Node-API and private Wasm block
-kernels. Rust-owned legacy framing and legacy Worker and sequence paths remain open.
+kernels. Cargo owns incremental legacy framing with borrowed or allocated buffers, and complete buffers use scoped
+native threads. Scalar and SIMD WASI exercise the same incremental codec. Legacy native frame bindings, Workers and
+sequence paths remain open.
 
 The first LZ4 writer produces interoperable modern frames with independent compressed or stored blocks, optional block
 and content checksums, and optional declared size. The portable TypeScript proof checks budgeted streaming and compares

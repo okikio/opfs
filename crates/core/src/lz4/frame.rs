@@ -1,6 +1,6 @@
-//! One modern LZ4 frame over bounded input and output spans.
+//! One LZ4 frame over bounded input and output spans.
 
-use super::{Lz4Error, XxHash32, sequences, xxh32};
+use super::{LEGACY_BLOCK_BYTES, LEGACY_MAGIC, LEGACY_PACKED_MAXIMUM, Lz4Error, XxHash32, sequences, xxh32};
 
 pub(super) const MAGIC: [u8; 4] = 0x184d_2204u32.to_le_bytes();
 const WINDOW: usize = 65536;
@@ -12,7 +12,7 @@ pub struct FrameLimits {
     pub input_bytes: usize,
     /// Maximum decoded bytes, including bytes waiting to be drained.
     pub decoded_bytes: usize,
-    /// Maximum declared block size in bytes, up to the 4 MiB format maximum.
+    /// Maximum declared modern block size, or maximum measured legacy block size.
     pub block_bytes: usize,
     /// Maximum number of data blocks, including empty stored blocks.
     pub blocks: usize,
@@ -212,6 +212,7 @@ pub struct FrameDecoder<'a> {
     final_remaining: Option<usize>,
     failed: bool,
     member: bool,
+    legacy: bool,
     content: XxHash32,
     encoded: Buffer<'a>,
     decoded: Buffer<'a>,
@@ -233,6 +234,15 @@ impl<'a> FrameDecoder<'a> {
         )
     }
 
+    /// Open one legacy frame using caller scratch, with no history span.
+    /// For full-size blocks, allow [LEGACY_PACKED_MAXIMUM] encoded bytes and
+    /// [LEGACY_BLOCK_BYTES] decoded bytes. Smaller blocks can use smaller spans.
+    pub fn new_legacy(limits: FrameLimits, encoded: &'a mut [u8], decoded: &'a mut [u8]) -> Self {
+        let mut reader = Self::new(limits, encoded, decoded, &mut []);
+        reader.legacy = true;
+        reader
+    }
+
     fn with_buffers(limits: FrameLimits, encoded: Buffer<'a>, decoded: Buffer<'a>, history: Buffer<'a>) -> Self {
         Self {
             limits,
@@ -245,6 +255,7 @@ impl<'a> FrameDecoder<'a> {
             final_remaining: None,
             failed: false,
             member: false,
+            legacy: false,
             content: XxHash32::new(),
             encoded,
             decoded,
@@ -431,10 +442,17 @@ impl<'a> FrameDecoder<'a> {
                     if !fill(&mut self.field[..4], input, &mut read, &mut self.filled) {
                         break FrameStatus::Input;
                     }
-                    if self.field[..4] != MAGIC {
+                    let magic = if self.legacy { LEGACY_MAGIC } else { MAGIC };
+                    if self.field[..4] != magic {
                         return Err(FrameError::Magic);
                     }
-                    self.phase = Phase::Flags;
+                    if self.legacy {
+                        self.progress.header = Some(legacy_header());
+                        self.filled = 0;
+                        self.phase = Phase::BlockSize;
+                    } else {
+                        self.phase = Phase::Flags;
+                    }
                 }
                 Phase::Flags => {
                     if !fill(&mut self.field[..6], input, &mut read, &mut self.filled) {
@@ -460,6 +478,10 @@ impl<'a> FrameDecoder<'a> {
                     }
                 },
                 Phase::BlockSize => {
+                    if self.legacy && final_input && read == input.len() && self.filled == 0 {
+                        self.phase = Phase::End;
+                        continue;
+                    }
                     if !fill(&mut self.field[..4], input, &mut read, &mut self.filled) {
                         break FrameStatus::Input;
                     }
@@ -598,6 +620,18 @@ impl<'a> FrameDecoder<'a> {
             return Ok(());
         }
         let remaining = self.limits.input_bytes - self.progress.input_bytes - read;
+        if self.legacy {
+            let length = legacy_block_length(
+                encoded,
+                self.progress.decoded_bytes,
+                self.progress.blocks,
+                self.limits,
+                remaining,
+            )?;
+            self.encoded.reserve(length)?;
+            self.phase = Phase::Payload { stored: false, length };
+            return Ok(());
+        }
         let length = block_length(encoded, header, self.progress.blocks, self.limits.blocks, remaining)?;
         self.encoded.reserve(length)?;
         self.phase = Phase::Payload {
@@ -620,6 +654,9 @@ impl<'a> FrameDecoder<'a> {
         } else {
             sequences(input, self.history_length, header.block_bytes, None).map_err(FrameError::Block)?
         };
+        if self.legacy {
+            admit_legacy_block(size, self.limits.block_bytes)?;
+        }
         admit_decoded(header, self.progress.decoded_bytes, self.limits.decoded_bytes, size)?;
         self.phase = Phase::Admission { stored, length, size };
         Ok(())
@@ -659,6 +696,46 @@ impl<'a> FrameDecoder<'a> {
     }
 }
 
+/// Metadata implied by the legacy magic instead of an on-wire descriptor.
+pub(super) const fn legacy_header() -> FrameHeader {
+    FrameHeader {
+        independent: true,
+        block_bytes: LEGACY_BLOCK_BYTES,
+        block_checksum: false,
+        content_checksum: false,
+        content_size: None,
+        dictionary_id: None,
+    }
+}
+
+/// A short block can only be final. All preceding plaintext must fill exact legacy blocks.
+pub(super) fn legacy_block_length(
+    encoded: u32,
+    decoded: usize,
+    blocks: usize,
+    limits: FrameLimits,
+    remaining: usize,
+) -> Result<usize, FrameError> {
+    let length = encoded as usize;
+    if length > LEGACY_PACKED_MAXIMUM || decoded % LEGACY_BLOCK_BYTES != 0 {
+        return Err(FrameError::BlockSize);
+    }
+    if length > remaining || blocks >= limits.blocks {
+        return Err(FrameError::Budget);
+    }
+    Ok(length)
+}
+
+pub(super) fn admit_legacy_block(size: usize, maximum: usize) -> Result<(), FrameError> {
+    if size == 0 {
+        return Err(FrameError::BlockSize);
+    }
+    if size > maximum {
+        return Err(FrameError::Budget);
+    }
+    Ok(())
+}
+
 #[cfg(feature = "alloc")]
 impl FrameDecoder<'static> {
     /// Own the staging spans. Allocate only as admitted frame data needs them.
@@ -669,6 +746,13 @@ impl FrameDecoder<'static> {
             Buffer::Owned(Default::default()),
             Buffer::Owned(Default::default()),
         )
+    }
+
+    /// Open one legacy frame with lazily allocated staging.
+    pub fn owned_legacy(limits: FrameLimits) -> Self {
+        let mut reader = Self::owned(limits);
+        reader.legacy = true;
+        reader
     }
 
     pub(super) fn copy_owned(&self) -> Self {
@@ -683,6 +767,7 @@ impl FrameDecoder<'static> {
             final_remaining: self.final_remaining,
             failed: self.failed,
             member: self.member,
+            legacy: self.legacy,
             content: self.content.clone(),
             encoded: Buffer::Owned(self.encoded.view().to_vec()),
             decoded: Buffer::Owned(self.decoded.view().to_vec()),
