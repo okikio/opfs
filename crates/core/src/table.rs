@@ -46,6 +46,8 @@ pub enum State {
     Bzip(Box<Bzip>),
     /// A bounded whole-member BZip2 reader.
     BzipStream(Box<crate::bzip::binding::Streaming>),
+    /// A bounded whole-member BZh1 writer.
+    BzipWriter(Box<crate::bzip::binding::Writing>),
     /// An LZMA or LZMA2 decoder.
     Lzma(Box<Lzma>),
     /// A raw, zlib or gzip streaming decoder.

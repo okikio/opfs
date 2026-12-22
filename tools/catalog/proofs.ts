@@ -1180,6 +1180,15 @@ export const proofs: readonly ProofType[] = [
       ["node", "tests/fixtures/bzip/check-writer.ts", "--rust"],
     ],
   },
+  {
+    id: "bzip2-write-c-abi",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["c_abi"],
+    component: true,
+    scope:
+      "The BZh1 C ABI writes an empty member in two bounded spans, preserves caller buffers on refusal, and invalidates a closed handle.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-ffi", "bzip_write_ffi"]],
+  },
   ...([["scalar", "-simd128"], ["simd", "+simd128"]] as const).map(([profile, target]): ProofType => ({
     id: `bzip2-write-wasi-${profile}`,
     records: ["compression-bzip2", "codec-bzip2"],

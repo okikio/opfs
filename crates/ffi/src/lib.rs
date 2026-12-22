@@ -152,6 +152,77 @@ pub unsafe extern "C" fn opfs_bzip_stream_step(
     guard(|| with_state(handle, decode))
 }
 
+/// Open a whole-member BZh1 writer. An unsupported limit record returns zero. Close a nonzero handle with opfs_close.
+///
+/// The record holds eight little-endian u64 words: maximum input bytes, maximum plaintext work bytes,
+/// maximum encoded bytes, plaintext block size (65536), maximum blocks, workspace bytes including staging,
+/// maximum steps, and maximum output bytes per call (at most 65536).
+/// # Safety
+/// The limits pointer must address a live, immutable 64-byte limit record.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_bzip_write_open(limits: *const u8) -> u32 {
+    use opfs_core::bzip::binding::{LIMIT_BYTES, Writing};
+    let Some(bytes) = input(limits, LIMIT_BYTES) else {
+        return 0;
+    };
+    match Writing::new(bytes) {
+        Ok(state) => open(State::BzipWriter(Box::new(state))),
+        Err(_) => 0,
+    }
+}
+
+/// Encode a bounded BZh1 span. Negative statuses leave the output and receipt untouched.
+///
+/// A nonnegative status means input needed (0), output pending (1), complete (2), or yield (3).
+/// Any successful status can carry output. Re-offer unconsumed input; once a span is marked
+/// final, re-offer only its unconsumed suffix and keep the final flag set.
+/// The receipt has nine little-endian u64 words: input consumed, output written, total input,
+/// steps, workspace bytes, plaintext block size, completed blocks, total output, and zero.
+/// # Safety
+/// The source, destination and 72-byte receipt must be live disjoint ranges. Input is
+/// immutable for the call. Source and destination may be null only with an empty span.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_bzip_write_step(
+    handle: u32,
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    final_input: u32,
+    receipt: *mut u8,
+) -> i32 {
+    use opfs_core::bzip::binding::{RECEIPT_BYTES, SPAN};
+    if length as usize > SPAN
+        || capacity as usize > SPAN
+        || final_input > 1
+        || (capacity != 0 && destination.is_null())
+        || receipt.is_null()
+    {
+        return RANGE;
+    }
+    let Some(bytes) = input(source, length as usize) else {
+        return RANGE;
+    };
+    let encode = |state: &mut State| {
+        let State::BzipWriter(writer) = state else {
+            return STALE;
+        };
+        let (status, info, output) = match writer.step(bytes, capacity as usize, final_input != 0) {
+            Ok(result) => result,
+            Err(code) => return code,
+        };
+        // SAFETY: the caller guarantees both writable spans are disjoint and cover the published prefixes.
+        unsafe {
+            core::ptr::copy_nonoverlapping(info.as_ptr(), receipt, RECEIPT_BYTES);
+            if !output.is_empty() {
+                core::ptr::copy_nonoverlapping(output.as_ptr(), destination, output.len());
+            }
+        }
+        status
+    };
+    guard(|| with_state(handle, encode))
+}
+
 /// Decode one complete BZip2 member with a bounded pool for native replay.
 /// Returns 2 and publishes a receipt only after verified completion.
 /// # Safety
@@ -1618,6 +1689,107 @@ mod tests {
             assert_eq!(receipt[RECEIPT_BYTES], 0x5a);
             assert_eq!(output, [0xa5; 8]);
             assert_eq!(opfs_close(valid), 0);
+        }
+    }
+
+    #[test]
+    fn bzip_write_ffi_publishes_only_successful_spans() {
+        use opfs_core::bzip::binding::{LIMIT_BYTES, RECEIPT_BYTES};
+
+        let limits = |max_output: u64| {
+            let mut record = [0; LIMIT_BYTES];
+            for (word, value) in record
+                .chunks_exact_mut(8)
+                .zip([0, 0, max_output, 65536, 0, 1 << 20, 1000, 8])
+            {
+                word.copy_from_slice(&value.to_le_bytes());
+            }
+            record
+        };
+        let mut output = [0xa5; 9];
+        let mut receipt = [0x5a; RECEIPT_BYTES + 1];
+
+        // SAFETY: input is empty; the two writable arrays are live, disjoint and larger than the published ranges.
+        unsafe {
+            let rejected = opfs_bzip_write_open(limits(7).as_ptr());
+            assert_ne!(rejected, 0);
+            assert_eq!(
+                opfs_bzip_write_step(
+                    rejected,
+                    core::ptr::null(),
+                    0,
+                    output.as_mut_ptr(),
+                    8,
+                    1,
+                    receipt.as_mut_ptr()
+                ),
+                -10
+            );
+            assert_eq!(output, [0xa5; 9]);
+            assert_eq!(receipt, [0x5a; RECEIPT_BYTES + 1]);
+            assert_eq!(opfs_close(rejected), 0);
+
+            let handle = opfs_bzip_write_open(limits(14).as_ptr());
+            assert_ne!(handle, 0);
+            assert_eq!(
+                opfs_bzip_write_step(
+                    handle,
+                    core::ptr::null(),
+                    0,
+                    output.as_mut_ptr(),
+                    8,
+                    2,
+                    receipt.as_mut_ptr()
+                ),
+                RANGE
+            );
+            assert_eq!(output, [0xa5; 9]);
+            assert_eq!(receipt, [0x5a; RECEIPT_BYTES + 1]);
+            assert_eq!(
+                opfs_bzip_write_step(
+                    handle,
+                    core::ptr::null(),
+                    0,
+                    output.as_mut_ptr(),
+                    8,
+                    1,
+                    receipt.as_mut_ptr()
+                ),
+                1
+            );
+            assert_eq!(output, [0x42, 0x5a, 0x68, 0x31, 0x17, 0x72, 0x45, 0x38, 0xa5]);
+            assert_eq!(receipt[8], 8);
+            assert_eq!(receipt[56], 8);
+            assert_eq!(receipt[RECEIPT_BYTES], 0x5a);
+            output.fill(0xa5);
+            assert_eq!(
+                opfs_bzip_write_step(
+                    handle,
+                    core::ptr::null(),
+                    0,
+                    output.as_mut_ptr(),
+                    8,
+                    1,
+                    receipt.as_mut_ptr()
+                ),
+                2
+            );
+            assert_eq!(output, [0x50, 0x90, 0, 0, 0, 0, 0xa5, 0xa5, 0xa5]);
+            assert_eq!(receipt[8], 6);
+            assert_eq!(receipt[56], 14);
+            assert_eq!(opfs_close(handle), 0);
+            assert_eq!(
+                opfs_bzip_write_step(
+                    handle,
+                    core::ptr::null(),
+                    0,
+                    output.as_mut_ptr(),
+                    8,
+                    1,
+                    receipt.as_mut_ptr()
+                ),
+                STALE
+            );
         }
     }
 

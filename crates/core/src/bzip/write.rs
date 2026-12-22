@@ -95,7 +95,7 @@ pub enum EncodeError {
     Failed,
 }
 
-fn zeroed<T: Default + Clone>(length: usize) -> Result<Vec<T>, EncodeError> {
+pub(super) fn zeroed<T: Default + Clone>(length: usize) -> Result<Vec<T>, EncodeError> {
     let mut buffer = Vec::new();
     buffer.try_reserve_exact(length).map_err(|_| EncodeError::Allocation)?;
     buffer.resize(length, T::default());
@@ -107,6 +107,7 @@ fn charge(work: &mut Counters, count: usize) -> Result<(), EncodeError> {
 }
 
 /// A packet owns completed bytes and carries the unfinished byte across block boundaries.
+#[derive(Clone, Debug)]
 struct Bits {
     bytes: Vec<u8>,
     at: usize,
@@ -210,6 +211,7 @@ fn frame(bits: &mut Bits, block: &Block<'_>, work: &mut Counters) -> Result<(), 
 
 /// A streaming BZh1 encoder. The writer holds one plaintext block, its preparation workspace,
 /// and one encoded packet. It never retains a borrowed input or output slice after `step`.
+#[derive(Clone, Debug)]
 pub struct Writer {
     limits: EncodeLimits,
     progress: EncodeProgress,

@@ -1,6 +1,7 @@
 //! The whole-member BZip2 protocol shared by C ABI, Node-API and Wasm.
 
 use super::stream::{Decoder, Error, Limits, Need};
+use super::write::{EncodeError, EncodeLimits, EncodeNeed, INPUT_BLOCK_BYTES, Writer, zeroed};
 use alloc::{vec, vec::Vec};
 
 /// Maximum input or output span.
@@ -70,6 +71,84 @@ impl Streaming {
             block_output,
         ];
         Ok((status, pack_receipt(words), &self.staging[..step.written]))
+    }
+}
+
+/// Own a BZh1 writer and stage each call before exposing its output to a foreign host.
+#[derive(Clone, Debug)]
+pub struct Writing {
+    writer: Writer,
+    staging: Vec<u8>,
+}
+
+impl Writing {
+    /// Open using the reader's limit layout with a fixed 64 KiB plaintext block size.
+    /// # Errors
+    /// Refuses an unsupported block size, invalid span or insufficient workspace.
+    pub fn new(packed: &[u8]) -> Result<Self, i32> {
+        let (limits, span) = unpack_limits(packed)?;
+        let span = usize::try_from(span).map_err(|_| -2)?;
+        if span > SPAN || limits.block_bytes as usize != INPUT_BLOCK_BYTES {
+            return Err(-2);
+        }
+        let writer = Writer::new(EncodeLimits {
+            input_bytes: limits.input_bytes,
+            decoded_bytes: limits.decoded_bytes,
+            output_bytes: limits.output_bytes,
+            blocks: limits.blocks,
+            memory_bytes: limits.memory_bytes.checked_sub(span).ok_or(-10)?,
+            steps: limits.steps,
+        })
+        .map_err(write_status)?;
+        Ok(Self {
+            writer,
+            staging: zeroed(span).map_err(write_status)?,
+        })
+    }
+
+    /// Return bytes and their receipt together. The borrow expires before the next step.
+    /// # Errors
+    /// Invalid spans are rejected before stepping. A writer refusal retires the cursor.
+    pub fn step(
+        &mut self,
+        input: &[u8],
+        capacity: usize,
+        final_input: bool,
+    ) -> Result<(i32, [u8; RECEIPT_BYTES], &[u8]), i32> {
+        if input.len() > SPAN || capacity > self.staging.len() {
+            return Err(-2);
+        }
+        let step = self
+            .writer
+            .step(input, &mut self.staging[..capacity], final_input)
+            .map_err(write_status)?;
+        let progress = self.writer.progress();
+        let status = match step.need {
+            EncodeNeed::Input => 0,
+            EncodeNeed::Output => 1,
+            EncodeNeed::Done => 2,
+            EncodeNeed::Yield => 3,
+        };
+        let words = [
+            step.read as u64,
+            step.written as u64,
+            progress.input_bytes,
+            progress.steps,
+            (self.writer.workspace_bytes() + self.staging.len()) as u64,
+            INPUT_BLOCK_BYTES as u64,
+            u64::from(progress.blocks),
+            progress.output_bytes,
+            0,
+        ];
+        Ok((status, pack_receipt(words), &self.staging[..step.written]))
+    }
+}
+
+fn write_status(error: EncodeError) -> i32 {
+    match error {
+        EncodeError::Budget | EncodeError::Allocation => -10,
+        EncodeError::FinalInput => -2,
+        EncodeError::Failed => -1,
     }
 }
 

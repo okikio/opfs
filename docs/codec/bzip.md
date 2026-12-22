@@ -211,8 +211,16 @@ checkpoint. `EncodeNeed::Done` confirms the footer and padding drained. `EncodeL
 output, block count, scratch, and steps. Drop the writer to release its workspace after completion or early stop.
 
 Cargo and WASI produce the same bytes and work totals as the portable writer. Independent bzip2 and 7-Zip consumers can
-check freshly emitted Rust packets with `node tests/fixtures/bzip/check-writer.ts --rust`. Worker encoding and foreign
-writer bindings remain separate catalog work.
+check freshly emitted Rust packets with `node tests/fixtures/bzip/check-writer.ts --rust`.
+
+Native callers can open the same writer with `opfs_bzip_write_open`, drain it in caller-owned buffers with
+`opfs_bzip_write_step`, and release it with `opfs_close`. All successful statuses can carry bytes, including completion.
+The written count identifies the initialized prefix of the output buffer. A refusal leaves the caller's output and
+receipt untouched. A later failure can leave previously delivered bytes as an incomplete member, so clients that need
+atomic output should stage it until completion. The C ABI declarations describe the limit and receipt layout.
+
+The public TypeScript encoder still uses the portable writer. The TypeScript FFI adapter, Node-API, Wasm and Worker
+writer paths remain open.
 
 ## Supported framing and deliberate refusals
 

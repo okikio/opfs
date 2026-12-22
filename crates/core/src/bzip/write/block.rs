@@ -17,6 +17,7 @@ pub(super) struct Block<'a> {
     pub symbols: &'a [u16],
 }
 
+#[derive(Clone, Debug)]
 pub(super) struct Blocks {
     run: Vec<u8>,
     order: Vec<u32>,
