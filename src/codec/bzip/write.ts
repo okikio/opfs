@@ -1,10 +1,17 @@
 /** Streams one deterministic BZh1 member from a bounded, range-readable source. @module */
 import { assertInteger, FormatBudget, type FormatLimitsType, type FormatWorkType } from "../../format/budget.ts";
+import { close } from "../../close.ts";
 import { FormatError, unsupported } from "../../format/error.ts";
 import type { ByteSource } from "../../source.ts";
 import type { BzipWriterType, Native } from "../../native/types.ts";
 import { bzipReceiptBytes } from "../../native/bzip.ts";
-import { BzipBlocks, type BzipEncodedBlockType, bzipInputBlockBytes, bzipTransformCapacity } from "./encode.ts";
+import {
+  BzipBlocks,
+  type BzipEncodedBlockType,
+  bzipInputBlockBytes,
+  bzipPrepareSteps,
+  bzipTransformCapacity,
+} from "./encode.ts";
 
 import { type BzipWriteWorkerOptionsType, openBzipWriteWorker } from "./write-worker.ts";
 
@@ -14,7 +21,7 @@ export interface BzipEncoderOptionsType extends FormatLimitsType {
   readonly encoderBackend?: "portable" | "native";
   /** Binding used when the native writer is selected. */
   readonly native?: Native;
-  /** Offload one portable block at a time to a dedicated Worker. */
+  /** Offload portable block preparation to an explicitly configured Worker pool. */
   readonly worker?: BzipWriteWorkerOptionsType;
   /** Accept a source without stability evidence. Defaults to false. */
   readonly allowUnverifiedSource?: boolean;
@@ -159,16 +166,47 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
   const budget = new FormatBudget({ size, read: source.read.bind(source) }, options, signal);
   const blockBytes = Math.min(size, bzipInputBlockBytes);
   const capacity = bzipTransformCapacity(blockBytes);
-  const worker = options.worker && openBzipWriteWorker(options.worker, blockBytes);
+  const workerOptions = options.worker;
+  if (workerOptions && typeof workerOptions.createWorker !== "function") {
+    throw new TypeError("BZip2 requires a writer Worker factory.");
+  }
+  const requestedWorkers = workerOptions?.workers ?? 1;
+  assertInteger(requestedWorkers, "BZip2 writer Workers");
+  if (!requestedWorkers || requestedWorkers > 4) throw new RangeError("BZip2 requires one to four writer Workers.");
+  const endpoints = new Set<ReturnType<BzipWriteWorkerOptionsType["createWorker"]>>();
+  const openSlot = workerOptions && (() =>
+    openBzipWriteWorker({
+      ...workerOptions,
+      createWorker() {
+        const endpoint = workerOptions.createWorker();
+        if (endpoints.has(endpoint)) throw new TypeError("Each BZip2 writer slot needs a fresh Worker.");
+        endpoints.add(endpoint);
+        return endpoint;
+      },
+    }, blockBytes));
+  const firstSlot = openSlot?.();
+  const slots = firstSlot ? [firstSlot] : [];
+  const pending: Promise<{ block: BzipEncodedBlockType; steps: number }>[] = [];
   const packet = size ? packetBytes : 14;
-  // BZip2 owns only one source extent, one preparation workspace and the current packet.
+  // Each portable slot owns one source extent and one preparation workspace. The encoder shares its packet across slots.
   // A native step can overlap a borrowed source span with its owned copy, and
   // the returned span with the Rust staging buffer.
   // Wasm also holds its output and receipt in linear memory while copying the returned span.
   const wasmOutput = options.native?.backend === "wasm" ? outputChunkBytes + bzipReceiptBytes : 0;
   const hostMemory = 2 * blockBytes + outputChunkBytes + wasmOutput;
-  let memoryBytes = openNative ? hostMemory : packet + (size ? blockBytes + BzipBlocks.memory(capacity) + 1056 : 0) +
-    Math.min(packet, outputChunkBytes) + (worker?.memoryBytes ?? 0);
+  const packetMemory = packet + Math.min(packet, outputChunkBytes);
+  const blockMemory = size ? blockBytes + BzipBlocks.memory(capacity) + 1056 + (firstSlot?.memoryBytes ?? 0) : 0;
+  const admittedWorkers = firstSlot && blockMemory
+    ? Math.max(
+      1,
+      Math.min(
+        requestedWorkers,
+        Math.ceil(size / blockBytes),
+        Math.floor((maxMemoryBytes - packetMemory) / blockMemory),
+      ),
+    )
+    : 1;
+  let memoryBytes = openNative ? hostMemory : packetMemory + admittedWorkers * blockMemory;
   if (memoryBytes > maxMemoryBytes) {
     throw new FormatError("budget-exceeded", "BZip2 encoder scratch exceeds memory policy.");
   }
@@ -216,6 +254,12 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
     writer = undefined;
     session?.[Symbol.dispose]();
   };
+  const closeWorkers = async () => {
+    pending.length = 0;
+    const results = await Promise.allSettled(slots.map((slot) => slot.close()));
+    endpoints.clear();
+    await close([], results.flatMap((result) => result.status === "rejected" ? [result.reason] : []));
+  };
   const detach = () => {
     settled = true;
     external?.removeEventListener("abort", onAbort);
@@ -228,7 +272,7 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
     detach();
     try {
       closeWriter();
-      if (worker) await worker.close();
+      if (firstSlot) await closeWorkers();
       if (!cancelled) signal.throwIfAborted();
       resolve({ status: cancelled ? "cancelled" : status, blocks, steps, memoryBytes, work: budget.inspect() });
       return !cancelled;
@@ -241,9 +285,10 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
   const fail = async (reason: unknown) => {
     if (settled) return;
     detach();
+    abort.abort(reason);
     try {
       closeWriter();
-      if (worker) await worker.close();
+      if (firstSlot) await closeWorkers();
     } catch {
       // Preserve the original encoding or cancellation failure.
     }
@@ -253,6 +298,46 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
   const onAbort = () => {
     if (!active) void fail(signal.reason);
   };
+
+  /** Admit one batch ahead. Queue replies in source order, even when work finishes out of order. */
+  async function prepareWorkerBlock(): Promise<BzipEncodedBlockType> {
+    if (!pending.length && openSlot) {
+      const grant = bzipPrepareSteps(blockBytes);
+      // Leave enough work for each block's framing as well as its preparation.
+      // If the remaining grant is tight, give exactly one block the real remainder.
+      const framedGrant = grant + 2048 + 10 * capacity;
+      const remaining = maxSteps - steps;
+      const count = Math.min(
+        admittedWorkers,
+        maxBlocks - blocks,
+        Math.ceil((size - offset) / blockBytes),
+        Math.max(1, Math.floor(remaining / framedGrant)),
+      );
+      let readOffset = offset;
+      for (let index = 0; index < count; index++) {
+        const length = Math.min(blockBytes, size - readOffset);
+        try {
+          budget.decoded(length);
+          const plain = await budget.read(readOffset, length);
+          await work.checkpoint();
+          const slot = slots[index] ?? (slots[index] = openSlot());
+          const prepared = slot.prepare(plain, count === 1 ? remaining : grant, signal);
+          void prepared.catch(() => {});
+          pending.push(prepared);
+          readOffset += length;
+        } catch (reason) {
+          // Report a later source failure only after earlier prepared blocks drain.
+          const failed = Promise.reject(reason);
+          void failed.catch(() => {});
+          pending.push(failed);
+          break;
+        }
+      }
+    }
+    const prepared = await pending.shift()!;
+    step(prepared.steps);
+    return prepared.block;
+  }
 
   async function next(): Promise<Uint8Array | undefined> {
     signal.throwIfAborted();
@@ -265,15 +350,13 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
       if (offset < size) {
         if (blocks === maxBlocks) throw new FormatError("budget-exceeded", "BZip2 encoder block limit exceeded.");
         const length = Math.min(blockBytes, size - offset);
-        budget.decoded(length);
-        const plain = await budget.read(offset, length);
-        await work.checkpoint();
         let block: BzipEncodedBlockType;
-        if (worker) {
-          const prepared = await worker.prepare(plain, maxSteps - steps, signal);
-          step(prepared.steps);
-          block = prepared.block;
+        if (firstSlot) {
+          block = await prepareWorkerBlock();
         } else {
+          budget.decoded(length);
+          const plain = await budget.read(offset, length);
+          await work.checkpoint();
           compression ??= new BzipBlocks(capacity);
           block = await compression.prepare(plain, work);
         }

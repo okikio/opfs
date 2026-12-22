@@ -122,7 +122,8 @@ for (const transport of ["transfer", "shared"] as const) {
         outputChunkBytes: 1023,
         maxSteps: proof.steps,
         maxOutputBytes: expected.length,
-        worker: { createWorker, transport },
+        maxMemoryBytes: 16 * 1024 * 1024,
+        worker: { createWorker, transport, workers: 4 },
       });
       const bytes = new Uint8Array(await new Response(writer.stream).arrayBuffer());
       const receipt = await writer.finished;
@@ -199,4 +200,97 @@ test("BZip2 retires a pending writer Worker on cancellation and propagates remot
     return { done, status: receipt.status, written: receipt.work.outputBytes, code, stopped };
   });
   expect(result).toEqual({ done: true, status: "cancelled", written: 0, code: "budget-exceeded", stopped: 2 });
+});
+
+for (const transport of ["transfer", "shared"] as const) {
+  test(`BZip2 commits out-of-order Worker replies over ${transport} in source order`, async ({ page }) => {
+    await page.goto("/tests/browser/fixtures/xz.html");
+    const result = await page.evaluate(async ({ body, transport }) => {
+      const { createBzipEncoder } = await import(
+        "/src/codec/bzip/mod.ts" as string
+      ) as typeof import("../../src/codec/bzip/mod.ts");
+      const { createByteSource } = await import("/src/source.ts" as string) as typeof import("../../src/source.ts");
+      const source = createByteSource(Uint8Array.from(atob(body), (byte) => byte.charCodeAt(0)));
+      const reference = createBzipEncoder(source);
+      const expected = new Uint8Array(await new Response(reference.stream).arrayBuffer());
+      const { steps } = await reference.finished;
+      const release = Promise.withResolvers<void>();
+      const order: number[] = [];
+      let opened = 0;
+      let closed = 0;
+      const encoder = createBzipEncoder(source, {
+        outputChunkBytes: 127,
+        maxMemoryBytes: 16 * 1024 * 1024,
+        worker: {
+          workers: 4,
+          transport,
+          createWorker() {
+            const id = opened++;
+            const endpoint = new Worker("/tests/browser/fixtures/bzip-write.worker.ts", { type: "module" });
+            endpoint.addEventListener("message", () => {
+              order.push(id);
+              if (id === 1) release.resolve();
+            }, { once: true });
+            return {
+              addEventListener: endpoint.addEventListener.bind(endpoint),
+              removeEventListener: endpoint.removeEventListener.bind(endpoint),
+              postMessage(job: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+                const transfer = Array.isArray(options) ? options : options?.transfer ?? [];
+                if (id === 0) void release.promise.then(() => endpoint.postMessage(job, transfer));
+                else endpoint.postMessage(job, transfer);
+              },
+              terminate() {
+                endpoint.terminate();
+                closed++;
+              },
+            };
+          },
+        },
+      });
+      const bytes = new Uint8Array(await new Response(encoder.stream).arrayBuffer());
+      const receipt = await encoder.finished;
+      return {
+        early: order.indexOf(1) < order.indexOf(0),
+        exact: bytes.length === expected.length && bytes.every((byte, index) => byte === expected[index]),
+        exactSteps: receipt.steps === steps,
+        opened,
+        closed,
+      };
+    }, { body: fixture.body, transport });
+    expect(result).toEqual({ early: true, exact: true, exactSteps: true, opened: 4, closed: 4 });
+  });
+}
+
+test("BZip2 drains earlier Worker output before reporting a later source failure", async ({ page }) => {
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const result = await page.evaluate(async () => {
+    const { createBzipEncoder } = await import(
+      "/src/codec/bzip/mod.ts" as string
+    ) as typeof import("../../src/codec/bzip/mod.ts");
+    const { createByteSource } = await import("/src/source.ts" as string) as typeof import("../../src/source.ts");
+    const source = createByteSource(new Uint8Array(2 * 65536).fill(65));
+    const failure = new Error("Second block unavailable.");
+    const encoder = createBzipEncoder({
+      ...source,
+      read(offset, length, options) {
+        if (offset) return Promise.reject(failure);
+        return source.read(offset, length, options);
+      },
+    }, {
+      worker: {
+        workers: 2,
+        createWorker: () => new Worker("/tests/browser/fixtures/bzip-write.worker.ts", { type: "module" }),
+      },
+    });
+    const reader = encoder.stream.getReader();
+    const prefix = await reader.read();
+    const streamFailure = await reader.read().catch((reason: unknown) => reason === failure);
+    const receiptFailure = await encoder.finished.catch((reason: unknown) => reason === failure);
+    return {
+      header: prefix.value && Array.from(prefix.value.subarray(0, 4)),
+      streamFailure,
+      receiptFailure,
+    };
+  });
+  expect(result).toEqual({ header: [66, 90, 104, 49], streamFailure: true, receiptFailure: true });
 });

@@ -250,18 +250,20 @@ const encoder = createBzipEncoder(source, {
   worker: {
     createWorker: () => new Worker(new URL("./bzip-write.worker.js", import.meta.url), { type: "module" }),
     transport: "transfer",
+    workers: 4,
   },
 });
 ```
 
-The encoder sends one block at a time and writes the member header, block frames, and final checksum in source order.
-Transfer mode moves an owned copy, leaving the source in the caller's hands. Shared mode reuses one bounded input buffer
-and requires cross-origin isolation in a browser. Both modes transfer the results back. The encoder terminates the
-Worker on completion, cancellation, failure, or timeout. `finished` waits for retirement and for any borrowed source
-read to settle. A Worker grant refusal leaves the current block unpublished.
+The encoder defaults to one Worker and accepts up to four. It admits as many concurrent blocks as the work and memory
+budgets can cover, then writes the member header, block frames, and final checksum in source order. A tight work grant
+can reduce the batch to one block. The source can be read ahead by one admitted batch. Transfer mode moves an owned
+copy, leaving the source in the caller's hands. Shared mode reuses one bounded input buffer and requires cross-origin
+isolation in a browser. Both modes transfer the results back. The encoder terminates the Worker on completion,
+cancellation, failure, or timeout. `finished` waits for retirement and for any borrowed source read to settle. A Worker
+grant refusal leaves the current block unpublished.
 
-Parallel block writing, private Wasm inside the writer Worker, and writing through imported shared Wasm memory remain
-open.
+Private Wasm inside the writer Worker and writing through imported shared Wasm memory remain open.
 
 ## Supported framing and deliberate refusals
 

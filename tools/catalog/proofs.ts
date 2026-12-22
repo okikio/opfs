@@ -1241,7 +1241,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["ts_transfer_workers", "ts_sab_workers"],
     component: true,
     scope:
-      "Three browsers encode four ordered BZh1 blocks through a dedicated portable Worker using owned transfer or a reusable shared input span. Check exact bytes and work, remote budget refusal and retirement during a pending request.",
+      "Three browsers encode BZh1 blocks through one to four portable Workers over transfer or reusable shared input. Check exact bytes and work with reversed replies and tight grants, remote budget refusal, and retirement during a pending request.",
     commands: [["mise", "run", "test:browser", "--", "bzip-write.spec.ts", "--grep", "Worker"]],
   },
   {

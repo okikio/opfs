@@ -6,6 +6,14 @@ export function bzipTransformCapacity(length: number): number {
   return length + Math.floor(length / 4);
 }
 
+/** Upper work grant for one block, including the worst first transform, sort passes and MTF ranks. */
+export function bzipPrepareSteps(length: number): number {
+  const size = bzipTransformCapacity(length);
+  // Preparation charges twice the input, a byte sort, at most ceil(log2(size))
+  // refinement passes of 4 * size, and one rank search of at most 256 per symbol.
+  return 2 * length + 256 + size * (3 + 4 * Math.ceil(Math.log2(Math.max(1, size))) + 256);
+}
+
 /** BZh1 allows 100,000 transformed bytes. A 64 KiB source block fits even after RLE expansion. */
 export const bzipInputBlockBytes = 65536;
 

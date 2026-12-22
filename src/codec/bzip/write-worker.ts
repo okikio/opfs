@@ -15,6 +15,8 @@ type ScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | 
 export interface BzipWriteWorkerOptionsType {
   /** Supply a fresh, trusted dedicated Worker running serveBzipWriteWorker. The writer terminates it. */
   readonly createWorker: () => DedicatedWorkerType;
+  /** Maximum concurrent block Workers. Defaults to one, with a ceiling of four. */
+  readonly workers?: number;
   /** Transfer an owned input copy, or reuse one shared input span. Replies transfer their symbols in both modes. */
   readonly transport?: "transfer" | "shared";
   /** Deadline for one block, including Worker startup. Default 30 seconds. */
