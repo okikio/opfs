@@ -129,3 +129,165 @@ fn xar_toc_refuses_non_utf8_and_trailing_zlib_bytes() {
         Err(Error::Deflate(deflate::Error::Trailing))
     );
 }
+
+#[cfg(feature = "xar")]
+mod index {
+    use super::*;
+    use std::{format, string::String, vec::Vec};
+
+    const SHA1: &[u8] = include_bytes!("../../tests/fixtures/xar/apple-stored-sha1.xar");
+    const SHA512: &[u8] = include_bytes!("../../tests/fixtures/xar/apple-stored-sha512.xar");
+
+    #[test]
+    fn xar_index_verifies_native_toc_and_reads_selected_members() {
+        for (archive, checksum, encoding) in [
+            (SHA1, Checksum::Sha1, Encoding::Stored),
+            (ARCHIVE, Checksum::Sha256, Encoding::Zlib),
+            (SHA512, Checksum::Sha512, Encoding::Stored),
+        ] {
+            let mut history = vec![0; 32768];
+            let index = Index::open(archive, &mut history, IndexLimits::default()).unwrap();
+            assert_eq!(index.checksum(), checksum);
+            let entries = index.entries();
+            assert_eq!(
+                entries.iter().map(|entry| entry.path.as_str()).collect::<Vec<_>>(),
+                ["empty", "nested", "nested/data.bin", "hello.txt"]
+            );
+            assert_eq!(entries[1].kind, "directory");
+            assert_eq!(entries[2].data.as_ref().unwrap().encoding, encoding);
+            let mut output = [0u8; 768];
+            let receipt = index
+                .read(2, 0..768, &mut output, &mut history, ReadLimits::default())
+                .unwrap();
+            assert_eq!(output, core::array::from_fn(|index| (index % 256) as u8));
+            assert_eq!(receipt.archived, ChecksumStatus::Verified);
+            assert_eq!(receipt.extracted, ChecksumStatus::Verified);
+            let mut preview = [0; 7];
+            let limits = ReadLimits {
+                verify_checksums: false,
+                ..ReadLimits::default()
+            };
+            let receipt = index.read(3, 9..16, &mut preview, &mut history, limits).unwrap();
+            assert_eq!(&preview, b"XAR ora");
+            assert_eq!(receipt.archived, ChecksumStatus::Pending);
+            assert_eq!(receipt.extracted, ChecksumStatus::Pending);
+            assert_eq!(receipt.decoded, if encoding == Encoding::Stored { 7 } else { 20 });
+            assert_eq!(
+                index.read(1, 0..0, &mut [], &mut history, limits),
+                Err(IndexError::Profile)
+            );
+            assert_eq!(index.read(0, 0..0, &mut [], &mut history, limits).unwrap().written, 0);
+        }
+    }
+
+    #[test]
+    fn xar_index_separates_toc_and_member_integrity_and_preserves_output_on_error() {
+        let mut history = vec![0; 32768];
+        let original = Index::open(SHA1, &mut history, IndexLimits::default()).unwrap();
+        let heap = original.heap_offset();
+        let entry_offset = original.entries()[3].data.as_ref().unwrap().range.start as usize;
+
+        let mut bad_toc = SHA1.to_vec();
+        bad_toc[heap] ^= 1;
+        assert!(matches!(
+            Index::open(&bad_toc, &mut history, IndexLimits::default()),
+            Err(IndexError::Checksum)
+        ));
+
+        let mut bad_member = SHA1.to_vec();
+        bad_member[heap + entry_offset] ^= 1;
+        let index = Index::open(&bad_member, &mut history, IndexLimits::default()).unwrap();
+        let mut preview = [7; 5];
+        assert_eq!(
+            index.read(3, 0..5, &mut preview, &mut history, ReadLimits::default()),
+            Err(IndexError::Checksum)
+        );
+        assert_eq!(preview, [7; 5]);
+        let too_small = ReadLimits {
+            verify: 4,
+            ..ReadLimits::default()
+        };
+        assert_eq!(
+            index.read(3, 0..5, &mut preview, &mut history, too_small),
+            Err(IndexError::Limit)
+        );
+        assert_eq!(preview, [7; 5]);
+    }
+
+    #[test]
+    fn xar_index_enforces_xml_and_archive_boundaries() {
+        let mut history = vec![0; 32768];
+        let valid = "<xar><toc><file id='1'><name>a&amp;b</name><type>file</type></file></toc></xar>";
+        let archive = unsigned(valid);
+        let index = Index::open(&archive, &mut history, IndexLimits::default()).unwrap();
+        assert_eq!(index.entries()[0].path, "a&b");
+        for (xml, error) in [
+            ("<!DOCTYPE xar><xar><toc/></xar>", IndexError::Profile),
+            ("<xar xmlns='urn:xar'><toc/></xar>", IndexError::Profile),
+            (
+                "<xar><toc><file id='1'><name>..</name><type>file</type></file></toc></xar>",
+                IndexError::Profile,
+            ),
+            ("<xar><toc/><toc/></xar>", IndexError::Xml),
+            (
+                "<xar><toc><file id='1'><name><foo/></name><type>file</type></file></toc></xar>",
+                IndexError::Xml,
+            ),
+            (
+                "<xar><toc><file id='1'><name>a</name><type>file</type><data><offset>0</offset><length>1</length><size>1</size></data></file></toc></xar>",
+                IndexError::Extent,
+            ),
+        ] {
+            assert!(
+                matches!(
+                    Index::open(&unsigned(xml), &mut history, IndexLimits::default()),
+                    Err(actual) if actual == error
+                ),
+                "{xml}"
+            );
+        }
+        let limited = IndexLimits {
+            tags: 2,
+            ..IndexLimits::default()
+        };
+        assert!(matches!(
+            Index::open(&archive, &mut history, limited),
+            Err(IndexError::Limit)
+        ));
+
+        let mut attributes = String::new();
+        for index in 0..129 {
+            attributes.push_str(&format!(" a{index}='value>='"));
+        }
+        let wide = unsigned(&format!("<xar{attributes}><toc/></xar>"));
+        assert!(matches!(
+            Index::open(&wide, &mut history, IndexLimits::default()),
+            Err(IndexError::Limit)
+        ));
+    }
+
+    /// Package XML policy cases without a XAR digest. Native archives supply
+    /// the independent interoperability cases above.
+    fn unsigned(xml: &str) -> Vec<u8> {
+        let length = deflate::stored_size(deflate::Format::Zlib, xml.len()).unwrap();
+        let mut bytes = vec![0; HEADER_BYTES + length];
+        bytes[..4].copy_from_slice(b"xar!");
+        bytes[5] = HEADER_BYTES as u8;
+        bytes[7] = 1;
+        bytes[8..16].copy_from_slice(&(length as u64).to_be_bytes());
+        bytes[16..24].copy_from_slice(&(xml.len() as u64).to_be_bytes());
+        let limits = deflate::EncodeLimits {
+            input_bytes: xml.len(),
+            output_bytes: length,
+            blocks: 1,
+        };
+        deflate::encode_stored(
+            deflate::Format::Zlib,
+            xml.as_bytes(),
+            &mut bytes[HEADER_BYTES..],
+            limits,
+        )
+        .unwrap();
+        bytes
+    }
+}

@@ -9,6 +9,8 @@ rust-version.workspace = true
 
 [dependencies]
 sha2.workspace = true
+roxmltree = { version = "0.21.3", default-features = false, optional = true }
+sha1 = { version = "0.11.0", default-features = false, optional = true }
 
 [lints]
 workspace = true
@@ -17,6 +19,7 @@ workspace = true
 default = []
 # The generation-tagged state table that the Wasm and C ABI adapters share. It needs `alloc`.
 alloc = []
+xar = ["alloc", "dep:roxmltree", "dep:sha1"]
 table = ["alloc"]
 # Use the target baseline instruction set for XZ padding, BZip2 move-to-front, and DEFLATE/LZ4 match search.
 native-simd = ["alloc"]

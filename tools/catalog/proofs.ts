@@ -1869,6 +1869,21 @@ export const proofs: readonly ProofType[] = [
     scope: "Apple XAR1 TOC framing, admission, and exact UTF-8 output from a native-produced archive.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "xar_toc"]],
   },
+  {
+    id: "xar-index-cargo",
+    records: ["archive-xar"],
+    lanes: ["cargo_scalar"],
+    scope: "Apple XAR1 indexes, verified TOC checksums and selected stored and zlib member reads from native archives.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "xar", "xar_index"]],
+  },
+  ...([["scalar", "-simd128"], ["simd", "+simd128"]] as const).map(([profile, target]): ProofType => ({
+    id: `xar-index-wasi-${profile}`,
+    records: ["archive-xar"],
+    lanes: ["wasi_host"],
+    scope: `Node WASI Preview 1 indexes native XAR1 archives and reads verified members with ${target}.`,
+    commands: [["node", "tools/catalog/wasi.ts", "xar", "xar_index"]],
+    env: { RUSTFLAGS: `-C target-feature=${target}` },
+  })),
   ...([["scalar", "-simd128"], ["simd", "+simd128"]] as const).map(([profile, target]): ProofType => ({
     id: `xar-toc-wasi-${profile}`,
     records: ["archive-xar"],

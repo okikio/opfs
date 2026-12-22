@@ -7,6 +7,13 @@ use core::{ops::Range, str};
 
 use crate::deflate;
 
+#[cfg(feature = "xar")]
+mod index;
+#[cfg(feature = "xar")]
+pub use index::{
+    Attribute, ChecksumStatus, Data, Digest, Encoding, Entry, Index, IndexError, IndexLimits, ReadLimits, Receipt,
+};
+
 /// Width of the fixed Apple-profile header.
 pub const HEADER_BYTES: usize = 28;
 /// Maximum compressed and decoded TOC size, matching the TypeScript reader.

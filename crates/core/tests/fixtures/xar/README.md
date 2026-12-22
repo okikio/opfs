@@ -8,3 +8,12 @@ Node zlib inflated bytes 28 through 966 to 3,741 bytes of XML with SHA-256
 `09d514644f06ce7a096b64bfb0b04da7768553cc96c4970fca3fbfed6bcc1427`. Cargo uses that independent digest to compare the
 complete decoded TOC. This digest identifies the decoded XML test output. The archive's own TOC digest covers the
 compressed bytes and is located in the heap.
+
+The same receipt provides `apple-stored-sha1.xar` and `apple-stored-sha512.xar` from the two Apple records with
+`compression: "none"`. Their SHA-256 values are:
+
+- SHA-1 archive `5f1bcd01a3f3695cea3cc165b7de5c52cb32f333491d7d581f0c85b0919a8770`
+- SHA-512 archive `04c8b6293170bfbec15c9ee87354b871dc1e1a7fb8ba1dac18c718bd5191c406`
+
+The index test opens all three originals and compares the selected decoded members with the authored bytes recorded in
+the receipt. It verifies the compressed TOC digest and both stored and decoded member checksums.

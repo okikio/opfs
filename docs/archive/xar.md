@@ -125,7 +125,20 @@ Cargo's `opfs_core::xar::Header::read` validates the fixed header using the sour
 Fetch `Header::toc_range`, allocate `Header::xml_bytes` bytes, and call `Header::decode_toc` with that buffer and a
 reusable 32 KiB history buffer. It validates the zlib frame and yields borrowed UTF-8 text. Cargo and WASI compare the
 complete text against the independently decoded Apple fixture. XML indexing, the heap-stored TOC digest, member reads,
-and foreign bindings are separate steps in the Rust delivery.
+and foreign bindings build on that decoder.
+
+Enable Cargo feature `xar` for `opfs_core::xar::Index::open`. Pass an immutable archive slice, a reusable 32 KiB history
+buffer, and `IndexLimits`. The index borrows the slice and owns its file metadata. Opening verifies the compressed TOC
+digest when declared and leaves payload bytes untouched. Open a member with `Index::read`, using its position in
+`entries()`, a logical byte range, and a destination exactly the width of that range. Stored previews with checksums
+disabled borrow only the selected source bytes. Compressed or verified reads admit the complete work first. A failed
+read leaves the destination unchanged. Each receipt reports the archived and extracted checksum scopes independently.
+
+The opt-in feature uses roxmltree 0.21.3 with its defaults disabled for XML syntax and entity handling, and RustCrypto
+SHA-1 0.11 with defaults disabled for legacy checksum interoperability. The XML preflight limits tags to 30,000, nesting
+to 64 levels, and attributes to 128 per tag before tree construction. DTDs and namespaces are outside the profile. The
+preflight bounds work separately from the parser's node limit and the retained-index budget. Indexing and selected reads
+are covered in Cargo and WASI. Foreign bindings and ranged sources remain separate delivery steps.
 
 [Fixture production](https://github.com/okikio/opfs/blob/54971ba/tests/fixtures/xar/README.md) retains seven complete
 unmodified archives: six produced by native Apple `xar 1.8dev` (stored/zlib with three SHA algorithms), plus a
