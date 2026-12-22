@@ -17,3 +17,13 @@ decompresses to zero bytes.
 
 The Cargo, WASI and portable TypeScript tests share these bytes. The header and trailer layout follows the
 [Lzip format draft](https://datatracker.ietf.org/doc/html/draft-diaz-lzip-14#section-2).
+
+`writer.lz` pins the portable TypeScript writer's three members, with compressed extents of 39, 97, and 8,362 bytes. The
+plaintexts are three high-bit and zero-byte literals, an 8,193-byte overlapping repetition with a literal tail, and an
+8,192-byte seeded xorshift window followed by a distant copy of its first 4,097 bytes. The Cargo and TypeScript tests
+regenerate the plaintext independently. XZ Utils 5.8.4 decoded all three concatenated members and matched the original
+plaintext byte-for-byte.
+
+| File        | Bytes | SHA-256                                                            |
+| ----------- | ----: | ------------------------------------------------------------------ |
+| `writer.lz` |  8498 | `3e2bd7cace1ea123b6431088580e0f294cb7750cf75205246680f842b5f7e214` |

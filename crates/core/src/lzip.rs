@@ -1,4 +1,4 @@
-//! Trailer indexing and bounded decoding for Lzip version 1.
+//! Trailer indexing and bounded member reads and writes for Lzip version 1.
 
 use alloc::vec::Vec;
 use core::ops::Range;
@@ -13,6 +13,10 @@ const MIN_MEMBER_BYTES: usize = 36;
 const PROPERTIES: u8 = 93;
 
 pub mod binding;
+mod write;
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub use write::{BatchWriteError, write_parallel};
+pub use write::{MAX_MEMBER_INPUT, WriteError, Writer};
 
 /// Why a Lzip index or selected member could not be read.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

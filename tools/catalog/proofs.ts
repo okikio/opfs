@@ -1743,6 +1743,40 @@ export const proofs: readonly ProofType[] = [
     commands: [["mise", "run", "test:interop", "--", "tests/archive/lzip/consumer.test.ts"]],
   },
   {
+    id: "lzip-writer-cargo",
+    records: ["codec-lzip"],
+    lanes: ["cargo_scalar", "wasi_host"],
+    component: true,
+    scope:
+      "The Cargo writer matches TypeScript members verified with XZ Utils, checks exact output grants and scratch reuse, and runs the same operation under WASI Preview 1.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "alloc", "--lib", "lzip::write"],
+      ["node", "tools/catalog/wasi.ts", "alloc", "lzip::write"],
+    ],
+  },
+  {
+    id: "lzip-writer-native-lanes",
+    records: ["codec-lzip"],
+    lanes: ["native_simd", "native_threads", "native_simd_threads"],
+    component: true,
+    scope:
+      "The same writer uses the existing SIMD prefix matcher. Scoped native threads write four independent members, preserve exact portable bytes and join every lane before reporting errors in selection order.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "native-simd", "--lib", "lzip::write"],
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "threads", "--lib", "lzip::write"],
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "threads,native-simd", "--lib", "lzip::write"],
+    ],
+  },
+  {
+    id: "lzip-writer-wasi-simd",
+    records: ["codec-lzip"],
+    lanes: ["wasi_host"],
+    component: true,
+    scope: "WASI Preview 1 executes the writer with Wasm SIMD match comparison and verifies the exact portable bytes.",
+    commands: [["node", "tools/catalog/wasi.ts", "alloc", "lzip::write"]],
+    env: { RUSTFLAGS: "-C target-feature=+simd128" },
+  },
+  {
     id: "lzip-member-cargo",
     records: ["codec-lzip"],
     lanes: ["cargo_scalar", "wasi_host"],

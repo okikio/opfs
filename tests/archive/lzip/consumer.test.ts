@@ -2,8 +2,9 @@
 import { deepEqual, equal } from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { it } from "node:test";
-import { writeLzip } from "#src/archive/lzip.ts";
+import { openLzip, writeLzip } from "#src/archive/lzip.ts";
 import { createByteSource } from "#src/source.ts";
+import { readFile } from "node:fs/promises";
 import { randomBytes } from "#tests/fixtures/codec.ts";
 
 /** Compare exact plaintext and require the external process to finish successfully. */
@@ -51,4 +52,27 @@ it("XZ Utils reads empty, literal, match, and concatenated Lzip members", async 
   const [far] = await Array.fromAsync(writeLzip(createByteSource(distant)));
   equal(far!.length < distant.length - 1024, true);
   verify(far!, distant);
+});
+
+it("preserves the exact archive members shared by the Rust and TypeScript writers", async () => {
+  const reference = new Uint8Array(
+    await readFile(new URL("../../../crates/core/tests/fixtures/lzip/writer.lz", import.meta.url)),
+  );
+  const parsed = await openLzip(createByteSource(reference));
+  equal(parsed.members.length, 3);
+  // XZ supplies the plaintext rather than using OPFS's reader as the writer oracle.
+  const decoded = spawnSync("xz", ["--format=lzip", "--decompress", "--stdout"], {
+    input: reference,
+    timeout: 10_000,
+    maxBuffer: 64 * 1024,
+  });
+  equal(decoded.status, 0, decoded.stderr.toString());
+  let offset = 0;
+  for (const member of parsed.members) {
+    const end = offset + Number(member.decodedBytes);
+    const [encoded] = await Array.fromAsync(writeLzip(createByteSource(decoded.stdout.subarray(offset, end))));
+    deepEqual(encoded, reference.subarray(member.offset, member.offset + member.packedBytes));
+    offset = end;
+  }
+  equal(offset, decoded.stdout.length);
 });
