@@ -35,7 +35,7 @@ import {
   type WriteBzipParallel,
 } from "./bzip.ts";
 import { isBytes, toRequestBytes } from "../bytes.ts";
-import { admitXar, checkXarStatus, type XarRead, xarSelection } from "./xar.ts";
+import { admitXar, admitXarIndex, checkXarStatus, type XarIndex, xarIndex, type XarRead, xarSelection } from "./xar.ts";
 import { blockError, LZ4_LEGACY_BLOCK_BYTES } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
 import {
@@ -255,6 +255,7 @@ export interface NodeAddon {
     workers: number,
   ): Uint8Array;
   binhexRead?(source: Uint8Array, offset: number, length: number, flags: number): { bytes: Uint8Array; status: number };
+  xarIndex?(source: ArrayBuffer, sourceOffset: number, sourceLength: number): Uint8Array;
   xarRead?(
     source: ArrayBuffer,
     sourceOffset: number,
@@ -329,6 +330,8 @@ export interface NodeNative extends Native {
   readonly readBinHex: BinHexRead;
   /** Reads a buffered XAR member range and returns its checksum receipt. */
   readonly readXar: XarRead;
+  /** Inspect a verified buffered XAR TOC. */
+  readonly indexXar: XarIndex;
   /** Reads one exact, buffered raw DEFLATE, zlib or gzip stream. */
   readonly readDeflate: DeflateRead;
   /** Writes one bounded DEFLATE stream using stored blocks. */
@@ -827,6 +830,19 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
         if (error instanceof Error) {
           const status = /^BinHex read failed \((-\d+)\)$/.exec(error.message)?.[1];
           if (status) binHexEvidence(Number(status));
+        }
+        throw error;
+      }
+    },
+    indexXar(archive) {
+      if (!addon.xarIndex) throw new TypeError("This addon build does not expose XAR indexing.");
+      const bytes = toRequestBytes(admitXarIndex(archive));
+      try {
+        return xarIndex(addon.xarIndex(bytes.buffer, bytes.byteOffset, bytes.length));
+      } catch (error) {
+        if (error instanceof Error) {
+          const status = /^XAR index failed \((-\d+)\)$/.exec(error.message)?.[1];
+          if (status) checkXarStatus(Number(status));
         }
         throw error;
       }

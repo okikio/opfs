@@ -63,7 +63,17 @@ import {
   GZIP_MEMBERS,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
-import { admitXar, checkXarStatus, type XarRead, xarReceiptBytes, xarSelection } from "./xar.ts";
+import {
+  admitXar,
+  admitXarIndex,
+  checkXarStatus,
+  type XarIndex,
+  xarIndex,
+  xarIndexSize,
+  type XarRead,
+  xarReceiptBytes,
+  xarSelection,
+} from "./xar.ts";
 import {
   admitLegacyLz4Writer,
   admitLz4DictionaryWriter,
@@ -151,6 +161,7 @@ interface ExportsType {
     capacity: number,
   ): number;
   opfs_binhex_read?(source: number, size: number, offset: number, flags: number, out: number, length: number): number;
+  opfs_xar_index?(source: number, size: number, out: number, capacity: number): number;
   opfs_xar_read?(
     source: number,
     size: number,
@@ -352,6 +363,8 @@ export interface WasmNative extends Native, Disposable {
   readonly readBinHex: BinHexRead;
   /** Reads a buffered XAR member range and returns its checksum receipt. */
   readonly readXar: XarRead;
+  /** Inspect a verified buffered XAR TOC. */
+  readonly indexXar: XarIndex;
   /** Reads one exact, buffered raw DEFLATE, zlib or gzip stream. */
   readonly readDeflate: DeflateRead;
   /** Writes one bounded DEFLATE stream using stored blocks. */
@@ -1134,6 +1147,21 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
       return call([bytes], length, ([input], out) => {
         const evidence = binHexEvidence(read(input!, bytes.length, offset, flags, out, length));
         return { bytes: new Uint8Array(exports.memory.buffer, out, length).slice(), ...evidence };
+      });
+    },
+    indexXar(archive) {
+      live();
+      const index = exports.opfs_xar_index;
+      if (!index) throw new TypeError("This Wasm build does not expose XAR indexing.");
+      const bytes = admitXarIndex(archive);
+      return call([bytes], 0, ([input]) => {
+        const size = xarIndexSize(index(input!, bytes.length, 0, 0));
+        return call([], size, (_, out) => {
+          if (xarIndexSize(index(input!, bytes.length, out, size)) !== size) {
+            throw new TypeError("XAR index width changed between calls.");
+          }
+          return xarIndex(new Uint8Array(exports.memory.buffer, out, size));
+        });
       });
     },
     readXar(archive, path, offset, length, options) {

@@ -535,6 +535,20 @@ pub fn binhex_read(source: Uint8Array, offset: f64, length: f64, flags: u32) -> 
         .map_err(|error| napi::Error::from_reason(format!("BinHex read failed ({error})")))
 }
 
+/// Return an owned packet describing the verified buffered XAR index.
+#[napi]
+pub fn xar_index(
+    #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+    source_at: f64,
+    source_len: f64,
+) -> napi::Result<Uint8Array> {
+    let source = borrow_array_buffer(source)?;
+    buffer_extent(&source, source_at, source_len)
+        .and_then(opfs_core::xar::binding::index)
+        .map(Uint8Array::new)
+        .map_err(|status| napi::Error::from_reason(format!("XAR index failed ({status})")))
+}
+
 /// A buffered XAR member and its fixed-width receipt.
 #[napi(object)]
 pub struct XarSelection {

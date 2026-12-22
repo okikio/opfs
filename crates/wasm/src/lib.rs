@@ -1333,6 +1333,39 @@ pub unsafe extern "C" fn opfs_binhex_read(
     binding::status(&receipt)
 }
 
+/// Return the required index packet size and copy it if capacity suffices.
+///
+/// # Safety
+/// The caller owns live, disjoint archive and destination ranges. No agent
+/// writes the archive or accesses the destination until the call returns.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_xar_index(
+    archive: *const u8,
+    archive_len: u32,
+    destination: *mut u8,
+    capacity: u32,
+) -> i32 {
+    use opfs_core::xar::binding;
+    if archive_len as usize > binding::MAX_INPUT || capacity as usize > binding::MAX_INDEX {
+        return binding::LIMIT;
+    }
+    if (capacity != 0 && destination.is_null()) || !disjoint(archive.addr(), archive_len, destination.addr(), capacity)
+    {
+        return RANGE;
+    }
+    let Some(source) = input(archive, archive_len as usize) else {
+        return RANGE;
+    };
+    let packet = match binding::index(source) {
+        Ok(packet) => packet,
+        Err(status) => return status,
+    };
+    if packet.len() <= capacity as usize {
+        output(destination, &packet);
+    }
+    packet.len() as i32
+}
+
 /// Reads an exact XAR member range and writes its fixed-width receipt.
 ///
 /// # Safety

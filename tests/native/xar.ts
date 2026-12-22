@@ -1,7 +1,28 @@
 /** Run the buffered XAR contract against native Apple archives. @module */
 import { readFile } from "node:fs/promises";
 import { expect } from "@std/expect";
-import type { XarRead } from "#src/native/xar.ts";
+import type { XarIndex, XarRead } from "#src/native/xar.ts";
+import { openXar } from "#src/archive/xar/mod.ts";
+import { createByteSource } from "#src/source.ts";
+
+/** Verify foreign index metadata against the portable index of the original Apple archive. */
+export async function xarIndexEquivalence(indexXar: XarIndex): Promise<void> {
+  const fixture = new URL("../../crates/core/tests/fixtures/xar/apple-gzip-sha256.xar", import.meta.url);
+  const archive = await readFile(fixture);
+  const portable = await openXar(createByteSource(archive), { subtle: globalThis.crypto.subtle });
+  const indexed = indexXar(archive);
+  expect(indexed.toc).toEqual(portable.toc);
+  expect(indexed.entries).toMatchObject(portable.entries);
+  const member = indexed.entries.find((entry) => entry.path === "hello.txt")!;
+  expect(member.attributes[0]?.checksums?.archived?.algorithm).toBe("sha256");
+
+  const damaged = Uint8Array.from(archive);
+  const payload = indexed.heapOffset + member.data!.offset;
+  damaged[payload] = damaged[payload]! ^ 1;
+  expect(indexXar(damaged)).toEqual(indexed);
+  damaged[indexed.heapOffset] = damaged[indexed.heapOffset]! ^ 1;
+  expect(() => indexXar(damaged)).toThrow("checksum did not match");
+}
 
 /** Compare exact bytes, work counts, and integrity refusals. */
 export async function xarEquivalence(read: XarRead): Promise<void> {

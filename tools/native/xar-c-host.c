@@ -17,6 +17,16 @@ static void verify(const char *filename, int stored) {
     assert(feof(input) && !ferror(input));
     assert(fclose(input) == 0);
 
+    const int32_t index_size = opfs_xar_index(archive, length, NULL, 0);
+    uint8_t index[8192];
+    assert(index_size >= 20 && (size_t)index_size < sizeof index);
+    memset(index, 17, sizeof index);
+    assert(opfs_xar_index(archive, length, index, (size_t)index_size - 1) == index_size);
+    assert(index[0] == 17 && index[index_size - 2] == 17);
+    assert(opfs_xar_index(archive, length, index, sizeof index) == index_size);
+    assert(memcmp(index, "XARI", 4) == 0 && count(index + 4) == 1);
+    assert(count(index + 16) == 4 && index[index_size] == 17);
+
     const uint8_t path[] = "hello.txt";
     uint8_t output[7];
     uint8_t receipt[OPFS_XAR_RECEIPT_BYTES];

@@ -67,7 +67,16 @@ import {
   type ZlibDictionaryParallelWrite,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
-import { admitXar, type XarRead, xarReceiptBytes, xarSelection } from "./xar.ts";
+import {
+  admitXar,
+  admitXarIndex,
+  type XarIndex,
+  xarIndex,
+  xarIndexSize,
+  type XarRead,
+  xarReceiptBytes,
+  xarSelection,
+} from "./xar.ts";
 import {
   admitLegacyLz4ParallelWriter,
   admitLegacyLz4Writer,
@@ -202,6 +211,7 @@ export interface FfiSymbolsType {
     out: Uint8Array,
     length: number,
   ): number;
+  opfs_xar_index?(archive: Uint8Array, size: number, out: Uint8Array, capacity: number): number;
   opfs_xar_read?(
     archive: Uint8Array,
     archiveLength: number,
@@ -450,6 +460,8 @@ export interface FfiNative extends Native, Disposable {
   readonly readBinHex: BinHexRead;
   /** Reads a buffered XAR member range. Open the library with the XAR option. */
   readonly readXar: XarRead;
+  /** Inspect a verified buffered XAR TOC. Open the library with the XAR index option. */
+  readonly indexXar: XarIndex;
   /** Reads one exact, buffered raw DEFLATE, zlib or gzip stream. */
   readonly readDeflate: DeflateRead;
   /** Writes one bounded DEFLATE stream using stored blocks. */
@@ -482,6 +494,7 @@ function definitions(
     readonly s3Multipart?: boolean;
     readonly binhex?: boolean;
     readonly xar?: boolean;
+    readonly xarIndex?: boolean;
     readonly deflate?: boolean;
     readonly deflateWrite?: boolean;
     readonly deflateStreaming?: boolean;
@@ -552,6 +565,7 @@ function definitions(
     ...(options.deflate ? { opfs_deflate_read: shape([pointer, size, u32, pointer, u32], i32) } : {}),
     ...(options.deflateWrite ? { opfs_deflate_write: shape([pointer, size, u32, pointer, u32], i32) } : {}),
     ...(options.binhex ? { opfs_binhex_read: shape([pointer, size, u32, u32, pointer, u32], i32) } : {}),
+    ...(options.xarIndex ? { opfs_xar_index: shape([pointer, size, pointer, size], i32) } : {}),
     ...(options.xar
       ? { opfs_xar_read: shape([pointer, size, pointer, size, u64, pointer, size, u32, pointer], i32) }
       : {}),
@@ -676,6 +690,7 @@ export function createFfiNative(
     readonly s3Multipart?: boolean;
     readonly binhex?: boolean;
     readonly xar?: boolean;
+    readonly xarIndex?: boolean;
     readonly deflate?: boolean;
     readonly deflateWrite?: boolean;
     readonly deflateStreaming?: boolean;
@@ -1400,6 +1415,18 @@ export function createFfiNative(
       const output = new Uint8Array(length);
       const evidence = binHexEvidence(read(toRequestBytes(bytes), bytes.length, offset, flags, output, length));
       return { bytes: output, ...evidence };
+    },
+    indexXar(archive) {
+      live();
+      const index = symbols.opfs_xar_index;
+      if (!index) throw new TypeError("Open the FFI library with the XAR index enabled.");
+      const bytes = toRequestBytes(admitXarIndex(archive));
+      const size = xarIndexSize(index(bytes, bytes.length, new Uint8Array(), 0));
+      const packet = new Uint8Array(size);
+      if (xarIndexSize(index(bytes, bytes.length, packet, size)) !== size) {
+        throw new TypeError("XAR index width changed between calls.");
+      }
+      return xarIndex(packet);
     },
     readXar(archive, path, offset, length, options) {
       live();

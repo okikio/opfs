@@ -160,6 +160,27 @@ For the TypeScript FFI facade, pass `{ xar: true }` as the third argument to `cr
 `native.readXar(archive, "hello.txt", 9, 7)` to read seven decoded bytes and get the work and checksum receipt. Pass
 `{ verify: false }` as the fifth argument to leave member checksums pending. Dispose the native library when finished.
 
+Use `indexXar(archive)` on the Node-API or private Wasm facade to discover entries before calling `readXar`. The FFI
+facade loads this operation with `{ xarIndex: true }`, independently of the read option. Indexing verifies the
+compressed TOC digest when declared and returns the heap offset, path and type, payload extents, and separate archived
+and extracted digest declarations. Extended attributes are metadata. Indexing reads no member payload.
+
+The C function `opfs_xar_index` returns a positive packet width. Call with zero capacity to size the output and again
+with a destination of that width. Each call verifies the index. Short destinations are preserved and receive the
+required width as the return value. The packet is capped at 8 MiB. It starts with four ASCII bytes `XARI`, then
+little-endian 32-bit values for version (1), TOC checksum code, heap offset, and entry count. The body has one record
+per entry in TOC order:
+
+- File ID, path, and type as UTF-8 fields, each prefixed by its little-endian 32-bit byte count.
+- A 32-bit payload presence flag (0 or 1), then the payload data record when present.
+- A 32-bit attribute count, then each attribute name as a UTF-8 field followed by its data record.
+
+Data records contain three little-endian 64-bit integers (heap-relative offset, stored length, decoded size), an
+encoding field, and the archived and extracted digests in that order. Each digest starts with an algorithm field. A
+zero-length algorithm means that the digest is absent. A present algorithm is followed by a byte count and the raw
+digest bytes. No record depends on a Rust or C struct layout. The TypeScript facade refuses extents it cannot represent
+exactly as JavaScript numbers.
+
 `createNodeNative(addon)` and the private Wasm loaders expose the same `readXar` call and receipt. The addon borrows
 ordinary ArrayBuffer input while reading. The Wasm adapter copies the archive and path into linear memory and returns
 owned output bytes before freeing its allocations. File, inline, and gzip-embedded loaders use the same buffered

@@ -34,7 +34,7 @@ import {
   zlibDictionaryWriteEquivalence,
 } from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
-import { xarEquivalence } from "#tests/native/xar.ts";
+import { xarEquivalence, xarIndexEquivalence } from "#tests/native/xar.ts";
 import { xzEquivalence } from "#tests/native/xz.ts";
 
 /** `mise run build:native` writes the library here; CI sets `OPFS_NATIVE_DIR` to the downloaded build. */
@@ -314,7 +314,8 @@ describe("C ABI kernels through this runtime's FFI", () => {
     const ffi = await host();
     using baseline = createFfiNative(library, ffi);
     expect(() => baseline.readXar(archive, "hello.txt", 9, 7)).toThrow("XAR enabled");
-    using native = createFfiNative(library, ffi, { xar: true });
+    using native = createFfiNative(library, ffi, { xar: true, xarIndex: true });
+    await xarIndexEquivalence(native.indexXar);
     await xarEquivalence(native.readXar);
     native[Symbol.dispose]();
     expect(() => native.readXar(archive, "hello.txt", 9, 7)).toThrow(TypeError);

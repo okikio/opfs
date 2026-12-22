@@ -4,6 +4,42 @@ use opfs_core::xar::binding;
 
 use crate::{OK, RANGE, guard, input};
 
+/// Return the required XAR index packet width. Copy the whole packet if the
+/// capacity suffices. A zero capacity queries the size. Failures and short
+/// buffers preserve the destination.
+///
+/// # Safety
+/// The archive must remain valid and immutable for the call. A nonempty
+/// destination must be writable and disjoint from it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_xar_index(
+    archive: *const u8,
+    archive_len: usize,
+    destination: *mut u8,
+    capacity: usize,
+) -> i32 {
+    guard(|| {
+        if archive_len > binding::MAX_INPUT || capacity > binding::MAX_INDEX {
+            return binding::LIMIT;
+        }
+        let Some(source) = input(archive, archive_len) else {
+            return RANGE;
+        };
+        if capacity != 0 && destination.is_null() {
+            return RANGE;
+        }
+        let packet = match binding::index(source) {
+            Ok(packet) => packet,
+            Err(status) => return status,
+        };
+        if packet.len() <= capacity {
+            // SAFETY: the ABI grants a valid disjoint destination of this capacity.
+            unsafe { std::ptr::copy_nonoverlapping(packet.as_ptr(), destination, packet.len()) };
+        }
+        packet.len() as i32
+    })
+}
+
 /// Reads a selected regular file into the caller's destination and writes a
 /// 16-byte XAR receipt on success. Failures preserve both outputs. The archive
 /// is indexed independently on each call.

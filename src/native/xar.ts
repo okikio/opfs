@@ -1,7 +1,8 @@
 /** Buffered XAR selection and receipt parsing for foreign hosts. @module */
 import { isBytes, toView } from "../bytes.ts";
 import { FormatError } from "../format/error.ts";
-import type { XarChecksumStatusType } from "../archive/xar/types.ts";
+import type { XarChecksumStatusType, XarChecksumType, XarEntryType, XarExtentType } from "../archive/xar/types.ts";
+import { toHex } from "./mod.ts";
 
 /** A buffered selection and the independent integrity status of each scope. */
 export interface XarSelectionType {
@@ -23,10 +24,11 @@ export type XarRead = (
 
 /** Maximum decoded bytes returned by one buffered foreign call. */
 export const maxXarBufferedOutputBytes = 16 * 1024 * 1024;
+const maxXarBufferedInputBytes = 64 * 1024 * 1024;
 
 /** Admit caller inputs before allocating output or crossing the ABI. */
 export function admitXar(archive: Uint8Array, path: string, offset: number, length: number) {
-  if (!isBytes(archive)) throw new TypeError("XAR archive must be readable bytes.");
+  const bytes = admitXarIndex(archive);
   if (typeof path !== "string" || !path.length || /\p{Surrogate}/u.test(path)) {
     throw new TypeError("XAR path must be a nonempty Unicode string.");
   }
@@ -34,13 +36,117 @@ export function admitXar(archive: Uint8Array, path: string, offset: number, leng
     !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(length) || length < 0 ||
     !Number.isSafeInteger(offset + length)
   ) throw new RangeError("Invalid XAR member range.");
-  const bytes = toView(archive);
-  if (bytes.length > 64 * 1024 * 1024 || path.length > 4096 || length > maxXarBufferedOutputBytes) {
+  if (path.length > 4096 || length > maxXarBufferedOutputBytes) {
     throw new FormatError("budget-exceeded", "XAR selection exceeds the buffered profile.");
   }
   const key = new TextEncoder().encode(path);
   if (key.length > 4096) throw new FormatError("budget-exceeded", "XAR path exceeds the UTF-8 byte limit.");
   return { bytes, key };
+}
+
+/** An indexed XAR entry with checksum declarations for its opaque attributes. */
+export type XarNativeEntryType = Omit<XarEntryType, "attributes"> & {
+  readonly attributes: readonly (XarEntryType["attributes"][number] & Pick<XarEntryType, "checksums">)[];
+};
+
+/** Verified buffered TOC metadata, independent of subsequent member reads. */
+export interface XarIndexType {
+  readonly heapOffset: number;
+  readonly toc: {
+    readonly checksum: "none" | "sha1" | "sha256" | "sha512";
+    readonly status: "not-provided" | "verified";
+  };
+  readonly entries: readonly XarNativeEntryType[];
+}
+
+/** Index an immutable archive snapshot. */
+export type XarIndex = (archive: Uint8Array) => XarIndexType;
+
+/** Apply the same bounds before copying the archive to a foreign host. */
+export function admitXarIndex(archive: Uint8Array): Uint8Array {
+  if (!isBytes(archive)) throw new TypeError("XAR archive must be readable bytes.");
+  const bytes = toView(archive);
+  if (bytes.length > maxXarBufferedInputBytes) {
+    throw new FormatError("budget-exceeded", "XAR archive exceeds the buffered profile.");
+  }
+  return bytes;
+}
+
+/** Admit a reported packet size before allocating a destination. */
+export function xarIndexSize(status: number): number {
+  if (status < 0) checkXarStatus(status);
+  if (!Number.isInteger(status) || status < 20 || status > 8 * 1024 * 1024) {
+    throw new TypeError("XAR binding returned an invalid index size.");
+  }
+  return status;
+}
+
+/** Decode a version-one XARI packet without retaining any views on foreign memory. */
+export function xarIndex(packet: Uint8Array): XarIndexType {
+  xarIndexSize(packet.byteLength);
+  const view = new DataView(packet.buffer, packet.byteOffset, packet.byteLength);
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  let offset = 0;
+  const invalid = () => new TypeError("XAR binding returned an invalid index packet.");
+  function take(width: number): number {
+    if (width > packet.length - offset) throw invalid();
+    const start = offset;
+    offset += width;
+    return start;
+  }
+  function u32(): number {
+    return view.getUint32(take(4), true);
+  }
+  function u64(): number {
+    const value = Number(view.getBigUint64(take(8), true));
+    if (!Number.isSafeInteger(value)) {
+      throw new FormatError("unsupported-profile", "XAR extent exceeds the exact JavaScript number range.");
+    }
+    return value;
+  }
+  function field(): Uint8Array {
+    const width = u32();
+    const start = take(width);
+    return packet.subarray(start, start + width);
+  }
+  function digest(): XarChecksumType | undefined {
+    const algorithm = decoder.decode(field());
+    return algorithm ? { algorithm, hex: toHex(field()) } : undefined;
+  }
+  function data(): { extent: XarExtentType; checksums: NonNullable<XarEntryType["checksums"]> } {
+    const extent = { offset: u64(), length: u64(), size: u64(), encoding: decoder.decode(field()) };
+    const archived = digest(), extracted = digest();
+    return { extent, checksums: { ...(archived && { archived }), ...(extracted && { extracted }) } };
+  }
+  if (view.getUint32(take(4)) !== 0x58415249 || u32() !== 1) throw invalid();
+  const algorithm = u32();
+  const checksum = (["none", "sha1", undefined, "sha256", "sha512"] as const)[algorithm];
+  if (checksum === undefined) throw invalid();
+  const heapOffset = u32(), count = u32();
+  if (count > 10_000) throw invalid();
+  const entries: XarNativeEntryType[] = [];
+  for (let id = 0; id < count; id++) {
+    const fileId = decoder.decode(field()), path = decoder.decode(field()), type = decoder.decode(field());
+    const present = u32();
+    if (present > 1) throw invalid();
+    const member = present ? data() : undefined;
+    const attributes = [];
+    const attributesCount = u32();
+    for (let at = 0; at < attributesCount; at++) {
+      const name = decoder.decode(field());
+      attributes.push({ name, ...data() });
+    }
+    entries.push({
+      id,
+      fileId,
+      path,
+      type,
+      ...(member && { data: member.extent, checksums: member.checksums }),
+      attributes,
+    });
+  }
+  if (offset !== packet.length) throw invalid();
+  return { heapOffset, toc: { checksum, status: checksum === "none" ? "not-provided" : "verified" }, entries };
 }
 
 /** Size of the fixed little-endian foreign receipt. */

@@ -1890,7 +1890,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["c_abi"],
     component: true,
     scope:
-      "The linked C consumer reads exact Apple XAR member previews, checks both checksum receipts and preserves output on refusal.",
+      "The linked C consumer indexes and reads Apple XAR members, checks both checksum receipts and preserves output on refusal.",
     commands: [
       ["cargo", "test", "--locked", "-p", "opfs-ffi", "xar_ffi"],
       ["mise", "run", "build:native"],
@@ -1910,7 +1910,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["napi_rs"],
     component: true,
     scope:
-      "The Node-API addon reads verified buffered XAR member ranges, including sliced input views and checksum refusals.",
+      "The Node-API addon indexes the verified Apple XAR TOC and reads verified buffered ranges, including sliced input views.",
     commands: [
       ["mise", "run", "build:native"],
       ["node", "--test", "--test-name-pattern=reads XAR members", "tests/native/addon.native.test.ts"],
@@ -1922,7 +1922,7 @@ export const proofs: readonly ProofType[] = [
     lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
     component: true,
     scope:
-      "Private scalar and SIMD Wasm read verified XAR ranges from file, inline and gzip-embedded artifacts in Node and browsers.",
+      "Private scalar and SIMD Wasm index and read verified XAR ranges from file, inline and gzip artifacts in Node and browsers.",
     commands: [
       ["node", "--test", "tests/native/xar.test.ts"],
       ["mise", "run", "test:browser", "--", "xar.spec.ts"],

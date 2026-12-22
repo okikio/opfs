@@ -4,6 +4,9 @@ use alloc::{vec, vec::Vec};
 
 use super::{ChecksumStatus, Error, Index, IndexError, IndexLimits, ReadLimits, Receipt};
 
+mod index;
+pub use index::{MAX_INDEX, index};
+
 /// Maximum buffered archive bytes accepted by this contract.
 pub const MAX_INPUT: usize = 64 << 20;
 /// Maximum output bytes returned by one selection.

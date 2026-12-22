@@ -27,8 +27,14 @@ for (const variant of ["scalar", "simd"] as const) {
             await (await fetch(`/src/native/opfs${variant === "simd" ? "-simd" : ""}.wasm`)).arrayBuffer(),
           );
         const archive = Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0));
+        const index = native.indexXar(archive);
         const selected = native.readXar(archive, "hello.txt", 9, 7);
-        return { ...selected, bytes: new TextDecoder().decode(selected.bytes) };
+        return {
+          ...selected,
+          bytes: new TextDecoder().decode(selected.bytes),
+          paths: index.entries.map((entry) => entry.path),
+          toc: index.toc,
+        };
       }, { base64: archive.base64, variant, delivery });
       expect(result).toEqual({
         bytes: "XAR ora",
@@ -36,6 +42,8 @@ for (const variant of ["scalar", "simd"] as const) {
         decodedBytes: 20,
         archived: "verified",
         extracted: "verified",
+        paths: ["empty", "nested", "nested/data.bin", "hello.txt"],
+        toc: { checksum: "sha256", status: "verified" },
       });
     });
   }

@@ -41,6 +41,15 @@ int32_t opfs_xar_read(
     uint8_t *receipt
 );
 
+/*
+ * Return the size of the verified XARI index packet. A NULL destination with
+ * zero capacity queries the size. If capacity suffices, writes the complete
+ * packet. Errors and short buffers preserve the destination.
+ */
+int32_t opfs_xar_index(
+    const uint8_t *archive, size_t archive_len, uint8_t *destination, size_t capacity
+);
+
 #ifdef __cplusplus
 }
 #endif

@@ -10,7 +10,7 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 mod xar;
-pub use xar::opfs_xar_read;
+pub use xar::{opfs_xar_index, opfs_xar_read};
 
 use std::panic::{AssertUnwindSafe, UnwindSafe, catch_unwind};
 use std::sync::Mutex;
