@@ -1181,6 +1181,18 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "bzip2-write-native-simd",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["native_simd", "native_simd_threads"],
+    component: true,
+    scope:
+      "SSE2 and NEON find the first active move-to-front rank across vector boundaries and preserve BZh1 wire bytes and work totals.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "native-simd,threads", "bzip_writer_"],
+      ["node", "tests/fixtures/bzip/check-writer.ts", "--rust-threaded-stream"],
+    ],
+  },
+  {
     id: "bzip2-write-c-abi",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: ["c_abi"],
@@ -1193,7 +1205,8 @@ export const proofs: readonly ProofType[] = [
     id: `bzip2-write-wasi-${profile}`,
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: ["wasi_host"],
-    scope: `Node WASI Preview 1 executes the BZh1 writer with ${target} against exact wire, work, and refusal oracles.`,
+    scope:
+      `Node WASI Preview 1 executes the BZh1 writer with ${target} against scalar rank lookup and exact wire, work, and refusal oracles.`,
     commands: [["node", "tools/catalog/wasi.ts", "alloc", "bzip_writer_"]],
     env: { RUSTFLAGS: `-C target-feature=${target}` },
   })),

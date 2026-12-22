@@ -1,7 +1,7 @@
 //! Prepare deterministic BZh1 blocks from complete plaintext spans.
 
 use super::{EncodeError, charge, zeroed};
-use crate::bzip::{Counters, crc_repeat};
+use crate::bzip::{Counters, crc_repeat, mtf};
 use alloc::vec::Vec;
 
 /// Four plaintext bytes can occupy five transformed bytes after the first run-length pass.
@@ -159,8 +159,7 @@ impl Blocks {
             }
         }
         let alphabet = &self.alphabet[..alphabet_size];
-        let order = &mut self.mtf[..alphabet_size];
-        order.copy_from_slice(alphabet);
+        self.mtf[..alphabet_size].copy_from_slice(alphabet);
 
         let (mut zeros, mut written, mut origin) = (0, 0, 0);
         for (row, &index) in self.order[..length].iter().enumerate() {
@@ -169,17 +168,14 @@ impl Blocks {
                 origin = row;
             }
             let byte = self.run[if index == 0 { length - 1 } else { index - 1 }];
-            let rank = order
-                .iter()
-                .position(|&value| value == byte)
-                .expect("transform alphabet");
+            let rank = mtf::rank(&self.mtf[..alphabet_size], byte).expect("transform alphabet");
             charge(work, rank + 1)?;
             if rank == 0 {
                 zeros += 1;
                 continue;
             }
             flush(&mut self.symbols, &mut written, &mut zeros);
-            order[..=rank].rotate_right(1);
+            mtf::front(&mut self.mtf, rank);
             self.symbols[written] = rank as u16 + 1;
             written += 1;
         }

@@ -93,7 +93,8 @@ prepare blocks in a single arena with separate stacks, input and output regions 
 also write complete buffered members with up to four native threads, verified against the portable bytes and work totals
 and independent bzip2 and 7-Zip decoders. C ABI, TypeScript FFI, and Node-API expose the same buffered threaded writer.
 Cargo also streams a bounded threaded batch over fragmented input and output, with exact receipts and reciprocal decoder
-checks. C ABI, FFI, and Node-API also expose the incremental threaded cursor and its peak-lane receipt.
+checks. C ABI, FFI, and Node-API also expose the incremental threaded cursor and its peak-lane receipt. Native SSE2 and
+NEON and Wasm SIMD find the first active move-to-front rank with the same wire bytes and work charges.
 
 The gzip reader also works without a host decompression stream. Its restricted TypeScript proof covers a single member
 with optional headers and checks CRC32 and ISIZE at EOF. The ar proof uses an independently produced package with a

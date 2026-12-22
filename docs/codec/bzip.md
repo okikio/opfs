@@ -233,6 +233,11 @@ successful receipt.
 To verify the incremental native-threaded path against bzip2 and 7-Zip, run
 `node tests/fixtures/bzip/check-writer.ts --rust-threaded-stream`.
 
+With native SIMD enabled on supported x86-64 and Arm64 builds, or in the SIMD Wasm artifact, the Rust writer searches
+the active move-to-front alphabet 16 bytes at a time. It checks the front byte first and scans a partial final group
+with scalar code. The first matching rank determines both the wire symbol and the work charge, so the scalar and SIMD
+builds produce the same bytes and charge the same work.
+
 Native callers can open the same writer with `opfs_bzip_write_open`, drain it in caller-owned buffers with
 `opfs_bzip_write_step`, and release it with `opfs_close`. All successful statuses can carry bytes, including completion.
 The written count identifies the initialized prefix of the output buffer. A refusal leaves the caller's output and
