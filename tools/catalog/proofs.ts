@@ -1649,6 +1649,15 @@ export const proofs: readonly ProofType[] = [
       "Dedicated Workers read the independent fixture through pure TypeScript or private scalar/SIMD Wasm using transferred or shared input. Verified outputs are transferred into caller-owned buffers.",
     commands: [["mise", "run", "test:browser", "--", "snappy.spec.ts"]],
   },
+  {
+    id: "snappy-framed-shared-wasm",
+    records: ["codec-snappy-framed", "compression-snappy"],
+    lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
+    component: true,
+    scope:
+      "Dedicated Workers import one Wasm memory and verify chunks in disjoint lanes. Chromium, Firefox and WebKit cover scalar/SIMD raw and both embedded deliveries, reordered replies, a maximum-sized body, budget refusal, CRC failure, abort and early return.",
+    commands: [["mise", "run", "test:browser", "--", "shared-snappy.spec.ts", "snappy.spec.ts"]],
+  },
   restricted("lzip-ts", ["codec-lzip"], "Selected bounded lzip members and trailer integrity.", "tests/lzip.test.ts"),
   {
     ...restricted(

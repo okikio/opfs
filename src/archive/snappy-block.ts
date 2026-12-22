@@ -8,14 +8,19 @@ export function unpackSnappy(
   admit: (size: number) => void,
 ): Uint8Array<ArrayBuffer> {
   const { size, end } = snappyPreamble(input, maximum);
-  let at = end;
+  admit(size);
+  return decodeSnappyTags(input.subarray(end), size);
+}
+
+/** Decode tags after the caller has admitted the declared output extent. */
+export function decodeSnappyTags(input: Uint8Array, size: number): Uint8Array<ArrayBuffer> {
+  let at = 0;
   const read = (width: number): number => {
     if (width > input.length - at) throw invalid("Truncated Snappy element.");
     let value = 0;
     for (let i = 0; i < width; i++) value += input[at++]! * 256 ** i;
     return value;
   };
-  admit(size);
   const output = new Uint8Array(size);
   let written = 0;
   while (at < input.length) {

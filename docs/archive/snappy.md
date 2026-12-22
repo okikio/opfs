@@ -71,8 +71,50 @@ the exact decoded length. The ABI preserves the destination on failure. The same
 embedded and gzip-embedded Wasm.
 
 A dedicated Worker can open a private module using the same API. The verified Worker tests transfer the frame or borrow
-immutable shared input and return owned chunks. Shared-input transport still uses private Wasm linear memory here.
-Scheduling independent chunks across multiple native threads or in shared Wasm memory remains open.
+immutable shared input and return owned chunks. Choose the shared-memory reader below when Workers should import one
+Wasm linear memory.
+
+## Read with shared Wasm Workers
+
+Serve the chunk protocol in a dedicated module Worker.
+
+```ts
+import { serveSharedSnappyWorker } from "@okikio/opfs/native/shared";
+
+serveSharedSnappyWorker(globalThis);
+```
+
+From a cross-origin-isolated browser page, give the reader a compiled shared Wasm module and a factory that creates a
+fresh Worker for each lane. Open the Wasm from a raw asset with `compileSharedWasm` or load one of the raw or gzip
+embedded artifacts with `compileEmbeddedSharedWasm`.
+
+```ts
+import { compileEmbeddedSharedWasm, readSharedSnappy } from "@okikio/opfs/native/shared";
+import { createBlobSource } from "@okikio/opfs/source";
+
+export async function inspectShared(file: Blob, signal: AbortSignal) {
+  const module = await compileEmbeddedSharedWasm("simd", "gzip");
+  for await (
+    const chunk of readSharedSnappy(createBlobSource(file), {
+      module,
+      signal,
+      workers: 2,
+      createWorker: () => new Worker(new URL("./snappy.worker.ts", import.meta.url), { type: "module" }),
+    })
+  ) console.log(chunk.byteLength);
+}
+```
+
+Use one to four Workers. Each lane has its own stack, thread-local storage, and bounded input and output spans. The host
+admits at most one chunk per lane, then waits for output in frame order. Even when a later chunk verifies first, the
+reader yields the earlier chunk first. Each yielded result owns its bytes and can outlive the arena.
+
+Early return, source failure, or abort retires the operation's Workers and discards its memory. Use the signal to stop a
+pending iteration. The caller still owns the source, and any uncooperative source read may finish after retirement.
+Read-ahead can charge work for a chunk that the consumer never receives. The next operation creates fresh memory. The
+caller can set `replyTimeoutMs` to limit each request's wait. The default is 30 seconds.
+
+Native scoped-thread scheduling and Snappy-specific SIMD acceleration remain separate catalog obligations.
 
 [Snappy framing format](https://github.com/google/snappy/blob/1.2.2/framing_format.txt) ·
 [Raw Snappy format](https://github.com/google/snappy/blob/1.2.2/format_description.txt)

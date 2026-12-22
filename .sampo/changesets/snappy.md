@@ -25,3 +25,7 @@ Cargo consumers can use `opfs_core::snappy::Frame` to read verified chunks with 
 Pass a Node-API, C ABI or Wasm backend as `{ native }` to use Rust for each verified chunk while keeping the portable
 range reader. Open the C library with `{ snappy: true }`. File-backed, raw embedded and gzip-embedded Wasm all supply
 the same chunk decoder. Earlier backends without that decoder continue to use TypeScript.
+
+Use `readSharedSnappy` with up to four dedicated Workers when the browser can share Wasm memory. Each lane verifies one
+chunk at a time, while the range reader publishes verified chunks in frame order. The
+[Snappy guide](docs/archive/snappy.md#read-with-shared-wasm-workers) shows the Worker service and caller setup.
