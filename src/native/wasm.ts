@@ -20,7 +20,7 @@
  */
 import { isBytes, toView } from "../bytes.ts";
 import { blockBytes, fixedBatchBlocks, type FixedCandidateType, fixedCapacity, fixedRecords } from "../codec/match.ts";
-import { blockError } from "../codec/lz4/block.ts";
+import { blockError, LZ4_BLOCK_MAXIMUM } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
 import {
   admitDeflate,
@@ -165,6 +165,8 @@ interface ExportsType {
     grant: number,
     receipt: number,
   ): number;
+  opfs_lz4_encode_open?(): number;
+  opfs_lz4_encode?(handle: number, input: number, length: number, output: number, capacity: number): number;
   opfs_lz4_write_open?(
     source: number,
     output: number,
@@ -225,6 +227,12 @@ interface ExportsType {
   ): number;
 }
 
+/** A reusable LZ4 match table owned by one private Wasm instance. */
+export interface WasmLz4BlockWriterType extends Disposable {
+  /** Compress one block into caller-owned output. Zero requests a stored block and leaves output untouched. */
+  encode(source: Uint8Array, destination: Uint8Array): number;
+}
+
 /** Kernels in one Wasm instance. Dispose it to close its states. */
 export interface WasmNative extends Native, Disposable {
   /** Where the kernels run. */
@@ -261,6 +269,8 @@ export interface WasmNative extends Native, Disposable {
   readonly createCrc64: () => Crc64Check;
   /** Opens a SHA-256 digest. */
   readonly createSha256: () => Sha256Digest;
+  /** Open reusable match scratch when this artifact provides independent block encoding. */
+  readonly createLz4BlockWriter?: () => WasmLz4BlockWriterType;
   /** The LZ4 block decoder and XXH32. */
   readonly lz4: Lz4Kernel;
   /** The BZip2 block phases. */
@@ -586,6 +596,44 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     return sequence;
   });
 
+  const openLz4BlockWriter = exports.opfs_lz4_encode_open;
+  const encodeLz4Block = exports.opfs_lz4_encode;
+  const createLz4BlockWriter = openLz4BlockWriter && encodeLz4Block && (() => {
+    live();
+    const handle = openLz4BlockWriter() >>> 0;
+    const { shut } = state(handle, 0);
+    let closed = false;
+    const writer: WasmLz4BlockWriterType = {
+      encode(source, destination) {
+        live();
+        if (closed) throw new TypeError("The LZ4 block writer is closed.");
+        if (
+          !isBytes(source) || !isBytes(destination) || source.length < 13 ||
+          source.length > LZ4_BLOCK_MAXIMUM || destination.length > LZ4_BLOCK_MAXIMUM
+        ) {
+          throw new RangeError("Invalid LZ4 encode block spans.");
+        }
+        return call([source], destination.length, ([pointer], target) => {
+          const memory = exports.memory.buffer;
+          // Initialize the output range before Rust borrows it as a byte slice.
+          const output = new Uint8Array(memory, target, destination.length);
+          output.fill(0);
+          const written = status(encodeLz4Block(handle, pointer!, source.length, target, output.length));
+          if (written >= source.length || written > output.length) throw new TypeError("Invalid LZ4 block extent.");
+          if (written) destination.set(output.subarray(0, written));
+          return written;
+        });
+      },
+      [Symbol.dispose]() {
+        closed = true;
+        collected.unregister(writer);
+        shut();
+      },
+    };
+    collected.register(writer, handle, writer);
+    return writer;
+  });
+
   const openLz4Writer = exports.opfs_lz4_write_open;
   const stepLz4Writer = exports.opfs_lz4_write_step;
   const createLz4Writer: CreateLz4Writer | undefined = openLz4Writer && stepLz4Writer && ((limits) => {
@@ -634,6 +682,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
+    ...(createLz4BlockWriter ? { createLz4BlockWriter } : {}),
     ...(prepare
       ? {
         prepareDeflateBatch: (source: Uint8Array, final: boolean, first: boolean) => prepareBatch(source, final, first),

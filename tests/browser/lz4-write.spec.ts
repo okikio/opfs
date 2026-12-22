@@ -94,14 +94,30 @@ test("the native LZ4 writer agrees across private scalar and SIMD Wasm deliverie
   }
 });
 
-for (const transport of ["transfer", "shared"] as const) {
-  test(`LZ4 write Workers preserve frame bytes with ${transport}`, async ({ page }) => {
+const writeDeliveries = [
+  ["portable", "typescript"],
+  ...["scalar", "simd"].flatMap((variant) => ["raw", "inline", "gzip"].map((delivery) => [variant, delivery])),
+];
+const writeCases = (["transfer", "shared"] as const).flatMap((transport) =>
+  writeDeliveries.map(([variant, delivery]) => ({ transport, variant, delivery }))
+);
+
+for (const options of writeCases) {
+  const { transport, variant, delivery } = options;
+  test(`LZ4 write Workers preserve frame bytes with ${variant} ${delivery} ${transport}`, async ({ page }) => {
     await page.goto(transport === "shared" ? "/tests/browser/fixtures/xz.html" : "/tests/browser/fixtures/index.html");
-    const observed = await page.evaluate(async (transport) => {
+    const observed = await page.evaluate(async ({ transport, variant, delivery }) => {
       const { createLz4Decoder, createLz4Encoder, createParallelLz4Encoder } = await import(
         "/src/codec/lz4/mod.ts" as string
       ) as typeof import("../../src/codec/lz4/mod.ts");
-      const plain = Uint8Array.from({ length: 3 * 65536 + 15 }, (_, index) => index % 131);
+      let random = 0x9fb8a4c3;
+      const plain = Uint8Array.from({ length: 3 * 65536 + 15 }, (_, index) => {
+        if (index < 65536 || index >= 2 * 65536) return index % 131;
+        random ^= random << 13;
+        random ^= random >>> 17;
+        random ^= random << 5;
+        return random;
+      });
       const open = () =>
         new ReadableStream<Uint8Array>({
           start(controller) {
@@ -124,7 +140,10 @@ for (const transport of ["transfer", "shared"] as const) {
         replyTimeoutMs: 8000,
         createWorker() {
           opened++;
-          const worker = new Worker("/tests/browser/fixtures/lz4-write.worker.ts", { type: "module" });
+          const worker = new Worker(
+            `/tests/browser/fixtures/lz4-write.worker.ts?variant=${variant}&delivery=${delivery}`,
+            { type: "module" },
+          );
           const listeners = new Map<EventListener, EventListener>();
           return {
             postMessage: worker.postMessage.bind(worker),
@@ -163,7 +182,7 @@ for (const transport of ["transfer", "shared"] as const) {
       });
       const lazy = !source.locked && opened === 0;
       const actual = new Uint8Array(await new Response(writer.stream).arrayBuffer());
-      const decoder = createLz4Decoder(new Blob([actual]).stream());
+      const decoder = createLz4Decoder(new Blob([actual]).stream(), { maxInputChunkBytes: actual.length });
       const decoded = new Uint8Array(await new Response(decoder.stream).arrayBuffer());
       return {
         lazy,
@@ -178,7 +197,7 @@ for (const transport of ["transfer", "shared"] as const) {
         receipt: await writer.finished,
         localReceipt: await local.finished,
       };
-    }, transport);
+    }, options);
     expect(observed).toMatchObject({
       lazy: true,
       opened: 2,

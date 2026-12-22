@@ -229,7 +229,30 @@ export const proofs: readonly ProofType[] = [
       ["mise", "run", "test:node", "--", "tests/codec/lz4-write-parallel.test.ts"],
       ["mise", "run", "test:deno", "--", "tests/codec/lz4-write-parallel.test.ts"],
       ["mise", "run", "test:bun", "--", "tests/codec/lz4-write-parallel.test.ts"],
-      ["mise", "run", "test:browser", "--", "lz4-write.spec.ts", "--grep", "write Workers"],
+      ["mise", "run", "test:browser", "--", "lz4-write.spec.ts", "--grep", "typescript"],
+    ],
+  },
+  {
+    id: "lz4-write-private-wasm-workers",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"]),
+    component: true,
+    scope:
+      "Private raw, inline and gzip-embedded Wasm matchers emit the same compressed and stored frame bytes with transferable input or ordinary shared buffers. Chromium, Firefox and WebKit hold the first reply until the second arrives, then validate ordered publication and cleanup.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-wasm", "lz4_block_writer"],
+      ["mise", "run", "check:wasm"],
+      [
+        "mise",
+        "run",
+        "test:browser",
+        "--",
+        "lz4-write.spec.ts",
+        "--grep",
+        "write Workers",
+        "--grep-invert",
+        "typescript",
+      ],
     ],
   },
   {

@@ -2506,6 +2506,8 @@
     "function opfs_finish",
     "function opfs_free",
     "function opfs_lz4_decode",
+    "function opfs_lz4_encode",
+    "function opfs_lz4_encode_open",
     "function opfs_lz4_measure",
     "function opfs_lz4_sequence_offer",
     "function opfs_lz4_sequence_open",
@@ -2534,6 +2536,8 @@
     "function opfs_finish",
     "function opfs_free",
     "function opfs_lz4_decode",
+    "function opfs_lz4_encode",
+    "function opfs_lz4_encode_open",
     "function opfs_lz4_measure",
     "function opfs_lz4_sequence_offer",
     "function opfs_lz4_sequence_open",
@@ -2600,6 +2604,7 @@
   "./native/wasm": [
     "function createWasmNative",
     "variable WASM_ABI_VERSION",
+    "interface WasmLz4BlockWriterType",
     "interface WasmNative",
     "typeAlias WasmSourceType"
   ],

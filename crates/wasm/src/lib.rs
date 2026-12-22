@@ -336,6 +336,69 @@ pub unsafe extern "C" fn opfs_lz4_write_step(
     })
 }
 
+/// Open scratch for successive independent block encodes. Close the handle with opfs_close.
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_lz4_encode_open() -> u32 {
+    let mut positions = Vec::new();
+    if positions.try_reserve_exact(opfs_core::lz4::MATCH_SLOTS).is_err() {
+        return 0;
+    }
+    positions.resize(opfs_core::lz4::MATCH_SLOTS, 0);
+    let Ok(positions) = positions.into_boxed_slice().try_into() else {
+        return 0;
+    };
+    STATES.with_borrow_mut(|table| table.open(State::Lz4BlockWriter(positions)))
+}
+
+/// Encode one LZ4 block. A positive result is the compressed length. Zero asks the caller to store the input.
+/// Negative values reject invalid lengths, ranges or handles. The destination is scratch on a zero result.
+///
+/// # Safety
+/// The input and output must be initialized, live, disjoint ranges of the specified lengths in this instance's
+/// memory. No other agent may modify the input or access the output during the call. Neither range may alias
+/// module state, which owns the match table. A zero-length destination may be null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_encode(
+    handle: u32,
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+) -> i32 {
+    use opfs_core::lz4::{MAX_BLOCK_BYTES, encode_block};
+    if !(13..=MAX_BLOCK_BYTES).contains(&(length as usize))
+        || capacity as usize > MAX_BLOCK_BYTES
+        || source.is_null()
+        || (capacity > 0 && destination.is_null())
+    {
+        return RANGE;
+    }
+    // Reject overlapping address ranges before forming either borrow.
+    let Some(source_end) = source.addr().checked_add(length as usize) else {
+        return RANGE;
+    };
+    let Some(output_end) = destination.addr().checked_add(capacity as usize) else {
+        return RANGE;
+    };
+    if capacity > 0 && source.addr() < output_end && destination.addr() < source_end {
+        return RANGE;
+    }
+    with_state(handle, |state| {
+        let State::Lz4BlockWriter(positions) = state else {
+            return STALE;
+        };
+        // SAFETY: the caller owns both initialized ranges and guarantees exclusive destination access.
+        // The overlap check above ensures that valid input and output spans do not alias each other.
+        let bytes = unsafe { std::slice::from_raw_parts(source, length as usize) };
+        let output = if capacity == 0 {
+            &mut []
+        } else {
+            unsafe { std::slice::from_raw_parts_mut(destination, capacity as usize) }
+        };
+        encode_block(bytes, output, positions).map_or(0, |written| written as i32)
+    })
+}
+
 /// Measures one LZ4 block at `ptr` that follows `history` bytes of earlier output, without writing it.
 ///
 /// Returns the decoded size, which is at most `maximum`, `opfs_core::lz4::ERROR_BASE - e` for block error `e`, or
@@ -543,7 +606,8 @@ pub extern "C" fn opfs_update(handle: u32, ptr: *const u8, len: usize) -> i32 {
             | State::DeflateWriter(_)
             | State::Lz4Frame(_)
             | State::Lz4Sequence(_)
-            | State::Lz4Writer(_) => {
+            | State::Lz4Writer(_)
+            | State::Lz4BlockWriter(_) => {
                 return STALE;
             }
         }
@@ -565,7 +629,8 @@ pub extern "C" fn opfs_reset(handle: u32) -> i32 {
             | State::DeflateWriter(_)
             | State::Lz4Frame(_)
             | State::Lz4Sequence(_)
-            | State::Lz4Writer(_) => {
+            | State::Lz4Writer(_)
+            | State::Lz4BlockWriter(_) => {
                 return STALE;
             }
         }
@@ -586,7 +651,8 @@ pub extern "C" fn opfs_finish(handle: u32, out: *mut u8) -> i32 {
         | State::DeflateWriter(_)
         | State::Lz4Frame(_)
         | State::Lz4Sequence(_)
-        | State::Lz4Writer(_) => STALE,
+        | State::Lz4Writer(_)
+        | State::Lz4BlockWriter(_) => STALE,
     })
 }
 
@@ -1158,6 +1224,50 @@ mod tests {
         assert!(!ptr.is_null());
         opfs_free(ptr, 16);
         assert!(opfs_alloc(0).is_null());
+    }
+
+    #[test]
+    fn lz4_block_writer_checks_ranges_and_reuses_scratch() {
+        let input = [42_u8; 4096];
+        let mut output = [0_u8; 4096];
+        let mut decoded = [0_u8; 4096];
+        let handle = opfs_lz4_encode_open();
+        assert_ne!(handle, 0);
+        // SAFETY: the input and destination are valid disjoint stack arrays.
+        let encode = |handle, source: &[u8], destination: &mut [u8]| unsafe {
+            opfs_lz4_encode(
+                handle,
+                source.as_ptr(),
+                source.len() as u32,
+                destination.as_mut_ptr(),
+                destination.len() as u32,
+            )
+        };
+        let size = encode(handle, &input, &mut output);
+        assert!(size > 0);
+        assert_eq!(
+            opfs_lz4_decode(
+                output.as_ptr(),
+                size as usize,
+                std::ptr::null(),
+                0,
+                decoded.as_mut_ptr(),
+                decoded.len(),
+            ),
+            OK
+        );
+        assert_eq!(input, decoded);
+        assert_eq!(encode(handle, &input, &mut output[..1]), 0);
+        assert_eq!(encode(handle, &input[..12], &mut output), RANGE);
+        // SAFETY: provide a single live range; the ABI checks for overlap before forming either slice.
+        let pointer = output.as_mut_ptr();
+        assert_eq!(
+            unsafe { opfs_lz4_encode(handle, pointer, 20, pointer.add(1), 30) },
+            RANGE
+        );
+        assert_eq!(encode(handle, &input, &mut output), size);
+        assert_eq!(opfs_close(handle), OK);
+        assert_eq!(encode(handle, &input, &mut output), STALE);
     }
 
     #[test]

@@ -32,6 +32,8 @@ pub enum State {
     Lz4Sequence(Box<StreamingSequence>),
     /// An independent modern LZ4 writer.
     Lz4Writer(Box<StreamingEncoder>),
+    /// Match positions reused by independent block jobs.
+    Lz4BlockWriter(Box<[u32; crate::lz4::MATCH_SLOTS]>),
     /// A BZip2 block decoder.
     Bzip(Box<Bzip>),
     /// An LZMA or LZMA2 decoder.

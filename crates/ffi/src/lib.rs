@@ -266,7 +266,8 @@ pub extern "C" fn opfs_update(handle: u32, ptr: *const u8, len: usize) -> i32 {
                 | State::DeflateWriter(_)
                 | State::Lz4Frame(_)
                 | State::Lz4Sequence(_)
-                | State::Lz4Writer(_) => {
+                | State::Lz4Writer(_)
+                | State::Lz4BlockWriter(_) => {
                     return STALE;
                 }
             }
@@ -290,7 +291,8 @@ pub extern "C" fn opfs_reset(handle: u32) -> i32 {
                 | State::DeflateWriter(_)
                 | State::Lz4Frame(_)
                 | State::Lz4Sequence(_)
-                | State::Lz4Writer(_) => {
+                | State::Lz4Writer(_)
+                | State::Lz4BlockWriter(_) => {
                     return STALE;
                 }
             }
@@ -315,7 +317,8 @@ pub extern "C" fn opfs_finish(handle: u32, out: *mut u8, capacity: usize) -> i32
                 | State::DeflateWriter(_)
                 | State::Lz4Frame(_)
                 | State::Lz4Sequence(_)
-                | State::Lz4Writer(_) => {
+                | State::Lz4Writer(_)
+                | State::Lz4BlockWriter(_) => {
                     return STALE;
                 }
             };

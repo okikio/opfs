@@ -2,6 +2,7 @@
 import { close } from "../../close.ts";
 import { resolveKernels } from "../../native/mod.ts";
 import type { Lz4Kernel, Native } from "../../native/types.ts";
+import type { WasmLz4BlockWriterType, WasmNative } from "../../native/wasm.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import { blockError, LZ4_BLOCK_MAXIMUM, sequences } from "./block.ts";
 import { Lz4MatchTable } from "./encode.ts";
@@ -307,12 +308,41 @@ interface EncodeReplyType {
   readonly bytes?: Uint8Array<ArrayBuffer>;
 }
 
-/** Run the TypeScript matcher on a dedicated Worker. The returned function removes the listener. */
-export function serveLz4EncodeWorker(scope: ScopeType): () => void {
+/**
+ * Register one dedicated Worker. Omit the initializer to use the TypeScript matcher.
+ * The service lazily acquires and owns a private Wasm instance when an initializer is supplied.
+ * Calling the returned function drops the listener and releases the instance and match scratch.
+ */
+export function serveLz4EncodeWorker(
+  scope: ScopeType,
+  initialize?: () => WasmNative | Promise<WasmNative>,
+): () => void {
+  let stopped = false;
+  let busy = false;
+  let native: WasmNative | undefined;
+  let writer: WasmLz4BlockWriterType | undefined;
+  const open = async (): Promise<WasmLz4BlockWriterType | undefined> => {
+    if (!initialize || writer) return writer;
+    const loaded = await initialize();
+    if (stopped) {
+      loaded[Symbol.dispose]();
+      return undefined;
+    }
+    try {
+      writer = loaded.createLz4BlockWriter?.();
+      if (!writer) throw new TypeError("This Wasm module has no LZ4 block writer.");
+      native = loaded;
+      return writer;
+    } catch (reason) {
+      loaded[Symbol.dispose]();
+      throw reason;
+    }
+  };
   let matches: Lz4MatchTable | undefined;
   let scratch = new Uint8Array();
-  const receive = ({ data }: MessageEvent<EncodeJobType>) => {
-    if (data?.kind !== encodeOperation) return;
+  const receive = async ({ data }: MessageEvent<EncodeJobType>) => {
+    if (data?.kind !== encodeOperation || stopped || busy) return;
+    busy = true;
     const { sequence, inputBytes } = data;
     try {
       if (!Number.isInteger(inputBytes) || inputBytes < 13 || inputBytes > LZ4_BLOCK_MAXIMUM) {
@@ -324,7 +354,9 @@ export function serveLz4EncodeWorker(scope: ScopeType): () => void {
         if (Atomics.compareExchange(state, 0, ready, running) !== ready) {
           throw new TypeError("The shared LZ4 block was not published.");
         }
-        const written = (matches ??= new Lz4MatchTable()).encode(input, output);
+        const backend = initialize ? await open() : undefined;
+        if (stopped) return;
+        const written = (backend ?? (matches ??= new Lz4MatchTable())).encode(input, output);
         Atomics.store(state, 0, complete);
         scope.postMessage({ sequence, written } satisfies EncodeReplyType);
         return;
@@ -333,8 +365,10 @@ export function serveLz4EncodeWorker(scope: ScopeType): () => void {
       if (!(input instanceof Uint8Array) || !(input.buffer instanceof ArrayBuffer) || input.length !== inputBytes) {
         throw new TypeError("Invalid LZ4 encode job.");
       }
+      const backend = initialize ? await open() : undefined;
+      if (stopped) return;
       if (scratch.length < inputBytes) scratch = new Uint8Array(inputBytes);
-      const written = (matches ??= new Lz4MatchTable()).encode(input, scratch);
+      const written = (backend ?? (matches ??= new Lz4MatchTable())).encode(input, scratch);
       const bytes = written > 0
         ? scratch.slice(0, written)
         : input.byteOffset === 0 && input.length === input.buffer.byteLength
@@ -342,14 +376,24 @@ export function serveLz4EncodeWorker(scope: ScopeType): () => void {
         : input.slice();
       scope.postMessage({ sequence, written, bytes } satisfies EncodeReplyType, [bytes.buffer]);
     } catch {
-      scope.postMessage({ sequence } satisfies EncodeReplyType);
+      if (!stopped) scope.postMessage({ sequence } satisfies EncodeReplyType);
+    } finally {
+      busy = false;
     }
   };
   scope.addEventListener("message", receive);
   return () => {
+    if (stopped) return;
+    stopped = true;
     scope.removeEventListener("message", receive);
-    scratch = new Uint8Array();
-    matches = undefined;
+    try {
+      writer?.[Symbol.dispose]();
+    } finally {
+      native?.[Symbol.dispose]();
+      writer = native = undefined;
+      scratch = new Uint8Array();
+      matches = undefined;
+    }
   };
 }
 
@@ -364,7 +408,7 @@ function writtenBytes(reply: EncodeReplyType, index: number, inputBytes: number)
   return written;
 }
 
-/** Work and transport options for a parallel TypeScript encoder. */
+/** Work and transport options for the parallel encoder. The Worker service chooses its matcher. */
 export interface ParallelLz4EncoderOptionsType
   extends Lz4WorkerOptionsType, Omit<Lz4EncoderOptionsType, "encoderBackend" | "native"> {}
 

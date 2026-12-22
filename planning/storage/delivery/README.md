@@ -84,8 +84,9 @@ and content checksums, and optional declared size. The portable TypeScript proof
 output with liblz4. The Rust writer reproduces the same fixtures through caller-owned scratch, allocation-backed
 scratch, native SIMD match extension and scalar or SIMD WASI. C ABI, Node-API and raw, inline and gzip-embedded private
 Wasm expose the same Rust writer with validated span receipts. The TypeScript writer also runs independent blocks in
-ordered dedicated Workers with transferable buffers or ordinary shared buffers. The caller owns frame order, checksums
-and aggregate admission. Private Wasm Workers, shared Wasm linear-memory lanes and Cargo native writer threads remain
+ordered dedicated Workers with transferable buffers or ordinary shared buffers. TypeScript or private scalar and SIMD
+Wasm matchers run in these Workers. Raw, inline and gzip-embedded private Wasm support both transports. The caller owns
+frame order, checksums and aggregate admission. Shared Wasm linear-memory lanes and Cargo native writer threads remain
 open.
 
 Restricted WARC reads index exact gzip member boundaries in one pass. The WACZ check finds one target in a ZipNum block,

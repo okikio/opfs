@@ -6,6 +6,8 @@ import {
   createParallelLz4Encoder,
   serveLz4EncodeWorker,
 } from "#src/codec/lz4/mod.ts";
+import { createRawEmbeddedWasmNative } from "#src/native/embedded-raw.ts";
+import type { WasmNative } from "#src/native/wasm.ts";
 import { expectBytes } from "#tests/harness/bytes.ts";
 
 const first = new Uint8Array(65536).fill(35);
@@ -183,4 +185,40 @@ it("writes deliberate stored frames without acquiring Workers", async () => {
   await new Response(writer.stream).arrayBuffer();
   expect(await writer.finished).toMatchObject({ status: "complete", compressedBlocks: 0, storedBlocks: 3 });
   expect(input.locked).toBe(false);
+});
+
+it("disposes an instance that resolves after the encode Worker service stops", { timeout: 3000 }, async () => {
+  using native = await createRawEmbeddedWasmNative();
+  const started = Promise.withResolvers<void>();
+  const initialize = Promise.withResolvers<WasmNative>();
+  const disposed = Promise.withResolvers<void>();
+  const { port1, port2 } = new MessageChannel();
+  const stop = serveLz4EncodeWorker(port2, () => {
+    started.resolve();
+    return initialize.promise;
+  });
+  port1.start();
+  port2.start();
+  try {
+    const bytes = first.slice();
+    port1.postMessage({ kind: "lz4-write-block", sequence: 0, inputBytes: bytes.length, bytes }, [bytes.buffer]);
+    await started.promise;
+    stop();
+    initialize.resolve({
+      ...native,
+      createLz4BlockWriter() {
+        throw new Error("A released service needs no match scratch.");
+      },
+      [Symbol.dispose]() {
+        native[Symbol.dispose]();
+        disposed.resolve();
+      },
+    });
+    await disposed.promise;
+    expect(() => native.createLz4BlockWriter?.()).toThrow("disposed");
+  } finally {
+    stop();
+    port1.close();
+    port2.close();
+  }
 });
