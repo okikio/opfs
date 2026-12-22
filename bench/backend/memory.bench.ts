@@ -61,7 +61,8 @@ try {
   bench("memory/driver: 64 KiB encode + set + get + decode", async () => {
     await store.set({ ...record, data: encodeBase64(payload) });
     const value = await store.get(record.path);
-    if (value?.kind !== "file") throw new Error("Memory benchmark lost its file.");
+    // The driver returns a union. This lane measures only file records, whose payload can be decoded.
+    if (value?.kind !== "file") throw new Error("The stored record cannot be read as a file.");
     do_not_optimize(decodeBase64(value.data));
   });
 

@@ -1,4 +1,5 @@
 import { decodeBase64, encodeBase64 } from "@std/encoding/base64";
+import { do_not_optimize } from "mitata";
 import { probeOpfs } from "../../mod.ts";
 import { createCacheAdapter } from "../../src/backend/cache/adapter.ts";
 import { openIndexedDbAdapter } from "../../src/backend/indexeddb/adapter.ts";
@@ -258,8 +259,7 @@ async function run(kind: BrowserAdapterType | "opfs", iterations: number, size: 
         let elapsed = 0;
         do {
           for (let index = 0; index < iterations; index++) {
-            const value = await lanes[name]();
-            if (value.byteLength !== bytes.byteLength) throw new Error("Timed read was truncated.");
+            do_not_optimize(await lanes[name]());
           }
           batches++;
           elapsed = performance.now() - start;

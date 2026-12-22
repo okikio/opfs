@@ -40,6 +40,11 @@ if (argv[2] === "--sample") {
   console.log(JSON.stringify(await sample(memory, variant, delivery)));
 } else {
   const entry = fileURLToPath(import.meta.url);
+  // Keep artifact inspection in the coordinator so it cannot warm the timed child.
+  const [privateArtifacts, sharedArtifacts] = await Promise.all([
+    import("#src/native/bytes.ts"),
+    import("#src/native/shared/bytes.ts"),
+  ]);
   const rounds = 15;
   const samples = [];
   // Alternate delivery order to spread host and filesystem cache effects across both paths.
@@ -53,7 +58,15 @@ if (argv[2] === "--sample") {
             timeout: 30_000,
           });
           const observation: Awaited<ReturnType<typeof sample>> = JSON.parse(output);
-          samples.push({ memory, variant, delivery, ...observation });
+          const artifact = (memory === "shared" ? sharedArtifacts : privateArtifacts).embedded[variant];
+          samples.push({
+            memory,
+            variant,
+            delivery,
+            wasmBytes: artifact.size,
+            wasmSha256: artifact.digest,
+            ...observation,
+          });
         }
       }
     }

@@ -27,6 +27,7 @@ for (const profile of fixture.profiles) {
     if (!bytes || bytes.length > options.maxBytes) throw new Error("Benchmark block absent or over cap");
     return bytes;
   };
+  // Lookup returns a union. Narrow each result before calling its directory or file operation.
   const selected = async (name: string, cache = 4194304): Promise<UnixfsFile> => {
     const root = await openUnixfs(profile.cid, reader, { ...allowance, subtle, maxCacheBytes: cache });
     if (root.kind !== "directory") throw new Error("Expected native directory");
