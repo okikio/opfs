@@ -46,4 +46,8 @@ all selections succeed.
 Private scalar and SIMD Wasm loaders read positional batches from an async stable byte source. The raw, inline and
 gzip-embedded builds pull only the planned source ranges, and a failed or cancelled batch returns no previews.
 
+Read positional XAR batches in a dedicated Worker with `readXarBatchWorker`. Keep the byte source with the caller and
+transfer exact ranges or use one reusable SharedArrayBuffer slot. The Worker can decode in pure TypeScript or private
+Wasm. Use `archive.readBatch` to run the portable path directly.
+
 See the [XAR guide](docs/archive/xar.md) for caller-owned resources, finite work and unsupported profiles.

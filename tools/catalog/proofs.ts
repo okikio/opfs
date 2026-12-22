@@ -2108,6 +2108,28 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "xar-positional-batch-portable",
+    records: ["archive-xar"],
+    lanes: ["ts_direct"],
+    component: true,
+    scope:
+      "The portable archive preflights ordered member work and returns independently owned previews from a sparse source beyond 4 GiB.",
+    commands: [["node", "--test", "tests/archive/xar.test.ts"]],
+  },
+  {
+    id: "xar-positional-batch-workers",
+    records: ["archive-xar"],
+    lanes: [
+      "ts_transfer_workers",
+      "ts_sab_workers",
+      ...wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"]),
+    ],
+    component: true,
+    scope:
+      "Chromium, Firefox and WebKit execute positional XAR batches in portable and private Wasm Workers over transferred ranges and a bounded SharedArrayBuffer slot. Tests observe sparse offsets, verified XZ previews, late source failure and cancellation.",
+    commands: [["mise", "run", "test:browser", "--", "xar-positional-worker.spec.ts"]],
+  },
+  {
     id: "xar-workers",
     records: ["archive-xar"],
     lanes: [

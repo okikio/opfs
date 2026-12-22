@@ -129,6 +129,12 @@ export class XarBudget {
   output(count: number): void {
     this.work.output(count);
   }
+  /** Reserve one complete physical extent before its collection starts. */
+  admitSource(length: number, requests: number): void {
+    assertAtMost(length, this.limits.maxSourceBytes - this.inspect().sourceBytes, "XAR source bytes");
+    assertAtMost(requests, this.limits.maxRequests - this.inspect().requests, "XAR requests");
+    this.admit(length, requests);
+  }
   admit(length: number, requests: number): void {
     this.#reserve("sourceBytes", length);
     this.#sourceCredit += length;
@@ -137,10 +143,8 @@ export class XarBudget {
   }
 }
 /** Read source chunks into one admitted destination; native source buffers remain borrowed. */
-export async function collect(work: XarBudget, offset: number, length: number): Promise<Uint8Array> {
-  assertAtMost(length, work.limits.maxSourceBytes - work.inspect().sourceBytes, "XAR source bytes");
-  assertAtMost(Math.ceil(length / 65536), work.limits.maxRequests - work.inspect().requests, "XAR requests");
-  work.admit(length, Math.ceil(length / 65536));
+export async function collect(work: XarBudget, offset: number, length: number, admitted = false): Promise<Uint8Array> {
+  if (!admitted) work.admitSource(length, Math.ceil(length / 65536));
   const output = new Uint8Array(length);
   for (let done = 0; done < length;) {
     const chunk = await work.read(offset + done, Math.min(65536, length - done));

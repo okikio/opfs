@@ -32,6 +32,8 @@ export {
   type XarWorkerOptionsType,
   type XarWorkerSelectionType,
 } from "./worker.ts";
+export { readXarBatchWorker, serveXarBatchWorker, type XarBatchWorkerBackendType } from "./batch-worker.ts";
+export type { XarBatchItemType } from "../../native/xar.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatErrorCodeType } from "../../format/error.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
@@ -281,6 +283,8 @@ export async function openXar(input: ByteSource, options: XarOpenOptionsType = {
 
 export type {
   XarArchive,
+  XarBatchOptionsType,
+  XarBatchSelectionType,
   XarChecksumStatusType,
   XarChecksumType,
   XarEntryType,

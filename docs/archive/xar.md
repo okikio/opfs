@@ -310,6 +310,24 @@ export async function previewXar(archive: Uint8Array): Promise<Uint8Array> {
 }
 ```
 
+Use `readXarBatchWorker(source, selections, { createWorker, transport, signal })` to read ordered previews from a large
+stable source in a dedicated Worker. Install `serveXarBatchWorker` in its entrypoint. Pass an explicit `SubtleCrypto`
+for the pure TypeScript decoder or an `openNative` factory returning a private Wasm instance. The portable decoder also
+exposes `archive.readBatch` directly using entry IDs.
+
+The caller keeps the `ByteSource` and services one request at a time over a private `MessagePort`. Each request is at
+most 64 KiB. The default transfer mode sends an owned copy of each range. The optional `shared` transport reuses one 64
+KiB slot with an atomic handoff and needs cross-origin isolation in browsers. Both return independently owned previews.
+A source failure rejects with its original reason. Cancellation, timeout or refusal closes both endpoints, retires the
+Worker and aborts the signal passed to an in-flight source read. The caller still owns disposal of the source itself.
+
+```ts
+import { serveXarBatchWorker } from "@okikio/opfs/archive/xar";
+import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
+
+serveXarBatchWorker(globalThis, { openNative: () => createEmbeddedWasmNative("scalar") });
+```
+
 For imported shared Wasm memory, install `serveSharedXarWorker(globalThis)` in the entrypoint and pass its Worker
 factory and a compiled shared module to `readSharedXar` from `@okikio/opfs/native/shared`. One Worker lane reads the
 selection on its own stack. The host publishes input and checks atomic completion before copying the output and receipt.

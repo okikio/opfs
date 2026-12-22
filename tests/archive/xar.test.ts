@@ -38,6 +38,39 @@ function authored(files = file(data()), bytes = encode("abc"), extra = ""): Uint
   return out;
 }
 describe("Apple-profile XAR1 bounded heap preview", () => {
+  it("preflights portable batches before payload reads and returns independent previews in order", async () => {
+    const prefix = await readFile(new URL("../../crates/core/tests/fixtures/xar/sparse-prefix.xar", import.meta.url));
+    const member = prefix.length + 2 ** 32 + 123;
+    const events: [number, number][] = [];
+    const reason = { status: "expired source" };
+    const archive = await open({
+      size: member + 65553,
+      stability: "caller",
+      async read(offset, length) {
+        events.push([offset, length]);
+        if (offset < prefix.length) return prefix.subarray(offset, offset + length);
+        if (offset === member + 65536) throw reason;
+        return new Uint8Array(length).fill(offset === member + 8 ? 65 : 66);
+      },
+    });
+    const first = { id: 0, offset: 8, length: 4 };
+    const second = { id: 0, offset: 4, length: 1 };
+    events.length = 0;
+    await expect(archive.readBatch([first, second], { maxSourceBytes: 4 })).rejects.toThrow("Aggregate sourceBytes");
+    await expect(archive.readBatch([first, { ...second, offset: 65553 }])).rejects.toThrow(RangeError);
+    expect(events).toEqual([]);
+    const results = await archive.readBatch([first, second, first]);
+    expect(results.map(({ bytes }) => bytes)).toEqual([
+      Uint8Array.of(65, 65, 65, 65),
+      Uint8Array.of(66),
+      Uint8Array.of(65, 65, 65, 65),
+    ]);
+    expect(results[0]!.bytes.buffer).not.toBe(results[2]!.bytes.buffer);
+    events.length = 0;
+    await expect(archive.readBatch([first, { ...second, offset: 0, length: 65553 }, second])).rejects.toBe(reason);
+    expect(events).toEqual([[member + 8, 4], [member, 65536], [member + 65536, 17]]);
+  });
+
   it("matches unmodified native producers and independently checked authored member bytes", async () => {
     expect(fixture.producer).toBe("xar 1.8dev");
     for (const object of fixture.objects) {

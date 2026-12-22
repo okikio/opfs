@@ -79,6 +79,16 @@ export interface XarReadOptionsType extends FormatLimitsType {
   readonly verify?: boolean;
 }
 
+/** Exact decoded range in an already opened archive. */
+export interface XarBatchSelectionType {
+  readonly id: number;
+  readonly offset: number;
+  readonly length: number;
+}
+
+/** Work limits and checksum policy for a batch. */
+export type XarBatchOptionsType = Omit<XarReadOptionsType, "offset" | "length">;
+
 /** TOC, stored data and decoded data have distinct checksum scopes. */
 export interface XarReadType {
   /** The bytes that were read. The caller owns them. */
@@ -116,6 +126,8 @@ export interface XarArchive {
    * @param options Limits and cancellation for this read.
    */
   read(id: number, options?: XarReadOptionsType): Promise<XarReadType>;
+  /** Preflight the known member work and return owned results only after the whole batch succeeds. */
+  readBatch(selections: readonly XarBatchSelectionType[], options?: XarBatchOptionsType): Promise<XarReadType[]>;
   /** Stored regular files only. Returned source supplies no per-read member checksum guarantee. */
   source(id: number, options?: Omit<XarReadOptionsType, "verify">): ByteSource;
 }

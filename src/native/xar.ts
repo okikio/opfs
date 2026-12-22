@@ -130,8 +130,8 @@ export function admitXarBatch(
   return { bytes, workers, ...packXarBatch(items, options) };
 }
 
-/** Capture paths and ranges in an owned wire packet before invoking native code. */
-export function packXarBatch(items: readonly XarBatchItemType[], options: Parameters<XarBatchReadAt>[2]) {
+/** Capture exact paths and bounded output lengths before crossing a host boundary. */
+export function admitXarBatchItems(items: readonly XarBatchItemType[]) {
   if (!Array.isArray(items)) throw new TypeError("XAR batch selections must be an array.");
   const count = items.length;
   if (!Number.isInteger(count) || count < 1 || count > 64) {
@@ -146,10 +146,17 @@ export function packXarBatch(items: readonly XarBatchItemType[], options: Parame
     if (length > maxXarBufferedOutputBytes - payload) {
       throw new FormatError("budget-exceeded", "XAR batch output exceeds the buffered profile.");
     }
-    selections.push({ key, offset, length });
+    selections.push({ path, key, offset, length });
     width += 16 + key.length;
     payload += length;
   }
+  return { selections, width, payload };
+}
+
+/** Encode the admitted selections in the native batch packet. */
+export function packXarBatch(items: readonly XarBatchItemType[], options: Parameters<XarBatchReadAt>[2]) {
+  const { selections, width, payload } = admitXarBatchItems(items);
+  const count = selections.length;
   const request = new Uint8Array(width);
   const view = new DataView(request.buffer);
   view.setUint32(0, count, true);

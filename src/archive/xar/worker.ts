@@ -200,7 +200,7 @@ async function run<Result>(
       replyTimeoutMs,
       (reply: ReplyType) => {
         if (reply?.kind !== task.kind) throw new TypeError("Invalid XAR Worker reply.");
-        if ("error" in reply) refuse(reply.error);
+        if ("error" in reply) refuseXarWorker(reply.error);
         return receive(reply);
       },
       transfers,
@@ -216,7 +216,7 @@ async function run<Result>(
 }
 
 /** Preserve known error categories without giving the endpoint the caller's error authority. */
-function refuse(error: FormatErrorCodeType | "range" | "worker"): never {
+export function refuseXarWorker(error: FormatErrorCodeType | "range" | "worker"): never {
   switch (error) {
     case "range":
       throw new RangeError("XAR Worker could not select the member range.");
@@ -233,9 +233,17 @@ function refuse(error: FormatErrorCodeType | "range" | "worker"): never {
 /** Validate the selected bytes and their scoped evidence. */
 function selection(reply: Exclude<ReplyType, { error: string }>, length: number): XarWorkerSelectionType {
   if (reply.kind !== kind) throw new TypeError("Invalid XAR Worker selection reply.");
+  return checkXarWorkerSelection(reply, length);
+}
+
+/** Validate one independently transferable preview from a Worker. */
+export function checkXarWorkerSelection(
+  reply: XarWorkerSelectionType,
+  length: number,
+): XarWorkerSelectionType {
   const states = ["not-provided", "pending", "verified"];
   if (
-    !(reply.bytes instanceof Uint8Array) || !isBuffer(reply.bytes.buffer) ||
+    !(reply?.bytes instanceof Uint8Array) || !isBuffer(reply.bytes.buffer) ||
     reply.bytes.byteOffset !== 0 || reply.bytes.byteLength !== length || reply.bytes.buffer.byteLength !== length ||
     !states.includes(reply.archived) || !states.includes(reply.extracted)
   ) throw new TypeError("Invalid XAR Worker selection.");

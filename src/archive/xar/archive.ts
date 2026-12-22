@@ -3,9 +3,11 @@ import { assertAtMost, assertInteger, createFormatLedger } from "../../format/bu
 import type { ByteSource } from "../../source.ts";
 import { assertExtent } from "../../source.ts";
 import { unsupported } from "../../format/error.ts";
-import type { FormatWorkType } from "../../format/budget.ts";
+import type { FormatLedger, FormatWorkType } from "../../format/budget.ts";
 import type {
   XarArchive,
+  XarBatchOptionsType,
+  XarBatchSelectionType,
   XarChecksumStatusType,
   XarEntryType,
   XarOpenOptionsType,
@@ -59,19 +61,64 @@ export class Archive implements XarArchive {
   }
 
   async read(id: number, call: XarReadOptionsType = {}): Promise<XarReadType> {
-    const { options, subtle, policy, heap } = this.#state;
+    const plan = this.#plan(id, { ...call });
+    plan.reserve();
+    return await plan.read();
+  }
+
+  async readBatch(
+    selections: readonly XarBatchSelectionType[],
+    call: XarBatchOptionsType = {},
+  ): Promise<XarReadType[]> {
+    if (!Array.isArray(selections)) throw new TypeError("XAR batch selections must be an array.");
+    const count = selections.length;
+    if (!Number.isInteger(count) || count < 1 || count > 64) {
+      throw new RangeError("XAR batches require 1 to 64 selections.");
+    }
     call = { ...call };
+    const admission = createFormatLedger(call);
+    const batch = createFormatLedger(call);
+    const plans = [];
+    for (let at = 0; at < count; at++) {
+      const { id, offset, length } = selections[at]!;
+      assertInteger(offset, "XAR batch offset");
+      assertInteger(length, "XAR batch length");
+      const plan = this.#plan(id, { ...call, offset, length }, batch);
+      admission.reserve("outputBytes", length);
+      admission.reserve("decodedBytes", plan.decoded);
+      admission.reserve("sourceBytes", plan.packed);
+      admission.reserve("requests", Math.ceil(plan.packed / 65536));
+      plans.push(plan);
+    }
+    // Reserve each known member cost before any source access. The codec can
+    // still charge additional work while decoding its admitted member.
+    for (const plan of plans) plan.reserve();
+    const results = [];
+    for (const plan of plans) results.push(await plan.read());
+    return results;
+  }
+
+  /** Capture one selection and its known work before contacting the source. */
+  #plan(id: number, call: XarReadOptionsType, batch?: FormatLedger) {
+    const { options, subtle, policy, heap } = this.#state;
     const item = this.#selected(id), extent = item.data?.extent;
     const size = extent?.size ?? 0, offset = call.offset ?? 0, length = call.length ?? size - offset;
     assertExtent(size, offset, length);
-    const work = this.#operation(call), signal = call.signal ?? options.signal;
+    const work = this.#operation(call, batch), signal = call.signal ?? options.signal;
     signal?.throwIfAborted();
     const archived = item.data?.archived, extracted = item.data?.extracted;
     let a: XarChecksumStatusType = archived ? "pending" : "not-provided",
       e: XarChecksumStatusType = extracted ? "pending" : "not-provided";
     if (!extent) {
-      work.output(length);
-      return { bytes: new Uint8Array(), archived: a, extracted: e, work: work.inspect() };
+      return {
+        packed: 0,
+        decoded: 0,
+        reserve: () => work.output(length),
+        read: () => {
+          signal?.throwIfAborted();
+          return Promise.resolve({ bytes: new Uint8Array(), archived: a, extracted: e, work: work.inspect() });
+        },
+      };
     }
     const stored = extent.encoding === "application/octet-stream";
     const bzip = extent.encoding === "application/x-bzip2";
@@ -91,33 +138,41 @@ export class Archive implements XarArchive {
     if (complete) assertAtMost(extent.length, (xz ? 32 : 64) * 1024 * 1024, "XAR stored member implementation bytes");
     const decodeBytes = complete ? size : length;
     if (complete) assertAtMost(size, policy.member, "XAR decoded member");
-    // Admit output and decoded/hash work before acquiring member buffers or source ranges.
-    work.output(length);
-    work.decoded(decodeBytes + (verify && archived ? extent.length : 0) + (verify && extracted ? size : 0));
-    const packed = await collect(
-      work,
-      heap + extent.offset + (complete ? 0 : offset),
-      complete ? extent.length : length,
-    );
-    let bytes = packed;
-    if (bzip) bytes = await unbzip(packed, size, work, signal);
-    else if (lzma) bytes = await unlzma(packed, size, work, signal);
-    else if (xz) bytes = await unxz(packed, size, work, signal);
-    else if (!stored) bytes = await inflate(packed, size, signal);
-    if (verify && archived) {
-      await check(packed, archived, subtle!, signal);
-      a = "verified";
-    }
-    if (verify && extracted) {
-      await check(bytes, extracted, subtle!, signal);
-      e = "verified";
-    }
-    signal?.throwIfAborted();
+    const packedLength = complete ? extent.length : length;
+    const packedOffset = heap + extent.offset + (complete ? 0 : offset);
+    const decoded = decodeBytes + (verify && archived ? extent.length : 0) + (verify && extracted ? size : 0);
     return {
-      bytes: complete ? bytes.slice(offset, offset + length) : bytes,
-      archived: a,
-      extracted: e,
-      work: work.inspect(),
+      packed: packedLength,
+      decoded,
+      reserve() {
+        work.output(length);
+        work.decoded(decoded);
+        work.admitSource(packedLength, Math.ceil(packedLength / 65536));
+      },
+      async read() {
+        signal?.throwIfAborted();
+        const packed = await collect(work, packedOffset, packedLength, true);
+        let bytes = packed;
+        if (bzip) bytes = await unbzip(packed, size, work, signal);
+        else if (lzma) bytes = await unlzma(packed, size, work, signal);
+        else if (xz) bytes = await unxz(packed, size, work, signal);
+        else if (!stored) bytes = await inflate(packed, size, signal);
+        if (verify && archived) {
+          await check(packed, archived, subtle!, signal);
+          a = "verified";
+        }
+        if (verify && extracted) {
+          await check(bytes, extracted, subtle!, signal);
+          e = "verified";
+        }
+        signal?.throwIfAborted();
+        return {
+          bytes: complete ? bytes.slice(offset, offset + length) : bytes,
+          archived: a,
+          extracted: e,
+          work: work.inspect(),
+        };
+      },
     };
   }
 
@@ -175,11 +230,12 @@ export class Archive implements XarArchive {
    * Builds the budget of one call. It charges the call's own limits, the archive's aggregate ledger and a call ledger
    * that is not the open ledger, so one ledger passed twice is charged once.
    */
-  #operation(call: XarReadOptionsType): XarBudget {
+  #operation(call: XarReadOptionsType, batch?: FormatLedger): XarBudget {
     const { source, options, reserve } = this.#state;
     const local = createFormatLedger(call);
     return new XarBudget(source, call, call.signal ?? options.signal, (kind, count) => {
       local.reserve(kind, count);
+      batch?.reserve(kind, count);
       reserve(kind, count);
       if (call.ledger && call.ledger !== options.ledger) call.ledger.reserve(kind, count);
     });
