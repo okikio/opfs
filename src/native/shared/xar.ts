@@ -1,4 +1,5 @@
 /** Read buffered XAR members in dedicated lanes of one imported-memory Wasm arena. @module */
+import { serveXarBatchLane } from "../../archive/xar/batch-worker.ts";
 import { close } from "../../close.ts";
 import { FormatError } from "../../format/error.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
@@ -16,6 +17,7 @@ import {
   type XarSelectionType,
 } from "../xar.ts";
 import { createSharedArena, openSharedLane, sharedBuffer, type SharedLaneType } from "./arena.ts";
+import { sharedXarBatchBackend } from "./xar-positional.ts";
 
 const operation = "opfs_xar_read";
 const kind = "xar-read";
@@ -83,7 +85,11 @@ export interface SharedXarOptionsType {
 
 /** Install a one-shot service on a dedicated Worker that trusts its owner and module. */
 export function serveSharedXarWorker(scope: ScopeType): () => void {
-  const stop = () => scope.removeEventListener("message", receive);
+  const stopBatch = serveXarBatchLane(scope, sharedXarBatchBackend);
+  const stop = () => {
+    scope.removeEventListener("message", receive);
+    stopBatch();
+  };
   const receive = ({ data }: MessageEvent<JobType | IndexJob>) => {
     if (data?.kind !== kind && data?.kind !== indexKind) return;
     stop();

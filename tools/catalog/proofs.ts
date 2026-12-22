@@ -1932,6 +1932,15 @@ export const proofs: readonly ProofType[] = [
       "Positional XAR index and selected reads preserve exact source receipts, wide offsets, and transport errors.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "xar", "xar_range"]],
   },
+  {
+    id: "xar-cargo-native-simd",
+    records: ["archive-xar"],
+    lanes: ["native_simd"],
+    component: true,
+    scope:
+      "Native Cargo with the SIMD feature checks XAR member bytes, exact source ranges and embedded XZ block integrity.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "xar,native-simd", "xar_"]],
+  },
   ...([
     ["native_threads", "xar,threads"],
     ["native_simd_threads", "xar,threads,native-simd"],
@@ -2164,6 +2173,15 @@ export const proofs: readonly ProofType[] = [
     scope:
       "Dedicated Workers return a verified Apple XAR index with heap offsets and attribute digests over transferred and shared input. Shared Wasm copies the committed packet before decoding.",
     commands: [["mise", "run", "test:browser", "--", "xar-index-worker.spec.ts"]],
+  },
+  {
+    id: "xar-positional-batch-shared-wasm",
+    records: ["archive-xar"],
+    lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
+    component: true,
+    scope:
+      "Two to four dedicated lanes share imported scalar or SIMD Wasm memory with file, inline and gzip delivery and either source transport. Tests observe sparse offsets, one physical TOC read, out-of-order completion, arena growth, and cleanup after source failure.",
+    commands: [["mise", "run", "test:browser", "--", "xar-shared-positional.spec.ts"]],
   },
   {
     id: "xar-shared-batch",

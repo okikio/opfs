@@ -328,6 +328,17 @@ import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
 serveXarBatchWorker(globalThis, { openNative: () => createEmbeddedWasmNative("scalar") });
 ```
 
+Use `readSharedXarBatchAt(source, ranges, { module, createWorker, transport, signal })` for up to four positional
+previews in imported shared Wasm memory. Install `serveSharedXarWorker` in the dedicated Worker entrypoint. The caller
+partitions one Wasm arena into separate stacks and TLS regions before starting the lanes. Each lane verifies the TOC and
+decodes one selection. The caller coalesces exact header and TOC reads across lanes and keeps the source and its
+credentials local.
+
+The imported Wasm memory needs cross-origin isolation. The `transport` option independently controls how Worker lanes
+get source ranges. It defaults to transferred buffers and also supports a separate SharedArrayBuffer slot per lane. Each
+lane returns its own bytes and receipt. The batch waits for all lanes and publishes them in selection order. A failure
+cancels remaining reads, retires the Workers and discards the arena. A retry starts with fresh memory.
+
 For imported shared Wasm memory, install `serveSharedXarWorker(globalThis)` in the entrypoint and pass its Worker
 factory and a compiled shared module to `readSharedXar` from `@okikio/opfs/native/shared`. One Worker lane reads the
 selection on its own stack. The host publishes input and checks atomic completion before copying the output and receipt.

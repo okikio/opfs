@@ -2,7 +2,12 @@
 import { isBuffer, isBytes } from "../../bytes.ts";
 import { close } from "../../close.ts";
 import { FormatError, type FormatErrorCodeType } from "../../format/error.ts";
-import { admitXarBatchItems, type XarBatchItemType, type XarBatchReadSource } from "../../native/xar.ts";
+import {
+  admitXarBatchItems,
+  type XarBatchItemType,
+  type XarBatchReadSource,
+  type XarSelectionType,
+} from "../../native/xar.ts";
 import { assertExtent, type ByteSource, createSourceBudget } from "../../source.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import {
@@ -25,6 +30,7 @@ interface JobType {
   readonly verify: boolean;
   readonly port: MessagePort;
   readonly shared?: SharedArrayBuffer;
+  readonly lane?: unknown;
 }
 
 interface RangeType {
@@ -38,8 +44,11 @@ interface DeliveryType {
   readonly bytes?: ArrayBuffer;
 }
 
+type LaneSelection = XarWorkerSelectionType & Partial<Pick<XarSelectionType, "packedBytes" | "decodedBytes">>;
+type LaneResult = Omit<LaneSelection, "bytes"> & { readonly bytes: Uint8Array<ArrayBuffer> };
+
 type ReplyType =
-  | { readonly kind: typeof kind; readonly selections: XarWorkerSelectionType[] }
+  | { readonly kind: typeof kind; readonly selections: LaneSelection[] }
   | { readonly kind: typeof kind; readonly error: ErrorType };
 
 /** The Worker can use the portable reader or a disposable, positional Wasm reader. */
@@ -55,8 +64,19 @@ export type XarBatchWorkerBackendType =
 export async function readXarBatchWorker(
   source: ByteSource,
   items: readonly XarBatchItemType[],
-  { createWorker, transport = "transfer", verify = true, replyTimeoutMs = 30_000, signal }: XarWorkerOptionsType,
+  options: XarWorkerOptionsType,
 ): Promise<XarWorkerSelectionType[]> {
+  const results = await readXarBatchLane(source, items, options);
+  return results.map(({ bytes, archived, extracted }) => ({ bytes, archived, extracted }));
+}
+
+/** Send a batch with optional configuration for an imported-memory lane. */
+export async function readXarBatchLane(
+  source: ByteSource,
+  items: readonly XarBatchItemType[],
+  { createWorker, transport = "transfer", verify = true, replyTimeoutMs = 30_000, signal }: XarWorkerOptionsType,
+  lane?: unknown,
+): Promise<LaneResult[]> {
   signal?.throwIfAborted();
   const { size, stability } = source;
   assertExtent(size, 0, 0);
@@ -82,6 +102,7 @@ export async function readXarBatchWorker(
       size,
       items: selections.map(({ path, offset, length }) => ({ path, offset, length })),
       verify: verify !== false,
+      ...(lane === undefined ? {} : { lane }),
       ...(shared ? { shared } : {}),
     },
     createWorker,
@@ -97,7 +118,7 @@ async function runBatch(
   createWorker: () => DedicatedWorkerType,
   timeout: number,
   signal?: AbortSignal,
-): Promise<XarWorkerSelectionType[]> {
+): Promise<LaneResult[]> {
   const controller = new AbortController();
   const lifetime = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
   const { port1: host, port2: remote } = new MessageChannel();
@@ -164,7 +185,18 @@ async function runBatch(
         if (!Array.isArray(reply.selections) || reply.selections.length !== job.items.length) {
           throw new TypeError("Invalid XAR Worker batch width.");
         }
-        return Array.from(job.items, (item, at) => checkXarWorkerSelection(reply.selections[at]!, item.length));
+        return Array.from(job.items, (item, at) => {
+          const selection = reply.selections[at]!;
+          const preview = checkXarWorkerSelection(selection, item.length);
+          if (selection.packedBytes === undefined && selection.decodedBytes === undefined) return preview;
+          const { packedBytes, decodedBytes } = selection;
+          if (
+            packedBytes === undefined || decodedBytes === undefined ||
+            !Number.isSafeInteger(packedBytes) || packedBytes < 0 ||
+            !Number.isSafeInteger(decodedBytes) || decodedBytes < 0
+          ) throw new TypeError("Invalid XAR Worker batch receipt.");
+          return { ...preview, packedBytes, decodedBytes };
+        });
       },
       [remote],
     );
@@ -184,6 +216,14 @@ async function runBatch(
 
 /** Install the handler on an exclusive dedicated Worker endpoint. */
 export function serveXarBatchWorker(scope: ScopeType, backend: XarBatchWorkerBackendType): () => void {
+  return serveXarBatchLane(scope, () => backend);
+}
+
+/** Open the backend supplied by the owner of this lane after the job arrives. */
+export function serveXarBatchLane(
+  scope: ScopeType,
+  selectBackend: (lane: unknown) => XarBatchWorkerBackendType,
+): () => void {
   const stop = () => scope.removeEventListener("message", receive);
   const receive = async ({ data }: MessageEvent<JobType>) => {
     if (data?.kind !== kind) return;
@@ -195,7 +235,8 @@ export function serveXarBatchWorker(scope: ScopeType, backend: XarBatchWorkerBac
       const { selections } = admitXarBatchItems(data.items);
       const items = selections.map(({ path, offset, length }) => ({ path, offset, length }));
       const options = { verify: data.verify !== false };
-      let selectionsRead: XarWorkerSelectionType[];
+      let selectionsRead: LaneSelection[];
+      const backend = selectBackend(data.lane);
       if ("openNative" in backend) {
         using native = await backend.openNative();
         selectionsRead = await native.readXarBatchAt(source, items, options);
@@ -211,10 +252,15 @@ export function serveXarBatchWorker(scope: ScopeType, backend: XarBatchWorkerBac
         selectionsRead = await archive.readBatch(ranges, options);
       }
       const transfers: ArrayBuffer[] = [];
-      const owned = selectionsRead.map(({ bytes, archived, extracted }) => {
+      const owned = selectionsRead.map(({ bytes, archived, extracted, packedBytes, decodedBytes }) => {
         const output = Uint8Array.from(bytes);
         transfers.push(output.buffer);
-        return { bytes: output, archived, extracted };
+        return {
+          bytes: output,
+          archived,
+          extracted,
+          ...(packedBytes === undefined || decodedBytes === undefined ? {} : { packedBytes, decodedBytes }),
+        };
       });
       scope.postMessage({ kind, selections: owned } satisfies ReplyType, transfers);
     } catch (reason) {

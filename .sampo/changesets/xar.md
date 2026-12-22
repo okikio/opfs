@@ -50,4 +50,7 @@ Read positional XAR batches in a dedicated Worker with `readXarBatchWorker`. Kee
 transfer exact ranges or use one reusable SharedArrayBuffer slot. The Worker can decode in pure TypeScript or private
 Wasm. Use `archive.readBatch` to run the portable path directly.
 
+Use `readSharedXarBatchAt` for up to four positional previews in one imported Wasm memory. Each lane has its own stack
+and thread-local state. The caller keeps the byte source, and the batch discards its arena on failure.
+
 See the [XAR guide](docs/archive/xar.md) for caller-owned resources, finite work and unsupported profiles.

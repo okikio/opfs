@@ -240,12 +240,16 @@ function selection(reply: Exclude<ReplyType, { error: string }>, length: number)
 export function checkXarWorkerSelection(
   reply: XarWorkerSelectionType,
   length: number,
-): XarWorkerSelectionType {
+): XarWorkerSelectionType & { readonly bytes: Uint8Array<ArrayBuffer> } {
   const states = ["not-provided", "pending", "verified"];
   if (
     !(reply?.bytes instanceof Uint8Array) || !isBuffer(reply.bytes.buffer) ||
     reply.bytes.byteOffset !== 0 || reply.bytes.byteLength !== length || reply.bytes.buffer.byteLength !== length ||
     !states.includes(reply.archived) || !states.includes(reply.extracted)
   ) throw new TypeError("Invalid XAR Worker selection.");
-  return { bytes: reply.bytes, archived: reply.archived, extracted: reply.extracted };
+  return {
+    bytes: reply.bytes as Uint8Array<ArrayBuffer>,
+    archived: reply.archived,
+    extracted: reply.extracted,
+  };
 }
