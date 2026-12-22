@@ -218,6 +218,42 @@ decoded MiB/s, higher is better). The runner is noisy, so treat the numbers as r
 The gain is about 2.4 to 11 times. It is smallest on the short `.lzma` stream, where the decoder returns to TypeScript
 for each 64-byte lookahead refill, and largest on long matches, which the kernel copies in one loop.
 
+## Embedded Wasm size and compatibility
+
+The [Wasm build](../../tools/native/build.ts) compresses each binary with gzip level 9, then writes its Base64
+representation into a TypeScript module. The [embedded loader](../../src/native/compressed.ts) decodes the string,
+inflates it to the declared size and verifies the digest before compiling. The
+[`native/embedded-raw` entrypoint](../../src/native/embedded-raw.ts) supports hosts without a gzip stream. The
+[Compression Streams standard](https://compression.spec.whatwg.org/) exposes a format argument. Set compression strength
+in the build tool so that hosts only have to decompress the result.
+
+We compared the four packaged binaries at `7ec65bc1` on macOS ARM64 with Node 26.13.1 and Python 3.9.6. The baseline
+uses the package's gzip level 9 bytes. The Ascii85 candidate uses Python's `base64.a85encode` defaults. Serialize each
+encoded string with `JSON.stringify` to count quotes and escapes. Then compress the resulting literals with gzip level 6
+or Brotli quality 5 as proxies for HTTP delivery. These counts exclude module wrappers, decoder code and bundler
+transforms. Every candidate recovered the original bytes.
+
+| Wasm build     | Gzip 9 + Base64 literal | Gzip 9 + Ascii85 literal | Gzip transfer of Base64 literal | Gzip transfer of Ascii85 literal | Brotli 11 + Base64 literal |
+| -------------- | ----------------------: | -----------------------: | ------------------------------: | -------------------------------: | -------------------------: |
+| Private scalar |                 218,850 |                  210,030 |                         164,750 |                          169,759 |                    181,774 |
+| Private SIMD   |                 220,014 |                  211,110 |                         165,615 |                          170,610 |                    183,262 |
+| Shared scalar  |                 221,854 |                  212,975 |                         167,004 |                          172,116 |                    183,746 |
+| Shared SIMD    |                 223,386 |                  214,348 |                         168,108 |                          173,247 |                    185,798 |
+
+Ascii85 saved about 4% of the JavaScript literal but added about 3% after HTTP-style compression with either codec.
+Brotli quality 11 saved about 17% on the binary and Base64 literal. The raw DEFLATE candidate saved 18 binary bytes per
+artifact by dropping gzip framing. Node's gzip `CompressionStream` produced outputs 83–102 bytes larger than the
+packaged gzip level 9 payloads.
+
+Playwright 1.66 recovered the exact Wasm digest and compiled all four gzip artifacts in Chromium 160, Firefox 162 and
+WebKit 27.2. Firefox and WebKit also recovered and compiled all four Brotli artifacts. Chromium 160 rejected
+`DecompressionStream("brotli")`. The comparison covers size and decoding support. Loader startup time and peak memory
+still need measurement before offering another embedded delivery.
+
+Use gzip plus Base64 for the default embedded delivery. Evaluate Brotli as an opt-in for hosts with Brotli stream
+support. Ascii85 is worth revisiting for an uncompressed distribution with a hard limit on JavaScript source size.
+Include the decoder and measure startup as well as the final packaged bytes before adding that option.
+
 ## Build the kernels
 
 The Rust workspace is at the repository root: `crates/core` holds the kernels, and `crates/wasm`, `crates/node` and
