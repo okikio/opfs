@@ -2,7 +2,6 @@
 import { deepStrictEqual, rejects } from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { Worker } from "node:worker_threads";
 import {
   compileEmbeddedSharedWasm,
   compileSharedWasm,
@@ -13,6 +12,7 @@ import { createByteSource } from "@okikio/opfs/source";
 import { assertBytes, fromBase64 } from "../bytes.mjs";
 import fixture from "../data/archive/snappy.json" with { type: "json" };
 import { finish } from "../finish.mjs";
+import { workers } from "./dedicated.mjs";
 
 const wire = fromBase64(fixture.wire);
 const first = new TextEncoder().encode("opfs".repeat(16384));
@@ -20,38 +20,6 @@ const last = new TextEncoder().encode("123456789");
 const input = new Uint8Array(first.length + last.length);
 input.set(first);
 input.set(last, first.length);
-
-/** Adapt a real thread to the Web Worker shape and record when OPFS joins it. */
-function workers(direction) {
-  const opened = new Set();
-  const retired = [];
-  return {
-    createWorker() {
-      const thread = new Worker(new URL("./snappy.mjs", import.meta.url), { workerData: direction });
-      const events = new EventTarget();
-      opened.add(thread);
-      let retirement;
-      thread.on("message", (data) => events.dispatchEvent(new MessageEvent("message", { data })));
-      thread.on("messageerror", () => events.dispatchEvent(new Event("messageerror")));
-      thread.on("error", () => events.dispatchEvent(new Event("error")));
-      return {
-        addEventListener: events.addEventListener.bind(events),
-        removeEventListener: events.removeEventListener.bind(events),
-        postMessage: (message, transfer) => thread.postMessage(message, transfer),
-        terminate() {
-          return retirement ??= Promise.resolve(thread.terminate()).then(() => retired.push(thread));
-        },
-      };
-    },
-    assertRetired() {
-      deepStrictEqual(retired.length, 2, direction + " must join both Workers");
-      deepStrictEqual(opened.size, 2, direction + " must use two separate Workers");
-    },
-    async cleanup() {
-      await Promise.all([...opened].filter((thread) => !retired.includes(thread)).map((thread) => thread.terminate()));
-    },
-  };
-}
 
 for (const variant of ["scalar", "simd"]) {
   for (const delivery of ["raw", "inline", "gzip"]) {
@@ -61,7 +29,7 @@ for (const variant of ["scalar", "simd"]) {
       const module = delivery === "raw"
         ? await compileSharedWasm(await readFile(url))
         : await compileEmbeddedSharedWasm(variant, delivery);
-      const writer = workers("write");
+      const writer = workers(new URL("./snappy.mjs", import.meta.url), "write");
       try {
         const packets = await Array.fromAsync(writeSharedSnappy(createByteSource(input), {
           module,
@@ -77,7 +45,7 @@ for (const variant of ["scalar", "simd"]) {
         await writer.cleanup();
       }
 
-      const reader = workers("read");
+      const reader = workers(new URL("./snappy.mjs", import.meta.url), "read");
       try {
         const chunks = await Array.fromAsync(readSharedSnappy(createByteSource(wire), {
           module,
@@ -100,7 +68,7 @@ it("packed shared Snappy rejects a corrupt second packet and joins both Workers"
   const module = await compileEmbeddedSharedWasm("simd", "gzip");
   const damaged = wire.slice();
   damaged[fixture.stored[0] + 4] ^= 1;
-  const reader = workers("read");
+  const reader = workers(new URL("./snappy.mjs", import.meta.url), "read");
   const cursor = readSharedSnappy(createByteSource(damaged), { module, createWorker: reader.createWorker, workers: 2 });
   const failures = [];
   try {

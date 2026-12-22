@@ -1787,6 +1787,18 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lzip-member-shared-wasm",
+    records: ["codec-lzip"],
+    lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
+    component: true,
+    scope:
+      "Select members by index with one imported Wasm memory and trusted dedicated Workers. Raw and embedded scalar/SIMD cases verify XZ Utils bytes, out-of-order replies, lane reuse, budget refusals, and retirement on CRC failure or cancellation.",
+    commands: [
+      ["mise", "run", "test:browser", "--", "lzip-shared.spec.ts"],
+      ["mise", "run", "check:package"],
+    ],
+  },
+  {
     ...restricted(
       "gzip-ts",
       ["codec-gzip", "compression-gzip"],
