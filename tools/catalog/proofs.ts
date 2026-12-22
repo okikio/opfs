@@ -350,6 +350,27 @@ export const proofs: readonly ProofType[] = [
     env: { OPFS_NATIVE_DIR: undefined },
   },
   {
+    id: "lz4-write-native-thread-bindings",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["c_abi", "napi_rs"],
+    component: true,
+    scope:
+      "The C ABI and Node-API write complete LZ4 frames on native threads. They match portable frame bytes and receipts under bounded capacities, protect failure receipts, and handle borrowed input without exposing concurrent access to JavaScript.",
+    commands: [
+      ["mise", "run", "build:native"],
+      ["cargo", "test", "--locked", "-p", "opfs-ffi", "lz4_writer_parallel_ffi"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern",
+        "writes native LZ4 frames on threads",
+        "tests/native/ffi.native.test.ts",
+        "tests/native/addon.native.test.ts",
+      ],
+    ],
+  },
+  {
     id: "lz4-write-wasm",
     records: ["compression-lz4", "codec-lz4"],
     lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),

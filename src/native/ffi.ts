@@ -52,6 +52,7 @@ import {
   admitLz4FrameStep,
   admitLz4Grant,
   admitLz4Parallel,
+  admitLz4ParallelWriter,
   admitLz4Sequence,
   admitLz4Writer,
   type CreateLz4FrameDecoder,
@@ -62,11 +63,13 @@ import {
   lz4FrameReceiptBytes,
   lz4FrameStep,
   lz4ParallelFrame,
+  lz4ParallelWrite,
   lz4SequenceOffer,
   lz4SequenceOfferBytes,
   lz4WriteReceiptBytes,
   lz4WriteStep,
   type ReadLz4FrameParallel,
+  type WriteLz4FrameParallel,
 } from "./lz4.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
@@ -234,6 +237,18 @@ export interface FfiSymbolsType {
     final: number,
     receipt: Uint8Array,
   ): number;
+  opfs_lz4_frame_write_parallel?(
+    input: Uint8Array,
+    length: number,
+    output: Uint8Array,
+    capacity: number,
+    blockBytes: number,
+    blocks: number,
+    flags: number,
+    size: number,
+    workers: number,
+    receipt: Uint8Array,
+  ): number;
   opfs_lz4_frame_read_parallel?(
     input: Uint8Array,
     length: number,
@@ -338,6 +353,7 @@ function definitions(
     readonly lz4Frame?: boolean;
     readonly lz4FrameAdmission?: boolean;
     readonly lz4FrameParallel?: boolean;
+    readonly lz4WriteParallel?: boolean;
     readonly lz4Sequence?: boolean;
     readonly lz4Write?: boolean;
     readonly deflateGzipMembers?: boolean;
@@ -418,6 +434,9 @@ function definitions(
     ...(options.lz4FrameParallel
       ? { opfs_lz4_frame_read_parallel: shape([pointer, u32, pointer, u32, u32, u32, u32, pointer], i32) }
       : {}),
+    ...(options.lz4WriteParallel
+      ? { opfs_lz4_frame_write_parallel: shape([pointer, u32, pointer, u32, u32, u32, u32, u32, u32, pointer], i32) }
+      : {}),
     opfs_lz4_measure: shape([pointer, size, size, size], i32),
     opfs_lz4_decode: shape([pointer, size, pointer, size, pointer, size], i32),
     opfs_bzip_open: shape([u32], u32),
@@ -432,7 +451,7 @@ function definitions(
  * Opens the library at `path` with the host's FFI. Throws when the protocol differs.
  * Options such as `xz`, `deflate` and `deflateWriteFixedParallel` require their symbols at load time.
  * Use `lz4FrameAdmission` for a decoder whose caller reserves each block before it expands.
- * Use `lz4FrameParallel` to load the complete-frame reader with scoped native workers.
+ * Use `lz4FrameParallel` or `lz4WriteParallel` for complete-frame reads or writes with scoped native workers.
  * `lz4Frame` also works with libraries that only expose the original frame reader.
  */
 export function createFfiNative(
@@ -449,6 +468,7 @@ export function createFfiNative(
     readonly lz4Frame?: boolean;
     readonly lz4FrameAdmission?: boolean;
     readonly lz4FrameParallel?: boolean;
+    readonly lz4WriteParallel?: boolean;
     readonly lz4Sequence?: boolean;
     readonly lz4Write?: boolean;
     readonly deflateGzipMembers?: boolean;
@@ -673,6 +693,38 @@ export function createFfiNative(
     );
   });
 
+  const writeFrame = symbols.opfs_lz4_frame_write_parallel;
+  const writeLz4FrameParallel: WriteLz4FrameParallel | undefined = writeFrame && ((source, limit, options) => {
+    live();
+    const { bytes, capacity, blockBytes, maxBlocks, blocks, flags, size, workers } = admitLz4ParallelWriter(
+      source,
+      limit,
+      options,
+    );
+    const target = new Uint8Array(capacity);
+    const receipt = new Uint8Array(lz4WriteReceiptBytes);
+    const code = writeFrame(
+      toRequestBytes(bytes),
+      bytes.length,
+      target,
+      capacity,
+      blockBytes,
+      maxBlocks,
+      flags,
+      size,
+      workers,
+      receipt,
+    );
+    return lz4ParallelWrite(
+      code,
+      receipt,
+      bytes.length,
+      capacity,
+      blocks,
+      (written) => written === capacity ? target : target.slice(0, written),
+    );
+  });
+
   const openFrame = symbols.opfs_lz4_frame_open;
   const stepFrame = symbols.opfs_lz4_frame_step;
   const offerFrame = symbols.opfs_lz4_frame_offer;
@@ -821,6 +873,7 @@ export function createFfiNative(
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
     ...(readLz4FrameParallel ? { readLz4FrameParallel } : {}),
+    ...(writeLz4FrameParallel ? { writeLz4FrameParallel } : {}),
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),
     ...(createZlibDictionaryDecoder ? { createZlibDictionaryDecoder } : {}),

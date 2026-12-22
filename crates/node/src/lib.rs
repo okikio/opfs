@@ -437,7 +437,12 @@ pub fn lz4_frame_read_parallel(
         output.truncate(written);
         Ok((receipt, output))
     })();
-    Ok(match result {
+    Ok(lz4_buffered_result(result))
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+fn lz4_buffered_result<const RECEIPT: usize>(result: Result<([u8; RECEIPT], Vec<u8>), i32>) -> Lz4FrameStep {
+    match result {
         Ok((receipt, bytes)) => Lz4FrameStep {
             status: 2,
             receipt: Uint8Array::new(receipt.to_vec()),
@@ -448,7 +453,54 @@ pub fn lz4_frame_read_parallel(
             receipt: Uint8Array::new(Vec::new()),
             bytes: Uint8Array::new(Vec::new()),
         },
-    })
+    }
+}
+
+/// Write a complete LZ4 frame on scoped native workers. JavaScript receives owned bytes only
+/// after the frame and receipt are complete. Scope and lifetime match the native frame reader.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[napi]
+#[allow(clippy::too_many_arguments, reason = "Matches the numeric LZ4 writer ABI")]
+pub fn lz4_frame_write_parallel(
+    #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+    offset: f64,
+    length: f64,
+    capacity: f64,
+    block_bytes: f64,
+    blocks: f64,
+    flags: f64,
+    size: f64,
+    workers: f64,
+) -> napi::Result<Lz4FrameStep> {
+    use opfs_core::lz4::binding::{MAX_BUFFERED_OUTPUT, write_parallel};
+    let source = borrow_array_buffer(source)?;
+    let result = (|| {
+        let input = buffer_extent(&source, offset, length)?;
+        let capacity = native_u32(capacity)?;
+        let block_bytes = native_u32(block_bytes)?;
+        let blocks = native_u32(blocks)?;
+        let flags = native_u32(flags)?;
+        let size = native_u32(size)?;
+        let workers = native_u32(workers)?;
+        if !(1..=4).contains(&workers)
+            || ![65536, 262144, 1048576, 4194304].contains(&block_bytes)
+            || flags > 15
+            || (flags & 8 == 0 && size != 0)
+        {
+            return Err(-2);
+        }
+        if capacity > MAX_BUFFERED_OUTPUT {
+            return Err(-10);
+        }
+        let mut output = Vec::new();
+        output.try_reserve_exact(capacity as usize).map_err(|_| -10)?;
+        output.resize(capacity as usize, 0);
+        let (receipt, written) = write_parallel(input, &mut output, block_bytes, blocks, flags, size, workers)?;
+        output.truncate(written);
+        output.shrink_to_fit();
+        Ok((receipt, output))
+    })();
+    Ok(lz4_buffered_result(result))
 }
 
 /// One complete bounded LZ4 frame, owned by the caller until close.

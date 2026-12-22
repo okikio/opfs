@@ -362,3 +362,59 @@ export function lz4WriteStep(
   ) throw new TypeError("Invalid native LZ4 writer progress.");
   return { status, read, bytes: output(written), inputBytes, outputBytes, compressedBlocks, storedBlocks };
 }
+
+/** Descriptor, input limits and scoped worker count for one complete native frame write. */
+export interface Lz4ParallelWriterOptionsType extends Omit<Lz4WriterLimitsType, "maxOutputBytes"> {
+  /** Number of native workers, from one to four. Defaults to two. */
+  readonly workers?: number;
+}
+
+/** Write one complete frame within an explicit output capacity, up to 64 MiB. */
+export type WriteLz4FrameParallel = (
+  input: Uint8Array,
+  capacity: number,
+  options?: Lz4ParallelWriterOptionsType,
+) => Lz4WriteStepType & { readonly status: "done" };
+
+/** Check the whole buffered write before allocating the destination or lending bytes to Rust. */
+export function admitLz4ParallelWriter(
+  source: Uint8Array,
+  capacity: number,
+  { workers = 2, ...options }: Lz4ParallelWriterOptionsType = {},
+) {
+  if (!isBytes(source)) throw new TypeError("The LZ4 writer needs bytes.");
+  if (!Number.isInteger(workers) || workers < 1 || workers > 4) {
+    throw new RangeError("Invalid LZ4 writer worker count.");
+  }
+  if (!Number.isInteger(capacity) || capacity < 0 || capacity > 64 * 1024 * 1024) {
+    throw new RangeError("Invalid native LZ4 output capacity.");
+  }
+  const [inputLimit, , blockBytes, maxBlocks, flags, size] = admitLz4Writer({ ...options, maxOutputBytes: capacity });
+  const bytes = toView(source);
+  const blocks = Math.ceil(bytes.length / blockBytes);
+  if (bytes.length > inputLimit || blocks > maxBlocks) {
+    throw new FormatError("budget-exceeded", "Native LZ4 writer input exceeds its work budget.");
+  }
+  if (options.contentSize !== undefined && options.contentSize !== bytes.length) {
+    throw new FormatError("invalid-archive", "Native LZ4 writer input differs from its declared size.");
+  }
+  return { bytes, capacity, blockBytes, maxBlocks, blocks, flags, size, workers };
+}
+
+/** A buffered writer can only succeed with its complete and internally consistent receipt. */
+export function lz4ParallelWrite(
+  code: number,
+  receipt: Uint8Array,
+  input: number,
+  capacity: number,
+  blocks: number,
+  output: (length: number) => Uint8Array,
+): ReturnType<WriteLz4FrameParallel> {
+  if (code === -14) throw new Error("A native LZ4 writer thread failed.");
+  const step = lz4WriteStep(code, receipt, input, capacity, output);
+  if (
+    step.status !== "done" || step.inputBytes !== input || step.outputBytes !== step.bytes.length ||
+    step.compressedBlocks + step.storedBlocks !== blocks
+  ) throw new TypeError("Invalid native LZ4 buffered writer receipt.");
+  return { ...step, status: step.status };
+}

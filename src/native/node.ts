@@ -50,6 +50,7 @@ import {
   admitLz4FrameStep,
   admitLz4Grant,
   admitLz4Parallel,
+  admitLz4ParallelWriter,
   admitLz4Sequence,
   admitLz4Writer,
   type CreateLz4FrameDecoder,
@@ -58,9 +59,11 @@ import {
   lz4FrameOffer,
   lz4FrameStep,
   lz4ParallelFrame,
+  lz4ParallelWrite,
   lz4SequenceOffer,
   lz4WriteStep,
   type ReadLz4FrameParallel,
+  type WriteLz4FrameParallel,
 } from "./lz4.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
@@ -92,6 +95,17 @@ export interface NodeAddon {
     capacity: number,
     blockBytes: number,
     blocks: number,
+    workers: number,
+  ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
+  lz4FrameWriteParallel?(
+    source: ArrayBuffer,
+    offset: number,
+    length: number,
+    capacity: number,
+    blockBytes: number,
+    blocks: number,
+    flags: number,
+    size: number,
     workers: number,
   ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
   readonly Lz4Frame?: new (source: number, output: number, blockBytes: number, blocks: number) => {
@@ -369,6 +383,32 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     });
   });
 
+  const writeFrame = addon.lz4FrameWriteParallel;
+  const writeLz4FrameParallel: WriteLz4FrameParallel | undefined = writeFrame && ((source, limit, options) => {
+    const { bytes, capacity, blockBytes, maxBlocks, blocks, flags, size, workers } = admitLz4ParallelWriter(
+      source,
+      limit,
+      options,
+    );
+    const input = toRequestBytes(bytes);
+    const { status, receipt, bytes: output } = writeFrame.call(
+      addon,
+      input.buffer,
+      input.byteOffset,
+      input.byteLength,
+      capacity,
+      blockBytes,
+      maxBlocks,
+      flags,
+      size,
+      workers,
+    );
+    return lz4ParallelWrite(status, receipt, input.byteLength, capacity, blocks, (written) => {
+      if (written !== output.length) throw new TypeError("Invalid native LZ4 output extent.");
+      return output;
+    });
+  });
+
   const Frame = addon.Lz4Frame;
   const createLz4FrameDecoder: CreateLz4FrameDecoder | undefined = Frame && ((limits) => {
     const frame = new Frame(...admitLz4Frame(limits));
@@ -446,6 +486,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
     ...(readLz4FrameParallel ? { readLz4FrameParallel } : {}),
+    ...(writeLz4FrameParallel ? { writeLz4FrameParallel } : {}),
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),
     ...(createZlibDictionaryDecoder ? { createZlibDictionaryDecoder } : {}),

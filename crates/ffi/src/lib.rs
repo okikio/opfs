@@ -609,6 +609,55 @@ pub unsafe extern "C" fn opfs_lz4_frame_read_parallel(
     })
 }
 
+/// Write one complete independent LZ4 frame with one to four workers. Returns 2 and writes the
+/// 24-byte writer receipt only on success. The destination is scratch on failure.
+/// # Safety
+/// Source and destination must point to initialized, live, disjoint ranges of the stated extent.
+/// Nothing may mutate the source or access the destination while the workers use them. A span
+/// of length zero may be null. The 24-byte writable receipt must be live and disjoint from both.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_frame_write_parallel(
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    block_bytes: u32,
+    blocks: u32,
+    flags: u32,
+    size: u32,
+    workers: u32,
+    receipt: *mut u8,
+) -> i32 {
+    use opfs_core::lz4::binding::{WRITE_RECEIPT_BYTES, write_parallel};
+    if length as usize > isize::MAX as usize
+        || capacity as usize > isize::MAX as usize
+        || (capacity != 0 && destination.is_null())
+        || receipt.is_null()
+    {
+        return RANGE;
+    }
+    guard(|| {
+        let Some(bytes) = input(source, length as usize) else {
+            return RANGE;
+        };
+        let output = if capacity == 0 {
+            &mut []
+        } else {
+            // SAFETY: the caller owns an exclusive initialized range and keeps it live until all workers join.
+            unsafe { std::slice::from_raw_parts_mut(destination, capacity as usize) }
+        };
+        match write_parallel(bytes, output, block_bytes, blocks, flags, size, workers) {
+            Ok((info, _)) => {
+                // SAFETY: the caller owns an independent writable receipt of exactly the ABI extent.
+                unsafe { core::ptr::copy_nonoverlapping(info.as_ptr(), receipt, WRITE_RECEIPT_BYTES) };
+                2
+            }
+            Err(code) => code,
+        }
+    })
+}
+
 /// Measures one LZ4 block at `ptr` that follows `history` bytes of earlier output, without writing it. Returns the
 /// decoded size, `opfs_core::lz4::ERROR_BASE - e` for block error `e`, [`RANGE`] or [`PANIC`].
 #[unsafe(no_mangle)]
@@ -1151,6 +1200,46 @@ mod tests {
             STALE,
         );
         assert_eq!(receipt, [0x5a; WRITE_RECEIPT_BYTES]);
+    }
+
+    #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+    #[test]
+    fn lz4_writer_parallel_ffi_publishes_receipt_only_on_success() {
+        let plain = vec![17_u8; 3 * 65536 + 31];
+        let mut wire = vec![0xc7; plain.len() + 100];
+        let mut receipt = [0x5a_u8; 24];
+        let call = |wire: &mut [u8], receipt: &mut [u8; 24], workers| {
+            // SAFETY: all slices stay live and disjoint for the synchronous call.
+            unsafe {
+                opfs_lz4_frame_write_parallel(
+                    plain.as_ptr(),
+                    plain.len() as u32,
+                    wire.as_mut_ptr(),
+                    wire.len() as u32,
+                    65536,
+                    4,
+                    15,
+                    plain.len() as u32,
+                    workers,
+                    receipt.as_mut_ptr(),
+                )
+            }
+        };
+        assert_eq!(call(&mut wire, &mut receipt, 4), 2);
+        let words: Vec<_> = receipt
+            .chunks_exact(4)
+            .map(|x| u32::from_le_bytes(x.try_into().unwrap()))
+            .collect();
+        assert_eq!(words[0], plain.len() as u32);
+        assert_eq!(words[0], words[2]);
+        assert_eq!(words[1], words[3]);
+        assert_eq!(&words[4..], &[4, 0]);
+        assert!(wire[words[1] as usize..].iter().all(|byte| *byte == 0xc7));
+        receipt.fill(0x5a);
+        assert_eq!(call(&mut wire[..words[1] as usize - 1], &mut receipt, 4), -10);
+        assert_eq!(receipt, [0x5a; 24]);
+        assert_eq!(call(&mut wire, &mut receipt, 5), RANGE);
+        assert_eq!(receipt, [0x5a; 24]);
     }
 
     #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]

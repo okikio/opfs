@@ -233,20 +233,7 @@ impl StreamingEncoder {
     /// # Errors
     /// Refuses unknown flags, a nonzero size without its flag, bad block sizes, or insufficient budgets.
     pub fn new(input: u32, output: u32, block_bytes: u32, blocks: u32, flags: u32, size: u32) -> Result<Self, i32> {
-        if flags > 15 || (flags & 8 == 0 && size != 0) {
-            return Err(-2);
-        }
-        let options = EncodeOptions {
-            block_bytes: block_bytes as usize,
-            strategy: if flags & 1 == 0 {
-                EncodeStrategy::Stored
-            } else {
-                EncodeStrategy::Fast
-            },
-            block_checksum: flags & 2 != 0,
-            content_checksum: flags & 4 != 0,
-            content_size: (flags & 8 != 0).then_some(size as usize),
-        };
+        let options = writer_options(block_bytes, flags, size)?;
         let limits = EncodeLimits {
             input_bytes: input as usize,
             output_bytes: output as usize,
@@ -274,20 +261,83 @@ impl StreamingEncoder {
             .step(input, &mut self.staging[..capacity as usize], final_input)
             .map_err(encode_status)?;
         let work = self.writer.progress();
-        let words = [
-            step.read as u32,
-            step.written as u32,
-            work.input_bytes as u32,
-            work.output_bytes as u32,
-            work.compressed_blocks as u32,
-            work.stored_blocks as u32,
-        ];
-        let mut receipt = [0; WRITE_RECEIPT_BYTES];
-        for (chunk, word) in receipt.chunks_exact_mut(4).zip(words) {
-            chunk.copy_from_slice(&word.to_le_bytes());
-        }
-        Ok((span_status(step.status), receipt, &self.staging[..step.written]))
+        Ok((
+            span_status(step.status),
+            write_receipt(step, work),
+            &self.staging[..step.written],
+        ))
     }
+}
+
+fn writer_options(block_bytes: u32, flags: u32, size: u32) -> Result<EncodeOptions, i32> {
+    if flags > 15 || (flags & 8 == 0 && size != 0) {
+        return Err(-2);
+    }
+    Ok(EncodeOptions {
+        block_bytes: block_bytes as usize,
+        strategy: if flags & 1 == 0 {
+            EncodeStrategy::Stored
+        } else {
+            EncodeStrategy::Fast
+        },
+        block_checksum: flags & 2 != 0,
+        content_checksum: flags & 4 != 0,
+        content_size: (flags & 8 != 0).then_some(size as usize),
+    })
+}
+
+fn write_receipt(step: super::EncodeStep, work: super::EncodeProgress) -> [u8; WRITE_RECEIPT_BYTES] {
+    let words = [
+        step.read as u32,
+        step.written as u32,
+        work.input_bytes as u32,
+        work.output_bytes as u32,
+        work.compressed_blocks as u32,
+        work.stored_blocks as u32,
+    ];
+    let mut receipt = [0; WRITE_RECEIPT_BYTES];
+    for (chunk, word) in receipt.chunks_exact_mut(4).zip(words) {
+        chunk.copy_from_slice(&word.to_le_bytes());
+    }
+    receipt
+}
+
+/// Write one complete independent frame for the C and Node-API adapters.
+/// # Errors
+/// Refuses invalid descriptor values, insufficient output, and failed workers. A failed call
+/// publishes no receipt, and may leave earlier packets in the destination.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub fn write_parallel(
+    input: &[u8],
+    output: &mut [u8],
+    block_bytes: u32,
+    blocks: u32,
+    flags: u32,
+    size: u32,
+    workers: u32,
+) -> Result<([u8; WRITE_RECEIPT_BYTES], usize), i32> {
+    use super::{ParallelEncodeError, encode_frame_parallel};
+    if u32::try_from(input.len()).is_err() || u32::try_from(output.len()).is_err() {
+        return Err(-2);
+    }
+    let options = writer_options(block_bytes, flags, size)?;
+    let limits = EncodeLimits {
+        input_bytes: input.len(),
+        output_bytes: output.len(),
+        blocks: blocks as usize,
+    };
+    let work =
+        encode_frame_parallel(input, output, options, limits, workers as usize).map_err(|error| match error {
+            ParallelEncodeError::Frame(error) => encode_status(error),
+            ParallelEncodeError::WorkerCount => -2,
+            ParallelEncodeError::Worker => -14,
+        })?;
+    let step = super::EncodeStep {
+        read: input.len(),
+        written: work.output_bytes,
+        status: FrameStatus::Done,
+    };
+    Ok((write_receipt(step, work), step.written))
 }
 
 fn encode_status(error: EncodeError) -> i32 {

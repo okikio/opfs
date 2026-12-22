@@ -148,3 +148,54 @@ export async function lz4WriteEquivalence(native: Native): Promise<void> {
     reader.releaseLock();
   }
 }
+
+/** Compare a complete buffered frame against the portable writer with real thread lanes. */
+export async function lz4ParallelWriteEquivalence(native: Native): Promise<void> {
+  const write = native.writeLz4FrameParallel;
+  if (!write) throw new Error("Expected a native LZ4 threaded writer.");
+  let state = 0x167fa227;
+  const shared = new Uint8Array(new SharedArrayBuffer(5 * 65536 + 29)).subarray(3, -3);
+  for (let index = 0; index < shared.length; index++) {
+    if (Math.floor(index / 65536) % 2 === 0) {
+      shared[index] = index % 29;
+    } else {
+      state ^= state << 13;
+      state ^= state >>> 17;
+      state ^= state << 5;
+      shared[index] = state;
+    }
+  }
+  const input = shared.slice();
+  const options = { contentSize: input.length };
+  const { wire, receipt } = await encode(input, 1741, options);
+  for (const workers of [1, 2, 4]) {
+    const backing = workers === 4 ? shared : input;
+    const result = write(backing, wire.length, { ...options, workers });
+    expectBytes(result.bytes, wire, `complete threaded LZ4 frame on ${workers} workers`);
+    expect(result).toMatchObject({
+      read: input.length,
+      status: "done",
+      inputBytes: input.length,
+      outputBytes: wire.length,
+      compressedBlocks: receipt.compressedBlocks,
+      storedBlocks: receipt.storedBlocks,
+    });
+  }
+  expectBytes(shared, input, "source remains owned and unchanged");
+  expect(() => write(input, wire.length - 1, { ...options, workers: 4 }))
+    .toThrow(expect.objectContaining({ code: "budget-exceeded" }));
+  expect(() => write(input, wire.length, { maxBlocks: 0 })).toThrow(
+    expect.objectContaining({ code: "budget-exceeded" }),
+  );
+  expect(() => write(input, wire.length, { maxDecodedBytes: input.length - 1 }))
+    .toThrow(expect.objectContaining({ code: "budget-exceeded" }));
+  expect(() => write(input, wire.length, { contentSize: input.length - 1 }))
+    .toThrow(expect.objectContaining({ code: "invalid-archive" }));
+  expect(() => write(input, wire.length, { workers: 1.5 })).toThrow("worker count");
+  expect(() => write(input, 64 * 1024 * 1024 + 1)).toThrow("capacity");
+
+  const empty = new Uint8Array();
+  const stored = await encode(empty, 1, { strategy: "stored", blockChecksum: false, contentChecksum: false });
+  const framed = write(empty, stored.wire.length, { strategy: "stored", blockChecksum: false, contentChecksum: false });
+  expectBytes(framed.bytes, stored.wire, "empty frame without checksums");
+}

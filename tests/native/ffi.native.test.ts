@@ -5,7 +5,7 @@ import { expect } from "@std/expect";
 import { createFfiNative, type FfiHostType } from "#src/native/ffi.ts";
 import { lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
 import { lz4SequenceEquivalence } from "./lz4-sequence.ts";
-import { lz4WriteEquivalence } from "./lz4-write.ts";
+import { lz4ParallelWriteEquivalence, lz4WriteEquivalence } from "./lz4-write.ts";
 import { equivalence } from "./kernels.ts";
 import {
   deflateEquivalence,
@@ -72,6 +72,14 @@ describe("C ABI kernels through this runtime's FFI", () => {
     expect(baseline.createLz4Writer).toBeUndefined();
     using native = createFfiNative(library, runtime, { lz4Write: true });
     await lz4WriteEquivalence(native);
+  });
+
+  it("writes native LZ4 frames on threads through the optional C ABI", async () => {
+    const runtime = await host();
+    using baseline = createFfiNative(library, runtime);
+    expect(baseline.writeLz4FrameParallel).toBeUndefined();
+    using native = createFfiNative(library, runtime, { lz4WriteParallel: true });
+    await lz4ParallelWriteEquivalence(native);
   });
 
   it("verifies native LZ4 parallel frames through the opt-in C ABI symbol", async () => {

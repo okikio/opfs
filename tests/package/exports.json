@@ -2589,6 +2589,7 @@
     "variable LZ4_STATUS_BASE",
     "interface Lz4Kernel",
     "interface Lz4ParallelFrameOptionsType",
+    "interface Lz4ParallelWriterOptionsType",
     "interface Lz4SequenceLimitsType",
     "typeAlias Lz4SequenceOfferType",
     "interface Lz4SequenceSessionType",
@@ -2604,6 +2605,7 @@
     "interface NativeOptionsType",
     "typeAlias ReadLz4FrameParallel",
     "interface Sha256Digest",
+    "typeAlias WriteLz4FrameParallel",
     "interface Xxh32Hash"
   ],
   "./native/wasm": [
