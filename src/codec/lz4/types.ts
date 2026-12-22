@@ -58,6 +58,8 @@ export interface Lz4DecoderType {
 
 /** Policy for successive modern frames with optional skippable records. Limits apply to the whole source. */
 export interface Lz4SequenceOptionsType extends Omit<Lz4OptionsType, "frameBackend"> {
+  /** Select a whole-sequence native session. The default keeps the sequence cursor in TypeScript. */
+  readonly sequenceBackend?: "portable" | "native";
   /** Total number of modern and skippable frames. Defaults to 4096. */
   readonly maxFrames?: number;
 }

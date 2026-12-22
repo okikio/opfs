@@ -518,6 +518,72 @@ impl Lz4Frame {
     }
 }
 
+/// One bounded sequence, owned by the caller until close.
+#[napi]
+pub struct Lz4Sequence {
+    inner: Option<opfs_core::lz4::binding::StreamingSequence>,
+}
+
+#[napi]
+impl Lz4Sequence {
+    /// Open with cumulative limits covering modern and skippable members.
+    #[napi(constructor)]
+    pub fn new(input: f64, decoded: f64, block_bytes: f64, blocks: f64, frames: f64) -> napi::Result<Self> {
+        let limits = || {
+            opfs_core::lz4::binding::StreamingSequence::new(
+                native_u32(input)?,
+                native_u32(decoded)?,
+                native_u32(block_bytes)?,
+                native_u32(blocks)?,
+                native_u32(frames)?,
+            )
+        };
+        limits()
+            .map(|state| Self { inner: Some(state) })
+            .map_err(|status| napi::Error::from_reason(format!("LZ4 sequence refused limits ({status})")))
+    }
+
+    /// Measure the next block before it uses the host's shared decoded-byte budget.
+    #[napi]
+    pub fn offer(
+        &mut self,
+        #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+        offset: f64,
+        length: f64,
+        capacity: f64,
+        final_input: bool,
+        grant: Option<f64>,
+    ) -> napi::Result<Lz4FrameStep> {
+        let source = borrow_array_buffer(source)?;
+        let result = (|| {
+            let span = buffer_extent(&source, offset, length)?;
+            let capacity = native_u32(capacity)?;
+            let grant = grant.map(native_u32).transpose()?;
+            let (status, receipt, bytes) = self
+                .inner
+                .as_mut()
+                .ok_or(-1)?
+                .offer(span, capacity, final_input, grant)?;
+            Ok(Lz4FrameStep {
+                status,
+                receipt: Uint8Array::new(receipt.to_vec()),
+                bytes: Uint8Array::new(bytes.to_vec()),
+            })
+        })();
+        Ok(result.unwrap_or_else(|status| Lz4FrameStep {
+            status,
+            receipt: Uint8Array::new(Vec::new()),
+            bytes: Uint8Array::new(Vec::new()),
+        }))
+    }
+
+    /// Release the sequence's buffers. Closing twice is harmless.
+    #[napi]
+    pub fn close(&mut self) {
+        self.inner = None;
+    }
+}
+
 /// An independent DEFLATE encoder. The adapter closes its state explicitly on disposal.
 #[napi]
 pub struct DeflateEncoder {
@@ -673,7 +739,6 @@ pub fn deflate_fixed_dictionary_write_parallel(
     deflate_parallel_result(result)
 }
 
-#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 #[allow(unsafe_code)]
 fn borrow_array_buffer(
     value: napi::bindgen_prelude::Unknown<'_>,
@@ -682,12 +747,11 @@ fn borrow_array_buffer(
     if !value.is_arraybuffer()? {
         return Err(napi::Error::from_reason("Native input must be an ArrayBuffer."));
     }
-    // SAFETY: Node-API confirmed non-shared backing. Callers join all workers before
-    // returning and do not re-enter JavaScript while the slice is live.
+    // SAFETY: Node-API confirmed non-shared backing. Callers do not re-enter JavaScript
+    // while the slice is live and join any workers before returning.
     unsafe { value.cast() }
 }
 
-#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 fn native_u32(value: f64) -> Result<u32, i32> {
     if value.fract() == 0.0 && (0.0..=u32::MAX as f64).contains(&value) {
         Ok(value as u32)
@@ -696,7 +760,6 @@ fn native_u32(value: f64) -> Result<u32, i32> {
     }
 }
 
-#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 fn buffer_extent(source: &[u8], offset: f64, length: f64) -> Result<&[u8], i32> {
     let offset = native_u32(offset)? as usize;
     let length = native_u32(length)? as usize;

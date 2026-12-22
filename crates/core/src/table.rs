@@ -10,7 +10,10 @@ use alloc::vec::Vec;
 
 use crate::bzip::Bzip;
 use crate::deflate::binding::{Streaming, StreamingWriter};
-use crate::lz4::{XxHash32, binding::StreamingFrame};
+use crate::lz4::{
+    XxHash32,
+    binding::{StreamingFrame, StreamingSequence},
+};
 use crate::lzma::Lzma;
 use crate::{Crc64, Sha256};
 
@@ -25,6 +28,8 @@ pub enum State {
     Xxh32(XxHash32),
     /// A native frame decoder with bounded LZ4 staging.
     Lz4Frame(Box<StreamingFrame>),
+    /// A native sequence decoder with bounded LZ4 staging.
+    Lz4Sequence(Box<StreamingSequence>),
     /// A BZip2 block decoder.
     Bzip(Box<Bzip>),
     /// An LZMA or LZMA2 decoder.

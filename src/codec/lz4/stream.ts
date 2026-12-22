@@ -4,7 +4,7 @@ import { close } from "../../close.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import { assertInteger, createFormatLedger } from "../../format/budget.ts";
 import type { FormatWorkType } from "../../format/budget.ts";
-import type { Lz4FrameLimitsType, Lz4FrameOfferType } from "../../native/lz4.ts";
+import type { Lz4FrameOfferType, Lz4SequenceLimitsType, Lz4SequenceOfferType } from "../../native/lz4.ts";
 import { resolveKernels } from "../../native/mod.ts";
 import { hash32, LZ4_BLOCK_MAXIMUM } from "./block.ts";
 import type {
@@ -15,9 +15,9 @@ import type {
   Lz4SequenceDecoderType,
   Lz4SequenceResultType,
 } from "./types.ts";
-/** One frame session. A foreign stream owns its decoder and any dedicated Worker. */
-export type OpenLz4FrameStreamType = (
-  limits: Lz4FrameLimitsType,
+/** One managed foreign stream owns its decoder and any dedicated Worker. */
+export type OpenLz4StreamType<Offer extends Lz4FrameOfferType | Lz4SequenceOfferType = Lz4FrameOfferType> = (
+  limits: Lz4SequenceLimitsType,
   capacity: { readonly input: number; readonly output: number },
 ) => {
   offer(
@@ -25,7 +25,7 @@ export type OpenLz4FrameStreamType = (
     capacity: number,
     final: boolean,
     grant?: number,
-  ): Lz4FrameOfferType | Promise<Lz4FrameOfferType>;
+  ): Offer | Promise<Offer>;
   close(reason?: unknown): void | Promise<void>;
 };
 
@@ -39,20 +39,20 @@ export interface Lz4BlockPoolType {
 export function decodeLz4(
   source: ReadableStream<Uint8Array>,
   options: Lz4OptionsType,
-  openFrame?: OpenLz4FrameStreamType,
+  openFrame?: OpenLz4StreamType,
   pool?: Lz4BlockPoolType,
 ): Lz4DecoderType;
 export function decodeLz4(
   source: ReadableStream<Uint8Array>,
   options: Lz4OptionsType,
-  openFrame: undefined,
+  openFrame: OpenLz4StreamType<Lz4SequenceOfferType> | undefined,
   pool: Lz4BlockPoolType | undefined,
   sequence: { readonly maxFrames?: number | undefined },
 ): Lz4SequenceDecoderType;
 export function decodeLz4(
   source: ReadableStream<Uint8Array>,
   options: Lz4OptionsType,
-  openFrame?: OpenLz4FrameStreamType,
+  openFrame?: OpenLz4StreamType<Lz4FrameOfferType | Lz4SequenceOfferType>,
   pool?: Lz4BlockPoolType,
   sequence?: { readonly maxFrames?: number | undefined },
 ): { stream: ReadableStream<Uint8Array>; finished: Promise<Lz4ResultType | Lz4SequenceResultType> } {
@@ -108,7 +108,7 @@ export function decodeLz4(
   // the same with every backend.
   const kernel = openFrame ? undefined : resolveKernels(options.native).lz4;
   const content = kernel?.createXxh32();
-  let frame: ReturnType<OpenLz4FrameStreamType> | undefined;
+  let frame: ReturnType<OpenLz4StreamType<Lz4FrameOfferType | Lz4SequenceOfferType>> | undefined;
   let frameStatus: Lz4FrameOfferType["status"] = "input";
   let admission: number | undefined;
   let admittedBytes = 0;
@@ -408,6 +408,7 @@ export function decodeLz4(
       maxDecodedBytes: options.maxDecodedBytes ?? 64 * 1024 * 1024,
       maxBlockBytes: blockMaximum,
       maxBlocks: blockCount,
+      ...(sequence ? { maxFrames: frameCount } : {}),
     }, { input: inputCapacity, output: outputChunk });
     while (true) {
       assertActive();
@@ -432,7 +433,17 @@ export function decodeLz4(
       inputOffset += next.read;
       frameStatus = next.status;
       admission = next.status === "admit" ? next.decodedBlockBytes : undefined;
-      header ??= next.header && Object.freeze({ ...next.header });
+      if ("frames" in next) {
+        if (
+          !sequence || next.frames < frames || next.verifiedFrames < verifiedFrames ||
+          next.skippedFrames < skippedFrames || next.skippedBytes < skippedBytes ||
+          next.frames + next.skippedFrames > frameCount || next.skippedBytes > ledger.inspect().sourceBytes
+        ) throw invalid("LZ4 native reader returned inconsistent sequence progress.");
+        ({ frames, verifiedFrames, skippedFrames, skippedBytes } = next);
+      } else {
+        if (sequence) throw invalid("LZ4 native reader returned a frame receipt for a sequence.");
+        header ??= next.header && Object.freeze({ ...next.header });
+      }
       blocks = next.blocks;
       verifiedBlocks = next.verifiedBlocks;
       if (next.bytes.length) {

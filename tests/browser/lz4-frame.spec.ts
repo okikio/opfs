@@ -90,3 +90,62 @@ test("LZ4 frame ABI verifies independent lanes in one shared Wasm memory", async
     expect(record).toEqual({ ...record, statuses: [0, 0, 0, 0, -12], exact: true, refusedUntouched: true });
   }
 });
+
+test("native LZ4 sequences verify scalar and SIMD Wasm deliveries", async ({ page }) => {
+  await page.goto("/tests/browser/fixtures/index.html");
+  const records = await page.evaluate(async () => {
+    const { lz4Frames } = await import(
+      "/tests/harness/lz4-frame.ts" as string
+    ) as typeof import("../harness/lz4-frame.ts");
+    const { createLz4SequenceDecoder } = await import(
+      "/src/codec/lz4/mod.ts" as string
+    ) as typeof import("../../src/codec/lz4/mod.ts");
+    const { createWasmNative } = await import(
+      "/src/native/wasm.ts" as string
+    ) as typeof import("../../src/native/wasm.ts");
+    const { createRawEmbeddedWasmNative } = await import(
+      "/src/native/embedded-raw.ts" as string
+    ) as typeof import("../../src/native/embedded-raw.ts");
+    const { createEmbeddedWasmNative } = await import(
+      "/src/native/embedded.ts" as string
+    ) as typeof import("../../src/native/embedded.ts");
+    const response = await fetch("/crates/core/tests/fixtures/lz4-frame.tsv");
+    if (!response.ok) throw new Error("Missing LZ4 wire corpus.");
+    const [first, second] = lz4Frames(await response.text()).filter(({ profile }) =>
+      profile === "linked" || profile === "unchecked"
+    );
+    const skip = Uint8Array.of(0x50, 0x2a, 0x4d, 0x18, 1, 0, 0, 0, 0xff);
+    const observed = [];
+    for (const variant of ["scalar", "simd"] as const) {
+      for (const delivery of ["raw", "inline", "gzip"] as const) {
+        const file = variant === "simd" ? "opfs-simd.wasm" : "opfs.wasm";
+        using native = delivery === "raw"
+          ? await createWasmNative(await fetch(`/src/native/${file}`))
+          : delivery === "inline"
+          ? await createRawEmbeddedWasmNative(variant)
+          : await createEmbeddedWasmNative(variant);
+        const source = new Blob([first!.wire, skip, second!.wire]).stream();
+        const reader = createLz4SequenceDecoder(source, { native, sequenceBackend: "native", maxFrames: 3 });
+        const decoded = new Uint8Array(await new Response(reader.stream).arrayBuffer());
+        observed.push({
+          variant,
+          delivery,
+          exact: decoded.length === first!.plain.length + second!.plain.length &&
+            first!.plain.every((byte, i) => byte === decoded[i]) &&
+            second!.plain.every((byte, i) => byte === decoded[i + first!.plain.length]),
+          unlocked: !source.locked,
+          receipt: await reader.finished,
+        });
+      }
+    }
+    return observed;
+  });
+  expect(records).toHaveLength(6);
+  for (const record of records) {
+    expect(record).toMatchObject({
+      exact: true,
+      unlocked: true,
+      receipt: { status: "complete", frames: 2, verifiedFrames: 1, skippedFrames: 1, skippedBytes: 1 },
+    });
+  }
+});

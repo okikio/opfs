@@ -244,7 +244,8 @@ export function createParallelLz4Decoder(
 }
 
 /** Options for reusing the same pool across members of an LZ4 sequence. */
-export interface ParallelLz4SequenceOptionsType extends ParallelLz4OptionsType, Lz4SequenceOptionsType {}
+export interface ParallelLz4SequenceOptionsType
+  extends ParallelLz4OptionsType, Omit<Lz4SequenceOptionsType, "sequenceBackend"> {}
 
 /** Decode independent blocks in parallel and emit complete members in source order. */
 export function createParallelLz4SequenceDecoder(

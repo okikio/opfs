@@ -4,6 +4,7 @@ import { expect } from "@std/expect";
 import { createFormatLedger, createLz4Decoder } from "#src/codec/lz4/mod.ts";
 import type { Lz4FrameLimitsType } from "#src/native/lz4.ts";
 import { lz4Frames } from "#tests/harness/lz4-frame.ts";
+import { lz4SequenceEquivalence } from "./lz4-sequence.ts";
 import corpus from "#tests/fixtures/lz4/independent.json" with { type: "json" };
 import { describe, it } from "node:test";
 import { openWasm, wasmDeliveries, wasmVariants } from "#harness/native.ts";
@@ -37,6 +38,17 @@ describe("native LZ4 frames in private Wasm", () => {
         using native = await openWasm(delivery, variant);
         await lz4FrameEquivalence(native);
         await lz4FrameAdmission(native);
+      });
+    }
+  }
+});
+
+describe("native LZ4 sequences in private Wasm", () => {
+  for (const delivery of wasmDeliveries) {
+    for (const variant of wasmVariants) {
+      it(`decodes native LZ4 sequences through ${delivery} ${variant} Wasm`, async () => {
+        using native = await openWasm(delivery, variant);
+        await lz4SequenceEquivalence(native);
       });
     }
   }

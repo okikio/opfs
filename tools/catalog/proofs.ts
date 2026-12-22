@@ -255,6 +255,40 @@ export const proofs: readonly ProofType[] = [
     commands: [["node", "tools/catalog/wasi.ts", "alloc", "lz4_sequence"]],
   },
   {
+    id: "lz4-sequence-native",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["c_abi", "napi_rs"],
+    component: true,
+    scope:
+      "Opt-in C ABI and Node-API sequence sessions compare exact bytes and aggregate receipts with the portable path.",
+    commands: [
+      ["mise", "run", "build:native"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern",
+        "native LZ4 sequences",
+        "tests/native/ffi.native.test.ts",
+        "tests/native/addon.native.test.ts",
+      ],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
+    id: "lz4-sequence-wasm",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
+    component: true,
+    scope:
+      "Private raw, inline and gzip Wasm deliveries execute the Rust sequence cursor, governed per-block admission and clean cancellation.",
+    commands: [
+      ["mise", "run", "check:wasm"],
+      ["node", "--test", "--test-name-pattern", "native LZ4 sequences", "tests/native/lz4-frame.test.ts"],
+      ["mise", "run", "test:browser", "--", "lz4-frame.spec.ts", "--grep", "native LZ4 sequences"],
+    ],
+  },
+  {
     id: "lz4-frame-native",
     records: ["compression-lz4", "codec-lz4"],
     lanes: ["c_abi", "napi_rs"],

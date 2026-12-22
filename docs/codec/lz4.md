@@ -114,6 +114,49 @@ member's history. A private Wasm Worker can accelerate the blocks while TypeScri
 exposes `opfs_core::lz4::SequenceDecoder` for borrowed and owned scratch with explicit input and output spans. The
 whole-frame native and shared Wasm stream bindings expose the single-frame contract.
 
+### Select the Rust sequence reader
+
+Set `sequenceBackend: "native"` and provide a native backend that exposes `createLz4SequenceSession`. Raw, inline and
+gzip-embedded private Wasm modules have the same sequence protocol. A C ABI consumer opts into the symbols by passing
+`{ lz4Sequence: true }` to `createFfiNative`. Node-API detects the sequence class when present.
+
+```ts
+import { createLz4SequenceDecoder } from "@okikio/opfs/codec/lz4";
+import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
+
+export async function readWithWasm(input: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+  using native = await createEmbeddedWasmNative();
+  const reader = createLz4SequenceDecoder(input, { native, sequenceBackend: "native", maxFrames: 32 });
+  const out = new Uint8Array(await new Response(reader.stream).arrayBuffer());
+  if ((await reader.finished).status !== "complete") throw new Error("LZ4 decoding stopped before EOF.");
+  return out;
+}
+```
+
+The public stream charges its own and the caller's shared ledger before granting each measured block. A late failure
+leaves output from earlier successful spans available. Use a temporary destination when the consumer requires successful
+verification before publishing output.
+
+Direct C callers open with `opfs_lz4_sequence_open(sourceLimit, decodedLimit, blockLimit, blocks, frames)`, then call
+`opfs_lz4_sequence_offer(handle, source, length, destination, capacity, final, grant, receipt)`. All scalar arguments
+are `uint32_t` and the offer status is `int32_t`. Input and output spans are at most 64 KiB. Separate the immutable
+input, writable output and writable 40-byte receipt. A null pointer is valid only for a zero-length input or output.
+Pass `UINT32_MAX` until status 3 asks for an exact block grant. Status 1 requests another output span. For status 1 or
+3, re-offer the unconsumed input before reading from the source again and preserve the flag on a final suffix. Status 0
+requests more input and status 2 confirms physical EOF. Negative statuses leave both writable spans untouched. The
+receipt contains little-endian `uint32_t` values in this order:
+
+| Index | Value                                                                    |
+| ----: | ------------------------------------------------------------------------ |
+|   0–1 | Bytes read and bytes written in this call                                |
+|   2–4 | Cumulative decoded bytes, decoded blocks and verified blocks             |
+|   5–6 | Complete modern frames and modern frames with verified content checksums |
+|   7–8 | Complete skippable members and their payload bytes                       |
+|     9 | Exact decoded bytes requested when status is 3                           |
+
+Close the handle with `opfs_close` on completion or abandonment. An older backend can still use the portable sequence
+reader with its existing block kernels.
+
 ## Memory, work and cancellation
 
 Each compressed block is walked once to validate tokens, extended lengths, match references and terminal conditions and

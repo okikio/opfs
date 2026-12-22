@@ -48,11 +48,15 @@ import {
   admitLz4Frame,
   admitLz4FrameStep,
   admitLz4Grant,
+  admitLz4Sequence,
   type CreateLz4FrameDecoder,
+  type CreateLz4SequenceSession,
   lz4FrameOffer,
   lz4FrameOfferBytes,
   lz4FrameReceiptBytes,
   lz4FrameStep,
+  lz4SequenceOffer,
+  lz4SequenceOfferBytes,
 } from "./lz4.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
@@ -137,6 +141,17 @@ interface ExportsType {
     receipt: number,
   ): number;
   opfs_lz4_frame_offer?(
+    handle: number,
+    input: number,
+    length: number,
+    output: number,
+    capacity: number,
+    final: number,
+    grant: number,
+    receipt: number,
+  ): number;
+  opfs_lz4_sequence_open?(source: number, output: number, blockBytes: number, blocks: number, frames: number): number;
+  opfs_lz4_sequence_offer?(
     handle: number,
     input: number,
     length: number,
@@ -505,9 +520,55 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     return frame;
   });
 
+  const openSequence = exports.opfs_lz4_sequence_open;
+  const offerSequence = exports.opfs_lz4_sequence_offer;
+  const createLz4SequenceSession: CreateLz4SequenceSession | undefined = openSequence && offerSequence && ((limits) => {
+    live();
+    const handle = openSequence(...admitLz4Sequence(limits)) >>> 0;
+    const { shut } = state(handle, 0);
+    let closed = false;
+    const sequence: ReturnType<CreateLz4SequenceSession> = {
+      offer(input, capacity, final, grant) {
+        live();
+        if (closed) throw new TypeError("The LZ4 sequence is closed.");
+        const bytes = admitLz4FrameStep(input, capacity, final);
+        const admitted = admitLz4Grant(grant);
+        return call([bytes], capacity + lz4SequenceOfferBytes, ([pointer], target) => {
+          const code = offerSequence(
+            handle,
+            pointer!,
+            bytes.length,
+            target,
+            capacity,
+            Number(final),
+            admitted,
+            target + capacity,
+          );
+          const memory = exports.memory.buffer;
+          const receipt = new Uint8Array(memory, target + capacity, lz4SequenceOfferBytes);
+          return lz4SequenceOffer(
+            code,
+            receipt,
+            bytes.length,
+            capacity,
+            (written) => new Uint8Array(memory, target, written).slice(),
+          );
+        });
+      },
+      [Symbol.dispose]() {
+        closed = true;
+        collected.unregister(sequence);
+        shut();
+      },
+    };
+    collected.register(sequence, handle, sequence);
+    return sequence;
+  });
+
   return {
     backend: "wasm",
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
+    ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(prepare
       ? {
         prepareDeflateBatch: (source: Uint8Array, final: boolean, first: boolean) => prepareBatch(source, final, first),

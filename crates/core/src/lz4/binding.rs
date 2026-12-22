@@ -2,7 +2,10 @@
 
 use alloc::vec::Vec;
 
-use super::{ERROR_BASE, FrameDecoder, FrameError, FrameLimits, FrameProgress, FrameStatus, FrameStep};
+use super::{
+    ERROR_BASE, FrameDecoder, FrameError, FrameLimits, FrameProgress, FrameStatus, FrameStep, SequenceDecoder,
+    SequenceLimits,
+};
 
 /// Byte width of the little-endian step receipt.
 pub const RECEIPT_BYTES: usize = 32;
@@ -55,16 +58,12 @@ impl StreamingFrame {
         capacity: u32,
         final_input: bool,
     ) -> Result<(i32, [u8; RECEIPT_BYTES], &[u8]), i32> {
-        self.admit(input.len(), capacity as usize)?;
+        admit(&mut self.staging, input.len(), capacity as usize)?;
         let step = self
             .frame
             .step(input, &mut self.staging[..capacity as usize], final_input)
             .map_err(status)?;
-        let status = match step.status {
-            FrameStatus::Input => 0,
-            FrameStatus::Output => 1,
-            FrameStatus::Done => 2,
-        };
+        let status = span_status(step.status);
         Ok((
             status,
             receipt(step, self.frame.progress()),
@@ -83,7 +82,7 @@ impl StreamingFrame {
         final_input: bool,
         grant: Option<u32>,
     ) -> Result<(i32, [u8; OFFER_BYTES], &[u8]), i32> {
-        self.admit(input.len(), capacity as usize)?;
+        admit(&mut self.staging, input.len(), capacity as usize)?;
         let result = self
             .frame
             .offer(
@@ -100,26 +99,120 @@ impl StreamingFrame {
             bytes[RECEIPT_BYTES..].copy_from_slice(&(length as u32).to_le_bytes());
             3
         } else {
-            match step.status {
-                FrameStatus::Input => 0,
-                FrameStatus::Output => 1,
-                FrameStatus::Done => 2,
-            }
+            span_status(step.status)
         };
         Ok((code, bytes, &self.staging[..step.written]))
     }
+}
 
-    fn admit(&mut self, input: usize, capacity: usize) -> Result<(), i32> {
-        if input > QUANTUM || capacity > QUANTUM {
+/// Grow only the transactional span exposed in this call. Failed decode output stays private.
+fn admit(staging: &mut Vec<u8>, input: usize, capacity: usize) -> Result<(), i32> {
+    if input > QUANTUM || capacity > QUANTUM {
+        return Err(-2);
+    }
+    if capacity > staging.len() {
+        staging.try_reserve_exact(capacity - staging.len()).map_err(|_| -10)?;
+        staging.resize(capacity, 0);
+    }
+    Ok(())
+}
+
+/// Ten little-endian u32s describing a governed sequence step.
+pub const SEQUENCE_OFFER_BYTES: usize = 40;
+
+/// A governed sequence decoder with transactional foreign output staging.
+#[derive(Debug)]
+pub struct StreamingSequence {
+    sequence: SequenceDecoder<'static>,
+    staging: Vec<u8>,
+}
+
+impl Clone for StreamingSequence {
+    fn clone(&self) -> Self {
+        Self {
+            sequence: self.sequence.copy_owned(),
+            staging: self.staging.clone(),
+        }
+    }
+}
+
+impl StreamingSequence {
+    /// Open a sequence with cumulative limits covering all modern and skippable members.
+    /// # Errors
+    /// Refuses an invalid block-size limit.
+    pub fn new(input: u32, decoded: u32, block_bytes: u32, blocks: u32, frames: u32) -> Result<Self, i32> {
+        if !(1..=4 * 1024 * 1024).contains(&block_bytes) {
             return Err(-2);
         }
-        if capacity > self.staging.len() {
-            self.staging
-                .try_reserve_exact(capacity - self.staging.len())
-                .map_err(|_| -10)?;
-            self.staging.resize(capacity, 0);
+        let sequence = SequenceDecoder::owned(SequenceLimits {
+            work: FrameLimits {
+                input_bytes: input as usize,
+                decoded_bytes: decoded as usize,
+                block_bytes: block_bytes as usize,
+                blocks: blocks as usize,
+            },
+            frames: frames as usize,
+        });
+        Ok(Self {
+            sequence,
+            staging: Vec::new(),
+        })
+    }
+
+    /// Publish one successful step's output, work and completed member counts. Status 3
+    /// asks for the exact decoded block size recorded in the last receipt word.
+    /// # Errors
+    /// Refuses an invalid span, wrong grant, exceeded limits or any failed member.
+    pub fn offer(
+        &mut self,
+        input: &[u8],
+        capacity: u32,
+        final_input: bool,
+        grant: Option<u32>,
+    ) -> Result<(i32, [u8; SEQUENCE_OFFER_BYTES], &[u8]), i32> {
+        admit(&mut self.staging, input.len(), capacity as usize)?;
+        let result = self
+            .sequence
+            .offer(
+                input,
+                &mut self.staging[..capacity as usize],
+                final_input,
+                grant.map(|value| value as usize),
+            )
+            .map_err(status)?;
+        let step = result.step;
+        let progress = self.sequence.progress();
+        // The work, frame and block limits are u32 and the individual prefixes fit in 64 KiB.
+        let words = [
+            step.read as u32,
+            step.written as u32,
+            progress.decoded_bytes as u32,
+            progress.blocks as u32,
+            progress.verified_blocks as u32,
+            progress.frames as u32,
+            progress.verified_frames as u32,
+            progress.skipped_frames as u32,
+            progress.skipped_bytes as u32,
+            result.admission.unwrap_or(0) as u32,
+        ];
+        let mut receipt = [0; SEQUENCE_OFFER_BYTES];
+        for (chunk, word) in receipt.chunks_exact_mut(4).zip(words) {
+            chunk.copy_from_slice(&word.to_le_bytes());
         }
-        Ok(())
+        let code = if result.admission.is_some() {
+            3
+        } else {
+            span_status(step.status)
+        };
+        Ok((code, receipt, &self.staging[..step.written]))
+    }
+}
+
+fn span_status(status: FrameStatus) -> i32 {
+    match status {
+        FrameStatus::Input => 0,
+        FrameStatus::Output => 1,
+        FrameStatus::Done => 2,
     }
 }
 

@@ -76,7 +76,8 @@ The LZ4 sequence proof concatenates independent liblz4 members, discards all six
 complete output under aggregate work limits. It covers restricted TypeScript, Cargo spans, WASI and TypeScript-managed
 transfer or shared-buffer Workers, including scalar and SIMD Wasm block kernels in both private instances and one shared
 linear memory. The shared Wasm proof checks arena reuse, a larger later block, a corrupt later footer and cancellation
-while a later block is pending. C ABI and Node-API sequence bindings remain separate work.
+while a later block is pending. C ABI, Node-API and raw, inline and gzip-embedded private Wasm also execute the Rust
+sequence reader with governed spans, transactional receipts, aggregate work and close-on-cancellation.
 
 Restricted WARC reads index exact gzip member boundaries in one pass. The WACZ check finds one target in a ZipNum block,
 reads the complete compressed index, and opens the referenced capture. The package uses DEFLATED manifest and lookup

@@ -1,5 +1,6 @@
 /** Bounded LZ4 frame and sequence decoding; checksum evidence becomes complete only at successful EOF. @module */
-import { decodeLz4, type OpenLz4FrameStreamType } from "./stream.ts";
+import { decodeLz4, type OpenLz4StreamType } from "./stream.ts";
+import type { Lz4SequenceOfferType } from "../../native/lz4.ts";
 import type { Lz4DecoderType, Lz4OptionsType, Lz4SequenceDecoderType, Lz4SequenceOptionsType } from "./types.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
@@ -29,7 +30,7 @@ export type {
  */
 export function createLz4Decoder(source: ReadableStream<Uint8Array>, options: Lz4OptionsType = {}): Lz4DecoderType {
   const native = options.native;
-  const open: OpenLz4FrameStreamType | undefined = options.frameBackend === "native"
+  const open: OpenLz4StreamType | undefined = options.frameBackend === "native"
     ? (limits) => {
       const frame = native?.createLz4FrameDecoder?.(limits);
       if (!frame?.offer) {
@@ -50,5 +51,16 @@ export function createLz4SequenceDecoder(
   source: ReadableStream<Uint8Array>,
   options: Lz4SequenceOptionsType = {},
 ): Lz4SequenceDecoderType {
-  return decodeLz4(source, options, undefined, undefined, { maxFrames: options.maxFrames });
+  const native = options.native;
+  const open: OpenLz4StreamType<Lz4SequenceOfferType> | undefined = options.sequenceBackend === "native"
+    ? (limits) => {
+      const session = native?.createLz4SequenceSession?.(limits);
+      if (!session) throw new TypeError("This backend has no native LZ4 sequence reader.");
+      return {
+        offer: session.offer.bind(session),
+        close: () => session[Symbol.dispose](),
+      };
+    }
+    : undefined;
+  return decodeLz4(source, options, open, undefined, { maxFrames: options.maxFrames });
 }

@@ -260,7 +260,12 @@ pub extern "C" fn opfs_update(handle: u32, ptr: *const u8, len: usize) -> i32 {
                 State::Crc64(check) => check.update(bytes),
                 State::Sha256(digest) => digest.update(bytes),
                 State::Xxh32(hash) => hash.update(bytes),
-                State::Bzip(_) | State::Lzma(_) | State::Deflate(_) | State::DeflateWriter(_) | State::Lz4Frame(_) => {
+                State::Bzip(_)
+                | State::Lzma(_)
+                | State::Deflate(_)
+                | State::DeflateWriter(_)
+                | State::Lz4Frame(_)
+                | State::Lz4Sequence(_) => {
                     return STALE;
                 }
             }
@@ -278,7 +283,12 @@ pub extern "C" fn opfs_reset(handle: u32) -> i32 {
                 State::Crc64(check) => check.reset(),
                 State::Sha256(digest) => digest.reset(),
                 State::Xxh32(hash) => hash.reset(),
-                State::Bzip(_) | State::Lzma(_) | State::Deflate(_) | State::DeflateWriter(_) | State::Lz4Frame(_) => {
+                State::Bzip(_)
+                | State::Lzma(_)
+                | State::Deflate(_)
+                | State::DeflateWriter(_)
+                | State::Lz4Frame(_)
+                | State::Lz4Sequence(_) => {
                     return STALE;
                 }
             }
@@ -297,7 +307,12 @@ pub extern "C" fn opfs_finish(handle: u32, out: *mut u8, capacity: usize) -> i32
                 State::Crc64(check) => &check.value().to_le_bytes(),
                 State::Sha256(digest) => &digest.digest(),
                 State::Xxh32(hash) => &hash.digest().to_le_bytes(),
-                State::Bzip(_) | State::Lzma(_) | State::Deflate(_) | State::DeflateWriter(_) | State::Lz4Frame(_) => {
+                State::Bzip(_)
+                | State::Lzma(_)
+                | State::Deflate(_)
+                | State::DeflateWriter(_)
+                | State::Lz4Frame(_)
+                | State::Lz4Sequence(_) => {
                     return STALE;
                 }
             };
@@ -415,6 +430,65 @@ pub unsafe extern "C" fn opfs_lz4_frame_offer(
             // SAFETY: the ABI requires an exclusive receipt and a disjoint destination of the stated size.
             unsafe {
                 core::ptr::copy_nonoverlapping(info.as_ptr(), receipt, OFFER_BYTES);
+                if !output.is_empty() {
+                    core::ptr::copy_nonoverlapping(output.as_ptr(), destination, output.len());
+                }
+            }
+            status
+        })
+    })
+}
+
+/// Open a reader for modern and skippable LZ4 members. Close a nonzero handle with opfs_close.
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_lz4_sequence_open(input: u32, decoded: u32, block_bytes: u32, blocks: u32, frames: u32) -> u32 {
+    match opfs_core::lz4::binding::StreamingSequence::new(input, decoded, block_bytes, blocks, frames) {
+        Ok(state) => open(State::Lz4Sequence(Box::new(state))),
+        Err(_) => 0,
+    }
+}
+
+/// Run a governed LZ4 sequence step. Status 3 asks for exactly the decoded extent in the last
+/// receipt word. Supply u32::MAX when no grant is offered. Negative statuses leave both spans untouched.
+/// # Safety
+/// The immutable source, writable destination and writable 40-byte receipt must be valid disjoint ranges.
+/// The source can be null at zero length, and the destination can be null at zero capacity.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_sequence_offer(
+    handle: u32,
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    final_input: u32,
+    grant: u32,
+    receipt: *mut u8,
+) -> i32 {
+    use opfs_core::lz4::binding::{QUANTUM, SEQUENCE_OFFER_BYTES};
+    if length as usize > QUANTUM
+        || capacity as usize > QUANTUM
+        || final_input > 1
+        || (capacity != 0 && destination.is_null())
+        || receipt.is_null()
+    {
+        return RANGE;
+    }
+    let Some(bytes) = input(source, length as usize) else {
+        return RANGE;
+    };
+    guard(|| {
+        with_state(handle, |state| {
+            let State::Lz4Sequence(sequence) = state else {
+                return STALE;
+            };
+            let (status, info, output) =
+                match sequence.offer(bytes, capacity, final_input != 0, (grant != u32::MAX).then_some(grant)) {
+                    Ok(result) => result,
+                    Err(code) => return code,
+                };
+            // SAFETY: the ABI requires an exclusive receipt and a disjoint destination of the stated size.
+            unsafe {
+                core::ptr::copy_nonoverlapping(info.as_ptr(), receipt, SEQUENCE_OFFER_BYTES);
                 if !output.is_empty() {
                     core::ptr::copy_nonoverlapping(output.as_ptr(), destination, output.len());
                 }

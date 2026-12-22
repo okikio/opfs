@@ -261,6 +261,20 @@ impl<'a> SequenceDecoder<'a> {
 
 #[cfg(feature = "alloc")]
 impl SequenceDecoder<'static> {
+    /// Independently copy an owned state and its unconsumed framing state for binding snapshots.
+    pub(super) fn copy_owned(&self) -> Self {
+        Self {
+            limits: self.limits,
+            progress: self.progress,
+            member: self.member.copy_owned(),
+            phase: self.phase,
+            word: self.word,
+            filled: self.filled,
+            final_remaining: self.final_remaining,
+            failed: self.failed,
+        }
+    }
+
     /// Own and reuse bounded staging and history across members.
     #[must_use]
     pub fn owned(limits: SequenceLimits) -> Self {

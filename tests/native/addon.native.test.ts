@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
 import { lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
+import { lz4SequenceEquivalence } from "./lz4-sequence.ts";
 import { equivalence } from "./kernels.ts";
 import {
   deflateEquivalence,
@@ -31,6 +32,21 @@ describe("Node-API addon kernels", () => {
     const native = createNodeNative(addon());
     await lz4FrameEquivalence(native);
     await lz4FrameAdmission(native);
+  });
+
+  it("decodes native LZ4 sequences and rejects raw shared memory spans", async () => {
+    const binding = addon();
+    await lz4SequenceEquivalence(createNodeNative(binding));
+    const Sequence = binding.Lz4Sequence!;
+    expect(() => new Sequence(40.5, 64, 65536, 4, 1)).toThrow("refused limits");
+    const raw = new Sequence(40, 64, 65536, 4, 1);
+    try {
+      expect(() => raw.offer(new SharedArrayBuffer(1) as unknown as ArrayBuffer, 0, 1, 1, true))
+        .toThrow("ArrayBuffer");
+      expect(raw.offer(new ArrayBuffer(1), 0.5, 1, 1, true).status).toBe(-2);
+    } finally {
+      raw.close();
+    }
   });
 
   it("verifies native LZ4 parallel frames and refuses shared backing at the raw addon boundary", async () => {

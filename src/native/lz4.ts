@@ -1,6 +1,6 @@
 /** Admission and receipt parsing shared by the LZ4 frame adapters. @module */
 import { isBytes, toView } from "../bytes.ts";
-import { blockError } from "../codec/lz4/block.ts";
+import { blockError, LZ4_BLOCK_MAXIMUM } from "../codec/lz4/block.ts";
 import type { Lz4HeaderType } from "../codec/lz4/types.ts";
 import { FormatError } from "../format/error.ts";
 import { LZ4_STATUS_BASE } from "./types.ts";
@@ -50,12 +50,46 @@ export type ReadLz4FrameParallel = (
   options?: Lz4ParallelFrameOptionsType,
 ) => Lz4FrameStepType;
 
+/** Limits across every member of one foreign LZ4 sequence. */
+export interface Lz4SequenceLimitsType extends Lz4FrameLimitsType {
+  readonly maxFrames?: number;
+}
+
+/** Progress in one successful span and counts from complete sequence members. */
+export interface Lz4SequenceStepType extends Omit<Lz4FrameStepType, "header"> {
+  readonly frames: number;
+  readonly verifiedFrames: number;
+  readonly skippedFrames: number;
+  readonly skippedBytes: number;
+}
+
+export type Lz4SequenceOfferType =
+  | Lz4SequenceStepType
+  | (Omit<Lz4SequenceStepType, "status"> & { readonly status: "admit"; readonly decodedBlockBytes: number });
+
+/** Dispose completed or abandoned sequence state. Keep input finality when resubmitting a suffix. */
+export interface Lz4SequenceSessionType extends Disposable {
+  offer(input: Uint8Array, capacity: number, final: boolean, grant?: number): Lz4SequenceOfferType;
+}
+
+export type CreateLz4SequenceSession = (limits?: Lz4SequenceLimitsType) => Lz4SequenceSessionType;
+
+export const lz4SequenceOfferBytes = 40;
+
+export function admitLz4Sequence(limits: Lz4SequenceLimitsType = {}) {
+  const frames = limits.maxFrames ?? 4096;
+  if (!Number.isInteger(frames) || frames < 0 || frames > 0xffff_ffff) {
+    throw new RangeError("Invalid LZ4 sequence frame limit.");
+  }
+  return [...admitLz4Frame(limits), frames] as const;
+}
+
 export const lz4FrameReceiptBytes = 32;
 export const lz4FrameOfferBytes = 36;
 export const lz4NoGrant = 0xffff_ffff;
 
 export function admitLz4Grant(grant: number | undefined) {
-  if (grant !== undefined && (!Number.isInteger(grant) || grant < 0 || grant > 4 * 1024 * 1024)) {
+  if (grant !== undefined && (!Number.isInteger(grant) || grant < 0 || grant > LZ4_BLOCK_MAXIMUM)) {
     throw new RangeError("Invalid LZ4 block grant.");
   }
   return grant ?? lz4NoGrant;
@@ -65,12 +99,12 @@ export function admitLz4Frame(limits: Lz4FrameLimitsType = {}) {
   const counts = [
     limits.maxSourceBytes ?? 64 * 1024 * 1024,
     limits.maxDecodedBytes ?? 64 * 1024 * 1024,
-    limits.maxBlockBytes ?? 4 * 1024 * 1024,
+    limits.maxBlockBytes ?? LZ4_BLOCK_MAXIMUM,
     limits.maxBlocks ?? 100000,
   ] as const;
   if (
     counts.some((value) => !Number.isInteger(value) || value < 0 || value > 0xffff_ffff) ||
-    counts[2] === 0 || counts[2] > 4 * 1024 * 1024
+    counts[2] === 0 || counts[2] > LZ4_BLOCK_MAXIMUM
   ) throw new RangeError("Invalid LZ4 frame limit.");
   return counts;
 }
@@ -147,6 +181,49 @@ export function lz4FrameOffer(
   return { ...result, status: "admit", decodedBlockBytes };
 }
 
+/** Validate a foreign sequence receipt before exposing its output. */
+export function lz4SequenceOffer(
+  code: number,
+  receipt: Uint8Array,
+  input: number,
+  capacity: number,
+  output: (length: number) => Uint8Array,
+): Lz4SequenceOfferType {
+  assertStatus(code);
+  if (receipt.length !== lz4SequenceOfferBytes) throw new TypeError("Invalid LZ4 sequence receipt.");
+  const view = new DataView(receipt.buffer, receipt.byteOffset, receipt.byteLength);
+  const read = view.getUint32(0, true);
+  const written = view.getUint32(4, true);
+  const decodedBytes = view.getUint32(8, true);
+  const blocks = view.getUint32(12, true);
+  const verifiedBlocks = view.getUint32(16, true);
+  const frames = view.getUint32(20, true);
+  const verifiedFrames = view.getUint32(24, true);
+  const skippedFrames = view.getUint32(28, true);
+  const skippedBytes = view.getUint32(32, true);
+  const decodedBlockBytes = view.getUint32(36, true);
+  const status = (["input", "output", "done", "admit"] as const)[code];
+  if (
+    status === undefined || read > input || written > capacity || written > decodedBytes ||
+    verifiedBlocks > blocks || verifiedFrames > frames ||
+    (status === "admit"
+      ? decodedBlockBytes > LZ4_BLOCK_MAXIMUM
+      : decodedBlockBytes !== 0 || (status === "output" ? written !== capacity : read !== input))
+  ) throw new TypeError("The LZ4 binding returned invalid sequence progress.");
+  const progress = {
+    read,
+    bytes: output(written),
+    decodedBytes,
+    blocks,
+    verifiedBlocks,
+    frames,
+    verifiedFrames,
+    skippedFrames,
+    skippedBytes,
+  };
+  return status === "admit" ? { ...progress, status, decodedBlockBytes } : { ...progress, status };
+}
+
 function parseReceipt(
   code: number,
   receipt: Uint8Array,
@@ -155,12 +232,7 @@ function parseReceipt(
   output: (length: number) => Uint8Array,
   admission = false,
 ): Lz4FrameStepType {
-  if (code <= LZ4_STATUS_BASE - 1) throw blockError(LZ4_STATUS_BASE - code);
-  if (code === -10) throw new FormatError("budget-exceeded", "LZ4 frame exceeds its admitted work.");
-  if (code === -11) throw new FormatError("invalid-archive", "LZ4 frame or span is invalid.");
-  if (code === -12) throw new FormatError("checksum-mismatch", "LZ4 frame checksum failed.");
-  if (code === -13) throw new FormatError("unsupported-profile", "Unsupported LZ4 frame profile or trailing input.");
-  if (code < 0) throw new TypeError("The LZ4 frame is closed or refused the supplied span.");
+  assertStatus(code);
   if (receipt.length !== lz4FrameReceiptBytes) throw new TypeError("The LZ4 binding returned an invalid receipt.");
   const view = new DataView(receipt.buffer, receipt.byteOffset, receipt.byteLength);
   const read = view.getUint32(0, true);
@@ -187,4 +259,13 @@ function parseReceipt(
     }
     : undefined;
   return { read, bytes: output(written), status, decodedBytes, blocks, verifiedBlocks, ...(header ? { header } : {}) };
+}
+
+function assertStatus(code: number): void {
+  if (code <= LZ4_STATUS_BASE - 1) throw blockError(LZ4_STATUS_BASE - code);
+  if (code === -10) throw new FormatError("budget-exceeded", "LZ4 frame exceeds its admitted work.");
+  if (code === -11) throw new FormatError("invalid-archive", "LZ4 frame or span is invalid.");
+  if (code === -12) throw new FormatError("checksum-mismatch", "LZ4 frame checksum failed.");
+  if (code === -13) throw new FormatError("unsupported-profile", "Unsupported LZ4 frame profile or trailing input.");
+  if (code < 0) throw new TypeError("The LZ4 frame is closed or refused the supplied span.");
 }
