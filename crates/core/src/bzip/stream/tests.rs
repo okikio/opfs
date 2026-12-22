@@ -295,11 +295,18 @@ fn bzip_threaded_replay_preserves_order_and_exact_work_across_workspace_widths()
         let receipt = decode_parallel(&wire, &mut output, limits, workers).unwrap();
         assert_eq!(receipt.progress, expected);
         assert_eq!(receipt.lanes, workers);
+        assert_eq!(receipt.scheduled, 0, "exact limits use ordered verification");
         assert_eq!(&output[..bytes.len()], bytes);
         assert_eq!(output[bytes.len()], 0xa5);
     }
 
     let mut output = vec![0; bytes.len()];
+    for workers in 2..=4 {
+        let receipt = decode_parallel(&wire, &mut output, Limits::default(), workers).unwrap();
+        assert_eq!(receipt.progress, expected);
+        assert_eq!(receipt.scheduled, expected.blocks, "loose limits dispatch all blocks");
+        assert_eq!(output, bytes);
+    }
     let mut decoder = Decoder::new(Limits::default()).unwrap();
     let first = decoder.step(&wire, &mut [], true).unwrap();
     assert_ne!(first.need, Need::Done);
@@ -346,6 +353,21 @@ fn bzip_threaded_replay_joins_verified_prefix_and_refuses_bad_work() {
     );
     assert_eq!(output[..99981], plain[..99981]);
     assert!(output[99981..].iter().all(|&byte| byte == 0xa5));
+
+    // A later marker can fail before an earlier worker returns. The earlier CRC still wins
+    // and the destination stays scratch until that CRC passes.
+    let mut mixed = hex(MULTI);
+    mixed[10] ^= 0x80;
+    let limits = Limits {
+        blocks: 1,
+        ..Limits::default()
+    };
+    output.fill(0xa5);
+    assert_eq!(
+        decode_parallel(&mixed, &mut output, limits, 4),
+        Err(ParallelError::Decode(Error::BlockChecksum))
+    );
+    assert!(output.iter().all(|&byte| byte == 0xa5));
 
     // bzip2 -1c of four copies of A. The terminal RLE count byte adds no plaintext.
     let wire = hex("425a6831314159265359e16e657100000244004000200020002100820b177245385090e16e6571");

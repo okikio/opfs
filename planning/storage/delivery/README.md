@@ -69,16 +69,12 @@ Cargo and WASI now decode the selected single-member BZip2 profile through bound
 publishes plaintext after block CRC verification and checks the combined CRC, zero padding and physical EOF before
 successful completion. C ABI, Node-API and private and shared Wasm expose the same whole-member cursor. Dedicated
 Workers exercise private Wasm with transfer and ordinary shared buffers and exercise imported Wasm linear memory
-separately. Cargo, C ABI and Node-API can replay verified blocks on bounded native threads while one cursor parses and
-verifies in order. Huffman prefixes and repeated-byte CRC updates use bounded lookup tables on scalar and Wasm builds.
-BZip2 also uses native and Wasm SIMD for short move-to-front ranks. The buffered reader now stops after entropy
-decoding, so inverse BWT and CRC can take ownership of one block without the compressed bit cursor. They still run on
-the caller thread. Before dispatching a block to the pool, reserve work from its transformed length. Each group of five
-transformed bytes can produce at most 259 plaintext bytes, so 52 times the transformed length bounds expansion.
-Inversion and CRC verification charge up to two transformed visits per byte plus the expanded length. Reserve replay
-separately. Join in wire order, commit actual counts, then admit the exact output span before replay. Drain earlier
-blocks when remaining budget cannot cover both their reservations and the next parser step. That preserves the first
-refusal and lets exact budgets use the ordered path.
+separately. Huffman prefixes and repeated-byte CRC updates use bounded lookup tables on scalar and Wasm builds. Native
+and Wasm SIMD accelerate short move-to-front ranks. Cargo, C ABI and Node-API can invert, verify and replay independent
+blocks on bounded native threads while one cursor parses the member. Before dispatch, 52 times the transformed length
+bounds expansion. The reader reserves work against the remaining limits and drains earlier blocks when the reservation
+would leave too little for the next parser step. The decoder commits the block CRCs and actual work in wire order, then
+admits the exact output span before replay. Malformed earlier blocks retain priority over later failures.
 
 The gzip reader also works without a host decompression stream. Its restricted TypeScript proof covers a single member
 with optional headers and checks CRC32 and ISIZE at EOF. The ar proof uses an independently produced package with a

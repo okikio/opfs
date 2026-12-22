@@ -244,7 +244,7 @@ export interface Native {
   readonly bzip?: BzipKernel;
   /** Opens a whole-member BZip2 decoder with its own bit cursor. */
   readonly createBzipStreamSession?: CreateBzipStreamSession;
-  /** Decode a buffered BZip2 member with scoped native replay workers. */
+  /** Decodes a buffered BZip2 member with scoped native workers for verification and replay. */
   readonly readBzipParallel?: ReadBzipParallel;
   /** The LZMA symbol loop. Without it, `createLzmaDecoder` runs its TypeScript loop. */
   readonly lzma?: LzmaKernel;

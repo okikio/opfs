@@ -47,6 +47,10 @@ export async function bzipParallelEquivalence(native: Native): Promise<void> {
     const portable = createBzipDecoder(source(wire));
     expectBytes(new Uint8Array(await new Response(portable.stream).arrayBuffer()), plain, vector.name);
     const receipt = await portable.finished;
+    const parallel = read(wire, plain.length, { workers: 4 });
+    expectBytes(parallel.bytes, plain, "native verify and replay");
+    expect(parallel.steps).toBe(receipt.steps);
+    expect(parallel.verifiedBlocks).toBe(receipt.verifiedBlocks);
     for (const workers of [1, 2, 4]) {
       const output = read(wire, plain.length, {
         workers,

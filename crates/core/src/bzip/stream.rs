@@ -406,7 +406,13 @@ impl Decoder {
                         self.progress.blocks += 1;
                         self.phase = Phase::BlockCrc;
                     }
-                    END_MAGIC => self.phase = Phase::StreamCrc,
+                    END_MAGIC => {
+                        self.phase = Phase::StreamCrc;
+                        if BEFORE_INVERT {
+                            // The buffered driver joins earlier verification jobs before checking the footer.
+                            break Need::Yield;
+                        }
+                    }
                     _ => return Err(Error::Marker),
                 },
                 Phase::BlockCrc => {
@@ -598,13 +604,19 @@ impl Decoder {
     /// Commit a verified transform to the member checksum before admitting any output.
     fn finish_verification(&mut self) -> Result<(), Error> {
         let block = self.block.as_ref().expect("admitted block");
-        if block.checksum() != self.crc {
+        let (checksum, expanded) = (block.checksum(), block.expanded());
+        self.commit_checksum(self.crc, checksum)?;
+        self.remaining = expanded;
+        self.phase = Phase::Emit;
+        Ok(())
+    }
+
+    fn commit_checksum(&mut self, expected: u32, actual: u32) -> Result<(), Error> {
+        if actual != expected {
             return Err(Error::BlockChecksum);
         }
         self.progress.verified_blocks += 1;
-        self.combined = self.combined.rotate_left(1) ^ self.crc;
-        self.remaining = block.expanded();
-        self.phase = Phase::Emit;
+        self.combined = self.combined.rotate_left(1) ^ expected;
         Ok(())
     }
 

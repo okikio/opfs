@@ -95,16 +95,18 @@ byte came from a block whose CRC passed, but `finished` reports `status: "cancel
 output was only partly consumed. It does not verify an unseen footer or later blocks. An empty stream can complete with
 zero blocks and a matching zero combined CRC.
 
-## Replay a buffered member on native threads
+## Verify and replay a buffered member on native threads
 
 Use `native.readBzipParallel(packed, capacity, { workers })` with a native addon that exposes it. Enable
 `bzipParallel: true` when opening the C ABI library through `createFfiNative`. The receipt includes the plaintext,
 cumulative work, verified block count and `lanes`, the width admitted by the workspace budget.
 
-One lane parses headers and Huffman symbols and verifies each block in wire order. A bounded pool replays verified
-blocks into disjoint output ranges while the cursor handles the next block. Each Worker lane holds one transformed
-block. The decoder joins the pool before returning. The requested width is one to four lanes, including the caller
-thread. The workspace budget can reduce the width, and short members can use fewer threads.
+One lane parses headers and Huffman symbols. Native threads can run inverse BWT and CRC verification while the cursor
+parses later blocks. The decoder commits checksums in wire order and reserves each disjoint output range before replay.
+Each lane holds one transformed block, and the pool joins before the call returns. Request one to four lanes including
+the caller thread. The workspace budget can reduce that width. Tight work limits keep verification on the caller thread
+and still permit threaded replay when the workspace allows it. The first invalid block takes precedence over a failure
+encountered later by the cursor.
 
 Cargo callers with the `threads` feature can use `opfs_core::bzip::stream::decode_parallel`. If it fails, treat the
 destination as scratch. The raw C ABI `opfs_bzip_read_parallel` uses the same limits and receipt records as the
