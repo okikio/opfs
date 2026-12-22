@@ -26,6 +26,7 @@ use alloc::vec::Vec;
 pub mod binding;
 mod mtf;
 pub mod stream;
+pub mod write;
 
 /// The first status of a block error: error `e` is reported as `ERROR_BASE - e`. It matches `BZIP_STATUS_BASE` in
 /// `src/native/types.ts`.

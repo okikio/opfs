@@ -1170,6 +1170,25 @@ export const proofs: readonly ProofType[] = [
     commands: [["mise", "run", "test:browser", "--", "bzip-write.spec.ts"]],
   },
   {
+    id: "bzip2-write-cargo",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["cargo_scalar"],
+    scope:
+      "The Rust BZh1 writer preserves exact bytes and work across input cuts, bounded output and terminal refusals. Native bzip2 and 7-Zip decode freshly emitted Cargo packets.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "alloc", "bzip_writer_"],
+      ["node", "tests/fixtures/bzip/check-writer.ts", "--rust"],
+    ],
+  },
+  ...([["scalar", "-simd128"], ["simd", "+simd128"]] as const).map(([profile, target]): ProofType => ({
+    id: `bzip2-write-wasi-${profile}`,
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["wasi_host"],
+    scope: `Node WASI Preview 1 executes the BZh1 writer with ${target} against exact wire, work, and refusal oracles.`,
+    commands: [["node", "tools/catalog/wasi.ts", "alloc", "bzip_writer_"]],
+    env: { RUSTFLAGS: `-C target-feature=${target}` },
+  })),
+  {
     id: "bzip2-native-replay",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: ["native_threads", "c_abi", "napi_rs"],

@@ -82,7 +82,9 @@ and use separate stacks and receipts. Both memory models commit verification and
 
 The BZip2 writer emits a single BZh1 member in restricted TypeScript, bounded by 64 KiB source blocks and the caller's
 work and output limits. Libbzip2 and 7-Zip verify its complete output for empty, binary, random multiblock, and
-high-expansion run inputs. Cargo, Worker encoding, and foreign delivery remain open for writing.
+high-expansion run inputs. Cargo and scalar and SIMD WASI produce the same wire bytes and work totals through bounded
+input and output spans. The reciprocal check sends freshly emitted Rust packets to both native consumers. Worker
+encoding and foreign delivery remain open for writing.
 
 The gzip reader also works without a host decompression stream. Its restricted TypeScript proof covers a single member
 with optional headers and checks CRC32 and ISIZE at EOF. The ar proof uses an independently produced package with a

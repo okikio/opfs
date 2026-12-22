@@ -203,7 +203,16 @@ const receipt = await encoded.finished;
 The writer's limits apply before acquisition, scratch allocation, or returning bytes. Fixed-width tables can expand
 incompressible data. With an output limit, a caller must observe `finished` before treating already returned bytes as a
 complete member. Cancel the stream or use an abort signal to stop. Cancellation joins an in-flight source read without
-closing the borrowed source. The writer runs in restricted TypeScript. Other writing lanes are separate catalog work.
+closing the borrowed source. The writer runs in restricted TypeScript.
+
+Rust consumers can use `opfs_core::bzip::write::Writer` with the `alloc` feature. `step` borrows plaintext and encoded
+output spans for one call. Re-offer the unconsumed suffix with the same final flag after backpressure or a packet
+checkpoint. `EncodeNeed::Done` confirms the footer and padding drained. `EncodeLimits` bounds plaintext, decoded work,
+output, block count, scratch, and steps. Drop the writer to release its workspace after completion or early stop.
+
+Cargo and WASI produce the same bytes and work totals as the portable writer. Independent bzip2 and 7-Zip consumers can
+check freshly emitted Rust packets with `node tests/fixtures/bzip/check-writer.ts --rust`. Worker encoding and foreign
+writer bindings remain separate catalog work.
 
 ## Supported framing and deliberate refusals
 
