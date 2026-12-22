@@ -823,6 +823,47 @@ pub extern "C" fn opfs_lz4_decode(
     decode_status(block, previous, target)
 }
 
+/// Invert and verify the occupied prefix of a BZip2 transformed table, in place.
+/// The receipt has three little-endian u32 words: CRC, expanded bytes, and work steps.
+/// # Safety
+/// The aligned table has `position` writable u32 entries. The aligned frequencies pointer
+/// has 256 readable u32 entries. The writable 12-byte receipt and both inputs must be
+/// live disjoint spans. No other agent may access the table or write to the frequencies
+/// during this call. An error can leave the table partially linked and leaves the receipt untouched.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_bzip_verify_block(
+    table: *mut u32,
+    position: u32,
+    origin: u32,
+    frequencies: *const [u32; 256],
+    max_steps: u32,
+    max_decoded: u32,
+    receipt: *mut u8,
+) -> i32 {
+    if !(1..=900_000).contains(&position)
+        || origin >= position
+        || table.is_null()
+        || !table.is_aligned()
+        || frequencies.is_null()
+        || !frequencies.is_aligned()
+        || receipt.is_null()
+    {
+        return RANGE;
+    }
+    // SAFETY: The aligned, live, disjoint ranges are supplied by the caller and are borrowed only here.
+    let (table, frequencies) = unsafe { (std::slice::from_raw_parts_mut(table, position as usize), &*frequencies) };
+    match opfs_core::bzip::verify_transformed(table, origin as usize, frequencies, max_steps, max_decoded) {
+        Ok(result) => {
+            let mut bytes = [0; 12];
+            bytes[..4].copy_from_slice(&result.checksum.to_le_bytes());
+            bytes[4..8].copy_from_slice(&result.expanded.to_le_bytes());
+            bytes[8..].copy_from_slice(&result.steps.to_le_bytes());
+            output(receipt, &bytes)
+        }
+        Err(error) => opfs_core::bzip::ERROR_BASE - error,
+    }
+}
+
 /// Open a whole-member BZip2 reader. Close a nonzero handle with opfs_close.
 /// # Safety
 /// The limits pointer must address a live, immutable 64-byte limit record.

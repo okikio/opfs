@@ -20,11 +20,13 @@
  */
 import {
   admitBzipStep,
+  bzipKernelError,
   bzipReceiptBytes,
   bzipStreamOpenError,
   bzipStreamStep,
   type CreateBzipStreamSession,
   packBzipLimits,
+  type VerifyBzipBlock,
 } from "./bzip.ts";
 import { isBytes, toView } from "../bytes.ts";
 import { blockBytes, fixedBatchBlocks, type FixedCandidateType, fixedCapacity, fixedRecords } from "../codec/match.ts";
@@ -80,6 +82,7 @@ import {
 } from "./lz4.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
+  BZIP_STATUS_BASE,
   type BzipKernel,
   type Crc64Check,
   LZ4_STATUS_BASE,
@@ -237,6 +240,15 @@ interface ExportsType {
     out: number,
     outLength: number,
   ): number;
+  opfs_bzip_verify_block?(
+    table: number,
+    position: number,
+    origin: number,
+    frequencies: number,
+    maxSteps: number,
+    maxDecoded: number,
+    receipt: number,
+  ): number;
   opfs_bzip_stream_open?(limits: number): number;
   opfs_bzip_stream_step?(
     handle: number,
@@ -335,6 +347,8 @@ export interface WasmNative extends Native, Disposable {
   readonly lz4: Lz4Kernel;
   /** The BZip2 block phases. */
   readonly bzip: BzipKernel;
+  /** Inverts and verifies an entropy-decoded BZip2 table in private Wasm memory. */
+  readonly verifyBzipBlock?: VerifyBzipBlock;
   /** The LZMA symbol loop. */
   readonly lzma: LzmaKernel;
 }
@@ -757,6 +771,48 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     return bindLz4BlockWriter(handle, encodeLz4Block);
   });
 
+  const verifyBzip = exports.opfs_bzip_verify_block;
+  const verifyBzipBlock: VerifyBzipBlock | undefined = verifyBzip &&
+    ((table, position, origin, frequencies, maxSteps, maxDecoded) => {
+      live();
+      if (
+        !(table instanceof Uint32Array) || !Number.isInteger(position) || position < 1 ||
+        position > Math.min(table.length, 900000) || !Number.isInteger(origin) || origin < 0 || origin >= position ||
+        !(frequencies instanceof Uint32Array) || frequencies.length !== 256 ||
+        !Number.isInteger(maxSteps) || maxSteps < 0 || maxSteps > 1024 * 1024 * 1024 ||
+        !Number.isSafeInteger(maxDecoded) || maxDecoded < 0
+      ) throw new TypeError("Invalid BZip2 Wasm verification input.");
+      const target = new Uint8Array(table.buffer, table.byteOffset, position * Uint32Array.BYTES_PER_ELEMENT);
+      const counts = new Uint8Array(frequencies.buffer, frequencies.byteOffset, frequencies.byteLength);
+      return call([target, counts], 12, ([offset, buckets], receipt) => {
+        const code = verifyBzip(
+          offset!,
+          position,
+          origin,
+          buckets!,
+          maxSteps,
+          Math.min(maxDecoded, 52 * position),
+          receipt,
+        );
+        if (code < BZIP_STATUS_BASE) throw bzipKernelError(code);
+        if (code !== 0) throw new TypeError("BZip2 Wasm refused the verification spans.");
+        const memory = exports.memory.buffer;
+        const view = new DataView(memory, receipt, 12);
+        const result = {
+          checksum: view.getUint32(0, true),
+          expanded: view.getUint32(4, true),
+          steps: view.getUint32(8, true),
+        };
+        if (
+          result.expanded > Math.min(maxDecoded, 52 * position) || result.steps !== 2 * position + result.expanded ||
+          result.steps > maxSteps
+        ) {
+          throw new TypeError("Invalid BZip2 Wasm verification receipt.");
+        }
+        target.set(new Uint8Array(memory, offset!, target.length));
+        return result;
+      });
+    });
   const openBzipStream = exports.opfs_bzip_stream_open;
   const stepBzipStream = exports.opfs_bzip_stream_step;
   const createBzipStreamSession: CreateBzipStreamSession | undefined = openBzipStream && stepBzipStream &&
@@ -872,6 +928,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),
     ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),
     ...(createBzipStreamSession ? { createBzipStreamSession } : {}),
+    ...(verifyBzipBlock ? { verifyBzipBlock } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
     ...(createLz4DictionaryWriter ? { createLz4DictionaryWriter } : {}),

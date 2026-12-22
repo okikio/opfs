@@ -1231,6 +1231,18 @@ export const proofs: readonly ProofType[] = [
     commands: [["mise", "run", "test:browser", "--", "bzip-block.spec.ts"]],
   },
   {
+    id: "bzip2-block-verification-private-wasm",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"]),
+    component: true,
+    scope:
+      "Private scalar and SIMD Wasm verify transformed blocks in the browser Worker pool through raw, inline and gzip deliveries. Check exact work, transfer and ordinary SAB, replay order, workspace admission and tight-budget refusal.",
+    commands: [
+      ["mise", "run", "check:wasm"],
+      ["mise", "run", "test:browser", "--", "bzip-block.spec.ts"],
+    ],
+  },
+  {
     id: "bzip2-stream-workers",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: [

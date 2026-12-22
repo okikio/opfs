@@ -126,6 +126,20 @@ Use portable framing and local work limits with this option. A native backend, e
 callback requires using the reader without `verificationWorker`. That preserves the caller's accounting and scheduling
 semantics.
 
+To use private Wasm for inverse BWT and CRC, add `backend: "wasm"` to `verificationWorker` and initialize the Worker
+with a Wasm backend. The Worker accepts raw, inline, or gzip-embedded scalar and SIMD artifacts.
+
+```ts
+import { serveBzipBlockWorker } from "@okikio/opfs/codec/bzip";
+import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
+
+serveBzipBlockWorker(globalThis, () => createEmbeddedWasmNative("scalar"));
+```
+
+The Worker copies the occupied table prefix into private Wasm memory and returns the linked table for replay. A shared
+transport uses an ordinary `SharedArrayBuffer` between agents. Private Wasm scratch for the table, frequency counts and
+receipt is included in the per-slot memory budget.
+
 ## Verify and replay a buffered member on native threads
 
 Use `native.readBzipParallel(packed, capacity, { workers })` with a native addon that exposes it. Enable

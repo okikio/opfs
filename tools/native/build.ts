@@ -147,6 +147,7 @@ if (import.meta.main) {
         typeof exports.opfs_lz4_mixed_sequence_offer !== "function" ||
         typeof exports.opfs_bzip_stream_open !== "function" ||
         typeof exports.opfs_bzip_stream_step !== "function" ||
+        typeof exports.opfs_bzip_verify_block !== "function" ||
         typeof exports.opfs_lz4_encode_open !== "function" ||
         typeof exports.opfs_lz4_encode_span !== "function" ||
         typeof exports.opfs_lz4_encode_dictionary_span !== "function" ||

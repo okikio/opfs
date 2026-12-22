@@ -3,6 +3,7 @@ import { isBytes, toView } from "../bytes.ts";
 import { FormatError, invalid, unsupported } from "../format/error.ts";
 import { type FormatLimitsType, resolveLimits } from "../format/budget.ts";
 import { assertInteger } from "../integer.ts";
+import { BZIP_STATUS_BASE } from "./types.ts";
 
 const extent = 65536;
 export const bzipLimitBytes = 64;
@@ -229,3 +230,45 @@ function bzipStreamError(code: number): Error {
       return invalid("BZip2 native stream framing or block metadata is invalid.");
   }
 }
+
+/**
+ * The messages of the native kernel's block errors, indexed by the error number in `crates/core/src/bzip.rs`. Each
+ * is the message of the TypeScript loop that fails at the same point, so both paths throw the same `FormatError`.
+ */
+const BZIP_ERRORS: readonly string[] = [
+  "BZip2 RUNA/RUNB expansion exceeds transformed block.",
+  "BZip2 MTF symbol exceeds transformed block.",
+  "BZip2 Huffman selectors ended before EOB.",
+  "BZip2 Huffman symbol is absent from its tree.",
+  "BZip2 packed bit extent is incomplete.",
+  "BZip2 RLE count byte is missing.",
+  "BZip2 inverse BWT pointer exceeds its block.",
+  "BZip2 verified replay ended early.",
+];
+
+/** The `FormatError` for a native kernel status below `BZIP_STATUS_BASE`. */
+export function bzipKernelError(code: number): FormatError {
+  const error = BZIP_STATUS_BASE - code;
+  if (error === 8) return new FormatError("budget-exceeded", "BZip2 CPU step limit exceeded.");
+  if (error === 9) return new FormatError("budget-exceeded", "Decoded byte limit exceeded.");
+  const message = BZIP_ERRORS[error];
+  if (message === undefined) throw new TypeError(`The BZip2 kernel returned an unknown status ${code}.`);
+  return invalid(message);
+}
+
+/** The work and CRC for an in-place inverse transform, before bounded host replay. */
+export interface BzipVerificationType {
+  readonly checksum: number;
+  readonly expanded: number;
+  readonly steps: number;
+}
+
+/** Invert and verify the occupied table prefix without expanding plaintext into a new buffer. */
+export type VerifyBzipBlock = (
+  table: Uint32Array,
+  position: number,
+  origin: number,
+  frequencies: Uint32Array,
+  maxSteps: number,
+  maxDecoded: number,
+) => BzipVerificationType;

@@ -235,3 +235,88 @@ for (const transport of ["transfer", "shared"] as const) {
     expect(cancelled!.retired).toBe(cancelled!.opened);
   });
 }
+
+for (const variant of ["scalar", "simd"] as const) {
+  test(`BZip2 verifies independent blocks in private ${variant} Wasm Workers`, async ({ page }) => {
+    await page.goto("/tests/browser/fixtures/xz.html");
+    const proof = await page.evaluate(async ({ packed, body, variant }) => {
+      const { createBzipDecoder } = await import(
+        "/src/codec/bzip/mod.ts" as string
+      ) as typeof import("../../src/codec/bzip/mod.ts");
+      const { createBlobSource } = await import("/src/source.ts" as string) as typeof import("../../src/source.ts");
+      const fromBase64 = (value: string) => Uint8Array.from(atob(value), (byte) => byte.charCodeAt(0));
+      const source = createBlobSource(new Blob([fromBase64(packed)]));
+      const expected = fromBase64(body);
+      const baseline = createBzipDecoder(source);
+      await new Response(baseline.stream).arrayBuffer();
+      const { memoryBytes, ...reference } = await baseline.finished;
+      const results = [];
+      for (const delivery of ["raw", "inline", "gzip"] as const) {
+        for (const transport of ["transfer", "shared"] as const) {
+          let opened = 0;
+          let retired = 0;
+          const decoder = createBzipDecoder(source, {
+            verificationWorker: {
+              transport,
+              backend: "wasm",
+              workers: 3,
+              createWorker() {
+                opened++;
+                const endpoint = new Worker(
+                  `/tests/browser/fixtures/bzip-block.worker.ts?variant=${variant}&delivery=${delivery}`,
+                  { type: "module" },
+                );
+                return {
+                  addEventListener: endpoint.addEventListener.bind(endpoint),
+                  removeEventListener: endpoint.removeEventListener.bind(endpoint),
+                  postMessage: endpoint.postMessage.bind(endpoint),
+                  terminate() {
+                    retired++;
+                    endpoint.terminate();
+                  },
+                };
+              },
+            },
+          });
+          const bytes = new Uint8Array(await new Response(decoder.stream).arrayBuffer());
+          const { memoryBytes: allocated, ...receipt } = await decoder.finished;
+          results.push({
+            delivery,
+            transport,
+            opened,
+            retired,
+            allocated,
+            receipt,
+            exact: bytes.length === expected.length && bytes.every((byte, i) => byte === expected[i]),
+          });
+        }
+      }
+      const limited = createBzipDecoder(source, {
+        maxDecodedBytes: 120_000,
+        verificationWorker: {
+          backend: "wasm",
+          createWorker: () =>
+            new Worker(
+              `/tests/browser/fixtures/bzip-block.worker.ts?variant=${variant}&delivery=raw`,
+              { type: "module" },
+            ),
+        },
+      });
+      const refused = await limited.stream.getReader().read().then(() => "published", (error) => error.code);
+      const finished = await limited.finished.then(() => "complete", (error) => error.code);
+      return { results, reference, memoryBytes, refused, finished };
+    }, { packed, body, variant });
+    expect(proof).toMatchObject({ refused: "budget-exceeded", finished: "budget-exceeded" });
+    expect(proof.results).toHaveLength(6);
+    for (const result of proof.results) {
+      const slot = 800_000 + 1_036 + (result.transport === "shared" ? 4 : 0);
+      expect(result).toMatchObject({
+        opened: 3,
+        retired: 3,
+        allocated: proof.memoryBytes - 400_000 + 3 * slot,
+        receipt: proof.reference,
+        exact: true,
+      });
+    }
+  });
+}

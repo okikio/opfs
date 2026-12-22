@@ -1,10 +1,12 @@
 /** Private protocol for a dedicated BZip2 block verification Worker. @module */
 import { close } from "../../close.ts";
+import type { BzipVerificationType, VerifyBzipBlock } from "../../native/bzip.ts";
 import { FormatError } from "../../format/error.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import { verifyBzipBlock } from "./block.ts";
 
 const operation = "bzip-verify";
+const wasmOperation = "bzip-wasm-verify";
 const controlBytes = Int32Array.BYTES_PER_ELEMENT;
 const idle = 0;
 const published = 1;
@@ -18,6 +20,8 @@ export interface BzipWorkerOptionsType {
   readonly createWorker: () => DedicatedWorkerType;
   /** Move the transformed table by default, or reuse one ordinary shared buffer. */
   readonly transport?: "transfer" | "shared";
+  /** Select a Worker initialized with private Wasm. The default uses TypeScript. */
+  readonly backend?: "portable" | "wasm";
   /** Maximum verification Workers. Defaults to one, with a ceiling of four. */
   readonly workers?: number;
   /** Deadline for each verification reply including startup. Default 30 seconds. */
@@ -25,7 +29,7 @@ export interface BzipWorkerOptionsType {
 }
 
 interface RequestType {
-  readonly kind: typeof operation;
+  readonly kind: typeof operation | typeof wasmOperation;
   readonly sequence: number;
   readonly table: Uint32Array;
   readonly frequencies: Uint32Array;
@@ -35,14 +39,15 @@ interface RequestType {
   readonly maxDecoded: number;
 }
 
-export interface BzipVerificationType {
-  readonly checksum: number;
-  readonly expanded: number;
-  readonly steps: number;
-}
+export type { BzipVerificationType } from "../../native/bzip.ts";
 
 type ReplyType =
-  | { readonly sequence: number; readonly result: BzipVerificationType; readonly table?: Uint32Array }
+  | {
+    readonly sequence: number;
+    readonly result: BzipVerificationType;
+    readonly wasm?: true;
+    readonly table?: Uint32Array;
+  }
   | { readonly sequence: number; readonly error: { readonly code: string; readonly message: string } };
 
 function natural(value: number, maximum: number): boolean {
@@ -62,9 +67,20 @@ function control(table: Uint32Array): Int32Array | undefined {
 }
 
 /** Register the verifier on a trusted dedicated Worker before the first request arrives. */
-export function serveBzipBlockWorker(scope: ScopeType): () => void {
+export function serveBzipBlockWorker(
+  scope: ScopeType,
+  initialize?: () =>
+    | { readonly verifyBzipBlock?: VerifyBzipBlock }
+    | Promise<{ readonly verifyBzipBlock?: VerifyBzipBlock }>,
+): () => void {
+  let kernel: Promise<VerifyBzipBlock> | undefined;
+  const open = () =>
+    kernel ??= Promise.resolve().then(initialize).then((native) => {
+      if (!native?.verifyBzipBlock) throw new TypeError("The BZip2 Worker needs a Wasm block verification export.");
+      return native.verifyBzipBlock;
+    });
   const receive = async ({ data }: MessageEvent<RequestType>) => {
-    if (data?.kind !== operation) return;
+    if (data?.kind !== operation && data?.kind !== wasmOperation) return;
     try {
       const { table, frequencies, position, origin, maxSteps, maxDecoded, sequence } = data;
       if (
@@ -81,26 +97,16 @@ export function serveBzipBlockWorker(scope: ScopeType): () => void {
       if (frequencies.reduce((count, next) => count + next, 0) !== position) {
         throw new TypeError("Invalid BZip2 frequency count.");
       }
-      let steps = 0;
-      let decoded = 0;
-      const verified = await verifyBzipBlock(table, position, origin, frequencies, {
-        step(count) {
-          if (count > maxSteps - steps) throw new FormatError("budget-exceeded", "BZip2 CPU step limit exceeded.");
-          steps += count;
-        },
-        decoded(count) {
-          if (count > maxDecoded - decoded) throw new FormatError("budget-exceeded", "Decoded byte limit exceeded.");
-          decoded += count;
-        },
-        due: () => false,
-        pause: () => Promise.resolve(),
-      });
-      const result = { ...verified, steps };
+      const wasm = data.kind === wasmOperation;
+      const result = wasm
+        ? (await open())(table, position, origin, frequencies, maxSteps, maxDecoded)
+        : await verifyPortable(table, position, origin, frequencies, maxSteps, maxDecoded);
+      const reply = { sequence, result, ...(wasm ? { wasm: true as const } : {}) };
       if (state) {
         Atomics.store(state, 0, complete);
-        scope.postMessage({ sequence, result } satisfies ReplyType);
+        scope.postMessage(reply satisfies ReplyType);
       } else {
-        scope.postMessage({ sequence, result, table } satisfies ReplyType, [table.buffer as ArrayBuffer]);
+        scope.postMessage({ ...reply, table } satisfies ReplyType, [table.buffer as ArrayBuffer]);
       }
     } catch (error) {
       scope.postMessage(
@@ -117,13 +123,39 @@ export function serveBzipBlockWorker(scope: ScopeType): () => void {
   return () => scope.removeEventListener("message", receive);
 }
 
+async function verifyPortable(
+  table: Uint32Array,
+  position: number,
+  origin: number,
+  frequencies: Uint32Array,
+  maxSteps: number,
+  maxDecoded: number,
+): Promise<BzipVerificationType> {
+  let steps = 0;
+  let decoded = 0;
+  const verified = await verifyBzipBlock(table, position, origin, frequencies, {
+    step(count) {
+      if (count > maxSteps - steps) throw new FormatError("budget-exceeded", "BZip2 CPU step limit exceeded.");
+      steps += count;
+    },
+    decoded(count) {
+      if (count > maxDecoded - decoded) throw new FormatError("budget-exceeded", "Decoded byte limit exceeded.");
+      decoded += count;
+    },
+    due: () => false,
+    pause: () => Promise.resolve(),
+  });
+  return { ...verified, steps };
+}
+
 /** Own one in-flight request and reuse its transformed table after the reply is accepted. */
 export function openBzipVerifier(
-  { createWorker, transport = "transfer", replyTimeoutMs = 30_000 }: BzipWorkerOptionsType,
+  { createWorker, transport = "transfer", backend = "portable", replyTimeoutMs = 30_000 }: BzipWorkerOptionsType,
 ) {
   if (typeof createWorker !== "function" || (transport !== "transfer" && transport !== "shared")) {
     throw new TypeError("Invalid BZip2 Worker options.");
   }
+  if (backend !== "portable" && backend !== "wasm") throw new TypeError("Invalid BZip2 verification backend.");
   if (!natural(replyTimeoutMs, 0x7fff_ffff) || replyTimeoutMs === 0) {
     throw new RangeError("Invalid BZip2 Worker reply timeout.");
   }
@@ -135,7 +167,10 @@ export function openBzipVerifier(
   let sequence = 0;
   let retirement: Promise<void> | undefined;
   return {
-    controlBytes: transport === "shared" ? controlBytes : 0,
+    slotBytes(size: number): number {
+      const control = transport === "shared" ? controlBytes : 0;
+      return 4 * size + control + (backend === "wasm" ? 4 * size + 1024 + 12 : 0);
+    },
     allocate(size: number): Uint32Array {
       return transport === "shared"
         ? new Uint32Array(new SharedArrayBuffer(controlBytes + 4 * size), controlBytes, size)
@@ -159,7 +194,7 @@ export function openBzipVerifier(
         throw new TypeError("The shared BZip2 table is still in use.");
       }
       const job = {
-        kind: operation,
+        kind: backend === "wasm" ? wasmOperation : operation,
         sequence: index,
         table,
         position,
@@ -178,6 +213,9 @@ export function openBzipVerifier(
           throw new TypeError("The BZip2 verification Worker refused its request.");
         }
         const { result } = reply;
+        if ((reply.wasm === true) !== (backend === "wasm")) {
+          throw new TypeError("Invalid BZip2 verification Worker backend.");
+        }
         if (
           !result || !natural(result.checksum, 0xffff_ffff) ||
           !natural(result.expanded, Math.min(52 * position, maxDecoded)) ||
@@ -229,7 +267,7 @@ export function openBzipPool(options: BzipWorkerOptionsType) {
   const idle: BzipWorkerSlotType[] = [first];
   return {
     capacity,
-    controlBytes: first.verifier.controlBytes,
+    slotBytes: first.verifier.slotBytes,
     acquire(): BzipWorkerSlotType {
       const spare = idle.pop();
       if (spare) return spare;

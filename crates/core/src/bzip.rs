@@ -232,6 +232,139 @@ struct Walk {
     value: u8,
 }
 
+impl Walk {
+    fn start(table: &[u32], origin: usize) -> Self {
+        Self {
+            position: table[origin] >> 8,
+            previous: -1,
+            ..Self::default()
+        }
+    }
+
+    /// `Walker.next()`: the next run length (`1`, or a count byte after four equal bytes), or `None` at the end.
+    fn next(&mut self, table: &[u32], position: u32, counters: &mut Counters) -> Result<Option<u32>, i32> {
+        if self.used == position {
+            if self.run == 4 {
+                return Err(RLE);
+            }
+            return Ok(None);
+        }
+        if self.position >= position {
+            return Err(POINTER);
+        }
+        counters.step(1)?;
+        let packed = table[self.position as usize];
+        self.position = packed >> 8;
+        self.used += 1;
+        let value = (packed & 255) as u8;
+        if self.run == 4 {
+            self.value = self.previous as u8;
+            self.run = 0;
+            self.previous = -1;
+            return Ok(Some(u32::from(value)));
+        }
+        self.value = value;
+        self.run = if self.previous == i32::from(value) {
+            self.run + 1
+        } else {
+            1
+        };
+        self.previous = i32::from(value);
+        Ok(Some(1))
+    }
+
+    fn verify_run(
+        &mut self,
+        table: &[u32],
+        position: u32,
+        counters: &mut Counters,
+        checksum: &mut u32,
+        expanded: &mut u64,
+    ) -> Result<Option<u32>, i32> {
+        let Some(count) = self.next(table, position, counters)? else {
+            return Ok(None);
+        };
+        counters.step(u64::from(count))?;
+        counters.decode(u64::from(count))?;
+        *expanded += u64::from(count);
+        *checksum = crc_repeat(*checksum, self.value, count);
+        Ok(Some(count))
+    }
+}
+
+/// Convert counts to bucket starts. The final count is the table extent.
+fn offsets(frequencies: &mut [u32; 256]) -> Option<u32> {
+    let mut total = 0u32;
+    for frequency in frequencies {
+        let count = *frequency;
+        *frequency = total;
+        total = total.checked_add(count)?;
+    }
+    Some(total)
+}
+
+/// One transformed block's CRC and exact work, with no expanded plaintext staging.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Verification {
+    /// Final non-reflected BZip2 block CRC.
+    pub checksum: u32,
+    /// Number of expanded bytes consumed by verification.
+    pub expanded: u32,
+    /// Inverse BWT visits, verification visits and expanded-byte work.
+    pub steps: u32,
+}
+
+/// Link entropy-decoded bytes in place, then compute their block CRC, ready for ordered replay.
+/// The low byte of each table entry is the entropy-decoded byte. Any existing high bits are scratch.
+/// # Errors
+/// Refuses a malformed extent, inconsistent frequencies, invalid RLE, or exceeded work limits.
+/// The table may have been partially linked on error.
+pub fn verify_transformed(
+    table: &mut [u32],
+    origin: usize,
+    frequencies: &[u32; 256],
+    max_steps: u32,
+    max_decoded: u32,
+) -> Result<Verification, i32> {
+    if table.len() > 900_000 || origin >= table.len() {
+        return Err(POINTER);
+    }
+    let mut starts = *frequencies;
+    let position = table.len() as u32;
+    if offsets(&mut starts) != Some(position) {
+        return Err(POINTER);
+    }
+    let mut counts = *frequencies;
+    let mut counters = Counters {
+        max_steps: u64::from(max_steps),
+        decoded_left: u64::from(max_decoded),
+        next_yield: u64::MAX,
+        ..Counters::default()
+    };
+    for i in 0..position {
+        counters.step(1)?;
+        let byte = (table[i as usize] & 255) as usize;
+        if counts[byte] == 0 {
+            return Err(POINTER);
+        }
+        let slot = starts[byte] as usize;
+        table[slot] = (table[slot] & 255) | (i << 8);
+        starts[byte] += 1;
+        counts[byte] -= 1;
+    }
+    let mut walk = Walk::start(table, origin);
+    let (mut checksum, mut expanded) = (u32::MAX, 0);
+    while walk
+        .verify_run(table, position, &mut counters, &mut checksum, &mut expanded)?
+        .is_some()
+    {}
+    Ok(Verification {
+        checksum: checksum ^ u32::MAX,
+        expanded: expanded as u32,
+        steps: counters.steps as u32,
+    })
+}
+
 /// One BZip2 stream's kernel state. The transformed block table is allocated once, for the advertised block size.
 #[derive(Clone, Debug)]
 pub struct Bzip {
@@ -577,12 +710,7 @@ impl Bzip {
         counters.bits = 0;
         if self.at == At::Done {
             // First call for this block: turn byte frequencies into start offsets.
-            let mut total = 0u32;
-            for frequency in &mut self.frequencies {
-                let count = *frequency;
-                *frequency = total;
-                total += count;
-            }
+            offsets(&mut self.frequencies).expect("entropy counts fit the admitted block");
             self.index = 0;
             self.at = At::First;
         }
@@ -612,46 +740,7 @@ impl Bzip {
     }
 
     fn walker(&self) -> Walk {
-        Walk {
-            position: self.table[self.origin as usize] >> 8,
-            used: 0,
-            previous: -1,
-            run: 0,
-            value: 0,
-        }
-    }
-
-    /// `Walker.next()`: the next run length (`1`, or a count byte after four equal bytes), or `None` at the end.
-    fn step_walk(&mut self, counters: &mut Counters) -> Result<Option<u32>, i32> {
-        let walk = &mut self.walk;
-        if walk.used == self.position {
-            if walk.run == 4 {
-                return Err(RLE);
-            }
-            return Ok(None);
-        }
-        if walk.position >= self.position {
-            return Err(POINTER);
-        }
-        counters.step(1)?;
-        let packed = self.table[walk.position as usize];
-        walk.position = packed >> 8;
-        walk.used += 1;
-        let value = (packed & 255) as u8;
-        if walk.run == 4 {
-            walk.value = walk.previous as u8;
-            walk.run = 0;
-            walk.previous = -1;
-            return Ok(Some(u32::from(value)));
-        }
-        walk.value = value;
-        walk.run = if walk.previous == i32::from(value) {
-            walk.run + 1
-        } else {
-            1
-        };
-        walk.previous = i32::from(value);
-        Ok(Some(1))
+        Walk::start(&self.table, self.origin as usize)
     }
 
     /// Walks the block once to compute its CRC and expanded length.
@@ -659,25 +748,23 @@ impl Bzip {
         counters.decoded = 0;
         counters.bits = 0;
         loop {
-            let count = match self.step_walk(counters) {
+            let _count = match self.walk.verify_run(
+                &self.table,
+                self.position,
+                counters,
+                &mut self.checksum,
+                &mut self.expanded,
+            ) {
                 Ok(Some(count)) => count,
                 Ok(None) => break,
                 Err(error) => return Status::Error(error),
             };
-            if let Err(error) = counters.step(u64::from(count)) {
-                return Status::Error(error);
-            }
-            if let Err(error) = counters.decode(u64::from(count)) {
-                return Status::Error(error);
-            }
-            self.expanded += u64::from(count);
             // A terminal RLE count of zero was consumed by verification but is
             // past the end of the plaintext span that replay must fill.
             #[cfg(all(feature = "threads", not(target_family = "wasm")))]
-            if count == 0 && self.walk.used == self.position {
+            if _count == 0 && self.walk.used == self.position {
                 self.replay_visits = self.position - 1;
             }
-            self.checksum = crc_repeat(self.checksum, self.walk.value, count);
             if counters.due() {
                 return Status::Yield;
             }
@@ -695,7 +782,7 @@ impl Bzip {
         counters.bits = 0;
         while self.written < out.len() {
             if self.pending == 0 {
-                match self.step_walk(counters) {
+                match self.walk.next(&self.table, self.position, counters) {
                     Ok(Some(0)) => continue,
                     Ok(Some(count)) => self.pending = count,
                     Ok(None) => return Status::Error(REPLAY),
@@ -849,6 +936,25 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn bzip_borrowed_verification_matches_the_cursor_and_refuses_bad_admission() {
+        let mut frequencies = [0; 256];
+        frequencies[b'A' as usize] = 1;
+        let mut table = [u32::from(b'A')];
+        let result = verify_transformed(&mut table, 0, &frequencies, 3, 1).unwrap();
+        assert_eq!(result.checksum, crc_byte(u32::MAX, b'A') ^ u32::MAX);
+        assert_eq!(result.expanded, 1);
+        assert_eq!(result.steps, 3);
+        assert_eq!(table, [u32::from(b'A')]);
+        assert_eq!(verify_transformed(&mut table, 0, &frequencies, 2, 1), Err(STEPS));
+        assert_eq!(verify_transformed(&mut table, 0, &frequencies, 3, 0), Err(DECODED));
+
+        frequencies[b'A' as usize] = 0;
+        frequencies[b'B' as usize] = 1;
+        assert_eq!(verify_transformed(&mut table, 0, &frequencies, 3, 1), Err(POINTER));
+        assert_eq!(verify_transformed(&mut table, 1, &frequencies, 3, 1), Err(POINTER));
     }
 
     #[test]

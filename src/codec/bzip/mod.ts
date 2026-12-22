@@ -6,33 +6,8 @@ import type { BzipDecoderType, BzipOptionsType, BzipResultType } from "./types.t
 import { verifyBzipBlock, Walker } from "./block.ts";
 import { type BzipVerificationType, type BzipWorkerSlotType, openBzipPool } from "./worker.ts";
 import { resolveKernels } from "../../native/mod.ts";
-import { bzipLimitBytes, bzipReceiptBytes, type BzipStreamSessionType } from "../../native/bzip.ts";
-import { BZIP_STATUS_BASE, type BzipState } from "../../native/types.ts";
-
-/**
- * The messages of the native kernel's block errors, indexed by the error number in `crates/core/src/bzip.rs`. Each
- * is the message of the TypeScript loop that fails at the same point, so both paths throw the same `FormatError`.
- */
-const BZIP_ERRORS: readonly string[] = [
-  "BZip2 RUNA/RUNB expansion exceeds transformed block.",
-  "BZip2 MTF symbol exceeds transformed block.",
-  "BZip2 Huffman selectors ended before EOB.",
-  "BZip2 Huffman symbol is absent from its tree.",
-  "BZip2 packed bit extent is incomplete.",
-  "BZip2 RLE count byte is missing.",
-  "BZip2 inverse BWT pointer exceeds its block.",
-  "BZip2 verified replay ended early.",
-];
-
-/** The `FormatError` for a native kernel status below `BZIP_STATUS_BASE`. */
-function kernelError(code: number): FormatError {
-  const error = BZIP_STATUS_BASE - code;
-  if (error === 8) return new FormatError("budget-exceeded", "BZip2 CPU step limit exceeded.");
-  if (error === 9) return new FormatError("budget-exceeded", "Decoded byte limit exceeded.");
-  const message = BZIP_ERRORS[error];
-  if (message === undefined) throw new TypeError(`The BZip2 kernel returned an unknown status ${code}.`);
-  return invalid(message);
-}
+import { bzipKernelError, bzipLimitBytes, bzipReceiptBytes, type BzipStreamSessionType } from "../../native/bzip.ts";
+import type { BzipState } from "../../native/types.ts";
 
 /** The phases of the native kernel, as `crates/core/src/bzip.rs` numbers them. */
 const SYMBOLS = 0;
@@ -316,7 +291,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
       if (code === 1) {
         if (cursor.available < 20) await cursor.ensure(20);
       } else if (code === 2) await pause();
-      else throw kernelError(code);
+      else throw bzipKernelError(code);
     }
   };
   const verificationWork = {
@@ -431,7 +406,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
       table = slot.table;
       delete slot.table;
     } else if (!table.length && !state) {
-      const extent = blockBytes! * 4 + (pool?.controlBytes ?? 0);
+      const extent = pool?.slotBytes(blockBytes!) ?? blockBytes! * 4;
       const required = fixedMemory + (allocated + 1) * extent;
       if (required > maximumMemory) {
         throw new FormatError("budget-exceeded", "BZip2 transformed block exceeds memory policy.");
@@ -617,7 +592,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
       replaySlot = undefined;
       table = emptyTable;
     }
-    const extent = 4 * blockBytes! + pool!.controlBytes;
+    const extent = pool!.slotBytes(blockBytes!);
     const capacity = Math.max(1, Math.min(pool!.capacity, Math.floor((maximumMemory - fixedMemory) / extent)));
     while (!footer && !deferred && verifying.length < capacity && (!verifying.length || canReadAhead())) {
       const slot = pool!.acquire();
