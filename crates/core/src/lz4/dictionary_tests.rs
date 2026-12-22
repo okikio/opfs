@@ -186,3 +186,30 @@ fn lz4_dictionary_parallel_lanes_borrow_the_same_preset() {
         }
     }
 }
+
+#[test]
+fn lz4_dictionary_deferred_request_preserves_final_input_until_provided() {
+    let dictionary = fixture("dictionary");
+    let wire = fixture("independent");
+    let plain = fixture("plain");
+    let mut encoded = [0; 1024];
+    let mut decoded = [0; 1024];
+    let mut history = std::vec![0; 64 * 1024];
+    let mut output = std::vec![0xa5; plain.len()];
+    let mut frame = FrameDecoder::new(limits(&wire, plain.len()), &mut encoded, &mut decoded, &mut history);
+    let request = frame.offer_dictionary_request(&wire, &mut output, true, None).unwrap();
+    assert_eq!(request.dictionary.unwrap().id, Some(ID));
+    assert_eq!(request.admission, None);
+    assert_eq!(request.step.written, 0);
+    assert_eq!(frame.progress().header, None);
+    let suffix = &wire[request.step.read..];
+    let paused = frame.offer_dictionary_request(suffix, &mut output, true, None).unwrap();
+    assert_eq!(paused.dictionary, request.dictionary);
+    assert_eq!(paused.step.read, 0);
+    frame.provide_dictionary(Some(&dictionary)).unwrap();
+    assert_eq!(frame.progress().header.unwrap().dictionary_id, Some(ID));
+    let complete = frame.step(suffix, &mut output, true).unwrap();
+    assert_eq!(complete.status, FrameStatus::Done);
+    assert_eq!(complete.written, output.len());
+    assert_eq!(output, plain);
+}

@@ -47,6 +47,20 @@ pub enum State {
     DeflateWriter(Box<StreamingWriter>),
 }
 
+impl State {
+    /// Opt in to dictionary requests or answer a request on an LZ4 frame or sequence handle.
+    pub fn lz4_dictionary(&mut self, selection: Option<Option<&[u8]>>) -> i32 {
+        let result = match (self, selection) {
+            (Self::Lz4Frame(reader), None) => reader.enable_dictionaries(),
+            (Self::Lz4Sequence(reader), None) => reader.enable_dictionaries(),
+            (Self::Lz4Frame(reader), Some(bytes)) => reader.provide_dictionary(bytes),
+            (Self::Lz4Sequence(reader), Some(bytes)) => reader.provide_dictionary(bytes),
+            _ => return -1,
+        };
+        result.err().unwrap_or(0)
+    }
+}
+
 #[derive(Debug)]
 struct Slot {
     generation: u16,

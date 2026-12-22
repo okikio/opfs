@@ -114,6 +114,21 @@ pub struct FrameOffer {
     pub step: FrameStep,
     /// Exact decoded size of the pending block, including zero for an empty data block.
     pub admission: Option<usize>,
+    /// A deferred dictionary selection for the verified descriptor.
+    pub dictionary: Option<DictionaryRequest>,
+}
+
+/// A verified frame descriptor waiting for its caller to choose initial history.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DictionaryRequest {
+    /// The requested ID, including zero. An untagged frame has no ID.
+    pub id: Option<u32>,
+}
+
+/// Resolve in-process, or stop at the descriptor so the host can supply the preset.
+pub(super) enum DictionaryMode<'call, 'd> {
+    Resolve(&'call mut DictionaryResolver<'call, 'd>),
+    Ask,
 }
 
 #[derive(Clone, Copy)]
@@ -170,6 +185,7 @@ enum Phase {
     Magic,
     Flags,
     Descriptor(usize),
+    Preset(FrameHeader),
     BlockSize,
     Payload { stored: bool, length: usize },
     BlockChecksum { stored: bool, length: usize },
@@ -282,8 +298,14 @@ impl<'a> FrameDecoder<'a> {
         final_input: bool,
         mut resolve: impl FnMut(Option<u32>) -> Option<&'d [u8]>,
     ) -> Result<FrameStep, FrameError> {
-        self.advance(input, output, final_input, Permit::Automatic, &mut resolve)
-            .map(|result| result.step)
+        self.advance(
+            input,
+            output,
+            final_input,
+            Permit::Automatic,
+            DictionaryMode::Resolve(&mut resolve),
+        )
+        .map(|result| result.step)
     }
 
     /// Pause after measuring a block and before allocating its decoded space or expanding it.
@@ -314,7 +336,29 @@ impl<'a> FrameDecoder<'a> {
         grant: Option<usize>,
         mut resolve: impl FnMut(Option<u32>) -> Option<&'d [u8]>,
     ) -> Result<FrameOffer, FrameError> {
-        self.advance(input, output, final_input, Permit::Governed(grant), &mut resolve)
+        self.advance(
+            input,
+            output,
+            final_input,
+            Permit::Governed(grant),
+            DictionaryMode::Resolve(&mut resolve),
+        )
+    }
+
+    /// Read governed spans and pause after verifying each descriptor, before decoding its blocks.
+    ///
+    /// Use [Self::provide_dictionary] to resume a dictionary request, then re-offer the
+    /// unconsumed input with the original final flag. Block admission still requires an exact grant.
+    /// # Errors
+    /// Refuses invalid framing, exceeded limits and mismatched grants.
+    pub fn offer_dictionary_request(
+        &mut self,
+        input: &[u8],
+        output: &mut [u8],
+        final_input: bool,
+        grant: Option<usize>,
+    ) -> Result<FrameOffer, FrameError> {
+        self.advance(input, output, final_input, Permit::Governed(grant), DictionaryMode::Ask)
     }
 
     pub(super) fn advance<'d>(
@@ -323,7 +367,7 @@ impl<'a> FrameDecoder<'a> {
         output: &mut [u8],
         final_input: bool,
         permit: Permit,
-        resolve: &mut DictionaryResolver<'_, 'd>,
+        dictionary: DictionaryMode<'_, 'd>,
     ) -> Result<FrameOffer, FrameError> {
         if self.failed {
             return Err(FrameError::Failed);
@@ -343,10 +387,15 @@ impl<'a> FrameDecoder<'a> {
         } else if input.len() > offered {
             Err(FrameError::Budget)
         } else {
-            self.drive(input, output, final_input, permit, resolve)
+            self.drive(input, output, final_input, permit, dictionary)
         };
         match result {
-            Ok(result) if final_input && result.admission.is_none() && result.step.status == FrameStatus::Input => {
+            Ok(result)
+                if final_input
+                    && result.admission.is_none()
+                    && result.dictionary.is_none()
+                    && result.step.status == FrameStatus::Input =>
+            {
                 self.failed = true;
                 Err(FrameError::Truncated)
             }
@@ -370,10 +419,11 @@ impl<'a> FrameDecoder<'a> {
         output: &mut [u8],
         final_input: bool,
         mut permit: Permit,
-        resolve: &mut DictionaryResolver<'_, 'd>,
+        mut dictionary: DictionaryMode<'_, 'd>,
     ) -> Result<FrameOffer, FrameError> {
         let mut read = 0;
         let mut admission = None;
+        let mut request = None;
         let mut written = 0;
         let status = loop {
             match self.phase {
@@ -398,14 +448,17 @@ impl<'a> FrameDecoder<'a> {
                         break FrameStatus::Input;
                     }
                     let header = descriptor(&self.field[..length], self.limits.decoded_bytes)?;
-                    let preset = dictionary(header, resolve)?;
-                    self.history.reserve(preset.len())?;
-                    self.history.view_mut()[..preset.len()].copy_from_slice(preset);
-                    self.history_length = preset.len();
-                    self.progress.header = Some(header);
-                    self.filled = 0;
-                    self.phase = Phase::BlockSize;
+                    self.phase = Phase::Preset(header);
                 }
+                Phase::Preset(header) => match &mut dictionary {
+                    DictionaryMode::Resolve(resolve) => self.install_preset(header, resolve(header.dictionary_id))?,
+                    DictionaryMode::Ask => {
+                        request = Some(DictionaryRequest {
+                            id: header.dictionary_id,
+                        });
+                        break FrameStatus::Input;
+                    }
+                },
                 Phase::BlockSize => {
                     if !fill(&mut self.field[..4], input, &mut read, &mut self.filled) {
                         break FrameStatus::Input;
@@ -492,7 +545,35 @@ impl<'a> FrameDecoder<'a> {
         Ok(FrameOffer {
             step: FrameStep { read, written, status },
             admission,
+            dictionary: request,
         })
+    }
+
+    /// Accept a deferred selection and copy its history before returning to the caller.
+    /// A missing named preset fails the reader. A call outside a dictionary pause is refused.
+    /// # Errors
+    /// Returns a frame error if no preset is pending or it cannot be installed.
+    pub fn provide_dictionary(&mut self, bytes: Option<&[u8]>) -> Result<(), FrameError> {
+        if self.failed {
+            return Err(FrameError::Failed);
+        }
+        let Phase::Preset(header) = self.phase else {
+            return Err(FrameError::Budget);
+        };
+        let result = self.install_preset(header, bytes);
+        self.failed = result.is_err();
+        result
+    }
+
+    fn install_preset(&mut self, header: FrameHeader, selected: Option<&[u8]>) -> Result<(), FrameError> {
+        let preset = preset_bytes(header, selected)?;
+        self.history.reserve(preset.len())?;
+        self.history.view_mut()[..preset.len()].copy_from_slice(preset);
+        self.history_length = preset.len();
+        self.progress.header = Some(header);
+        self.filled = 0;
+        self.phase = Phase::BlockSize;
+        Ok(())
     }
 
     fn word(&self) -> u32 {
@@ -654,11 +735,8 @@ pub(super) fn descriptor(bytes: &[u8], decoded_limit: usize) -> Result<FrameHead
 pub(super) type DictionaryResolver<'call, 'd> = dyn FnMut(Option<u32>) -> Option<&'d [u8]> + 'call;
 
 /// Select the suffix that fits in the LZ4 history window after the descriptor is validated.
-pub(super) fn dictionary<'d>(
-    header: FrameHeader,
-    resolve: &mut DictionaryResolver<'_, 'd>,
-) -> Result<&'d [u8], FrameError> {
-    match resolve(header.dictionary_id) {
+pub(super) fn preset_bytes(header: FrameHeader, selected: Option<&[u8]>) -> Result<&[u8], FrameError> {
+    match selected {
         Some(bytes) => Ok(&bytes[bytes.len().saturating_sub(WINDOW)..]),
         None if header.dictionary_id.is_none() => Ok(&[]),
         None => Err(FrameError::Dictionary),

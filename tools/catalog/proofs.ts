@@ -569,6 +569,40 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lz4-dictionary-whole-native",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["c_abi", "napi_rs"],
+    component: true,
+    scope:
+      "C ABI and Node-API resolve tagged and out-of-band dictionaries in governed Rust frame and sequence sessions, reject a bad descriptor before lookup and preserve the final suffix across a pause.",
+    commands: [
+      ["mise", "run", "build:native"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern",
+        "whole LZ4",
+        "tests/native/ffi.native.test.ts",
+        "tests/native/addon.native.test.ts",
+      ],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
+    id: "lz4-dictionary-whole-wasm",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
+    component: true,
+    scope:
+      "Private raw and embedded core modules select dictionaries on demand in governed frame and sequence sessions. The browser proof switches between named and out-of-band presets across members.",
+    commands: [
+      ["mise", "run", "check:wasm"],
+      ["node", "--test", "--test-name-pattern", "resolves whole LZ4", "tests/native/lz4-frame.test.ts"],
+      ["mise", "run", "test:browser", "--", "lz4-frame.spec.ts", "--grep", "whole-frame Wasm decoders resolve"],
+    ],
+  },
+  {
     id: "lz4-dictionary-read-ts",
     records: ["compression-lz4", "codec-lz4"],
     lanes: ["ts_direct"],

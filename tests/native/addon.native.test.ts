@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
 import { lz4DictionaryEquivalence, lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
+import { lz4NativeDictionaries } from "./lz4-dictionary.ts";
 import { lz4SequenceEquivalence } from "./lz4-sequence.ts";
 import { lz4ParallelWriteEquivalence, lz4ThreadedWriteEquivalence, lz4WriteEquivalence } from "./lz4-write.ts";
 import { equivalence } from "./kernels.ts";
@@ -33,6 +34,10 @@ describe("Node-API addon kernels", () => {
     const native = createNodeNative(addon());
     await lz4FrameEquivalence(native);
     await lz4FrameAdmission(native);
+  });
+
+  it("reads whole LZ4 frames and sequences with host-selected dictionaries", async () => {
+    await lz4NativeDictionaries(createNodeNative(addon()));
   });
 
   it("reads LZ4 dictionaries with native block kernels", async () => {

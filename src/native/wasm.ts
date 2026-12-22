@@ -50,6 +50,7 @@ import {
   admitLz4Grant,
   admitLz4Sequence,
   admitLz4Writer,
+  bindLz4Dictionary,
   type CreateLz4FrameDecoder,
   type CreateLz4SequenceSession,
   type CreateLz4Writer,
@@ -134,6 +135,7 @@ interface ExportsType {
   opfs_finish(handle: number, out: number): number;
   opfs_close(handle: number): number;
   opfs_xxh32_open(): number;
+  opfs_lz4_dictionary?(handle: number, operation: number, input: number, length: number): number;
   opfs_lz4_frame_open?(source: number, output: number, blockBytes: number, blocks: number): number;
   opfs_lz4_frame_step?(
     handle: number,
@@ -493,6 +495,12 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     });
   }
 
+  const dictionaryControl = exports.opfs_lz4_dictionary;
+  const dictionaryFor = dictionaryControl &&
+    ((handle: number) =>
+      bindLz4Dictionary((op, bytes) =>
+        call(bytes ? [bytes] : [], 0, ([source]) => dictionaryControl(handle, op, source ?? 0, bytes?.length ?? 0))
+      ));
   const openFrame = exports.opfs_lz4_frame_open;
   const stepFrame = exports.opfs_lz4_frame_step;
   const offerFrame = exports.opfs_lz4_frame_offer;
@@ -502,6 +510,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     const { shut } = state(handle, 0);
     let closed = false;
     const frame = {
+      ...(dictionaryFor ? { dictionary: dictionaryFor(handle) } : {}),
       step(input: Uint8Array, capacity: number, final = false) {
         live();
         if (closed) throw new TypeError("The LZ4 frame is closed.");
@@ -559,6 +568,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     const { shut } = state(handle, 0);
     let closed = false;
     const sequence: ReturnType<CreateLz4SequenceSession> = {
+      ...(dictionaryFor ? { dictionary: dictionaryFor(handle) } : {}),
       offer(input, capacity, final, grant) {
         live();
         if (closed) throw new TypeError("The LZ4 sequence is closed.");

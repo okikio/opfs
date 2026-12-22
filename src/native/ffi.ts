@@ -56,6 +56,7 @@ import {
   admitLz4Sequence,
   admitLz4Threads,
   admitLz4Writer,
+  bindLz4Dictionary,
   type CreateLz4FrameDecoder,
   type CreateLz4SequenceSession,
   type CreateLz4ThreadedWriter,
@@ -191,6 +192,7 @@ export interface FfiSymbolsType {
   /** Opens an XXH32 state and returns its handle, or 0 when the table is full. */
   opfs_xxh32_open(): number;
   /** Measures one LZ4 block: its decoded size, or a negative status. */
+  opfs_lz4_dictionary?(handle: number, operation: number, input: Uint8Array, length: number): number;
   opfs_lz4_frame_open?(source: number, output: number, blockBytes: number, blocks: number): number;
   opfs_lz4_frame_step?(
     handle: number,
@@ -363,6 +365,7 @@ function definitions(
     readonly deflateStreaming?: boolean;
     readonly lz4Frame?: boolean;
     readonly lz4FrameAdmission?: boolean;
+    readonly lz4Dictionary?: boolean;
     readonly lz4FrameParallel?: boolean;
     readonly lz4WriteParallel?: boolean;
     readonly lz4Sequence?: boolean;
@@ -428,6 +431,7 @@ function definitions(
         opfs_lz4_frame_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32),
       }
       : {}),
+    ...(options.lz4Dictionary ? { opfs_lz4_dictionary: shape([u32, u32, pointer, u32], i32) } : {}),
     ...(options.lz4FrameAdmission
       ? { opfs_lz4_frame_offer: shape([u32, pointer, u32, pointer, u32, u32, u32, pointer], i32) }
       : {}),
@@ -464,6 +468,7 @@ function definitions(
  * Opens the library at `path` with the host's FFI. Throws when the protocol differs.
  * Options such as `xz`, `deflate` and `deflateWriteFixedParallel` require their symbols at load time.
  * Use `lz4FrameAdmission` for a decoder whose caller reserves each block before it expands.
+ * Add `lz4Dictionary` to enable external dictionary lookup for governed frame or sequence readers.
  * Use `lz4FrameParallel` or `lz4WriteParallel` for complete-frame reads or writes with scoped native workers.
  * Use `lz4WriteThreaded` to select the incremental native threaded writer.
  * `lz4Frame` also works with libraries that only expose the original frame reader.
@@ -481,6 +486,7 @@ export function createFfiNative(
     readonly deflateStreaming?: boolean;
     readonly lz4Frame?: boolean;
     readonly lz4FrameAdmission?: boolean;
+    readonly lz4Dictionary?: boolean;
     readonly lz4FrameParallel?: boolean;
     readonly lz4WriteParallel?: boolean;
     readonly lz4Sequence?: boolean;
@@ -740,6 +746,12 @@ export function createFfiNative(
     );
   });
 
+  const dictionaryControl = symbols.opfs_lz4_dictionary;
+  const dictionaryFor = dictionaryControl &&
+    ((handle: number) =>
+      bindLz4Dictionary((op, bytes) =>
+        dictionaryControl(handle, op, bytes ? toRequestBytes(bytes) : new Uint8Array(), bytes?.length ?? 0)
+      ));
   const openFrame = symbols.opfs_lz4_frame_open;
   const stepFrame = symbols.opfs_lz4_frame_step;
   const offerFrame = symbols.opfs_lz4_frame_offer;
@@ -749,6 +761,7 @@ export function createFfiNative(
     const { shut } = state(handle, 0);
     let closed = false;
     const frame = {
+      ...(dictionaryFor ? { dictionary: dictionaryFor(handle) } : {}),
       step(input: Uint8Array, capacity: number, final = false) {
         live();
         if (closed) throw new TypeError("The LZ4 frame is closed.");
@@ -806,6 +819,7 @@ export function createFfiNative(
     const { shut } = state(handle, 0);
     let closed = false;
     const sequence: ReturnType<CreateLz4SequenceSession> = {
+      ...(dictionaryFor ? { dictionary: dictionaryFor(handle) } : {}),
       offer(input, capacity, final, grant) {
         live();
         if (closed) throw new TypeError("The LZ4 sequence is closed.");

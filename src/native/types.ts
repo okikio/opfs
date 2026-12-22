@@ -31,6 +31,7 @@ export type {
   CreateLz4SequenceSession,
   CreateLz4ThreadedWriter,
   CreateLz4Writer,
+  Lz4DictionarySessionType,
   Lz4FrameDecoderType,
   Lz4FrameLimitsType,
   Lz4FrameOfferType,

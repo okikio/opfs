@@ -149,3 +149,63 @@ test("native LZ4 sequences verify scalar and SIMD Wasm deliveries", async ({ pag
     });
   }
 });
+
+test("whole-frame Wasm decoders resolve dictionary IDs before expanding each member", async ({ page }) => {
+  await page.goto("/tests/browser/fixtures/index.html");
+  const records = await page.evaluate(async () => {
+    const { createLz4SequenceDecoder } = await import(
+      "/src/codec/lz4/mod.ts" as string
+    ) as typeof import("../../src/codec/lz4/mod.ts");
+    const { createWasmNative } = await import(
+      "/src/native/wasm.ts" as string
+    ) as typeof import("../../src/native/wasm.ts");
+    const { createRawEmbeddedWasmNative } = await import(
+      "/src/native/embedded-raw.ts" as string
+    ) as typeof import("../../src/native/embedded-raw.ts");
+    const { createEmbeddedWasmNative } = await import(
+      "/src/native/embedded.ts" as string
+    ) as typeof import("../../src/native/embedded.ts");
+    const corpus: typeof import("../fixtures/lz4/dictionary.json")["default"] = await (
+      await fetch("/tests/fixtures/lz4/dictionary.json")
+    ).json();
+    const decode = (value: string) => Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+    const dictionary = decode(corpus.dictionary);
+    const plain = decode(corpus.plain);
+    const records = [];
+    for (const variant of ["scalar", "simd"] as const) {
+      for (const delivery of ["raw", "inline", "gzip"] as const) {
+        const file = variant === "simd" ? "opfs-simd.wasm" : "opfs.wasm";
+        using native = delivery === "raw"
+          ? await createWasmNative(await fetch(`/src/native/${file}`))
+          : delivery === "inline"
+          ? await createRawEmbeddedWasmNative(variant)
+          : await createEmbeddedWasmNative(variant);
+        const seen: (number | undefined)[] = [];
+        const decoder = createLz4SequenceDecoder(
+          new Blob([decode(corpus.independent), decode(corpus.untagged), decode(corpus.linked)]).stream(),
+          {
+            native,
+            sequenceBackend: "native",
+            outputChunkBytes: 29,
+            dictionary(id) {
+              seen.push(id);
+              return dictionary;
+            },
+          },
+        );
+        const bytes = new Uint8Array(await new Response(decoder.stream).arrayBuffer());
+        const receipt = await decoder.finished;
+        records.push({
+          exact: bytes.length === plain.length * 3 &&
+            bytes.every((byte, index) => byte === plain[index % plain.length]),
+          selected: seen.length === 3 && seen[0] === corpus.id && seen[1] === undefined && seen[2] === corpus.id,
+          frames: receipt.frames,
+          verifiedFrames: receipt.verifiedFrames,
+        });
+      }
+    }
+    return records;
+  });
+  expect(records).toHaveLength(6);
+  for (const record of records) expect(record).toEqual({ exact: true, selected: true, frames: 3, verifiedFrames: 3 });
+});

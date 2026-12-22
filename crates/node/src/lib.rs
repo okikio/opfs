@@ -563,6 +563,30 @@ impl Lz4Frame {
         }
     }
 
+    /// Opt in to dictionary requests before the first governed offer.
+    #[napi]
+    pub fn enable_dictionaries(&mut self) -> i32 {
+        self.inner
+            .as_mut()
+            .ok_or(-1)
+            .and_then(|state| state.enable_dictionaries())
+            .err()
+            .unwrap_or(0)
+    }
+
+    /// Copy the preset selected for a pending descriptor. Undefined indicates no dictionary.
+    #[napi]
+    pub fn provide_dictionary(
+        &mut self,
+        offset: f64,
+        length: f64,
+        #[napi(ts_arg_type = "ArrayBuffer | undefined")] source: Option<napi::bindgen_prelude::Unknown<'_>>,
+    ) -> napi::Result<i32> {
+        lz4_provide_dictionary(source, offset, length, |bytes| {
+            self.inner.as_mut().ok_or(-1)?.provide_dictionary(bytes)
+        })
+    }
+
     /// Release the frame's buffers. Closing twice is harmless.
     #[napi]
     pub fn close(&mut self) {
@@ -627,6 +651,30 @@ impl Lz4Sequence {
             receipt: Uint8Array::new(Vec::new()),
             bytes: Uint8Array::new(Vec::new()),
         }))
+    }
+
+    /// Opt in to dictionary requests before the first governed offer.
+    #[napi]
+    pub fn enable_dictionaries(&mut self) -> i32 {
+        self.inner
+            .as_mut()
+            .ok_or(-1)
+            .and_then(|state| state.enable_dictionaries())
+            .err()
+            .unwrap_or(0)
+    }
+
+    /// Copy the preset selected for a pending descriptor. Undefined indicates no dictionary.
+    #[napi]
+    pub fn provide_dictionary(
+        &mut self,
+        offset: f64,
+        length: f64,
+        #[napi(ts_arg_type = "ArrayBuffer | undefined")] source: Option<napi::bindgen_prelude::Unknown<'_>>,
+    ) -> napi::Result<i32> {
+        lz4_provide_dictionary(source, offset, length, |bytes| {
+            self.inner.as_mut().ok_or(-1)?.provide_dictionary(bytes)
+        })
     }
 
     /// Release the sequence's buffers. Closing twice is harmless.
@@ -905,6 +953,27 @@ fn borrow_array_buffer(
     // SAFETY: Node-API confirmed non-shared backing. Callers do not re-enter JavaScript
     // while the slice is live and join any workers before returning.
     unsafe { value.cast() }
+}
+
+/// Borrow only ordinary ArrayBuffer memory for the synchronous preset copy.
+fn lz4_provide_dictionary(
+    source: Option<napi::bindgen_prelude::Unknown<'_>>,
+    offset: f64,
+    length: f64,
+    provide: impl FnOnce(Option<&[u8]>) -> Result<(), i32>,
+) -> napi::Result<i32> {
+    if !(0.0..=65_536.0).contains(&length) {
+        return Ok(-2);
+    }
+    let result = if let Some(source) = source {
+        let buffer = borrow_array_buffer(source)?;
+        buffer_extent(&buffer, offset, length).and_then(|bytes| provide(Some(bytes)))
+    } else if offset == 0.0 && length == 0.0 {
+        provide(None)
+    } else {
+        Err(-2)
+    };
+    Ok(result.err().unwrap_or(0))
 }
 
 fn native_u32(value: f64) -> Result<u32, i32> {

@@ -27,10 +27,46 @@ export interface Lz4FrameStepType {
 /** Span progress or the exact decoded extent that the caller must admit. */
 export type Lz4FrameOfferType =
   | Lz4FrameStepType
+  | Lz4DictionaryOfferType<Lz4FrameStepType>
   | (Omit<Lz4FrameStepType, "status"> & { readonly status: "admit"; readonly decodedBlockBytes: number });
+
+/** A descriptor pause carries an optional unsigned ID, including zero. */
+type Lz4DictionaryOfferType<Step> = Omit<Step, "status"> & {
+  readonly status: "dictionary";
+  readonly dictionaryId?: number;
+};
+
+/** External history for the current decoder only. The decoder copies the suffix on provision. */
+export interface Lz4DictionarySessionType {
+  /** Enable descriptor pauses before the first offer. Use governed offers for this session. */
+  enable(): void;
+  /** Answer the suspended descriptor. Undefined declines the preset and empty bytes supply one. */
+  provide(bytes?: Uint8Array): void;
+}
+
+/** Keep one history window and distinguish a missing dictionary from an explicit empty preset. */
+export function bindLz4Dictionary(
+  control: (operation: 0 | 1 | 2, bytes?: Uint8Array) => number,
+): Lz4DictionarySessionType {
+  return {
+    enable() {
+      assertStatus(control(0));
+    },
+    provide(bytes) {
+      if (bytes === undefined) {
+        assertStatus(control(1));
+        return;
+      }
+      if (!isBytes(bytes)) throw new TypeError("The LZ4 dictionary resolver must return bytes.");
+      assertStatus(control(2, toView(bytes).subarray(Math.max(0, bytes.byteLength - 65536))));
+    },
+  };
+}
 
 /** One modern frame. Dispose an abandoned or completed decoder to release its buffers. */
 export interface Lz4FrameDecoderType extends Disposable {
+  /** Present when the native artifact supports dictionary selection. */
+  readonly dictionary?: Lz4DictionarySessionType;
   /** Resubmit the unconsumed suffix after output backpressure. Keep the EOF flag on a final suffix. */
   step(input: Uint8Array, capacity: number, final?: boolean): Lz4FrameStepType;
   /** Admit each measured block before it expands. After an admission pause, pass the exact grant. */
@@ -65,10 +101,13 @@ export interface Lz4SequenceStepType extends Omit<Lz4FrameStepType, "header"> {
 
 export type Lz4SequenceOfferType =
   | Lz4SequenceStepType
+  | Lz4DictionaryOfferType<Lz4SequenceStepType>
   | (Omit<Lz4SequenceStepType, "status"> & { readonly status: "admit"; readonly decodedBlockBytes: number });
 
 /** Dispose completed or abandoned sequence state. Keep input finality when resubmitting a suffix. */
 export interface Lz4SequenceSessionType extends Disposable {
+  /** Present when the native artifact supports dictionary selection. */
+  readonly dictionary?: Lz4DictionarySessionType;
   offer(input: Uint8Array, capacity: number, final: boolean, grant?: number): Lz4SequenceOfferType;
 }
 
@@ -171,10 +210,23 @@ export function lz4FrameOffer(
   if (code >= 0 && receipt.length !== lz4FrameOfferBytes) {
     throw new TypeError("The LZ4 binding returned an invalid admission receipt.");
   }
-  const result = parseReceipt(code, receipt.subarray(0, lz4FrameReceiptBytes), input, capacity, output, code === 3);
-  if (code !== 3) return result;
+  const result = parseReceipt(
+    code,
+    receipt.subarray(0, lz4FrameReceiptBytes),
+    input,
+    capacity,
+    output,
+    code >= 3 && code <= 5,
+  );
+  if (code < 3) return result;
   const decodedBlockBytes = new DataView(receipt.buffer, receipt.byteOffset, receipt.byteLength)
     .getUint32(lz4FrameReceiptBytes, true);
+  if (code === 4 || code === 5) {
+    if (result.header || result.decodedBytes || result.blocks || (code === 4 && decodedBlockBytes !== 0)) {
+      throw new TypeError("The LZ4 binding returned an invalid dictionary request.");
+    }
+    return { ...result, status: "dictionary", ...(code === 5 ? { dictionaryId: decodedBlockBytes } : {}) };
+  }
   if (!result.header || decodedBlockBytes > result.header.blockBytes) {
     throw new TypeError("The LZ4 binding returned an invalid block admission.");
   }
@@ -202,12 +254,14 @@ export function lz4SequenceOffer(
   const skippedFrames = view.getUint32(28, true);
   const skippedBytes = view.getUint32(32, true);
   const decodedBlockBytes = view.getUint32(36, true);
-  const status = (["input", "output", "done", "admit"] as const)[code];
+  const status = (["input", "output", "done", "admit", "dictionary", "dictionary"] as const)[code];
   if (
     status === undefined || read > input || written > capacity || written > decodedBytes ||
     verifiedBlocks > blocks || verifiedFrames > frames ||
     (status === "admit"
       ? decodedBlockBytes > LZ4_BLOCK_MAXIMUM
+      : status === "dictionary"
+      ? code === 4 && decodedBlockBytes !== 0
       : decodedBlockBytes !== 0 || (status === "output" ? written !== capacity : read !== input))
   ) throw new TypeError("The LZ4 binding returned invalid sequence progress.");
   const progress = {
@@ -221,6 +275,9 @@ export function lz4SequenceOffer(
     skippedFrames,
     skippedBytes,
   };
+  if (status === "dictionary") {
+    return { ...progress, status, ...(code === 5 ? { dictionaryId: decodedBlockBytes } : {}) };
+  }
   return status === "admit" ? { ...progress, status, decodedBlockBytes } : { ...progress, status };
 }
 
@@ -230,7 +287,7 @@ function parseReceipt(
   input: number,
   capacity: number,
   output: (length: number) => Uint8Array,
-  admission = false,
+  paused = false,
 ): Lz4FrameStepType {
   assertStatus(code);
   if (receipt.length !== lz4FrameReceiptBytes) throw new TypeError("The LZ4 binding returned an invalid receipt.");
@@ -243,10 +300,10 @@ function parseReceipt(
   const flags = view.getUint32(20, true);
   const blockBytes = view.getUint32(24, true);
   const contentSize = view.getUint32(28, true);
-  const status = (["input", "output", "done"] as const)[admission ? 0 : code];
+  const status = (["input", "output", "done"] as const)[paused ? 0 : code];
   if (
     status === undefined || read > input || written > capacity || written > decodedBytes || verifiedBlocks > blocks ||
-    (!admission && (status === "output" ? written !== capacity : read !== input)) ||
+    (!paused && (status === "output" ? written !== capacity : read !== input)) ||
     flags > 31 || (flags !== 0 && !(flags & 1)) || (flags && ![65536, 262144, 1048576, 4194304].includes(blockBytes))
   ) throw new TypeError("The LZ4 binding returned invalid frame progress.");
   const header = flags & 1

@@ -47,6 +47,7 @@ export function createLz4Decoder(source: ReadableStream<Uint8Array>, options: Lz
       }
       return {
         offer: frame.offer.bind(frame),
+        dictionary: frame.dictionary,
         close: () => frame[Symbol.dispose](),
       };
     }
@@ -66,6 +67,7 @@ export function createLz4SequenceDecoder(
       if (!session) throw new TypeError("This backend has no native LZ4 sequence reader.");
       return {
         offer: session.offer.bind(session),
+        dictionary: session.dictionary,
         close: () => session[Symbol.dispose](),
       };
     }

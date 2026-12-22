@@ -3,8 +3,8 @@
 use alloc::vec::Vec;
 
 use super::{
-    ERROR_BASE, EncodeError, EncodeLimits, EncodeOptions, EncodeStrategy, FrameDecoder, FrameEncoder, FrameError,
-    FrameLimits, FrameProgress, FrameStatus, FrameStep, SequenceDecoder, SequenceLimits,
+    DictionaryRequest, ERROR_BASE, EncodeError, EncodeLimits, EncodeOptions, EncodeStrategy, FrameDecoder,
+    FrameEncoder, FrameError, FrameLimits, FrameProgress, FrameStatus, FrameStep, SequenceDecoder, SequenceLimits,
 };
 
 /// Byte width of the little-endian step receipt.
@@ -14,11 +14,22 @@ pub const OFFER_BYTES: usize = RECEIPT_BYTES + 4;
 /// Maximum input and output exposed in one call.
 pub const QUANTUM: usize = 65536;
 
+/// Dictionary request for an untagged descriptor. A named request uses status 5.
+const ASK_UNTAGGED: i32 = 4;
+const ASK_NAMED: i32 = 5;
+
+/// The admission word also carries the named ID when the status reports a dictionary request.
+fn dictionary_word(request: DictionaryRequest) -> (i32, u32) {
+    request.id.map_or((ASK_UNTAGGED, 0), |id| (ASK_NAMED, id))
+}
+
 /// A frame decoder with a bounded transactional output staging span.
 #[derive(Debug)]
 pub struct StreamingFrame {
     frame: FrameDecoder<'static>,
     staging: Vec<u8>,
+    dictionary_requests: bool,
+    started: bool,
 }
 
 impl Clone for StreamingFrame {
@@ -26,6 +37,8 @@ impl Clone for StreamingFrame {
         Self {
             frame: self.frame.copy_owned(),
             staging: self.staging.clone(),
+            dictionary_requests: self.dictionary_requests,
+            started: self.started,
         }
     }
 }
@@ -46,7 +59,30 @@ impl StreamingFrame {
                 blocks: blocks as usize,
             }),
             staging: Vec::new(),
+            dictionary_requests: false,
+            started: false,
         })
+    }
+
+    /// Opt in to descriptor-level dictionary requests before the first call to offer.
+    /// # Errors
+    /// Refuses changing the protocol after work has begun.
+    pub fn enable_dictionaries(&mut self) -> Result<(), i32> {
+        if self.started {
+            return Err(-2);
+        }
+        self.dictionary_requests = true;
+        Ok(())
+    }
+
+    /// Copy the preset suffix for the pending descriptor. Buffers are borrowed only for this call.
+    /// # Errors
+    /// Refuses a selection outside dictionary mode, a missing named dictionary or a state failure.
+    pub fn provide_dictionary(&mut self, bytes: Option<&[u8]>) -> Result<(), i32> {
+        if !self.dictionary_requests {
+            return Err(-2);
+        }
+        self.frame.provide_dictionary(bytes).map_err(status)
     }
 
     /// Decode one quantum and publish only the bytes and metadata of a successful call.
@@ -59,6 +95,10 @@ impl StreamingFrame {
         final_input: bool,
     ) -> Result<(i32, [u8; RECEIPT_BYTES], &[u8]), i32> {
         admit(&mut self.staging, input.len(), capacity as usize)?;
+        if self.dictionary_requests {
+            return Err(-2);
+        }
+        self.started = true;
         let step = self
             .frame
             .step(input, &mut self.staging[..capacity as usize], final_input)
@@ -83,19 +123,23 @@ impl StreamingFrame {
         grant: Option<u32>,
     ) -> Result<(i32, [u8; OFFER_BYTES], &[u8]), i32> {
         admit(&mut self.staging, input.len(), capacity as usize)?;
-        let result = self
-            .frame
-            .offer(
-                input,
-                &mut self.staging[..capacity as usize],
-                final_input,
-                grant.map(|value| value as usize),
-            )
-            .map_err(status)?;
+        self.started = true;
+        let output = &mut self.staging[..capacity as usize];
+        let grant = grant.map(|value| value as usize);
+        let result = if self.dictionary_requests {
+            self.frame.offer_dictionary_request(input, output, final_input, grant)
+        } else {
+            self.frame.offer(input, output, final_input, grant)
+        }
+        .map_err(status)?;
         let step = result.step;
         let mut bytes = [0; OFFER_BYTES];
         bytes[..RECEIPT_BYTES].copy_from_slice(&receipt(step, self.frame.progress()));
-        let code = if let Some(length) = result.admission {
+        let code = if let Some(request) = result.dictionary {
+            let (code, word) = dictionary_word(request);
+            bytes[RECEIPT_BYTES..].copy_from_slice(&word.to_le_bytes());
+            code
+        } else if let Some(length) = result.admission {
             bytes[RECEIPT_BYTES..].copy_from_slice(&(length as u32).to_le_bytes());
             3
         } else {
@@ -125,6 +169,8 @@ pub const SEQUENCE_OFFER_BYTES: usize = 40;
 pub struct StreamingSequence {
     sequence: SequenceDecoder<'static>,
     staging: Vec<u8>,
+    dictionary_requests: bool,
+    started: bool,
 }
 
 impl Clone for StreamingSequence {
@@ -132,6 +178,8 @@ impl Clone for StreamingSequence {
         Self {
             sequence: self.sequence.copy_owned(),
             staging: self.staging.clone(),
+            dictionary_requests: self.dictionary_requests,
+            started: self.started,
         }
     }
 }
@@ -156,7 +204,30 @@ impl StreamingSequence {
         Ok(Self {
             sequence,
             staging: Vec::new(),
+            dictionary_requests: false,
+            started: false,
         })
+    }
+
+    /// Opt in to descriptor-level dictionary requests before the first call to offer.
+    /// # Errors
+    /// Refuses changing the protocol after work has begun.
+    pub fn enable_dictionaries(&mut self) -> Result<(), i32> {
+        if self.started {
+            return Err(-2);
+        }
+        self.dictionary_requests = true;
+        Ok(())
+    }
+
+    /// Copy the preset suffix for the pending descriptor. Buffers are borrowed only for this call.
+    /// # Errors
+    /// Refuses a selection outside dictionary mode, a missing named dictionary or a state failure.
+    pub fn provide_dictionary(&mut self, bytes: Option<&[u8]>) -> Result<(), i32> {
+        if !self.dictionary_requests {
+            return Err(-2);
+        }
+        self.sequence.provide_dictionary(bytes).map_err(status)
     }
 
     /// Publish one successful step's output, work and completed member counts. Status 3
@@ -171,17 +242,25 @@ impl StreamingSequence {
         grant: Option<u32>,
     ) -> Result<(i32, [u8; SEQUENCE_OFFER_BYTES], &[u8]), i32> {
         admit(&mut self.staging, input.len(), capacity as usize)?;
-        let result = self
-            .sequence
-            .offer(
-                input,
-                &mut self.staging[..capacity as usize],
-                final_input,
-                grant.map(|value| value as usize),
-            )
-            .map_err(status)?;
+        self.started = true;
+        let output = &mut self.staging[..capacity as usize];
+        let grant = grant.map(|value| value as usize);
+        let result = if self.dictionary_requests {
+            self.sequence
+                .offer_dictionary_request(input, output, final_input, grant)
+        } else {
+            self.sequence.offer(input, output, final_input, grant)
+        }
+        .map_err(status)?;
         let step = result.step;
         let progress = self.sequence.progress();
+        let (code, word) = if let Some(request) = result.dictionary {
+            dictionary_word(request)
+        } else if let Some(length) = result.admission {
+            (3, length as u32)
+        } else {
+            (span_status(step.status), 0)
+        };
         // The work, frame and block limits are u32 and the individual prefixes fit in 64 KiB.
         let words = [
             step.read as u32,
@@ -193,17 +272,12 @@ impl StreamingSequence {
             progress.verified_frames as u32,
             progress.skipped_frames as u32,
             progress.skipped_bytes as u32,
-            result.admission.unwrap_or(0) as u32,
+            word,
         ];
         let mut receipt = [0; SEQUENCE_OFFER_BYTES];
         for (chunk, word) in receipt.chunks_exact_mut(4).zip(words) {
             chunk.copy_from_slice(&word.to_le_bytes());
         }
-        let code = if result.admission.is_some() {
-            3
-        } else {
-            span_status(step.status)
-        };
         Ok((code, receipt, &self.staging[..step.written]))
     }
 }

@@ -1,6 +1,6 @@
 //! Exact physical EOF for a bounded sequence of modern and skippable LZ4 frames.
 
-use super::frame::{DictionaryResolver, MAGIC, Permit};
+use super::frame::{DictionaryMode, MAGIC, Permit};
 use super::{FrameDecoder, FrameError, FrameLimits, FrameOffer, FrameStatus, FrameStep};
 
 /// Cumulative policy for successive frames.
@@ -109,8 +109,14 @@ impl<'a> SequenceDecoder<'a> {
         final_input: bool,
         mut resolve: impl FnMut(Option<u32>) -> Option<&'d [u8]>,
     ) -> Result<FrameStep, FrameError> {
-        self.advance(input, output, final_input, Permit::Automatic, &mut resolve)
-            .map(|offer| offer.step)
+        self.advance(
+            input,
+            output,
+            final_input,
+            Permit::Automatic,
+            DictionaryMode::Resolve(&mut resolve),
+        )
+        .map(|offer| offer.step)
     }
 
     /// Read spans with an exact grant for each modern block, as with [`FrameDecoder::offer`].
@@ -137,7 +143,29 @@ impl<'a> SequenceDecoder<'a> {
         grant: Option<usize>,
         mut resolve: impl FnMut(Option<u32>) -> Option<&'d [u8]>,
     ) -> Result<FrameOffer, FrameError> {
-        self.advance(input, output, final_input, Permit::Governed(grant), &mut resolve)
+        self.advance(
+            input,
+            output,
+            final_input,
+            Permit::Governed(grant),
+            DictionaryMode::Resolve(&mut resolve),
+        )
+    }
+
+    /// Read governed spans and pause after verifying each descriptor, before decoding its blocks.
+    ///
+    /// Use [Self::provide_dictionary] to resume a dictionary request, then re-offer the
+    /// unconsumed input with the original final flag. Block admission still requires an exact grant.
+    /// # Errors
+    /// Refuses invalid framing, exceeded limits and mismatched grants.
+    pub fn offer_dictionary_request(
+        &mut self,
+        input: &[u8],
+        output: &mut [u8],
+        final_input: bool,
+        grant: Option<usize>,
+    ) -> Result<FrameOffer, FrameError> {
+        self.advance(input, output, final_input, Permit::Governed(grant), DictionaryMode::Ask)
     }
 
     fn advance<'d>(
@@ -146,7 +174,7 @@ impl<'a> SequenceDecoder<'a> {
         output: &mut [u8],
         final_input: bool,
         permit: Permit,
-        resolve: &mut DictionaryResolver<'_, 'd>,
+        dictionary: DictionaryMode<'_, 'd>,
     ) -> Result<FrameOffer, FrameError> {
         if self.failed {
             return Err(FrameError::Failed);
@@ -161,7 +189,7 @@ impl<'a> SequenceDecoder<'a> {
         {
             Err(FrameError::Budget)
         } else {
-            self.drive(input, output, final_input, permit, resolve)
+            self.drive(input, output, final_input, permit, dictionary)
         };
         match result {
             Ok(offer) => {
@@ -184,9 +212,9 @@ impl<'a> SequenceDecoder<'a> {
         output: &mut [u8],
         final_input: bool,
         mut permit: Permit,
-        resolve: &mut DictionaryResolver<'_, 'd>,
+        mut dictionary: DictionaryMode<'_, 'd>,
     ) -> Result<FrameOffer, FrameError> {
-        let (mut read, mut written, mut admission) = (0, 0, None);
+        let (mut read, mut written, mut admission, mut request) = (0, 0, None, None);
         let status = loop {
             match self.phase {
                 Phase::Magic => {
@@ -245,26 +273,48 @@ impl<'a> SequenceDecoder<'a> {
                         Permit::Automatic => Permit::Automatic,
                         Permit::Governed(grant) => Permit::Governed(grant.take()),
                     };
+                    let select = match &mut dictionary {
+                        DictionaryMode::Resolve(resolve) => DictionaryMode::Resolve(resolve),
+                        DictionaryMode::Ask => DictionaryMode::Ask,
+                    };
                     let offer =
                         self.member
-                            .advance(&input[read..], &mut output[written..], final_input, next, resolve)?;
+                            .advance(&input[read..], &mut output[written..], final_input, next, select)?;
                     written += offer.step.written;
                     read += offer.step.read;
                     if offer.step.status != FrameStatus::Done {
                         admission = offer.admission;
+                        request = offer.dictionary;
                         break offer.step.status;
                     }
                     self.finish_member();
                 }
             }
         };
-        if final_input && status == FrameStatus::Input && admission.is_none() {
+        if final_input && status == FrameStatus::Input && admission.is_none() && request.is_none() {
             return Err(FrameError::Truncated);
         }
         Ok(FrameOffer {
             step: FrameStep { read, written, status },
             admission,
+            dictionary: request,
         })
+    }
+
+    /// Supply the deferred dictionary for the active modern member.
+    /// A missing named preset fails the reader. A call outside a dictionary pause is refused.
+    /// # Errors
+    /// Returns a frame error if no preset is pending or it cannot be installed.
+    pub fn provide_dictionary(&mut self, bytes: Option<&[u8]>) -> Result<(), FrameError> {
+        if self.failed {
+            return Err(FrameError::Failed);
+        }
+        if !matches!(self.phase, Phase::Member) {
+            return Err(FrameError::Budget);
+        }
+        let result = self.member.provide_dictionary(bytes);
+        self.failed = result.is_err() && result != Err(FrameError::Budget);
+        result
     }
 
     /// Consume a split 32-bit framing word without borrowing the caller's span across steps.

@@ -84,7 +84,9 @@ independent, linked and untagged presets. Independent compressed blocks use thos
 Wasm Workers, and with shared Wasm linear-memory lanes. Shared-lane sequence tests switch from tagged input to
 dictionary-free input and back. Cargo and WASI resolve presets directly in Rust frame and sequence states under split
 spans and exact admission. Scoped native threads share a borrowed preset for independent blocks and reuse the sequential
-reader for linked frames. Whole-frame foreign bindings and dictionary-compressing writers remain open.
+reader for linked frames. Governed C ABI, Node-API and private raw or embedded Wasm frame and sequence bindings also
+pause for the host's dictionary lookup. Whole-frame dictionary resolution in the shared Wasm Worker transport and
+dictionary-compressing writers remain open.
 
 The first LZ4 writer produces interoperable modern frames with independent compressed or stored blocks, optional block
 and content checksums, and optional declared size. The portable TypeScript proof checks budgeted streaming and compares

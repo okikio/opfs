@@ -111,10 +111,20 @@ its lookup policy available until the reader reaches the final member. A borrowe
 preset suffix and any linked history. The reader copies the preset before returning to the caller.
 
 With the Cargo `threads` feature, `decode_frame_parallel_with_dictionary` shares the preset suffix across independent
-block lanes for a complete buffer and decodes linked frames in order. The whole-frame C ABI, Node-API and Wasm
-entrypoints still require frames without a named dictionary. The TypeScript parser can select dictionaries and call
-foreign block kernels. Independent compressed blocks can run in transferable Workers, ordinary shared-buffer Workers, or
-shared Wasm lanes. Linked blocks consume earlier output and run in order.
+block lanes for a complete buffer and decodes linked frames in order. To use the same TypeScript resolver with the
+whole-frame Rust decoder, pass `frameBackend: "native"` or `sequenceBackend: "native"` with a compatible Node-API, C
+ABI, or private Wasm backend. Enable `lz4Dictionary: true` alongside `lz4FrameAdmission` or `lz4Sequence` when opening
+the C ABI library. An older native artifact without dictionary requests refuses this option when decoding starts.
+
+At the C ABI and Wasm boundary, `opfs_lz4_dictionary(handle, 0, NULL, 0)` enables requests before the first governed
+offer. Status 4 requests an out-of-band dictionary and status 5 puts the unsigned ID in the final receipt word. After a
+request, pass operation 2 with the dictionary suffix (up to 64 KiB) or operation 1 with no bytes to decline. Then offer
+the unconsumed input with the same final flag. The decoder copies the suffix synchronously. A zero-length operation 2
+supplies an empty dictionary, which is distinct from declining a named request.
+
+The TypeScript parser can also select dictionaries before calling foreign block kernels. Independent compressed blocks
+can run in transferable Workers, ordinary shared-buffer Workers, or shared Wasm lanes. Linked blocks consume earlier
+output and run in order.
 
 ## Decode a sequence of modern and skippable frames
 
@@ -150,7 +160,7 @@ members and their payload bytes. A damaged later member rejects completion even 
 shared buffers growing between jobs if a later member needs more space. Linked blocks decode in order with their
 member's history. A private Wasm Worker can accelerate the blocks while TypeScript owns the sequence cursor. Cargo
 exposes `opfs_core::lz4::SequenceDecoder` for borrowed and owned scratch with explicit input and output spans. The
-whole-frame native and shared Wasm stream bindings expose the single-frame contract.
+dedicated whole-frame shared Wasm Worker stream accepts one frame.
 
 ### Select the Rust sequence reader
 

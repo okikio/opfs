@@ -4,7 +4,12 @@ import { close } from "../../close.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import { assertInteger, createFormatLedger } from "../../format/budget.ts";
 import type { FormatWorkType } from "../../format/budget.ts";
-import type { Lz4FrameOfferType, Lz4SequenceLimitsType, Lz4SequenceOfferType } from "../../native/lz4.ts";
+import type {
+  Lz4DictionarySessionType,
+  Lz4FrameOfferType,
+  Lz4SequenceLimitsType,
+  Lz4SequenceOfferType,
+} from "../../native/lz4.ts";
 import { resolveKernels } from "../../native/mod.ts";
 import { hash32, LZ4_BLOCK_MAXIMUM } from "./block.ts";
 import type {
@@ -26,6 +31,7 @@ export type OpenLz4StreamType<Offer extends Lz4FrameOfferType | Lz4SequenceOffer
     final: boolean,
     grant?: number,
   ): Offer | Promise<Offer>;
+  readonly dictionary?: Lz4DictionarySessionType | undefined;
   close(reason?: unknown): void | Promise<void>;
 };
 
@@ -65,8 +71,8 @@ export function decodeLz4(
   sequence?: { readonly maxFrames?: number | undefined },
 ): { stream: ReadableStream<Uint8Array>; finished: Promise<Lz4ResultType | Lz4SequenceResultType> } {
   options = { ...options };
-  if (options.dictionary !== undefined && (typeof options.dictionary !== "function" || openFrame)) {
-    throw new TypeError("An LZ4 dictionary resolver requires the portable frame parser.");
+  if (options.dictionary !== undefined && typeof options.dictionary !== "function") {
+    throw new TypeError("An LZ4 dictionary resolver must be a function.");
   }
   const inputMaximum = options.maxInputChunkBytes ?? 65536;
   const blockMaximum = options.maxBlockBytes ?? LZ4_BLOCK_MAXIMUM;
@@ -123,6 +129,7 @@ export function decodeLz4(
   const kernel = openFrame ? undefined : resolveKernels(options.native).lz4;
   const content = kernel?.createXxh32();
   let frame: ReturnType<OpenLz4StreamType<Lz4FrameOfferType | Lz4SequenceOfferType>> | undefined;
+  let nativeDictionaryId: number | undefined;
   let frameStatus: Lz4FrameOfferType["status"] = "input";
   let admission: number | undefined;
   let admittedBytes = 0;
@@ -436,20 +443,32 @@ export function decodeLz4(
     publishBlock(next);
     return true;
   };
-  /** Pull at most one output span. A pending grant waits until the next pull if output was published. */
+  /** Publish preceding output before resolving the next member or granting its block. */
   const pullFrame = async (controller: ReadableStreamDefaultController<Uint8Array>): Promise<boolean> => {
-    frame ??= openFrame!({
-      maxSourceBytes: options.maxSourceBytes ?? 64 * 1024 * 1024,
-      maxDecodedBytes: options.maxDecodedBytes ?? 64 * 1024 * 1024,
-      maxBlockBytes: blockMaximum,
-      maxBlocks: blockCount,
-      ...(sequence ? { maxFrames: frameCount } : {}),
-    }, { input: inputCapacity, output: outputChunk });
+    if (!frame) {
+      frame = openFrame!({
+        maxSourceBytes: options.maxSourceBytes ?? 64 * 1024 * 1024,
+        maxDecodedBytes: options.maxDecodedBytes ?? 64 * 1024 * 1024,
+        maxBlockBytes: blockMaximum,
+        maxBlocks: blockCount,
+        ...(sequence ? { maxFrames: frameCount } : {}),
+      }, { input: inputCapacity, output: outputChunk });
+      if (options.dictionary) {
+        if (!frame.dictionary) throw new TypeError("The native LZ4 decoder does not support dictionaries.");
+        frame.dictionary.enable();
+      }
+    }
     while (true) {
       assertActive();
       if (frameStatus === "done") return false;
       if (frameStatus === "input") await more();
       assertActive();
+      if (frameStatus === "dictionary") {
+        if (!options.dictionary || !frame.dictionary) throw invalid("Unexpected LZ4 dictionary request.");
+        const preset = options.dictionary(nativeDictionaryId);
+        assertActive();
+        frame.dictionary.provide(preset);
+      }
       if (admission !== undefined) {
         reserve("decodedBytes", admission);
         admittedBytes += admission;
@@ -468,6 +487,7 @@ export function decodeLz4(
       inputOffset += next.read;
       frameStatus = next.status;
       admission = next.status === "admit" ? next.decodedBlockBytes : undefined;
+      if (next.status === "dictionary") nativeDictionaryId = next.dictionaryId;
       if ("frames" in next) {
         if (
           !sequence || next.frames < frames || next.verifiedFrames < verifiedFrames ||
@@ -477,7 +497,10 @@ export function decodeLz4(
         ({ frames, verifiedFrames, skippedFrames, skippedBytes } = next);
       } else {
         if (sequence) throw invalid("LZ4 native reader returned a frame receipt for a sequence.");
-        header ??= next.header && Object.freeze({ ...next.header });
+        header ??= next.header && Object.freeze({
+          ...next.header,
+          ...(nativeDictionaryId === undefined ? {} : { dictionaryId: nativeDictionaryId }),
+        });
       }
       blocks = next.blocks;
       verifiedBlocks = next.verifiedBlocks;

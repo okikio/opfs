@@ -218,6 +218,30 @@ pub unsafe extern "C" fn opfs_lz4_frame_offer(
     })
 }
 
+/// Control external LZ4 history for a frame or sequence handle.
+/// Operation 0 enables requests before the first offer. Operation 1 answers without a
+/// preset. Operation 2 copies a preset, including an explicitly empty one. A status 4 or 5
+/// offer must be answered before re-offering the unconsumed input. Status 5 places the
+/// requested ID in the final receipt word. Status 4 requests an out-of-band dictionary.
+/// # Safety
+/// For operation 2, source must be readable and immutable for length bytes during the call.
+/// Length is at most 64 KiB. Null is permitted at zero length. Operations 0 and 1 take no bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_dictionary(handle: u32, operation: u32, source: *const u8, length: u32) -> i32 {
+    let selection = match operation {
+        0 if length == 0 => None,
+        1 if length == 0 => Some(None),
+        2 if length <= 65_536 => {
+            let Some(bytes) = input(source, length as usize) else {
+                return RANGE;
+            };
+            Some(Some(bytes))
+        }
+        _ => return RANGE,
+    };
+    with_state(handle, |state| state.lz4_dictionary(selection))
+}
+
 /// Open a reader for modern and skippable LZ4 members. Close a nonzero handle with opfs_close.
 #[unsafe(no_mangle)]
 pub extern "C" fn opfs_lz4_sequence_open(input: u32, decoded: u32, block_bytes: u32, blocks: u32, frames: u32) -> u32 {

@@ -11,7 +11,8 @@
 pub mod binding;
 mod frame;
 pub use frame::{
-    FrameDecoder, FrameError, FrameHeader, FrameLimits, FrameOffer, FrameProgress, FrameStatus, FrameStep,
+    DictionaryRequest, FrameDecoder, FrameError, FrameHeader, FrameLimits, FrameOffer, FrameProgress, FrameStatus,
+    FrameStep,
 };
 
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]

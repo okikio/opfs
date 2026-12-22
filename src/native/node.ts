@@ -54,6 +54,7 @@ import {
   admitLz4Sequence,
   admitLz4Threads,
   admitLz4Writer,
+  bindLz4Dictionary,
   type CreateLz4FrameDecoder,
   type CreateLz4SequenceSession,
   type CreateLz4ThreadedWriter,
@@ -131,6 +132,8 @@ export interface NodeAddon {
       final: boolean,
       grant?: number,
     ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
+    enableDictionaries?(): number;
+    provideDictionary?(offset: number, length: number, source?: ArrayBuffer): number;
     close(): void;
   };
   readonly Lz4Sequence?: new (source: number, output: number, blockBytes: number, blocks: number, frames: number) => {
@@ -139,6 +142,8 @@ export interface NodeAddon {
       receipt: Uint8Array;
       bytes: Uint8Array;
     };
+    enableDictionaries?(): number;
+    provideDictionary?(offset: number, length: number, source?: ArrayBuffer): number;
     close(): void;
   };
   readonly Lz4Writer?: {
@@ -413,6 +418,15 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   const createLz4FrameDecoder: CreateLz4FrameDecoder | undefined = Frame && ((limits) => {
     const frame = new Frame(...admitLz4Frame(limits));
     return {
+      ...(frame.enableDictionaries && frame.provideDictionary
+        ? {
+          dictionary: bindLz4Dictionary((op, bytes) => {
+            if (op === 0) return frame.enableDictionaries!();
+            const input = bytes && toRequestBytes(bytes);
+            return frame.provideDictionary!(input?.byteOffset ?? 0, input?.byteLength ?? 0, input?.buffer);
+          }),
+        }
+        : {}),
       step(input, capacity, final = false) {
         const bytes = admitLz4FrameStep(input, capacity, final);
         const result = frame.step(toRequestBytes(bytes), capacity, final);
@@ -446,6 +460,15 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   const createLz4SequenceSession: CreateLz4SequenceSession | undefined = Sequence && ((limits) => {
     const sequence = new Sequence(...admitLz4Sequence(limits));
     return {
+      ...(sequence.enableDictionaries && sequence.provideDictionary
+        ? {
+          dictionary: bindLz4Dictionary((op, bytes) => {
+            if (op === 0) return sequence.enableDictionaries!();
+            const input = bytes && toRequestBytes(bytes);
+            return sequence.provideDictionary!(input?.byteOffset ?? 0, input?.byteLength ?? 0, input?.buffer);
+          }),
+        }
+        : {}),
       offer(input, capacity, final, grant) {
         const bytes = admitLz4FrameStep(input, capacity, final);
         admitLz4Grant(grant);

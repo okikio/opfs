@@ -1,6 +1,6 @@
 //! Scoped native decoding of complete modern LZ4 frames.
 
-use super::frame::{MAGIC, admit_decoded, block_length, check_size, descriptor, descriptor_length, dictionary};
+use super::frame::{MAGIC, admit_decoded, block_length, check_size, descriptor, descriptor_length, preset_bytes};
 use super::{
     FrameDecoder, FrameError, FrameHeader, FrameLimits, FrameProgress, FrameStatus, Lz4Error, XxHash32, sequences,
     xxh32,
@@ -67,7 +67,7 @@ pub fn decode_frame_parallel_with_dictionary<'d>(
         return sequential(input, output, limits, resolve);
     }
     let (header, position) = read_header(input, limits)?;
-    let history = dictionary(header, &mut resolve)?;
+    let history = preset_bytes(header, resolve(header.dictionary_id))?;
     if !header.independent {
         return sequential(input, output, limits, |_| Some(history));
     }
