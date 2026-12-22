@@ -1766,6 +1766,27 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lzip-member-private-wasm",
+    records: ["codec-lzip"],
+    lanes: [
+      "ts_transfer_workers",
+      "ts_sab_workers",
+      ...wasm([
+        "simd0_workers0_threads0",
+        "simd1_workers0_threads0",
+        "simd0_workers1_threads0",
+        "simd1_workers1_threads0",
+      ]),
+    ],
+    component: true,
+    scope:
+      "Browsers read a complete Lzip member with raw, inline or gzip private-memory Wasm. Pure TypeScript and both Wasm builds run in dedicated Workers with transferred or ordinary shared input. The tests compare exact XZ Utils bytes, reject bad CRCs and check raw ABI output preservation.",
+    commands: [
+      ["node", "--test", "tests/native/lzip.test.ts"],
+      ["mise", "run", "test:browser", "--", "lzip.spec.ts"],
+    ],
+  },
+  {
     ...restricted(
       "gzip-ts",
       ["codec-gzip", "compression-gzip"],

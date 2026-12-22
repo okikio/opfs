@@ -36,6 +36,7 @@ import {
   type VerifyBzipBlock,
 } from "./bzip.ts";
 import { createWasmCall } from "./wasm-memory.ts";
+import { admitLzipBytes, checkLzipLength, checkLzipStatus, type LzipMemberRead } from "./lzip.ts";
 import { createXarWasmBatch, type XarBatchExportsType } from "./xar-wasm.ts";
 import { isBytes, toView } from "../bytes.ts";
 import { blockBytes, fixedBatchBlocks, type FixedCandidateType, fixedCapacity, fixedRecords } from "../codec/match.ts";
@@ -172,6 +173,7 @@ interface ExportsType extends XarBatchExportsType {
     capacity: number,
   ): number;
   opfs_snappy_write_chunk?(strategy: number, source: number, size: number, out: number, capacity: number): number;
+  opfs_lzip_member?(source: number, size: number, out: number, length: number): number;
   opfs_snappy_chunk?(kind: number, body: number, size: number, out: number, length: number): number;
   opfs_binhex_read?(source: number, size: number, offset: number, flags: number, out: number, length: number): number;
   opfs_xar_index?(source: number, size: number, out: number, capacity: number): number;
@@ -1045,6 +1047,17 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
       return bindLz4Writer(handle, stepLz4Writer);
     });
 
+  const lzip = exports.opfs_lzip_member;
+  const readLzipMember: LzipMemberRead | undefined = lzip && ((source, length) => {
+    live();
+    checkLzipLength(length);
+    const bytes = admitLzipBytes(source);
+    return call([bytes], length, ([input], output) => {
+      checkLzipStatus(lzip(input!, bytes.length, output, length));
+      return new Uint8Array(exports.memory.buffer, output, length).slice();
+    });
+  });
+
   const snappy = exports.opfs_snappy_chunk;
   const readSnappyChunk: SnappyChunkRead | undefined = snappy && ((kind, body, length) => {
     live();
@@ -1068,6 +1081,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
 
   return {
     backend: "wasm",
+    ...(readLzipMember ? { readLzipMember } : {}),
     ...(readSnappyChunk ? { readSnappyChunk } : {}),
     ...(writeSnappyChunk ? { writeSnappyChunk } : {}),
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),

@@ -4,7 +4,8 @@ npm/@okikio/opfs: patch
 
 Read a complete in-memory Lzip member with `readLzipBuffered` from `@okikio/opfs/archive/lzip`. It verifies the end
 marker, exact size and CRC before returning owned bytes. The default uses TypeScript. Passing a compatible Node-API
-backend or a C ABI backend opened with `{ lzip: true }` runs the Rust decoder.
+backend, a C ABI backend opened with `{ lzip: true }`, or a private-memory Wasm backend runs the Rust decoder. Scalar
+and SIMD-enabled Wasm builds both support raw, inline and gzip delivery.
 
 ```ts
 import { readLzipBuffered } from "@okikio/opfs/archive/lzip";

@@ -8,7 +8,10 @@ export default defineConfig({
     name: "opfs-worker-isolation",
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
-        if (request.url?.startsWith("/src/") || request.url?.startsWith("/node_modules/.vite/")) {
+        if (
+          request.url?.startsWith("/src/") || request.url?.startsWith("/node_modules/.vite/") ||
+          request.url?.startsWith("/tests/browser/fixtures/lzip.")
+        ) {
           response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
           response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
         }
@@ -29,6 +32,7 @@ export default defineConfig({
           request.url?.startsWith("/tests/browser/fixtures/lz4-write.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/encode.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/parallel.worker.ts") ||
+          request.url?.startsWith("/tests/browser/fixtures/lzip.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-inflate.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-bzip.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-lz4.worker.ts") ||

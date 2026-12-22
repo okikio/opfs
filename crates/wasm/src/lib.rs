@@ -1297,6 +1297,34 @@ pub unsafe extern "C" fn opfs_xz_read(
     OK
 }
 
+/// Decode one buffered Lzip member into its exact destination extent.
+///
+/// Returns zero after the end marker and checksum verify. A negative status
+/// leaves the destination untouched.
+/// # Safety
+/// Nonempty regions must be valid and disjoint. No agent may mutate the input
+/// or access the destination until the call returns.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lzip_member(
+    source: *const u8,
+    source_len: usize,
+    destination: *mut u8,
+    length: u32,
+) -> i32 {
+    use opfs_core::lzip::binding;
+    if source_len > binding::MAX_BYTES || length as usize > binding::MAX_BYTES {
+        return binding::LIMIT;
+    }
+    let (Some(source), false) = (input(source, source_len), length != 0 && destination.is_null()) else {
+        return RANGE;
+    };
+    match binding::read(source, length) {
+        Ok(decoded) if decoded.is_empty() => OK,
+        Ok(decoded) => output(destination, &decoded),
+        Err(status) => status,
+    }
+}
+
 /// Verify one stored or compressed Snappy chunk body before writing its exact decoded width.
 ///
 /// A chunk body starts with the masked CRC32C and excludes the four-byte frame header.
