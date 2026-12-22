@@ -7,6 +7,7 @@ export async function archiveFixtures(): Promise<Record<string, unknown>> {
   const lzip = await readFile(new URL("../../../crates/core/tests/fixtures/lzip/concatenated.lz", import.meta.url));
   const lzipWrite = await readFile(new URL("../../../crates/core/tests/fixtures/lzip/writer.lz", import.meta.url));
   return {
+    "archive/lzo.json": JSON.parse(await readFile(new URL("../../fixtures/lzo/liblzo2.json", import.meta.url), "utf8")),
     "archive/lzip.json": { wire: lzip.toString("base64"), writer: lzipWrite.subarray(0, 39).toString("base64") },
     "archive/snappy.json": {
       wire: snappy.toString("base64"),

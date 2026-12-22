@@ -1908,6 +1908,15 @@ export const proofs: readonly ProofType[] = [
   },
   {
     ...restricted(
+      "lzo1x-ts",
+      ["codec-lzo"],
+      "Incremental raw LZO1X decoding across one-byte input windows, including the version 1 zero-run extension, and compatible version 0 writing. Checks independent liblzo2 blocks, exact extent and cancellation.",
+      "tests/codec/lzo.test.ts",
+    ),
+    component: true,
+  },
+  {
+    ...restricted(
       "gzip-ts",
       ["codec-gzip", "compression-gzip"],
       "Bounded single-member and concatenated gzip reads with independent framing and history, integrity, stream budgets, cancellation, and a compressed TAR scan.",

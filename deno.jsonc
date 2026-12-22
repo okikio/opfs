@@ -178,6 +178,7 @@
     "./archive/ocfl": "./src/archive/ocfl/mod.ts",
     "./dropbox": "./src/backend/dropbox/client.ts",
     "./codec/lz4": "./src/codec/lz4/mod.ts",
+    "./codec/lzo": "./src/codec/lzo.ts",
     "./box": "./src/backend/box/client.ts",
     "./box/types": "./src/backend/box/types.ts",
     "./archive/arc": "./src/archive/arc.ts",

@@ -1296,6 +1296,13 @@
     "typeAlias LzmaOptionsType",
     "interface LzmaResultType"
   ],
+  "./codec/lzo": [
+    "function decodeLzo1x",
+    "function encodeLzo1x",
+    "interface Lzo1xReadOptionsType",
+    "interface Lzo1xWriteOptionsType",
+    "function readLzo1x"
+  ],
   "./codec/native": [
     "function codecStream",
     "typeAlias CompressionFormatType",
