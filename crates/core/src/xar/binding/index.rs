@@ -3,7 +3,7 @@
 use alloc::{vec, vec::Vec};
 
 use super::{LIMIT, MAX_INPUT, status};
-use crate::xar::{Checksum, Data, Digest, Encoding, Index, IndexLimits};
+use crate::xar::{Checksum, Data, Digest, Encoding, Entry, Index, IndexLimits};
 
 /// Maximum packet width for a buffered index result.
 pub const MAX_INDEX: usize = 8 << 20;
@@ -21,17 +21,22 @@ pub fn index(source: &[u8]) -> Result<Vec<u8>, i32> {
     }
     let mut history = vec![0; 32 * 1024];
     let index = Index::open(source, &mut history, IndexLimits::default()).map_err(status)?;
+    encode(index.checksum(), index.heap_offset(), index.entries())
+}
+
+/// Keep XARI serialization identical for buffered and positional indexes.
+pub(super) fn encode(checksum: Checksum, heap_offset: usize, entries: &[Entry]) -> Result<Vec<u8>, i32> {
     let mut packet = Packet(b"XARI".to_vec());
     packet.u32(1)?;
-    packet.u32(match index.checksum() {
+    packet.u32(match checksum {
         Checksum::None => 0,
         Checksum::Sha1 => 1,
         Checksum::Sha256 => 3,
         Checksum::Sha512 => 4,
     })?;
-    packet.u32(index.heap_offset())?;
-    packet.u32(index.entries().len())?;
-    for entry in index.entries() {
+    packet.u32(heap_offset)?;
+    packet.u32(entries.len())?;
+    for entry in entries {
         packet.field(entry.id.as_bytes())?;
         packet.field(entry.path.as_bytes())?;
         packet.field(entry.kind.as_bytes())?;

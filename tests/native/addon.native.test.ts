@@ -35,7 +35,7 @@ import {
   zlibDictionaryWriteEquivalence,
 } from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
-import { xarBatchEquivalence, xarEquivalence, xarIndexEquivalence } from "#tests/native/xar.ts";
+import { xarAtEquivalence, xarBatchEquivalence, xarEquivalence, xarIndexEquivalence } from "#tests/native/xar.ts";
 import { xzEquivalence } from "#tests/native/xz.ts";
 
 /** `mise run build:native` writes the addon here; CI sets `OPFS_NATIVE_DIR` to the downloaded build. */
@@ -344,6 +344,11 @@ describe("Node-API addon kernels", () => {
     expect(() => raw.xarRead!(new SharedArrayBuffer(4) as unknown as ArrayBuffer, 0, 4, path, 0, 0, 0))
       .toThrow("ArrayBuffer");
     expect(() => raw.xarRead!(new ArrayBuffer(4), 0, 4, path, 0.5, 0, 0)).toThrow("(-2)");
+  });
+
+  it("reads positional XAR through Node-API", async () => {
+    const native = createNodeNative(addon());
+    await xarAtEquivalence(native.indexXarAt, native.readXarAt, native.readXar);
   });
 
   it("reads XAR batches through Node-API", async () => {

@@ -44,8 +44,13 @@ import {
   xarBatchSelections,
   type XarIndex,
   xarIndex,
+  type XarIndexAt,
+  xarKey,
   type XarRead,
+  type XarReadAt,
   xarSelection,
+  xarSourceAt,
+  type XarSourceAtType,
 } from "./xar.ts";
 import { blockError, LZ4_LEGACY_BLOCK_BYTES } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
@@ -274,6 +279,15 @@ export interface NodeAddon {
     workers: number,
     flags: number,
   ): Uint8Array;
+  xarIndexAt?(size: number, read: (offset: number, length: number) => ArrayBuffer | null): Uint8Array | number;
+  xarReadAt?(
+    size: number,
+    read: (offset: number, length: number) => ArrayBuffer | null,
+    path: string,
+    offset: number,
+    length: number,
+    flags: number,
+  ): { bytes: Uint8Array<ArrayBuffer>; receipt: Uint8Array } | number;
   xarIndex?(source: ArrayBuffer, sourceOffset: number, sourceLength: number): Uint8Array;
   xarRead?(
     source: ArrayBuffer,
@@ -353,6 +367,10 @@ export interface NodeNative extends Native {
   readonly readXarBatch: XarBatchRead;
   /** Inspect a verified buffered XAR TOC. */
   readonly indexXar: XarIndex;
+  /** Inspect an archive through a synchronous positional source. */
+  readonly indexXarAt: XarIndexAt;
+  /** Read a verified member range through a synchronous positional source. */
+  readonly readXarAt: XarReadAt;
   /** Reads one exact, buffered raw DEFLATE, zlib or gzip stream. */
   readonly readDeflate: DeflateRead;
   /** Writes one bounded DEFLATE stream using stored blocks. */
@@ -395,6 +413,34 @@ function check(status: number): number {
 }
 
 /** Wraps a loaded `@okikio/opfs-native` addon. Throws when its protocol version differs. */
+/** Keep the original thrown value in JavaScript until native code has dropped its output. */
+function withXarSource<T>(
+  source: XarSourceAtType,
+  run: (size: number, read: (offset: number, length: number) => ArrayBuffer | null) => T,
+): T {
+  const { size, read } = xarSourceAt(source);
+  let failure: { reason: unknown } | undefined;
+  const result = run(size, (offset, length) => {
+    try {
+      return new Uint8Array(read(offset, length)).buffer;
+    } catch (reason) {
+      failure = { reason };
+      return null;
+    }
+  });
+  if (failure) throw failure.reason;
+  return result;
+}
+
+/** A positional call returns an archive status separately from JavaScript exceptions. */
+function xarAtValue<T>(value: T | number): T {
+  if (typeof value === "number") {
+    checkXarStatus(value);
+    throw new Error("XAR positional binding returned success without bytes.");
+  }
+  return value;
+}
+
 export function createNodeNative(addon: NodeAddon): NodeNative {
   if (addon.ABI_VERSION !== NODE_ABI_VERSION) {
     throw new TypeError(`The addon speaks protocol ${addon.ABI_VERSION}; this adapter needs ${NODE_ABI_VERSION}.`);
@@ -867,6 +913,22 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
         }
         throw error;
       }
+    },
+    indexXarAt(source) {
+      const index = addon.xarIndexAt?.bind(addon);
+      if (!index) throw new TypeError("This addon build does not expose positional XAR indexing.");
+      const result = withXarSource(source, index);
+      return xarIndex(xarAtValue(result));
+    },
+    readXarAt(source, path, offset, length, options) {
+      const read = addon.xarReadAt?.bind(addon);
+      if (!read) throw new TypeError("This addon build does not expose positional XAR reads.");
+      xarKey(path, offset, length);
+      const flags = Number(options?.verify === false);
+      const result = xarAtValue(
+        withXarSource(source, (size, sourceRead) => read(size, sourceRead, path, offset, length, flags)),
+      );
+      return xarSelection(0, result.receipt, result.bytes);
     },
     readXarBatch(archive, items, options) {
       if (!addon.xarBatch) throw new TypeError("This addon build does not expose XAR batch reads.");

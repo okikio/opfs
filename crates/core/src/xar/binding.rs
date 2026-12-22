@@ -9,7 +9,9 @@ mod batch;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 pub use batch::{MAX_BATCH_OUTPUT, MAX_BATCH_REQUEST, batch};
 mod index;
+mod positional;
 pub use index::{MAX_INDEX, index};
+pub use positional::{AtError, index_at, read_at};
 
 /// Maximum buffered archive bytes accepted by this contract.
 pub const MAX_INPUT: usize = 64 << 20;
@@ -32,6 +34,8 @@ pub const CHECKSUM: i32 = -6;
 pub const PROFILE: i32 = -7;
 /// The named entry is absent.
 pub const NOT_FOUND: i32 = -8;
+/// The positional reader failed to fill the exact request.
+pub const SOURCE: i32 = -9;
 
 /// Read a complete selection by its exact logical path. Flags bit 0 disables
 /// member checksums. The TOC checksum is verified whenever present.
@@ -40,14 +44,10 @@ pub const NOT_FOUND: i32 = -8;
 ///
 /// Returns a documented ABI status. No output is returned on failure.
 pub fn read(source: &[u8], path: &[u8], offset: u64, length: usize, flags: u32) -> Result<(Vec<u8>, Receipt), i32> {
-    if source.len() > MAX_INPUT || path.len() > MAX_PATH || length > MAX_OUTPUT {
+    if source.len() > MAX_INPUT {
         return Err(LIMIT);
     }
-    if flags & !1 != 0 || path.is_empty() {
-        return Err(RANGE);
-    }
-    let path = core::str::from_utf8(path).map_err(|_| RANGE)?;
-    let end = offset.checked_add(length as u64).ok_or(RANGE)?;
+    let (path, end, options) = request(path, offset, length, flags)?;
     let mut history = vec![0; 32 * 1024];
     let index = Index::open(source, &mut history, IndexLimits::default()).map_err(status)?;
     let entry = index
@@ -57,18 +57,26 @@ pub fn read(source: &[u8], path: &[u8], offset: u64, length: usize, flags: u32) 
         .ok_or(NOT_FOUND)?;
     let mut output = vec![0; length];
     let receipt = index
-        .read(
-            entry,
-            offset..end,
-            &mut output,
-            &mut history,
-            ReadLimits {
-                verify_checksums: flags & 1 == 0,
-                ..ReadLimits::default()
-            },
-        )
+        .read(entry, offset..end, &mut output, &mut history, options)
         .map_err(status)?;
     Ok((output, receipt))
+}
+
+/// Admit a named range and its checksum policy before opening either input.
+fn request(path: &[u8], offset: u64, length: usize, flags: u32) -> Result<(&str, u64, ReadLimits), i32> {
+    if path.len() > MAX_PATH || length > MAX_OUTPUT {
+        return Err(LIMIT);
+    }
+    if flags & !1 != 0 || path.is_empty() {
+        return Err(RANGE);
+    }
+    let path = core::str::from_utf8(path).map_err(|_| RANGE)?;
+    let end = offset.checked_add(length as u64).ok_or(RANGE)?;
+    let limits = ReadLimits {
+        verify_checksums: flags & 1 == 0,
+        ..ReadLimits::default()
+    };
+    Ok((path, end, limits))
 }
 
 /// Encode packed, decoded, and written counts as little-endian u32 values,

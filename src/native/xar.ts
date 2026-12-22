@@ -33,8 +33,45 @@ export function admitXar(archive: Uint8Array, path: string, offset: number, leng
   return { bytes: admitXarIndex(archive), key: xarKey(path, offset, length) };
 }
 
+/** A stable archive snapshot with an exact synchronous positional reader. */
+export interface XarSourceAtType {
+  /** Snapshot length, represented as a nonnegative safe integer. */
+  readonly size: number;
+  /** Return exactly length bytes at the requested absolute archive offset, or throw. */
+  read(offset: number, length: number): Uint8Array;
+}
+
+/** Read a named range without materializing the archive. The source remains caller-owned. */
+export type XarReadAt = (
+  source: XarSourceAtType,
+  path: string,
+  offset: number,
+  length: number,
+  options?: { readonly verify?: boolean },
+) => XarSelectionType;
+
+/** Inspect a verified index without reading any member payload. */
+export type XarIndexAt = (source: XarSourceAtType) => XarIndexType;
+
+/** Capture the chosen source protocol and validate each returned byte span. */
+export function xarSourceAt(source: XarSourceAtType) {
+  const { size, read } = source;
+  if (!Number.isSafeInteger(size) || size < 0) throw new RangeError("Invalid XAR positional source length.");
+  if (typeof read !== "function") throw new TypeError("XAR positional source requires a synchronous reader.");
+  return {
+    size,
+    read(offset: number, length: number): Uint8Array {
+      const result = read.call(source, offset, length);
+      if (!isBytes(result)) throw new TypeError("XAR positional reader must return bytes.");
+      const bytes = toView(result);
+      if (bytes.length !== length) throw new RangeError("XAR positional reader returned a short or oversized span.");
+      return bytes;
+    },
+  };
+}
+
 /** Validate a logical path and range shared by individual and batch reads. */
-function xarKey(path: string, offset: number, length: number): Uint8Array<ArrayBuffer> {
+export function xarKey(path: string, offset: number, length: number): Uint8Array<ArrayBuffer> {
   if (typeof path !== "string" || !path.length || /\p{Surrogate}/u.test(path)) {
     throw new TypeError("XAR path must be a nonempty Unicode string.");
   }
@@ -249,6 +286,8 @@ export function checkXarStatus(status: number): void {
       throw new FormatError("unsupported-profile", "XAR encoding, archive profile, or entry type is unsupported.");
     case -8:
       throw new RangeError("XAR member path was not found.");
+    case -9:
+      throw new Error("XAR positional source could not fill the requested span.");
     default:
       throw new Error(`XAR binding returned unexpected status ${status}.`);
   }

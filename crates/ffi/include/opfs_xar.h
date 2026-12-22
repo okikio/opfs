@@ -17,6 +17,7 @@ enum {
     OPFS_XAR_CHECKSUM = -6,
     OPFS_XAR_PROFILE = -7,
     OPFS_XAR_NOT_FOUND = -8,
+    OPFS_XAR_SOURCE = -9,
     OPFS_XAR_RECEIPT_BYTES = 16,
     OPFS_XAR_SKIP_MEMBER_CHECKSUMS = 1
 };
@@ -39,6 +40,34 @@ int32_t opfs_xar_read(
     const uint8_t *archive, size_t archive_len, const uint8_t *path, size_t path_len,
     uint64_t offset, uint8_t *destination, size_t length, uint32_t flags,
     uint8_t *receipt
+);
+
+/*
+ * Each request borrows a nonempty writable span of at most 64 KiB. Return
+ * exactly length on success. A short read or negative result returns
+ * OPFS_XAR_SOURCE. Keep the source snapshot and context live for the call.
+ * The callback runs on the calling thread. The library retains neither it
+ * nor its context. The callback must not retain the output span.
+ */
+typedef int32_t (*opfs_xar_read_at_fn)(
+    void *context, uint64_t source_offset, uint8_t *output, uint32_t length
+);
+
+/*
+ * Positional counterparts to opfs_xar_read and opfs_xar_index. The source
+ * length and all callback offsets are 64-bit. There is no buffered archive
+ * size limit. Path and outputs follow the buffered contracts above and
+ * remain live and disjoint, including during callbacks. A failed call
+ * preserves member bytes, receipts and index destinations.
+ */
+int32_t opfs_xar_read_at(
+    uint64_t source_len, opfs_xar_read_at_fn read, void *context,
+    const uint8_t *path, size_t path_len, uint64_t offset,
+    uint8_t *destination, size_t length, uint32_t flags, uint8_t *receipt
+);
+int32_t opfs_xar_index_at(
+    uint64_t source_len, opfs_xar_read_at_fn read, void *context,
+    uint8_t *destination, size_t capacity
 );
 
 /*

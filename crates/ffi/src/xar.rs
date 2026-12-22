@@ -75,17 +75,117 @@ pub unsafe extern "C" fn opfs_xar_read(
             Ok(value) => value,
             Err(status) => return status,
         };
-        let record = binding::encode_receipt(&written);
-        // SAFETY: the ABI grants live, disjoint destination and receipt ranges
-        // exclusive for this call. The Rust buffers stay live for both copies.
-        unsafe {
-            if length != 0 {
-                std::ptr::copy_nonoverlapping(bytes.as_ptr(), destination, length);
-            }
-            std::ptr::copy_nonoverlapping(record.as_ptr(), receipt, record.len());
-        }
+        // SAFETY: the ABI grants live, disjoint destination and receipt ranges.
+        unsafe { copy_selection(&bytes, &written, destination, receipt) };
         OK
     })
+}
+
+/// A synchronous source callback. Return the byte count or a negative failure.
+pub type XarReadAt = unsafe extern "C" fn(*mut core::ffi::c_void, u64, *mut u8, u32) -> i32;
+
+fn at_reader(read: XarReadAt, context: *mut core::ffi::c_void) -> impl FnMut(u64, &mut [u8]) -> Result<(), ()> {
+    move |offset, bytes| {
+        // SAFETY: the caller supplies a live callback and context. This span
+        // is exclusive and must not be retained when the callback returns.
+        let count = unsafe { read(context, offset, bytes.as_mut_ptr(), bytes.len() as u32) };
+        (count == bytes.len() as i32).then_some(()).ok_or(())
+    }
+}
+
+fn at_status(error: binding::AtError<()>) -> i32 {
+    match error {
+        binding::AtError::Status(status) => status,
+        binding::AtError::Source(()) => binding::SOURCE,
+    }
+}
+
+/// Return the XARI packet width for a positional archive. A short destination
+/// is preserved and receives the required width as the return value.
+///
+/// # Safety
+/// The callback and context must remain valid for the call. A nonempty output
+/// must be writable and exclusive for the call, including callback invocations.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_xar_index_at(
+    source_len: u64,
+    read: Option<XarReadAt>,
+    context: *mut core::ffi::c_void,
+    destination: *mut u8,
+    capacity: usize,
+) -> i32 {
+    guard(|| {
+        if capacity > binding::MAX_INDEX {
+            return binding::LIMIT;
+        }
+        let Some(read) = read else { return RANGE };
+        if capacity != 0 && destination.is_null() {
+            return RANGE;
+        }
+        let packet = match binding::index_at(source_len, at_reader(read, context)) {
+            Ok(packet) => packet,
+            Err(error) => return at_status(error),
+        };
+        if packet.len() <= capacity {
+            // SAFETY: the ABI grants writable, disjoint output of this capacity.
+            unsafe { std::ptr::copy_nonoverlapping(packet.as_ptr(), destination, packet.len()) };
+        }
+        packet.len() as i32
+    })
+}
+
+/// Read a member range using positional input, then publish bytes and receipt.
+///
+/// # Safety
+/// The callback and context must stay live. The path must stay immutable.
+/// Writable output spans must be disjoint from all inputs and each other.
+/// These obligations apply during callback invocations. The callback must
+/// write only within its supplied span and cannot retain that span.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_xar_read_at(
+    source_len: u64,
+    read: Option<XarReadAt>,
+    context: *mut core::ffi::c_void,
+    path: *const u8,
+    path_len: usize,
+    offset: u64,
+    destination: *mut u8,
+    length: usize,
+    flags: u32,
+    receipt: *mut u8,
+) -> i32 {
+    guard(|| {
+        if path_len > binding::MAX_PATH || length > binding::MAX_OUTPUT {
+            return binding::LIMIT;
+        }
+        let (Some(read), Some(path)) = (read, input(path, path_len)) else {
+            return RANGE;
+        };
+        if (length != 0 && destination.is_null()) || receipt.is_null() {
+            return RANGE;
+        }
+        let (bytes, written) = match binding::read_at(source_len, at_reader(read, context), path, offset, length, flags)
+        {
+            Ok(value) => value,
+            Err(error) => return at_status(error),
+        };
+        // SAFETY: the ABI grants the two valid, writable, disjoint spans.
+        unsafe { copy_selection(&bytes, &written, destination, receipt) };
+        OK
+    })
+}
+
+/// Copy already validated bytes and receipt into disjoint caller spans.
+unsafe fn copy_selection(bytes: &[u8], written: &opfs_core::xar::Receipt, destination: *mut u8, receipt: *mut u8) {
+    let record = binding::encode_receipt(written);
+    // SAFETY: the caller grants the validated destination width, or null
+    // for an empty range, and a separate writable receipt span.
+    unsafe {
+        if !bytes.is_empty() {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), destination, bytes.len());
+        }
+        std::ptr::copy_nonoverlapping(record.as_ptr(), receipt, record.len());
+    }
 }
 
 /// Read the exact batch described by the little-endian request packet.

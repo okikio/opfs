@@ -1,7 +1,7 @@
 /** Run the buffered XAR contract against native Apple archives. @module */
 import { readFile } from "node:fs/promises";
 import { expect } from "@std/expect";
-import type { XarBatchRead, XarIndex, XarRead } from "#src/native/xar.ts";
+import type { XarBatchRead, XarIndex, XarIndexAt, XarRead, XarReadAt } from "#src/native/xar.ts";
 import { openXar } from "#src/archive/xar/mod.ts";
 import { createByteSource } from "#src/source.ts";
 
@@ -107,4 +107,77 @@ export async function xarBatchEquivalence(read: XarBatchRead, serial: XarRead): 
     damaged[at] = damaged[at]! ^ 1;
     expect(() => read(damaged, selections, { workers: 4 })).toThrow("checksum did not match");
   }
+}
+
+/** Verify the foreign positional reader against buffered and sparse snapshots. */
+export async function xarAtEquivalence(index: XarIndexAt, read: XarReadAt, buffered: XarRead): Promise<void> {
+  const fixtures = new URL("../../crates/core/tests/fixtures/xar/", import.meta.url);
+  const archive = await readFile(new URL("libarchive-xz-sha1.xar", fixtures));
+  const resident = {
+    size: archive.length,
+    read: (offset: number, length: number) => archive.subarray(offset, offset + length),
+  };
+  expect(read(resident, "hello.txt", 9, 7)).toEqual(buffered(archive, "hello.txt", 9, 7));
+
+  const prefix = await readFile(new URL("sparse-prefix.xar", fixtures));
+  const member = prefix.length + 2 ** 32 + 123;
+  const width = 65536 + 17;
+  const calls: [number, number][] = [];
+  const snapshot = {
+    size: member + width,
+    read(offset: number, length: number) {
+      calls.push([offset, length]);
+      expect(length).toBeGreaterThan(0);
+      expect(length).toBeLessThanOrEqual(65536);
+      if (offset < prefix.length) return prefix.subarray(offset, offset + length);
+      expect(offset).toBeGreaterThanOrEqual(member);
+      expect(offset + length).toBeLessThanOrEqual(this.size);
+      return new Uint8Array(length).fill(65);
+    },
+  };
+  const metadata = [[0, 28], [28, prefix.length - 28]];
+  expect(index(snapshot)).toMatchObject({
+    heapOffset: prefix.length,
+    entries: [{ path: "sparse", data: { offset: 2 ** 32 + 123, size: width } }],
+  });
+  expect(calls.slice(0, 2)).toEqual(metadata);
+  expect(calls.length === 2 || calls.length === 4).toBe(true);
+  if (calls.length === 4) expect(calls.slice(2)).toEqual(metadata);
+
+  calls.length = 0;
+  expect(read(snapshot, "sparse", 8, 4, { verify: false })).toMatchObject({
+    bytes: Uint8Array.of(65, 65, 65, 65),
+    packedBytes: 4,
+    decodedBytes: 4,
+  });
+  expect(calls).toEqual([...metadata, [member + 8, 4]]);
+
+  calls.length = 0;
+  expect(() => read(snapshot, "sparse", -1, 4)).toThrow(RangeError);
+  expect(calls).toEqual([]);
+  expect(() => index({ ...snapshot, read: () => new Uint8Array() })).toThrow("short or oversized span");
+  const failure = { response: "source disappeared" };
+  let caught: unknown;
+  calls.length = 0;
+  try {
+    read(
+      {
+        ...snapshot,
+        read(offset, length) {
+          const bytes = snapshot.read(offset, length);
+          if (offset === member + 65536) throw failure;
+          return bytes;
+        },
+      },
+      "sparse",
+      0,
+      width,
+      { verify: false },
+    );
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBe(failure);
+  expect(calls).toEqual([...metadata, [member, 65536], [member + 65536, 17]]);
+  expect(read(snapshot, "sparse", 8, 1, { verify: false }).bytes).toEqual(Uint8Array.of(65));
 }

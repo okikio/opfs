@@ -1977,6 +1977,37 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "xar-positional-c-abi",
+    records: ["archive-xar"],
+    lanes: ["c_abi"],
+    component: true,
+    scope:
+      "The C consumer previews a stored member beyond 4 GiB and preserves output on a late short read. Node FFI also checks original source exceptions and compressed-read parity.",
+    commands: [
+      ["mise", "run", "build:native"],
+      ["node", "tools/native/xar-c.ts"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern=reads positional XAR",
+        "tests/native/ffi.native.test.ts",
+      ],
+    ],
+  },
+  {
+    id: "xar-positional-node-api",
+    records: ["archive-xar"],
+    lanes: ["napi_rs"],
+    component: true,
+    scope:
+      "The Node-API facade indexes sparse XAR metadata, previews a member beyond 4 GiB, compares an XZ member with the buffered reader, and preserves the original source exception.",
+    commands: [
+      ["mise", "run", "build:native"],
+      ["node", "--test", "--test-name-pattern=reads positional XAR", "tests/native/addon.native.test.ts"],
+    ],
+  },
+  {
     id: "xar-batch-c-abi",
     records: ["archive-xar"],
     lanes: ["c_abi"],

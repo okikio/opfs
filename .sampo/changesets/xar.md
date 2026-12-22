@@ -35,4 +35,8 @@ the packed extent and decoded length before returning the selected bytes.
 Preview libarchive's indexed XZ members. XAR checks the complete stream and its block checks, including blocks outside
 the preview, before it returns bytes.
 
+Use `indexXarAt` and `readXarAt` on Node-API or open the FFI facade with `{ xarAt: true }` to read a stable snapshot
+through an exact synchronous callback. These calls can preview a stored member beyond 4 GiB without materializing the
+archive, and preserve the original source failure.
+
 See the [XAR guide](docs/archive/xar.md) for caller-owned resources, finite work and unsupported profiles.

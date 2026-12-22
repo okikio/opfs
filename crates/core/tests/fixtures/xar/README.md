@@ -43,3 +43,8 @@ records unpadded width 17 and decoded width zero. SHA-256:
 `xz --check=sha256 --block-size=384`. Native xz extracted identical bytes. Its second block starts at byte 308, occupies
 296 bytes and stores its 32-byte check at byte 572. SHA-256:
 `8a21ad013c17824234f485026e784b9fbd9af8a1cb5948d4b76a31dfee0c8ff4`.
+
+`sparse-prefix.xar` stores only the 28-byte XAR1 header and a zlib-compressed TOC with no declared digest. Its only
+entry is the stored file `sparse`, with heap-relative offset 4,294,967,419 and packed and decoded lengths of 65,553
+bytes. The C and JavaScript tests supply the member contents virtually. Keeping just the framing tests the wide archive
+offset without storing the hole or member. SHA-256: `a83a130b15e9512aa563e8e9eb2a2da8c291d681e92ea3d6dfb1588dd367b1a6`.

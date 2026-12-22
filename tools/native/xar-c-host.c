@@ -113,14 +113,82 @@ static void verify(const char *filename, int stored, uint32_t packed) {
     for (size_t i = 0; i < sizeof receipt; ++i) assert(receipt[i] == 23);
 }
 
+/* Only the header, TOC and member exist in this virtual snapshot. */
+struct sparse {
+    uint8_t prefix[512];
+    size_t prefix_len;
+    uint64_t member;
+    unsigned calls;
+    uint64_t offset;
+    uint32_t width;
+    int short_read;
+};
+
+static int32_t sparse_read(void *context, uint64_t offset, uint8_t *output, uint32_t width) {
+    struct sparse *archive = context;
+    ++archive->calls;
+    archive->offset = offset;
+    archive->width = width;
+    assert(width > 0 && width <= 65536);
+    if (offset < archive->prefix_len) {
+        assert(width <= archive->prefix_len - offset);
+        memcpy(output, archive->prefix + offset, width);
+    } else {
+        assert(offset >= archive->member && offset + width <= archive->member + 65553);
+        memset(output, 'A', width);
+        if (archive->short_read && offset == archive->member + 65536) return (int32_t)width - 1;
+    }
+    return (int32_t)width;
+}
+
+static void positional(const char *filename) {
+    struct sparse archive = {0};
+    FILE *input = fopen(filename, "rb");
+    assert(input != NULL);
+    archive.prefix_len = fread(archive.prefix, 1, sizeof archive.prefix, input);
+    assert(feof(input) && !ferror(input));
+    assert(fclose(input) == 0);
+    archive.member = archive.prefix_len + UINT64_C(4294967419);
+    const uint64_t size = archive.member + 65553;
+    const int32_t length = opfs_xar_index_at(size, sparse_read, &archive, NULL, 0);
+    uint8_t index[512], receipt[OPFS_XAR_RECEIPT_BYTES];
+    assert(length >= 20 && (size_t)length <= sizeof index);
+    assert(archive.calls == 2 && archive.offset == 28);
+    memset(index, 17, sizeof index);
+    assert(opfs_xar_index_at(size, sparse_read, &archive, index, (size_t)length - 1) == length);
+    for (size_t i = 0; i < sizeof index; ++i) assert(index[i] == 17);
+    assert(opfs_xar_index_at(size, sparse_read, &archive, index, sizeof index) == length);
+    assert(memcmp(index, "XARI", 4) == 0 && count(index + 16) == 1);
+
+    const uint8_t path[] = "sparse";
+    uint8_t bytes[65553];
+    archive.calls = 0;
+    assert(opfs_xar_read_at(size, sparse_read, &archive, path, sizeof path - 1, 8,
+                           bytes, 4, OPFS_XAR_SKIP_MEMBER_CHECKSUMS, receipt) == OPFS_XAR_OK);
+    assert(archive.calls == 3 && archive.offset == archive.member + 8 && archive.width == 4);
+    assert(memcmp(bytes, "AAAA", 4) == 0);
+    assert(count(receipt) == 4 && count(receipt + 4) == 4 && count(receipt + 8) == 4);
+
+    archive.short_read = 1;
+    archive.calls = 0;
+    memset(bytes, 17, sizeof bytes);
+    memset(receipt, 23, sizeof receipt);
+    assert(opfs_xar_read_at(size, sparse_read, &archive, path, sizeof path - 1, 0,
+                           bytes, sizeof bytes, OPFS_XAR_SKIP_MEMBER_CHECKSUMS, receipt) == OPFS_XAR_SOURCE);
+    assert(archive.calls == 4 && archive.offset == archive.member + 65536 && archive.width == 17);
+    for (size_t i = 0; i < sizeof bytes; ++i) assert(bytes[i] == 17);
+    for (size_t i = 0; i < sizeof receipt; ++i) assert(receipt[i] == 23);
+}
+
 int main(int argc, char **argv) {
-    assert(argc == 7);
+    assert(argc == 8);
     verify(argv[1], 0, 28);
     verify(argv[2], 1, 20);
     verify(argv[3], 1, 20);
     verify(argv[4], 0, 62);
     verify(argv[5], 0, 44);
     verify(argv[6], 0, 76);
-    puts("XAR C ABI verified six native-produced archives");
+    positional(argv[7]);
+    puts("XAR C ABI verified six native-produced archives and a sparse snapshot");
     return 0;
 }

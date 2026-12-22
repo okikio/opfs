@@ -76,11 +76,17 @@ import {
   xarBatchSelections,
   type XarIndex,
   xarIndex,
+  type XarIndexAt,
   xarIndexSize,
+  xarKey,
   type XarRead,
+  type XarReadAt,
   xarReceiptBytes,
   xarSelection,
+  xarSourceAt,
+  type XarSourceAtType,
 } from "./xar.ts";
+import { type BunXarCallbacks, type DenoXarCallbacks, type NodeXarLibrary, xarCallbacks } from "./xar-ffi.ts";
 import {
   admitLegacyLz4ParallelWriter,
   admitLegacyLz4Writer,
@@ -132,18 +138,19 @@ export const FFI_ABI_VERSION = 1;
 
 /** The FFI handle of one host. Pass exactly one. */
 export type FfiHostType =
-  | { readonly deno: { dlopen(path: string, symbols: Record<string, unknown>): FfiLibraryType } }
+  | { readonly deno: DenoXarCallbacks & { dlopen(path: string, symbols: Record<string, unknown>): FfiLibraryType } }
   | {
-    readonly bun: {
+    readonly bun: BunXarCallbacks & {
       dlopen(path: string, symbols: Record<string, unknown>): FfiLibraryType;
       readonly FFIType: Readonly<Record<string, unknown>>;
     };
   }
   | {
     readonly node: {
+      exportArrayBufferView?(bytes: Uint8Array, pointer: bigint, length: number): void;
       dlopen(path: string, definitions: Record<string, unknown>): {
         readonly functions: FfiSymbolsType;
-        readonly lib: { close(): void };
+        readonly lib: NodeXarLibrary & { close(): void };
       };
     };
   };
@@ -214,6 +221,19 @@ export interface FfiSymbolsType {
     flags: number,
     out: Uint8Array,
     length: number,
+  ): number;
+  opfs_xar_index_at?(size: bigint, callback: unknown, context: null, out: Uint8Array, capacity: number): number;
+  opfs_xar_read_at?(
+    size: bigint,
+    callback: unknown,
+    context: null,
+    path: Uint8Array,
+    pathLength: number,
+    offset: bigint,
+    out: Uint8Array,
+    length: number,
+    flags: number,
+    receipt: Uint8Array,
   ): number;
   opfs_xar_index?(archive: Uint8Array, size: number, out: Uint8Array, capacity: number): number;
   opfs_xar_batch?(
@@ -478,6 +498,10 @@ export interface FfiNative extends Native, Disposable {
   readonly readXarBatch: XarBatchRead;
   /** Inspect a verified buffered XAR TOC. Open the library with the XAR index option. */
   readonly indexXar: XarIndex;
+  /** Inspect an archive using a synchronous positional source. Enable xarAt at load time. */
+  readonly indexXarAt: XarIndexAt;
+  /** Read verified member bytes using a synchronous positional source. */
+  readonly readXarAt: XarReadAt;
   /** Reads one exact, buffered raw DEFLATE, zlib or gzip stream. */
   readonly readDeflate: DeflateRead;
   /** Writes one bounded DEFLATE stream using stored blocks. */
@@ -502,7 +526,7 @@ export interface FfiNative extends Native, Disposable {
 
 /** The symbol table in one host's notation: parameter types, then the result type. */
 function definitions(
-  types: { pointer: unknown; size: unknown; u64: unknown; u32: unknown; i32: unknown },
+  types: { pointer: unknown; address: unknown; size: unknown; u64: unknown; u32: unknown; i32: unknown },
   shape: (parameters: unknown[], result: unknown) => unknown,
   options: {
     readonly xz?: boolean;
@@ -511,6 +535,7 @@ function definitions(
     readonly binhex?: boolean;
     readonly xar?: boolean;
     readonly xarIndex?: boolean;
+    readonly xarAt?: boolean;
     readonly xarBatch?: boolean;
     readonly deflate?: boolean;
     readonly deflateWrite?: boolean;
@@ -548,7 +573,7 @@ function definitions(
     readonly deflateWriteFixedParallel?: boolean;
   },
 ) {
-  const { pointer, size, u64, u32, i32 } = types;
+  const { pointer, address, size, u64, u32, i32 } = types;
   return {
     opfs_abi_version: shape([], u32),
     ...(options.zlibDictionary ? { opfs_zlib_dictionary_open: shape([u32, pointer, u32, u32, u32, u32], u32) } : {}),
@@ -584,6 +609,12 @@ function definitions(
     ...(options.binhex ? { opfs_binhex_read: shape([pointer, size, u32, u32, pointer, u32], i32) } : {}),
     ...(options.xarBatch
       ? { opfs_xar_batch: shape([pointer, size, pointer, size, u32, u32, pointer, size], i32) }
+      : {}),
+    ...(options.xarAt
+      ? {
+        opfs_xar_index_at: shape([u64, address, address, pointer, size], i32),
+        opfs_xar_read_at: shape([u64, address, address, pointer, size, u64, pointer, size, u32, pointer], i32),
+      }
       : {}),
     ...(options.xarIndex ? { opfs_xar_index: shape([pointer, size, pointer, size], i32) } : {}),
     ...(options.xar
@@ -711,6 +742,7 @@ export function createFfiNative(
     readonly binhex?: boolean;
     readonly xar?: boolean;
     readonly xarIndex?: boolean;
+    readonly xarAt?: boolean;
     readonly xarBatch?: boolean;
     readonly deflate?: boolean;
     readonly deflateWrite?: boolean;
@@ -750,11 +782,12 @@ export function createFfiNative(
 ): FfiNative {
   let symbols: FfiSymbolsType;
   let close: () => void;
+  let nodeLibrary: NodeXarLibrary | undefined;
   if ("deno" in host) {
     const library = host.deno.dlopen(
       path,
       definitions(
-        { pointer: "buffer", size: "usize", u64: "u64", u32: "u32", i32: "i32" },
+        { pointer: "buffer", address: "pointer", size: "usize", u64: "u64", u32: "u32", i32: "i32" },
         (parameters, result) => ({ parameters, result }),
         options,
       ),
@@ -766,7 +799,14 @@ export function createFfiNative(
     const library = host.bun.dlopen(
       path,
       definitions(
-        { pointer: FFIType.ptr, size: FFIType.u64, u64: FFIType.u64, u32: FFIType.u32, i32: FFIType.i32 },
+        {
+          pointer: FFIType.ptr,
+          address: FFIType.ptr,
+          size: FFIType.u64,
+          u64: FFIType.u64,
+          u32: FFIType.u32,
+          i32: FFIType.i32,
+        },
         (args, returns) => ({ args, returns }),
         options,
       ),
@@ -777,12 +817,13 @@ export function createFfiNative(
     const library = host.node.dlopen(
       path,
       definitions(
-        { pointer: "buffer", size: "uint64", u64: "uint64", u32: "uint32", i32: "int32" },
+        { pointer: "buffer", address: "pointer", size: "uint64", u64: "uint64", u32: "uint32", i32: "int32" },
         (parameters, result) => ({ arguments: parameters, return: result }),
         options,
       ),
     );
     symbols = library.functions;
+    nodeLibrary = library.lib;
     close = () => library.lib.close();
   }
   const version = symbols.opfs_abi_version();
@@ -799,6 +840,44 @@ export function createFfiNative(
   const live = () => {
     if (disposed) throw new TypeError("The FFI kernels were disposed.");
   };
+  const positional = options.xarAt ? xarCallbacks(host, nodeLibrary) : undefined;
+  let activePositional = 0;
+
+  /** Keep native callbacks live through the last synchronous read. */
+  function withXarSource<T>(
+    source: XarSourceAtType,
+    use: (size: bigint, pointer: unknown, result: (status: number) => number) => T,
+  ): T {
+    live();
+    if (!positional) throw new TypeError("XAR positional FFI callbacks are unavailable on this library or host.");
+    const { size, read } = xarSourceAt(source);
+    // Source property access can reenter the facade before a callback is registered.
+    live();
+    let failure: { readonly reason: unknown } | undefined;
+    activePositional++;
+    try {
+      const callback = positional.register((_context, offset, destination, length) => {
+        try {
+          positional.write(destination, read(Number(offset), length));
+          return length;
+        } catch (reason) {
+          failure = { reason };
+          return -1;
+        }
+      });
+      try {
+        return use(BigInt(size), callback.pointer, (status) => {
+          if (failure) throw failure.reason;
+          return status;
+        });
+      } finally {
+        callback.close();
+      }
+    } finally {
+      activePositional--;
+    }
+  }
+
   const status = (code: number) => {
     if (code <= LZ4_STATUS_BASE - 1) throw blockError(LZ4_STATUS_BASE - code);
     if (code === -1) throw new TypeError("The kernel state is closed.");
@@ -1449,6 +1528,34 @@ export function createFfiNative(
       }
       return xarIndex(packet);
     },
+    indexXarAt(source) {
+      live();
+      const index = symbols.opfs_xar_index_at;
+      if (!index) throw new TypeError("Open the FFI library with positional XAR enabled.");
+      return withXarSource(source, (size, callback, result) => {
+        const width = xarIndexSize(result(index(size, callback, null, new Uint8Array(), 0)));
+        const packet = new Uint8Array(width);
+        if (xarIndexSize(result(index(size, callback, null, packet, width))) !== width) {
+          throw new TypeError("XAR index width changed between calls.");
+        }
+        return xarIndex(packet);
+      });
+    },
+    readXarAt(source, path, offset, length, options) {
+      live();
+      const read = symbols.opfs_xar_read_at;
+      if (!read) throw new TypeError("Open the FFI library with positional XAR enabled.");
+      const key = xarKey(path, offset, length);
+      const flags = Number(options?.verify === false);
+      return withXarSource(source, (size, callback, result) => {
+        const output = new Uint8Array(length);
+        const receipt = new Uint8Array(xarReceiptBytes);
+        const code = result(
+          read(size, callback, null, key, key.length, BigInt(offset), output, length, flags, receipt),
+        );
+        return xarSelection(code, receipt, output);
+      });
+    },
     readXarBatch(archive, items, options) {
       live();
       const batch = symbols.opfs_xar_batch;
@@ -1627,6 +1734,7 @@ export function createFfiNative(
     },
     [Symbol.dispose]() {
       if (disposed) return;
+      if (activePositional) throw new TypeError("The FFI library has an active positional XAR read.");
       disposed = true;
       for (const handle of open) symbols.opfs_close(handle);
       open.clear();

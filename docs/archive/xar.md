@@ -205,6 +205,24 @@ facade loads this operation with `{ xarIndex: true }`, independently of the read
 compressed TOC digest when declared and returns the heap offset, path and type, payload extents, and separate archived
 and extracted digest declarations. Extended attributes are metadata. Indexing reads no member payload.
 
+Use `indexXarAt(source)` and `readXarAt(source, path, offset, length, options)` through Node-API or the FFI facade when
+the archive is too large to load into a byte array. Enable `{ xarAt: true }` when opening the FFI library. The source
+supplies a fixed `size` and a synchronous `read(offset, length)` method. Keep the same archive snapshot available
+through the call. Each read returns exactly the requested bytes or throws. The reader can reuse its input buffer after a
+callback returns because the native facade copies that span before continuing.
+
+Callbacks run on the caller's thread and request at most 64 KiB at a time. Indexing reads metadata only. A stored
+preview with `{ verify: false }` reads only its selected payload range. Verified reads and compressed reads may need to
+traverse the full member. The facade preserves the original source failure, including a thrown JavaScript value. Use the
+portable range API for async sources such as Fetch or Blob.
+
+The corresponding C functions are `opfs_xar_index_at` and `opfs_xar_read_at`. The C callback receives an absolute 64-bit
+file offset and a short-lived destination. It returns the number of bytes written or a negative value on failure. A
+short or oversized count also returns `OPFS_XAR_SOURCE`, preserving the caller's destination and receipt. Keep source
+state in the callback context. Node-API and JavaScript FFI accept offsets up to JavaScript's safe-integer limit.
+Node-API indexes in one call. The FFI facade uses the two-call C index sizing contract, so the metadata reads are
+repeated.
+
 The C function `opfs_xar_index` returns a positive packet width. Call with zero capacity to size the output and again
 with a destination of that width. Each call verifies the index. Short destinations are preserved and receive the
 required width as the return value. The packet is capped at 8 MiB. It starts with four ASCII bytes `XARI`, then

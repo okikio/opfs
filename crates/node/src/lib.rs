@@ -3,7 +3,8 @@
 //! `src/native/node.ts` adapts the loaded module. Inputs are borrowed only for the call, and outputs are new
 //! buffers. A panic turns into a JavaScript error, because the `native` profile unwinds.
 
-use napi::bindgen_prelude::{Either, Float64Array, Uint8Array};
+use napi::Env;
+use napi::bindgen_prelude::{Either, Float64Array, FnArgs, Function, Uint8Array, Unknown};
 use napi_derive::napi;
 
 /// The protocol version that `src/native/node.ts` checks before it uses the addon.
@@ -608,6 +609,114 @@ pub fn xar_batch(
     result
         .map(Uint8Array::new)
         .map_err(|status| napi::Error::from_reason(format!("XAR batch failed ({status})")))
+}
+
+/// Read a member through a synchronous JavaScript positional source.
+/// Archive statuses are returned as numbers; callback exceptions are thrown as supplied.
+#[napi]
+pub fn xar_read_at(
+    env: Env,
+    source_len: f64,
+    #[napi(ts_arg_type = "(offset: number, length: number) => ArrayBuffer | null")] read: Function<
+        '_,
+        FnArgs<(f64, u32)>,
+        Unknown<'_>,
+    >,
+    path: String,
+    offset: f64,
+    length: f64,
+    flags: f64,
+) -> napi::Result<Either<XarSelection, i32>> {
+    use opfs_core::xar::binding;
+    let (Ok(source_len), Ok(offset), Ok(length), Ok(flags)) = (
+        xar_safe_u64(source_len),
+        xar_safe_u64(offset),
+        native_u32(length),
+        native_u32(flags),
+    ) else {
+        return Ok(Either::B(binding::RANGE));
+    };
+    let result = binding::read_at(
+        source_len,
+        xar_callback(env, read),
+        path.as_bytes(),
+        offset,
+        length as usize,
+        flags,
+    );
+    xar_at_result(result, |(bytes, receipt)| XarSelection {
+        bytes: Uint8Array::new(bytes),
+        receipt: Uint8Array::new(binding::encode_receipt(&receipt).to_vec()),
+    })
+}
+
+/// Verify an XAR index from a synchronous JavaScript positional source.
+#[napi]
+pub fn xar_index_at(
+    env: Env,
+    source_len: f64,
+    #[napi(ts_arg_type = "(offset: number, length: number) => ArrayBuffer | null")] read: Function<
+        '_,
+        FnArgs<(f64, u32)>,
+        Unknown<'_>,
+    >,
+) -> napi::Result<Either<Uint8Array, i32>> {
+    let Ok(source_len) = xar_safe_u64(source_len) else {
+        return Ok(Either::B(opfs_core::xar::binding::RANGE));
+    };
+    xar_at_result(
+        opfs_core::xar::binding::index_at(source_len, xar_callback(env, read)),
+        Uint8Array::new,
+    )
+}
+
+/// JavaScript Number positions must survive the trip in both directions.
+fn xar_safe_u64(value: f64) -> Result<u64, i32> {
+    if value.fract() == 0.0 && (0.0..=9_007_199_254_740_991.0).contains(&value) {
+        Ok(value as u64)
+    } else {
+        Err(opfs_core::xar::binding::RANGE)
+    }
+}
+
+/// Copy each callback result before closing its handle scope. JavaScript never
+/// views the Rust destination, and no borrowed JS bytes cross a callback.
+/// A null result signals that the facade will rethrow its original exception.
+fn xar_callback<'a>(
+    env: Env,
+    read: Function<'a, FnArgs<(f64, u32)>, Unknown<'a>>,
+) -> impl FnMut(u64, &mut [u8]) -> Result<(), Option<napi::Error>> + 'a {
+    move |offset, output| {
+        let filled = env.run_in_scope(|| {
+            let value = read.call((offset as f64, output.len() as u32).into())?;
+            if value.get_type()? == napi::ValueType::Null {
+                return Ok(false);
+            }
+            let bytes = borrow_array_buffer(value)?;
+            if bytes.len() != output.len() {
+                return Err(napi::Error::from_reason(
+                    "XAR positional reader returned a short or oversized span.",
+                ));
+            }
+            output.copy_from_slice(&bytes);
+            Ok(true)
+        });
+        filled.map_err(Some)?.then_some(()).ok_or(None)
+    }
+}
+
+/// Keep a transport exception separate from a numeric archive status.
+fn xar_at_result<T, U>(
+    result: Result<T, opfs_core::xar::binding::AtError<Option<napi::Error>>>,
+    encode: impl FnOnce(T) -> U,
+) -> napi::Result<Either<U, i32>> {
+    use opfs_core::xar::binding::AtError;
+    match result {
+        Ok(value) => Ok(Either::A(encode(value))),
+        Err(AtError::Status(status)) => Ok(Either::B(status)),
+        Err(AtError::Source(Some(error))) => Err(error),
+        Err(AtError::Source(None)) => Ok(Either::B(opfs_core::xar::binding::SOURCE)),
+    }
 }
 
 /// An incremental DEFLATE step with an owned output prefix.
