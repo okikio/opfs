@@ -95,3 +95,25 @@ test("Snappy Worker chunks match across transferred and shared input", async ({ 
     });
   }
 });
+
+test("portable Snappy writes owned compressed and stored packets in a browser", async ({ page }) => {
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const result = await page.evaluate(async () => {
+    const { readSnappy, writeSnappy } = await import(
+      "/src/archive/snappy.ts" as string
+    ) as typeof import("../../src/archive/snappy.ts");
+    const { createByteSource } = await import("/src/source.ts" as string) as typeof import("../../src/source.ts");
+    const original = new Uint8Array(65545).fill(97);
+    original.set(new TextEncoder().encode("123456789"), 65536);
+    const packets = await Array.fromAsync(writeSnappy(createByteSource(original)));
+    const wire = new Uint8Array(await new Blob(packets).arrayBuffer());
+    const chunks = await Array.fromAsync(readSnappy(createByteSource(wire)));
+    const bytes = new Uint8Array(await new Blob(chunks.map((chunk) => new Uint8Array(chunk))).arrayBuffer());
+    return {
+      kinds: packets.map((packet) => packet[0]),
+      owned: packets.every((packet) => packet.buffer instanceof ArrayBuffer),
+      equal: bytes.length === original.length && bytes.every((byte, index) => byte === original[index]),
+    };
+  });
+  expect(result).toEqual({ kinds: [255, 0, 1], owned: true, equal: true });
+});

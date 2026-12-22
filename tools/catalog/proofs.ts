@@ -1596,15 +1596,17 @@ export const proofs: readonly ProofType[] = [
   restricted(
     "snappy-ts",
     ["compression-snappy", "codec-snappy-framed"],
-    "Selected framed Snappy and checksum checks.",
+    "Selected framed Snappy reads and portable compressed/stored writes, including checksums, chunk boundaries, cancellation and wire budgets.",
     "tests/snappy.test.ts",
+    "tests/snappy-write.test.ts",
   ),
   {
     id: "snappy-framed-browser",
     records: ["compression-snappy", "codec-snappy-framed"],
     lanes: ["ts_direct"],
     component: true,
-    scope: "Chromium, Firefox and WebKit check the shared libsnappy fixture and reject its corrupt second checksum.",
+    scope:
+      "Chromium, Firefox and WebKit check the libsnappy fixture, reject its corrupt second checksum, and write owned compressed and stored packets.",
     commands: [["mise", "run", "test:browser", "--", "snappy.spec.ts"]],
   },
   {

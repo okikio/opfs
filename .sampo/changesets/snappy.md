@@ -36,3 +36,7 @@ entrypoint is `decode_frame_parallel`.
 
 Native SIMD and Wasm SIMD builds accelerate long copies of short repeating byte sequences. Native builds use hardware
 CRC32C when the selected CPU target provides it. All builds verify the same frame checksum.
+
+Write framed Snappy from a stable Blob or byte-range source with `writeSnappy`. The iterator yields owned wire packets.
+Set `strategy: "stored"` to skip match search while retaining the same checksums and chunk boundaries. The
+[writer example](docs/archive/snappy.md#write-a-snappy-frame-from-typescript) shows how to write packets to a file.

@@ -1,4 +1,4 @@
-# Read a Snappy framed stream
+# Read and write Snappy framed streams
 
 Use the TypeScript reader to stream verified chunks from a stable source. This works with a borrowed Blob or a
 byte-range source and does not require a native codec. Stop iteration to stop reading the source.
@@ -49,6 +49,29 @@ The scalar path handles all other matches and remains available without SIMD.
 The frame checksum uses hardware CRC32C when a native build enables the `native-simd` Cargo feature and targets AArch64
 with CRC or x86-64 with SSE4.2. Other builds, including Wasm SIMD, use the same portable checksum over eight-byte groups
 and a byte tail. CPU features are selected at build time.
+
+## Write a Snappy frame from TypeScript
+
+`writeSnappy` accepts the same stable range source as the reader. It emits the stream identifier and then one owned wire
+packet per plaintext chunk of up to 64 KiB. It compresses a chunk when the compressed packet is smaller. Pass
+`{ strategy: "stored" }` to skip match search. Both strategies write a masked CRC32C of each plaintext chunk.
+
+```ts
+import { writeSnappy } from "@okikio/opfs/archive/snappy";
+import { createBlobSource } from "@okikio/opfs/source";
+
+export async function saveSnappy(file: Blob, destination: FileSystemWritableFileStream, signal: AbortSignal) {
+  for await (const packet of writeSnappy(createBlobSource(file), { signal })) {
+    await destination.write(packet);
+  }
+}
+```
+
+The caller owns the source and destination. Close the destination after successful iteration or abort it after a
+failure. Stopping iteration stops further reads and can leave a prefix in the destination. `maxSourceBytes` limits
+plaintext read, `maxDecodedBytes` limits plaintext admitted for processing, and `maxOutputBytes` includes all framing
+bytes written. The identifier alone represents empty input. See the
+[libsnappy check](../../tests/fixtures/snappy/README.md) to reproduce the independent writer verification.
 
 ## Use the Rust chunk decoder from TypeScript
 

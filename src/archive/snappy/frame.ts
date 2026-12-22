@@ -2,10 +2,17 @@
 import { snappyPreamble } from "../snappy-block.ts";
 import { invalid, unsupported } from "../../format/error.ts";
 import { FormatBudget, type FormatLimitsType } from "../../format/budget.ts";
+import { checksum32c } from "../../crc32c.ts";
 import type { ByteSource } from "../../source.ts";
 
 /** A framed chunk carries at most 64 KiB of decoded bytes. */
 export const snappyChunkBytes = 65536;
+
+/** The frame stores the masked CRC32C of the plaintext, for either chunk kind. */
+export function maskedSnappyCrc(bytes: Uint8Array): number {
+  const crc = checksum32c(bytes);
+  return (((crc >>> 15) | (crc << 17)) + 0xa282ead8) >>> 0;
+}
 
 /** Finite read and output budgets for one framed stream. */
 export interface SnappyFrameOptionsType extends FormatLimitsType {

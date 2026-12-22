@@ -1,12 +1,12 @@
 /** Checked Snappy framing over borrowed, exact-range bytes. @module */
 import { decodeSnappyTags } from "./snappy-block.ts";
-import { checksum32c } from "../crc32c.ts";
 import type { ByteSource } from "../source.ts";
 import { invalid } from "../format/error.ts";
 import { createView } from "../format/field.ts";
 import type { NativeOptionsType } from "../native/types.ts";
-import { scanSnappy, type SnappyFrameOptionsType } from "./snappy/frame.ts";
+import { maskedSnappyCrc, scanSnappy, type SnappyFrameOptionsType } from "./snappy/frame.ts";
 
+export { type SnappyWriteOptionsType, writeSnappy } from "./snappy/write.ts";
 export { FormatError } from "../format/error.ts";
 export type { FormatErrorCodeType } from "../format/error.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
@@ -33,8 +33,7 @@ export async function* readSnappy(source: ByteSource, options: SnappyOptionsType
     const payload = body.subarray(start);
     const bytes = kind === 0 ? decodeSnappyTags(payload, size) : new Uint8Array(payload);
     const expected = createView(body).getUint32(0, true);
-    const crc = checksum32c(bytes);
-    if ((((crc >>> 15) | (crc << 17)) + 0xa282ead8) >>> 0 !== expected) {
+    if (maskedSnappyCrc(bytes) !== expected) {
       throw invalid("Snappy chunk CRC32C mismatch.");
     }
     signal?.throwIfAborted();

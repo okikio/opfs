@@ -646,7 +646,9 @@
     "reference FormatWorkType",
     "function readSnappy",
     "interface SnappyOptionsType",
-    "reference SourceReadOptionsType"
+    "interface SnappyWriteOptionsType",
+    "reference SourceReadOptionsType",
+    "function writeSnappy"
   ],
   "./archive/stream": [
     "function createTarStream",
