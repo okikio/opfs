@@ -321,7 +321,7 @@ export async function streamingDeflateEquivalence(native: Native): Promise<void>
   };
   const joined = new Uint8Array([...gzipSync(expected), ...gzipSync(""), ...gzipSync("last member")]);
   const joinedPlain = new Uint8Array(gunzipSync(joined));
-  const decode = (input: Uint8Array, maxOutputBytes: number) =>
+  const decode = (input: Uint8Array, maxOutputBytes: number, maxBlocks?: number) =>
     new Response(decompressStream(new Blob([Uint8Array.from(input)]).stream(), "gzip", {
       native: members,
       concatenatedGzip: true,
@@ -329,12 +329,16 @@ export async function streamingDeflateEquivalence(native: Native): Promise<void>
       outputChunkBytes: 251,
       maxChunkBytes: input.length,
       maxOutputBytes,
+      ...(maxBlocks !== undefined ? { maxBlocks } : {}),
     })).arrayBuffer();
   expect(new Uint8Array(await decode(joined, joinedPlain.length))).toEqual(joinedPlain);
   await expect(decode(joined, joinedPlain.length - 1)).rejects.toMatchObject({ code: "budget-exceeded" });
   joined[joined.length - 8] = joined[joined.length - 8]! ^ 1;
   await expect(decode(joined, joinedPlain.length)).rejects.toMatchObject({ code: "checksum-mismatch" });
-  expect(gzipStateClosed).toBe(3);
+  const emptyMembers = new Uint8Array([...gzipSync(""), ...gzipSync("")]);
+  await expect(decode(emptyMembers, 0, 1)).rejects.toMatchObject({ code: "budget-exceeded" });
+  expect(new Uint8Array(await decode(emptyMembers, 0, 2))).toEqual(new Uint8Array());
+  expect(gzipStateClosed).toBe(5);
 
   let waiting!: () => void;
   const pendingSource = new Promise<void>((resolve) => {

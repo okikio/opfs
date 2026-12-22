@@ -1,11 +1,11 @@
 /** Bounded DEFLATE decoder for hosts without native decompression. @module */
 import { isBytes, toView } from "../bytes.ts";
 import { close } from "../close.ts";
-import { assertInteger, createFormatLedger, resolveLimits } from "../format/budget.ts";
+import { assertAtMost, assertInteger, createFormatLedger, resolveLimits } from "../format/budget.ts";
 import type { FormatWorkType } from "../format/budget.ts";
 import { FormatError, invalid } from "../format/error.ts";
 import { crc32 } from "../hash.ts";
-import type { DeflateDecoder, DeflateFormat, DeflateLimits } from "../native/deflate.ts";
+import { type DeflateDecoder, type DeflateFormat, type DeflateLimits, maxDeflateBlocks } from "../native/deflate.ts";
 import { DeflateBits, Inflate } from "./deflate.ts";
 import type { CompressionOptionsType } from "./native.ts";
 import { adler32, prepareZlibDictionary, type ZlibDictionaryType, zlibWindow } from "./zlib.ts";
@@ -68,6 +68,11 @@ function decode(
   const inputBytes = options.inputChunkBytes ?? 1024;
   const codecMaximum = options.maxCodecChunkBytes ?? 4 * 1024 * 1024;
   const outputBytes = options.outputChunkBytes ?? 65536;
+  const { maxBlocks } = options;
+  if (maxBlocks !== undefined) {
+    assertInteger(maxBlocks, "DEFLATE maxBlocks");
+    if (maxBlocks > maxDeflateBlocks) throw new RangeError("DEFLATE maxBlocks cannot exceed 1048576.");
+  }
   for (const [name, value] of Object.entries({ maximum, inputBytes, codecMaximum, outputBytes })) {
     assertInteger(value, name);
     if (value === 0) throw new RangeError(`${name} must be positive.`);
@@ -117,6 +122,11 @@ function decode(
   let ring: Uint8Array | undefined;
   let checksum = format === "gzip" ? 0xffffffff : 1;
   let size = 0;
+  let blocks = 0;
+  // A new gzip member resets history and checksums, while the stream keeps one work budget.
+  const admitBlock = maxBlocks === undefined
+    ? undefined
+    : () => assertAtMost(++blocks, maxBlocks, "DEFLATE block count");
   let controller: ReadableStreamDefaultController<Uint8Array>;
   let retirement: Promise<void> | undefined;
   const reserve = (kind: keyof FormatWorkType, count: number): void => {
@@ -317,7 +327,11 @@ function decode(
       if (retirement) return;
       try {
         if (build) {
-          foreign = build({ maxSourceBytes: limits.maxSourceBytes, maxDecodedBytes: remaining });
+          foreign = build({
+            maxSourceBytes: limits.maxSourceBytes,
+            maxDecodedBytes: remaining,
+            ...(maxBlocks !== undefined ? { maxBlocks } : {}),
+          });
           dictionary = undefined;
           build = undefined;
           reader = (typeof source === "function" ? source() : source).getReader();
@@ -349,7 +363,7 @@ function decode(
             }
             if (retirement) return;
             if (concatenated) ring ??= new Uint8Array(window);
-            inflate = new Inflate(bits, { signal, window, preset, ...(ring ? { ring } : {}) });
+            inflate = new Inflate(bits, { signal, window, preset, admitBlock, ...(ring ? { ring } : {}) });
           }
           if (!inflate.done) {
             // At the exact limit, allow a one-byte probe for surplus decoded data or a valid end marker.

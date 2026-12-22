@@ -102,6 +102,9 @@ export function admitDeflate(source: Uint8Array, format: Parameters<DeflateRead>
 /** One raw stream or one zlib or gzip member. */
 export type DeflateFormat = "deflate-raw" | "deflate" | "gzip";
 
+/** Largest block budget understood by every DEFLATE stream decoder. */
+export const maxDeflateBlocks = 1_048_576;
+
 /** Cumulative limits for a foreign stream, with byte counts up to 2³²−1. */
 export interface DeflateLimits {
   readonly maxSourceBytes?: number;
@@ -174,7 +177,7 @@ export function admitDeflateEncodeStream(format: DeflateFormat, limits: DeflateE
   const args = admitDeflateStream(format, {
     maxSourceBytes: limits.maxSourceBytes ?? 64 * 1024 * 1024,
     maxDecodedBytes: limits.maxOutputBytes ?? 16 * 1024 * 1024,
-    maxBlocks: limits.maxBlocks ?? 1_048_576,
+    maxBlocks: limits.maxBlocks ?? maxDeflateBlocks,
   });
   if (args[2] < storedSize(format, 0) - (fixed ? 3 : 0) || args[3] === 0) checkDeflateStatus(-10);
   return args;
@@ -208,9 +211,11 @@ function admitDeflateLimits(mode: number, limits: DeflateLimits) {
     mode,
     limits.maxSourceBytes ?? 64 * 1024 * 1024,
     limits.maxDecodedBytes ?? 64 * 1024 * 1024,
-    limits.maxBlocks ?? 1_048_576,
+    limits.maxBlocks ?? maxDeflateBlocks,
   ] as const;
-  if (values.some((value) => !Number.isInteger(value) || value < 0 || value > 0xffffffff) || values[3] > 1_048_576) {
+  if (
+    values.some((value) => !Number.isInteger(value) || value < 0 || value > 0xffffffff) || values[3] > maxDeflateBlocks
+  ) {
     throw new RangeError("Invalid DEFLATE stream limits.");
   }
   return values;

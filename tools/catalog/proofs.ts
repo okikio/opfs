@@ -151,6 +151,61 @@ export const proofs: readonly ProofType[] = [
   },
   {
     ...restricted(
+      "gzip-block-budget-portable",
+      ["codec-gzip", "compression-gzip", "codec-deflate", "compression-deflate", "codec-zlib", "compression-zlib"],
+      "An explicit block limit counts empty blocks across gzip members and applies to raw and zlib streams. Producer splits do not change the count.",
+      "tests/codec/gzip.test.ts",
+    ),
+    component: true,
+  },
+  {
+    id: "gzip-block-budget-rust-and-bindings",
+    records: ["codec-gzip", "compression-gzip"],
+    lanes: [
+      "cargo_scalar",
+      "wasi_host",
+      "c_abi",
+      "napi_rs",
+      ...wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
+    ],
+    component: true,
+    scope:
+      "Cargo and WASI check cumulative gzip block admission. C ABI, Node-API and private Wasm stream tests refuse a second empty member when the caller budgets one block.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "alloc", "gzip_members"],
+      ["node", "tools/catalog/wasi.ts", "alloc", "gzip_members"],
+      ["mise", "run", "build:native"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern=decodes exact buffered raw, zlib and gzip streams",
+        "tests/native/addon.native.test.ts",
+        "tests/native/ffi.native.test.ts",
+      ],
+      ["node", "--test", "tests/native/deflate.test.ts"],
+    ],
+  },
+  {
+    id: "gzip-block-budget-workers",
+    records: ["codec-gzip", "compression-gzip"],
+    lanes: [
+      "ts_transfer_workers",
+      "ts_sab_workers",
+      ...wasm([
+        "simd0_workers1_threads0",
+        "simd1_workers1_threads0",
+        "simd0_workers1_threads1",
+        "simd1_workers1_threads1",
+      ]),
+    ],
+    component: true,
+    scope:
+      "Browser Worker tests carry the same block budget through transferred input, ordinary shared buffers and imported shared Wasm memory, including raw and embedded scalar and SIMD artifacts.",
+    commands: [["mise", "run", "test:browser", "--", "deflate.spec.ts", "shared-inflate.spec.ts"]],
+  },
+  {
+    ...restricted(
       "zlib-ts",
       ["compression-zlib", "codec-zlib", "compression-deflate", "codec-deflate"],
       "Raw DEFLATE and zlib decode with exact EOF, window limits, explicit zlib dictionaries, Adler32, and compressed TAR scans. Fixed zlib writes with a preset dictionary match independent zlib decoding.",

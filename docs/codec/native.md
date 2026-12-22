@@ -129,6 +129,26 @@ through the selected decoder. It validates each header and trailer separately, d
 history, and shares the byte and request budgets across the complete input. Earlier decoded output is only a prefix.
 Wait for the stream to close successfully before treating the sequence as complete.
 
+Set `maxBlocks` on `decompressStream` to cap DEFLATE work independently of decoded size. Empty blocks count too. The cap
+applies to raw DEFLATE, zlib, and gzip. All gzip members share the same cap even though each has its own history and
+trailer. An explicit cap uses the portable decoder or an injected OPFS decoder that accepts the limit. The runtime's
+`DecompressionStream` cannot report block counts. The shared Wasm reader accepts the same option.
+
+```ts
+import { decompressStream } from "@okikio/opfs/codec/native";
+
+export async function readMembers(input: ReadableStream<Uint8Array>, output: WritableStream<Uint8Array>) {
+  await decompressStream(input, "gzip", {
+    concatenatedGzip: true,
+    maxBlocks: 4096,
+    maxDecodedBytes: 16 * 1024 * 1024,
+  }).pipeTo(output);
+}
+```
+
+If the stream needs another block after the cap, it fails with `budget-exceeded` and releases the producer. A consumer
+that publishes output before successful closure can still have a prefix when the stream fails.
+
 When the host has no encoder for raw DEFLATE, zlib or gzip, OPFS tries fixed-Huffman LZ77 matches within each 16 KiB
 block. It stores the block when the fixed representation would take more space. The portable output is deterministic
 across producer chunk boundaries and stays within the size of the corresponding all-stored stream. A chunk can include
@@ -203,10 +223,14 @@ Additional compression options are:
 
 | Option               | Default    | Boundary                                                                                                                        |
 | -------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `maxBlocks`          | See below  | Decoding only. Explicit cap from 0 to 1,048,576 for the whole raw DEFLATE, zlib, or gzip stream.                                |
 | `maxChunkBytes`      | 64 KiB     | An acquired producer chunk. A larger chunk is rejected after receipt; its producer controls that allocation.                    |
 | `inputChunkBytes`    | 1024 bytes | One native write after splitting producer chunks. Maximum 64 KiB. Smaller writes limit admitted work per native transform step. |
 | `maxCodecChunkBytes` | 4 MiB      | A native output chunk, checked after native allocation and before delivery.                                                     |
 | `outputChunkBytes`   | 64 KiB     | One delivered view. Output views can be smaller than the retained native chunk.                                                 |
+
+When omitted, Rust-backed DEFLATE streams use their binding default of 1,048,576 blocks. Host and portable reads use
+their existing byte and request budgets.
 
 Native codec state and internal queues are opaque. These bounds control this library's producer retention, submitted
 input, admitted decoded work and delivered output. They are not a hard bound on memory already allocated inside the

@@ -99,6 +99,51 @@ for (
   });
 }
 
+test("gzip block budgets count empty members through transfer and shared input", async ({ page }) => {
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const outcomes = await page.evaluate(async () => {
+    const response = await fetch("/tests/fixtures/compression/independent.json");
+    const fixtures = await response.json();
+    const empty = Uint8Array.from(atob(fixtures.formats.gzip.empty), (value) => value.charCodeAt(0));
+    const results = [];
+    for (const variant of ["typescript", "scalar", "simd"] as const) {
+      for (const delivery of variant === "typescript" ? ["raw"] as const : ["raw", "inline", "gzip"] as const) {
+        for (const shared of [false, true]) {
+          const input = shared ? new SharedArrayBuffer(empty.length * 2) : new ArrayBuffer(empty.length * 2);
+          const bytes = new Uint8Array(input);
+          bytes.set(empty);
+          bytes.set(empty, empty.length);
+          const worker = new Worker("/tests/browser/fixtures/deflate.worker.ts", { type: "module" });
+          try {
+            const result = await new Promise<string>((resolve, reject) => {
+              worker.onmessage = ({ data }) => {
+                if (data.code === "budget-exceeded") resolve(data.code);
+                else reject(new Error(data.error ?? "The Worker accepted a second DEFLATE block."));
+              };
+              worker.onerror = (event) => reject(new Error(event.message || "DEFLATE Worker failed."));
+              const request: DeflateWorkerRequest = {
+                input,
+                format: "gzip",
+                concatenatedGzip: true,
+                maxBlocks: 1,
+                length: 0,
+                variant,
+                delivery,
+              };
+              worker.postMessage(request, shared ? [] : [input as ArrayBuffer]);
+            });
+            results.push(result);
+          } finally {
+            worker.terminate();
+          }
+        }
+      }
+    }
+    return results;
+  });
+  expect(outcomes).toEqual(Array<string>(14).fill("budget-exceeded"));
+});
+
 test("DEFLATE Workers verify private output ranges in one shared Wasm memory", async ({ page }) => {
   test.skip(env.OPFS_TEST_DEFLATE_SHARED !== "1", "Run with the opt-in shared Wasm build.");
   await page.goto("/tests/browser/fixtures/xz.html");

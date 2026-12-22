@@ -1,5 +1,5 @@
 import { describe, it } from "node:test";
-import { constants, gunzipSync, gzipSync } from "node:zlib";
+import { constants, deflateRawSync, deflateSync, gunzipSync, gzipSync } from "node:zlib";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { scanCompressedTar } from "#src/archive/tar/compress.ts";
@@ -123,6 +123,41 @@ describe("portable gzip stream", () => {
     });
     expect(await collect(member)).toEqual(decodeBase64(fixtures.payload));
     expect(consumed).toBe(first.length);
+  });
+
+  it("applies a single block limit across empty gzip members and split headers", async () => {
+    const empty = decodeBase64(fixtures.formats.gzip.empty);
+    const last = gzipSync("tail");
+    const packed = new Uint8Array([...empty, ...empty, ...last]);
+    const options = { concatenatedGzip: true, inputChunkBytes: 1 };
+    for (const chunkBytes of [1, packed.length]) {
+      const capped = stream(packed, chunkBytes);
+      await expect(collect(decompressStream(capped, "gzip", { ...options, maxBlocks: 2 })))
+        .rejects.toMatchObject({ code: "budget-exceeded" });
+      expect(capped.locked).toBe(false);
+      const decoded = await collect(decompressStream(stream(packed, chunkBytes), "gzip", {
+        ...options,
+        maxBlocks: 3,
+      }));
+      expect(decoded).toEqual(new TextEncoder().encode("tail"));
+    }
+    await expect(collect(decompressStream(stream(last, last.length), "gzip", { maxBlocks: 0 })))
+      .rejects.toMatchObject({ code: "budget-exceeded" });
+    for (const maxBlocks of [-1, 1.5, 1_048_577]) {
+      const source = stream(packed, packed.length);
+      expect(() => decompressStream(source, "gzip", { maxBlocks })).toThrow(RangeError);
+      expect(source.locked).toBe(false);
+    }
+  });
+
+  it("enforces an explicit block limit with raw or zlib framing", async () => {
+    const plaintext = new TextEncoder().encode("one block");
+    for (const [format, pack] of [["deflate-raw", deflateRawSync], ["deflate", deflateSync]] as const) {
+      const packed = pack(plaintext);
+      await expect(collect(decompressStream(stream(packed, 1), format, { maxBlocks: 0 })))
+        .rejects.toMatchObject({ code: "budget-exceeded" });
+      expect(await collect(decompressStream(stream(packed, 1), format, { maxBlocks: 1 }))).toEqual(plaintext);
+    }
   });
 
   it("keeps the portable gzip path for earlier addons or budgets beyond the foreign counter width", async () => {

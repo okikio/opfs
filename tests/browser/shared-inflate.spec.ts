@@ -136,6 +136,13 @@ for (const variant of ["scalar", "simd"] as const) {
           await refusal(wire, "deflate", { ...opts, maxDecodedBytes: expected.length - 1 }, "budget-exceeded"),
         ];
 
+        const response = await fetch("/tests/fixtures/compression/independent.json");
+        const compression = await response.json();
+        const empty = Uint8Array.from(atob(compression.formats.gzip.empty), (value) => value.charCodeAt(0));
+        const sequence = Uint8Array.from([...empty, ...empty]);
+        failures.push(await refusal(sequence, "gzip", { concatenatedGzip: true, maxBlocks: 1 }, "budget-exceeded"));
+        const emptySequence = await read(sequence, "gzip", { concatenatedGzip: true, maxBlocks: 2 }, 1);
+
         const formats = [];
         for (
           const [format, asset, count] of [
@@ -154,15 +161,28 @@ for (const variant of ["scalar", "simd"] as const) {
               bytes.every((value, at) => value === (((at % 135001) % 7001) * 23) % 251),
           );
         }
-        return { dictionaries, failures, formats, opened, retired, staged, copied, largestOutput, lazy, unlocked };
+        return {
+          dictionaries,
+          failures,
+          formats,
+          emptySequence: emptySequence.length,
+          opened,
+          retired,
+          staged,
+          copied,
+          largestOutput,
+          lazy,
+          unlocked,
+        };
       }, { variant, delivery });
       expect(receipt).toEqual({
         dictionaries: [true, true],
-        failures: [true, true, true, true, true, true],
+        failures: [true, true, true, true, true, true, true],
+        emptySequence: 0,
         formats: [true, true, true, true],
-        opened: 12,
-        retired: 12,
-        staged: 12,
+        opened: 14,
+        retired: 14,
+        staged: 14,
         copied: expect.any(Number),
         largestOutput: 1013,
         lazy: true,
