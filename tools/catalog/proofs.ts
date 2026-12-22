@@ -230,7 +230,7 @@ export const proofs: readonly ProofType[] = [
         "--experimental-ffi",
         "--test",
         "--test-name-pattern",
-        "native LZ4 frames",
+        "native LZ4 frames|LZ4 admission",
         "tests/native/ffi.native.test.ts",
         "tests/native/addon.native.test.ts",
       ],
@@ -243,7 +243,7 @@ export const proofs: readonly ProofType[] = [
     lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
     component: true,
     scope:
-      "Raw and both embedded private Wasm deliveries run the native frame decoder and verify receipts and failures. The two artifacts use the same LZ4 algorithm.",
+      "Raw and both embedded private Wasm deliveries verify the low-level decoder and public stream against independent bytes and portable work receipts. The two artifacts use the same LZ4 algorithm.",
     commands: [
       ["mise", "run", "check:wasm"],
       ["node", "--test", "tests/native/lz4-frame.test.ts"],
@@ -264,10 +264,10 @@ export const proofs: readonly ProofType[] = [
     ],
     component: true,
     scope:
-      "Browser fixtures run TypeScript and private Wasm frame readers with transfers and shared buffers, and independent frame states in one shared Wasm arena. Linked blocks remain sequential within a state.",
+      "Browser fixtures run TypeScript and private Wasm frame readers with transfers and shared buffers, independent states in one shared Wasm arena, and the public shared Wasm stream with exact grants and Worker retirement. Linked blocks remain sequential within a frame.",
     commands: [
       ["mise", "run", "check:wasm", "--", "--shared"],
-      ["mise", "run", "test:browser", "--", "lz4-frame.spec.ts"],
+      ["mise", "run", "test:browser", "--", "lz4-frame.spec.ts", "shared-lz4.spec.ts"],
     ],
   },
   restricted(

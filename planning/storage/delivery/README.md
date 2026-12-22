@@ -116,14 +116,18 @@ cancellation, or reply timeout. Independent streams can use independent arenas.
 The LZ4 frame reader also has a standalone bounded Rust implementation. It validates a complete modern frame over split
 spans and uses the existing block parser and checksum kernels. Cargo and WASI share native LZ4 CLI fixtures with the C
 ABI, Node-API and private Wasm adapters. Browser fixtures qualify transfer, shared JavaScript buffers, and separate
-frame states in one shared Wasm arena. Independent-block scheduling, public native Worker streaming, and additional LZ4
-framing profiles remain open.
+frame states in one shared Wasm arena. Independent-block scheduling and additional LZ4 framing profiles remain open.
 
 The low-level LZ4 reader can pause between measuring a block and expanding it so a caller can debit an aggregate
 decoded-byte budget. Cargo tests cover withheld, refused, and zero-byte grants. The C ABI, Node-API, and private raw and
-embedded scalar and SIMD Wasm tests check the exact grants and decoded bytes against the linked fixture. The shared Wasm
-build exposes the same receipt contract. Connecting that receipt to the public stream and its Worker transport still
-requires a consumer check that budget refusal happens before expansion.
+embedded scalar and SIMD Wasm tests check the exact grants and decoded bytes against the linked fixture. The public
+stream uses the same receipt with an injected native backend or a dedicated shared Wasm Worker. Tests check that
+aggregate refusal sends no grant and that success, cancellation, and errors release the Worker and source.
+
+The local stream benchmark uses the same independent fixtures as correctness tests and drains the returned chunks. On an
+Apple M1 Pro with Node 26.13.1, the 130 KiB linked fixture averaged 308 microseconds with the pure TypeScript path and
+119 microseconds through the private scalar Wasm stream. The long-overlap fixture averaged 2.39 ms and 1.91 ms
+respectively. These warm-process measurements exclude Worker startup.
 
 Work through the remaining applicable records in dependency order. Reuse a protocol or codec when its case truly
 matches, and keep any stricter profile as an independent receipt. MediaD keeps rendering, audio and video work. For

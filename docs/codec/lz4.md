@@ -101,10 +101,49 @@ the EOF read. The block-count limit defaults to 100000, including empty blocks. 
 decoders and other nested archive operations. Options and the ledger owner are snapshotted when the decoder is created.
 There are no refunds after a later failure.
 
-Output admission occurs before copying the next returned chunk. Pull-based backpressure prevents decoding a new block
-while a previous decoded block still has unread output. A synchronous block walk cannot be interrupted halfway through;
-finite block and byte limits bound its work, not elapsed CPU time. Abort cancels a pending input read, waits for owned
-cleanup, and rejects the terminal result. The decoder never closes an application-owned provider or filesystem.
+Output admission occurs before publishing the next chunk. The portable parser charges the budget before copying output.
+A native backend can stage up to one bounded chunk while the stream checks its exact length against the output budget.
+Pull-based backpressure prevents expanding a new block while a previous decoded block still has unread output. A
+synchronous block walk cannot be interrupted halfway through; finite block and byte limits bound its work, not elapsed
+CPU time. Abort cancels a pending input read, waits for owned cleanup, and rejects the terminal result. The decoder
+never closes an application-owned provider or filesystem.
+
+## Choose where a stream decodes
+
+`createLz4Decoder` uses the portable frame parser by default. To run the frame parser locally in Rust, pass
+`{ frameBackend: "native", native }` with an admission-capable Node-API, C ABI or private Wasm backend. Keep that
+backend open until `finished` settles. The native ABI limits total encoded and decoded bytes to 4 GiB minus one byte per
+frame.
+
+To move decoding off the calling thread, place this in a dedicated module Worker named `lz4.worker.ts`:
+
+```ts
+/// <reference lib="webworker" />
+import { serveSharedLz4Worker } from "@okikio/opfs/native/shared";
+
+serveSharedLz4Worker(globalThis);
+```
+
+Create a reader on the calling side:
+
+```ts
+import { compileEmbeddedSharedWasm, createSharedLz4Decoder } from "@okikio/opfs/native/shared";
+
+export async function openLz4(source: ReadableStream<Uint8Array>, signal: AbortSignal) {
+  const module = await compileEmbeddedSharedWasm("scalar");
+  return createSharedLz4Decoder(source, {
+    module,
+    signal,
+    createWorker: () => new Worker(new URL("./lz4.worker.ts", import.meta.url), { type: "module" }),
+  });
+}
+```
+
+Consume the returned stream and await `finished` as in the portable example. The Worker path requires an isolated
+browser context and a module that imports shared Wasm memory. Each stream owns one Worker and one memory arena. The
+caller's ledger grants the exact decoded extent of each block before the Worker expands it, and returned chunks have
+their own buffers. Cancellation, abort, a failed reply, or expiry of `replyTimeoutMs` retires that Worker and arena.
+Linked blocks decode in order so they can reference earlier plaintext.
 
 ## Use the native frame reader
 

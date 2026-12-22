@@ -4,6 +4,8 @@ import type { NativeOptionsType } from "../../native/types.ts";
 
 /** Finite input, block, output and work admission. A whole archive is never buffered. */
 export interface Lz4OptionsType extends FormatLimitsType, NativeOptionsType {
+  /** Select the native frame reader from `native`. The default uses the portable frame parser. */
+  readonly frameBackend?: "portable" | "native";
   /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** Maximum acquired upstream chunk before making an owned snapshot. Default 64 KiB. */

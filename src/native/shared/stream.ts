@@ -1,0 +1,177 @@
+/** Owns sequential shared-memory request spans and the lifetime of their dedicated Worker. @module */
+import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
+import { createSharedArena, sharedBuffer, type SharedLaneType } from "./arena.ts";
+
+export type SharedStreamScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
+
+export interface SharedStreamLaneType extends SharedLaneType {
+  readonly input: number;
+  readonly output: number;
+  readonly inputCapacity: number;
+  readonly outputCapacity: number;
+  readonly state: number;
+  readonly receipt: number;
+}
+
+interface StreamSpanType {
+  readonly length: number;
+  readonly capacity: number;
+  readonly final: boolean;
+  readonly grant?: number;
+}
+
+interface JobType<Lane> extends StreamSpanType {
+  readonly kind: string;
+  readonly index: number;
+  readonly lane?: Lane;
+}
+
+interface ReplyType {
+  readonly index: number;
+  readonly status?: number;
+}
+
+/** Allocate the fixed host spans before starting the Worker. */
+export function createStreamLane(
+  arena: ReturnType<typeof createSharedArena>,
+  input: number,
+  output: number,
+  receiptBytes: number,
+): SharedStreamLaneType {
+  return {
+    ...arena.lane(),
+    input: arena.allocate(input, 16),
+    output: arena.allocate(output, 16),
+    inputCapacity: input,
+    outputCapacity: output,
+    state: arena.allocate(8, 4),
+    receipt: arena.allocate(receiptBytes, 4),
+  };
+}
+
+/** A reply publishes exactly one status and receipt. The caller waits before reusing the input span. */
+export function serveSharedStream<Lane extends SharedStreamLaneType>(
+  scope: SharedStreamScopeType,
+  kind: string,
+  open: (lane: Lane) => { step(span: StreamSpanType): number; close(): void },
+): () => void {
+  let active: { lane: Lane; stream: ReturnType<typeof open> } | undefined;
+  let next = 0;
+  function stop(): void {
+    scope.removeEventListener("message", receive);
+    const current = active;
+    active = undefined;
+    current?.stream.close();
+  }
+  function receive({ data }: MessageEvent<JobType<Lane>>): void {
+    if (data?.kind !== kind) return;
+    try {
+      if (data.index !== next || Boolean(data.lane) !== (next === 0)) {
+        throw new TypeError("The shared decoder received a job out of sequence.");
+      }
+      if (data.lane) active = { lane: data.lane, stream: open(data.lane) };
+      const { lane, stream } = active!;
+      const { length, capacity, final } = data;
+      const state = new Int32Array(sharedBuffer(lane.memory), lane.state, 2);
+      if (
+        typeof final !== "boolean" || !Number.isInteger(length) || !Number.isInteger(capacity) ||
+        length < 0 || length > lane.inputCapacity || capacity < 0 || capacity > lane.outputCapacity ||
+        Atomics.exchange(state, 0, 0) !== 1 || Atomics.load(state, 1) !== 0
+      ) throw new TypeError("The shared decoder received an invalid input span.");
+      const status = stream.step(data);
+      next++;
+      if (status < 0 || status === 2) stop();
+      // Release output and receipt writes before giving the host access.
+      Atomics.store(state, 0, status);
+      Atomics.store(state, 1, 1);
+      scope.postMessage({ index: data.index, status } satisfies ReplyType);
+    } catch {
+      try {
+        stop();
+      } finally {
+        scope.postMessage({ index: data.index } satisfies ReplyType);
+      }
+    }
+  }
+  scope.addEventListener("message", receive);
+  return stop;
+}
+
+/** One stream owns its arena until retirement. Interrupted allocators can never reenter future streams. */
+export function openSharedStream<Lane extends SharedStreamLaneType, Result>(
+  kind: string,
+  label: string,
+  createWorker: () => DedicatedWorkerType,
+  timeout: number,
+  createLane: () => Lane,
+  receiptBytes: number,
+  read: (
+    status: number,
+    receipt: Uint8Array,
+    copy: (written: number) => Uint8Array,
+    length: number,
+    capacity: number,
+  ) => Result,
+) {
+  const lifetime = new AbortController();
+  let session: { lane: Lane; worker: DedicatedWorkerType } | undefined;
+  let next = 0;
+  let opening: (() => Lane) | undefined = createLane;
+  let retirement: Promise<void> | undefined;
+  return {
+    async step(bytes: Uint8Array, capacity: number, final: boolean, grant?: number): Promise<Result> {
+      lifetime.signal.throwIfAborted();
+      if (!session) {
+        const lane = opening!();
+        opening = undefined;
+        session = { lane, worker: createWorker() };
+        lifetime.signal.throwIfAborted();
+      }
+      const { worker, lane } = session;
+      if (bytes.length > lane.inputCapacity || capacity > lane.outputCapacity) {
+        throw new RangeError(`A ${label} step exceeds its allocated spans.`);
+      }
+      const index = next++;
+      const buffer = sharedBuffer(lane.memory);
+      const state = new Int32Array(buffer, lane.state, 2);
+      new Uint8Array(buffer, lane.input, bytes.length).set(bytes);
+      Atomics.store(state, 1, 0);
+      Atomics.store(state, 0, 1);
+      const job: JobType<Lane> = {
+        kind,
+        index,
+        length: bytes.length,
+        capacity,
+        final,
+        ...(grant === undefined ? {} : { grant }),
+        ...(index === 0 ? { lane } : {}),
+      };
+      return await requestWorker(worker, job, label, lifetime.signal, timeout, (data: ReplyType) => {
+        if (
+          data?.index !== index || typeof data.status !== "number" ||
+          Atomics.load(state, 1) !== 1 || Atomics.load(state, 0) !== data.status
+        ) throw new TypeError(`Invalid ${label} Worker reply.`);
+        // Rust can grow memory during a step. Reacquire it before reading the receipt and copying the output.
+        const buffer = sharedBuffer(lane.memory);
+        const receipt = new Uint8Array(buffer, lane.receipt, receiptBytes);
+        return read(
+          data.status,
+          receipt,
+          (written) => new Uint8Array(buffer, lane.output, written).slice(),
+          bytes.length,
+          capacity,
+        );
+      });
+    },
+    close(reason?: unknown): Promise<void> {
+      lifetime.abort(reason);
+      opening = undefined;
+      return retirement ??= Promise.resolve().then(async () => {
+        // A factory may synchronously abort before returning the Worker.
+        const active = session;
+        session = undefined;
+        await active?.worker.terminate();
+      });
+    },
+  };
+}

@@ -22,7 +22,9 @@ const library = join(
 );
 
 /** The backends this run can load. */
-export async function backends(options?: { lz4Frame?: boolean }): Promise<Native[]> {
+export async function backends(
+  options?: Pick<NonNullable<Parameters<typeof createFfiNative>[2]>, "lz4Frame" | "lz4FrameAdmission">,
+): Promise<Native[]> {
   const result: Native[] = [
     pure,
     await openWasm("file", "scalar"),

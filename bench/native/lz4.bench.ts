@@ -1,6 +1,5 @@
 /**
- * Question: how much faster does the LZ4 decoder run with the Wasm, Node-API and C ABI block kernels than with the
- * TypeScript kernel?
+ * Compare LZ4 decoding through the portable parser, native block kernels, and native frame readers.
  *
  * Each lane decodes the same independent liblz4 frames through `createLz4Decoder`, so the time includes the frame,
  * the work ledger and the output chunks that every backend shares. Three frames cover the shapes that matter:
@@ -13,7 +12,7 @@
  */
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createLz4Decoder } from "#src/codec/lz4/mod.ts";
+import { createLz4Decoder, type Lz4OptionsType } from "#src/codec/lz4/mod.ts";
 import type { Native } from "#src/native/types.ts";
 import fixtures from "#tests/fixtures/lz4/independent.json" with { type: "json" };
 import { type BenchState, report } from "#bench/harness/result.ts";
@@ -32,15 +31,19 @@ function input(bytes: Uint8Array): ReadableStream<Uint8Array> {
 }
 
 /** Drains the decoded output and returns its size without retaining chunks. */
-async function decode(frame: Uint8Array, native: Native): Promise<number> {
-  const decoder = createLz4Decoder(input(frame), { native, maxBlockBytes: 4 * 1024 * 1024 });
+async function decode(
+  frame: Uint8Array,
+  native: Native,
+  frameBackend: NonNullable<Lz4OptionsType["frameBackend"]> = "portable",
+): Promise<number> {
+  const decoder = createLz4Decoder(input(frame), { native, frameBackend, maxBlockBytes: 4 * 1024 * 1024 });
   let size = 0;
   for await (const part of decoder.stream) size += part.length;
   await decoder.finished;
   return size;
 }
 
-const kernels = await backends({ lz4Frame: true });
+const kernels = await backends({ lz4FrameAdmission: true });
 const byName = new Map(kernels.map((native) => [native.backend, native]));
 const names = ["independent", "dependent", "block7"] as const;
 
@@ -52,6 +55,14 @@ bench("lz4/$name $backend", function* (state: BenchState<{ name: typeof names[nu
 }).args({ name: [...names], backend: [...byName.keys()] });
 
 const frameBackends = kernels.filter(({ createLz4FrameDecoder }) => createLz4FrameDecoder !== undefined);
+
+bench("lz4 native stream / $name $backend", function* (
+  state: BenchState<{ name: typeof names[number]; backend: Native["backend"] }>,
+) {
+  const native = byName.get(state.get("backend"))!;
+  const frame = decodeBase64(fixtures.frames[state.get("name")].archive);
+  yield async () => do_not_optimize(await decode(frame, native, "native"));
+}).args({ name: [...names], backend: frameBackends.map(({ backend }) => backend) });
 
 // Measure the bounded frame ABI without a Web Streams wrapper. Native frame correctness has its own test suite.
 bench("lz4 frame ABI / $name $backend", function* (

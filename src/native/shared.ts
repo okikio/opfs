@@ -6,6 +6,7 @@ export {
   serveSharedDeflateWorker,
   type SharedDeflateReadOptionsType,
 } from "./shared/inflate.ts";
+export { createSharedLz4Decoder, serveSharedLz4Worker, type SharedLz4OptionsType } from "./shared/lz4.ts";
 export { readSharedXz, serveSharedXzWorker, type SharedXzOptionsType, type XzRangeType } from "./shared/xz.ts";
 
 /** Compile one raw shared module supplied as bytes or a response. Each operation creates its own memory. */

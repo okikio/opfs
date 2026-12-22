@@ -2525,6 +2525,20 @@
     "function opfs_xz_read",
     "function opfs_xz_simd"
   ],
+  "./native/shared": [
+    "function compileEmbeddedSharedWasm",
+    "function compileSharedWasm",
+    "function createSharedLz4Decoder",
+    "function decompressSharedDeflate",
+    "function readSharedXz",
+    "function serveSharedDeflateWorker",
+    "function serveSharedLz4Worker",
+    "function serveSharedXzWorker",
+    "interface SharedDeflateReadOptionsType",
+    "interface SharedLz4OptionsType",
+    "interface SharedXzOptionsType",
+    "interface XzRangeType"
+  ],
   "./native/types": [
     "variable BZIP_STATUS_BASE",
     "interface BzipKernel",
