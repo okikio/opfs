@@ -1,4 +1,4 @@
-/* Check the public XAR C ABI against native Apple archives. */
+/* Check the public XAR C ABI against native-produced archives. */
 #include "opfs_xar.h"
 #include <assert.h>
 #include <stdio.h>
@@ -114,12 +114,13 @@ static void verify(const char *filename, int stored, uint32_t packed) {
 }
 
 int main(int argc, char **argv) {
-    assert(argc == 6);
+    assert(argc == 7);
     verify(argv[1], 0, 28);
     verify(argv[2], 1, 20);
     verify(argv[3], 1, 20);
     verify(argv[4], 0, 62);
     verify(argv[5], 0, 44);
-    puts("XAR C ABI verified five native-produced archives");
+    verify(argv[6], 0, 76);
+    puts("XAR C ABI verified six native-produced archives");
     return 0;
 }

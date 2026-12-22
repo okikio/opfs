@@ -319,6 +319,40 @@
         }
       ],
       "nativeExtractExact": true
+    },
+    {
+      "producer": "bsdtar",
+      "compression": "xz",
+      "algorithm": "sha1",
+      "base64": "eGFyIQAcAAEAAAAAAAACYgAAAAAAAAfZAAAAAXic7ZXLcqMwEEX3+QqKvSP0sCRSCtnNF2Q2sxNSY6vCwwVKys7Xj5DBg8d24tnPitZVd0tcThfqZd/UyQf0g+va5xQ/ZmkCremsazfP6c/XHyuZvhQPaq/74iFRvjPhkSjTg/ahYuVdAwXJCF9hsiLkNcufsHiiQqHzlFi0BfM2vDfJ4A81PKfDVuN03ElUV1UD+CJTaIqiOrjPsblCMRhboLlHXFWuhsTZcO2pTavDUdDs/EGhGEfVH3ZQjLkKxTCKru0sFFxiygjHVKGjEPcsfDgDbVdgLoQgNNzgJMWEZkzNOGMKNaeqd2eLdYYVGoOjMkBfdG/uzXVBHRdR3oT98a02c96m7953xeB1VQU1LqJubrn7Kxgx2xpu80Va8ydNf5GmTx8JjUadu0uW7m6hrrtHv/f/6HD23+E5zWqvY5SoGtqN3xaCKzSFR32aAnI+EFcmImjzuM5jpXe72pk4e2i/2n+maErUvdm6D7Cr64OYG8bWWmhsM5Oz3GDDRCUpYbKiOAdjdU5KaYP9F43mm+x9r42/eYKoSgtghC5BlrmlkhAtDQFKaUnYOmdmLYTBgaLLTkfr0OzdNU7pktMWhlB+Aal1PRjf9YclqacOLJ3eJFaNZz2Wrl00uY7636yTJevfw36d9iu43+L9EvibxN+L/L3M3wv9kvoT9jRj59yfwM/5OfgT+YLLJfr3s/8t/FwYqjMosaVUWBBWsszmXGMiqag4FtxWWVVWN+H/nn5tiCacGQkGV4xQolkm1wwkoXkZTud5GAxsyU36F/gv+Z+jAOT4d1Yo/qt/A8I1RzGzVSpUn2EqKCuyPDESe8tmYf30xP03elhaAAAE5ta0RgIAIQEWAAAAdC/lowEAE2F1dGhvcmVkIFhBUiBvcmFjbGUKAG3tbLhAE47PAAEsFPgKbQMftvN9AQAAAAAEWVr9N3pYWgAABObWtEYCACEBFgAAAHQv5aPgAv8A710AAABSUAqE+ZuygCGpadYn4D4GWl8EjVPUBLo5VwUJwVUk3p24cVkxYKGf+W9Jc/LI6oy6GospaSGA/jODZq9GbeyeiYoLg/A8DomOP+1f556Q2Rz/MvSy4DlRstIUFbTFcbrbBuN5mp+7OMGwAKyTC6oGGQMSCBVbm8hI8DIu/i2gh8jwpODSUeuNZ1aSsk2ExfGGMd9qYlvCeS3Z9zxzunR0B9g8qVYiJKFm+FqEXzBn0vZLSS5/IOvb+BAOlHh3xz9r77TNleJv9kRuBs8LghrL23rwV42Y/5DAPubBEkF17gMolusT+6coy8+CAAAAANmEe1yJYtPeAAGLAoAGAAAvqTYkscRn+wIAAAAABFlaeJztlctyozAQRff5Coq9I/SwJFI=",
+      "sha256": "b76d8dfceac822ca4e6ea541dfdf7144351107183378b99ca5165b331087e502",
+      "oracle": {
+        "headerBytes": 28,
+        "checksumCode": 1,
+        "tocBytes": 2009,
+        "memberChecksumWalk": false
+      },
+      "bsdtar": [
+        {
+          "path": "hello.txt",
+          "exitCode": 0,
+          "stderr": "",
+          "exact": true
+        },
+        {
+          "path": "nested/data.bin",
+          "exitCode": 0,
+          "stderr": "",
+          "exact": true
+        },
+        {
+          "path": "empty",
+          "exitCode": 0,
+          "stderr": "",
+          "exact": true
+        }
+      ],
+      "nativeExtractExact": true
     }
   ]
 }

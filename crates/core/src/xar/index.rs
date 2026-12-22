@@ -60,6 +60,8 @@ pub enum IndexError {
     Bzip(crate::bzip::stream::Error),
     /// LZMA-Alone member framing or range decoding failed.
     Lzma(crate::lzma::AloneError),
+    /// The indexed XZ member framing or block decoding failed.
+    Xz(crate::xz::Error),
     /// An XML syntax, hierarchy, or field error.
     Xml,
     /// An unsupported XML or archive feature.
@@ -89,6 +91,8 @@ pub enum Encoding {
     Bzip,
     /// The application/x-lzma label carries one LZMA-Alone stream.
     Lzma,
+    /// The application/x-xz label carries one indexed XZ stream.
+    Xz,
     /// A method whose payload format is outside this reader's profile.
     Other(String),
 }
@@ -445,6 +449,7 @@ impl Builder {
             Some("application/x-gzip") => Encoding::Zlib,
             Some("application/x-bzip2") => Encoding::Bzip,
             Some("application/x-lzma") => Encoding::Lzma,
+            Some("application/x-xz") => Encoding::Xz,
             Some(label) => Encoding::Other(label.into()),
         };
         Ok(Data {

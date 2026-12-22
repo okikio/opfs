@@ -3,7 +3,7 @@
 use alloc::borrow::Cow;
 use core::ops::Range;
 
-use crate::{bzip::stream as bzip, deflate, lzma};
+use crate::{bzip::stream as bzip, deflate, lzma, xz};
 
 use super::{
     Catalog, Data, Digest, Encoding, Error, Index, IndexError, SourceError, matches_digest, source, xml::extent,
@@ -145,6 +145,9 @@ impl Catalog {
         };
         plan.physical = self.heap_offset as u64 + stored.start;
         plan.packed = usize::try_from(stored.end - stored.start).map_err(|_| IndexError::Limit)?;
+        if data.encoding == Encoding::Xz && plan.packed > xz::MAX_INPUT {
+            return Err(IndexError::Limit);
+        }
         plan.decoded = if complete {
             usize::try_from(data.size).map_err(|_| IndexError::Limit)?
         } else {
@@ -231,6 +234,15 @@ impl ReadPlan<'_> {
                 })?;
                 scratch.as_slice()
             }
+            Encoding::Xz => {
+                let index = xz::Archive::open_with_blocks(&packed, self.limits.blocks).map_err(xz_status)?;
+                if index.size() != self.decoded as u64 {
+                    return Err(IndexError::Frame(Error::Size).into());
+                }
+                scratch = alloc::vec![0; self.decoded];
+                index.read_all(&mut scratch).map_err(xz_status)?;
+                scratch.as_slice()
+            }
             Encoding::Other(_) => return Err(IndexError::Profile.into()),
         };
         if verify {
@@ -252,6 +264,17 @@ impl ReadPlan<'_> {
                 pending(data.extracted.as_ref())
             },
         ))
+    }
+}
+
+/// Preserve XZ integrity or budget failures through the archive and foreign bindings.
+fn xz_status(error: xz::Error) -> IndexError {
+    match error {
+        xz::Error::Checksum => IndexError::Checksum,
+        xz::Error::Budget => IndexError::Limit,
+        xz::Error::Unsupported => IndexError::Profile,
+        xz::Error::Range => IndexError::Frame(Error::Size),
+        xz::Error::Invalid => IndexError::Xz(error),
     }
 }
 

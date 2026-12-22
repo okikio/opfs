@@ -1874,7 +1874,7 @@ export const proofs: readonly ProofType[] = [
     ...restricted(
       "xar-ts",
       ["archive-xar"],
-      "Apple-profile XAR index and member reads with zlib TOCs, zlib, BZip2 and LZMA-Alone members, and complete codec trailer and member integrity checks.",
+      "Apple-profile XAR index and member reads with zlib TOCs, zlib, BZip2, LZMA-Alone and XZ members, and complete codec trailer and member integrity checks.",
       "tests/archive/xar.test.ts",
     ),
     component: true,
@@ -1892,7 +1892,7 @@ export const proofs: readonly ProofType[] = [
     records: ["archive-xar"],
     lanes: ["cargo_scalar"],
     scope:
-      "Apple XAR1 indexes, verified TOC checksums and selected stored, zlib, BZip2 and LZMA-Alone member reads from native archives.",
+      "Apple XAR1 indexes, verified TOC checksums and selected stored, zlib, BZip2, LZMA-Alone and XZ member reads from native archives.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "xar", "xar_index"]],
   },
   {
@@ -1913,6 +1913,18 @@ export const proofs: readonly ProofType[] = [
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "xar", "xar_lzma"]],
   },
   {
+    id: "xar-xz-complete-member",
+    records: ["archive-xar"],
+    lanes: ["cargo_scalar", "wasi_host"],
+    component: true,
+    scope:
+      "Complete embedded XZ reads check a zero-output CRC32 block and detect a later SHA-256 block mismatch while previewing the first block. A declined preview preserves the destination.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "xar", "xar_xz"],
+      ["node", "tools/catalog/wasi.ts", "xar", "xar_xz"],
+    ],
+  },
+  {
     id: "xar-range-cargo",
     records: ["archive-xar"],
     lanes: ["cargo_scalar"],
@@ -1929,7 +1941,7 @@ export const proofs: readonly ProofType[] = [
     lanes: [lane],
     component: true,
     scope:
-      "Native Cargo batch reads reuse one verified index and match serial receipts across up to four lanes. Tests cover aggregate admission, checksum failure ordering, and stored, zlib, BZip2 and LZMA-Alone members.",
+      "Native Cargo batch reads reuse one verified index and match serial receipts across up to four lanes. Tests cover aggregate admission, checksum failure ordering, and stored, zlib, BZip2, LZMA-Alone and XZ members.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", features, "xar_parallel"]],
   })),
   {
@@ -2002,7 +2014,7 @@ export const proofs: readonly ProofType[] = [
     lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
     component: true,
     scope:
-      "Private scalar and SIMD Wasm index and read verified zlib, BZip2 and LZMA-Alone XAR ranges from file, inline and gzip artifacts in Node and browsers.",
+      "Private scalar and SIMD Wasm index and read verified zlib, BZip2, LZMA-Alone and XZ XAR ranges from file, inline and gzip artifacts in Node and browsers.",
     commands: [
       ["node", "--test", "tests/native/xar.test.ts"],
       ["mise", "run", "test:browser", "--", "xar.spec.ts"],
@@ -2023,7 +2035,7 @@ export const proofs: readonly ProofType[] = [
     ],
     component: true,
     scope:
-      "Browsers read verified zlib, BZip2 and LZMA-Alone XAR members in dedicated Workers with restricted TypeScript, private Wasm over both transports, and one lane using imported shared Wasm memory. Failures retire the Worker.",
+      "Browsers read verified zlib, BZip2, LZMA-Alone and XZ XAR members in dedicated Workers with restricted TypeScript, private Wasm over both transports, and one lane using imported shared Wasm memory. Failures retire the Worker.",
     commands: [["mise", "run", "test:browser", "--", "xar-worker.spec.ts"]],
   },
   {

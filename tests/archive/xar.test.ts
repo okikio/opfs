@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import { deflateSync } from "node:zlib";
+import { readFile } from "node:fs/promises";
 import { createBlobSource } from "../../src/source.ts";
 import type { ByteSource } from "../../src/source.ts";
 import type { XarOpenOptionsType } from "../../src/archive/xar/mod.ts";
@@ -82,7 +83,7 @@ describe("Apple-profile XAR1 bounded heap preview", () => {
       expect([...result.bytes]).toEqual([250, 251, 252, 253, 254, 255, 0, 1, 2]);
       expect(result.archived).toBe("pending");
       expect(result.extracted).toBe("pending");
-      if (object.compression === "bzip2" || object.compression === "lzma") {
+      if (object.compression === "bzip2" || object.compression === "lzma" || object.compression === "xz") {
         expect(result.work.decodedBytes).toBeGreaterThan(768);
       } else expect(result.work.decodedBytes).toBe(object.compression === "none" ? 9 : 768);
       const empty = await archive.read(entry.id, { offset: entry.data!.size, length: 0 });
@@ -229,6 +230,33 @@ describe("Apple-profile XAR1 bounded heap preview", () => {
     await expect((await from(Uint8Array.of(...packed, 0))).read(0, range)).rejects.toThrow("trailing bytes");
     new DataView(known.buffer).setUint32(1, (8 << 20) + 1, true);
     await expect((await from(known)).read(0, range)).rejects.toThrow("dictionary limit");
+  });
+
+  it("checks every embedded XZ block for both empty and first-block previews", async () => {
+    const packed = await readFile(
+      new URL("../../crates/core/tests/fixtures/xar/xz-empty-block-crc32.xz", import.meta.url),
+    );
+    const from = async (payload: Uint8Array, decoded = 0) =>
+      await open(source(authored(file(data("", decoded, payload.length, 0, "application/x-xz")), payload)));
+    const good = await from(packed);
+    expect((await good.read(0, { length: 0, verify: false })).bytes).toHaveLength(0);
+    const wrongSize = await from(packed, 1);
+    await expect(wrongSize.read(0)).rejects.toThrow("index size disagrees");
+    const broken = Uint8Array.from(packed);
+    broken[28] = 1; // CRC32 field for the single block with zero decoded bytes.
+    const corrupt = await from(broken);
+    await expect(corrupt.read(0, { length: 0, verify: false })).rejects.toThrow("block CRC32 mismatch");
+
+    const two = Uint8Array.from(
+      await readFile(
+        new URL("../../crates/core/tests/fixtures/xar/xz-two-block-sha256.xz", import.meta.url),
+      ),
+    );
+    const preview = { offset: 254, length: 5, verify: false };
+    expect((await (await from(two, 768)).read(0, preview)).bytes).toEqual(Uint8Array.of(254, 255, 0, 1, 2));
+    // xz --list reports the second block at 308 with width 296 and a 32-byte check.
+    two[572] = two[572]! ^ 1;
+    await expect((await from(two, 768)).read(0, preview)).rejects.toThrow("block SHA-256 mismatch");
   });
 
   it("distinguishes digest mismatch, pending, absent and unsupported checksum algorithms", async () => {

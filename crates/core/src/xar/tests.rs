@@ -135,6 +135,7 @@ mod index {
     use super::*;
     use std::{cell::RefCell, format, string::String, vec::Vec};
 
+    const XZ: &[u8] = include_bytes!("../../tests/fixtures/xar/libarchive-xz-sha1.xar");
     const LZMA: &[u8] = include_bytes!("../../tests/fixtures/xar/libarchive-lzma-sha1.xar");
     const BZIP: &[u8] = include_bytes!("../../tests/fixtures/xar/apple-bzip2-sha1.xar");
     const SHA1: &[u8] = include_bytes!("../../tests/fixtures/xar/apple-stored-sha1.xar");
@@ -142,7 +143,7 @@ mod index {
 
     #[test]
     fn xar_range_reads_only_header_toc_digest_then_selected_bytes() {
-        for archive in [SHA1, ARCHIVE, SHA512, BZIP, LZMA] {
+        for archive in [SHA1, ARCHIVE, SHA512, BZIP, LZMA, XZ] {
             let requests = RefCell::new(Vec::new());
             let mut history = vec![0; 32768];
             let mut index = RangeIndex::open(
@@ -274,6 +275,7 @@ mod index {
             (ARCHIVE, Checksum::Sha256, Encoding::Zlib),
             (BZIP, Checksum::Sha1, Encoding::Bzip),
             (LZMA, Checksum::Sha1, Encoding::Lzma),
+            (XZ, Checksum::Sha1, Encoding::Xz),
             (SHA512, Checksum::Sha512, Encoding::Stored),
         ] {
             let mut history = vec![0; 32768];
@@ -282,7 +284,7 @@ mod index {
             let entries = index.entries();
             assert_eq!(
                 entries.iter().map(|entry| entry.path.as_str()).collect::<Vec<_>>(),
-                if encoding == Encoding::Lzma {
+                if matches!(encoding, Encoding::Lzma | Encoding::Xz) {
                     ["empty", "hello.txt", "nested", "nested/data.bin"]
                 } else {
                     ["empty", "nested", "nested/data.bin", "hello.txt"]
@@ -347,7 +349,7 @@ mod index {
                 ("hello.txt", 9, 7),
                 ("nested/data.bin", 750, 18),
             ];
-            for archive in [SHA1, ARCHIVE, SHA512, BZIP, LZMA] {
+            for archive in [SHA1, ARCHIVE, SHA512, BZIP, LZMA, XZ] {
                 let mut history = vec![0; 32768];
                 let index = Index::open(archive, &mut history, IndexLimits::default()).unwrap();
                 let selections = paths.map(|(path, offset, length)| Selection {
@@ -449,6 +451,64 @@ mod index {
                 );
             }
         }
+    }
+
+    #[test]
+    fn xar_xz_verifies_zero_output_and_unselected_blocks_and_the_declared_size() {
+        let mut packed = *include_bytes!("../../tests/fixtures/xar/xz-empty-block-crc32.xz");
+        let wrap = |packed: &[u8], decoded: usize| {
+            let mut archive = unsigned(&format!(
+                "<xar><toc><file id='1'><name>f</name><type>file</type><data><offset>0</offset><length>{}</length><size>{decoded}</size><encoding style='application/x-xz'/></data></file></toc></xar>",
+                packed.len(),
+            ));
+            archive.extend_from_slice(packed);
+            archive
+        };
+        let mut history = vec![0; 32768];
+        let limits = ReadLimits {
+            verify_checksums: false,
+            ..ReadLimits::default()
+        };
+        let original = wrap(&packed, 0);
+        let index = Index::open(&original, &mut history, IndexLimits::default()).unwrap();
+        assert_eq!(index.read(0, 0..0, &mut [], &mut history, limits).unwrap().written, 0);
+        assert_eq!(
+            index.read(0, 0..0, &mut [], &mut history, ReadLimits { blocks: 0, ..limits }),
+            Err(IndexError::Limit)
+        );
+        let wrong = wrap(&packed, 1);
+        let index = Index::open(&wrong, &mut history, IndexLimits::default()).unwrap();
+        let mut output = [7];
+        assert_eq!(
+            index.read(0, 0..1, &mut output, &mut history, limits),
+            Err(IndexError::Frame(Error::Size))
+        );
+        assert_eq!(output, [7]);
+        packed[28] = 1; // The CRC32 field for the zero-output block.
+        let corrupt = wrap(&packed, 0);
+        let index = Index::open(&corrupt, &mut history, IndexLimits::default()).unwrap();
+        assert_eq!(
+            index.read(0, 0..0, &mut [], &mut history, limits),
+            Err(IndexError::Checksum)
+        );
+
+        let mut two = *include_bytes!("../../tests/fixtures/xar/xz-two-block-sha256.xz");
+        let original = wrap(&two, 768);
+        let index = Index::open(&original, &mut history, IndexLimits::default()).unwrap();
+        let mut preview = [7; 5];
+        index.read(0, 254..259, &mut preview, &mut history, limits).unwrap();
+        assert_eq!(preview, [254, 255, 0, 1, 2]);
+
+        // The second block starts at 308 and ends at 604 with a 32-byte check.
+        two[572] ^= 1;
+        let corrupt = wrap(&two, 768);
+        let index = Index::open(&corrupt, &mut history, IndexLimits::default()).unwrap();
+        preview.fill(7);
+        assert_eq!(
+            index.read(0, 254..259, &mut preview, &mut history, limits),
+            Err(IndexError::Checksum)
+        );
+        assert_eq!(preview, [7; 5]);
     }
 
     #[test]

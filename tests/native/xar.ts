@@ -31,6 +31,7 @@ export async function xarEquivalence(read: XarRead): Promise<void> {
       ["apple-gzip-sha256.xar", false, 28],
       ["apple-bzip2-sha1.xar", false, 62],
       ["libarchive-lzma-sha1.xar", false, 44],
+      ["libarchive-xz-sha1.xar", false, 76],
       ["apple-stored-sha1.xar", true, 20],
       ["apple-stored-sha512.xar", true, 20],
     ] as const
@@ -71,6 +72,7 @@ export async function xarBatchEquivalence(read: XarBatchRead, serial: XarRead): 
       "apple-stored-sha512.xar",
       "apple-bzip2-sha1.xar",
       "libarchive-lzma-sha1.xar",
+      "libarchive-xz-sha1.xar",
     ]
   ) {
     const original = await readFile(new URL(`../../crates/core/tests/fixtures/xar/${name}`, import.meta.url));

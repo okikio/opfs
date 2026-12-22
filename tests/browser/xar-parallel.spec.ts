@@ -8,12 +8,14 @@ const fixture = fixtures.objects.find(({ algorithm, compression }) =>
 const bzip = fixtures.objects.find(({ compression }) => compression === "bzip2")!;
 
 const lzma = fixtures.objects.find(({ compression }) => compression === "lzma")!;
+const xz = fixtures.objects.find(({ compression }) => compression === "xz")!;
 
 for (
   const [member, textPacked, dataPacked] of [
     [fixture, 28, 284],
     [bzip, 62, 493],
     [lzma, 44, 258],
+    [xz, 76, 304],
   ] as const
 ) {
   for (const variant of ["scalar", "simd"] as const) {

@@ -5,6 +5,7 @@ import type { ByteSource } from "../../source.ts";
 import { close } from "../../close.ts";
 import { createBzipDecoder } from "../../codec/bzip/mod.ts";
 import { createLzmaDecoder } from "../../codec/lzma/mod.ts";
+import { openXz } from "../xz/mod.ts";
 import { decompressStream } from "../../codec/native.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
@@ -202,6 +203,26 @@ export async function unlzma(
     format: "alone",
   });
   return await exact(decoder.stream, size, decoder.finished);
+}
+
+/** Check the entire indexed XZ member, even when the outer preview selects no bytes. */
+export async function unxz(
+  bytes: Uint8Array,
+  size: number,
+  work: XarBudget,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const maxBlocks = 65_536;
+  const limits = {
+    ...codecLimits(bytes.length, size, work, signal),
+    // The nested reader reads both block headers and individual fields from
+    // the materialized member. These reads never re-acquire the outer source.
+    maxSourceBytes: bytes.length * 2,
+    maxRequests: 5 * maxBlocks + Math.ceil(bytes.length / 65536) + 32,
+  };
+  const archive = await openXz(packedSource(bytes), { ...limits, maxBlocks });
+  if (archive.size !== size) throw invalid("XAR XZ index size disagrees with TOC.");
+  return (await archive.read({ ...limits, length: size, verify: true })).bytes;
 }
 
 /** The archive already owns and admitted this complete packed extent. */

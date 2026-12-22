@@ -28,3 +28,18 @@ the 20-byte text in the same independent receipt.
 archive. Python's liblzma-backed LZMA-Alone decoder also reproduced the original member bytes from the TOC extents. The
 44-byte `hello.txt` member and 258-byte `nested/data.bin` member both declare unknown sizes in their LZMA-Alone headers
 and terminate with end markers. Libarchive's TOC orders `hello.txt` before `nested`.
+
+`libarchive-xz-sha1.xar` comes from the `xz` record in the independent receipt. Its SHA-256 is
+`b76d8dfceac822ca4e6ea541dfdf7144351107183378b99ca5165b331087e502`. Libarchive 3.7.4 wrote and extracted all three
+original paths. This control excludes extended attributes. Python's XZ decoder separately verified the member bytes from
+the TOC extents. The two nonempty members have CRC64 blocks and packed lengths of 76 and 304 bytes.
+
+`xz-empty-block-crc32.xz` is an authored 52-byte XZ stream accepted by xz and Python's XZ decoder. Its only block
+contains the one-byte LZMA2 end marker, three zero padding bytes, and the CRC32 of empty output at offset 28. The index
+records unpadded width 17 and decoded width zero. SHA-256:
+`cea1f2742c83296e2b8c9248219324b361b5df50bde1a00ffccbd774971aab88`.
+
+`xz-two-block-sha256.xz` is the original 768-byte `nested/data.bin` encoded with XZ Utils 5.8.4 using
+`xz --check=sha256 --block-size=384`. Native xz extracted identical bytes. Its second block starts at byte 308, occupies
+296 bytes and stores its 32-byte check at byte 572. SHA-256:
+`8a21ad013c17824234f485026e784b9fbd9af8a1cb5948d4b76a31dfee0c8ff4`.

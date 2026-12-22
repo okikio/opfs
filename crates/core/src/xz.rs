@@ -101,6 +101,11 @@ pub struct Archive<'a> {
 impl<'a> Archive<'a> {
     /// Validates framing and block extents without decoding compressed payloads.
     pub fn open(source: &'a [u8]) -> Result<Self, Error> {
+        Self::open_with_blocks(source, MAX_BLOCKS)
+    }
+
+    /// Admit a caller's block limit before allocating the index.
+    pub(crate) fn open_with_blocks(source: &'a [u8], blocks: usize) -> Result<Self, Error> {
         if source.len() > MAX_INPUT {
             return Err(Error::Budget);
         }
@@ -157,7 +162,7 @@ impl<'a> Archive<'a> {
             return Err(Error::Invalid);
         }
         let count = index.vli()?;
-        if count > MAX_BLOCKS as u64 {
+        if count > blocks.min(MAX_BLOCKS) as u64 {
             return Err(Error::Budget);
         }
         if count > (index.0.len() / 2) as u64 {
@@ -297,11 +302,7 @@ impl<'a> Archive<'a> {
             return Ok(());
         }
         let mut decoded_left = MAX_DECODED;
-        let mut counters = Counters {
-            max_steps: 128 * 1024 * 1024,
-            max_decisions: 64 * 1024 * 1024,
-            ..Counters::default()
-        };
+        let mut counters = decode_counters();
         for block in &self.blocks[self.blocks.partition_point(|block| block.offset + block.size <= offset)..] {
             if block.offset >= limit {
                 break;
@@ -318,6 +319,24 @@ impl<'a> Archive<'a> {
                 &mut output[(from - offset) as usize..(until - offset) as usize],
                 &mut counters,
             )?;
+        }
+        Ok(())
+    }
+
+    /// Verify every indexed block, including zero-output blocks. The caller
+    /// provides an exact-size private workspace and discards it on failure.
+    #[cfg(feature = "xar")]
+    pub(crate) fn read_all(&self, output: &mut [u8]) -> Result<(), Error> {
+        if self.size != output.len() as u64 {
+            return Err(Error::Range);
+        }
+        if self.size > MAX_DECODED {
+            return Err(Error::Budget);
+        }
+        let mut counters = decode_counters();
+        for block in &self.blocks {
+            let end = (block.offset + block.size) as usize;
+            self.decode(block, 0, &mut output[block.offset as usize..end], &mut counters)?;
         }
         Ok(())
     }
@@ -446,6 +465,15 @@ impl<'a> Archive<'a> {
             return Err(Error::Checksum);
         }
         Ok(())
+    }
+}
+
+/// One work allowance for all blocks decoded by each read.
+fn decode_counters() -> Counters {
+    Counters {
+        max_steps: 128 * 1024 * 1024,
+        max_decisions: 64 * 1024 * 1024,
+        ..Counters::default()
     }
 }
 

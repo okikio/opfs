@@ -8,12 +8,14 @@ const archive = fixtures.objects.find(({ algorithm, compression }) =>
 const bzip = fixtures.objects.find(({ compression }) => compression === "bzip2")!;
 
 const lzma = fixtures.objects.find(({ compression }) => compression === "lzma")!;
+const xz = fixtures.objects.find(({ compression }) => compression === "xz")!;
 
 for (
   const [member, textPacked] of [
     [archive, 28],
     [bzip, 62],
     [lzma, 44],
+    [xz, 76],
   ] as const
 ) {
   for (const variant of ["scalar", "simd"] as const) {
@@ -53,7 +55,7 @@ for (
           decodedBytes: 20,
           archived: "verified",
           extracted: "verified",
-          paths: member.compression === "lzma"
+          paths: member.producer === "bsdtar"
             ? ["empty", "hello.txt", "nested", "nested/data.bin"]
             : ["empty", "nested", "nested/data.bin", "hello.txt"],
           toc: { checksum: member.algorithm, status: "verified" },

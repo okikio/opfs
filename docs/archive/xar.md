@@ -84,7 +84,14 @@ Libarchive uses `application/x-lzma` for LZMA-Alone members. A known size in the
 unknown size requires a codec end marker, and both forms must consume the exact packed extent and produce the declared
 number of bytes. The member reader admits dictionaries up to 8 MiB and bounds range decisions and decoder work.
 LZMA-Alone supplies structural termination only. The two XAR digests supply member integrity when declared and verified.
-XZ members, encryption, inline content, and whole-heap transforms remain open format profiles.
+Encryption, inline content, and whole-heap transforms remain open format profiles.
+
+Libarchive labels an indexed XZ member `application/x-xz`. The XAR reader admits up to 32 MiB of packed XZ data and
+requires the XZ Index size to match the XAR TOC. The supported profile is one XZ stream with one LZMA2 filter per block
+and none, CRC32, CRC64, or SHA-256 block checks. The reader decodes every block, including zero-output blocks and blocks
+outside the preview. It verifies any stored block check even with `verify: false`. That option controls the separate XAR
+member digests. The TypeScript reader charges inner format metadata and decode work to the outer read without fetching
+the already captured packed extent again.
 
 File IDs and logical paths must be unique. Names are single UTF8 components; empty names, dot components, slash,
 backslash, control characters, and encoded-name attributes are refused. Paths are metadata, never host destinations.

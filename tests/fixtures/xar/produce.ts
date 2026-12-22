@@ -79,6 +79,7 @@ try {
     ),
     { producer: "bsdtar", compression: "gzip", algorithm: "sha1" },
     { producer: "bsdtar", compression: "lzma", algorithm: "sha1" },
+    { producer: "bsdtar", compression: "xz", algorithm: "sha1" },
   ];
   const objects = [];
   for (const { producer, compression, algorithm } of plans) {
@@ -94,9 +95,10 @@ try {
       ], { cwd: root });
     } else {
       const order = [...expected.keys()];
+      const metadata = compression === "xz" ? ["--no-xattrs", "--no-mac-metadata"] : [];
       command(
         bsdtar,
-        ["-cf", archive, "--format=xar", "--options", `xar:compression=${compression}`, ...order.sort()],
+        [...metadata, "-cf", archive, "--format=xar", "--options", `xar:compression=${compression}`, ...order.sort()],
         {
           cwd: root,
         },
@@ -111,7 +113,7 @@ try {
     }
     const output = join(root, id + "-native");
     mkdirSync(output);
-    const extractor = compression === "lzma" ? bsdtar : xar;
+    const extractor = compression === "lzma" || compression === "xz" ? bsdtar : xar;
     command(extractor, ["-xf", archive, "-C", output]);
     let count = 0;
     const extracted = new Map<string, Buffer>();

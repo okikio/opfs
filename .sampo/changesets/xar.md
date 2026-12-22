@@ -32,4 +32,7 @@ requested bytes, including on restricted TypeScript hosts.
 XAR also reads libarchive LZMA-Alone members, including the unknown-size streams emitted by `bsdtar`. Each read checks
 the packed extent and decoded length before returning the selected bytes.
 
+Preview libarchive's indexed XZ members. XAR checks the complete stream and its block checks, including blocks outside
+the preview, before it returns bytes.
+
 See the [XAR guide](docs/archive/xar.md) for caller-owned resources, finite work and unsupported profiles.

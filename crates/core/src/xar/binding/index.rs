@@ -79,6 +79,7 @@ impl Packet {
             Encoding::Zlib => "application/x-gzip",
             Encoding::Bzip => "application/x-bzip2",
             Encoding::Lzma => "application/x-lzma",
+            Encoding::Xz => "application/x-xz",
             Encoding::Other(label) => label,
         };
         self.field(encoding.as_bytes())?;

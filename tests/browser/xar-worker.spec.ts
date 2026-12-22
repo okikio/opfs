@@ -76,8 +76,9 @@ test("XAR workers retire on refusal, timeout and cancellation", async ({ page })
 const bzip = fixtures.objects.find(({ compression }) => compression === "bzip2")!;
 
 const lzma = fixtures.objects.find(({ compression }) => compression === "lzma")!;
+const xz = fixtures.objects.find(({ compression }) => compression === "xz")!;
 
-for (const member of [archive, bzip, lzma]) {
+for (const member of [archive, bzip, lzma, xz]) {
   for (const variant of ["portable", "scalar", "simd"] as const) {
     for (const delivery of variant === "portable" ? ["inline"] as const : ["raw", "inline", "gzip"] as const) {
       for (const transport of ["transfer", "shared"] as const) {
