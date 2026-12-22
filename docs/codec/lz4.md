@@ -502,6 +502,11 @@ The thread-enabled Node addon exposes `native.writeLz4FrameParallel`. Select the
 an explicit output capacity of at most 64 MiB. They return an owned frame and its complete input, output and block
 counts. Both calls are synchronous and join their native threads before returning.
 
+Pass `dictionary: { bytes, id }` to write a frame with preset history. Omit `id` for an out-of-band preset. The writer
+uses the final 64 KiB of `bytes`. Independent blocks reuse that history, while linked blocks use it only for the first
+block. With C ABI, select `{ lz4WriteDictionaryParallel: true }` to load both buffered writer symbols. An older Node
+addon or C ABI loaded without the preset symbol rejects a supplied dictionary.
+
 ```ts
 import type { Native } from "@okikio/opfs/native/types";
 
@@ -516,9 +521,9 @@ Direct C callers use
 `opfs_lz4_frame_write_parallel(input, length, output, capacity, blockBytes, blocks, flags, size,
 workers, receipt)`.
 Lengths, flags, and worker count use `uint32_t`. Bits 0 through 3 select fast matching, block checksum, content
-checksum, and declared size. With bit 3 clear, pass zero for `size`. Keep the initialized input and output spans and the
-24-byte receipt live and disjoint until return. The function returns 2 on success and writes six little-endian
-`uint32_t` values in order.
+checksum, and declared size. Bit 5 selects linked blocks. With bit 3 clear, pass zero for `size`. Keep the initialized
+input and output spans and the 24-byte receipt live and disjoint until return. The function returns 2 on success and
+writes six little-endian `uint32_t` values in order.
 
 | Index | Value                                                        |
 | ----: | ------------------------------------------------------------ |
@@ -528,6 +533,12 @@ checksum, and declared size. With bit 3 clear, pass zero for `size`. Keep the in
 
 A negative status leaves the receipt untouched. Treat the output as scratch because the writer can reject a later packet
 after writing an earlier one. Node-API and managed C ABI callers receive only successful output.
+
+Direct C callers with a preset use
+`opfs_lz4_frame_write_dictionary_parallel(input, length, output, capacity, blockBytes, blocks, flags, size, workers, id, preset, presetLength, receipt)`.
+Set bit 4 to include the ID, including ID zero. With bit 4 clear, pass zero for `id`. The preset length is a `uint32_t`
+and must be at most 65,536 bytes. Keep the preset readable and separate from the output and receipt until the call
+returns. A zero-length preset may have a null pointer.
 
 #### Select threaded incremental encoding in TypeScript
 

@@ -377,12 +377,22 @@ export type CreateLz4DictionaryWriter = (
 /** Encode the optional ID separately from the preset bytes. A present ID may be zero. */
 export function admitLz4DictionaryWriter(limits: Lz4WriterLimitsType, dictionary: Lz4WriteDictionaryType) {
   const [input, output, block, blocks, flags, size] = admitLz4Writer(limits);
+  const preset = admitLz4WritePreset(dictionary);
+  return {
+    limits: [input, output, block, blocks, flags | preset.flag, size, preset.id] as const,
+    bytes: preset.bytes,
+  };
+}
+
+/** Validate the ID separately from the immutable history suffix lent to the native writer. */
+function admitLz4WritePreset(dictionary: Lz4WriteDictionaryType) {
   const id = dictionary.id;
   if (id !== undefined && (!Number.isInteger(id) || id < 0 || id > 0xffffffff)) {
     throw new RangeError("The LZ4 dictionary ID must be an unsigned 32-bit integer.");
   }
   return {
-    limits: [input, output, block, blocks, flags | (id === undefined ? 0 : 16), size, id ?? 0] as const,
+    flag: id === undefined ? 0 : 16,
+    id: id ?? 0,
     bytes: lz4DictionarySuffix(dictionary.bytes),
   };
 }
@@ -466,6 +476,8 @@ export function lz4WriteStep(
 export interface Lz4ParallelWriterOptionsType extends Omit<Lz4WriterLimitsType, "maxOutputBytes"> {
   /** Number of native workers, from one to four. Defaults to two. */
   readonly workers?: number;
+  /** Preset history used by each independent block, or by the first linked block. */
+  readonly dictionary?: Lz4WriteDictionaryType;
 }
 
 /** Write one complete frame within an explicit output capacity, up to 64 MiB. */
@@ -479,7 +491,7 @@ export type WriteLz4FrameParallel = (
 export function admitLz4ParallelWriter(
   source: Uint8Array,
   capacity: number,
-  { workers = 2, ...options }: Lz4ParallelWriterOptionsType = {},
+  { workers = 2, dictionary, ...options }: Lz4ParallelWriterOptionsType = {},
 ) {
   if (!isBytes(source)) throw new TypeError("The LZ4 writer needs bytes.");
   if (!Number.isInteger(workers) || workers < 1 || workers > 4) {
@@ -497,7 +509,8 @@ export function admitLz4ParallelWriter(
   if (options.contentSize !== undefined && options.contentSize !== bytes.length) {
     throw new FormatError("invalid-archive", "Native LZ4 writer input differs from its declared size.");
   }
-  return { bytes, capacity, blockBytes, maxBlocks, blocks, flags, size, workers };
+  const preset = dictionary === undefined ? undefined : admitLz4WritePreset(dictionary);
+  return { bytes, capacity, blockBytes, maxBlocks, blocks, flags: flags | (preset?.flag ?? 0), size, workers, preset };
 }
 
 /** A buffered writer can only succeed with its complete and internally consistent receipt. */

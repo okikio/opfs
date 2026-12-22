@@ -92,8 +92,8 @@ writers now encode independent blocks with the same preset. Liblz4 verifies tagg
 ABI, Node-API and private Wasm also accept independent preset frames. Private Wasm Workers cache one preset per lane,
 and shared Wasm Workers read a single immutable copy across the arena for independent blocks. Linked writers use ordered
 plaintext windows in portable TypeScript, Cargo, WASI, C ABI, Node-API and the private and shared Wasm Worker paths.
-Liblz4 reads their portable wire format after a stored predecessor and with an initial preset. The one-call buffered
-dictionary wrappers for C ABI and Node-API remain open.
+Liblz4 reads their portable wire format after a stored predecessor and with an initial preset. The buffered C ABI and
+Node-API writers accept tagged and out-of-band presets for either block mode. Legacy frame writing remains open.
 
 The first LZ4 writer produces interoperable modern frames with independent compressed or stored blocks, optional block
 and content checksums, and optional declared size. The portable TypeScript proof checks budgeted streaming and compares

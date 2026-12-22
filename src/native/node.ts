@@ -122,6 +122,21 @@ export interface NodeAddon {
     size: number,
     workers: number,
   ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
+  lz4FrameWriteDictionaryParallel?(
+    source: ArrayBuffer,
+    offset: number,
+    length: number,
+    capacity: number,
+    blockBytes: number,
+    blocks: number,
+    flags: number,
+    size: number,
+    workers: number,
+    id: number,
+    preset: ArrayBuffer,
+    presetOffset: number,
+    presetLength: number,
+  ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
   readonly Lz4Frame?: new (source: number, output: number, blockBytes: number, blocks: number) => {
     step(
       input: Uint8Array,
@@ -400,15 +415,18 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   });
 
   const writeFrame = addon.lz4FrameWriteParallel;
+  const writeDictionaryFrame = addon.lz4FrameWriteDictionaryParallel;
   const writeLz4FrameParallel: WriteLz4FrameParallel | undefined = writeFrame && ((source, limit, options) => {
-    const { bytes, capacity, blockBytes, maxBlocks, blocks, flags, size, workers } = admitLz4ParallelWriter(
+    const { bytes, capacity, blockBytes, maxBlocks, blocks, flags, size, workers, preset } = admitLz4ParallelWriter(
       source,
       limit,
       options,
     );
+    if (preset && !writeDictionaryFrame) {
+      throw new TypeError("The native LZ4 buffered writer does not support presets.");
+    }
     const input = toRequestBytes(bytes);
-    const { status, receipt, bytes: output } = writeFrame.call(
-      addon,
+    const arguments_ = [
       input.buffer,
       input.byteOffset,
       input.byteLength,
@@ -418,7 +436,18 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
       flags,
       size,
       workers,
-    );
+    ] as const;
+    const history = preset && toRequestBytes(preset.bytes);
+    const { status, receipt, bytes: output } = preset && history && writeDictionaryFrame
+      ? writeDictionaryFrame.call(
+        addon,
+        ...arguments_,
+        preset.id,
+        history.buffer,
+        history.byteOffset,
+        history.byteLength,
+      )
+      : writeFrame.call(addon, ...arguments_);
     return lz4ParallelWrite(status, receipt, input.byteLength, capacity, blocks, (written) => {
       if (written !== output.length) throw new TypeError("Invalid native LZ4 output extent.");
       return output;

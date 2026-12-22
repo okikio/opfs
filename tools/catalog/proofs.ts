@@ -502,6 +502,27 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lz4-preset-write-buffered-native",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["c_abi", "napi_rs"],
+    component: true,
+    scope:
+      "Buffered C ABI and Node-API writers match portable frames with out-of-band and tagged presets in independent and linked mode. Checks cover a shared preset, window truncation, and exhausted destination capacity.",
+    commands: [
+      ["mise", "run", "build:native"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern",
+        "writes buffered LZ4 preset frames",
+        "tests/native/addon.native.test.ts",
+        "tests/native/ffi.native.test.ts",
+      ],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
     id: "lz4-linked-write-portable",
     records: ["compression-lz4", "codec-lz4"],
     lanes: ["ts_direct", "ts_transfer_workers", "ts_sab_workers"],

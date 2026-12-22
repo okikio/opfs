@@ -1,4 +1,5 @@
 /** Shared writer contract exercised by actual addons, C libraries and Wasm artifacts. @module */
+import { throws } from "node:assert/strict";
 import { decodeBase64 } from "@std/encoding/base64";
 import { expect } from "@std/expect";
 import corpus from "#tests/fixtures/lz4/dictionary.json" with { type: "json" };
@@ -190,15 +191,10 @@ export async function lz4ParallelWriteEquivalence(native: Native): Promise<void>
     });
   }
   expectBytes(shared, input, "source remains owned and unchanged");
-  expect(() => write(input, wire.length - 1, { ...options, workers: 4 }))
-    .toThrow(expect.objectContaining({ code: "budget-exceeded" }));
-  expect(() => write(input, wire.length, { maxBlocks: 0 })).toThrow(
-    expect.objectContaining({ code: "budget-exceeded" }),
-  );
-  expect(() => write(input, wire.length, { maxDecodedBytes: input.length - 1 }))
-    .toThrow(expect.objectContaining({ code: "budget-exceeded" }));
-  expect(() => write(input, wire.length, { contentSize: input.length - 1 }))
-    .toThrow(expect.objectContaining({ code: "invalid-archive" }));
+  throws(() => write(input, wire.length - 1, { ...options, workers: 4 }), { code: "budget-exceeded" });
+  throws(() => write(input, wire.length, { maxBlocks: 0 }), { code: "budget-exceeded" });
+  throws(() => write(input, wire.length, { maxDecodedBytes: input.length - 1 }), { code: "budget-exceeded" });
+  throws(() => write(input, wire.length, { contentSize: input.length - 1 }), { code: "invalid-archive" });
   expect(() => write(input, wire.length, { workers: 1.5 })).toThrow("worker count");
   expect(() => write(input, 64 * 1024 * 1024 + 1)).toThrow("capacity");
 
@@ -220,7 +216,9 @@ export async function lz4ThreadedWriteEquivalence(native: Native): Promise<void>
     state ^= state << 5;
     return state;
   });
-  for (const [workers, inputChunk, outputChunkBytes] of [[1, 16319, 71], [2, 1331, 47], [4, plain.length, 65536]]) {
+  for (
+    const [workers, inputChunk, outputChunkBytes] of [[1, 16319, 71], [2, 1331, 47], [4, plain.length, 65536]] as const
+  ) {
     const options = { contentSize: plain.length, outputChunkBytes, maxInputChunkBytes: inputChunk };
     const local = await encode(plain, inputChunk, options);
     const threaded = await encode(plain, inputChunk, {
@@ -364,4 +362,42 @@ export async function lz4LinkedWriteEquivalence(native: Native, nativeWorkers?: 
       expectBytes(buffered.bytes, reference.wire, "buffered native linked frame parity");
     }
   }
+}
+
+/** Write complete preset frames without retaining a native session. */
+export async function lz4BufferedPresetEquivalence(native: Native): Promise<void> {
+  const write = native.writeLz4FrameParallel;
+  if (!write) throw new Error("Expected a native LZ4 buffered writer.");
+  const plain = linkedWritePlain();
+  const preset = new Uint8Array(new SharedArrayBuffer(65543)).subarray(2, -3);
+  preset.set(plain.subarray(0, 65536), preset.length - 65536);
+  const saved = preset.slice();
+  for (const blockMode of ["independent", "linked"] as const) {
+    for (const id of [undefined, 0, 0xfedcba98]) {
+      const dictionary = { bytes: preset, ...(id === undefined ? {} : { id }) };
+      const options = { blockMode, dictionary, contentSize: plain.length };
+      const { wire, receipt } = await encode(plain, 17009, options);
+      for (const workers of [1, 2, 4]) {
+        const result = write(plain, wire.length, { ...options, workers });
+        expectBytes(result.bytes, wire, "buffered native preset frame parity");
+        expect(result).toMatchObject({
+          status: "done",
+          inputBytes: plain.length,
+          compressedBlocks: receipt.compressedBlocks,
+          storedBlocks: receipt.storedBlocks,
+        });
+      }
+      throws(() => write(plain, wire.length - 1, options), { code: "budget-exceeded" });
+      const reader = createLz4Decoder(chunks(wire, 4096), {
+        dictionary(requested) {
+          expect(requested).toBe(id);
+          return saved;
+        },
+      });
+      expectBytes(new Uint8Array(await new Response(reader.stream).arrayBuffer()), plain, "buffered preset plaintext");
+      expect((await reader.finished).header?.dictionaryId).toBe(id);
+    }
+  }
+  expectBytes(preset, saved, "preset remains unchanged");
+  expect(() => write(plain, plain.length + 128, { dictionary: { id: -1, bytes: preset } })).toThrow(RangeError);
 }

@@ -8,6 +8,7 @@ import { lz4DictionaryEquivalence, lz4FrameAdmission, lz4FrameEquivalence, lz4Fr
 import { lz4NativeDictionaries } from "./lz4-dictionary.ts";
 import { lz4SequenceEquivalence } from "./lz4-sequence.ts";
 import {
+  lz4BufferedPresetEquivalence,
   lz4DictionaryWriteEquivalence,
   lz4LinkedWriteEquivalence,
   lz4ParallelWriteEquivalence,
@@ -70,6 +71,16 @@ describe("Node-API addon kernels", () => {
     await lz4LinkedWriteEquivalence(native);
     await lz4LinkedWriteEquivalence(native, 2);
     await lz4LinkedWriteEquivalence(native, 4);
+  });
+
+  it("writes buffered LZ4 preset frames", async () => {
+    const binding = addon();
+    await lz4BufferedPresetEquivalence(createNodeNative(binding));
+    const raw = binding.lz4FrameWriteDictionaryParallel!;
+    const source = new ArrayBuffer(0);
+    const preset = new ArrayBuffer(65537);
+    const result = raw(source, 0, 0, 64, 65536, 1, 16, 0, 1, 0, preset, 0, preset.byteLength);
+    expect(result).toMatchObject({ status: -2, receipt: new Uint8Array(), bytes: new Uint8Array() });
   });
 
   it("writes dictionary frames in serial and native threaded bindings", async () => {

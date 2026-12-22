@@ -472,32 +472,91 @@ pub fn lz4_frame_write_parallel(
     size: f64,
     workers: f64,
 ) -> napi::Result<Lz4FrameStep> {
-    use opfs_core::lz4::binding::{MAX_BUFFERED_OUTPUT, admit_writer_options, write_parallel};
     let source = borrow_array_buffer(source)?;
+    let result = buffer_extent(&source, offset, length)
+        .and_then(|input| write_buffered_lz4(input, [capacity, block_bytes, blocks, flags, size, workers], None));
+    Ok(lz4_buffered_result(result))
+}
+
+/// Write a complete frame with a borrowed preset. The native call holds both JavaScript
+/// buffers live until the scoped workers join and retains neither after return.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[napi]
+#[allow(clippy::too_many_arguments, reason = "Matches the numeric LZ4 writer ABI")]
+pub fn lz4_frame_write_dictionary_parallel(
+    #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+    offset: f64,
+    length: f64,
+    capacity: f64,
+    block_bytes: f64,
+    blocks: f64,
+    flags: f64,
+    size: f64,
+    workers: f64,
+    id: f64,
+    #[napi(ts_arg_type = "ArrayBuffer")] preset: napi::bindgen_prelude::Unknown<'_>,
+    preset_offset: f64,
+    preset_length: f64,
+) -> napi::Result<Lz4FrameStep> {
+    let source = borrow_array_buffer(source)?;
+    let preset = borrow_array_buffer(preset)?;
     let result = (|| {
         let input = buffer_extent(&source, offset, length)?;
-        let capacity = native_u32(capacity)?;
-        let block_bytes = native_u32(block_bytes)?;
-        let blocks = native_u32(blocks)?;
-        let flags = native_u32(flags)?;
-        let size = native_u32(size)?;
-        let workers = native_u32(workers)?;
-        admit_writer_options(block_bytes, flags, size)?;
-        if !(1..=4).contains(&workers) {
-            return Err(-2);
-        }
-        if capacity > MAX_BUFFERED_OUTPUT {
-            return Err(-10);
-        }
-        let mut output = Vec::new();
-        output.try_reserve_exact(capacity as usize).map_err(|_| -10)?;
-        output.resize(capacity as usize, 0);
-        let (receipt, written) = write_parallel(input, &mut output, block_bytes, blocks, flags, size, workers)?;
-        output.truncate(written);
-        output.shrink_to_fit();
-        Ok((receipt, output))
+        let history = buffer_extent(&preset, preset_offset, preset_length)?;
+        write_buffered_lz4(
+            input,
+            [capacity, block_bytes, blocks, flags, size, workers],
+            Some((native_u32(id)?, history)),
+        )
     })();
     Ok(lz4_buffered_result(result))
+}
+
+/// Admit numbers, preset, and destination before borrowing either input on native workers.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+fn write_buffered_lz4(
+    input: &[u8],
+    [capacity, block_bytes, blocks, flags, size, workers]: [f64; 6],
+    preset: Option<(u32, &[u8])>,
+) -> Result<([u8; opfs_core::lz4::binding::WRITE_RECEIPT_BYTES], Vec<u8>), i32> {
+    use opfs_core::lz4::binding::{
+        MAX_BUFFERED_OUTPUT, admit_writer_options, write_parallel_with_dictionary, writer_dictionary,
+    };
+    let capacity = native_u32(capacity)?;
+    let block_bytes = native_u32(block_bytes)?;
+    let blocks = native_u32(blocks)?;
+    let flags = native_u32(flags)?;
+    let size = native_u32(size)?;
+    let workers = native_u32(workers)?;
+    let (id, history) = preset.unwrap_or((0, &[]));
+    if preset.is_none() && flags & 16 != 0 {
+        return Err(-2);
+    }
+    let (writer_flags, _) = writer_dictionary(flags, id, history)?;
+    admit_writer_options(block_bytes, writer_flags, size)?;
+    if !(1..=4).contains(&workers) {
+        return Err(-2);
+    }
+    if capacity > MAX_BUFFERED_OUTPUT {
+        return Err(-10);
+    }
+    let mut output = Vec::new();
+    output.try_reserve_exact(capacity as usize).map_err(|_| -10)?;
+    output.resize(capacity as usize, 0);
+    let (receipt, written) = write_parallel_with_dictionary(
+        input,
+        &mut output,
+        block_bytes,
+        blocks,
+        flags,
+        size,
+        workers,
+        id,
+        history,
+    )?;
+    output.truncate(written);
+    output.shrink_to_fit();
+    Ok((receipt, output))
 }
 
 /// One complete bounded LZ4 frame, owned by the caller until close.

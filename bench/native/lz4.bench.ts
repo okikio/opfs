@@ -50,6 +50,7 @@ const kernels = await backends({
   lz4FrameParallel: true,
   lz4Write: true,
   lz4WriteDictionary: true,
+  lz4WriteDictionaryParallel: true,
 });
 const byName = new Map(kernels.map((native) => [native.backend, native]));
 const names = ["independent", "dependent", "block7"] as const;
@@ -151,6 +152,17 @@ bench("lz4 preset writer / $backend", function* (state: BenchState<{ backend: Na
     do_not_optimize(await writer.finished);
   };
 }).args({ backend: dictionaryWriters.map(({ backend }) => backend) });
+
+const bufferedWriters = kernels.filter(({ writeLz4FrameParallel }) => writeLz4FrameParallel !== undefined);
+if (bufferedWriters.length) {
+  bench("lz4 buffered preset writer / $backend $mode $workers", function* (
+    state: BenchState<{ backend: Native["backend"]; mode: "independent" | "linked"; workers: number }>,
+  ) {
+    const write = byName.get(state.get("backend"))!.writeLz4FrameParallel!;
+    const options = { dictionary, blockMode: state.get("mode"), workers: state.get("workers") };
+    yield () => do_not_optimize(write(dictionaryPlain, dictionaryPlain.length + 128, options));
+  }).args({ backend: bufferedWriters.map(({ backend }) => backend), mode: ["independent", "linked"], workers: [1, 4] });
+}
 
 try {
   await report();

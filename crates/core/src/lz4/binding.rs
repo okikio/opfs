@@ -526,7 +526,7 @@ fn write_receipt(step: super::EncodeStep, work: super::EncodeProgress) -> [u8; W
     receipt
 }
 
-/// Write one complete independent frame for the C and Node-API adapters.
+/// Write one complete frame without a preset for the C and Node-API adapters.
 /// # Errors
 /// Refuses invalid descriptor values, insufficient output, and failed workers. A failed call
 /// publishes no receipt, and may leave earlier packets in the destination.
@@ -540,10 +540,31 @@ pub fn write_parallel(
     size: u32,
     workers: u32,
 ) -> Result<([u8; WRITE_RECEIPT_BYTES], usize), i32> {
-    use super::encode_frame_parallel;
+    admit_writer_options(block_bytes, flags, size)?;
+    write_parallel_with_dictionary(input, output, block_bytes, blocks, flags, size, workers, 0, &[])
+}
+
+/// Write one complete frame while borrowing preset bytes until the scoped workers join.
+///
+/// # Errors
+/// Refuses invalid writer limits, dictionary metadata, and failed workers.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[allow(clippy::too_many_arguments, reason = "Matches the numeric LZ4 writer ABI")]
+pub fn write_parallel_with_dictionary(
+    input: &[u8],
+    output: &mut [u8],
+    block_bytes: u32,
+    blocks: u32,
+    flags: u32,
+    size: u32,
+    workers: u32,
+    id: u32,
+    preset: &[u8],
+) -> Result<([u8; WRITE_RECEIPT_BYTES], usize), i32> {
     if u32::try_from(input.len()).is_err() || u32::try_from(output.len()).is_err() {
         return Err(-2);
     }
+    let (flags, dictionary) = writer_dictionary(flags, id, preset)?;
     let (options, linked) = writer_options(block_bytes, flags, size)?;
     let limits = EncodeLimits {
         input_bytes: input.len(),
@@ -551,16 +572,9 @@ pub fn write_parallel(
         blocks: blocks as usize,
     };
     let work = if linked {
-        super::encode_frame_parallel_linked(
-            input,
-            output,
-            options,
-            limits,
-            workers as usize,
-            EncodeDictionary { id: None, bytes: &[] },
-        )
+        super::encode_frame_parallel_linked(input, output, options, limits, workers as usize, dictionary)
     } else {
-        encode_frame_parallel(input, output, options, limits, workers as usize)
+        super::encode_frame_parallel_with_dictionary(input, output, options, limits, workers as usize, dictionary)
     }
     .map_err(parallel_encode_status)?;
     let step = super::EncodeStep {

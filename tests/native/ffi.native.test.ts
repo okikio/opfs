@@ -7,6 +7,7 @@ import { lz4DictionaryEquivalence, lz4FrameAdmission, lz4FrameEquivalence, lz4Fr
 import { lz4NativeDictionaries } from "./lz4-dictionary.ts";
 import { lz4SequenceEquivalence } from "./lz4-sequence.ts";
 import {
+  lz4BufferedPresetEquivalence,
   lz4DictionaryWriteEquivalence,
   lz4LinkedWriteEquivalence,
   lz4ParallelWriteEquivalence,
@@ -120,6 +121,16 @@ describe("C ABI kernels through this runtime's FFI", () => {
     expect(baseline.writeLz4FrameParallel).toBeUndefined();
     using native = createFfiNative(library, runtime, { lz4WriteParallel: true });
     await lz4ParallelWriteEquivalence(native);
+    expect(() =>
+      native.writeLz4FrameParallel!(new Uint8Array(), 16, {
+        dictionary: { id: 0, bytes: new Uint8Array() },
+      })
+    ).toThrow(TypeError);
+  });
+
+  it("writes buffered LZ4 preset frames", async () => {
+    using native = createFfiNative(library, await host(), { lz4WriteDictionaryParallel: true });
+    await lz4BufferedPresetEquivalence(native);
   });
 
   it("writes native LZ4 spans on threads through the optional C ABI", async () => {

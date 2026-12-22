@@ -276,6 +276,21 @@ export interface FfiSymbolsType {
     workers: number,
     receipt: Uint8Array,
   ): number;
+  opfs_lz4_frame_write_dictionary_parallel?(
+    input: Uint8Array,
+    length: number,
+    output: Uint8Array,
+    capacity: number,
+    blockBytes: number,
+    blocks: number,
+    flags: number,
+    size: number,
+    workers: number,
+    id: number,
+    preset: Uint8Array,
+    presetLength: number,
+    receipt: Uint8Array,
+  ): number;
   opfs_lz4_frame_read_parallel?(
     input: Uint8Array,
     length: number,
@@ -382,6 +397,7 @@ function definitions(
     readonly lz4Dictionary?: boolean;
     readonly lz4FrameParallel?: boolean;
     readonly lz4WriteParallel?: boolean;
+    readonly lz4WriteDictionaryParallel?: boolean;
     readonly lz4Sequence?: boolean;
     readonly lz4Write?: boolean;
     readonly lz4WriteDictionary?: boolean;
@@ -469,8 +485,16 @@ function definitions(
     ...(options.lz4FrameParallel
       ? { opfs_lz4_frame_read_parallel: shape([pointer, u32, pointer, u32, u32, u32, u32, pointer], i32) }
       : {}),
-    ...(options.lz4WriteParallel
+    ...(options.lz4WriteParallel || options.lz4WriteDictionaryParallel
       ? { opfs_lz4_frame_write_parallel: shape([pointer, u32, pointer, u32, u32, u32, u32, u32, u32, pointer], i32) }
+      : {}),
+    ...(options.lz4WriteDictionaryParallel
+      ? {
+        opfs_lz4_frame_write_dictionary_parallel: shape(
+          [pointer, u32, pointer, u32, u32, u32, u32, u32, u32, u32, pointer, u32, pointer],
+          i32,
+        ),
+      }
       : {}),
     opfs_lz4_measure: shape([pointer, size, size, size], i32),
     opfs_lz4_decode: shape([pointer, size, pointer, size, pointer, size], i32),
@@ -508,6 +532,7 @@ export function createFfiNative(
     readonly lz4Dictionary?: boolean;
     readonly lz4FrameParallel?: boolean;
     readonly lz4WriteParallel?: boolean;
+    readonly lz4WriteDictionaryParallel?: boolean;
     readonly lz4Sequence?: boolean;
     readonly lz4Write?: boolean;
     readonly lz4WriteDictionary?: boolean;
@@ -735,16 +760,20 @@ export function createFfiNative(
   });
 
   const writeFrame = symbols.opfs_lz4_frame_write_parallel;
+  const writeDictionaryFrame = symbols.opfs_lz4_frame_write_dictionary_parallel;
   const writeLz4FrameParallel: WriteLz4FrameParallel | undefined = writeFrame && ((source, limit, options) => {
     live();
-    const { bytes, capacity, blockBytes, maxBlocks, blocks, flags, size, workers } = admitLz4ParallelWriter(
+    const { bytes, capacity, blockBytes, maxBlocks, blocks, flags, size, workers, preset } = admitLz4ParallelWriter(
       source,
       limit,
       options,
     );
+    if (preset && !writeDictionaryFrame) {
+      throw new TypeError("The native LZ4 buffered writer does not support presets.");
+    }
     const target = new Uint8Array(capacity);
     const receipt = new Uint8Array(lz4WriteReceiptBytes);
-    const code = writeFrame(
+    const arguments_ = [
       toRequestBytes(bytes),
       bytes.length,
       target,
@@ -754,8 +783,11 @@ export function createFfiNative(
       flags,
       size,
       workers,
-      receipt,
-    );
+    ] as const;
+    const history = preset && toRequestBytes(preset.bytes);
+    const code = preset && history && writeDictionaryFrame
+      ? writeDictionaryFrame(...arguments_, preset.id, history, history.length, receipt)
+      : writeFrame(...arguments_, receipt);
     return lz4ParallelWrite(
       code,
       receipt,

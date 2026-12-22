@@ -703,7 +703,7 @@ pub unsafe extern "C" fn opfs_lz4_frame_read_parallel(
     })
 }
 
-/// Write one complete independent LZ4 frame with one to four workers. Returns 2 and writes the
+/// Write one complete LZ4 frame with one to four workers. Returns 2 and writes the
 /// 24-byte writer receipt only on success. The destination is scratch on failure.
 /// # Safety
 /// Source and destination must point to initialized, live, disjoint ranges of the stated extent.
@@ -723,16 +723,65 @@ pub unsafe extern "C" fn opfs_lz4_frame_write_parallel(
     workers: u32,
     receipt: *mut u8,
 ) -> i32 {
-    use opfs_core::lz4::binding::{WRITE_RECEIPT_BYTES, write_parallel};
+    if flags & 16 != 0 {
+        return RANGE;
+    }
+    // SAFETY: forwarding the documented spans and an empty preset.
+    unsafe {
+        opfs_lz4_frame_write_dictionary_parallel(
+            source,
+            length,
+            destination,
+            capacity,
+            block_bytes,
+            blocks,
+            flags,
+            size,
+            workers,
+            0,
+            core::ptr::null(),
+            0,
+            receipt,
+        )
+    }
+}
+
+/// Write one complete LZ4 frame with a borrowed preset of at most 64 KiB. Flag bit 4
+/// includes the dictionary ID in the frame. Returns 2 and writes the receipt only on success.
+///
+/// # Safety
+/// The source, destination and receipt follow [opfs_lz4_frame_write_parallel]. The preset
+/// must stay readable until the call returns, and must be disjoint from both writable ranges.
+/// A null preset pointer is allowed only for a zero-length preset.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_frame_write_dictionary_parallel(
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    block_bytes: u32,
+    blocks: u32,
+    flags: u32,
+    size: u32,
+    workers: u32,
+    id: u32,
+    preset: *const u8,
+    preset_length: u32,
+    receipt: *mut u8,
+) -> i32 {
+    use opfs_core::lz4::binding::{WRITE_RECEIPT_BYTES, write_parallel_with_dictionary};
     if length as usize > isize::MAX as usize
         || capacity as usize > isize::MAX as usize
+        || preset_length > 65536
         || (capacity != 0 && destination.is_null())
         || receipt.is_null()
     {
         return RANGE;
     }
     guard(|| {
-        let Some(bytes) = input(source, length as usize) else {
+        let (Some(bytes), Some(dictionary)) = (input(source, length as usize), input(preset, preset_length as usize))
+        else {
             return RANGE;
         };
         let output = if capacity == 0 {
@@ -741,7 +790,7 @@ pub unsafe extern "C" fn opfs_lz4_frame_write_parallel(
             // SAFETY: the caller owns an exclusive initialized range and keeps it live until all workers join.
             unsafe { std::slice::from_raw_parts_mut(destination, capacity as usize) }
         };
-        match write_parallel(bytes, output, block_bytes, blocks, flags, size, workers) {
+        match write_parallel_with_dictionary(bytes, output, block_bytes, blocks, flags, size, workers, id, dictionary) {
             Ok((info, _)) => {
                 // SAFETY: the caller owns an independent writable receipt of exactly the ABI extent.
                 unsafe { core::ptr::copy_nonoverlapping(info.as_ptr(), receipt, WRITE_RECEIPT_BYTES) };
