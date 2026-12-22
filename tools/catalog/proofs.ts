@@ -208,6 +208,18 @@ export const proofs: readonly ProofType[] = [
       "A caller-owned Rust frame reader validates independent and linked blocks, checksums, exact EOF and scratch limits against native LZ4 fixtures.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--no-default-features", "--lib", "lz4_frame"]],
   },
+  ...([
+    ["native_threads", "threads"],
+    ["native_simd_threads", "threads,native-simd"],
+  ] as const).map(([lane, features]): ProofType => ({
+    id: `lz4-frame-${lane.replaceAll("_", "-")}`,
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: [lane],
+    component: true,
+    scope:
+      "Cargo decodes admitted independent batches into disjoint output ranges with scoped workers, keeps linked frames sequential, and verifies footer, EOF and limits. This uses the existing LZ4 block kernel in both crate profiles.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", features, "lz4_frame_parallel"]],
+  })),
   {
     id: "lz4-frame-wasi",
     records: ["compression-lz4", "codec-lz4"],
@@ -222,7 +234,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["c_abi", "napi_rs"],
     component: true,
     scope:
-      "C ABI and Node-API frame consumers verify exact bytes, progression receipts, linked history, corruption and budgets.",
+      "C ABI and Node-API frame consumers verify exact bytes, streaming receipts, buffered native-thread reads, linked history, corruption and budgets.",
     commands: [
       ["mise", "run", "build:native"],
       [
@@ -230,7 +242,7 @@ export const proofs: readonly ProofType[] = [
         "--experimental-ffi",
         "--test",
         "--test-name-pattern",
-        "native LZ4 frames|LZ4 admission",
+        "native LZ4 frames|LZ4 admission|LZ4 parallel",
         "tests/native/ffi.native.test.ts",
         "tests/native/addon.native.test.ts",
       ],

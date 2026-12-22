@@ -134,6 +134,16 @@ each. Browser tests cover scalar and SIMD with raw, inline and gzip delivery, gr
 out-of-order replies. The same stream owns admission, checksum order, and disposal for both the transfer and shared
 memory transports.
 
+Cargo and the C ABI and Node-API bindings also decode independent blocks with up to four scoped native threads. The Rust
+reader admits batches of at most sixteen blocks, assigns disjoint destination spans, joins the native workers, and
+checks the accumulated plaintext and physical EOF. The managed adapters return only verified output. Tests include mixed
+compressed and stored blocks spanning several batches, zero-length blocks, corrupt footers, short destinations, and
+unsupported host buffers. WASI and the browser artifacts keep their existing scalar and Worker execution paths.
+
+The same 16 MiB independent fixture averaged 4.90, 4.54, and 4.88 ms through the C ABI at one, two, and four workers on
+Apple M1 Pro with Node 26.13.1. Node-API averaged 7.05, 6.94, and 6.80 ms. These measurements include the managed output
+allocation and all thread joins. The fixture showed limited scaling across worker counts.
+
 For a 16 MiB frame of sixteen independent 1 MiB blocks with repeated 257-byte patterns, a Mitata run on the same host
 measured 5.79 ms through private Wasm, 66.40 ms through one shared frame Worker, and 65.35, 65.49, and 70.11 ms through
 the shared block pool at one, two, and four Workers. The modules were compiled before sampling. The timings include

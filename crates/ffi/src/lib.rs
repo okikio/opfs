@@ -424,6 +424,48 @@ pub unsafe extern "C" fn opfs_lz4_frame_offer(
     })
 }
 
+/// Decode one complete LZ4 frame with one to four workers. Returns 2 and writes the
+/// receipt only on verified completion. Treat the destination as scratch on failure.
+/// # Safety
+/// Valid, disjoint source, destination and 32-byte receipt ranges must remain live until all
+/// workers join. The source must remain immutable. A zero-length source or output may be null.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_frame_read_parallel(
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    block_bytes: u32,
+    blocks: u32,
+    workers: u32,
+    receipt: *mut u8,
+) -> i32 {
+    use opfs_core::lz4::binding::{RECEIPT_BYTES, read_parallel};
+    if (capacity != 0 && destination.is_null()) || receipt.is_null() {
+        return RANGE;
+    }
+    guard(|| {
+        let Some(bytes) = input(source, length as usize) else {
+            return RANGE;
+        };
+        // SAFETY: nonempty destination is an exclusive caller range until the scoped workers join.
+        let output = if capacity == 0 {
+            &mut []
+        } else {
+            unsafe { std::slice::from_raw_parts_mut(destination, capacity as usize) }
+        };
+        match read_parallel(bytes, output, block_bytes, blocks, workers) {
+            Ok((info, _)) => {
+                // SAFETY: the receipt is a distinct destination of the fixed ABI width.
+                unsafe { core::ptr::copy_nonoverlapping(info.as_ptr(), receipt, RECEIPT_BYTES) };
+                2
+            }
+            Err(code) => code,
+        }
+    })
+}
+
 /// Measures one LZ4 block at `ptr` that follows `history` bytes of earlier output, without writing it. Returns the
 /// decoded size, `opfs_core::lz4::ERROR_BASE - e` for block error `e`, [`RANGE`] or [`PANIC`].
 #[unsafe(no_mangle)]
@@ -924,6 +966,51 @@ pub unsafe extern "C" fn opfs_s3_check(frame: *const u8, length: usize) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+    #[test]
+    fn lz4_frame_parallel_ffi_publishes_receipt_only_after_footer_verification() {
+        // liblz4's empty independent frame with a content checksum.
+        let mut source = [
+            0x04, 0x22, 0x4d, 0x18, 0x64, 0x40, 0xa7, 0, 0, 0, 0, 0x05, 0x5d, 0xcc, 0x02,
+        ];
+        let mut receipt = [0xa5; 32];
+        let size = source.len() as u32;
+        // SAFETY: source and receipt are disjoint caller-owned spans. Zero output capacity permits a null destination.
+        unsafe {
+            assert_eq!(
+                opfs_lz4_frame_read_parallel(
+                    source.as_ptr(),
+                    size,
+                    core::ptr::null_mut(),
+                    0,
+                    65536,
+                    4,
+                    2,
+                    receipt.as_mut_ptr()
+                ),
+                2
+            );
+            assert_eq!(u32::from_le_bytes(receipt[..4].try_into().unwrap()), size);
+            assert_eq!(u32::from_le_bytes(receipt[4..8].try_into().unwrap()), 0);
+            receipt.fill(0xa5);
+            source[14] ^= 1;
+            assert_eq!(
+                opfs_lz4_frame_read_parallel(
+                    source.as_ptr(),
+                    size,
+                    core::ptr::null_mut(),
+                    0,
+                    65536,
+                    4,
+                    2,
+                    receipt.as_mut_ptr()
+                ),
+                -12
+            );
+        }
+        assert_eq!(receipt, [0xa5; 32]);
+    }
 
     #[test]
     fn deflate_stream_checks_eof_and_rejects_stale_handles() {

@@ -3,7 +3,7 @@ import process from "node:process";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createFfiNative, type FfiHostType } from "#src/native/ffi.ts";
-import { lz4FrameAdmission, lz4FrameEquivalence } from "./lz4-frame.ts";
+import { lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
 import { equivalence } from "./kernels.ts";
 import {
   deflateEquivalence,
@@ -54,6 +54,14 @@ describe("C ABI kernels through this runtime's FFI", () => {
     expect(frame.offer).toBeUndefined();
     using admitted = createFfiNative(library, runtime, { lz4FrameAdmission: true });
     await lz4FrameAdmission(admitted);
+  });
+
+  it("verifies native LZ4 parallel frames through the opt-in C ABI symbol", async () => {
+    const runtime = await host();
+    using baseline = createFfiNative(library, runtime);
+    expect(baseline.readLz4FrameParallel).toBeUndefined();
+    using native = createFfiNative(library, runtime, { lz4FrameParallel: true });
+    await lz4FrameParallel(native);
   });
 
   it("decodes exact buffered raw, zlib and gzip streams", async () => {

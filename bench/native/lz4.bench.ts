@@ -15,6 +15,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { createLz4Decoder, type Lz4OptionsType } from "#src/codec/lz4/mod.ts";
 import type { Native } from "#src/native/types.ts";
 import fixtures from "#tests/fixtures/lz4/independent.json" with { type: "json" };
+import independent from "#tests/fixtures/lz4/parallel.json" with { type: "json" };
 import { type BenchState, report } from "#bench/harness/result.ts";
 import { backends } from "./backends.ts";
 
@@ -43,7 +44,7 @@ async function decode(
   return size;
 }
 
-const kernels = await backends({ lz4FrameAdmission: true });
+const kernels = await backends({ lz4FrameAdmission: true, lz4FrameParallel: true });
 const byName = new Map(kernels.map((native) => [native.backend, native]));
 const names = ["independent", "dependent", "block7"] as const;
 
@@ -90,6 +91,18 @@ bench("lz4 frame ABI / $name $backend", function* (
     do_not_optimize(total);
   };
 }).args({ name: [...names], backend: frameBackends.map(({ backend }) => backend) });
+
+const threaded = kernels.filter(({ readLz4FrameParallel }) => readLz4FrameParallel !== undefined);
+if (threaded.length) {
+  const wire = decodeBase64(independent.wire);
+  bench("lz4 buffered native / $backend $workers", function* (
+    state: BenchState<{ backend: Native["backend"]; workers: number }>,
+  ) {
+    const read = byName.get(state.get("backend"))!.readLz4FrameParallel!;
+    const workers = state.get("workers");
+    yield () => do_not_optimize(read(wire, independent.decoded, { workers }));
+  }).args({ backend: threaded.map(({ backend }) => backend), workers: [1, 2, 4] });
+}
 
 try {
   await report();

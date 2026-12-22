@@ -260,3 +260,138 @@ fn lz4_frame_owned_workspace_waits_for_actual_blocks() {
     assert!(frame.decoded.view().len() <= 65536);
     assert_eq!(frame.history.view().len(), 65536);
 }
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+mod parallel {
+    use super::*;
+    use crate::lz4::{ParallelFrameError, decode_frame_parallel, xxh32};
+
+    #[test]
+    fn lz4_frame_parallel_matches_independent_frames_and_linked_fallback() {
+        for (profile, wire, plain) in fixtures() {
+            let mut output = vec![0xa5; plain.len() + 19];
+            for workers in 1..=4 {
+                output.fill(0xa5);
+                let mut scalar = FrameDecoder::owned(limits(&wire, &plain));
+                let mut oracle = vec![0; plain.len()];
+                assert_eq!(scalar.step(&wire, &mut oracle, true).unwrap().status, FrameStatus::Done);
+                let receipt = decode_frame_parallel(&wire, &mut output, limits(&wire, &plain), workers).unwrap();
+                assert_eq!(receipt, scalar.progress(), "{profile} / {workers}");
+                assert_eq!(output[..plain.len()], plain, "{profile} / {workers}");
+                assert!(output[plain.len()..].iter().all(|&byte| byte == 0xa5));
+            }
+        }
+    }
+
+    /// Combine the CLI's independently encoded compressed and stored blocks beyond one native batch.
+    fn multi_batch() -> (Vec<u8>, Vec<u8>) {
+        let (_, independent, plain) = fixtures().find(|(name, _, _)| *name == "independent").unwrap();
+        let (_, stored, literal) = fixtures().find(|(name, _, _)| *name == "stored").unwrap();
+        // Both source frames have a 15-byte descriptor and a checksum after each encoded block.
+        let first_length = u32::from_le_bytes(independent[15..19].try_into().unwrap()) as usize;
+        let mut wire = independent[..15].to_vec();
+        let mut decoded = Vec::new();
+        for index in 0..35 {
+            match index % 3 {
+                0 => {
+                    wire.extend_from_slice(&stored[15..stored.len() - 8]);
+                    decoded.extend_from_slice(&literal);
+                }
+                1 => {
+                    wire.extend_from_slice(&0x8000_0000u32.to_le_bytes());
+                    wire.extend_from_slice(&xxh32(&[]).to_le_bytes());
+                }
+                _ => {
+                    wire.extend_from_slice(&independent[15..23 + first_length]);
+                    decoded.extend_from_slice(&plain[..65536]);
+                }
+            }
+        }
+        wire[6..14].copy_from_slice(&(decoded.len() as u64).to_le_bytes());
+        wire[14] = (xxh32(&wire[4..14]) >> 8) as u8;
+        wire.extend_from_slice(&0u32.to_le_bytes());
+        wire.extend_from_slice(&xxh32(&decoded).to_le_bytes());
+        (wire, decoded)
+    }
+
+    #[test]
+    fn lz4_frame_parallel_keeps_batch_order_and_preserves_output_tail() {
+        let (wire, plain) = multi_batch();
+        let budget = FrameLimits {
+            blocks: 35,
+            ..limits(&wire, &plain)
+        };
+        let mut output = vec![0xa5; plain.len() + 31];
+        let receipt = decode_frame_parallel(&wire, &mut output, budget, 4).unwrap();
+        assert_eq!(&output[..receipt.decoded_bytes], plain);
+        assert_eq!(receipt.blocks, 35);
+        assert_eq!(receipt.verified_blocks, 35);
+        assert!(output[plain.len()..].iter().all(|&byte| byte == 0xa5));
+
+        let mut corrupt = wire.clone();
+        corrupt[19] ^= 1;
+        output.fill(0xa5);
+        assert_eq!(
+            decode_frame_parallel(&corrupt, &mut output, budget, 4),
+            Err(FrameError::BlockChecksum.into())
+        );
+        assert!(output.iter().all(|&byte| byte == 0xa5));
+        assert_eq!(
+            decode_frame_parallel(&wire, &mut output, FrameLimits { blocks: 15, ..budget }, 4),
+            Err(FrameError::Budget.into())
+        );
+        assert!(output.iter().all(|&byte| byte == 0xa5));
+    }
+
+    #[test]
+    fn lz4_frame_parallel_rejects_bad_footer_budgets_and_destinations() {
+        let (_, mut wire, plain) = fixtures().find(|(name, _, _)| *name == "independent").unwrap();
+        let budget = FrameLimits {
+            input_bytes: wire.len() + 1,
+            ..limits(&wire, &plain)
+        };
+        let mut output = vec![0; plain.len()];
+        assert_eq!(
+            decode_frame_parallel(&wire, &mut output, budget, 0),
+            Err(ParallelFrameError::WorkerCount)
+        );
+        assert_eq!(
+            decode_frame_parallel(&wire, &mut output, budget, 5),
+            Err(ParallelFrameError::WorkerCount)
+        );
+        assert_eq!(
+            decode_frame_parallel(&wire, &mut output[..plain.len() - 1], budget, 2),
+            Err(FrameError::Scratch.into())
+        );
+        assert_eq!(
+            decode_frame_parallel(
+                &wire,
+                &mut output,
+                FrameLimits {
+                    decoded_bytes: 65535,
+                    ..budget
+                },
+                2
+            ),
+            Err(FrameError::Budget.into())
+        );
+        for end in [0, 4, 6, 14, 19, wire.len() - 1] {
+            assert_eq!(
+                decode_frame_parallel(&wire[..end], &mut output, budget, 2),
+                Err(FrameError::Truncated.into()),
+                "{end}"
+            );
+        }
+        *wire.last_mut().unwrap() ^= 1;
+        assert_eq!(
+            decode_frame_parallel(&wire, &mut output, budget, 2),
+            Err(FrameError::ContentChecksum.into())
+        );
+        *wire.last_mut().unwrap() ^= 1;
+        wire.push(0);
+        assert_eq!(
+            decode_frame_parallel(&wire, &mut output, budget, 2),
+            Err(FrameError::Trailing.into())
+        );
+    }
+}

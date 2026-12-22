@@ -171,3 +171,44 @@ fn status(error: FrameError) -> i32 {
         FrameError::Block(error) => ERROR_BASE - i32::from(error as u8),
     }
 }
+
+/// Maximum output allocation made by a managed buffered frame adapter.
+pub const MAX_BUFFERED_OUTPUT: u32 = 64 * 1024 * 1024;
+
+/// Decode one complete frame for the C and Node-API adapters. A refused call publishes no receipt.
+/// # Errors
+/// Refuses invalid limits, failed workers and ordinary frame errors.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub fn read_parallel(
+    input: &[u8],
+    output: &mut [u8],
+    block_bytes: u32,
+    blocks: u32,
+    workers: u32,
+) -> Result<([u8; RECEIPT_BYTES], usize), i32> {
+    use super::{ParallelFrameError, decode_frame_parallel};
+    if !(1..=4 * 1024 * 1024).contains(&block_bytes)
+        || u32::try_from(input.len()).is_err()
+        || u32::try_from(output.len()).is_err()
+    {
+        return Err(-2);
+    }
+    let limits = FrameLimits {
+        input_bytes: input.len(),
+        decoded_bytes: output.len(),
+        block_bytes: block_bytes as usize,
+        blocks: blocks as usize,
+    };
+    let progress = decode_frame_parallel(input, output, limits, workers as usize).map_err(|error| match error {
+        ParallelFrameError::Frame(error) => status(error),
+        ParallelFrameError::WorkerCount => -2,
+        ParallelFrameError::Worker => -14,
+    })?;
+    let written = progress.decoded_bytes;
+    let step = FrameStep {
+        read: input.len(),
+        written,
+        status: FrameStatus::Done,
+    };
+    Ok((receipt(step, progress), written))
+}

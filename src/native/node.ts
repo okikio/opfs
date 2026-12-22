@@ -49,9 +49,12 @@ import {
   admitLz4Frame,
   admitLz4FrameStep,
   admitLz4Grant,
+  admitLz4Parallel,
   type CreateLz4FrameDecoder,
   lz4FrameOffer,
   lz4FrameStep,
+  lz4ParallelFrame,
+  type ReadLz4FrameParallel,
 } from "./lz4.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
@@ -76,6 +79,15 @@ export interface NodeAddon {
   /** Validates one bounded S3 frame. */
   s3Check?(frame: Uint8Array): number;
   s3PlanUpload?(frame: Uint8Array): number | Uint8Array;
+  lz4FrameReadParallel?(
+    source: ArrayBuffer,
+    offset: number,
+    length: number,
+    capacity: number,
+    blockBytes: number,
+    blocks: number,
+    workers: number,
+  ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
   readonly Lz4Frame?: new (source: number, output: number, blockBytes: number, blocks: number) => {
     step(
       input: Uint8Array,
@@ -308,6 +320,26 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
       return result;
     });
 
+  const readFrame = addon.lz4FrameReadParallel;
+  const readLz4FrameParallel: ReadLz4FrameParallel | undefined = readFrame && ((source, limit, options) => {
+    const { bytes, capacity, blockBytes, blocks, workers } = admitLz4Parallel(source, limit, options);
+    const input = toRequestBytes(bytes);
+    const { status, receipt, bytes: output } = readFrame.call(
+      addon,
+      input.buffer,
+      input.byteOffset,
+      input.byteLength,
+      capacity,
+      blockBytes,
+      blocks,
+      workers,
+    );
+    return lz4ParallelFrame(status, receipt, input.byteLength, capacity, (written) => {
+      if (written !== output.length) throw new TypeError("Invalid native LZ4 output extent.");
+      return output;
+    });
+  });
+
   const Frame = addon.Lz4Frame;
   const createLz4FrameDecoder: CreateLz4FrameDecoder | undefined = Frame && ((limits) => {
     const frame = new Frame(...admitLz4Frame(limits));
@@ -344,6 +376,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   return {
     backend: "node",
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
+    ...(readLz4FrameParallel ? { readLz4FrameParallel } : {}),
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),
     ...(createZlibDictionaryDecoder ? { createZlibDictionaryDecoder } : {}),

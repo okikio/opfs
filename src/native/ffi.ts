@@ -51,11 +51,14 @@ import {
   admitLz4Frame,
   admitLz4FrameStep,
   admitLz4Grant,
+  admitLz4Parallel,
   type CreateLz4FrameDecoder,
   lz4FrameOffer,
   lz4FrameOfferBytes,
   lz4FrameReceiptBytes,
   lz4FrameStep,
+  lz4ParallelFrame,
+  type ReadLz4FrameParallel,
 } from "./lz4.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
@@ -195,6 +198,16 @@ export interface FfiSymbolsType {
     grant: number,
     receipt: Uint8Array,
   ): number;
+  opfs_lz4_frame_read_parallel?(
+    input: Uint8Array,
+    length: number,
+    output: Uint8Array,
+    capacity: number,
+    blockBytes: number,
+    blocks: number,
+    workers: number,
+    receipt: Uint8Array,
+  ): number;
   opfs_lz4_measure(block: Uint8Array, length: number, history: number, maximum: number): number;
   /** Decodes one LZ4 block into `out`. Returns 0 or a negative status. */
   opfs_lz4_decode(
@@ -288,6 +301,7 @@ function definitions(
     readonly deflateStreaming?: boolean;
     readonly lz4Frame?: boolean;
     readonly lz4FrameAdmission?: boolean;
+    readonly lz4FrameParallel?: boolean;
     readonly deflateGzipMembers?: boolean;
     readonly zlibDictionary?: boolean;
     readonly zlibDictionaryWrite?: boolean;
@@ -351,6 +365,9 @@ function definitions(
     ...(options.lz4FrameAdmission
       ? { opfs_lz4_frame_offer: shape([u32, pointer, u32, pointer, u32, u32, u32, pointer], i32) }
       : {}),
+    ...(options.lz4FrameParallel
+      ? { opfs_lz4_frame_read_parallel: shape([pointer, u32, pointer, u32, u32, u32, u32, pointer], i32) }
+      : {}),
     opfs_lz4_measure: shape([pointer, size, size, size], i32),
     opfs_lz4_decode: shape([pointer, size, pointer, size, pointer, size], i32),
     opfs_bzip_open: shape([u32], u32),
@@ -365,6 +382,7 @@ function definitions(
  * Opens the library at `path` with the host's FFI. Throws when the protocol differs.
  * Options such as `xz`, `deflate` and `deflateWriteFixedParallel` require their symbols at load time.
  * Use `lz4FrameAdmission` for a decoder whose caller reserves each block before it expands.
+ * Use `lz4FrameParallel` to load the complete-frame reader with scoped native workers.
  * `lz4Frame` also works with libraries that only expose the original frame reader.
  */
 export function createFfiNative(
@@ -380,6 +398,7 @@ export function createFfiNative(
     readonly deflateStreaming?: boolean;
     readonly lz4Frame?: boolean;
     readonly lz4FrameAdmission?: boolean;
+    readonly lz4FrameParallel?: boolean;
     readonly deflateGzipMembers?: boolean;
     readonly zlibDictionary?: boolean;
     readonly zlibDictionaryWrite?: boolean;
@@ -586,6 +605,22 @@ export function createFfiNative(
       return written === length ? output : output.slice(0, written);
     });
 
+  const readFrame = symbols.opfs_lz4_frame_read_parallel;
+  const readLz4FrameParallel: ReadLz4FrameParallel | undefined = readFrame && ((source, limit, options) => {
+    live();
+    const { bytes, capacity, blockBytes, blocks, workers } = admitLz4Parallel(source, limit, options);
+    const target = new Uint8Array(capacity);
+    const receipt = new Uint8Array(lz4FrameReceiptBytes);
+    const code = readFrame(toRequestBytes(bytes), bytes.length, target, capacity, blockBytes, blocks, workers, receipt);
+    return lz4ParallelFrame(
+      code,
+      receipt,
+      bytes.length,
+      capacity,
+      (written) => written === capacity ? target : target.slice(0, written),
+    );
+  });
+
   const openFrame = symbols.opfs_lz4_frame_open;
   const stepFrame = symbols.opfs_lz4_frame_step;
   const offerFrame = symbols.opfs_lz4_frame_offer;
@@ -647,6 +682,7 @@ export function createFfiNative(
   return {
     backend: "ffi",
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
+    ...(readLz4FrameParallel ? { readLz4FrameParallel } : {}),
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),
     ...(createZlibDictionaryDecoder ? { createZlibDictionaryDecoder } : {}),

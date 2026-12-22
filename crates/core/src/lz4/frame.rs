@@ -2,7 +2,7 @@
 
 use super::{Lz4Error, XxHash32, sequences, xxh32};
 
-const MAGIC: [u8; 4] = 0x184d_2204u32.to_le_bytes();
+pub(super) const MAGIC: [u8; 4] = 0x184d_2204u32.to_le_bytes();
 const WINDOW: usize = 65536;
 
 /// Admission for one LZ4 frame. Input and decoded budgets cover the whole frame.
@@ -335,22 +335,14 @@ impl<'a> FrameDecoder<'a> {
                     if !fill(&mut self.field[..6], input, &mut read, &mut self.filled) {
                         break FrameStatus::Input;
                     }
-                    let [flags, sizes] = [self.field[4], self.field[5]];
-                    let code = sizes >> 4;
-                    if flags >> 6 != 1 || flags & 2 != 0 || sizes & 0x8f != 0 || !(4..=7).contains(&code) {
-                        return Err(FrameError::Header);
-                    }
-                    if (1usize << (8 + 2 * code)) > self.limits.block_bytes {
-                        return Err(FrameError::Budget);
-                    }
-                    let length = 7 + usize::from(flags & 8 != 0) * 8 + usize::from(flags & 1 != 0) * 4;
+                    let length = descriptor_length(self.field[4], self.field[5], self.limits.block_bytes)?;
                     self.phase = Phase::Descriptor(length);
                 }
                 Phase::Descriptor(length) => {
                     if !fill(&mut self.field[..length], input, &mut read, &mut self.filled) {
                         break FrameStatus::Input;
                     }
-                    self.descriptor(length)?;
+                    self.progress.header = Some(descriptor(&self.field[..length], self.limits.decoded_bytes)?);
                     self.filled = 0;
                     self.phase = Phase::BlockSize;
                 }
@@ -448,29 +440,6 @@ impl<'a> FrameDecoder<'a> {
         self.progress.header.expect("verified LZ4 descriptor")
     }
 
-    fn descriptor(&mut self, length: usize) -> Result<(), FrameError> {
-        if self.field[length - 1] != (xxh32(&self.field[4..length - 1]) >> 8) as u8 {
-            return Err(FrameError::HeaderChecksum);
-        }
-        let flags = self.field[4];
-        if flags & 1 != 0 {
-            return Err(FrameError::Dictionary);
-        }
-        let content_size =
-            (flags & 8 != 0).then(|| u64::from_le_bytes(self.field[6..14].try_into().expect("LZ4 content size")));
-        if content_size.is_some_and(|size| size > self.limits.decoded_bytes as u64) {
-            return Err(FrameError::Budget);
-        }
-        self.progress.header = Some(FrameHeader {
-            independent: flags & 32 != 0,
-            block_checksum: flags & 16 != 0,
-            content_checksum: flags & 4 != 0,
-            block_bytes: 1usize << (8 + 2 * (self.field[5] >> 4)),
-            content_size,
-        });
-        Ok(())
-    }
-
     /// Check the encoded extent before allocating block storage.
     fn block_size(&mut self, read: usize) -> Result<(), FrameError> {
         let encoded = self.word();
@@ -484,17 +453,8 @@ impl<'a> FrameDecoder<'a> {
             }
             return Ok(());
         }
-        if self.progress.blocks >= self.limits.blocks {
-            return Err(FrameError::Budget);
-        }
-        let length = (encoded & 0x7fff_ffff) as usize;
-        if length > header.block_bytes {
-            return Err(FrameError::BlockSize);
-        }
         let remaining = self.limits.input_bytes - self.progress.input_bytes - read;
-        if length + usize::from(header.block_checksum) * 4 > remaining {
-            return Err(FrameError::Budget);
-        }
+        let length = block_length(encoded, header, self.progress.blocks, self.limits.blocks, remaining)?;
         self.encoded.reserve(length)?;
         self.phase = Phase::Payload {
             stored: encoded >> 31 != 0,
@@ -504,14 +464,7 @@ impl<'a> FrameDecoder<'a> {
     }
 
     fn check_size(&self) -> Result<(), FrameError> {
-        if self
-            .header()
-            .content_size
-            .is_some_and(|size| size != self.progress.decoded_bytes as u64)
-        {
-            return Err(FrameError::ContentSize);
-        }
-        Ok(())
+        check_size(self.header(), self.progress.decoded_bytes)
     }
 
     /// Validate the block and decoded extent before requesting an aggregate grant.
@@ -523,15 +476,7 @@ impl<'a> FrameDecoder<'a> {
         } else {
             sequences(input, self.history_length, header.block_bytes, None).map_err(FrameError::Block)?
         };
-        if header
-            .content_size
-            .is_some_and(|declared| size as u64 > declared - self.progress.decoded_bytes as u64)
-        {
-            return Err(FrameError::ContentSize);
-        }
-        if size > self.limits.decoded_bytes - self.progress.decoded_bytes {
-            return Err(FrameError::Budget);
-        }
+        admit_decoded(header, self.progress.decoded_bytes, self.limits.decoded_bytes, size)?;
         self.phase = Phase::Admission { stored, length, size };
         Ok(())
     }
@@ -599,6 +544,84 @@ impl FrameDecoder<'static> {
             history: Buffer::Owned(self.history.view().to_vec()),
         }
     }
+}
+
+/// Check fixed flags before any reader interprets optional descriptor fields.
+pub(super) fn descriptor_length(flags: u8, sizes: u8, maximum: usize) -> Result<usize, FrameError> {
+    let code = sizes >> 4;
+    if flags >> 6 != 1 || flags & 2 != 0 || sizes & 0x8f != 0 || !(4..=7).contains(&code) {
+        return Err(FrameError::Header);
+    }
+    if (1usize << (8 + 2 * code)) > maximum {
+        return Err(FrameError::Budget);
+    }
+    Ok(7 + usize::from(flags & 8 != 0) * 8 + usize::from(flags & 1 != 0) * 4)
+}
+
+/// Parse a complete descriptor whose fixed flags admitted its length.
+pub(super) fn descriptor(bytes: &[u8], decoded_limit: usize) -> Result<FrameHeader, FrameError> {
+    let length = bytes.len();
+    if bytes[length - 1] != (xxh32(&bytes[4..length - 1]) >> 8) as u8 {
+        return Err(FrameError::HeaderChecksum);
+    }
+    let flags = bytes[4];
+    if flags & 1 != 0 {
+        return Err(FrameError::Dictionary);
+    }
+    let content_size =
+        (flags & 8 != 0).then(|| u64::from_le_bytes(bytes[6..14].try_into().expect("complete LZ4 content size")));
+    if content_size.is_some_and(|size| size > decoded_limit as u64) {
+        return Err(FrameError::Budget);
+    }
+    Ok(FrameHeader {
+        independent: flags & 32 != 0,
+        block_checksum: flags & 16 != 0,
+        content_checksum: flags & 4 != 0,
+        block_bytes: 1usize << (8 + 2 * (bytes[5] >> 4)),
+        content_size,
+    })
+}
+
+/// Admit encoded block bytes and the optional checksum, after excluding the end marker.
+pub(super) fn block_length(
+    encoded: u32,
+    header: FrameHeader,
+    blocks: usize,
+    limit: usize,
+    remaining: usize,
+) -> Result<usize, FrameError> {
+    if blocks >= limit {
+        return Err(FrameError::Budget);
+    }
+    let length = (encoded & 0x7fff_ffff) as usize;
+    if length > header.block_bytes {
+        return Err(FrameError::BlockSize);
+    }
+    if length + usize::from(header.block_checksum) * 4 > remaining {
+        return Err(FrameError::Budget);
+    }
+    Ok(length)
+}
+
+/// Check cumulative plaintext before work or destination allocation.
+pub(super) fn admit_decoded(header: FrameHeader, decoded: usize, limit: usize, size: usize) -> Result<(), FrameError> {
+    if header
+        .content_size
+        .is_some_and(|declared| size as u64 > declared - decoded as u64)
+    {
+        return Err(FrameError::ContentSize);
+    }
+    if size > limit - decoded {
+        return Err(FrameError::Budget);
+    }
+    Ok(())
+}
+
+pub(super) fn check_size(header: FrameHeader, decoded: usize) -> Result<(), FrameError> {
+    if header.content_size.is_some_and(|size| size != decoded as u64) {
+        return Err(FrameError::ContentSize);
+    }
+    Ok(())
 }
 
 /// Fill one bounded field or block without borrowing the input span across calls.

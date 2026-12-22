@@ -219,6 +219,32 @@ completed output into owned chunks before reuse and emits it in order. The brows
 memory are acquired only for compressed independent blocks. Linked frames use the sequential parser, and stored blocks
 are read directly. The stream retires its entire arena on EOF, cancellation or failure.
 
+## Decode a complete frame on native threads
+
+Cargo consumers can enable the `threads` feature and call `opfs_core::lz4::decode_frame_parallel`. Pass the complete
+encoded frame, a caller-owned output span, the ordinary `FrameLimits`, and a worker count from one to four. The reader
+admits at most sixteen blocks per batch and hands scoped threads disjoint output ranges. It joins those threads before
+hashing or accessing the destination. Linked frames and the one-worker setting reuse the sequential frame reader. Output
+is scratch after a failure. A successful `FrameProgress` confirms EOF, the footer, and the valid decoded prefix.
+
+A thread-enabled Node-API addon exposes `native.readLz4FrameParallel`. For C ABI consumers, enable the optional symbol
+with `createFfiNative(library, host, { lz4FrameParallel: true })`. Both managed adapters require an explicit output
+capacity up to 64 MiB and return owned bytes only after verification. The call blocks until the workers join. Use the
+streaming adapters for incremental output or off-thread host execution.
+
+```ts
+import type { Native } from "@okikio/opfs/native/types";
+
+export function decodeFrame(native: Native, wire: Uint8Array, capacity: number) {
+  if (!native.readLz4FrameParallel) throw new TypeError("This build lacks native LZ4 thread support.");
+  return native.readLz4FrameParallel(wire, capacity, { workers: 2 }).bytes;
+}
+```
+
+The C export `opfs_lz4_frame_read_parallel` borrows the immutable source and writable destination for the duration of
+one call. They must be disjoint from each other and from the writable 32-byte receipt. It writes the receipt and returns
+status 2 only after successful completion. Discard the destination on a negative status.
+
 ## Use the native frame reader
 
 Cargo consumers can open `opfs_core::lz4::FrameDecoder` with borrowed encoded-block, plaintext-block and history

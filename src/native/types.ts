@@ -18,13 +18,15 @@ import type {
   ZlibDictionaryParallelWrite,
 } from "./deflate.ts";
 
-import type { CreateLz4FrameDecoder } from "./lz4.ts";
+import type { CreateLz4FrameDecoder, ReadLz4FrameParallel } from "./lz4.ts";
 export type {
   CreateLz4FrameDecoder,
   Lz4FrameDecoderType,
   Lz4FrameLimitsType,
   Lz4FrameOfferType,
   Lz4FrameStepType,
+  Lz4ParallelFrameOptionsType,
+  ReadLz4FrameParallel,
 } from "./lz4.ts";
 
 /** An incremental check or digest that follows a message in chunks. */
@@ -189,6 +191,8 @@ export interface Native {
   readonly lz4?: Lz4Kernel;
   /** Opens a bounded native modern LZ4 frame reader, when the artifact exposes it. */
   readonly createLz4FrameDecoder?: CreateLz4FrameDecoder;
+  /** Reads a complete LZ4 frame with native scoped workers if the binding supports it. */
+  readonly readLz4FrameParallel?: ReadLz4FrameParallel;
   /** The BZip2 block phases. Without it, `createBzipDecoder` runs its TypeScript loops. */
   readonly bzip?: BzipKernel;
   /** The LZMA symbol loop. Without it, `createLzmaDecoder` runs its TypeScript loop. */

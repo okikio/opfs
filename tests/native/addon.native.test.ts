@@ -4,7 +4,7 @@ import process from "node:process";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
-import { lz4FrameAdmission, lz4FrameEquivalence } from "./lz4-frame.ts";
+import { lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
 import { equivalence } from "./kernels.ts";
 import {
   deflateEquivalence,
@@ -31,6 +31,15 @@ describe("Node-API addon kernels", () => {
     const native = createNodeNative(addon());
     await lz4FrameEquivalence(native);
     await lz4FrameAdmission(native);
+  });
+
+  it("verifies native LZ4 parallel frames and refuses shared backing at the raw addon boundary", async () => {
+    const binding = addon();
+    await lz4FrameParallel(createNodeNative(binding));
+    const read = binding.lz4FrameReadParallel!;
+    expect(() => read(new SharedArrayBuffer(1) as unknown as ArrayBuffer, 0, 1, 1, 65536, 4, 2))
+      .toThrow("ArrayBuffer");
+    expect(read(new ArrayBuffer(1), 0, 1, 1, 65536, 4, 5).status).toBe(-2);
   });
 
   it("decodes exact buffered raw, zlib and gzip streams", async () => {

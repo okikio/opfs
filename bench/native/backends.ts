@@ -23,7 +23,10 @@ const library = join(
 
 /** The backends this run can load. */
 export async function backends(
-  options?: Pick<NonNullable<Parameters<typeof createFfiNative>[2]>, "lz4Frame" | "lz4FrameAdmission">,
+  options?: Pick<
+    NonNullable<Parameters<typeof createFfiNative>[2]>,
+    "lz4Frame" | "lz4FrameAdmission" | "lz4FrameParallel"
+  >,
 ): Promise<Native[]> {
   const result: Native[] = [
     pure,

@@ -1,5 +1,7 @@
 /** Full-frame parity shared by the C ABI, Node-API and Wasm consumer tests. @module */
 import { readFile } from "node:fs/promises";
+import { decodeBase64 } from "@std/encoding/base64";
+import independent from "#tests/fixtures/lz4/parallel.json" with { type: "json" };
 import { expect } from "@std/expect";
 import type { Native } from "#src/native/types.ts";
 import type { Lz4FrameOfferType, Lz4FrameStepType } from "#src/native/lz4.ts";
@@ -96,4 +98,43 @@ export async function lz4FrameAdmission(native: Native): Promise<void> {
   expect(before.decodedBytes).toBe(0);
   expect(before.bytes.length).toBe(0);
   expect(() => refused.offer!(wire.subarray(before.read), 8191, true, 65535)).toThrow("work");
+}
+
+/** Verify complete native frames with multiple independent compressed blocks and the linked fallback. */
+export async function lz4FrameParallel(native: Native): Promise<void> {
+  const read = native.readLz4FrameParallel;
+  if (!read) throw new Error("Missing native parallel LZ4 frames.");
+  const wire = decodeBase64(independent.wire);
+  const shared = new Uint8Array(new SharedArrayBuffer(wire.length + 15));
+  shared.set(wire, 7);
+  const input = shared.subarray(7, 7 + wire.length);
+  for (const workers of [1, 2, 4]) {
+    const result = read(input, independent.decoded + 5, { workers });
+    const sum = await crypto.subtle.digest("SHA-256", new Uint8Array(result.bytes));
+    expect(Array.from(new Uint8Array(sum), (byte) => byte.toString(16).padStart(2, "0")).join("")).toBe(
+      independent.sha256,
+    );
+    expect(result).toMatchObject({
+      status: "done",
+      read: wire.length,
+      decodedBytes: independent.decoded,
+      blocks: 3,
+      verifiedBlocks: 3,
+      header: { independent: true },
+    });
+    expect(result.bytes.length).toBe(independent.decoded);
+  }
+  expect(new Uint8Array(input)).toEqual(wire);
+  const corpus = await readFile(new URL("../../crates/core/tests/fixtures/lz4-frame.tsv", import.meta.url), "utf8");
+  const linked = lz4Frames(corpus).find(({ profile }) => profile === "linked")!;
+  const result = read(linked.wire, linked.plain.length, { workers: 4 });
+  expect(result.bytes).toEqual(linked.plain);
+  expect(result.header?.independent).toBe(false);
+
+  const corrupted = wire.slice();
+  corrupted[corrupted.length - 1] = corrupted[corrupted.length - 1]! ^ 1;
+  expect(() => read(corrupted, independent.decoded, { workers: 4 })).toThrow("checksum");
+  expect(() => read(wire, independent.decoded - 1)).toThrow("admitted");
+  expect(() => read(wire, independent.decoded, { maxBlocks: 1 })).toThrow("admitted");
+  expect(() => read(wire, independent.decoded, { workers: 5 })).toThrow("one to four");
 }

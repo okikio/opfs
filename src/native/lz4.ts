@@ -38,6 +38,18 @@ export interface Lz4FrameDecoderType extends Disposable {
 }
 
 export type CreateLz4FrameDecoder = (limits?: Lz4FrameLimitsType) => Lz4FrameDecoderType;
+/** Limits for one buffered LZ4 frame with a native worker count from one to four. */
+export interface Lz4ParallelFrameOptionsType extends Lz4FrameLimitsType {
+  readonly workers?: number;
+}
+
+/** Read one complete frame into at most the requested number of owned output bytes. */
+export type ReadLz4FrameParallel = (
+  input: Uint8Array,
+  capacity: number,
+  options?: Lz4ParallelFrameOptionsType,
+) => Lz4FrameStepType;
+
 export const lz4FrameReceiptBytes = 32;
 export const lz4FrameOfferBytes = 36;
 export const lz4NoGrant = 0xffff_ffff;
@@ -70,6 +82,38 @@ export function admitLz4FrameStep(input: Uint8Array, capacity: number, final: bo
     throw new RangeError("LZ4 frame input and output spans cannot exceed 64 KiB.");
   }
   return bytes;
+}
+
+/** Admit before the native call or its managed output allocation. */
+export function admitLz4Parallel(input: Uint8Array, capacity: number, options: Lz4ParallelFrameOptionsType = {}) {
+  if (!isBytes(input)) throw new TypeError("Invalid LZ4 frame input.");
+  const bytes = toView(input);
+  const [source, decoded, blockBytes, blocks] = admitLz4Frame(options);
+  const { workers = 2 } = options;
+  if (!Number.isInteger(capacity) || capacity < 0 || capacity > 64 * 1024 * 1024) {
+    throw new RangeError("Buffered native LZ4 output capacity must be between 0 and 64 MiB.");
+  }
+  if (!Number.isInteger(workers) || workers < 1 || workers > 4) {
+    throw new RangeError("Native LZ4 requires one to four workers.");
+  }
+  if (bytes.length > source) throw new FormatError("budget-exceeded", "LZ4 frame exceeds its admitted input.");
+  return { bytes, capacity: Math.min(capacity, decoded), blockBytes, blocks, workers };
+}
+
+/** Only an exact full-frame receipt may expose bytes from the native buffered call. */
+export function lz4ParallelFrame(
+  code: number,
+  receipt: Uint8Array,
+  input: number,
+  capacity: number,
+  output: (length: number) => Uint8Array,
+): Lz4FrameStepType {
+  if (code === -14) throw new Error("A native LZ4 worker failed.");
+  const frame = lz4FrameStep(code, receipt, input, capacity, output);
+  if (frame.status !== "done" || !frame.header || frame.decodedBytes !== frame.bytes.length) {
+    throw new TypeError("Invalid native LZ4 completion receipt.");
+  }
+  return frame;
 }
 
 /** Read only the receipt's verified prefix. Error statuses never publish output. */
