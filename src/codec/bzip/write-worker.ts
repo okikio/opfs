@@ -1,6 +1,7 @@
 /** Move BZh1 block preparation to a dedicated Worker while the encoder owns member framing. @module */
 import { FormatError } from "../../format/error.ts";
 import { bzipBlockRecordBytes, type BzipBlockWriterType, type CreateBzipBlockWriter } from "../../native/bzip.ts";
+import type { createSharedBzipWriteSlots } from "../../native/shared/bzip-write.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import { BzipBlocks, type BzipEncodedBlockType, bzipInputBlockBytes, bzipTransformCapacity } from "./encode.ts";
 
@@ -13,18 +14,31 @@ const complete = 3;
 
 type ScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
 
-export interface BzipWriteWorkerOptionsType {
-  /** Supply a fresh, trusted dedicated Worker running serveBzipWriteWorker. The writer terminates it. */
+interface WorkerOptionsType {
+  /** Supply a fresh, trusted Worker running the handler for the selected backend. The encoder terminates it. */
   readonly createWorker: () => DedicatedWorkerType;
   /** Maximum concurrent block Workers. Defaults to one, with a ceiling of four. */
   readonly workers?: number;
-  /** Match the Worker entrypoint: portable by default, or initialized with private Wasm. */
-  readonly backend?: "portable" | "wasm";
-  /** Transfer an owned input copy, or reuse one shared input span. Replies transfer their symbols in both modes. */
-  readonly transport?: "transfer" | "shared";
   /** Deadline for one block, including Worker startup. Default 30 seconds. */
   readonly replyTimeoutMs?: number;
 }
+
+/** A trusted Worker factory and the transport that matches its entrypoint. */
+export type BzipWriteWorkerOptionsType =
+  & WorkerOptionsType
+  & (
+    | {
+      readonly backend?: "portable" | "wasm";
+      /** Transfer an input copy, or reuse ordinary shared input. Results transfer in both modes. */
+      readonly transport?: "transfer" | "shared";
+    }
+    | {
+      readonly backend: "shared-wasm";
+      readonly module: WebAssembly.Module;
+      /** Places both input and output directly in imported shared linear memory. */
+      readonly transport?: "shared";
+    }
+  );
 
 interface JobType {
   readonly kind: typeof kind;
@@ -147,11 +161,18 @@ export function serveBzipWriteWorker(
 
 /** Reserve one source copy, one Worker workspace, and owned result spans. Reuse the slot only after a valid reply. */
 export function openBzipWriteWorker(
-  { createWorker, backend = "portable", transport = "transfer", replyTimeoutMs = 30_000 }: BzipWriteWorkerOptionsType,
+  {
+    createWorker,
+    backend = "portable",
+    transport = backend === "shared-wasm" ? "shared" : "transfer",
+    replyTimeoutMs = 30_000,
+  }: BzipWriteWorkerOptionsType,
   maxBlockBytes: number,
+  shared?: ReturnType<typeof createSharedBzipWriteSlots>,
 ) {
   if (
-    typeof createWorker !== "function" || (backend !== "portable" && backend !== "wasm") ||
+    typeof createWorker !== "function" || (backend !== "portable" && backend !== "wasm" && backend !== "shared-wasm") ||
+    (backend === "shared-wasm" && (!shared || transport !== "shared")) ||
     (transport !== "transfer" && transport !== "shared")
   ) {
     throw new TypeError("Invalid BZip2 writer Worker options.");
@@ -165,24 +186,33 @@ export function openBzipWriteWorker(
   const capacity = bzipTransformCapacity(maxBlockBytes);
   let buffer: SharedArrayBuffer | undefined;
   let worker: DedicatedWorkerType | undefined;
+  let slot: ReturnType<NonNullable<typeof shared>["allocate"]> | undefined;
   let sequence = 0;
   // The pool already charges one preparation workspace and owned result per lane.
   // Private Wasm also holds a transient input and packed record in linear memory.
   const wasmBytes = backend === "wasm" ? maxBlockBytes + bzipBlockRecordBytes(maxBlockBytes) : 0;
+  const resultBytes = 256 + 2 * (capacity + 1);
   return {
     memoryBytes: maxBlockBytes
-      ? maxBlockBytes + 256 + 2 * (capacity + 1) + wasmBytes + (transport === "shared" ? controlBytes : 0)
+      ? resultBytes +
+        (shared
+          ? shared.slotBytes(maxBlockBytes)
+          : maxBlockBytes + wasmBytes + (transport === "shared" ? controlBytes : 0))
       : 0,
     async prepare(plain: Uint8Array, maxSteps: number, signal: AbortSignal) {
       signal.throwIfAborted();
       worker ??= createWorker();
+      const index = sequence++;
+      if (backend === "shared-wasm") {
+        slot ??= shared!.allocate(maxBlockBytes);
+        return await slot.prepare(worker, index, plain, maxSteps, signal, replyTimeoutMs);
+      }
       if (transport === "shared") buffer ??= new SharedArrayBuffer(maxBlockBytes + controlBytes);
       const input = buffer ? new Uint8Array(buffer, controlBytes, plain.length) : new Uint8Array(plain.length);
       const state = control(input);
       if (state && Atomics.load(state, 0) !== idle) throw new TypeError("The BZip2 Worker input is busy.");
       input.set(plain);
       if (state) Atomics.store(state, 0, published);
-      const index = sequence++;
       const job = { kind, backend, sequence: index, input, maxBlockBytes, maxSteps } satisfies JobType;
       return await requestWorker(worker, job, "BZip2 writer", signal, replyTimeoutMs, (reply: ReplyType) => {
         if (reply?.sequence !== index) throw new TypeError("Invalid BZip2 writer Worker sequence.");
@@ -215,6 +245,7 @@ export function openBzipWriteWorker(
       const owned = worker;
       worker = undefined;
       buffer = undefined;
+      slot = undefined;
       await owned?.terminate();
     },
   };

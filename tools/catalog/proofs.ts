@@ -1245,6 +1245,23 @@ export const proofs: readonly ProofType[] = [
     commands: [["mise", "run", "test:browser", "--", "bzip-write.spec.ts", "--grep", "Worker"]],
   },
   {
+    id: "bzip2-write-shared-wasm",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
+    component: true,
+    scope:
+      "Three browsers match portable BZh1 output and work using four writer Worker instances in one imported shared Wasm memory. Verify raw, inline and gzip delivery, distinct stacks and output slots, and retirement with requests pending.",
+    commands: [[
+      "mise",
+      "run",
+      "test:browser",
+      "--",
+      "bzip-write.spec.ts",
+      "--grep",
+      "share one Wasm arena|retires shared Wasm",
+    ]],
+  },
+  {
     id: "bzip2-write-private-wasm-workers",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"]),

@@ -20,3 +20,6 @@ memory budgets. The encoder commits blocks in source order and retires each Work
 
 Worker pools can also prepare blocks in private scalar or SIMD Wasm. Select `backend: "wasm"` in the encoder's Worker
 options and pass a private Wasm loader as the second argument to `serveBzipWriteWorker` in each endpoint.
+
+With an isolated browser, use `backend: "shared-wasm"` and a compiled shared artifact to run preparations in one
+imported memory. Register `serveSharedBzipWriteWorker` in each dedicated Worker.

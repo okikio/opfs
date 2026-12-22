@@ -77,6 +77,11 @@ export function readBzipPreparedBlock(record: Uint8Array, length: number, maxSte
   const alphabet = record.slice(blockHeader, offset);
   const symbols = new Uint16Array(count);
   for (let i = 0; i < count; i++) symbols[i] = view.getUint16(offset + 2 * i, true);
+  if (
+    alphabet.some((byte, index) => index > 0 && byte <= alphabet[index - 1]!) ||
+    symbols[count - 1] !== letters + 1 ||
+    symbols.some((symbol, index) => index + 1 < count && symbol > letters)
+  ) throw new TypeError("Invalid BZip2 preparation symbols.");
   return { steps, block: { origin, checksum, alphabet, symbols } };
 }
 

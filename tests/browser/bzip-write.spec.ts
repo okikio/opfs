@@ -348,3 +348,123 @@ for (const variant of ["scalar", "simd"] as const) {
     });
   }
 }
+
+for (const variant of ["scalar", "simd"] as const) {
+  for (const delivery of ["raw", "inline", "gzip"] as const) {
+    test(`BZip2 writer Workers share one Wasm arena with ${delivery} ${variant}`, async ({ page }) => {
+      await page.goto("/tests/browser/fixtures/xz.html");
+      const result = await page.evaluate(async ({ body, variant, delivery }) => {
+        const { createBzipEncoder } = await import(
+          "/src/codec/bzip/mod.ts" as string
+        ) as typeof import("../../src/codec/bzip/mod.ts");
+        const { createByteSource } = await import("/src/source.ts" as string) as typeof import("../../src/source.ts");
+        const { compileSharedWasm, compileEmbeddedSharedWasm } = await import(
+          "/src/native/shared.ts" as string
+        ) as typeof import("../../src/native/shared.ts");
+        const module = delivery === "raw"
+          ? await compileSharedWasm(await fetch(`/src/native/shared/opfs${variant === "simd" ? "-simd" : ""}.wasm`))
+          : await compileEmbeddedSharedWasm(variant, delivery);
+        const blockFixture = Uint8Array.from(atob(body), (byte) => byte.charCodeAt(0));
+        const plain = new Uint8Array(2 * blockFixture.length);
+        plain.set(blockFixture);
+        plain.set(blockFixture, blockFixture.length);
+        const source = createByteSource(plain);
+        const portable = createBzipEncoder(source);
+        const expected = new Uint8Array(await new Response(portable.stream).arrayBuffer());
+        const proof = await portable.finished;
+        const memories = new Set<WebAssembly.Memory>();
+        const stacks = new Set<number>();
+        const slots = new Set<number>();
+        let closed = 0;
+        const writer = createBzipEncoder(source, {
+          maxMemoryBytes: 20 * 1024 * 1024,
+          outputChunkBytes: 1023,
+          maxOutputBytes: expected.length,
+          worker: {
+            backend: "shared-wasm",
+            module,
+            workers: 4,
+            createWorker() {
+              const endpoint = new Worker("/tests/browser/fixtures/bzip-write.worker.ts?shared", { type: "module" });
+              return {
+                addEventListener: endpoint.addEventListener.bind(endpoint),
+                removeEventListener: endpoint.removeEventListener.bind(endpoint),
+                postMessage(job: unknown) {
+                  const { lane } = job as { lane?: { memory: WebAssembly.Memory; stack: number; offset: number } };
+                  if (lane) {
+                    memories.add(lane.memory);
+                    stacks.add(lane.stack);
+                    slots.add(lane.offset);
+                  }
+                  endpoint.postMessage(job);
+                },
+                terminate() {
+                  endpoint.terminate();
+                  closed++;
+                },
+              };
+            },
+          },
+        });
+        const bytes = new Uint8Array(await new Response(writer.stream).arrayBuffer());
+        const receipt = await writer.finished;
+        return {
+          exact: bytes.length === expected.length && bytes.every((value, index) => value === expected[index]),
+          steps: receipt.steps === proof.steps,
+          blocks: receipt.blocks,
+          memories: memories.size,
+          stacks: stacks.size,
+          slots: slots.size,
+          closed,
+        };
+      }, { body: fixture.body, variant, delivery });
+      expect(result).toEqual({ exact: true, steps: true, blocks: 7, memories: 1, stacks: 4, slots: 4, closed: 4 });
+    });
+  }
+}
+
+test("BZip2 retires shared Wasm writer Workers with pending requests", async ({ page }) => {
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const result = await page.evaluate(async () => {
+    const { createBzipEncoder } = await import(
+      "/src/codec/bzip/mod.ts" as string
+    ) as typeof import("../../src/codec/bzip/mod.ts");
+    const { createByteSource } = await import("/src/source.ts" as string) as typeof import("../../src/source.ts");
+    const { compileEmbeddedSharedWasm } = await import(
+      "/src/native/shared.ts" as string
+    ) as typeof import("../../src/native/shared.ts");
+    const admitted = Promise.withResolvers<void>();
+    let jobs = 0;
+    let stopped = 0;
+    const encoder = createBzipEncoder(createByteSource(new Uint8Array(2 * 65536)), {
+      worker: {
+        backend: "shared-wasm",
+        module: await compileEmbeddedSharedWasm(),
+        workers: 2,
+        createWorker() {
+          const endpoint = new Worker("/tests/browser/fixtures/bzip-write.worker.ts?shared&silent", { type: "module" });
+          return {
+            addEventListener: endpoint.addEventListener.bind(endpoint),
+            removeEventListener: endpoint.removeEventListener.bind(endpoint),
+            postMessage(job: unknown) {
+              endpoint.postMessage(job);
+              if (++jobs === 2) admitted.resolve();
+            },
+            terminate() {
+              endpoint.terminate();
+              stopped++;
+            },
+          };
+        },
+      },
+    });
+    const reader = encoder.stream.getReader();
+    const reading = reader.read();
+    await admitted.promise;
+    await reader.cancel();
+    const { done } = await reading;
+    const { status, work } = await encoder.finished;
+    return { done, status, stopped, written: work.outputBytes };
+  });
+  expect(result).toEqual({ done: true, status: "cancelled", stopped: 2, written: 0 });
+});

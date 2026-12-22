@@ -5,6 +5,7 @@ import { FormatError, unsupported } from "../../format/error.ts";
 import type { ByteSource } from "../../source.ts";
 import type { BzipWriterType, Native } from "../../native/types.ts";
 import { bzipReceiptBytes } from "../../native/bzip.ts";
+import { createSharedBzipWriteSlots } from "../../native/shared/bzip-write.ts";
 import {
   BzipBlocks,
   type BzipEncodedBlockType,
@@ -157,7 +158,7 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
     throw new TypeError("Choose the portable or native BZip2 writer.");
   }
   if (encoderBackend === "native" && options.worker) {
-    throw new TypeError("Select either the native BZip2 writer or a portable BZip2 Worker.");
+    throw new TypeError("Select either the native BZip2 writer or a BZip2 writer Worker.");
   }
   const openNative = encoderBackend === "native" ? options.native?.createBzipWriter : undefined;
   if (encoderBackend === "native" && !openNative) throw unsupported("The binding cannot write BZip2.");
@@ -173,17 +174,24 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
   const requestedWorkers = workerOptions?.workers ?? 1;
   assertInteger(requestedWorkers, "BZip2 writer Workers");
   if (!requestedWorkers || requestedWorkers > 4) throw new RangeError("BZip2 requires one to four writer Workers.");
+  const shared = workerOptions?.backend === "shared-wasm"
+    ? createSharedBzipWriteSlots(workerOptions.module)
+    : undefined;
   const endpoints = new Set<ReturnType<BzipWriteWorkerOptionsType["createWorker"]>>();
   const openSlot = workerOptions && (() =>
-    openBzipWriteWorker({
-      ...workerOptions,
-      createWorker() {
-        const endpoint = workerOptions.createWorker();
-        if (endpoints.has(endpoint)) throw new TypeError("Each BZip2 writer slot needs a fresh Worker.");
-        endpoints.add(endpoint);
-        return endpoint;
+    openBzipWriteWorker(
+      {
+        ...workerOptions,
+        createWorker() {
+          const endpoint = workerOptions.createWorker();
+          if (endpoints.has(endpoint)) throw new TypeError("Each BZip2 writer slot needs a fresh Worker.");
+          endpoints.add(endpoint);
+          return endpoint;
+        },
       },
-    }, blockBytes));
+      blockBytes,
+      shared,
+    ));
   const firstSlot = openSlot?.();
   const slots = firstSlot ? [firstSlot] : [];
   const pending: Promise<{ block: BzipEncodedBlockType; steps: number }>[] = [];
@@ -258,6 +266,7 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
     pending.length = 0;
     const results = await Promise.allSettled(slots.map((slot) => slot.close()));
     endpoints.clear();
+    shared?.close();
     await close([], results.flatMap((result) => result.status === "rejected" ? [result.reason] : []));
   };
   const detach = () => {

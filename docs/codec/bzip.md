@@ -278,7 +278,21 @@ Both worker transports work with private Wasm. Shared input can be reused across
 input into its own linear memory before preparation. Each Worker returns owned alphabet and symbol arrays. The writer
 still frames blocks and combines their checksums in source order.
 
-Writing through imported shared Wasm memory remains open.
+For imported shared Wasm memory, register `serveSharedBzipWriteWorker(globalThis)` from `@okikio/opfs/native/shared` in
+the Worker entrypoint. Compile a scalar or SIMD shared module with `compileSharedWasm` for a file or
+`compileEmbeddedSharedWasm` for an embedded artifact. Pass it to the encoder:
+
+```ts
+const encoder = createBzipEncoder(source, {
+  worker: { backend: "shared-wasm", module, createWorker, workers: 4 },
+});
+```
+
+Each encoder owns one imported memory. Each admitted Worker gets its own stack, thread-local state, input, and output
+region in that memory. It reads plaintext and writes its result in place. The encoder copies the result after the Worker
+finishes, then frames it in source order. The memory policy includes each lane, so tight limits can reduce the number of
+Workers. Cancellation retires all endpoints before releasing the arena. This path requires SharedArrayBuffer and a
+cross-origin isolated browser context.
 
 ## Supported framing and deliberate refusals
 
