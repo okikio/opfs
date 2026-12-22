@@ -1,0 +1,120 @@
+{
+  "producerSha256": "3d646ca4f5344f893bd2d05a06285fe151a004e66e9894f22b45cbccb2e9875a",
+  "sourceSha256": "ad45e1502364d5a821f252db19bdf9b5b2b953684e394945ad98beb98402b936",
+  "tools": {
+    "node": "26.13.0",
+    "compiler": "c++ (Debian 12.2.0-14+deb12u1) 12.2.0",
+    "duckdb": "v1.3.2 (Ossivalis) 0b83e5d2f6"
+  },
+  "artifactSha256": {
+    "arrow": "991f85b48a8a5e839b2128590ce07611fae48a904cae6cab1f089c5955b57eb5",
+    "duckdb": "f322807f0f5d146d2bb1eea253f894d0a015561695408fa22981f085eb2b77ad"
+  },
+  "fullReceiptSha256": "7a381eac40bf381bc4998d4405dcdcde65a235a357989e13df7a92c273af5ba2",
+  "fixtures": [
+    {
+      "version": 1,
+      "case": "snappy-pages-v1",
+      "producer": "Arrow C++ 20.0.0",
+      "supported": true,
+      "file": {
+        "bytes": 489,
+        "sha256": "b299f312d1a4fb714298963ed91f8b6e34108ae32164efc40a23eab204d60165",
+        "base64": "UEFSMRUAFZ4CFW4V65q+tQgcFWAVABUGFQYAAI8BQAcAAAAN+Mc//vGPAQAAAP7/CQEMAAAAAD4QAAEBPhQALhAAAQFuJABuXAAcAQAAAAEAAAAVABW6AhVwFdGjwpYIHBVgFQAVBhUGAACdATgJAAAACX/84x8QAQP4/v8JARwAAAAAAQAAAC4QAAEBPhQALhAAAQFuJAAuTAAuOAARNE4UABUAFa4CFXgVnvSbqwkcFWAVABUGFQYAAJcBMAcAAAANxz/+8Y9//v8JAQAADQEMAQAAAC4UAC4QAAEBAScuFAAuEABeOAARJF44ABz/////AAAAABUAFWYVShWd7faVChwVIBUAFQYVBgAAM0ADAAAABfzjAAAAAAEAAAD+/wkBPhAALP////8AAAAAAQAAABlMFggVngEWAAAWpgEVoAEWYAAWxgIVqAEWwAEAFu4DFXgWoAIAABUCGSw1ABgGc2NoZW1hFQIAFQIlAhgBaQAWwAIZHBkcJgAcFQIZJQYAGRgBaRUCFsACFqoJFt4EJghJHBUAFQAVCAA8KQYZJlrmAQAAFuYEFU4AFqoJFsACJggW3gQAKCBwYXJxdWV0LWNwcC1hcnJvdyB2ZXJzaW9uIDIwLjAuMBkcHAAAAIcAAABQQVIx"
+      },
+      "columns": [
+        {
+          "name": "i",
+          "physicalLittleEndian": {
+            "bytes": 640,
+            "sha256": "a6db18d6564fc5e114a9a9fd037e7fab2005dae1a1730d7bc4941f76afaea3c1",
+            "base64": "AAAAAAAAAAAAAAAAAQAAAP7/////////AAAAAAEAAAD+/////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAP7/////////AAAAAAEAAAD+/////////wAAAAAAAAAAAAAAAP////8AAAAAAQAAAP7/////////AAAAAAEAAAD+////AAAAAAAAAAAAAAAA/v////////8AAAAAAQAAAP7/////////AAAAAAEAAAAAAAAAAAAAAAAAAAABAAAA/v////////8AAAAAAQAAAP7/////////AAAAAAAAAAAAAAAAAAAAAAAAAAABAAAA/v////////8AAAAAAQAAAP7/////////AAAAAAAAAAAAAAAA/////wAAAAABAAAA/v////////8AAAAAAQAAAP7///8AAAAAAAAAAAAAAAD+/////////wAAAAABAAAA/v////////8AAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAD+/////////wAAAAABAAAA/v////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAD+/////////wAAAAABAAAA/v////////8AAAAAAAAAAAAAAAD/////AAAAAAEAAAD+/////////wAAAAABAAAA/v///wAAAAAAAAAAAAAAAP7/////////AAAAAAEAAAD+/////////wAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAP7/////////AAAAAAEAAAD+/////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAP7/////////AAAAAAEAAAD+/////////wAAAAAAAAAAAAAAAP////8AAAAAAQAAAA=="
+          },
+          "validity": {
+            "bytes": 160,
+            "sha256": "4ce117f9c4938a16e0286f86000a003bfc2dfe1e4434433d59635cff3c2a1bc7",
+            "base64": "AAAAAQEBAQEBAQEAAAABAQEBAQEBAQAAAAEBAQEBAQEBAAAAAQEBAQEBAQEAAAABAQEBAQEBAQAAAAEBAQEBAQEBAAAAAQEBAQEBAQEAAAABAQEBAQEBAQAAAAEBAQEBAQEBAAAAAQEBAQEBAQEAAAABAQEBAQEBAQAAAAEBAQEBAQEBAAAAAQEBAQEBAQEAAAABAQEBAQEBAQAAAAEBAQ=="
+          }
+        }
+      ],
+      "rows": 160,
+      "rowGroups": [
+        {
+          "rows": 160,
+          "columns": [
+            {
+              "path": "i",
+              "codec": "SNAPPY",
+              "values": 160,
+              "dataPageOffset": 4,
+              "dictionaryPageOffset": null,
+              "storedBytes": 303,
+              "uncompressedBytes": 597,
+              "encodings": [
+                "RLE",
+                "PLAIN"
+              ]
+            }
+          ]
+        }
+      ],
+      "schema": "i: int32",
+      "consumers": [
+        "Arrow C++ complete original values with page CRC verification",
+        "DuckDB native CLI complete original values"
+      ]
+    },
+    {
+      "version": 2,
+      "case": "snappy-pages-v2",
+      "producer": "Arrow C++ 20.0.0",
+      "supported": true,
+      "file": {
+        "bytes": 493,
+        "sha256": "a29931f0a1563efbefd908e0764b59864765af0243d5cee02ca7ec63c0b33dae",
+        "base64": "UEFSMRUGFZYCFWYViPHFlg5MFWAVHhVgFQAVDhUAEQAADfjHP/7xj4QBFAEAAAD+/wkBDAAAAAA+EAABAT4UAC4QAAEBbiQAblwAHAEAAAABAAAAFQYVsgIVaBX9qsqWDEwVYBUYFWAVABUSFQARAAAJf/zjHxABA/iQAQT+/wkBHAAAAAABAAAALhAAAQE+FAAuEAABAW4kAC5MAC44ABE0ThQAFQYVpgIVcBW5hcOlDEwVYBUaFWAVABUOFQARAAANxz/+8Y9/jAEE/v8JAQAADQEMAQAAAC4UAC4QAAEBAScuFAAuEABeOAARJF44ABz/////AAAAABUGFV4VQhW8pY6xDkwVIBUKFSAVABUGFQARAAAF/OMsJAAAAAABAAAA/v8JAT4QACz/////AAAAAAEAAAAZTBYIFaABFgAAFqgBFaIBFmAAFsoCFaoBFsABABb0AxV6FqACAAAVAhksNQAYBnNjaGVtYRUCABUCJQIYAWkAFsACGRwZHCYAHBUCGSUGABkYAWkVAhbAAhayCRbmBCYISRwVABUAFQgAPCkGGSZa5gEAABbuBBVOABayCRbAAiYIFuYEACggcGFycXVldC1jcHAtYXJyb3cgdmVyc2lvbiAyMC4wLjAZHBwAAACHAAAAUEFSMQ=="
+      },
+      "columns": [
+        {
+          "name": "i",
+          "physicalLittleEndian": {
+            "bytes": 640,
+            "sha256": "a6db18d6564fc5e114a9a9fd037e7fab2005dae1a1730d7bc4941f76afaea3c1",
+            "base64": "AAAAAAAAAAAAAAAAAQAAAP7/////////AAAAAAEAAAD+/////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAP7/////////AAAAAAEAAAD+/////////wAAAAAAAAAAAAAAAP////8AAAAAAQAAAP7/////////AAAAAAEAAAD+////AAAAAAAAAAAAAAAA/v////////8AAAAAAQAAAP7/////////AAAAAAEAAAAAAAAAAAAAAAAAAAABAAAA/v////////8AAAAAAQAAAP7/////////AAAAAAAAAAAAAAAAAAAAAAAAAAABAAAA/v////////8AAAAAAQAAAP7/////////AAAAAAAAAAAAAAAA/////wAAAAABAAAA/v////////8AAAAAAQAAAP7///8AAAAAAAAAAAAAAAD+/////////wAAAAABAAAA/v////////8AAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAD+/////////wAAAAABAAAA/v////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAD+/////////wAAAAABAAAA/v////////8AAAAAAAAAAAAAAAD/////AAAAAAEAAAD+/////////wAAAAABAAAA/v///wAAAAAAAAAAAAAAAP7/////////AAAAAAEAAAD+/////////wAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAP7/////////AAAAAAEAAAD+/////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAP7/////////AAAAAAEAAAD+/////////wAAAAAAAAAAAAAAAP////8AAAAAAQAAAA=="
+          },
+          "validity": {
+            "bytes": 160,
+            "sha256": "4ce117f9c4938a16e0286f86000a003bfc2dfe1e4434433d59635cff3c2a1bc7",
+            "base64": "AAAAAQEBAQEBAQEAAAABAQEBAQEBAQAAAAEBAQEBAQEBAAAAAQEBAQEBAQEAAAABAQEBAQEBAQAAAAEBAQEBAQEBAAAAAQEBAQEBAQEAAAABAQEBAQEBAQAAAAEBAQEBAQEBAAAAAQEBAQEBAQEAAAABAQEBAQEBAQAAAAEBAQEBAQEBAAAAAQEBAQEBAQEAAAABAQEBAQEBAQAAAAEBAQ=="
+          }
+        }
+      ],
+      "rows": 160,
+      "rowGroups": [
+        {
+          "rows": 160,
+          "columns": [
+            {
+              "path": "i",
+              "codec": "SNAPPY",
+              "values": 160,
+              "dataPageOffset": 4,
+              "dictionaryPageOffset": null,
+              "storedBytes": 307,
+              "uncompressedBytes": 601,
+              "encodings": [
+                "RLE",
+                "PLAIN"
+              ]
+            }
+          ]
+        }
+      ],
+      "schema": "i: int32",
+      "consumers": [
+        "Arrow C++ complete original values with page CRC verification",
+        "DuckDB native CLI complete original values"
+      ]
+    }
+  ]
+}

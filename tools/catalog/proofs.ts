@@ -2525,7 +2525,7 @@ export const proofs: readonly ProofType[] = [
   restricted(
     "parquet-ts",
     ["format-parquet"],
-    "Selected PLAIN numeric pages with Snappy and stored CRC evidence.",
+    "Selected PLAIN numeric pages, including Arrow C++ Snappy v1/v2 files checked by DuckDB. Tests compare original values, null masks and ranges crossing page boundaries, and reject tampered compressed values.",
     "tests/dataset/parquet/mod.test.ts",
   ),
   restricted(

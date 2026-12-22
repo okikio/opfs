@@ -2,11 +2,12 @@
 
 ## Current TypeScript and native C++ workflow
 
-The current tools passed a separate native qualification of all 22 profiles. They replace Python launchers and bindings
-while retaining complete original-value and encoding checks through Arrow C++ 20.0.0 and DuckDB CLI 1.3.2. The run used
-Node 26.13.0 and Debian C++ 12.2.0 in a network-disabled 1 GiB runner; both producer state and container receipts
-reported success without OOM, signals or cleanup faults. Keep new output separate from the frozen JSON and historical
-receipts. Producer qualification does not establish candidate-reader acceptance of newly generated images.
+The current tools passed native qualification of all 24 profiles, including two checksummed Snappy page cases. They
+replace Python launchers and bindings while retaining complete original-value and encoding checks through Arrow C++
+20.0.0 and DuckDB CLI 1.3.2. The run used Node 26.13.0 and Debian C++ 12.2.0 in a network-disabled 1 GiB runner; both
+producer state and container receipts reported success without OOM, signals or cleanup faults. Keep new output separate
+from the frozen JSON and historical receipts. Producer qualification does not establish candidate-reader acceptance of
+newly generated images.
 
 Use a disposable Linux ARM64 Node 26 runner with signed Debian `g++` and `util-linux` (`prlimit`). The reviewed Node
 base digest is `sha256:add5c17c14752c54d2f3d519ec46a3815684d41c33f198bcb09fb998f7dcbf68`; record the actual
@@ -38,11 +39,12 @@ init file, disables extension autoload/install, and runs with one thread and a 2
 downloads are allowed in the offline stage.
 
 `../arrow/native.cpp` calls Arrow's public C++ Parquet writer/reader APIs. All sixteen Arrow page/version/checksum
-combinations, four DuckDB cases, and dictionary/Snappy controls remain. Both engines must read every original value and
-null mask. INT64 crosses the CLI boundary as decimal strings; NaN, infinity and signed zero use explicit
+combinations, four DuckDB cases, and dictionary/Snappy controls remain. The producer also writes `snappy-pages-v1` and
+`snappy-pages-v2` with the same 160 nullable INT32 originals and page checksums. Both engines must read every original
+value and null mask. INT64 crosses the CLI boundary as decimal strings; NaN, infinity and signed zero use explicit
 classifications. This avoids JSON Number rounding and loss of negative zero. NaN payload bit identity is not claimed.
-Actual row-group encodings, codec, offsets and sizes are retained; supported cases must remain PLAIN/RLE, uncompressed
-and dictionary-free. Arrow page checksum verification is enabled during full reads.
+Actual row-group encodings, codec, offsets and sizes are retained. Plain and Snappy cases must use PLAIN/RLE without a
+dictionary and report the selected codec. Arrow page checksum verification is enabled during full reads.
 
 The C++ build uses `c++ -std=c++17 -O1 -Wall -Wextra`, the admitted `include/` tree, full paths to `libparquet.so.2000`
 and `libarrow.so.2000`, and an rpath to that owned artifact directory. The outer TypeScript runner signals the exact
@@ -54,8 +56,12 @@ at most 32 MiB. These are admission limits, not filesystem quotas. New output di
 preserve existing evidence on failure. Failed run logs remain available.
 
 The executed qualification established C++ ABI compatibility, native CLI numeric agreement, built-in offline Parquet and
-Snappy availability for all 22 intended profiles. Repeat those checks when changing artifacts or the toolchain. Do not
-replace a failed profile with same-engine-only proof or rewrite old fixture bytes to make the candidate pass.
+Snappy availability across all 24 profiles. Repeat those checks when changing artifacts or the toolchain. Retain the
+frozen historical JSON. For the separate [snappy-pages.json](snappy-pages.json), select the two `snappy-pages-v*`
+records from the new producer's `independent.json`, record their page versions (1 and 2), and retain the receipt hash,
+producer and C++ source hashes, tool versions, and pinned artifact hashes. Run
+`node --test tests/dataset/parquet/mod.test.ts` to verify page versions, actual compression, values, null masks, range
+boundaries, and CRC refusals. Both engines must agree before a fixture can be retained.
 
 ## Historical Python evidence
 

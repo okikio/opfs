@@ -147,12 +147,11 @@ payload read. Independent native success establishes those fixture bytes; candid
 benchmarks and installed-package checks are separate verification stages. The reproducible recipe and original notice
 files are in [the source fixture directory](https://github.com/okikio/opfs/tree/main/tests/fixtures/parquet).
 
-The fixture recipe also documents a separate TypeScript/native C++ workflow. It admits the same Arrow wheel as an inert
-archive and substitutes the official DuckDB CLI for the Python binding. All 22 intended profiles retain two-engine
-full-value checks. Its separate native qualification passed all 22 profiles with Node 26.13.0, Debian C++ 12.2.0 and
-DuckDB CLI 1.3.2 in a network-disabled 1 GiB runner, without OOM or cleanup faults. This qualifies the replacement
-producer and its complete-value comparisons; it does not replace the frozen historical fixture or establish candidate
-reader acceptance of the newly generated images.
+The TypeScript and C++ fixture recipe uses the admitted Arrow wheel and official DuckDB CLI to verify 24 profiles
+against original values and null masks. Two additional Snappy files cover checksummed v1 and v2 pages. OPFS reads both
+files, compares ranges spanning page boundaries, and rejects changes to the compressed bytes. The v2 file exercises
+uncompressed definition levels followed by compressed values. The original 22-file corpus remains available for the
+historical profiles.
 
 ## Measure preview costs
 

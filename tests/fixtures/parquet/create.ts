@@ -71,7 +71,7 @@ function retain(
   name: string,
   producer: string,
   columns: readonly ColumnType[],
-  supported: boolean,
+  profile?: "plain" | "snappy",
 ): void {
   const path = join(folder, "native.parquet"), decoded = join(folder, "decoded");
   const image = read(path, 2 * MIB);
@@ -90,8 +90,8 @@ function retain(
       const group = groups[Number(item[1])];
       ok(group !== undefined);
       const encodings = item[10]!.split(",").filter(Boolean), codec = Number(item[3]);
-      if (supported) {
-        equal(codec, 0);
+      if (profile !== undefined) {
+        equal(codec, profile === "snappy" ? 1 : 0);
         equal(item[9], "0");
         ok(encodings.every((encoding) => ["PLAIN", "RLE"].includes(encoding)));
       }
@@ -115,7 +115,7 @@ function retain(
   fixtures.push({
     case: name,
     producer,
-    supported,
+    supported: profile !== undefined,
     file: blob(image),
     columns: retained(columns),
     rows,
@@ -152,7 +152,7 @@ try {
           String(checksum),
           "plain",
         ], native.commands);
-        retain(folder, name, "Arrow C++ 20.0.0", columns, true);
+        retain(folder, name, "Arrow C++ 20.0.0", columns, "plain");
       }
     }
     const name = `duckdb-${label}`, folder = join(native.root, name);
@@ -178,7 +178,7 @@ try {
       } (FORMAT PARQUET, COMPRESSION UNCOMPRESSED, DICTIONARY_SIZE_LIMIT 0, WRITE_BLOOM_FILTER false, PARQUET_VERSION V1, ROW_GROUP_SIZE 2048);`,
     );
     duck(statements.join("\n"));
-    retain(folder, name, "DuckDB official 1.3.2 CLI", columns, true);
+    retain(folder, name, "DuckDB official 1.3.2 CLI", columns, "plain");
   }
   const controls = [column("i", [1, 2, 2, 3, 3, 3, null, 4])];
   for (const profile of ["dictionary", "snappy"]) {
@@ -186,9 +186,18 @@ try {
     mkdirSync(folder);
     save(folder, controls);
     run([native.binary, "write", "parquet", folder, "8", "true", "1", "false", profile], native.commands);
-    retain(folder, profile, "Arrow C++ 20.0.0", controls, false);
+    retain(folder, profile, "Arrow C++ 20.0.0", controls);
   }
-  equal(fixtures.length, 22);
+  // Repeating integers make the v2 values worth compressing. Nulls exercise the separate definition-level stream.
+  const compressible = [column("i", Array.from({ length: 160 }, (_, row) => row % 11 < 3 ? null : row % 4 - 2))];
+  for (const version of [1, 2]) {
+    const name = `snappy-pages-v${version}`, folder = join(native.root, name);
+    mkdirSync(folder);
+    save(folder, compressible);
+    run([native.binary, "write", "parquet", folder, "160", "true", String(version), "true", "snappy"], native.commands);
+    retain(folder, name, "Arrow C++ 20.0.0", compressible, "snappy");
+  }
+  equal(fixtures.length, 24);
   const encoded = JSON.stringify({
     fixtures,
     fixtureAccountingBytes: accounting,

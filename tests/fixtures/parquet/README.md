@@ -19,6 +19,11 @@ and annotate INT32/INT64 with their identity signed integer meaning. Its empty f
 have two 2,048-row groups. Two further files are real dictionary and Snappy controls: both native readers accept them;
 this preview profile refuses values. The original native bytes are never rewritten to fit the candidate profile.
 
+[snappy-pages.json](snappy-pages.json) adds two Arrow C++ 20.0.0 files with PLAIN nullable INT32 values, Snappy
+compression and page CRCs. Both Arrow C++ and DuckDB CLI 1.3.2 read all 160 values and their null positions in each
+file. OPFS checks full reads and ranges across page boundaries, verifies the stored CRCs and refuses corrupted
+compressed values. The v2 case has uncompressed definition levels followed by compressed values.
+
 Original values are little-endian blobs, with independent one-byte-per-row masks. They include signed INT64 extremes
 beyond safe Number, nulls, signed zero, infinities and NaN. Compare floating values by IEEE value semantics; no NaN
 payload bit-identity guarantee is claimed. PyArrow explicitly enables page checksum verification while cross-reading the

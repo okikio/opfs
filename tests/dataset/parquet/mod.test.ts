@@ -2,8 +2,11 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import native from "../../fixtures/parquet/independent.json" with { type: "json" };
+import snappy from "../../fixtures/parquet/snappy-pages.json" with { type: "json" };
 import type { ParquetValuesType } from "../../../src/dataset/parquet/mod.ts";
 import { runInNewContext } from "node:vm";
+import { Compact, Meter } from "../../../src/dataset/parquet/compact.ts";
+import { page } from "../../../src/dataset/parquet/metadata.ts";
 import { createFormatLedger, FormatError, openParquet } from "../../../src/dataset/parquet/mod.ts";
 import type { ByteSource } from "../../../src/source.ts";
 import { expectDetached, expectShared } from "../../harness/prototype.ts";
@@ -286,6 +289,53 @@ describe("Parquet physical numeric preview", () => {
     expect(unsupported.columns[0]!.readable).toBe(false);
     await refusal(() => unsupported.read(0), "unsupported-profile");
   });
+  for (const item of snappy.fixtures) {
+    it(`reads checksummed Snappy v${item.version} pages from Arrow C++`, async () => {
+      const bytes = decodeBase64(item.file.base64);
+      const column = item.columns[0]!;
+      const expected = originalValues(column.name, decodeBase64(column.physicalLittleEndian.base64));
+      const validity = decodeBase64(column.validity.base64);
+      const dataset = await openParquet(source(bytes));
+      const result = await dataset.read(0);
+      sameValues(result.values, expected);
+      expect(result.validity).toEqual(validity);
+      expect(result.pages.length).toBeGreaterThan(1);
+      for (const evidence of result.pages) expect(evidence.checksum).toBe("crc32-verified");
+
+      const first = result.pages[0]!;
+      const offset = first.rows - 2, length = 8;
+      const selected = await dataset.read(0, { offset, length });
+      sameValues(selected.values, expected.slice(offset, offset + length));
+      expect(selected.validity).toEqual(validity.slice(offset, offset + length));
+      expect(selected.pages.filter((evidence) => evidence.selected)).toHaveLength(2);
+
+      // Inspect the actual first page to establish its wire version and locate its compressed payload.
+      const meter = new Meter({
+        footer: 0,
+        header: 256,
+        page: 0,
+        columns: 0,
+        groups: 0,
+        compact: 256,
+        depth: 8,
+        string: 256,
+        retained: 1024,
+        pages: 1,
+        rows: first.rows,
+      });
+      const header = page(new Compact(bytes.subarray(first.offset, first.offset + 256), meter), first.offset);
+      expect(header.version).toBe(item.version);
+      expect(header.stored).toBeLessThan(header.decoded);
+      if (item.version === 2) {
+        expect(header.compressed).toBe(true);
+        expect(header.definition).toBeGreaterThan(0);
+      }
+      const payload = first.offset + header.header + (item.version === 2 ? header.definition : 0);
+      bytes[payload] = bytes[payload]! ^ 1;
+      const damaged = await openParquet(source(bytes));
+      await refusal(() => damaged.read(0, { offset: 0, length: 1 }), "checksum-mismatch");
+    });
+  }
   it("leaves v2 levels outside Snappy and verifies the stored page CRC", async () => {
     const input = fixture({ version: 2, optional: true, codec: 1, snappyV2: true, checksum: true });
     const dataset = await openParquet(source(input.bytes));
