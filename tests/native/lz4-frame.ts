@@ -1,6 +1,8 @@
 /** Full-frame parity shared by the C ABI, Node-API and Wasm consumer tests. @module */
 import { readFile } from "node:fs/promises";
 import { decodeBase64 } from "@std/encoding/base64";
+import presets from "#tests/fixtures/lz4/dictionary.json" with { type: "json" };
+import { createLz4Decoder } from "#src/codec/lz4/mod.ts";
 import independent from "#tests/fixtures/lz4/parallel.json" with { type: "json" };
 import { expect } from "@std/expect";
 import type { Native } from "#src/native/types.ts";
@@ -137,4 +139,18 @@ export async function lz4FrameParallel(native: Native): Promise<void> {
   expect(() => read(wire, independent.decoded - 1)).toThrow("admitted");
   expect(() => read(wire, independent.decoded, { maxBlocks: 1 })).toThrow("admitted");
   expect(() => read(wire, independent.decoded, { workers: 5 })).toThrow("one to four");
+}
+
+/** Keep dictionary selection in the portable frame parser and execute the matches in the native kernel. */
+export async function lz4DictionaryEquivalence(native: Native): Promise<void> {
+  const preset = decodeBase64(presets.dictionary);
+  const plain = decodeBase64(presets.plain);
+  for (const profile of ["independent", "linked", "untagged"] as const) {
+    const decoder = createLz4Decoder(new Blob([decodeBase64(presets[profile])]).stream(), {
+      native,
+      dictionary: (id) => id === presets.id || id === undefined ? preset : undefined,
+    });
+    expect(new Uint8Array(await new Response(decoder.stream).arrayBuffer())).toEqual(plain);
+    expect(await decoder.finished).toMatchObject({ blocks: 3, integrity: "checksum-verified" });
+  }
 }

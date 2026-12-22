@@ -3,7 +3,7 @@ import process from "node:process";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createFfiNative, type FfiHostType } from "#src/native/ffi.ts";
-import { lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
+import { lz4DictionaryEquivalence, lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
 import { lz4SequenceEquivalence } from "./lz4-sequence.ts";
 import { lz4ParallelWriteEquivalence, lz4ThreadedWriteEquivalence, lz4WriteEquivalence } from "./lz4-write.ts";
 import { equivalence } from "./kernels.ts";
@@ -56,6 +56,11 @@ describe("C ABI kernels through this runtime's FFI", () => {
     expect(frame.offer).toBeUndefined();
     using admitted = createFfiNative(library, runtime, { lz4FrameAdmission: true });
     await lz4FrameAdmission(admitted);
+  });
+
+  it("reads LZ4 dictionaries with native block kernels", async () => {
+    using native = createFfiNative(library, await host());
+    await lz4DictionaryEquivalence(native);
   });
 
   it("decodes native LZ4 sequences through the opt-in C ABI symbols", async () => {

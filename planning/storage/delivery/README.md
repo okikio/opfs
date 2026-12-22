@@ -79,6 +79,11 @@ linear memory. The shared Wasm proof checks arena reuse, a larger later block, a
 while a later block is pending. C ABI, Node-API and raw, inline and gzip-embedded private Wasm also execute the Rust
 sequence reader with governed spans, transactional receipts, aggregate work and close-on-cancellation.
 
+The TypeScript LZ4 parser can resolve an external dictionary after the descriptor checksum. Native liblz4 fixtures cover
+independent, linked and untagged presets. Independent compressed blocks use those presets with TypeScript or private
+Wasm Workers, and with shared Wasm linear-memory lanes. Shared-lane sequence tests switch from tagged input to
+dictionary-free input and back. Rust whole-frame dictionary decoding and dictionary-compressing writers remain open.
+
 The first LZ4 writer produces interoperable modern frames with independent compressed or stored blocks, optional block
 and content checksums, and optional declared size. The portable TypeScript proof checks budgeted streaming and compares
 output with liblz4. The Rust writer reproduces the same fixtures through caller-owned scratch, allocation-backed

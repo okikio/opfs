@@ -22,6 +22,8 @@ import {
 
 const kind = "lz4-shared-block";
 const operation = "opfs_lz4_decode";
+const historyBytes = 65536;
+const historyPrefix = Uint32Array.BYTES_PER_ELEMENT;
 
 export interface SharedParallelLz4OptionsType extends Omit<ParallelLz4OptionsType, "native" | "transport"> {
   /** Scalar or SIMD Wasm compiled from an artifact that imports shared memory. */
@@ -43,26 +45,36 @@ type Decode = (
   outputBytes: number,
 ) => number;
 
+interface DecodeLaneType extends SharedStreamLaneType {
+  /** A u32 extent followed by reserved bytes for the current preset. */
+  readonly history: number;
+}
+
 /** Serve independent blocks on one dedicated Worker lane. Neither decoding nor the reply allocates in Wasm. */
 export function serveSharedLz4BlockWorker(scope: SharedStreamScopeType): () => void {
-  return serveSharedStream(scope, kind, (lane) => {
+  return serveSharedStream<DecodeLaneType>(scope, kind, (lane) => {
     const decode = openSharedLane(lane, operation)[operation] as Decode;
+    const history = new DataView(sharedBuffer(lane.memory), lane.history, historyPrefix);
     return {
-      step: ({ length, capacity }) => decode(lane.input, length, 0, 0, lane.output, capacity),
+      step({ length, capacity }) {
+        const size = history.getUint32(0, true);
+        if (size > historyBytes) throw new TypeError("Invalid shared Wasm LZ4 history extent.");
+        return decode(lane.input, length, lane.history + historyPrefix, size, lane.output, capacity);
+      },
       close() {},
     };
   });
 }
 
-interface LaneRequestType<Result> {
-  step(bytes: Uint8Array, capacity: number, final: boolean): Promise<Result>;
+interface LaneRequestType<Result, Argument> {
+  step(bytes: Uint8Array, capacity: number, final: boolean, argument?: Argument): Promise<Result>;
   close(reason?: unknown): Promise<void>;
 }
 
 /** Open lazily and retire the arena as a unit. An interrupted Worker never reuses its spans. */
-function openLanes<Result>(
+function openLanes<Result, Argument>(
   createWorker: () => DedicatedWorkerType,
-  open: (maximum: number, fresh: () => DedicatedWorkerType) => LaneRequestType<Result>[],
+  open: (maximum: number, fresh: () => DedicatedWorkerType) => LaneRequestType<Result, Argument>[],
 ) {
   const workers = new Set<DedicatedWorkerType>();
   const fresh = () => {
@@ -71,13 +83,13 @@ function openLanes<Result>(
     workers.add(worker);
     return worker;
   };
-  let lanes: LaneRequestType<Result>[] | undefined;
+  let lanes: LaneRequestType<Result, Argument>[] | undefined;
   let retirement: Promise<void> | undefined;
   return {
-    async step(slot: number, input: Uint8Array, length: number, maximum: number) {
+    async step(slot: number, input: Uint8Array, length: number, maximum: number, argument?: Argument) {
       if (retirement) throw new TypeError("The shared LZ4 block pool is closed.");
       lanes ??= open(maximum, fresh);
-      return await lanes[slot]!.step(input, length, false);
+      return await lanes[slot]!.step(input, length, false, argument);
     },
     close(reason?: unknown) {
       return retirement ??= Promise.resolve().then(async () => {
@@ -102,14 +114,43 @@ function openDecoder(
   const lanes = openLanes(createWorker, (maximum, fresh) => {
     const arena = createSharedArena(module, operation);
     const size = sequenceMaximum ?? maximum;
-    const layout = Array.from({ length: capacity }, () => createStreamLane(arena, size, size, 0));
-    return layout.map((lane) =>
-      openSharedStream(kind, "shared LZ4 block", fresh, timeout, () => lane, 0, (status, _, copy, _input, decoded) => {
-        if (status <= LZ4_STATUS_BASE - 1) throw blockError(LZ4_STATUS_BASE - status);
-        if (status !== 0) throw new TypeError("The shared Wasm LZ4 block decoder rejected its span.");
-        return copy(decoded);
-      })
-    );
+    const layout: DecodeLaneType[] = Array.from({ length: capacity }, () => ({
+      ...createStreamLane(arena, size, size, 0),
+      history: arena.allocate(historyPrefix + historyBytes, 4),
+    }));
+    return layout.map((lane) => {
+      const buffer = sharedBuffer(arena.memory);
+      const extent = new DataView(buffer, lane.history, historyPrefix);
+      const history = new Uint8Array(buffer, lane.history + historyPrefix, historyBytes);
+      let active: Uint8Array<ArrayBuffer> | undefined;
+      extent.setUint32(0, 0, true);
+      const stream = openSharedStream(
+        kind,
+        "shared LZ4 block",
+        fresh,
+        timeout,
+        () => lane,
+        0,
+        (status, _, copy, _input, decoded) => {
+          if (status <= LZ4_STATUS_BASE - 1) throw blockError(LZ4_STATUS_BASE - status);
+          if (status !== 0) throw new TypeError("The shared Wasm LZ4 block decoder rejected its span.");
+          return copy(decoded);
+        },
+      );
+      return {
+        close: stream.close,
+        step(bytes: Uint8Array, capacity: number, final: boolean, previous?: Uint8Array<ArrayBuffer>) {
+          // The preceding reply has already been copied. Refresh the lane's preset only when changing members.
+          if (previous !== active) {
+            if (previous?.length) history.set(previous);
+            extent.setUint32(0, previous?.length ?? 0, true);
+            active = previous;
+          }
+          // The stream publishes the ready flag after both input and preset are written.
+          return stream.step(bytes, capacity, final);
+        },
+      };
+    });
   });
   return { capacity, decode: lanes.step, close: lanes.close };
 }

@@ -548,6 +548,66 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lz4-dictionary-read-ts",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["ts_direct"],
+    component: true,
+    scope:
+      "Restricted TypeScript reads native liblz4 tagged and untagged frames with independent and linked dictionaries. The resolver runs after descriptor validation, retains only the final window, and resets between sequence members.",
+    commands: [[
+      "node",
+      "--permission",
+      "--allow-fs-read=*",
+      "--import",
+      "./harness/restricted.ts",
+      "--test",
+      "--test-isolation=none",
+      "--test-name-pattern",
+      "resolves and snapshots|admits a tagged|tagged dictionary ID zero|footer checksum|resets the preset",
+      "tests/codec/lz4-dictionary.test.ts",
+    ]],
+  },
+  {
+    id: "lz4-dictionary-native-blocks",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["c_abi", "napi_rs"],
+    component: true,
+    scope:
+      "The TypeScript dictionary parser passes seeded independent and linked spans to the C ABI and Node-API block kernels and matches the liblz4 plaintext.",
+    commands: [
+      ["mise", "run", "build:native"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern",
+        "reads LZ4 dictionaries with native block kernels",
+        "tests/native/ffi.native.test.ts",
+        "tests/native/addon.native.test.ts",
+      ],
+    ],
+  },
+  {
+    id: "lz4-dictionary-read-workers",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: [
+      "ts_transfer_workers",
+      "ts_sab_workers",
+      ...wasm([
+        "simd0_workers1_threads0",
+        "simd1_workers1_threads0",
+        "simd0_workers1_threads1",
+        "simd1_workers1_threads1",
+      ]),
+    ],
+    component: true,
+    scope:
+      "Browser Workers read dictionary-dependent independent blocks via both JavaScript buffer transports and shared Wasm linear memory. Shared Wasm sequences reuse lanes while switching between preset and dictionary-free members.",
+    commands: [
+      ["mise", "run", "test:browser", "--", "lz4-dictionary.spec.ts"],
+    ],
+  },
+  {
     id: "lz4-frame-workers",
     records: ["compression-lz4", "codec-lz4"],
     lanes: [

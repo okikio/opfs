@@ -29,10 +29,18 @@ export type OpenLz4StreamType<Offer extends Lz4FrameOfferType | Lz4SequenceOffer
   close(reason?: unknown): void | Promise<void>;
 };
 
+const windowBytes = 65536;
+
 /** Each slot can borrow one admitted block until its reply is drained in stream order. */
 export interface Lz4BlockPoolType {
   readonly capacity: number;
-  decode(slot: number, input: Uint8Array<ArrayBuffer>, length: number, maximum: number): Promise<Uint8Array>;
+  decode(
+    slot: number,
+    input: Uint8Array<ArrayBuffer>,
+    length: number,
+    maximum: number,
+    previous?: Uint8Array<ArrayBuffer>,
+  ): Promise<Uint8Array>;
   close(reason?: unknown): Promise<void>;
 }
 
@@ -57,6 +65,9 @@ export function decodeLz4(
   sequence?: { readonly maxFrames?: number | undefined },
 ): { stream: ReadableStream<Uint8Array>; finished: Promise<Lz4ResultType | Lz4SequenceResultType> } {
   options = { ...options };
+  if (options.dictionary !== undefined && (typeof options.dictionary !== "function" || openFrame)) {
+    throw new TypeError("An LZ4 dictionary resolver requires the portable frame parser.");
+  }
   const inputMaximum = options.maxInputChunkBytes ?? 65536;
   const blockMaximum = options.maxBlockBytes ?? LZ4_BLOCK_MAXIMUM;
   const blockCount = options.maxBlocks ?? 100000;
@@ -103,7 +114,10 @@ export function decodeLz4(
   let inputOffset = 0;
   let pending: Uint8Array = new Uint8Array();
   let pendingOffset = 0;
-  let history: Uint8Array = new Uint8Array();
+  const empty = new Uint8Array();
+  let preset = empty;
+  let history: Uint8Array = empty;
+  const parallelMember = () => Boolean(pool && header?.independent);
   // The block decoder and XXH32 can run in a native kernel; the frame and the ledger stay here, so the work charged is
   // the same with every backend.
   const kernel = openFrame ? undefined : resolveKernels(options.native).lz4;
@@ -131,7 +145,11 @@ export function decodeLz4(
           () => reader?.releaseLock(),
         ]);
       } finally {
-        input = pending = history = new Uint8Array();
+        input =
+          pending =
+          history =
+          preset =
+            empty;
         frame = undefined;
         reader = undefined;
         queue.length = 0;
@@ -239,10 +257,11 @@ export function decodeLz4(
     if ((await read(1))[0] !== ((hash32(fields) >>> 8) & 255)) {
       throw new FormatError("checksum-mismatch", "LZ4 frame header checksum failed.");
     }
-    if (flg & 1) throw unsupported("LZ4 dictionary IDs require an unsupported external dictionary profile.");
+    const view = new DataView(optional.buffer, optional.byteOffset, optional.byteLength);
+    const dictionaryId = flg & 1 ? view.getUint32(flg & 8 ? 8 : 0, true) : undefined;
     let contentSize: number | undefined;
     if (flg & 8) {
-      const size = new DataView(optional.buffer).getBigUint64(0, true);
+      const size = view.getBigUint64(0, true);
       if (size > BigInt(Number.MAX_SAFE_INTEGER)) throw invalid("LZ4 content size exceeds safe integer range.");
       contentSize = Number(size);
       const maximum = options.maxDecodedBytes ?? 64 * 1024 * 1024;
@@ -250,12 +269,26 @@ export function decodeLz4(
         throw new FormatError("budget-exceeded", "LZ4 declared content size exceeds decoded policy.");
       }
     }
+    const supplied = options.dictionary?.(dictionaryId);
+    assertActive();
+    if (dictionaryId !== undefined && supplied === undefined) {
+      throw unsupported("LZ4 external dictionary is unavailable.");
+    }
+    if (supplied !== undefined) {
+      if (!isBytes(supplied)) throw new TypeError("The LZ4 dictionary resolver must return bytes.");
+      const bytes = toView(supplied);
+      preset = new Uint8Array(bytes.subarray(Math.max(0, bytes.length - windowBytes)));
+    } else {
+      preset = empty;
+    }
+    if (!(flg & 32)) history = preset;
     header = Object.freeze({
       independent: Boolean(flg & 32),
       blockBytes,
       blockChecksum: Boolean(flg & 16),
       contentChecksum: Boolean(flg & 4),
       ...(contentSize === undefined ? {} : { contentSize }),
+      ...(dictionaryId === undefined ? {} : { dictionaryId }),
     });
   };
   const open = async (): Promise<boolean> => {
@@ -312,13 +345,13 @@ export function decodeLz4(
     }
     // The scanner can have empty queue entries behind the end marker. Drain those continuations
     // before clearing their EOF flag and starting another member on the same source cursor.
-    if (pool && header!.independent) await scan;
+    if (parallelMember()) await scan;
     assertActive();
     frames++;
     if (header!.contentChecksum) verifiedFrames++;
     header = undefined;
     memberStart = decodedBytes;
-    history = new Uint8Array();
+    history = preset = empty;
     content!.reset();
     queue.length = 0;
     scanEnded = false;
@@ -345,11 +378,11 @@ export function decodeLz4(
   const block = async (): Promise<boolean> => {
     const next = await readBlock(blocks);
     if (!next) return await end();
-    const previous = header!.independent ? new Uint8Array() : history;
+    const previous = header!.independent ? preset : history;
     const size = admit(next.raw, next.bytes, previous.length, decodedBytes);
     publishBlock(next.raw ? next.bytes : kernel!.decode(next.bytes, previous, size));
     if (!header!.independent) {
-      const length = Math.min(65536, history.length + pending.length);
+      const length = Math.min(windowBytes, history.length + pending.length);
       const next = new Uint8Array(length);
       const tail = Math.min(pending.length, length);
       next.set(history.subarray(history.length - (length - tail)), 0);
@@ -379,7 +412,7 @@ export function decodeLz4(
           return undefined;
         }
         assertActive();
-        const size = admit(next.raw, next.bytes, 0, charged);
+        const size = admit(next.raw, next.bytes, preset.length, charged);
         charged += size;
         return { ...next, size };
       });
@@ -389,7 +422,9 @@ export function decodeLz4(
       }).then(() => {});
       const decoded = read.then((next) => {
         if (!next) return undefined;
-        return next.raw ? next.bytes : pool!.decode(index % capacity, next.bytes, next.size, header!.blockBytes);
+        return next.raw
+          ? next.bytes
+          : pool!.decode(index % capacity, next.bytes, next.size, header!.blockBytes, preset);
       });
       // A later reply can fail while the reader is still draining earlier bytes.
       void decoded.catch(() => {});
@@ -492,7 +527,7 @@ export function decodeLz4(
           // History has its own bounded snapshot; release the consumed block before allocating its successor.
           pending = new Uint8Array();
           pendingOffset = 0;
-          if (!await (pool && header!.independent ? parallelBlock() : block()) && !sequence) {
+          if (!await (parallelMember() ? parallelBlock() : block()) && !sequence) {
             await finish(controller);
             return;
           }

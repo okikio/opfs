@@ -32,7 +32,8 @@ export type {
 /**
  * Decode one modern frame, including dependent blocks with a 64 KiB history.
  * Acquires the source reader on first pull and owns it until EOF/cancel/failure.
- * Rejects dictionaries, skippable/legacy frames, concatenation and trailing bytes.
+ * Resolves an optional external dictionary after the descriptor checksum.
+ * Rejects skippable/legacy frames, concatenation and trailing bytes.
  * A verified block may be released before a later whole-frame checksum failure.
  */
 export function createLz4Decoder(source: ReadableStream<Uint8Array>, options: Lz4OptionsType = {}): Lz4DecoderType {

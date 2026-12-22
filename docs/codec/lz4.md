@@ -73,10 +73,39 @@ cannot accept that outcome. `finished` rejects terminal parser, producer and cle
 rejection observer so reading output before awaiting it does not create an unhandled-rejection window. Cleanup failures
 are retained with the primary failure rather than replaced by a successful cancellation result.
 
-The single-frame entrypoint rejects skippable frames, concatenation and trailing bytes. Both entrypoints reject
-dictionaries and dictionary IDs (including ID zero), legacy frames and standalone raw LZ4 blocks. There is no automatic
-file extraction, native codec fallback, global registry or runtime dependency. LZ4 is sequential here; this API does not
-claim random access or durable resume checkpoints.
+The single-frame entrypoint rejects skippable frames, concatenation and trailing bytes. Both entrypoints reject legacy
+frames and standalone raw LZ4 blocks.
+
+### Resolve an external dictionary
+
+Supply a resolver to read a frame that refers to preset bytes. The frame header checksum passes before the reader calls
+the resolver. A tagged frame includes a numeric ID, which can be zero. For an untagged frame, the resolver receives
+`undefined`, so the caller can supply a preset agreed out of band.
+
+```ts
+import { createLz4Decoder } from "@okikio/opfs/codec/lz4";
+
+export async function readWithPreset(
+  source: ReadableStream<Uint8Array>,
+  dictionaries: ReadonlyMap<number, Uint8Array>,
+) {
+  const reader = createLz4Decoder(source, {
+    dictionary: (id) => id === undefined ? undefined : dictionaries.get(id),
+  });
+  const bytes = new Uint8Array(await new Response(reader.stream).arrayBuffer());
+  return { bytes, receipt: await reader.finished };
+}
+```
+
+A missing tagged preset fails before block decoding. A wrong preset can produce a content-checksum failure after some
+output has been released. When a frame has no content checksum, the calling application owns the integrity of its
+dictionary selection. The reader snapshots the last 64 KiB of the returned buffer. Independent blocks use that snapshot
+for each block, and linked blocks use it as the initial history before the normal 64 KiB window advances. Sequence
+readers resolve a new preset for each modern member.
+
+Use the TypeScript frame parser to select dictionaries. It can call native block kernels. Independent compressed blocks
+can also run in transferable Workers, ordinary shared-buffer Workers, or shared Wasm lanes. Linked blocks consume
+earlier output and run in order.
 
 ## Decode a sequence of modern and skippable frames
 

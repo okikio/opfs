@@ -53,6 +53,7 @@ interface BlockRequestType {
   readonly kind: typeof operation;
   readonly sequence: number;
   readonly length: number;
+  readonly previous?: Uint8Array<ArrayBuffer>;
 }
 
 interface TransferJobType extends BlockRequestType {
@@ -104,6 +105,10 @@ export function serveLz4BlockWorker(
   const receive = async ({ data }: MessageEvent<TransferJobType | SharedJobType>) => {
     if (data?.kind !== operation) return;
     try {
+      const previous = data.previous ?? empty;
+      if (!(previous instanceof Uint8Array) || !(previous.buffer instanceof ArrayBuffer) || previous.length > 65536) {
+        throw new TypeError("Invalid LZ4 block history.");
+      }
       if ("buffer" in data) {
         if (!(data.buffer instanceof SharedArrayBuffer)) throw new TypeError("Invalid shared LZ4 block buffer.");
         const { state, input, output } = sharedSpans(data.buffer, data.inputBytes, data.length);
@@ -112,10 +117,10 @@ export function serveLz4BlockWorker(
           throw new TypeError("The shared LZ4 block was not published.");
         }
         if (initialize) {
-          const decoded = (await open()).decode(input, empty, output.length);
+          const decoded = (await open()).decode(input, previous, output.length);
           if (decoded.length !== output.length) throw blockError(9);
           output.set(decoded);
-        } else if (sequences(input, 0, output.length, output, empty) !== output.length) {
+        } else if (sequences(input, previous.length, output.length, output, previous) !== output.length) {
           throw blockError(9);
         }
         // Release the completed bytes before the stream may copy them into an owned chunk.
@@ -129,7 +134,7 @@ export function serveLz4BlockWorker(
         data.length > LZ4_BLOCK_MAXIMUM
       ) throw new TypeError("Invalid LZ4 block job.");
       const backend = initialize ? await open() : portable;
-      const decoded = backend.decode(data.bytes, empty, data.length);
+      const decoded = backend.decode(data.bytes, previous, data.length);
       const bytes = decoded.buffer instanceof ArrayBuffer &&
           decoded.byteOffset === 0 && decoded.byteLength === decoded.buffer.byteLength
         ? decoded as Uint8Array<ArrayBuffer>
@@ -210,8 +215,9 @@ function openPool(
   return {
     capacity,
     close: workers.close,
-    async decode(slot, bytes, length, maximum) {
+    async decode(slot, bytes, length, maximum, previous) {
       const { worker, buffer, index } = workers.open(slot, maximum);
+      const job = { kind: operation, sequence: index, length, ...(previous?.length ? { previous } : {}) } as const;
       if (buffer) {
         const { state, input, output } = sharedSpans(buffer, bytes.length, length);
         if (Atomics.load(state, 0) !== idle) throw new TypeError("The shared LZ4 block slot is still in use.");
@@ -219,7 +225,7 @@ function openPool(
         Atomics.store(state, 0, ready);
         return await requestWorker(
           worker,
-          { kind: operation, sequence: index, buffer, inputBytes: bytes.length, length } satisfies SharedJobType,
+          { ...job, buffer, inputBytes: bytes.length } satisfies SharedJobType,
           "shared LZ4 block",
           workers.signal,
           timeout,
@@ -236,12 +242,7 @@ function openPool(
       }
       return await requestWorker(
         worker,
-        {
-          kind: operation,
-          sequence: index,
-          bytes,
-          length,
-        } satisfies TransferJobType,
+        { ...job, bytes } satisfies TransferJobType,
         "LZ4 block",
         workers.signal,
         timeout,

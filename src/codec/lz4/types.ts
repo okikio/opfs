@@ -6,6 +6,11 @@ import type { NativeOptionsType } from "../../native/types.ts";
 export interface Lz4OptionsType extends FormatLimitsType, NativeOptionsType {
   /** Select the native frame reader from `native`. The default uses the portable frame parser. */
   readonly frameBackend?: "portable" | "native";
+  /**
+   * Resolve the external dictionary once per validated frame. An absent ID is passed as undefined.
+   * A tagged frame requires a result. The reader snapshots at most the last 64 KiB.
+   */
+  readonly dictionary?: (id: number | undefined) => Uint8Array | undefined;
   /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** Maximum acquired upstream chunk before making an owned snapshot. Default 64 KiB. */
@@ -30,6 +35,8 @@ export interface Lz4HeaderType {
   readonly contentChecksum: boolean;
   /** Decoded size from the frame descriptor, when it gives one. */
   readonly contentSize?: number;
+  /** The frame descriptor’s unsigned dictionary ID, when present. */
+  readonly dictionaryId?: number;
 }
 
 /** Cancellation never verifies unconsumed content. Checksums detect corruption, not authentication. */

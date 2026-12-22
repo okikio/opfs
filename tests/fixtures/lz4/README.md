@@ -33,3 +33,14 @@ Use `lz4 -B4 -BD -BX --content-size` for the linked fixture and replace `-BD` wi
 fixtures. Use `-B4 -BI` for empty input and add `--no-frame-crc` for the unchecked fixture. Verify the result with
 `lz4 -d -c`. The Cargo test additionally decodes each linked block with zero prior history and checks that at least one
 compressed block requires earlier plaintext.
+
+## External dictionaries
+
+`dictionary.c` writes and verifies the three dictionary frames in `dictionary.json` with liblz4 1.10.0. It uses the
+frame API and three 300-byte producer spans so the preset is needed across block boundaries. The independent and linked
+frames carry the ID `0x1234ab78`. The untagged frame uses the same preset through an out-of-band agreement.
+
+Run in an empty scratch directory with liblz4 1.10 or later installed. Build the producer with
+`cc -std=c11 /path/to/dictionary.c $(pkg-config --cflags --libs liblz4) -o create`, then run `./create`. It writes
+`dictionary.bin`, `plain.bin`, and the three named `.lz4` files. The JSON stores these five files as Base64, keyed by
+their basename except that `dictionary.bin` and `plain.bin` use `dictionary` and `plain`.
