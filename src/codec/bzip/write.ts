@@ -6,12 +6,16 @@ import type { BzipWriterType, Native } from "../../native/types.ts";
 import { bzipReceiptBytes } from "../../native/bzip.ts";
 import { BzipBlocks, type BzipEncodedBlockType, bzipInputBlockBytes, bzipTransformCapacity } from "./encode.ts";
 
+import { type BzipWriteWorkerOptionsType, openBzipWriteWorker } from "./write-worker.ts";
+
 export interface BzipEncoderOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
   /** The portable writer is the default. Native writing requires an explicit binding. */
   readonly encoderBackend?: "portable" | "native";
   /** Binding used when the native writer is selected. */
   readonly native?: Native;
+  /** Offload one portable block at a time to a dedicated Worker. */
+  readonly worker?: BzipWriteWorkerOptionsType;
   /** Accept a source without stability evidence. Defaults to false. */
   readonly allowUnverifiedSource?: boolean;
   /** Returned byte quantum, 1..65536. Default 65536. */
@@ -22,7 +26,7 @@ export interface BzipEncoderOptionsType extends FormatLimitsType {
   readonly maxBlocks?: number;
   /** CPU work for sorting, symbol selection and bit writes. Defaults to 256 Mi steps. */
   readonly maxSteps?: number;
-  /** Optional scheduling callback between portable sorting passes or native writer yields. */
+  /** Scheduling callback between local sorting passes, before Worker jobs, or on native writer yields. */
   readonly yield?: () => Promise<void>;
 }
 
@@ -145,6 +149,9 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
   if (encoderBackend !== "portable" && encoderBackend !== "native") {
     throw new TypeError("Choose the portable or native BZip2 writer.");
   }
+  if (encoderBackend === "native" && options.worker) {
+    throw new TypeError("Select either the native BZip2 writer or a portable BZip2 Worker.");
+  }
   const openNative = encoderBackend === "native" ? options.native?.createBzipWriter : undefined;
   if (encoderBackend === "native" && !openNative) throw unsupported("The binding cannot write BZip2.");
   const abort = new AbortController();
@@ -152,6 +159,7 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
   const budget = new FormatBudget({ size, read: source.read.bind(source) }, options, signal);
   const blockBytes = Math.min(size, bzipInputBlockBytes);
   const capacity = bzipTransformCapacity(blockBytes);
+  const worker = options.worker && openBzipWriteWorker(options.worker, blockBytes);
   const packet = size ? packetBytes : 14;
   // BZip2 owns only one source extent, one preparation workspace and the current packet.
   // A native step can overlap a borrowed source span with its owned copy, and
@@ -160,7 +168,7 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
   const wasmOutput = options.native?.backend === "wasm" ? outputChunkBytes + bzipReceiptBytes : 0;
   const hostMemory = 2 * blockBytes + outputChunkBytes + wasmOutput;
   let memoryBytes = openNative ? hostMemory : packet + (size ? blockBytes + BzipBlocks.memory(capacity) + 1056 : 0) +
-    Math.min(packet, outputChunkBytes);
+    Math.min(packet, outputChunkBytes) + (worker?.memoryBytes ?? 0);
   if (memoryBytes > maxMemoryBytes) {
     throw new FormatError("budget-exceeded", "BZip2 encoder scratch exceeds memory policy.");
   }
@@ -215,22 +223,27 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
     compression = undefined;
     offered = new Uint8Array();
   };
-  const complete = (status: "complete" | "cancelled") => {
-    if (settled) return;
+  const complete = async (status: "complete" | "cancelled") => {
+    if (settled) return false;
+    detach();
     try {
       closeWriter();
+      if (worker) await worker.close();
+      if (!cancelled) signal.throwIfAborted();
+      resolve({ status: cancelled ? "cancelled" : status, blocks, steps, memoryBytes, work: budget.inspect() });
+      return !cancelled;
     } catch (reason) {
-      fail(reason);
-      return;
+      controller.error(reason);
+      reject(reason);
+      return false;
     }
-    detach();
-    resolve({ status, blocks, steps, memoryBytes, work: budget.inspect() });
   };
-  const fail = (reason: unknown) => {
+  const fail = async (reason: unknown) => {
     if (settled) return;
     detach();
     try {
       closeWriter();
+      if (worker) await worker.close();
     } catch {
       // Preserve the original encoding or cancellation failure.
     }
@@ -238,7 +251,7 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
     reject(reason);
   };
   const onAbort = () => {
-    if (!active) fail(signal.reason);
+    if (!active) void fail(signal.reason);
   };
 
   async function next(): Promise<Uint8Array | undefined> {
@@ -254,9 +267,16 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
         const length = Math.min(blockBytes, size - offset);
         budget.decoded(length);
         const plain = await budget.read(offset, length);
-        compression ??= new BzipBlocks(capacity);
         await work.checkpoint();
-        const block = await compression.prepare(plain, work);
+        let block: BzipEncodedBlockType;
+        if (worker) {
+          const prepared = await worker.prepare(plain, maxSteps - steps, signal);
+          step(prepared.steps);
+          block = prepared.block;
+        } else {
+          compression ??= new BzipBlocks(capacity);
+          block = await compression.prepare(plain, work);
+        }
         frame(bits, block);
         combined = (((combined << 1) | (combined >>> 31)) ^ block.checksum) >>> 0;
         blocks++;
@@ -333,23 +353,19 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
           const bytes = openNative ? await nextNative(openNative) : await next();
           signal.throwIfAborted();
           if (bytes) control.enqueue(bytes);
-          else {
-            closeWriter();
-            control.close();
-            complete("complete");
-          }
+          else if (await complete("complete")) control.close();
         } catch (reason) {
-          if (!(cancelled && reason === cancelReason)) fail(reason);
+          if (!(cancelled && reason === cancelReason)) await fail(reason);
         }
       });
       await active;
       active = undefined;
-      if (cancelled) complete("cancelled");
+      if (cancelled) await complete("cancelled");
     },
     cancel() {
       cancelled = true;
       abort.abort(cancelReason);
-      if (!active) complete("cancelled");
+      if (!active) return complete("cancelled").then(() => {});
     },
   }, { highWaterMark: 0 });
   return Object.freeze({ stream, finished });

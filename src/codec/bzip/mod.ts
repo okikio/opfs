@@ -806,3 +806,6 @@ export type { BzipWorkerOptionsType } from "./worker.ts";
 
 export { createBzipEncoder } from "./write.ts";
 export type { BzipEncodeResultType, BzipEncoderOptionsType, BzipEncoderType } from "./write.ts";
+
+export { serveBzipWriteWorker } from "./write-worker.ts";
+export type { BzipWriteWorkerOptionsType } from "./write-worker.ts";

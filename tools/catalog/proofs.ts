@@ -1236,6 +1236,15 @@ export const proofs: readonly ProofType[] = [
     env: { OPFS_NATIVE_DIR: undefined },
   },
   {
+    id: "bzip2-write-workers",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["ts_transfer_workers", "ts_sab_workers"],
+    component: true,
+    scope:
+      "Three browsers encode four ordered BZh1 blocks through a dedicated portable Worker using owned transfer or a reusable shared input span. Check exact bytes and work, remote budget refusal and retirement during a pending request.",
+    commands: [["mise", "run", "test:browser", "--", "bzip-write.spec.ts", "--grep", "Worker"]],
+  },
+  {
     id: "bzip2-write-private-wasm",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),

@@ -13,3 +13,6 @@ A shared library can use the same encoder option through `createFfiNative(path, 
 
 Use the same native encoder option with the scalar or SIMD private Wasm loader. The file, raw embedded, and gzip
 embedded loaders all expose the bounded Rust writer.
+
+For portable encoding off the calling thread, register `serveBzipWriteWorker` in a dedicated module Worker and pass its
+factory through the encoder's `worker` option. The encoder terminates its Worker on completion or early stop.

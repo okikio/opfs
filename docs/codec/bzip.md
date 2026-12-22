@@ -234,7 +234,34 @@ The same native encoder option accepts private Wasm from `createWasmNative`, `cr
 `createEmbeddedWasmNative`. Each delivery can use the scalar or SIMD artifact supported by the host. The binding copies
 source spans into Wasm and returns owned output after the call. The encoder includes these copies in its memory budget.
 
-Worker writing remains open, including delivery through imported shared Wasm memory.
+To move portable block preparation off the calling thread, register a dedicated module Worker:
+
+```ts
+import { serveBzipWriteWorker } from "@okikio/opfs/codec/bzip";
+
+serveBzipWriteWorker(globalThis);
+```
+
+Pass a factory for that Worker to the encoder. The factory must return a fresh endpoint because the encoder owns its
+lifetime.
+
+```ts
+const encoder = createBzipEncoder(source, {
+  worker: {
+    createWorker: () => new Worker(new URL("./bzip-write.worker.js", import.meta.url), { type: "module" }),
+    transport: "transfer",
+  },
+});
+```
+
+The encoder sends one block at a time and writes the member header, block frames, and final checksum in source order.
+Transfer mode moves an owned copy, leaving the source in the caller's hands. Shared mode reuses one bounded input buffer
+and requires cross-origin isolation in a browser. Both modes transfer the results back. The encoder terminates the
+Worker on completion, cancellation, failure, or timeout. `finished` waits for retirement and for any borrowed source
+read to settle. A Worker grant refusal leaves the current block unpublished.
+
+Parallel block writing, private Wasm inside the writer Worker, and writing through imported shared Wasm memory remain
+open.
 
 ## Supported framing and deliberate refusals
 

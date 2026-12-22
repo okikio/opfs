@@ -81,3 +81,122 @@ for (const variant of ["scalar", "simd"] as const) {
     });
   }
 }
+
+for (const transport of ["transfer", "shared"] as const) {
+  test(`BZip2 Worker writes ordered blocks over ${transport}`, async ({ page }) => {
+    await page.goto("/tests/browser/fixtures/xz.html");
+    const actual = await page.evaluate(async ({ body, transport }) => {
+      const { createBzipEncoder } = await import(
+        "/src/codec/bzip/mod.ts" as string
+      ) as typeof import("../../src/codec/bzip/mod.ts");
+      const { createByteSource } = await import("/src/source.ts" as string) as typeof import("../../src/source.ts");
+      const plain = Uint8Array.from(atob(body), (byte) => byte.charCodeAt(0));
+      const source = createByteSource(plain);
+      const reference = createBzipEncoder(source);
+      const expected = new Uint8Array(await new Response(reference.stream).arrayBuffer());
+      const proof = await reference.finished;
+      let jobs = 0;
+      let terminated = 0;
+      let correctTransport = true;
+      const createWorker = () => {
+        const endpoint = new Worker("/tests/browser/fixtures/bzip-write.worker.ts", { type: "module" });
+        return {
+          addEventListener: endpoint.addEventListener.bind(endpoint),
+          removeEventListener: endpoint.removeEventListener.bind(endpoint),
+          postMessage(job: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+            jobs++;
+            const transfer = Array.isArray(options) ? options : options?.transfer ?? [];
+            endpoint.postMessage(job, transfer);
+            const { input } = job as { input: Uint8Array };
+            correctTransport &&= transport === "transfer"
+              ? input.buffer.byteLength === 0
+              : input.buffer instanceof SharedArrayBuffer && transfer.length === 0;
+          },
+          terminate() {
+            endpoint.terminate();
+            terminated++;
+          },
+        };
+      };
+      const writer = createBzipEncoder(source, {
+        outputChunkBytes: 1023,
+        maxSteps: proof.steps,
+        maxOutputBytes: expected.length,
+        worker: { createWorker, transport },
+      });
+      const bytes = new Uint8Array(await new Response(writer.stream).arrayBuffer());
+      const receipt = await writer.finished;
+      return {
+        exact: bytes.length === expected.length && bytes.every((byte, index) => byte === expected[index]),
+        jobs,
+        terminated,
+        correctTransport,
+        sourceIntact: plain.length === proof.work.sourceBytes,
+        exactWork: receipt.steps === proof.steps && JSON.stringify(receipt.work) === JSON.stringify(proof.work),
+        blocks: receipt.blocks,
+      };
+    }, { body: fixture.body, transport });
+    expect(actual).toEqual({
+      exact: true,
+      jobs: 4,
+      terminated: 1,
+      correctTransport: true,
+      sourceIntact: true,
+      exactWork: true,
+      blocks: 4,
+    });
+  });
+}
+
+test("BZip2 retires a pending writer Worker on cancellation and propagates remote work refusal", async ({ page }) => {
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const result = await page.evaluate(async () => {
+    const { createBzipEncoder } = await import(
+      "/src/codec/bzip/mod.ts" as string
+    ) as typeof import("../../src/codec/bzip/mod.ts");
+    const { createByteSource } = await import("/src/source.ts" as string) as typeof import("../../src/source.ts");
+    const started = Promise.withResolvers<void>();
+    const bytes = Uint8Array.of(1, 2, 3);
+    let stopped = 0;
+    const createWorker = (silent = false) => {
+      const endpoint = new Worker(`/tests/browser/fixtures/bzip-write.worker.ts${silent ? "?silent" : ""}`, {
+        type: "module",
+      });
+      return {
+        addEventListener: endpoint.addEventListener.bind(endpoint),
+        removeEventListener: endpoint.removeEventListener.bind(endpoint),
+        postMessage(job: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+          endpoint.postMessage(job, Array.isArray(options) ? options : options?.transfer ?? []);
+          started.resolve();
+        },
+        terminate() {
+          endpoint.terminate();
+          stopped++;
+        },
+      };
+    };
+    const cancelled = createBzipEncoder(createByteSource(bytes), {
+      worker: { createWorker: () => createWorker(true) },
+    });
+    const reader = cancelled.stream.getReader();
+    const reading = reader.read();
+    await started.promise;
+    await reader.cancel();
+    const done = (await reading).done;
+    const receipt = await cancelled.finished;
+
+    const refused = createBzipEncoder(createByteSource(bytes), {
+      maxSteps: 33,
+      worker: { createWorker: () => createWorker() },
+    });
+    let code;
+    try {
+      await refused.stream.getReader().read();
+    } catch (reason) {
+      if (reason instanceof Error && "code" in reason) code = reason.code;
+    }
+    await refused.finished.catch(() => {});
+    return { done, status: receipt.status, written: receipt.work.outputBytes, code, stopped };
+  });
+  expect(result).toEqual({ done: true, status: "cancelled", written: 0, code: "budget-exceeded", stopped: 2 });
+});
