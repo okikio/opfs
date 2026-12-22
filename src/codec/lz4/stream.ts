@@ -6,7 +6,7 @@ import { assertInteger, createFormatLedger } from "../../format/budget.ts";
 import type { FormatWorkType } from "../../format/budget.ts";
 import type { Lz4FrameLimitsType, Lz4FrameOfferType } from "../../native/lz4.ts";
 import { resolveKernels } from "../../native/mod.ts";
-import { hash32 } from "./block.ts";
+import { hash32, LZ4_BLOCK_MAXIMUM } from "./block.ts";
 import type {
   Lz4DecoderType,
   Lz4HeaderType,
@@ -58,14 +58,14 @@ export function decodeLz4(
 ): { stream: ReadableStream<Uint8Array>; finished: Promise<Lz4ResultType | Lz4SequenceResultType> } {
   options = { ...options };
   const inputMaximum = options.maxInputChunkBytes ?? 65536;
-  const blockMaximum = options.maxBlockBytes ?? 4 * 1024 * 1024;
+  const blockMaximum = options.maxBlockBytes ?? LZ4_BLOCK_MAXIMUM;
   const blockCount = options.maxBlocks ?? 100000;
   const outputChunk = options.outputChunkBytes ?? 65536;
   const frameCount = sequence?.maxFrames ?? 4096;
   for (const [name, value] of Object.entries({ inputMaximum, blockMaximum, blockCount, outputChunk, frameCount })) {
     assertInteger(value, name);
   }
-  if (!inputMaximum || !blockMaximum || !outputChunk || blockMaximum > 4 * 1024 * 1024 || outputChunk > 65536) {
+  if (!inputMaximum || !blockMaximum || !outputChunk || blockMaximum > LZ4_BLOCK_MAXIMUM || outputChunk > 65536) {
     throw new RangeError(
       "LZ4 input/block/output chunk limits must be positive; block ceiling is 4 MiB and output ceiling 64 KiB.",
     );
@@ -230,7 +230,7 @@ export function decodeLz4(
     if ((flg >>> 6) !== 1 || flg & 2 || bd & 0x8f) throw invalid("LZ4 frame version or reserved bits are invalid.");
     const code = bd >>> 4;
     if (code < 4 || code > 7) throw invalid("LZ4 block-size code is invalid.");
-    const blockBytes = [65536, 262144, 1048576, 4194304][code - 4]!;
+    const blockBytes = [65536, 262144, 1048576, LZ4_BLOCK_MAXIMUM][code - 4]!;
     if (blockBytes > blockMaximum) throw new FormatError("budget-exceeded", "LZ4 frame block maximum exceeds policy.");
     const optional = await read((flg & 8 ? 8 : 0) + (flg & 1 ? 4 : 0));
     const fields = new Uint8Array(2 + optional.length);

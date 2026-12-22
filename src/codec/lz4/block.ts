@@ -10,6 +10,9 @@
 import { invalid } from "../../format/error.ts";
 import type { FormatError } from "../../format/error.ts";
 
+/** Largest declared member block size in the modern LZ4 frame format. */
+export const LZ4_BLOCK_MAXIMUM = 4 * 1024 * 1024;
+
 /**
  * The message of each block error code. The index is the code that `crates/core/src/lz4.rs` reports as `Lz4Error`;
  * code 9 only means that a host passed an output of the wrong size.

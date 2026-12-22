@@ -330,7 +330,7 @@ export const proofs: readonly ProofType[] = [
     lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
     component: true,
     scope:
-      "Independent LZ4 blocks decode concurrently in disjoint lanes of one shared Wasm memory. Real browsers check lane reuse, growth before publication, ordered output and checksums, refusal before dispatch, and termination.",
+      "Independent LZ4 blocks decode concurrently in disjoint lanes of one shared Wasm memory. Real browsers check lane reuse, growth before publication, ordered output and checksums, refusal before dispatch, and termination. Sequences reuse the arena across larger independent blocks and linked/skippable members, verify later footers, and cancel pending later jobs.",
     commands: [
       ["mise", "run", "check:wasm", "--", "--shared"],
       ["mise", "run", "test:browser", "--", "shared-lz4-block.spec.ts"],

@@ -247,3 +247,222 @@ test("shared LZ4 block pool admits bytes before dispatch and retires all pending
     },
   ]);
 });
+
+for (const variant of ["scalar", "simd"] as const) {
+  for (const delivery of ["raw", "inline", "gzip"] as const) {
+    test(`LZ4 sequences reuse shared ${variant} ${delivery} Wasm lanes for larger blocks`, async ({ page }) => {
+      await page.goto("/tests/browser/fixtures/xz.html");
+      const observed = await page.evaluate(async ({ variant, delivery }) => {
+        const { compileEmbeddedSharedWasm, compileSharedWasm, createSharedParallelLz4SequenceDecoder } = await import(
+          "/src/native/shared.ts" as string
+        ) as typeof import("../../src/native/shared.ts");
+        const [small, fixtures] = await Promise.all([
+          fetch("/tests/fixtures/lz4/parallel.json").then((response) =>
+            response.json() as Promise<typeof import("../fixtures/lz4/parallel.json")>
+          ),
+          fetch("/tests/fixtures/lz4/independent.json").then((response) =>
+            response.json() as Promise<typeof import("../fixtures/lz4/independent.json")>
+          ),
+        ]);
+        const asset = variant === "simd" ? "opfs-simd.wasm" : "opfs.wasm";
+        const module = delivery === "raw"
+          ? await compileSharedWasm(await fetch(`/src/native/shared/${asset}`))
+          : await compileEmbeddedSharedWasm(variant, delivery);
+        const toBytes = (encoded: string) => Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+        const wire = toBytes(small.wire);
+        const skip = Uint8Array.of(0x5a, 0x2a, 0x4d, 0x18, 3, 0, 0, 0, 1, 2, 3);
+        const linked = fixtures.frames.dependent;
+        const linkedWire = toBytes(linked.archive);
+        const large = delivery === "raw" ? fixtures.frames.block7 : fixtures.frames.block6;
+        const source = new Blob([wire, wire, skip, linkedWire, toBytes(large.archive)]).stream();
+        let opened = 0, retired = 0, posted = 0;
+        const lanes: {
+          memory: WebAssembly.Memory;
+          inputCapacity: number;
+          outputCapacity: number;
+        }[] = [];
+        const decoder = createSharedParallelLz4SequenceDecoder(source, {
+          module,
+          maxFrames: 5,
+          maxInputChunkBytes: 128 * 1024,
+          ...(delivery === "raw" ? {} : { maxBlockBytes: 1024 * 1024 }),
+          createWorker() {
+            opened++;
+            const worker = new Worker("/tests/browser/fixtures/shared-lz4-block.worker.ts", { type: "module" });
+            return {
+              addEventListener: worker.addEventListener.bind(worker),
+              removeEventListener: worker.removeEventListener.bind(worker),
+              postMessage(message: unknown) {
+                posted++;
+                const { lane } = message as { lane?: (typeof lanes)[number] };
+                if (lane) lanes.push(lane);
+                worker.postMessage(message);
+              },
+              terminate() {
+                retired++;
+                worker.terminate();
+              },
+            };
+          },
+        });
+        const lazy = opened === 0 && !source.locked;
+        const out = new Uint8Array(await new Response(decoder.stream).arrayBuffer());
+        const hashes = await Promise.all([0, small.decoded].map(async (offset) => {
+          const digest = await crypto.subtle.digest("SHA-256", out.subarray(offset, offset + small.decoded));
+          return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+        }));
+        const middle = toBytes(linked.body);
+        const last = toBytes(large.body);
+        const matchAt = (bytes: Uint8Array, at: number) => bytes.every((byte, index) => out[at + index] === byte);
+        return {
+          lazy,
+          opened,
+          retired,
+          posted,
+          unlocked: !source.locked,
+          sameMemory: lanes.length === 2 &&
+            lanes.every((lane) => lane.memory === lanes[0]!.memory && lane.memory.buffer instanceof SharedArrayBuffer),
+          caps: lanes.map((lane) => [lane.inputCapacity, lane.outputCapacity]),
+          output: hashes.every((hash) => hash === small.sha256) &&
+            matchAt(middle, 2 * small.decoded) && matchAt(last, 2 * small.decoded + middle.length) &&
+            out.length === 2 * small.decoded + middle.length + last.length,
+          receipt: await decoder.finished,
+        };
+      }, { variant, delivery });
+      const ceiling = delivery === "raw" ? 4 * 1024 * 1024 : 1024 * 1024;
+      expect(observed).toMatchObject({
+        lazy: true,
+        opened: 2,
+        retired: 2,
+        posted: 7,
+        unlocked: true,
+        sameMemory: true,
+        caps: [[ceiling, ceiling], [ceiling, ceiling]],
+        output: true,
+        receipt: { status: "complete", frames: 4, verifiedFrames: 4, skippedFrames: 1, skippedBytes: 3 },
+      });
+    });
+  }
+}
+
+test("a shared Wasm LZ4 sequence retires its reused arena on late refusal or cancellation", async ({ page }) => {
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const runs = await page.evaluate(async () => {
+    const { compileEmbeddedSharedWasm, createSharedParallelLz4SequenceDecoder } = await import(
+      "/src/native/shared.ts" as string
+    ) as typeof import("../../src/native/shared.ts");
+    const fixture = await fetch("/tests/fixtures/lz4/parallel.json").then((response) =>
+      response.json() as Promise<typeof import("../fixtures/lz4/parallel.json")>
+    );
+    const wire = Uint8Array.from(atob(fixture.wire), (char) => char.charCodeAt(0));
+    const fixtures = await fetch("/tests/fixtures/lz4/independent.json").then((response) =>
+      response.json() as Promise<typeof import("../fixtures/lz4/independent.json")>
+    );
+    const larger = Uint8Array.from(atob(fixtures.frames.block6.archive), (char) => char.charCodeAt(0));
+    const module = await compileEmbeddedSharedWasm();
+    const runs = [];
+    for (const mode of ["limit", "block cap", "footer", "cancel"] as const) {
+      const late = mode === "block cap" ? larger : wire.slice();
+      if (mode === "footer") late[late.length - 1] = late[late.length - 1]! ^ 1;
+      const source = new Blob([wire, late]).stream();
+      let opened = 0, retired = 0, posted = 0;
+      const stalled = Promise.withResolvers<void>();
+      const decoded = createSharedParallelLz4SequenceDecoder(source, {
+        module,
+        maxBlockBytes: 65536,
+        maxFrames: mode === "limit" ? 1 : 2,
+        createWorker() {
+          opened++;
+          const worker = new Worker("/tests/browser/fixtures/shared-lz4-block.worker.ts", { type: "module" });
+          return {
+            addEventListener: worker.addEventListener.bind(worker),
+            removeEventListener: worker.removeEventListener.bind(worker),
+            postMessage(message: unknown) {
+              if (++posted > 3 && mode === "cancel") stalled.resolve();
+              else worker.postMessage(message);
+            },
+            terminate() {
+              retired++;
+              worker.terminate();
+            },
+          };
+        },
+      });
+      const reader = decoded.stream.getReader();
+      let outputBytes = 0;
+      const output = async () => {
+        try {
+          while (true) {
+            const next = await reader.read();
+            if (next.done) return;
+            outputBytes += next.value.length;
+          }
+        } finally {
+          reader.releaseLock();
+        }
+      };
+      const result = Promise.allSettled([output(), decoded.finished] as const);
+      if (mode === "cancel") {
+        await stalled.promise;
+        await reader.cancel("late cancellation");
+      }
+      const [stream, receipt] = await result;
+      runs.push({
+        mode,
+        opened,
+        retired,
+        posted,
+        outputBytes,
+        unlocked: !source.locked,
+        stream: stream.status === "rejected" ? stream.reason.code : stream.status,
+        finish: receipt.status === "rejected" ? receipt.reason.code : receipt.value.status,
+        frames: receipt.status === "fulfilled" ? receipt.value.verifiedFrames : undefined,
+      });
+    }
+    return { runs, decoded: fixture.decoded };
+  });
+  expect(runs.runs).toEqual([
+    {
+      mode: "limit",
+      opened: 2,
+      retired: 2,
+      posted: 3,
+      outputBytes: runs.decoded,
+      unlocked: true,
+      stream: "budget-exceeded",
+      finish: "budget-exceeded",
+    },
+    {
+      mode: "block cap",
+      opened: 2,
+      retired: 2,
+      posted: 3,
+      outputBytes: runs.decoded,
+      unlocked: true,
+      stream: "budget-exceeded",
+      finish: "budget-exceeded",
+    },
+    {
+      mode: "footer",
+      opened: 2,
+      retired: 2,
+      posted: 6,
+      outputBytes: 2 * runs.decoded,
+      unlocked: true,
+      stream: "checksum-mismatch",
+      finish: "checksum-mismatch",
+    },
+    {
+      mode: "cancel",
+      opened: 2,
+      retired: 2,
+      posted: expect.any(Number),
+      outputBytes: runs.decoded,
+      unlocked: true,
+      stream: "fulfilled",
+      finish: "cancelled",
+      frames: 1,
+    },
+  ]);
+  expect(runs.runs[3]!.posted).toBeGreaterThan(3);
+});

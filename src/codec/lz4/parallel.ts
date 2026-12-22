@@ -3,12 +3,11 @@ import { close } from "../../close.ts";
 import { resolveKernels } from "../../native/mod.ts";
 import type { Lz4Kernel, Native } from "../../native/types.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
-import { blockError, sequences } from "./block.ts";
+import { blockError, LZ4_BLOCK_MAXIMUM, sequences } from "./block.ts";
 import { decodeLz4, type Lz4BlockPoolType } from "./stream.ts";
 import type { Lz4DecoderType, Lz4OptionsType, Lz4SequenceDecoderType, Lz4SequenceOptionsType } from "./types.ts";
 
 const operation = "lz4-block";
-const ceiling = 4 * 1024 * 1024;
 const controlBytes = Int32Array.BYTES_PER_ELEMENT;
 const idle = 0;
 const ready = 1;
@@ -62,7 +61,7 @@ interface ReplyType {
 function sharedSpans(buffer: SharedArrayBuffer, inputBytes: number, outputBytes: number) {
   const capacity = (buffer.byteLength - controlBytes) / 2;
   if (
-    !Number.isInteger(capacity) || capacity <= 0 || capacity > ceiling ||
+    !Number.isInteger(capacity) || capacity <= 0 || capacity > LZ4_BLOCK_MAXIMUM ||
     !Number.isInteger(inputBytes) || inputBytes < 0 || inputBytes > capacity ||
     !Number.isInteger(outputBytes) || outputBytes < 0 || outputBytes > capacity
   ) throw new TypeError("Invalid shared LZ4 block spans.");
@@ -113,7 +112,8 @@ export function serveLz4BlockWorker(
       }
       if (
         !(data.bytes instanceof Uint8Array) || !(data.bytes.buffer instanceof ArrayBuffer) ||
-        data.bytes.length > ceiling || !Number.isInteger(data.length) || data.length < 0 || data.length > ceiling
+        data.bytes.length > LZ4_BLOCK_MAXIMUM || !Number.isInteger(data.length) || data.length < 0 ||
+        data.length > LZ4_BLOCK_MAXIMUM
       ) throw new TypeError("Invalid LZ4 block job.");
       const backend = initialize ? await open() : portable;
       const decoded = backend.decode(data.bytes, empty, data.length);

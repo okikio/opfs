@@ -2539,6 +2539,7 @@
     "function compileSharedWasm",
     "function createSharedLz4Decoder",
     "function createSharedParallelLz4Decoder",
+    "function createSharedParallelLz4SequenceDecoder",
     "function decompressSharedDeflate",
     "function readSharedXz",
     "function serveSharedDeflateWorker",
@@ -2548,6 +2549,7 @@
     "interface SharedDeflateReadOptionsType",
     "interface SharedLz4OptionsType",
     "interface SharedParallelLz4OptionsType",
+    "interface SharedParallelLz4SequenceOptionsType",
     "interface SharedXzOptionsType",
     "interface XzRangeType"
   ],

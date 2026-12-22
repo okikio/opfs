@@ -9,8 +9,10 @@ export {
 export { createSharedLz4Decoder, serveSharedLz4Worker, type SharedLz4OptionsType } from "./shared/lz4.ts";
 export {
   createSharedParallelLz4Decoder,
+  createSharedParallelLz4SequenceDecoder,
   serveSharedLz4BlockWorker,
   type SharedParallelLz4OptionsType,
+  type SharedParallelLz4SequenceOptionsType,
 } from "./shared/lz4-block.ts";
 export { readSharedXz, serveSharedXzWorker, type SharedXzOptionsType, type XzRangeType } from "./shared/xz.ts";
 

@@ -267,6 +267,32 @@ completed output into owned chunks before reuse and emits it in order. The brows
 memory are acquired only for compressed independent blocks. Linked frames use the sequential parser, and stored blocks
 are read directly. The stream retires its entire arena on EOF, cancellation or failure.
 
+### Read a sequence with the shared Wasm block pool
+
+Use `createSharedParallelLz4SequenceDecoder` with the same Worker service. TypeScript owns the sequence cursor and
+verifies member checksums. Wasm Workers expand independent compressed blocks into their own spans of one shared linear
+memory.
+
+```ts
+import { compileEmbeddedSharedWasm, createSharedParallelLz4SequenceDecoder } from "@okikio/opfs/native/shared";
+
+export async function openLz4Sequence(source: ReadableStream<Uint8Array>) {
+  const module = await compileEmbeddedSharedWasm("simd");
+  return createSharedParallelLz4SequenceDecoder(source, {
+    module,
+    maxFrames: 32,
+    maxBlockBytes: 1024 * 1024,
+    createWorker: () => new Worker(new URL("./shared-lz4-block.worker.ts", import.meta.url), { type: "module" }),
+  });
+}
+```
+
+The first independent compressed block acquires the arena. To accommodate larger later members, each Worker gets two
+spans sized to `maxBlockBytes` (4 MiB each by default), plus its own stack and thread-local storage. Set a lower ceiling
+when the input's block declarations permit it. The stream reuses the same spans for every compatible member, including
+after linked and skippable members. A declaration above the ceiling fails before that member dispatches any block. EOF,
+cancellation and failure all release the source reader and terminate the Workers before the receipt settles.
+
 ## Decode a complete frame on native threads
 
 Cargo consumers can enable the `threads` feature and call `opfs_core::lz4::decode_frame_parallel`. Pass the complete
