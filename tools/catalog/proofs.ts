@@ -1829,6 +1829,26 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lzip-write-native-batch",
+    records: ["codec-lzip"],
+    lanes: ["c_abi", "napi_rs", "native_threads"],
+    component: true,
+    scope:
+      "C, Node-API and opt-in FFI encode concatenated members with one to four native lanes. The tests compare exact serial bytes, exercise a final short member and empty input, and confirm that insufficient aggregate output capacity leaves the C destination untouched.",
+    prerequisite: ["mise", "run", "build:native"],
+    commands: [
+      ["node", "tools/native/lzip-c.ts"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern=Lzip",
+        "tests/native/addon.native.test.ts",
+        "tests/native/ffi.native.test.ts",
+      ],
+    ],
+  },
+  {
     id: "lzip-member-private-wasm",
     records: ["codec-lzip"],
     lanes: [

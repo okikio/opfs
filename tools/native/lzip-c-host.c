@@ -54,6 +54,30 @@ int main(int argc, char **argv)
     assert(opfs_lzip_write_member(source, sizeof source, output, sizeof wire) == sizeof wire);
     assert(opfs_lzip_write_member(NULL, 0, output, sizeof empty) == sizeof empty);
     assert(opfs_lzip_member(output, sizeof empty, NULL, 0) == OPFS_LZIP_OK);
-    puts("Lzip C ABI read and write verified exact bytes, empty members, and destination preservation.");
+
+    const uint8_t parts[] = {0, 128, 255, 4, 5, 6, 7, 8, 9, 10};
+    uint8_t expected[200], batch[200], untouched[200];
+    uint32_t extent = 0;
+    for (size_t offset = 0; offset < sizeof parts; offset += 3) {
+        uint32_t length = sizeof parts - offset < 3 ? (uint32_t)(sizeof parts - offset) : 3;
+        int32_t written = opfs_lzip_write_member(parts + offset, length, expected + extent, sizeof expected - extent);
+        assert(written > 0);
+        extent += (uint32_t)written;
+    }
+    assert(memcmp(expected, wire, sizeof wire) == 0);
+    memset(untouched, 0xa5, sizeof untouched);
+    for (uint32_t workers = 1; workers <= 4; workers++) {
+        memcpy(batch, untouched, sizeof batch);
+        assert(opfs_lzip_write_parallel(parts, sizeof parts, batch, extent - 1, 3, workers) == OPFS_LZIP_LIMIT);
+        assert(memcmp(batch, untouched, sizeof batch) == 0);
+        assert(opfs_lzip_write_parallel(parts, sizeof parts, batch, sizeof batch, 3, workers) == (int32_t)extent);
+        assert(memcmp(batch, expected, extent) == 0);
+        assert(memcmp(batch + extent, untouched + extent, sizeof batch - extent) == 0);
+    }
+    assert(opfs_lzip_write_parallel(parts, sizeof parts, batch, sizeof batch, 0, 2) == OPFS_LZIP_RANGE);
+    assert(opfs_lzip_write_parallel(parts, sizeof parts, batch, sizeof batch, 3, 5) == OPFS_LZIP_RANGE);
+    assert(opfs_lzip_write_parallel(NULL, 0, batch, sizeof batch, 3, 4) == sizeof empty);
+    assert(opfs_lzip_member(batch, sizeof empty, NULL, 0) == OPFS_LZIP_OK);
+    puts("Lzip C ABI verified exact members, native lane order, empty input, and destination preservation.");
     return 0;
 }

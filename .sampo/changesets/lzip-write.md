@@ -34,6 +34,21 @@ Native C consumers can write one member with `opfs_lzip_write_member` from `opfs
 storage and use the positive return value as the exact member length. A negative status leaves the destination
 untouched. The caller can retry with a larger buffer when the input and output bounds permit it.
 
+Use `writeLzipBuffered` when the complete input is already in memory and you need one owned archive. A compatible
+Node-API backend or a C ABI backend opened with `{ lzipWriteParallel: true }` uses up to four native lanes. The call
+joins every lane before exposing the archive, so an output-limit failure yields no partial result. The portable fallback
+uses the same member boundaries. The buffered API caps input and output at 64 MiB and admits up to 65,536 members. C
+callers can use `opfs_lzip_write_parallel` with caller-owned storage.
+
+```ts
+import { writeLzipBuffered } from "@okikio/opfs/archive/lzip";
+import type { Native } from "@okikio/opfs/native/types";
+
+export function packBuffered(bytes: Uint8Array, native: Native) {
+  return writeLzipBuffered(bytes, { native, workers: 4, memberBytes: 1024 * 1024 });
+}
+```
+
 For concurrent writes in an isolated browser, use `writeSharedLzip` and the shared-memory Wasm build. Each Worker uses a
 separate stack and request span in the same memory. A slow member delays publication of later members so the archive
 stays in source order. Stop through the provided signal or close the iterator to retire the Workers. `memberBytes` and

@@ -1,12 +1,20 @@
 /** Bounded, independent Lzip member writes over a stable byte source. @module */
+import { concat } from "@std/bytes/concat";
 import { raceAbort } from "../cancellation.ts";
 import { encodeLzipPayload } from "../codec/lzma/encode.ts";
 import { FormatBudget, type FormatLimitsType } from "../format/budget.ts";
 import { FormatError } from "../format/error.ts";
 import { crc32 } from "../hash.ts";
-import { checkLzipWritten, lzipBufferedBytes, lzipMemberInputBytes, lzipMinimumBytes } from "../native/lzip.ts";
+import {
+  admitLzipParallel,
+  checkLzipWritten,
+  lzipBufferedBytes,
+  lzipBufferedMembers,
+  lzipMemberInputBytes,
+  lzipMinimumBytes,
+} from "../native/lzip.ts";
 import type { NativeOptionsType } from "../native/types.ts";
-import type { ByteSource } from "../source.ts";
+import { type ByteSource, createByteSource } from "../source.ts";
 
 const headerBytes = 6;
 const trailerBytes = 20;
@@ -18,6 +26,50 @@ export interface LzipWriteOptionsType extends FormatLimitsType, NativeOptionsTyp
   readonly memberBytes?: number;
   /** Stop before reading or publishing the next member. */
   readonly signal?: AbortSignal;
+}
+
+/** Options for an atomic, in-memory Lzip archive write. */
+export interface LzipBufferedWriteOptionsType extends NativeOptionsType {
+  /** Plaintext per member, from 1 byte to 8 MiB. Defaults to 1 MiB. */
+  readonly memberBytes?: number;
+  /** Maximum archive size. Defaults to 16 MiB. The ceiling is 64 MiB. */
+  readonly maxOutputBytes?: number;
+  /** Native lanes, from one to four. Defaults to two. */
+  readonly workers?: number;
+  /** Cancel before output is returned. A synchronous native call runs to completion. */
+  readonly signal?: AbortSignal;
+}
+
+/**
+ * Encode an archive of up to 64 MiB of plaintext and return its complete owned bytes.
+ * An eligible native backend uses independent scoped lanes. The serial writer
+ * provides the same member boundaries when the parallel symbol is unavailable.
+ * Use {@link writeLzip} to consume a range source or yield one member at a time.
+ */
+export async function writeLzipBuffered(
+  source: Uint8Array,
+  { native, memberBytes = defaultMemberBytes, maxOutputBytes = 16 << 20, workers = 2, signal }:
+    LzipBufferedWriteOptionsType = {},
+): Promise<Uint8Array<ArrayBuffer>> {
+  signal?.throwIfAborted();
+  const { bytes, capacity } = admitLzipParallel(source, maxOutputBytes, memberBytes, workers);
+  if (native?.writeLzipParallel) {
+    const archive = native.writeLzipParallel(bytes, capacity, memberBytes, workers);
+    signal?.throwIfAborted();
+    checkLzipWritten(archive.length, capacity);
+    return archive;
+  }
+  const members = await Array.fromAsync(writeLzip(createByteSource(bytes), {
+    memberBytes,
+    maxSourceBytes: lzipBufferedBytes,
+    maxDecodedBytes: lzipBufferedBytes,
+    maxOutputBytes,
+    maxRequests: lzipBufferedMembers,
+    ...(native ? { native } : {}),
+    ...(signal ? { signal } : {}),
+  }));
+  signal?.throwIfAborted();
+  return concat(members);
 }
 
 /** Admit a stable source and reuse the same member policy across writer backends. */

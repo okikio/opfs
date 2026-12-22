@@ -37,7 +37,7 @@ import {
   zlibDictionaryWriteEquivalence,
 } from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
-import { lzipEquivalence, lzipWriteEquivalence } from "#tests/native/lzip.ts";
+import { lzipEquivalence, lzipParallelEquivalence, lzipWriteEquivalence } from "#tests/native/lzip.ts";
 import {
   snappyEquivalence,
   snappyParallelEquivalence,
@@ -74,6 +74,13 @@ describe("Node-API addon kernels", () => {
     await lzipWriteEquivalence(createNodeNative(raw));
     const { lzipWriteMember: _write, ...older } = raw;
     expect(createNodeNative(older).writeLzipMember).toBeUndefined();
+  });
+
+  it("writes ordered Lzip archives with native Node-API lanes", async () => {
+    const raw = addon();
+    await lzipParallelEquivalence(createNodeNative(raw));
+    const { lzipWriteParallel: _batch, ...older } = raw;
+    expect(createNodeNative(older).writeLzipParallel).toBeUndefined();
   });
 
   it("decodes complete BZip2 members through Node-API", async () => {

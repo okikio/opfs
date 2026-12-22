@@ -557,6 +557,28 @@ pub fn lzip_write_member(
     })))
 }
 
+/// Encode a complete Lzip archive from a borrowed plain ArrayBuffer with native lanes.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[napi]
+pub fn lzip_write_parallel(
+    #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+    offset: f64,
+    size: f64,
+    capacity: f64,
+    member_bytes: f64,
+    workers: f64,
+) -> napi::Result<LzipMember> {
+    let source = borrow_array_buffer(source)?;
+    Ok(lzip_result(buffer_extent(&source, offset, size).and_then(|input| {
+        opfs_core::lzip::binding::write_parallel(
+            input,
+            native_u32(capacity)?,
+            native_u32(member_bytes)?,
+            native_u32(workers)?,
+        )
+    })))
+}
+
 fn lzip_result(result: Result<Vec<u8>, i32>) -> LzipMember {
     match result {
         Ok(bytes) => LzipMember {

@@ -16,7 +16,7 @@ pub enum WriteError {
     Input,
     /// The destination cannot hold the complete member.
     Output,
-    /// The writer could not allocate its fixed encoder tables.
+    /// The writer could not allocate encoder scratch or output staging.
     Allocation,
 }
 
@@ -65,19 +65,24 @@ impl Writer {
 
     /// Keep the foreign destination private until its exact extent is known.
     pub(super) fn write_owned(&mut self, input: &[u8], capacity: usize) -> Result<Vec<u8>, WriteError> {
+        let mut bytes = Vec::new();
+        self.append(input, &mut bytes, capacity)?;
+        Ok(bytes)
+    }
+
+    /// Append a member to a lane's private staging without copying earlier members.
+    fn append(&mut self, input: &[u8], bytes: &mut Vec<u8>, capacity: usize) -> Result<(), WriteError> {
         if input.len() > MAX_MEMBER_INPUT {
             return Err(WriteError::Input);
         }
         if capacity < MIN_MEMBER_BYTES {
             return Err(WriteError::Output);
         }
-        let mut output = Staging {
-            bytes: Vec::new(),
-            capacity,
-        };
+        let start = bytes.len();
+        let mut output = Staging { bytes, start, capacity };
         let packed = self.encoder.write(input, &mut output).map_err(write_error)?;
-        frame(input, &mut output.bytes, packed);
-        Ok(output.bytes)
+        frame(input, &mut output.bytes[start..], packed);
+        Ok(())
     }
 }
 
@@ -100,30 +105,35 @@ fn frame(input: &[u8], output: &mut [u8], packed: usize) -> usize {
 }
 
 /// Grow with the encoded bytes while reserving room for the header and trailer.
-struct Staging {
-    bytes: Vec<u8>,
+struct Staging<'a> {
+    bytes: &'a mut Vec<u8>,
+    start: usize,
+    // Remaining capacity for this member, excluding the already staged prefix.
     capacity: usize,
 }
 
-impl EncodeOutput for Staging {
+impl EncodeOutput for Staging<'_> {
     fn span(&mut self, at: usize, end: usize) -> Result<&mut [u8], EncodeError> {
         let extent = HEADER_BYTES + end + TRAILER_BYTES;
         if extent > self.capacity {
             return Err(EncodeError::Output);
         }
+        let extent = self.start + extent;
         if extent > self.bytes.capacity() {
-            let next = extent.max(self.bytes.capacity() * 2).min(self.capacity);
+            let next = extent.max(self.bytes.capacity() * 2).min(self.start + self.capacity);
             self.bytes
                 .try_reserve_exact(next - self.bytes.len())
                 .map_err(|_| EncodeError::Allocation)?;
         }
         self.bytes.resize(extent, 0);
-        Ok(&mut self.bytes[HEADER_BYTES + at..HEADER_BYTES + end])
+        Ok(&mut self.bytes[self.start + HEADER_BYTES + at..self.start + HEADER_BYTES + end])
     }
 }
 
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 mod parallel;
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub(super) use parallel::encode_owned;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 pub use parallel::{BatchWriteError, write_parallel};
 

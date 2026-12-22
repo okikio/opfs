@@ -3,7 +3,7 @@ import { bench, do_not_optimize } from "mitata";
 import { type BenchState, report } from "#bench/harness/result.ts";
 import { backends } from "#bench/native/backends.ts";
 import { openWasm } from "#harness/native.ts";
-import { writeLzip } from "#src/archive/lzip.ts";
+import { writeLzip, writeLzipBuffered } from "#src/archive/lzip.ts";
 import { createByteSource } from "#src/source.ts";
 import { randomBytes } from "#tests/fixtures/codec.ts";
 
@@ -15,7 +15,7 @@ const sources = {
   noise: createByteSource(randomBytes(size, 1091)),
 };
 
-const kernels = await backends({ lzipWrite: true });
+const kernels = await backends({ lzipWrite: true, lzipWriteParallel: true });
 using simd = await openWasm("file", "simd");
 const byName = new Map([
   ...kernels.filter((native) => native.backend === "pure" || native.writeLzipMember)
@@ -32,6 +32,20 @@ bench("Lzip write / $input / $memberBytes bytes per member / $backend", function
     for await (const member of writeLzip(source, options)) do_not_optimize(member);
   };
 }).args({ input: ["repeated", "noise"], memberBytes: [1 << 16, 1 << 20], backend: [...byName.keys()] });
+
+const parallel = new Map(
+  kernels.filter((native) => native.writeLzipParallel).map((native) => [native.backend, native]),
+);
+if (parallel.size) {
+  const archive = randomBytes(4 << 20, 1091);
+  bench("Lzip buffered write / $backend / $workers native lanes", function* (
+    state: BenchState<{ backend: (typeof kernels)[number]["backend"]; workers: number }>,
+  ) {
+    const native = parallel.get(state.get("backend"))!;
+    const workers = state.get("workers");
+    yield async () => do_not_optimize(await writeLzipBuffered(archive, { native, workers }));
+  }).args({ backend: [...parallel.keys()], workers: [1, 2, 4] });
+}
 
 try {
   await report();

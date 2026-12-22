@@ -1,7 +1,7 @@
 /** Confirm the new buffered entry point is callable from a clean install. */
 import { rejects } from "node:assert/strict";
 import { it } from "node:test";
-import { readLzipBuffered, writeLzip } from "@okikio/opfs/archive/lzip";
+import { openLzip, readLzipBuffered, writeLzip, writeLzipBuffered } from "@okikio/opfs/archive/lzip";
 import { createByteSource } from "@okikio/opfs/source";
 import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
 import { createRawEmbeddedWasmNative } from "@okikio/opfs/native/embedded-raw";
@@ -21,6 +21,18 @@ it("writes readable Lzip members from the installed archive leaf", async () => {
   if (packets.length !== 2) throw new Error("Packed Lzip writer changed its member boundaries.");
   assertBytes(await readLzipBuffered(packets[0]), input.subarray(0, 12));
   assertBytes(await readLzipBuffered(packets[1]), input.subarray(12));
+});
+
+it("writes a complete buffered Lzip archive from the installed archive leaf", async () => {
+  const input = Uint8Array.of(0, 128, 255, 4, 5, 6, 7);
+  const output = await writeLzipBuffered(input, { memberBytes: 3 });
+  const first = fromBase64(fixture.writer);
+  assertBytes(output.subarray(0, first.length), first);
+  const index = await openLzip(createByteSource(output));
+  for (const part of [0, 1, 2]) {
+    assertBytes(await index.read(part), input.subarray(part * 3, part * 3 + 3));
+  }
+  await rejects(writeLzipBuffered(input, { memberBytes: 3, maxOutputBytes: output.length - 1 }), /output limit/u);
 });
 
 for (const [delivery, open] of [["inline", createRawEmbeddedWasmNative], ["gzip", createEmbeddedWasmNative]]) {

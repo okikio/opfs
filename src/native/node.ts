@@ -85,6 +85,7 @@ import {
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import {
   admitLzipBytes,
+  admitLzipParallel,
   admitLzipWrite,
   checkLzipLength,
   checkLzipStatus,
@@ -92,6 +93,7 @@ import {
   checkLzipWritten,
   type LzipMemberRead,
   type LzipMemberWrite,
+  type LzipParallelWrite,
 } from "./lzip.ts";
 import {
   admitSnappyChunk,
@@ -331,6 +333,14 @@ export interface NodeAddon {
     offset: number,
     size: number,
     capacity: number,
+  ): { bytes: Uint8Array; status: number };
+  lzipWriteParallel?(
+    source: ArrayBuffer,
+    offset: number,
+    size: number,
+    capacity: number,
+    memberBytes: number,
+    workers: number,
   ): { bytes: Uint8Array; status: number };
   binhexRead?(source: Uint8Array, offset: number, length: number, flags: number): { bytes: Uint8Array; status: number };
   xarBatch?(
@@ -919,6 +929,16 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     return toRequestBytes(result.bytes);
   });
 
+  const lzipParallel = addon.lzipWriteParallel?.bind(addon);
+  const writeLzipParallel: LzipParallelWrite | undefined = lzipParallel && ((source, limit, memberBytes, workers) => {
+    const { bytes, capacity } = admitLzipParallel(source, limit, memberBytes, workers);
+    const input = toRequestBytes(bytes);
+    const result = lzipParallel(input.buffer, input.byteOffset, input.byteLength, capacity, memberBytes, workers);
+    checkLzipWriteStatus(result.status);
+    checkLzipWritten(result.bytes.length, capacity);
+    return toRequestBytes(result.bytes);
+  });
+
   const snappy = addon.snappyChunk?.bind(addon);
   const readSnappyChunk: SnappyChunkRead | undefined = snappy && ((kind, body, length) => {
     const bytes = toRequestBytes(admitSnappyChunk(kind, body, length));
@@ -968,6 +988,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     backend: "node",
     ...(readLzipMember ? { readLzipMember } : {}),
     ...(writeLzipMember ? { writeLzipMember } : {}),
+    ...(writeLzipParallel ? { writeLzipParallel } : {}),
     ...(readSnappyParallel ? { readSnappyParallel } : {}),
     ...(writeSnappyParallel ? { writeSnappyParallel } : {}),
     ...(readSnappyChunk ? { readSnappyChunk } : {}),

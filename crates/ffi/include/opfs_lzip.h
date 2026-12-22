@@ -15,6 +15,7 @@ enum {
     OPFS_LZIP_LIMIT = -10,
     OPFS_LZIP_FORMAT = -11,
     OPFS_LZIP_CHECKSUM = -12,
+    OPFS_LZIP_SPAWN = -13,
     OPFS_LZIP_VERSION = -14
 };
 
@@ -34,6 +35,16 @@ int32_t opfs_lzip_member(const uint8_t *source, size_t source_len, uint8_t *dest
  * A negative status leaves output untouched. Success changes only the returned prefix.
  */
 int32_t opfs_lzip_write_member(const uint8_t *source, size_t source_len, uint8_t *destination, uint32_t capacity);
+
+/*
+ * Write a concatenated version 1 archive with one to four native lanes.
+ * Source and destination each allow up to 64 MiB. Members admit 1 byte to
+ * 8 MiB of plaintext, with up to 65,536 members per call. Empty input produces
+ * one empty member. The result and pointer contracts match opfs_lzip_write_member.
+ * This symbol is available in builds with native threads.
+ */
+int32_t opfs_lzip_write_parallel(const uint8_t *source, size_t source_len, uint8_t *destination,
+                               uint32_t capacity, uint32_t member_bytes, uint32_t workers);
 
 #ifdef __cplusplus
 }

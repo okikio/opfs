@@ -1,9 +1,11 @@
 /** Compile-only buffered Lzip contracts from the installed package. */
 import {
   type LzipBufferedOptionsType,
+  type LzipBufferedWriteOptionsType,
   type LzipWriteOptionsType,
   readLzipBuffered,
   writeLzip,
+  writeLzipBuffered,
 } from "@okikio/opfs/archive/lzip";
 import {
   readSharedLzipBatch,
@@ -38,3 +40,7 @@ void packets;
 declare const sharedWrite: SharedLzipWriteOptionsType;
 const sharedPackets: AsyncIterable<Uint8Array<ArrayBuffer>> = writeSharedLzip(archive, sharedWrite);
 void sharedPackets;
+
+const bufferedLimits: LzipBufferedWriteOptionsType = { native, workers: 4 };
+const buffered: Promise<Uint8Array<ArrayBuffer>> = writeLzipBuffered(source, bufferedLimits);
+void buffered;

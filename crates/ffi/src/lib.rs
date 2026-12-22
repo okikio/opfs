@@ -1368,6 +1368,43 @@ pub unsafe extern "C" fn opfs_lzip_write_member(
     })
 }
 
+/// Encode a complete Lzip archive in member order using up to four native lanes.
+///
+/// Returns the exact output length on success, leaving the remaining suffix
+/// untouched. A negative status preserves the entire destination. Empty input
+/// produces a valid empty member.
+///
+/// # Safety
+/// The nonempty regions must be valid and disjoint. The caller keeps input
+/// immutable and grants exclusive access to the destination until the call returns.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lzip_write_parallel(
+    source: *const u8,
+    source_len: usize,
+    destination: *mut u8,
+    capacity: u32,
+    member_bytes: u32,
+    workers: u32,
+) -> i32 {
+    guard(|| {
+        use opfs_core::lzip::binding;
+        if source_len > binding::MAX_BYTES || capacity as usize > binding::MAX_BYTES {
+            return binding::LIMIT;
+        }
+        let (Some(source), false) = (input(source, source_len), capacity != 0 && destination.is_null()) else {
+            return binding::RANGE;
+        };
+        let archive = match binding::write_parallel(source, capacity, member_bytes, workers) {
+            Ok(archive) => archive,
+            Err(status) => return status,
+        };
+        // SAFETY: staged output fits the caller's disjoint exclusive destination.
+        unsafe { std::ptr::copy_nonoverlapping(archive.as_ptr(), destination, archive.len()) };
+        archive.len() as i32
+    })
+}
+
 /// Verify one stored or compressed Snappy chunk body before writing its exact decoded width.
 ///
 /// A chunk body starts with the masked CRC32C and excludes the four-byte frame header.

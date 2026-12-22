@@ -16,7 +16,7 @@ import type {
   WriteBzipParallel,
 } from "./bzip.ts";
 import type { SnappyChunkRead, SnappyChunkWrite, SnappyParallelRead, SnappyParallelWrite } from "./snappy.ts";
-import type { LzipMemberRead, LzipMemberWrite } from "./lzip.ts";
+import type { LzipMemberRead, LzipMemberWrite, LzipParallelWrite } from "./lzip.ts";
 import type {
   CreateDeflateDecoder,
   CreateDeflateEncoder,
@@ -217,6 +217,8 @@ export interface Native {
   readonly readLzipMember?: LzipMemberRead;
   /** Encodes one complete buffered Lzip member within the supplied capacity. */
   readonly writeLzipMember?: LzipMemberWrite;
+  /** Encodes a bounded concatenated Lzip archive with scoped native lanes. */
+  readonly writeLzipParallel?: LzipParallelWrite;
   /** Verifies and decodes one Snappy data chunk body. */
   readonly readSnappyChunk?: SnappyChunkRead;
   /** Writes one owned Snappy data packet before the caller publishes it. */

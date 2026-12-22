@@ -1,7 +1,7 @@
 /** The independent member oracle and native adapter contract. @module */
 import { deepEqual, rejects, throws } from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { readLzipBuffered, writeLzip } from "#src/archive/lzip.ts";
+import { readLzipBuffered, writeLzip, writeLzipBuffered } from "#src/archive/lzip.ts";
 import type { Native } from "#src/native/types.ts";
 import { createByteSource } from "#src/source.ts";
 
@@ -58,4 +58,37 @@ export async function lzipWriteEquivalence(native: Native): Promise<void> {
   deepEqual(await members.next(), { value: undefined, done: true });
   deepEqual(calls, 5);
   deepEqual(await Array.fromAsync(writeLzip(source, { native: { backend: native.backend } })), [member]);
+}
+
+export async function lzipParallelEquivalence(native: Native): Promise<void> {
+  const write = native.writeLzipParallel;
+  if (!write) throw new TypeError("Native Lzip archive writer is missing.");
+  const bytes = Uint8Array.of(42, 0, 128, 255, 4, 5, 6, 7, 8, 9, 10, 42).subarray(1, 11);
+  const memberBytes = 3;
+  const serial = await writeLzipBuffered(bytes, { memberBytes });
+  const gold = await readFile(new URL("../../crates/core/tests/fixtures/lzip/writer.lz", import.meta.url));
+  deepEqual(serial.subarray(0, 39), Uint8Array.from(gold.subarray(0, 39)));
+  const workerCounts: number[] = [];
+  const tracked: Native = {
+    ...native,
+    writeLzipParallel(input, limit, size, workers) {
+      workerCounts.push(workers);
+      return write(input, limit, size, workers);
+    },
+  };
+  for (const workers of [1, 2, 3, 4]) {
+    deepEqual(
+      await writeLzipBuffered(bytes, { native: tracked, workers, memberBytes, maxOutputBytes: serial.length }),
+      serial,
+    );
+    throws(() => write(bytes, serial.length - 1, memberBytes, workers), {
+      name: "FormatError",
+      code: "budget-exceeded",
+    });
+  }
+  deepEqual(workerCounts, [1, 2, 3, 4]);
+  const empty = await writeLzipBuffered(new Uint8Array(), { native });
+  deepEqual(await readLzipBuffered(empty), new Uint8Array());
+  throws(() => write(bytes, serial.length, memberBytes, 5), RangeError);
+  throws(() => write(new Uint8Array(65_537), 1 << 23, 1, 2), { name: "FormatError", code: "budget-exceeded" });
 }
