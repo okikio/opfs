@@ -219,8 +219,13 @@ The written count identifies the initialized prefix of the output buffer. A refu
 receipt untouched. A later failure can leave previously delivered bytes as an incomplete member, so clients that need
 atomic output should stage it until completion. The C ABI declarations describe the limit and receipt layout.
 
-The public TypeScript encoder still uses the portable writer. The TypeScript FFI adapter, Node-API, Wasm and Worker
-writer paths remain open.
+With the OPFS Node-API addon loaded, pass it through `createNodeNative` from `@okikio/opfs/native/node`. Then call
+`createBzipEncoder(source, { encoderBackend: "native", native })`. The stream and completion receipt have the same
+contract as the portable writer. The native writer closes after completion or once an in-flight read settles on
+cancellation. The source remains owned by the caller. Selecting native writing with an older addon reports an
+unsupported binding. The portable writer remains the default.
+
+The TypeScript FFI adapter, Wasm and Worker writer paths remain open.
 
 ## Supported framing and deliberate refusals
 

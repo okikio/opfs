@@ -2,10 +2,15 @@
 import { assertInteger, FormatBudget, type FormatLimitsType, type FormatWorkType } from "../../format/budget.ts";
 import { FormatError, unsupported } from "../../format/error.ts";
 import type { ByteSource } from "../../source.ts";
+import type { BzipWriterType, Native } from "../../native/types.ts";
 import { BzipBlocks, type BzipEncodedBlockType, bzipInputBlockBytes, bzipTransformCapacity } from "./encode.ts";
 
 export interface BzipEncoderOptionsType extends FormatLimitsType {
   readonly signal?: AbortSignal;
+  /** The portable writer is the default. Native writing requires an explicit binding. */
+  readonly encoderBackend?: "portable" | "native";
+  /** Binding used when the native writer is selected. */
+  readonly native?: Native;
   /** Accept a source without stability evidence. Defaults to false. */
   readonly allowUnverifiedSource?: boolean;
   /** Returned byte quantum, 1..65536. Default 65536. */
@@ -16,7 +21,7 @@ export interface BzipEncoderOptionsType extends FormatLimitsType {
   readonly maxBlocks?: number;
   /** CPU work for sorting, symbol selection and bit writes. Defaults to 256 Mi steps. */
   readonly maxSteps?: number;
-  /** Optional scheduling callback between complete sorting passes. */
+  /** Optional scheduling callback between portable sorting passes or native writer yields. */
   readonly yield?: () => Promise<void>;
 }
 
@@ -127,6 +132,7 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
     maxBlocks = 4096,
     maxMemoryBytes = 8 * 1024 * 1024,
     maxSteps = 256 * 1024 * 1024,
+    encoderBackend = "portable",
     signal: external,
     yield: schedule,
   } = options;
@@ -135,6 +141,11 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
   assertInteger(maxMemoryBytes, "BZip2 memory limit");
   assertInteger(maxSteps, "BZip2 step limit");
   if (!outputChunkBytes || outputChunkBytes > 65536) throw new RangeError("Invalid BZip2 output chunk size.");
+  if (encoderBackend !== "portable" && encoderBackend !== "native") {
+    throw new TypeError("Choose the portable or native BZip2 writer.");
+  }
+  const openNative = encoderBackend === "native" ? options.native?.createBzipWriter : undefined;
+  if (encoderBackend === "native" && !openNative) throw unsupported("The binding cannot write BZip2.");
   const abort = new AbortController();
   const signal = external ? AbortSignal.any([external, abort.signal]) : abort.signal;
   const budget = new FormatBudget({ size, read: source.read.bind(source) }, options, signal);
@@ -142,7 +153,10 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
   const capacity = bzipTransformCapacity(blockBytes);
   const packet = size ? packetBytes : 14;
   // BZip2 owns only one source extent, one preparation workspace and the current packet.
-  const memoryBytes = packet + (size ? blockBytes + BzipBlocks.memory(capacity) + 1056 : 0) +
+  // A native step can overlap a borrowed source span with its owned copy, and
+  // the returned span with the Rust staging buffer.
+  const hostMemory = 2 * blockBytes + outputChunkBytes;
+  let memoryBytes = openNative ? hostMemory : packet + (size ? blockBytes + BzipBlocks.memory(capacity) + 1056 : 0) +
     Math.min(packet, outputChunkBytes);
   if (memoryBytes > maxMemoryBytes) {
     throw new FormatError("budget-exceeded", "BZip2 encoder scratch exceeds memory policy.");
@@ -155,6 +169,12 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
   let compression: BzipBlocks | undefined;
   let bits: Bits | undefined;
   let footer = false;
+  let writer: BzipWriterType | undefined;
+  let offered: Uint8Array = new Uint8Array();
+  let inputBytes = 0;
+  let outputBytes = 0;
+  let nativeDone = false;
+  let needsInput = true;
   let cancelled = false;
   let settled = false;
   let active: Promise<void> | undefined;
@@ -180,20 +200,37 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
     },
   };
 
+  const closeWriter = () => {
+    const session = writer;
+    writer = undefined;
+    session?.[Symbol.dispose]();
+  };
   const detach = () => {
     settled = true;
     external?.removeEventListener("abort", onAbort);
     bits = undefined;
     compression = undefined;
+    offered = new Uint8Array();
   };
   const complete = (status: "complete" | "cancelled") => {
     if (settled) return;
+    try {
+      closeWriter();
+    } catch (reason) {
+      fail(reason);
+      return;
+    }
     detach();
     resolve({ status, blocks, steps, memoryBytes, work: budget.inspect() });
   };
   const fail = (reason: unknown) => {
     if (settled) return;
     detach();
+    try {
+      closeWriter();
+    } catch {
+      // Preserve the original encoding or cancellation failure.
+    }
     controller.error(reason);
     reject(reason);
   };
@@ -235,6 +272,52 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
     return bits.take(count);
   }
 
+  /** Keep one owned suffix until Rust consumes it. A final span remains final while its packet drains. */
+  async function nextNative(open: NonNullable<typeof openNative>): Promise<Uint8Array | undefined> {
+    signal.throwIfAborted();
+    if (nativeDone) return undefined;
+    const workspace = maxMemoryBytes - hostMemory;
+    writer ??= open({
+      ...budget.limits,
+      maxBlocks,
+      maxSteps,
+      maxMemoryBytes: workspace,
+      outputChunkBytes,
+    });
+    for (;;) {
+      if (needsInput && offset < size) {
+        if (blocks === maxBlocks) throw new FormatError("budget-exceeded", "BZip2 encoder block limit exceeded.");
+        const length = Math.min(blockBytes, size - offset);
+        budget.decoded(length);
+        offered = new Uint8Array(await budget.read(offset, length));
+        offset += length;
+      }
+      const result = writer.step(offered, outputChunkBytes, offset === size);
+      if (
+        result.read > offered.length || result.inputBytes !== inputBytes + result.read ||
+        result.bytes.length > outputChunkBytes || result.outputBytes !== outputBytes + result.bytes.length ||
+        result.steps < steps || result.steps > maxSteps || result.blocks < blocks || result.blocks > maxBlocks ||
+        result.memoryBytes > workspace ||
+        (result.status === "done" && result.inputBytes !== size) ||
+        (result.status !== "done" && !result.read && !result.bytes.length && result.steps === steps)
+      ) {
+        throw new TypeError("Invalid BZip2 native writer progress.");
+      }
+      offered = offered.subarray(result.read);
+      inputBytes = result.inputBytes;
+      outputBytes = result.outputBytes;
+      blocks = result.blocks;
+      steps = result.steps;
+      memoryBytes = Math.max(memoryBytes, hostMemory + result.memoryBytes);
+      if (result.bytes.length) budget.output(result.bytes.length);
+      needsInput = result.status === "input";
+      if (result.status === "yield") await work.checkpoint();
+      nativeDone = result.status === "done";
+      if (result.bytes.length) return result.bytes;
+      if (nativeDone) return undefined;
+    }
+  }
+
   const stream = new ReadableStream<Uint8Array>({
     start(control) {
       controller = control;
@@ -244,10 +327,11 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
     async pull(control) {
       active = Promise.resolve().then(async () => {
         try {
-          const bytes = await next();
+          const bytes = openNative ? await nextNative(openNative) : await next();
           signal.throwIfAborted();
           if (bytes) control.enqueue(bytes);
           else {
+            closeWriter();
             control.close();
             complete("complete");
           }

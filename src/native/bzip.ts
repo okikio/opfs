@@ -44,6 +44,28 @@ export interface BzipStreamSessionType extends Disposable {
 
 export type CreateBzipStreamSession = (limits: BzipStreamLimitsType) => BzipStreamSessionType;
 
+/** Limits for the fixed 64 KiB plaintext block writer and its output staging. */
+export type BzipWriterLimitsType = Omit<BzipStreamLimitsType, "maxBlockBytes">;
+
+/** Cumulative progress for a bounded BZh1 writer. Every successful step can return bytes. */
+export interface BzipWriteStepType {
+  readonly status: "input" | "output" | "done" | "yield";
+  readonly read: number;
+  readonly bytes: Uint8Array;
+  readonly inputBytes: number;
+  readonly outputBytes: number;
+  readonly steps: number;
+  readonly memoryBytes: number;
+  readonly blocks: number;
+}
+
+/** Owns one Rust writer. Dispose after completion or early stop. */
+export interface BzipWriterType extends Disposable {
+  step(input: Uint8Array, capacity: number, final: boolean): BzipWriteStepType;
+}
+
+export type CreateBzipWriter = (limits: BzipWriterLimitsType) => BzipWriterType;
+
 /** Limits for one buffered native read. The caller bounds the returned output span. */
 export interface BzipParallelOptionsType extends Omit<FormatLimitsType, "ledger" | "maxRequests"> {
   readonly maxBlockBytes?: number;
@@ -99,6 +121,11 @@ export function admitBzipStep(input: Uint8Array, capacity: number, final: boolea
   assertInteger(capacity, "BZip2 output capacity");
   if (bytes.length > extent || capacity > extent) throw new RangeError("BZip2 input and output spans exceed 64 KiB.");
   return bytes;
+}
+
+/** The writer reuses the reader's limit record with a fixed plaintext block size. */
+export function packBzipWriterLimits(limits: BzipWriterLimitsType): Uint8Array<ArrayBuffer> {
+  return packBzipLimits({ ...limits, maxBlockBytes: extent });
 }
 
 /** Validate the caller's extents before either the host or addon allocates output. */
@@ -198,6 +225,44 @@ export function bzipStreamStep(
   const bytes = copy(written);
   if (bytes.length !== written) throw new TypeError("Invalid BZip2 output extent.");
   return { ...counts, status, read, bytes, blockOutput };
+}
+
+/** Admit the writer receipt before exposing its bytes to callers. */
+export function bzipWriteStep(
+  code: number,
+  receipt: Uint8Array,
+  input: number,
+  capacity: number,
+  final: boolean,
+  copy: (written: number) => Uint8Array,
+): BzipWriteStepType {
+  if (code < 0) throw bzipStreamError(code);
+  const status = (["input", "output", "done", "yield"] as const)[code];
+  if (!status) throw new TypeError("Invalid BZip2 writer status.");
+  // The shared record uses word seven for output bytes in the writer and verified blocks in the reader.
+  const {
+    read,
+    written,
+    decodedBytes: inputBytes,
+    verifiedBlocks: outputBytes,
+    steps,
+    memoryBytes,
+    blockBytes,
+    blocks,
+    lastWord,
+  } = readReceipt(receipt);
+  if (
+    read > input || read > inputBytes || written > capacity || written > outputBytes ||
+    blockBytes !== extent || lastWord !== 0 ||
+    (status === "output" && written !== capacity) ||
+    (status === "input" && (read !== input || final)) ||
+    (status === "done" && (read !== input || !final))
+  ) {
+    throw new TypeError("Invalid BZip2 writer progress.");
+  }
+  const bytes = copy(written);
+  if (bytes.length !== written) throw new TypeError("Invalid BZip2 writer output extent.");
+  return { status, read, bytes, inputBytes, outputBytes, steps, memoryBytes, blocks };
 }
 
 /** A validated open can fail when the logical workspace does not fit the caller's memory budget. */

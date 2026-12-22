@@ -315,6 +315,62 @@ impl BzipStream {
     }
 }
 
+/// A bounded BZh1 member writer with explicit workspace release.
+#[napi]
+pub struct BzipWriter {
+    inner: Option<Box<opfs_core::bzip::binding::Writing>>,
+}
+
+/// Open a BZh1 writer using the same limit record as the C ABI.
+#[napi]
+pub fn create_bzip_writer(
+    #[napi(ts_arg_type = "ArrayBuffer")] limits: napi::bindgen_prelude::Unknown<'_>,
+) -> napi::Result<Option<BzipWriter>> {
+    let limits = borrow_array_buffer(limits)?;
+    Ok(opfs_core::bzip::binding::Writing::new(&limits)
+        .ok()
+        .map(|state| BzipWriter {
+            inner: Some(Box::new(state)),
+        }))
+}
+
+#[napi]
+impl BzipWriter {
+    /// Consume the admitted input and return owned copies of the successful output and receipt.
+    #[napi]
+    pub fn step(
+        &mut self,
+        #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+        offset: f64,
+        length: f64,
+        capacity: f64,
+        final_input: bool,
+    ) -> napi::Result<BzipStreamStep> {
+        let source = borrow_array_buffer(source)?;
+        let result = (|| {
+            let span = buffer_extent(&source, offset, length)?;
+            let capacity = native_u32(capacity)? as usize;
+            let (status, receipt, bytes) = self.inner.as_mut().ok_or(-1)?.step(span, capacity, final_input)?;
+            Ok(BzipStreamStep {
+                status,
+                receipt: Uint8Array::new(receipt.to_vec()),
+                bytes: Uint8Array::new(bytes.to_vec()),
+            })
+        })();
+        Ok(result.unwrap_or_else(|status| BzipStreamStep {
+            status,
+            receipt: Uint8Array::new(Vec::new()),
+            bytes: Uint8Array::new(Vec::new()),
+        }))
+    }
+
+    /// Release the writer workspace. Previously returned buffers remain valid.
+    #[napi]
+    pub fn close(&mut self) {
+        self.inner = None;
+    }
+}
+
 /// One LZMA or LZMA2 stream's dictionary, model and range coder, for `createLzmaDecoder`.
 #[napi]
 pub struct Lzma {

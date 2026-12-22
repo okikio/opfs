@@ -22,8 +22,11 @@ import {
   bzipParallelReceipt,
   bzipStreamOpenError,
   bzipStreamStep,
+  bzipWriteStep,
   type CreateBzipStreamSession,
+  type CreateBzipWriter,
   packBzipLimits,
+  packBzipWriterLimits,
   type ReadBzipParallel,
 } from "./bzip.ts";
 import { isBytes, toRequestBytes } from "../bytes.ts";
@@ -99,7 +102,16 @@ import {
 /** The protocol version of `crates/node` that this adapter speaks. */
 export const NODE_ABI_VERSION = 1;
 
-/** The exports of the `@okikio/opfs-native` addon, protocol version 1. */
+/** A synchronous BZip2 cursor over caller-provided input spans. */
+interface NodeBzipSessionType {
+  step(source: ArrayBuffer, offset: number, length: number, capacity: number, final: boolean): {
+    status: number;
+    receipt: Uint8Array;
+    bytes: Uint8Array;
+  };
+  close(): void;
+}
+
 interface NodeLz4WriterType {
   step(source: ArrayBuffer, offset: number, length: number, capacity: number, final: boolean): {
     status: number;
@@ -109,6 +121,7 @@ interface NodeLz4WriterType {
   close(): void;
 }
 
+/** The exports of the `@okikio/opfs-native` addon, protocol version 1. */
 export interface NodeAddon {
   /** The protocol version of the addon. */
   readonly ABI_VERSION: number;
@@ -267,14 +280,8 @@ export interface NodeAddon {
     limits: ArrayBuffer,
     workers: number,
   ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
-  createBzipStream?(limits: ArrayBuffer): {
-    step(source: ArrayBuffer, offset: number, length: number, capacity: number, final: boolean): {
-      status: number;
-      receipt: Uint8Array;
-      bytes: Uint8Array;
-    };
-    close(): void;
-  } | null;
+  createBzipStream?(limits: ArrayBuffer): NodeBzipSessionType | null;
+  createBzipWriter?(limits: ArrayBuffer): NodeBzipSessionType | null;
   readonly Bzip: new (blockBytes: number) => {
     start(alphabet: Uint8Array, selectors: Uint8Array, lengths: Uint8Array, trees: number, origin: number): boolean;
     run(op: number, window: Uint8Array, bit: number, numbers: Float64Array, outLength: number): Float64Array;
@@ -648,6 +655,22 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     };
   });
 
+  const openBzipWriter = addon.createBzipWriter;
+  const createBzipWriter: CreateBzipWriter | undefined = openBzipWriter && ((limits) => {
+    const writer = openBzipWriter.call(addon, packBzipWriterLimits(limits).buffer);
+    if (!writer) throw bzipStreamOpenError();
+    return {
+      step(input, capacity, final) {
+        const bytes = toRequestBytes(admitBzipStep(input, capacity, final));
+        const result = writer.step(bytes.buffer, bytes.byteOffset, bytes.length, capacity, final);
+        return bzipWriteStep(result.status, result.receipt, bytes.length, capacity, final, () => result.bytes);
+      },
+      [Symbol.dispose]() {
+        writer.close();
+      },
+    };
+  });
+
   const Writer = addon.Lz4Writer;
   function bindLz4Writer(writer: NodeLz4WriterType): ReturnType<CreateLz4Writer> {
     return {
@@ -693,6 +716,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),
     ...(readBzipParallel ? { readBzipParallel } : {}),
     ...(createBzipStreamSession ? { createBzipStreamSession } : {}),
+    ...(createBzipWriter ? { createBzipWriter } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
     ...(createLz4DictionaryWriter ? { createLz4DictionaryWriter } : {}),

@@ -3,6 +3,10 @@ import { join } from "node:path";
 import process from "node:process";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
+import { decodeBase64 } from "@std/encoding/base64";
+import { createByteSource } from "#src/source.ts";
+import { createBzipEncoder } from "#src/codec/bzip/write.ts";
+import bzipFixture from "../fixtures/bzip/independent.json" with { type: "json" };
 import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
 import { lz4DictionaryEquivalence, lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
 import { lz4NativeDictionaries } from "./lz4-dictionary.ts";
@@ -51,6 +55,101 @@ describe("Node-API addon kernels", () => {
 
   it("decodes complete BZip2 members with a Node-API replay pool", async () => {
     await bzipParallelEquivalence(createNodeNative(addon()));
+  });
+
+  it("writes exact BZip2 members through the public Node-API encoder", async () => {
+    const native = createNodeNative(addon());
+    for (const name of ["empty", "binary", "multiblock", "long-run"]) {
+      const plain = decodeBase64(bzipFixture.fixtures.find((item) => item.name === name)!.body);
+      const source = createByteSource(plain);
+      const portable = createBzipEncoder(source);
+      const expected = new Uint8Array(await new Response(portable.stream).arrayBuffer());
+      const encode = createBzipEncoder(source, {
+        encoderBackend: "native",
+        native,
+        outputChunkBytes: 113,
+        maxOutputBytes: expected.length,
+      });
+      const body = new Uint8Array(await new Response(encode.stream).arrayBuffer());
+      expect(body).toEqual(expected);
+      const { memoryBytes, ...receipt } = await encode.finished;
+      const { memoryBytes: _, ...reference } = await portable.finished;
+      expect(receipt).toEqual(reference);
+      expect(memoryBytes).toBeLessThanOrEqual(8 * 1024 * 1024);
+    }
+  });
+
+  it("rejects BZip2 write refusals and releases Node-API state", async () => {
+    const raw = addon();
+    const native = createNodeNative(raw);
+    const source = createByteSource(new Uint8Array(10));
+    const capacity = createBzipEncoder(source, { encoderBackend: "native", native, maxOutputBytes: 1 });
+    await expect(capacity.stream.getReader().read()).rejects.toMatchObject({ code: "budget-exceeded" });
+    await expect(capacity.finished).rejects.toMatchObject({ code: "budget-exceeded" });
+
+    expect(() => raw.createBzipWriter!(new SharedArrayBuffer(64) as unknown as ArrayBuffer)).toThrow("ArrayBuffer");
+    using writer = native.createBzipWriter!({
+      maxSourceBytes: 0,
+      maxDecodedBytes: 0,
+      maxOutputBytes: 14,
+      maxBlocks: 0,
+      maxMemoryBytes: 65536,
+      maxSteps: 1000,
+      outputChunkBytes: 8,
+    });
+    const empty = new Uint8Array();
+    const prefix = writer.step(empty, 8, true);
+    expect(prefix).toMatchObject({ status: "output", outputBytes: 8 });
+    const suffix = writer.step(empty, 8, true);
+    expect(suffix).toMatchObject({ status: "done", outputBytes: 14 });
+    writer[Symbol.dispose]();
+    expect(prefix.bytes).toEqual(Uint8Array.of(66, 90, 104, 49, 23, 114, 69, 56));
+    expect(() => writer.step(empty, 8, true)).toThrow("closed");
+    const older = { ...raw, createBzipWriter: undefined };
+    expect(createNodeNative(older).createBzipWriter).toBeUndefined();
+    expect(() => createBzipEncoder(source, { encoderBackend: "native", native: createNodeNative(older) }))
+      .toThrow("cannot write BZip2");
+  });
+
+  it("closes the Node-API BZip2 writer after a borrowed read settles on cancellation", async () => {
+    const native = createNodeNative(addon());
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const bytes = Uint8Array.of(23);
+    const source = createByteSource(bytes);
+    let closed = 0;
+    const encoder = createBzipEncoder({
+      ...source,
+      async read() {
+        started.resolve();
+        await release.promise;
+        return bytes;
+      },
+    }, {
+      encoderBackend: "native",
+      native: {
+        ...native,
+        createBzipWriter(limits) {
+          const writer = native.createBzipWriter!(limits);
+          return {
+            step: writer.step,
+            [Symbol.dispose]() {
+              writer[Symbol.dispose]();
+              closed++;
+            },
+          };
+        },
+      },
+    });
+    const reader = encoder.stream.getReader();
+    const reading = reader.read();
+    await started.promise;
+    await reader.cancel();
+    expect(closed).toBe(0);
+    release.resolve();
+    expect(await reading).toMatchObject({ done: true });
+    expect(await encoder.finished).toMatchObject({ status: "cancelled", blocks: 0, work: { outputBytes: 0 } });
+    expect(closed).toBe(1);
   });
 
   it("verifies complete native LZ4 frames and receipts", async () => {

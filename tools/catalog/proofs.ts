@@ -1198,6 +1198,19 @@ export const proofs: readonly ProofType[] = [
     env: { RUSTFLAGS: `-C target-feature=${target}` },
   })),
   {
+    id: "bzip2-write-node-api",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["napi_rs"],
+    component: true,
+    scope:
+      "The public BZip2 stream uses the built Node-API addon to reproduce portable BZh1 bytes and work, refuse a budget, and close after a borrowed read settles on cancellation.",
+    commands: [
+      ["mise", "run", "build:native"],
+      ["node", "--test", "--test-name-pattern", "BZip2", "tests/native/addon.native.test.ts"],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
     id: "bzip2-native-replay",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: ["native_threads", "c_abi", "napi_rs"],
