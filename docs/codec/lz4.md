@@ -596,6 +596,23 @@ synchronous block walk cannot be interrupted halfway through; finite block and b
 CPU time. Abort cancels a pending input read, waits for owned cleanup, and rejects the terminal result. The decoder
 never closes an application-owned provider or filesystem.
 
+## Write independent blocks with a preset
+
+Pass `dictionary: { bytes, id }` to `createLz4Encoder`. It snapshots the last 64 KiB of the preset before reading the
+source. Each independent block starts with that same history and can refer to preset bytes or earlier bytes in the
+block. The frame still stores a block when its compressed packet would be larger. When present, the ID is a four-byte
+unsigned value, including zero. Omit it if the decoder selects the preset out of band. A tagged frame requires the named
+dictionary even when a block was stored.
+
+The portable Worker writer accepts the same option with a Worker that calls `serveLz4EncodeWorker(globalThis)`. It
+copies the preset once to each active Worker in transfer or shared-buffer mode. A decoder uses the existing
+`dictionary(id)` resolver to supply the same bytes.
+
+In Rust, pass `EncodeDictionary { id, bytes }` to `FrameEncoder::new_with_dictionary` for borrowed scratch or
+`FrameEncoder::owned_with_dictionary` for owned scratch. Use `encode_frame_parallel_with_dictionary` for a complete
+buffer or `ParallelFrameEncoder::with_dictionary` for incremental native threads. The C ABI, Node-API and browser Wasm
+writers currently support dictionary-free encoding.
+
 ## Choose where a stream decodes
 
 `createLz4Decoder` uses the portable frame parser by default. To run the frame parser locally in Rust, pass

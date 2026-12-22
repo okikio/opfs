@@ -213,3 +213,159 @@ fn lz4_dictionary_deferred_request_preserves_final_input_until_provided() {
     assert_eq!(complete.written, output.len());
     assert_eq!(output, plain);
 }
+
+#[test]
+fn lz4_dictionary_writer_matches_externally_readable_wire_bytes_across_spans() {
+    use super::{EncodeDictionary, EncodeLimits, EncodeOptions, FrameEncoder};
+
+    let preset = fixture("dictionary");
+    let plain = fixture("plain");
+    let mut oversized = std::vec![0xbb; 70 * 1024];
+    oversized.extend_from_slice(&preset);
+    let cases = include_str!("../../tests/fixtures/lz4-dictionary-write.tsv");
+    for (kind, hex) in cases.lines().map(|line| line.split_once('\t').unwrap()) {
+        let expected: Vec<_> = (0..hex.len())
+            .step_by(2)
+            .map(|offset| u8::from_str_radix(&hex[offset..offset + 2], 16).unwrap())
+            .collect();
+        let id = match kind {
+            "tagged" => Some(ID),
+            "untagged" => None,
+            "zero" => Some(0),
+            _ => panic!("unsupported writer fixture"),
+        };
+        let options = EncodeOptions {
+            content_size: (kind != "zero").then_some(plain.len()),
+            ..EncodeOptions::default()
+        };
+        let limits = EncodeLimits {
+            input_bytes: plain.len(),
+            output_bytes: expected.len(),
+            blocks: 1,
+        };
+        let mut input = [0; 1024];
+        let mut packed = [0; 1024];
+        let mut positions = std::vec![0; super::MATCH_SLOTS];
+        let mut frame = FrameEncoder::new_with_dictionary(
+            options,
+            limits,
+            EncodeDictionary { id, bytes: &oversized },
+            &mut input,
+            &mut packed,
+            &mut positions,
+        )
+        .unwrap();
+        let mut wire = Vec::new();
+        let mut consumed = 0;
+        loop {
+            let end = (consumed + 13).min(plain.len());
+            let mut span = [0; 7];
+            let next = frame
+                .step(&plain[consumed..end], &mut span, end == plain.len())
+                .unwrap();
+            consumed += next.read;
+            wire.extend_from_slice(&span[..next.written]);
+            if next.status == FrameStatus::Done {
+                break;
+            }
+            assert!(next.read != 0 || next.written != 0);
+        }
+        assert_eq!(wire, expected, "{kind}");
+        assert_eq!(frame.progress().compressed_blocks, 1);
+    }
+}
+
+#[test]
+fn lz4_dictionary_writer_extends_a_match_across_the_end_of_the_preset() {
+    let history = b"abcd";
+    let input = b"abcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcd---END";
+    let mut compressed = [0; 64];
+    let mut table = std::vec![0; super::MATCH_SLOTS];
+    let (positions, _) = table.split_first_chunk_mut().unwrap();
+    let length = super::encode_block_with_dictionary(input, &mut compressed, positions, history).unwrap();
+    let block = &compressed[..length];
+    // The first sequence has no literals and immediately refers to four prior bytes.
+    assert_eq!(block[0] >> 4, 0);
+    assert_eq!(&block[1..3], &[4, 0]);
+    assert_eq!(
+        super::sequences(block, 0, input.len(), None),
+        Err(super::Lz4Error::OffsetExceeds)
+    );
+    let mut output = [0; 64];
+    assert_eq!(
+        super::sequences(
+            block,
+            history.len(),
+            input.len(),
+            Some((&mut output[..input.len()], history))
+        ),
+        Ok(input.len())
+    );
+    assert_eq!(&output[..input.len()], input);
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[test]
+fn lz4_dictionary_writer_matches_across_scoped_worker_batches() {
+    use super::{
+        EncodeDictionary, EncodeLimits, EncodeOptions, FrameEncoder, ParallelFrameEncoder,
+        encode_frame_parallel_with_dictionary,
+    };
+
+    let preset = fixture("dictionary");
+    let sample = fixture("plain");
+    let size = 4 * 65536 + 900;
+    let plain: Vec<u8> = sample.iter().copied().cycle().take(size).collect();
+    let options = EncodeOptions {
+        content_size: Some(plain.len()),
+        ..EncodeOptions::default()
+    };
+    let budgets = EncodeLimits {
+        input_bytes: size,
+        output_bytes: size + 96,
+        blocks: 5,
+    };
+    let dictionary = EncodeDictionary {
+        id: Some(ID),
+        bytes: &preset,
+    };
+    let mut serial = FrameEncoder::owned_with_dictionary(options, budgets, dictionary).unwrap();
+    let mut expected = std::vec![0; budgets.output_bytes];
+    let done = serial.step(&plain, &mut expected, true).unwrap();
+    assert_eq!(done.status, FrameStatus::Done);
+    expected.truncate(done.written);
+    assert_eq!(serial.progress().compressed_blocks, 5);
+
+    for count in [1, 2, 4] {
+        let mut buffered = std::vec![0xa5; budgets.output_bytes];
+        let done =
+            encode_frame_parallel_with_dictionary(&plain, &mut buffered, options, budgets, count, dictionary).unwrap();
+        assert_eq!(&buffered[..done.output_bytes], expected);
+        assert_eq!(buffered[done.output_bytes], 0xa5);
+        let mut stream = ParallelFrameEncoder::with_dictionary(options, budgets, count, dictionary).unwrap();
+        let mut cursor = 0;
+        let mut wire = Vec::new();
+        loop {
+            let end = (cursor + 7917).min(plain.len());
+            let mut span = [0; 77];
+            let step = stream.step(&plain[cursor..end], &mut span, end == plain.len()).unwrap();
+            cursor += step.read;
+            wire.extend_from_slice(&span[..step.written]);
+            if step.status == FrameStatus::Done {
+                break;
+            }
+            assert!(step.read != 0 || step.written != 0);
+        }
+        assert_eq!(wire, expected);
+    }
+    let mut decoded = std::vec![0; size];
+    let mut reader = FrameDecoder::owned(limits(&expected, size));
+    let done = reader
+        .step_with_dictionary(&expected, &mut decoded, true, |id| {
+            assert_eq!(id, Some(ID));
+            Some(&preset)
+        })
+        .unwrap();
+    assert_eq!(done.status, FrameStatus::Done);
+    assert_eq!(decoded, plain);
+}

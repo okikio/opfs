@@ -1,9 +1,10 @@
 //! Native workers search independent blocks. The caller commits the ordered frame.
 
 use super::{
-    EncodeError, EncodeLimits, EncodeOptions, EncodeProgress, EncodeStrategy, FrameEncoder, Packet, footer, header,
+    EncodeDictionary, EncodeError, EncodeLimits, EncodeOptions, EncodeProgress, EncodeStrategy, FrameEncoder, Packet,
+    footer, header,
 };
-use crate::lz4::{FrameStatus, MATCH_SLOTS, XxHash32, encode_block};
+use crate::lz4::{FrameStatus, MATCH_SLOTS, XxHash32, encode::dictionary_suffix, encode_block_with_dictionary};
 use std::{
     sync::mpsc::{Receiver, SyncSender, sync_channel},
     thread,
@@ -44,10 +45,31 @@ pub fn encode_frame_parallel(
     limits: EncodeLimits,
     workers: usize,
 ) -> Result<EncodeProgress, ParallelEncodeError> {
+    encode_frame_parallel_with_dictionary(
+        input,
+        output,
+        options,
+        limits,
+        workers,
+        EncodeDictionary { id: None, bytes: &[] },
+    )
+}
+
+/// Encode independent blocks concurrently using the same borrowed history in each lane.
+/// # Errors
+/// Refuses the same limits and worker failures as [encode_frame_parallel].
+pub fn encode_frame_parallel_with_dictionary(
+    input: &[u8],
+    output: &mut [u8],
+    options: EncodeOptions,
+    limits: EncodeLimits,
+    workers: usize,
+    dictionary: EncodeDictionary<'_>,
+) -> Result<EncodeProgress, ParallelEncodeError> {
     if !(1..=MAX_WORKERS).contains(&workers) {
         return Err(ParallelEncodeError::WorkerCount);
     }
-    let packet = header(options, limits.input_bytes)?;
+    let packet = header(options, limits.input_bytes, dictionary.id)?;
     if input.len() > limits.input_bytes {
         return Err(EncodeError::InputLimit.into());
     }
@@ -69,13 +91,14 @@ pub fn encode_frame_parallel(
     // A final short block does not justify adding a worker. Jobs remain evenly distributed.
     let workers = workers.min((input.len() / options.block_bytes).max(1));
     if options.strategy == EncodeStrategy::Stored || workers == 1 {
-        let mut encoder = FrameEncoder::owned(options, limits)?;
+        let mut encoder = FrameEncoder::owned_with_dictionary(options, limits, dictionary)?;
         if encoder.step(input, output, true)?.status != FrameStatus::Done {
             return Err(EncodeError::OutputLimit.into());
         }
         return Ok(encoder.progress());
     }
 
+    let history = dictionary_suffix(dictionary.bytes);
     thread::scope(|scope| {
         let mut lanes = Vec::with_capacity(workers);
         let mut handles = Vec::with_capacity(workers);
@@ -87,7 +110,7 @@ pub fn encode_frame_parallel(
                 let blocks = input.chunks(options.block_bytes).skip(index).step_by(workers);
                 handles.push(
                     thread::Builder::new()
-                        .spawn_scoped(scope, move || prepare(blocks, scratch, ready, spare))
+                        .spawn_scoped(scope, move || prepare(blocks, scratch, ready, spare, history))
                         .map_err(|_| ParallelEncodeError::Worker)?,
                 );
                 lanes.push((completed, recycle));
@@ -128,9 +151,9 @@ impl Scratch {
         positions.resize(MATCH_SLOTS, 0);
         Ok(Self { candidate, positions })
     }
-    pub(super) fn encode(&mut self, plain: &[u8]) -> Option<usize> {
+    pub(super) fn encode(&mut self, plain: &[u8], history: &[u8]) -> Option<usize> {
         let (positions, _) = self.positions.split_first_chunk_mut().expect("admitted positions");
-        encode_block(plain, &mut self.candidate, positions)
+        encode_block_with_dictionary(plain, &mut self.candidate, positions, history)
     }
 }
 
@@ -145,10 +168,11 @@ fn prepare<'a>(
     }: Scratch,
     ready: SyncSender<Candidate>,
     spare: Receiver<Vec<u8>>,
+    history: &[u8],
 ) {
     let (positions, _) = positions.split_first_chunk_mut().expect("admitted positions");
     for plain in blocks {
-        let written = encode_block(plain, &mut candidate, positions);
+        let written = encode_block_with_dictionary(plain, &mut candidate, positions, history);
         if ready.send((candidate, written)).is_err() {
             return;
         }

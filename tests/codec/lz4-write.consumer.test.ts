@@ -1,10 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { decodeBase64 } from "@std/encoding/base64";
 import { env } from "node:process";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createLz4Encoder } from "#src/codec/lz4/mod.ts";
+import { createLz4Decoder, createLz4Encoder } from "#src/codec/lz4/mod.ts";
 import { expectBytes } from "#tests/harness/bytes.ts";
+import corpus from "#tests/fixtures/lz4/dictionary.json" with { type: "json" };
 
 describe("LZ4 writer independent consumer", () => {
   it("decodes all declared block sizes and both writer strategies with liblz4", async () => {
@@ -79,5 +83,53 @@ it("reproduces the Rust parity fixture and verifies its bytes with liblz4", asyn
     expect(consumed.signal).toBeNull();
     expect(consumed.status, consumed.stderr.toString()).toBe(0);
     expectBytes(consumed.stdout, plain, `${profile}/${length} Rust parity fixture via liblz4`);
+  }
+});
+
+it("writes preset-dependent frames that liblz4 can read with the supplied dictionary", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "opfs-lz4-writer-"));
+  try {
+    const preset = decodeBase64(corpus.dictionary);
+    const plain = decodeBase64(corpus.plain);
+    const file = join(directory, "preset.bin");
+    await writeFile(file, preset);
+    const reference = await readFile(
+      new URL("../../crates/core/tests/fixtures/lz4-dictionary-write.tsv", import.meta.url),
+      "utf8",
+    );
+    for (const row of reference.trimEnd().split("\n")) {
+      const [profile, hex] = row.split("\t");
+      const id = profile === "tagged" ? corpus.id : profile === "zero" ? 0 : undefined;
+      const mutable = new Uint8Array(70 * 1024);
+      mutable.fill(0xaa);
+      mutable.set(preset, mutable.length - preset.length);
+      const source = new Blob([plain]).stream();
+      const encoder = createLz4Encoder(source, {
+        dictionary: { bytes: mutable, ...(id === undefined ? {} : { id }) },
+        ...(profile === "zero" ? {} : { contentSize: plain.length }),
+        outputChunkBytes: 7,
+      });
+      expect(source.locked).toBe(false);
+      mutable.fill(0);
+      const wire = new Uint8Array(await new Response(encoder.stream).arrayBuffer());
+      const expected = Uint8Array.from(hex!.match(/../g)!, (pair) => Number.parseInt(pair, 16));
+      expectBytes(wire, expected, `${profile} dictionary parity`);
+      expect(await encoder.finished).toMatchObject({ status: "complete", compressedBlocks: 1 });
+
+      const consumed = spawnSync(env.OPFS_LZ4 ?? "lz4", ["-q", "-dc", "-D", file], {
+        input: wire,
+        maxBuffer: 8192,
+        timeout: 10_000,
+      });
+      expect(consumed.error).toBeUndefined();
+      expect(consumed.status, consumed.stderr.toString()).toBe(0);
+      expectBytes(consumed.stdout, plain, `${profile} dictionary via liblz4`);
+
+      const without = createLz4Decoder(new Blob([wire]).stream());
+      await expect(new Response(without.stream).arrayBuffer()).rejects.toThrow();
+      await expect(without.finished).rejects.toThrow();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
   }
 });

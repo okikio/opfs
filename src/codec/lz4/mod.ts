@@ -27,6 +27,7 @@ export type {
   Lz4SequenceDecoderType,
   Lz4SequenceOptionsType,
   Lz4SequenceResultType,
+  Lz4WriteDictionaryType,
 } from "./types.ts";
 
 /**

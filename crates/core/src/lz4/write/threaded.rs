@@ -1,9 +1,10 @@
 //! Incremental encoding with one reusable batch of independent blocks.
 
 use super::{
-    EncodeError, EncodeLimits, EncodeOptions, EncodeProgress, EncodeStep, EncodeStrategy, FrameEncoder, FrameStatus,
-    Packet, ParallelEncodeError, XxHash32, admit_packet, check_offer, footer, header,
+    EncodeDictionary, EncodeError, EncodeLimits, EncodeOptions, EncodeProgress, EncodeStep, EncodeStrategy,
+    FrameEncoder, FrameStatus, Packet, ParallelEncodeError, XxHash32, admit_packet, check_offer, footer, header,
     parallel::{MAX_WORKERS, Scratch},
+    snapshot_history,
 };
 use std::{thread, vec::Vec};
 
@@ -28,13 +29,25 @@ impl ParallelFrameEncoder {
     /// # Errors
     /// Refuses unsupported worker counts or invalid descriptor and header limits.
     pub fn new(options: EncodeOptions, limits: EncodeLimits, workers: usize) -> Result<Self, ParallelEncodeError> {
+        Self::with_dictionary(options, limits, workers, EncodeDictionary { id: None, bytes: &[] })
+    }
+
+    /// Snapshot one preset suffix for the entire stream. All scoped lanes borrow it for a batch.
+    /// # Errors
+    /// Refuses invalid worker counts, framing limits or a history allocation failure.
+    pub fn with_dictionary(
+        options: EncodeOptions,
+        limits: EncodeLimits,
+        workers: usize,
+        dictionary: EncodeDictionary<'_>,
+    ) -> Result<Self, ParallelEncodeError> {
         if !(1..=MAX_WORKERS).contains(&workers) {
             return Err(ParallelEncodeError::WorkerCount);
         }
         let mode = if workers == 1 || options.strategy == EncodeStrategy::Stored {
-            Mode::Sequential(FrameEncoder::owned(options, limits)?)
+            Mode::Sequential(FrameEncoder::owned_with_dictionary(options, limits, dictionary)?)
         } else {
-            Mode::Parallel(Writer::open(options, limits, workers)?)
+            Mode::Parallel(Writer::open(options, limits, workers, dictionary)?)
         };
         Ok(Self { mode })
     }
@@ -88,8 +101,11 @@ impl Block {
         Ok(count)
     }
 
-    fn prepare(&mut self) {
-        self.compressed = self.scratch.as_mut().and_then(|scratch| scratch.encode(&self.plain));
+    fn prepare(&mut self, history: &[u8]) {
+        self.compressed = self
+            .scratch
+            .as_mut()
+            .and_then(|scratch| scratch.encode(&self.plain, history));
     }
 
     fn candidate(&self) -> &[u8] {
@@ -104,6 +120,7 @@ struct Writer {
     progress: EncodeProgress,
     workers: usize,
     batch: Vec<Block>,
+    history: Vec<u8>,
     staged: usize,
     cursor: usize,
     prepared: bool,
@@ -115,8 +132,13 @@ struct Writer {
 }
 
 impl Writer {
-    fn open(options: EncodeOptions, limits: EncodeLimits, workers: usize) -> Result<Self, EncodeError> {
-        let packet = header(options, limits.input_bytes)?;
+    fn open(
+        options: EncodeOptions,
+        limits: EncodeLimits,
+        workers: usize,
+        dictionary: EncodeDictionary<'_>,
+    ) -> Result<Self, EncodeError> {
+        let packet = header(options, limits.input_bytes, dictionary.id)?;
         let mut progress = EncodeProgress::default();
         admit_packet(&mut progress, limits.output_bytes, &packet)?;
         let mut batch = Vec::new();
@@ -128,6 +150,7 @@ impl Writer {
             progress,
             workers,
             batch,
+            history: snapshot_history(dictionary.bytes)?,
             staged: 0,
             cursor: 0,
             prepared: false,
@@ -257,6 +280,7 @@ impl Writer {
     /// before a packet can be admitted or Rust returns the borrowed transport spans.
     fn prepare_batch(&mut self) -> Result<(), ParallelEncodeError> {
         let batch = &mut self.batch[..self.staged];
+        let history = &self.history;
         for block in batch.iter_mut() {
             if block.plain.len() >= 13 && block.scratch.is_none() {
                 block.scratch = Some(Scratch::new(block.plain.len())?);
@@ -267,7 +291,7 @@ impl Writer {
             let mut handles = [const { None }; MAX_WORKERS - 1];
             let mut result = Ok(());
             for (slot, block) in handles.iter_mut().zip(other) {
-                match thread::Builder::new().spawn_scoped(scope, || block.prepare()) {
+                match thread::Builder::new().spawn_scoped(scope, || block.prepare(history)) {
                     Ok(worker) => *slot = Some(worker),
                     Err(_) => {
                         result = Err(ParallelEncodeError::Worker);
@@ -276,7 +300,7 @@ impl Writer {
                 }
             }
             if result.is_ok() {
-                last.prepare();
+                last.prepare(history);
             }
             for worker in handles.into_iter().flatten() {
                 if worker.join().is_err() {

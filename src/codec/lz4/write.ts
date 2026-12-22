@@ -3,7 +3,12 @@ import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
 import { assertInteger, createFormatLedger, type FormatWorkType } from "../../format/budget.ts";
 import { FormatError, invalid } from "../../format/error.ts";
-import { admitLz4Threads, type Lz4WriterSessionType, type Lz4WriteStepType } from "../../native/lz4.ts";
+import {
+  admitLz4Threads,
+  lz4DictionarySuffix,
+  type Lz4WriterSessionType,
+  type Lz4WriteStepType,
+} from "../../native/lz4.ts";
 import { hash32, LZ4_BLOCK_MAXIMUM, XxHash32 } from "./block.ts";
 import { Lz4MatchTable } from "./encode.ts";
 import type { Lz4EncodeResultType, Lz4EncoderOptionsType, Lz4EncoderType } from "./types.ts";
@@ -17,7 +22,13 @@ export interface Lz4WriteBlockType {
 /** One job per slot. Closing aborts pending replies and retires the Workers. */
 export interface Lz4WritePoolType {
   readonly capacity: number;
-  encode(slot: number, plain: Uint8Array<ArrayBuffer>, blockBytes: number): Promise<Lz4WriteBlockType>;
+  readonly supportsDictionary?: true;
+  encode(
+    slot: number,
+    plain: Uint8Array<ArrayBuffer>,
+    blockBytes: number,
+    history?: Uint8Array<ArrayBuffer>,
+  ): Promise<Lz4WriteBlockType>;
   close(reason?: unknown): Promise<void>;
 }
 
@@ -40,6 +51,7 @@ export function writeLz4(
     native,
     nativeWorkers,
     strategy = "fast",
+    dictionary,
     blockChecksum = true,
     contentChecksum = true,
     contentSize,
@@ -86,6 +98,19 @@ export function writeLz4(
     }
   }
   signal?.throwIfAborted();
+  if (dictionary !== undefined && (typeof dictionary !== "object" || dictionary === null)) {
+    throw new TypeError("Invalid LZ4 write dictionary.");
+  }
+  const dictionaryId = dictionary?.id;
+  if (
+    dictionaryId !== undefined && (!Number.isInteger(dictionaryId) || dictionaryId < 0 || dictionaryId > 0xffffffff)
+  ) {
+    throw new RangeError("The LZ4 dictionary ID must be an unsigned 32-bit integer.");
+  }
+  if (dictionary && (open || (workers && !workers.supportsDictionary))) {
+    throw new TypeError("This LZ4 writer cannot encode with a preset dictionary.");
+  }
+  let history = dictionary ? lz4DictionarySuffix(dictionary.bytes).slice() : new Uint8Array();
   const ledger = createFormatLedger({ ...options, maxOutputBytes });
   const reserve = (kind: keyof FormatWorkType, count: number) => {
     ledger.reserve(kind, count);
@@ -143,7 +168,7 @@ export function writeLz4(
         reader = undefined;
         writer = undefined;
         queue.length = 0;
-        held = packet = empty;
+        held = packet = history = empty;
         block =
           candidate =
           matches =
@@ -207,12 +232,15 @@ export function writeLz4(
     return new Uint8Array(length);
   }
   function header() {
-    const out = allocate(contentSize === undefined ? 7 : 15);
+    const sizeBytes = contentSize === undefined ? 0 : 8;
+    const out = allocate(7 + sizeBytes + (dictionaryId === undefined ? 0 : 4));
     const view = new DataView(out.buffer);
     view.setUint32(0, 0x184d2204, true);
-    out[4] = 0x60 | (blockChecksum ? 0x10 : 0) | (contentSize !== undefined ? 8 : 0) | (contentChecksum ? 4 : 0);
+    out[4] = 0x60 | (blockChecksum ? 0x10 : 0) | (contentSize !== undefined ? 8 : 0) | (contentChecksum ? 4 : 0) |
+      (dictionaryId === undefined ? 0 : 1);
     out[5] = (blockCode + 4) << 4;
     if (contentSize !== undefined) view.setBigUint64(6, BigInt(contentSize), true);
+    if (dictionaryId !== undefined) view.setUint32(6 + sizeBytes, dictionaryId, true);
     out[out.length - 1] = (hash32(out.subarray(4, -1)) >>> 8) & 255;
     phase = "blocks";
     return out;
@@ -248,7 +276,7 @@ export function writeLz4(
 
   function localBlock(plain: Uint8Array): Lz4WriteBlockType {
     const packed = strategy === "fast" && plain.length >= 13
-      ? (matches ??= new Lz4MatchTable()).encode(plain, candidate ??= new Uint8Array(plain.length))
+      ? (matches ??= new Lz4MatchTable()).encode(plain, candidate ??= new Uint8Array(plain.length), history)
       : 0;
     return packed ? { bytes: candidate!.subarray(0, packed), stored: false } : { bytes: plain, stored: true };
   }
@@ -287,7 +315,7 @@ export function writeLz4(
         assertActive();
         if (!plain) return undefined;
         if (plain.length < 13) return { bytes: plain, stored: true };
-        return pool.encode(slot, plain, blockBytes);
+        return pool.encode(slot, plain, blockBytes, history.length ? history : undefined);
       });
       // Later workers can fail while earlier packets are still draining.
       void encoded.catch(() => {});

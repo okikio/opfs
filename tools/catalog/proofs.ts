@@ -219,6 +219,39 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lz4-dictionary-write-portable",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["ts_direct", "ts_transfer_workers", "ts_sab_workers"],
+    component: true,
+    scope:
+      "Liblz4 decodes portable tagged, untagged and zero-ID writer outputs. Real browser Workers verify exact frame parity and accept one preset snapshot per active slot for each JavaScript buffer transport.",
+    commands: [
+      ["mise", "run", "test:interop", "--", "tests/codec/lz4-write.consumer.test.ts"],
+      ["mise", "run", "test:browser", "--", "lz4-write.spec.ts", "--grep", "install preset history"],
+    ],
+  },
+  ...([
+    ["cargo_scalar", "--no-default-features"],
+    ["native_threads", "--features=threads"],
+    ["native_simd_threads", "--features=threads,native-simd"],
+  ] as const).map(([lane, features]): ProofType => ({
+    id: `lz4-dictionary-write-${lane.replaceAll("_", "-")}`,
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: [lane],
+    component: true,
+    scope:
+      "The independent Rust dictionary writer reproduces the liblz4-verified wire corpus through bounded spans. The threaded profiles also match serial output across full and partial batches.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", features, "--lib", "lz4_dictionary_writer"]],
+  })),
+  {
+    id: "lz4-dictionary-write-wasi",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["wasi_host"],
+    component: true,
+    scope: "WASI Preview 1 executes preset-aware Rust writes and checks wire parity and cross-boundary matches.",
+    commands: [["node", "tools/catalog/wasi.ts", "alloc", "lz4_dictionary_writer"]],
+  },
+  {
     id: "lz4-write-workers",
     records: ["compression-lz4", "codec-lz4"],
     lanes: ["ts_transfer_workers", "ts_sab_workers"],

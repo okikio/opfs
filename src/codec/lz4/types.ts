@@ -94,7 +94,17 @@ export interface Lz4SequenceDecoderType {
 }
 
 /** One version-1 frame with independent blocks. All byte and request limits cover the complete stream. */
+/** Preset history for each independent block and its optional frame descriptor ID. */
+export interface Lz4WriteDictionaryType {
+  /** The encoder copies at most the final 64 KiB before it acquires the source. */
+  readonly bytes: Uint8Array;
+  /** Optional unsigned 32-bit ID, including zero. Omit it when both peers agree out of band. */
+  readonly id?: number;
+}
+
 export interface Lz4EncoderOptionsType extends FormatLimitsType, NativeOptionsType {
+  /** Provide the preset shared by every independent block. The decoder needs the same bytes. */
+  readonly dictionary?: Lz4WriteDictionaryType;
   /** Select a whole-frame native writer. The default encodes in portable TypeScript. */
   readonly encoderBackend?: "portable" | "native";
   /** Select one to four native threads with a backend that exposes the incremental threaded writer. */

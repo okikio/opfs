@@ -14,29 +14,66 @@ pub const MAX_BLOCK_BYTES: usize = 4 * 1024 * 1024;
 /// supported size or the candidate does not fit and the caller can store the plaintext. The
 /// destination is scratch on refusal. Match positions never survive a block.
 pub fn encode_block(input: &[u8], output: &mut [u8], positions: &mut [u32; MATCH_SLOTS]) -> Option<usize> {
+    encode_block_with_dictionary(input, output, positions, &[])
+}
+
+/// Encode an independent block with the final 64 KiB of external history.
+///
+/// Match offsets can cross from the preset into the current block. The preset stays borrowed
+/// for this call and is never written to the destination. A refusal leaves destination scratch.
+pub fn encode_block_with_dictionary(
+    input: &[u8],
+    output: &mut [u8],
+    positions: &mut [u32; MATCH_SLOTS],
+    dictionary: &[u8],
+) -> Option<usize> {
     if !(13..=MAX_BLOCK_BYTES).contains(&input.len()) {
         return None;
     }
     positions.fill(u32::MAX);
+    let history = dictionary_suffix(dictionary);
+    let start = history.len();
+    for at in 0..start.saturating_sub(3) {
+        positions[slot_for(read_word(history, at))] = at as u32;
+    }
+    let end = start + input.len();
     let last_start = input.len() - 12;
     let last_end = input.len() - 5;
     let ceiling = output.len().min(input.len() - 1);
     let (mut cursor, mut anchor, mut written) = (0, 0, 0);
     while cursor <= last_start {
         let word = read_word(input, cursor);
-        let slot = (word.wrapping_mul(0x9e37_79b1) >> 18) as usize;
-        let previous = core::mem::replace(&mut positions[slot], cursor as u32) as usize;
-        if previous >= cursor || cursor - previous > 65535 || word != read_word(input, previous) {
+        let slot = slot_for(word);
+        let position = start + cursor;
+        let previous = core::mem::replace(&mut positions[slot], position as u32) as usize;
+        if previous >= position || position - previous > 65535 {
             cursor += 1;
             continue;
         }
-        let offset = cursor - previous;
-        // Both views are immutable even when they overlap. Keep five literal bytes beyond the match.
-        let remaining = last_end - cursor - 4;
-        let matched = 4 + prefix(
-            &input[cursor + 4..last_end],
-            &input[previous + 4..previous + 4 + remaining],
-        );
+        let candidate = if previous < start {
+            read_word(history, previous)
+        } else {
+            read_word(input, previous - start)
+        };
+        if word != candidate {
+            cursor += 1;
+            continue;
+        }
+        let offset = position - previous;
+        let mut matched = 4;
+        let mut reference = previous + matched;
+        if reference < start {
+            let count = (last_end - cursor - matched).min(start - reference);
+            let same = prefix(&input[cursor + matched..][..count], &history[reference..][..count]);
+            matched += same;
+            reference += same;
+        }
+        if reference >= start {
+            // Both input views remain immutable even when their ranges overlap.
+            let count = last_end - cursor - matched;
+            debug_assert!(reference + count <= end);
+            matched += prefix(&input[cursor + matched..last_end], &input[reference - start..][..count]);
+        }
         let literals = cursor - anchor;
         let extension = matched - 4;
         let needed = 3 + extension_bytes(literals) + literals + extension_bytes(extension);
@@ -64,6 +101,15 @@ pub fn encode_block(input: &[u8], output: &mut [u8], positions: &mut [u32; MATCH
     write_extension(output, &mut written, tail);
     output[written..written + tail].copy_from_slice(&input[anchor..]);
     Some(written + tail)
+}
+
+/// Limit preset history before indexing positions or taking ownership.
+pub(super) fn dictionary_suffix(dictionary: &[u8]) -> &[u8] {
+    &dictionary[dictionary.len().saturating_sub(65536)..]
+}
+
+fn slot_for(word: u32) -> usize {
+    (word.wrapping_mul(0x9e37_79b1) >> 18) as usize
 }
 
 fn read_word(bytes: &[u8], at: usize) -> u32 {

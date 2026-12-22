@@ -275,7 +275,8 @@ function openEncoder(
 }
 
 /** A dedicated Worker factory and the shared scalar or SIMD Wasm module it will use. */
-export interface SharedParallelLz4EncoderOptionsType extends Omit<ParallelLz4EncoderOptionsType, "transport"> {
+export interface SharedParallelLz4EncoderOptionsType
+  extends Omit<ParallelLz4EncoderOptionsType, "transport" | "dictionary"> {
   readonly module: WebAssembly.Module;
 }
 

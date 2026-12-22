@@ -1,7 +1,8 @@
 //! Modern independent LZ4 frames written through bounded spans.
 
 use super::{
-    FrameStatus, MATCH_SLOTS, MAX_BLOCK_BYTES, XxHash32, encode_block,
+    FrameStatus, MATCH_SLOTS, MAX_BLOCK_BYTES, XxHash32,
+    encode::{dictionary_suffix, encode_block_with_dictionary},
     frame::{Buffer, MAGIC},
     xxh32,
 };
@@ -41,6 +42,43 @@ impl Default for EncodeOptions {
             content_size: None,
         }
     }
+}
+
+/// Initial history for every independent block and an optional wire identifier.
+#[derive(Clone, Copy, Debug)]
+pub struct EncodeDictionary<'a> {
+    /// The Dict-ID written into the descriptor. Zero is distinct from an absent ID.
+    pub id: Option<u32>,
+    /// Preset bytes shared out of band with the decoder. Only the final 64 KiB is eligible.
+    pub bytes: &'a [u8],
+}
+
+#[derive(Debug)]
+enum History<'a> {
+    Borrowed(&'a [u8]),
+    #[cfg(feature = "alloc")]
+    Owned(alloc::vec::Vec<u8>),
+}
+
+impl History<'_> {
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Borrowed(bytes) => bytes,
+            #[cfg(feature = "alloc")]
+            Self::Owned(bytes) => bytes,
+        }
+    }
+}
+
+#[cfg(feature = "alloc")]
+fn snapshot_history(bytes: &[u8]) -> Result<alloc::vec::Vec<u8>, EncodeError> {
+    let suffix = dictionary_suffix(bytes);
+    let mut history = alloc::vec::Vec::new();
+    history
+        .try_reserve_exact(suffix.len())
+        .map_err(|_| EncodeError::Scratch)?;
+    history.extend_from_slice(suffix);
+    Ok(history)
 }
 
 /// Cumulative work admitted for a complete frame.
@@ -103,7 +141,7 @@ pub enum EncodeError {
 /// until all parts drain. A stored block never moves through a second block-sized buffer.
 #[derive(Clone, Debug)]
 struct Packet {
-    prefix: [u8; 15],
+    prefix: [u8; 19],
     prefix_len: usize,
     compressed: bool,
     payload_len: usize,
@@ -113,7 +151,7 @@ struct Packet {
 }
 
 impl Packet {
-    fn prefix(prefix: [u8; 15], prefix_len: usize) -> Self {
+    fn prefix(prefix: [u8; 19], prefix_len: usize) -> Self {
         Self {
             prefix,
             prefix_len,
@@ -126,7 +164,7 @@ impl Packet {
     }
 
     fn block(bytes: &[u8], compressed: bool, checksum: bool) -> Self {
-        let mut prefix = [0u8; 15];
+        let mut prefix = [0u8; 19];
         let stored = if compressed { 0 } else { 0x8000_0000u32 };
         prefix[..4].copy_from_slice(&(stored | bytes.len() as u32).to_le_bytes());
         let mut packet = Self::prefix(prefix, 4);
@@ -164,7 +202,7 @@ impl Packet {
 }
 
 /// Build the same descriptor for borrowed streams and buffered writers.
-fn header(options: EncodeOptions, input_limit: usize) -> Result<Packet, EncodeError> {
+fn header(options: EncodeOptions, input_limit: usize, dictionary_id: Option<u32>) -> Result<Packet, EncodeError> {
     let code = match options.block_bytes {
         65536 => 4,
         262144 => 5,
@@ -172,7 +210,7 @@ fn header(options: EncodeOptions, input_limit: usize) -> Result<Packet, EncodeEr
         MAX_BLOCK_BYTES => 7,
         _ => return Err(EncodeError::BlockSize),
     };
-    let mut header = [0u8; 15];
+    let mut header = [0u8; 19];
     header[..4].copy_from_slice(&MAGIC);
     header[4] = 0x60 | (u8::from(options.block_checksum) << 4) | (u8::from(options.content_checksum) << 2);
     header[5] = code << 4;
@@ -185,12 +223,17 @@ fn header(options: EncodeOptions, input_limit: usize) -> Result<Packet, EncodeEr
         header[6..14].copy_from_slice(&(declared as u64).to_le_bytes());
         length = 15;
     }
+    if let Some(id) = dictionary_id {
+        header[4] |= 1;
+        header[length - 1..length + 3].copy_from_slice(&id.to_le_bytes());
+        length += 4;
+    }
     header[length - 1] = (xxh32(&header[4..length - 1]) >> 8) as u8;
     Ok(Packet::prefix(header, length))
 }
 
 fn footer(content_checksum: bool, hash: &XxHash32) -> Packet {
-    let mut prefix = [0u8; 15];
+    let mut prefix = [0u8; 19];
     let length = if content_checksum {
         prefix[4..8].copy_from_slice(&hash.digest().to_le_bytes());
         8
@@ -243,6 +286,7 @@ pub struct FrameEncoder<'a> {
     plain: Buffer<'a>,
     candidate: Buffer<'a>,
     positions: Buffer<'a, u32>,
+    history: History<'a>,
     filled: usize,
     pending: Option<Packet>,
     hash: XxHash32,
@@ -264,12 +308,37 @@ impl<'a> FrameEncoder<'a> {
         candidate: &'a mut [u8],
         positions: &'a mut [u32],
     ) -> Result<Self, EncodeError> {
+        Self::new_with_dictionary(
+            options,
+            limits,
+            EncodeDictionary { id: None, bytes: &[] },
+            plaintext,
+            candidate,
+            positions,
+        )
+    }
+
+    /// Borrow a preset and the same working storage as [Self::new].
+    ///
+    /// The Rust borrow keeps the preset immutable until the frame closes.
+    /// # Errors
+    /// Refuses invalid framing or an exceeded input or header budget.
+    pub fn new_with_dictionary(
+        options: EncodeOptions,
+        limits: EncodeLimits,
+        dictionary: EncodeDictionary<'a>,
+        plaintext: &'a mut [u8],
+        candidate: &'a mut [u8],
+        positions: &'a mut [u32],
+    ) -> Result<Self, EncodeError> {
         Self::open(
             options,
             limits,
             Buffer::Borrowed(plaintext),
             Buffer::Borrowed(candidate),
             Buffer::Borrowed(positions),
+            dictionary.id,
+            History::Borrowed(dictionary_suffix(dictionary.bytes)),
         )
     }
 
@@ -279,8 +348,10 @@ impl<'a> FrameEncoder<'a> {
         plain: Buffer<'a>,
         candidate: Buffer<'a>,
         positions: Buffer<'a, u32>,
+        dictionary_id: Option<u32>,
+        history: History<'a>,
     ) -> Result<Self, EncodeError> {
-        let packet = header(options, limits.input_bytes)?;
+        let packet = header(options, limits.input_bytes, dictionary_id)?;
         let length = packet.len();
         if length > limits.output_bytes {
             return Err(EncodeError::OutputLimit);
@@ -295,6 +366,7 @@ impl<'a> FrameEncoder<'a> {
             plain,
             candidate,
             positions,
+            history,
             filled: 0,
             pending: Some(packet),
             hash: XxHash32::new(),
@@ -411,7 +483,7 @@ impl<'a> FrameEncoder<'a> {
                 .view_mut()
                 .split_first_chunk_mut()
                 .expect("admitted positions");
-            encode_block(plain, self.candidate.view_mut(), positions)
+            encode_block_with_dictionary(plain, self.candidate.view_mut(), positions, self.history.bytes())
         } else {
             None
         };
@@ -445,6 +517,7 @@ impl FrameEncoder<'static> {
             plain: Buffer::Owned(self.plain.view().to_vec()),
             candidate: Buffer::Owned(self.candidate.view().to_vec()),
             positions: Buffer::Owned(self.positions.view().to_vec()),
+            history: History::Owned(self.history.bytes().to_vec()),
             filled: self.filled,
             pending: self.pending.clone(),
             hash: self.hash.clone(),
@@ -458,20 +531,35 @@ impl FrameEncoder<'static> {
     /// # Errors
     /// Refuses the same descriptor, size, and header limits as the borrowed constructor.
     pub fn owned(options: EncodeOptions, limits: EncodeLimits) -> Result<Self, EncodeError> {
-        Self::open(
+        Self::owned_with_dictionary(options, limits, EncodeDictionary { id: None, bytes: &[] })
+    }
+
+    /// Copy the preset suffix and acquire other scratch lazily.
+    /// # Errors
+    /// Refuses invalid framing, exceeded limits, or a history allocation failure.
+    pub fn owned_with_dictionary(
+        options: EncodeOptions,
+        limits: EncodeLimits,
+        dictionary: EncodeDictionary<'_>,
+    ) -> Result<Self, EncodeError> {
+        let mut encoder = Self::open(
             options,
             limits,
             Buffer::Owned(alloc::vec::Vec::new()),
             Buffer::Owned(alloc::vec::Vec::new()),
             Buffer::Owned(alloc::vec::Vec::new()),
-        )
+            dictionary.id,
+            History::Borrowed(&[]),
+        )?;
+        encoder.history = History::Owned(snapshot_history(dictionary.bytes)?);
+        Ok(encoder)
     }
 }
 
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 mod parallel;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
-pub use parallel::{ParallelEncodeError, encode_frame_parallel};
+pub use parallel::{ParallelEncodeError, encode_frame_parallel, encode_frame_parallel_with_dictionary};
 
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 mod threaded;

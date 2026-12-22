@@ -1,6 +1,7 @@
 extern crate std;
 
 use super::*;
+use crate::lz4::encode_block;
 use std::{vec, vec::Vec};
 
 const FIXTURES: &str = include_str!("../../../tests/fixtures/lz4-write.tsv");

@@ -47,3 +47,7 @@ their basename except that `dictionary.bin` and `plain.bin` use `dictionary` and
 
 The [Rust fixture](../../../crates/core/tests/fixtures/lz4-dictionary.tsv) stores the same liblz4 dictionary, plaintext
 and three frames in hex so the Cargo and WASI tests can read the bytes without a Base64 dependency.
+
+The [writer parity fixture](../../../crates/core/tests/fixtures/lz4-dictionary-write.tsv) records independent blocks for
+the same plaintext and preset. The TypeScript consumer test passes those bytes to the liblz4 CLI with the original
+preset. Rust reproduces the same bytes across split spans for a named ID, no ID, and explicit ID zero.

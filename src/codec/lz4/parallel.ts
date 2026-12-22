@@ -294,6 +294,7 @@ interface EncodeRequestType {
   readonly kind: typeof encodeOperation;
   readonly sequence: number;
   readonly inputBytes: number;
+  readonly history?: Uint8Array<ArrayBuffer>;
 }
 
 type EncodeJobType =
@@ -306,6 +307,7 @@ interface EncodeReplyType {
   readonly sequence: number;
   /** Zero tells the stream to store the plaintext. */
   readonly written?: number;
+  readonly acceptedHistory?: true;
   readonly bytes?: Uint8Array<ArrayBuffer>;
 }
 
@@ -341,6 +343,8 @@ export function serveLz4EncodeWorker(
   };
   let matches: Lz4MatchTable | undefined;
   let scratch = new Uint8Array();
+  let history: Uint8Array | undefined;
+  let started = false;
   const receive = async ({ data }: MessageEvent<EncodeJobType>) => {
     if (data?.kind !== encodeOperation || stopped || busy) return;
     busy = true;
@@ -349,6 +353,17 @@ export function serveLz4EncodeWorker(
       if (!Number.isInteger(inputBytes) || inputBytes < 13 || inputBytes > LZ4_BLOCK_MAXIMUM) {
         throw new TypeError("Invalid LZ4 encode block length.");
       }
+      const preset = data.history;
+      if (preset !== undefined) {
+        if (
+          started || initialize || !(preset instanceof Uint8Array) ||
+          !(preset.buffer instanceof ArrayBuffer) || preset.length > 65536
+        ) throw new TypeError("Invalid preset for this LZ4 encoder Worker.");
+        // Structured clone gives the Worker its own snapshot on the first block only.
+        history = preset;
+      }
+      started = true;
+      const acknowledgement = preset === undefined ? {} : { acceptedHistory: true } as const;
       if ("buffer" in data) {
         if (!(data.buffer instanceof SharedArrayBuffer)) throw new TypeError("Invalid shared LZ4 block buffer.");
         const { state, input, output } = sharedSpans(data.buffer, inputBytes, inputBytes);
@@ -357,9 +372,11 @@ export function serveLz4EncodeWorker(
         }
         const backend = initialize ? await open() : undefined;
         if (stopped) return;
-        const written = (backend ?? (matches ??= new Lz4MatchTable())).encode(input, output);
+        const written = backend
+          ? backend.encode(input, output)
+          : (matches ??= new Lz4MatchTable()).encode(input, output, history);
         Atomics.store(state, 0, complete);
-        scope.postMessage({ sequence, written } satisfies EncodeReplyType);
+        scope.postMessage({ sequence, written, ...acknowledgement } satisfies EncodeReplyType);
         return;
       }
       const input = data.bytes;
@@ -369,13 +386,15 @@ export function serveLz4EncodeWorker(
       const backend = initialize ? await open() : undefined;
       if (stopped) return;
       if (scratch.length < inputBytes) scratch = new Uint8Array(inputBytes);
-      const written = (backend ?? (matches ??= new Lz4MatchTable())).encode(input, scratch);
+      const written = backend
+        ? backend.encode(input, scratch)
+        : (matches ??= new Lz4MatchTable()).encode(input, scratch, history);
       const bytes = written > 0
         ? scratch.slice(0, written)
         : input.byteOffset === 0 && input.length === input.buffer.byteLength
         ? input
         : input.slice();
-      scope.postMessage({ sequence, written, bytes } satisfies EncodeReplyType, [bytes.buffer]);
+      scope.postMessage({ sequence, written, bytes, ...acknowledgement } satisfies EncodeReplyType, [bytes.buffer]);
     } catch {
       if (!stopped) scope.postMessage({ sequence } satisfies EncodeReplyType);
     } finally {
@@ -393,16 +412,16 @@ export function serveLz4EncodeWorker(
       native?.[Symbol.dispose]();
       writer = native = undefined;
       scratch = new Uint8Array();
-      matches = undefined;
+      matches = history = undefined;
     }
   };
 }
 
-function writtenBytes(reply: EncodeReplyType, index: number, inputBytes: number): number {
+function writtenBytes(reply: EncodeReplyType, index: number, inputBytes: number, expectsHistory: boolean): number {
   const written = reply?.written;
   if (
     reply?.sequence !== index || written === undefined || !Number.isInteger(written) || written < 0 ||
-    written >= inputBytes
+    written >= inputBytes || (expectsHistory && reply.acceptedHistory !== true)
   ) {
     throw new TypeError("Invalid LZ4 encode Worker reply.");
   }
@@ -425,13 +444,22 @@ export function createParallelLz4Encoder(
     ParallelLz4EncoderOptionsType,
 ): Lz4EncoderType {
   const workers = openWorkers(createWorker, capacity, timeout, transport, options.signal);
+  const configured = new Set<number>();
   const pool: Lz4WritePoolType = {
+    supportsDictionary: true,
     capacity,
     close: workers.close,
-    async encode(slot, bytes, maximum) {
+    async encode(slot, bytes, maximum, history) {
       const { worker, buffer, index } = workers.open(slot, maximum);
       const inputBytes = bytes.length;
-      const request = { kind: encodeOperation, sequence: index, inputBytes } as const;
+      const preset = !configured.has(slot) ? history : undefined;
+      configured.add(slot);
+      const request = {
+        kind: encodeOperation,
+        sequence: index,
+        inputBytes,
+        ...(preset ? { history: preset } : {}),
+      } as const;
       if (buffer) {
         const { state, input, output } = sharedSpans(buffer, inputBytes, inputBytes);
         if (Atomics.load(state, 0) !== idle) throw new TypeError("The shared LZ4 block slot is still in use.");
@@ -444,7 +472,7 @@ export function createParallelLz4Encoder(
           workers.signal,
           timeout,
           (reply: EncodeReplyType) => {
-            const written = writtenBytes(reply, index, inputBytes);
+            const written = writtenBytes(reply, index, inputBytes, preset !== undefined);
             if (Atomics.load(state, 0) !== complete) throw new TypeError("The shared LZ4 encode block is incomplete.");
             const owned = written ? output.slice(0, written) : input.slice();
             Atomics.store(state, 0, idle);
@@ -459,7 +487,7 @@ export function createParallelLz4Encoder(
         workers.signal,
         timeout,
         (reply: EncodeReplyType) => {
-          const written = writtenBytes(reply, index, inputBytes);
+          const written = writtenBytes(reply, index, inputBytes, preset !== undefined);
           const bytes = reply.bytes;
           if (
             !(bytes instanceof Uint8Array) || !(bytes.buffer instanceof ArrayBuffer) ||
