@@ -8,6 +8,8 @@ use core::{ops::Range, str};
 use crate::deflate;
 
 #[cfg(feature = "xar")]
+pub mod binding;
+#[cfg(feature = "xar")]
 mod index;
 #[cfg(feature = "xar")]
 pub use index::{

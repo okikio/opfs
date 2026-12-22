@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import process from "node:process";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
@@ -306,6 +307,32 @@ describe("C ABI kernels through this runtime's FFI", () => {
   it("reads a verified BinHex fork through the C ABI", async () => {
     using native = createFfiNative(library, await host(), { binhex: true });
     await binHexEquivalence(native.readBinHex);
+  });
+
+  it("reads XAR members through the opt-in C ABI", async () => {
+    const fixture = new URL("../../crates/core/tests/fixtures/xar/apple-gzip-sha256.xar", import.meta.url);
+    const archive = await readFile(fixture);
+    const ffi = await host();
+    using baseline = createFfiNative(library, ffi);
+    expect(() => baseline.readXar(archive, "hello.txt", 9, 7)).toThrow("XAR enabled");
+    using native = createFfiNative(library, ffi, { xar: true });
+    expect(native.readXar(archive, "hello.txt", 9, 7)).toEqual({
+      bytes: new TextEncoder().encode("XAR ora"),
+      packedBytes: 28,
+      decodedBytes: 20,
+      archived: "verified",
+      extracted: "verified",
+    });
+    expect(native.readXar(archive, "hello.txt", 9, 7, { verify: false }).archived).toBe("pending");
+    expect(native.readXar(archive, "empty", 0, 0).bytes).toHaveLength(0);
+    expect(() => native.readXar(archive, "missing", 0, 1)).toThrow(RangeError);
+    const damaged = Uint8Array.from(archive);
+    const header = new DataView(damaged.buffer, damaged.byteOffset, damaged.byteLength);
+    const digest = 28 + Number(header.getBigUint64(8));
+    damaged[digest] = damaged[digest]! ^ 1;
+    expect(() => native.readXar(damaged, "hello.txt", 9, 7, { verify: false })).toThrow("checksum did not match");
+    native[Symbol.dispose]();
+    expect(() => native.readXar(archive, "hello.txt", 9, 7)).toThrow(TypeError);
   });
 
   it("reads an indexed XZ range through the host C ABI", async () => {

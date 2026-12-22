@@ -1884,6 +1884,26 @@ export const proofs: readonly ProofType[] = [
       "Positional XAR index and selected reads preserve exact source receipts, wide offsets, and transport errors.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "xar", "xar_range"]],
   },
+  {
+    id: "xar-c-abi",
+    records: ["archive-xar"],
+    lanes: ["c_abi"],
+    component: true,
+    scope:
+      "The linked C consumer reads exact Apple XAR member previews, checks both checksum receipts and preserves output on refusal.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-ffi", "xar_ffi"],
+      ["mise", "run", "build:native"],
+      ["node", "tools/native/xar-c.ts"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern=reads XAR members",
+        "tests/native/ffi.native.test.ts",
+      ],
+    ],
+  },
   ...([["scalar", "-simd128"], ["simd", "+simd128"]] as const).map(([profile, target]): ProofType => ({
     id: `xar-range-wasi-${profile}`,
     records: ["archive-xar"],

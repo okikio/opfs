@@ -19,7 +19,7 @@ native-simd = ["opfs-core/native-simd"]
 
 [dependencies]
 opfs-s3 = { path = "../s3" }
-opfs-core = { workspace = true, features = ["table"] }
+opfs-core = { workspace = true, features = ["table", "xar"] }
 
 [lints.rust]
 # The exports read and write caller memory through raw pointers. Each unsafe block states its invariant.

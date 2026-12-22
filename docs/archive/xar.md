@@ -148,6 +148,18 @@ reader. The callback owns short-read retries and cancellation. An error from the
 `SourceError::Read`, and the caller's destination remains unchanged. This callback is synchronous. Browser and
 asynchronous host adapters require their own delivery entry points.
 
+C consumers can include `crates/ffi/include/opfs_xar.h` and link the native OPFS library. Call `opfs_xar_read` with an
+immutable archive buffer, an exact UTF-8 member path, a decoded range, and a writable 16-byte receipt buffer. It builds
+and releases the index on each call. The buffered contract accepts up to 64 MiB of archive input and a selected output
+of up to 16 MiB, subject to the Rust default TOC and member work limits. Flag zero verifies the member checksums. Set
+`OPFS_XAR_SKIP_MEMBER_CHECKSUMS` to skip those checks while retaining TOC verification. The header defines the status
+values and receipt layout. Compile and run the C consumer with `mise run build:native` followed by
+`node tools/native/xar-c.ts`.
+
+For the TypeScript FFI facade, pass `{ xar: true }` as the third argument to `createFfiNative`. Then call
+`native.readXar(archive, "hello.txt", 9, 7)` to read seven decoded bytes and get the work and checksum receipt. Pass
+`{ verify: false }` as the fifth argument to leave member checksums pending. Dispose the native library when finished.
+
 [Fixture production](https://github.com/okikio/opfs/blob/54971ba/tests/fixtures/xar/README.md) retains seven complete
 unmodified archives: six produced by native Apple `xar 1.8dev` (stored/zlib with three SHA algorithms), plus a
 bsdtar-produced XAR. Python's independent zlib/hashlib checks every TOC/member checksum and compares each decoded file
