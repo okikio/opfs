@@ -18,7 +18,7 @@ const chunkBytes = 1 << 16;
 /** Configure the shared execution arena and its independent range transport. */
 export interface SharedXarAtOptionsType extends SharedXarOptionsType {
   /** Ranges are transferred by default. Shared transport uses a separate input slot per lane. */
-  readonly transport?: XarWorkerOptionsType["transport"];
+  readonly transport?: NonNullable<XarWorkerOptionsType["transport"]>;
 }
 
 /**

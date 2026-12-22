@@ -479,7 +479,10 @@ export function openParallelDeflate(
   outputSpan: number,
   maxOutputBytes: number,
   preset?: ZlibDictionaryType,
-) {
+): {
+  codec: TransformStream<Uint8Array<ArrayBuffer>, Uint8Array>;
+  close: (reason?: unknown) => Promise<void>;
+} {
   const batches = new Batches(options, preset?.history);
   const header = deflateHeader(format, preset?.history.length ? preset.id : undefined);
   let remaining = maxOutputBytes - header.length;

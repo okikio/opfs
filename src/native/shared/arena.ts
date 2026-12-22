@@ -1,9 +1,8 @@
 /** Owns one imported linear memory and partitions it before any worker starts. @module */
 import { WASM_ABI_VERSION } from "../types.ts";
+import { createSharedMemory } from "./memory.ts";
 
-/** These limits match the shared Wasm linker configuration. */
-const initialPages = 256;
-const maximumPages = 4096;
+/** Worker stack extent reserved by the arena owner. */
 const stackBytes = 1024 * 1024;
 
 interface ExportsType {
@@ -29,8 +28,19 @@ export function sharedBuffer(memory: WebAssembly.Memory): SharedArrayBuffer {
   return buffer;
 }
 
-function instantiate(module: WebAssembly.Module, memory: WebAssembly.Memory, operation: string) {
-  const { exports } = new WebAssembly.Instance(module, { env: { memory } });
+/** Registry builds resolve each raw Wasm asset's import to its sibling memory module. */
+function memorySpecifier(module: WebAssembly.Module): string {
+  const imports = WebAssembly.Module.imports(module);
+  const entry = imports[0];
+  if (
+    imports.length !== 1 || entry?.kind !== "memory" || entry.name !== "memory" ||
+    !["env", "./memory-scalar.ts", "./memory-simd.ts", "./memory-scalar.js", "./memory-simd.js"].includes(entry.module)
+  ) throw new TypeError("The Wasm module must import its shared memory.");
+  return entry.module;
+}
+
+function instantiate(module: WebAssembly.Module, memory: WebAssembly.Memory, operation: string, specifier: string) {
+  const { exports } = new WebAssembly.Instance(module, { [specifier]: { memory } });
   const arena = exports as unknown as ExportsType;
   if (
     arena.opfs_abi_version?.() !== WASM_ABI_VERSION || typeof exports[operation] !== "function" ||
@@ -45,7 +55,7 @@ function instantiate(module: WebAssembly.Module, memory: WebAssembly.Memory, ope
 
 /** Instantiate a lane on its own stack and initialize its exclusively owned TLS. */
 export function openSharedLane({ module, memory, stack, tls }: SharedLaneType, operation: string) {
-  const { exports, arena } = instantiate(module, memory, operation);
+  const { exports, arena } = instantiate(module, memory, operation, memorySpecifier(module));
   arena.__stack_pointer.value = stack;
   arena.__wasm_init_tls(tls);
   return exports;
@@ -56,13 +66,9 @@ export function createSharedArena(module: WebAssembly.Module, operation: string)
   if (typeof SharedArrayBuffer !== "function" || globalThis.crossOriginIsolated === false) {
     throw new TypeError("Shared Wasm requires SharedArrayBuffer and an isolated browser context.");
   }
-  const imports = WebAssembly.Module.imports(module);
-  if (
-    imports.length !== 1 || imports[0]?.kind !== "memory" || imports[0].module !== "env" || imports[0].name !== "memory"
-  ) throw new TypeError("The Wasm module must import its shared memory.");
-
-  const memory = new WebAssembly.Memory({ initial: initialPages, maximum: maximumPages, shared: true });
-  const { arena } = instantiate(module, memory, operation);
+  const specifier = memorySpecifier(module);
+  const memory = createSharedMemory();
+  const { arena } = instantiate(module, memory, operation, specifier);
   const tlsSize = Math.max(1, Number(arena.__tls_size.value));
   const tlsAlign = Math.max(1, Number(arena.__tls_align.value));
   if (

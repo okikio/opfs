@@ -3,7 +3,13 @@ import { readFile } from "node:fs/promises";
 
 /** Preserve producer selections and original JSON text where numeric lexemes are evidence. */
 export async function archiveFixtures(): Promise<Record<string, unknown>> {
+  const snappy = await readFile(new URL("../../../crates/core/tests/fixtures/snappy/libsnappy.sz", import.meta.url));
   return {
+    "archive/snappy.json": {
+      wire: snappy.toString("base64"),
+      compressed: [10, 3098],
+      stored: [3115, 3132],
+    },
     "archive/cpio.json":
       JSON.parse(await readFile(new URL("../../fixtures/cpio/gnu.json", import.meta.url), "utf8")).crc,
     "archive/cab.json":

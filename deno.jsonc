@@ -288,6 +288,10 @@
     "./qingstor": "./src/qingstor.ts",
     "./upyun": "./src/upyun.ts"
   },
+  "scopes": {
+    "./src/native/shared/opfs.wasm": { "env": "./src/native/shared/memory-scalar.ts" },
+    "./src/native/shared/opfs-simd.wasm": { "env": "./src/native/shared/memory-simd.ts" }
+  },
   "imports": {
     "@okikio/observables": "jsr:@okikio/observables@^1.4.0",
     "zod": "npm:zod@^4.6.7",

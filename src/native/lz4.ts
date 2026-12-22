@@ -125,7 +125,9 @@ export type CreateLz4SequenceSession = (limits?: Lz4SequenceLimitsType) => Lz4Se
 export const lz4SequenceOfferBytes = 40;
 export const lz4MixedSequenceOfferBytes = lz4SequenceOfferBytes + Uint32Array.BYTES_PER_ELEMENT;
 
-export function admitLz4Sequence(limits: Lz4SequenceLimitsType = {}) {
+export function admitLz4Sequence(
+  limits: Lz4SequenceLimitsType = {},
+): readonly [source: number, decoded: number, block: number, blocks: number, frames: number] {
   const frames = limits.maxFrames ?? 4096;
   if (!Number.isInteger(frames) || frames < 0 || frames > 0xffff_ffff) {
     throw new RangeError("Invalid LZ4 sequence frame limit.");
@@ -144,7 +146,10 @@ export function admitLz4Grant(grant: number | undefined, maximum = LZ4_BLOCK_MAX
   return grant ?? lz4NoGrant;
 }
 
-export function admitLz4Frame(limits: Lz4FrameLimitsType = {}, maximum = LZ4_BLOCK_MAXIMUM) {
+export function admitLz4Frame(
+  limits: Lz4FrameLimitsType = {},
+  maximum = LZ4_BLOCK_MAXIMUM,
+): readonly [source: number, decoded: number, block: number, blocks: number] {
   const counts = [
     limits.maxSourceBytes ?? 64 * 1024 * 1024,
     limits.maxDecodedBytes ?? 64 * 1024 * 1024,
@@ -398,7 +403,9 @@ export type Lz4LegacyWriterLimitsType = Pick<
 export type CreateLegacyLz4Writer = (limits?: Lz4LegacyWriterLimitsType) => Lz4WriterSessionType;
 
 /** Admit the fixed legacy magic and the limits sent to each host. */
-export function admitLegacyLz4Writer(limits: Lz4LegacyWriterLimitsType = {}) {
+export function admitLegacyLz4Writer(
+  limits: Lz4LegacyWriterLimitsType = {},
+): readonly [input: number, output: number, blocks: number] {
   const counts = lz4WriterBudgets(limits);
   if (counts[1] < 4) throw new FormatError("budget-exceeded", "Legacy LZ4 magic exceeds its work budget.");
   return counts;
@@ -421,7 +428,18 @@ export type CreateLz4DictionaryWriter = (
 ) => Lz4WriterSessionType;
 
 /** Encode the optional ID separately from the preset bytes. A present ID may be zero. */
-export function admitLz4DictionaryWriter(limits: Lz4WriterLimitsType, dictionary: Lz4WriteDictionaryType) {
+export function admitLz4DictionaryWriter(limits: Lz4WriterLimitsType, dictionary: Lz4WriteDictionaryType): {
+  limits: readonly [
+    input: number,
+    output: number,
+    block: number,
+    blocks: number,
+    flags: number,
+    size: number,
+    dictionaryId: number,
+  ];
+  bytes: Uint8Array;
+} {
   const [input, output, block, blocks, flags, size] = admitLz4Writer(limits);
   const preset = admitLz4WritePreset(dictionary);
   return {
@@ -457,7 +475,9 @@ export function admitLz4Threads(workers: number): number {
 export const lz4WriteReceiptBytes = 24;
 
 /** Convert writer options into the fixed C ABI arguments, without truncating counts. */
-export function admitLz4Writer(limits: Lz4WriterLimitsType = {}) {
+export function admitLz4Writer(
+  limits: Lz4WriterLimitsType = {},
+): readonly [input: number, output: number, block: number, blocks: number, flags: number, size: number] {
   const {
     blockBytes = 65536,
     strategy = "fast",

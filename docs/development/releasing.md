@@ -79,6 +79,11 @@ Before upload, `deno publish --dry-run` (`mise run check:jsr`) must pass without
 Public exports need explicit, portable types. Exclude tests, benchmarks, downloaded suites, reports, caches, temporary
 fixtures, and release credentials from the publish set.
 
+The raw shared Wasm exports bind their memory through a sibling module when imported directly. JSR resolves the
+TypeScript sibling from the scoped imports in `deno.jsonc`. The npm build links the same memory import to a JavaScript
+sibling. For Worker sessions, pass the raw bytes to `compileSharedWasm`. OPFS binds each session to its own memory under
+the import name in the compiled module.
+
 [JSR limits](https://jsr.io/docs/quotas-and-limits) require each source file, total uncompressed package, and uploaded
 gzip archive to be under 20 MB. [JSR publishing](https://jsr.io/docs/publishing-packages) supports GitHub OIDC for a
 package linked to the correct repository. Registry versions are immutable: repair by publishing a new version, never by

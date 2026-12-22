@@ -71,7 +71,8 @@ The caller owns the source and destination. Close the destination after successf
 failure. Stopping iteration stops further reads and can leave a prefix in the destination. `maxSourceBytes` limits
 plaintext read, `maxDecodedBytes` limits plaintext admitted for processing, and `maxOutputBytes` includes all framing
 bytes written. The identifier alone represents empty input. See the
-[libsnappy check](../../tests/fixtures/snappy/README.md) to reproduce the independent writer verification.
+[libsnappy check](https://github.com/okikio/opfs/tree/main/tests/fixtures/snappy) to reproduce the independent writer
+verification.
 
 Supply `{ native }` to choose the Rust packet writer in Node-API, C ABI or private Wasm. Open the C ABI with
 `{ snappyWrite: true }`. File-backed, raw embedded and gzip-embedded Wasm provide the same writer in scalar and SIMD
@@ -90,9 +91,10 @@ export async function compress(file: Blob, signal: AbortSignal) {
 }
 ```
 
-A C caller can emit the stream identifier and use [`opfs_snappy_write_chunk`](../../crates/ffi/include/opfs_snappy.h)
-with a separate input and output region. The return value is the exact packet size. Capacity and format failures
-preserve the destination.
+A C caller can emit the stream identifier and use
+[`opfs_snappy_write_chunk`](https://github.com/okikio/opfs/blob/main/crates/ffi/include/opfs_snappy.h) with a separate
+input and output region. The return value is the exact packet size. Capacity and format failures preserve the
+destination.
 
 ### Write with dedicated Workers
 
@@ -185,9 +187,10 @@ export async function inspect(file: Blob, signal: AbortSignal) {
 ```
 
 The Node-API adapter exposes the chunk decoder when the addon supplies it. Use `{ snappy: true }` when opening a C ABI
-library through `createFfiNative`. The [C header](../../crates/ffi/include/opfs_snappy.h) defines `opfs_snappy_chunk`
-for direct callers. Pass the body starting with the four-byte masked CRC32C, chunk kind 0 or 1, and one destination with
-the exact decoded length. The ABI preserves the destination on failure. The same symbol is available in file-backed, raw
+library through `createFfiNative`. The
+[C header](https://github.com/okikio/opfs/blob/main/crates/ffi/include/opfs_snappy.h) defines `opfs_snappy_chunk` for
+direct callers. Pass the body starting with the four-byte masked CRC32C, chunk kind 0 or 1, and one destination with the
+exact decoded length. The ABI preserves the destination on failure. The same symbol is available in file-backed, raw
 embedded and gzip-embedded Wasm.
 
 A dedicated Worker can open a private module using the same API. The verified Worker tests transfer the frame or borrow
@@ -253,8 +256,8 @@ pub fn read(wire: &[u8], output: &mut [u8]) -> Result<usize, ParallelError> {
 Node-API and the opt-in C ABI expose `readSnappyParallel(source, options)` on threaded builds. Use
 `{ snappyParallel: true }` when opening FFI. They stage the complete output and return no plaintext on error. Use
 `maxOutputBytes` to bound the decoded extent and `maxChunks` to bound all frame headers, including padding and repeated
-identifiers. The [C header](../../crates/ffi/include/opfs_snappy.h) describes the corresponding native call, which
-preserves the caller's destination if the frame fails.
+identifiers. The [C header](https://github.com/okikio/opfs/blob/main/crates/ffi/include/opfs_snappy.h) describes the
+corresponding native call, which preserves the caller's destination if the frame fails.
 
 The native benchmark uses Mitata to compare one, two, and four lanes on one fixture and 64 concatenated copies. It
 includes admission, allocation, CRC32C, thread startup, and joining. Run it with `node bench/native/snappy.bench.ts`
