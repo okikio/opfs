@@ -4,7 +4,7 @@ use alloc::{borrow::Cow, vec, vec::Vec};
 use core::{convert::Infallible, ops::Range};
 
 use super::{
-    BatchError, BatchLimits, BatchRead, BatchSourceError, Catalog, Checksum, Entry, IndexError, IndexLimits,
+    BatchError, BatchLimits, BatchRead, BatchSourceError, Catalog, Checksum, Data, Entry, IndexError, IndexLimits,
     ReadLimits, ReadTarget, Receipt, Selection, TargetSelection, batch::read_lane,
 };
 
@@ -71,6 +71,12 @@ impl<R> RangeIndex<R> {
         &self.data.entries
     }
 
+    /// Effective payload for an entry ordinal, including a validated hardlink alias.
+    #[must_use]
+    pub fn data(&self, entry: usize) -> Option<&Data> {
+        self.data.payload(entry)
+    }
+
     /// Algorithm of the verified compressed TOC digest, or none if absent.
     #[must_use]
     pub fn checksum(&self) -> Checksum {
@@ -83,7 +89,7 @@ impl<R> RangeIndex<R> {
         self.data.heap_offset
     }
 
-    /// Read a selected regular member range into an exactly sized destination.
+    /// Read a selected file body range into an exactly sized destination.
     ///
     /// Stored previews with verification disabled read only the requested range.
     /// Compressed and verified reads admit their complete stored and decoded

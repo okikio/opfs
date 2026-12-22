@@ -39,4 +39,5 @@ spawn(executable, [
   join(fixtures, "libarchive-xz-sha1.xar"),
   join(fixtures, "sparse-prefix.xar"),
   join(fixtures, "apple-zlib-attribute.xar"),
+  join(fixtures, "apple-hardlink.xar"),
 ]);

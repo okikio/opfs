@@ -1,6 +1,11 @@
 //! An owned file index admitted from one stable Apple XAR1 source.
 
-use alloc::{borrow::Cow, collections::BTreeSet, string::String, vec::Vec};
+use alloc::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+    string::String,
+    vec::Vec,
+};
 use core::ops::Range;
 use roxmltree::{Document, Node, ParsingOptions};
 
@@ -140,7 +145,7 @@ pub struct Entry {
     pub path: String,
     /// Type declared in the TOC, such as file, directory, or hardlink.
     pub kind: String,
-    /// Regular payload extent when provided.
+    /// Payload declared by this entry. Resolve a hardlink alias with the index's `data` method.
     pub data: Option<Data>,
     /// Extended attributes, kept separate from payload authority.
     pub attributes: Vec<Attribute>,
@@ -157,6 +162,7 @@ pub struct Index<'a> {
 #[derive(Debug)]
 pub(super) struct Catalog {
     pub(super) entries: Vec<Entry>,
+    owners: Vec<usize>,
     checksum: Checksum,
     heap_offset: usize,
 }
@@ -181,6 +187,12 @@ impl<'a> Index<'a> {
         &self.data.entries
     }
 
+    /// Effective payload for an entry ordinal, including a validated hardlink alias.
+    #[must_use]
+    pub fn data(&self, entry: usize) -> Option<&Data> {
+        self.data.payload(entry)
+    }
+
     /// Algorithm of the verified compressed TOC digest, or none if absent.
     #[must_use]
     pub fn checksum(&self) -> Checksum {
@@ -195,6 +207,11 @@ impl<'a> Index<'a> {
 }
 
 impl Catalog {
+    /// Both indexes borrow one payload declaration for the original and its aliases.
+    fn payload(&self, entry: usize) -> Option<&Data> {
+        self.entries[*self.owners.get(entry)?].data.as_ref()
+    }
+
     /// Read the framing, XML, and digest as separate extents of the same stable source.
     fn open<'src, E>(
         source_bytes: u64,
@@ -291,12 +308,15 @@ impl Catalog {
             heap_bytes,
             digest,
             entries: Vec::new(),
-            ids: BTreeSet::new(),
+            ids: BTreeMap::new(),
+            links: Vec::new(),
             paths: BTreeSet::new(),
         };
         index.files(toc, "", 1)?;
+        let owners = index.owners()?;
         Ok(Self {
             entries: index.entries,
+            owners,
             checksum,
             heap_offset: range.end,
         })
@@ -343,14 +363,15 @@ pub(super) fn matches_digest(name: &str, bytes: &[u8], expected: &[u8]) -> Resul
     })
 }
 
-/// Collect the index in preorder. Temporary uniqueness sets are released at open.
+/// Collect entries in preorder, then resolve file IDs independently of declaration order.
 struct Builder {
     limits: IndexLimits,
     retained: usize,
     heap_bytes: u64,
     digest: Option<Range<u64>>,
     entries: Vec<Entry>,
-    ids: BTreeSet<String>,
+    ids: BTreeMap<String, usize>,
+    links: Vec<Option<String>>,
     paths: BTreeSet<String>,
 }
 
@@ -371,7 +392,7 @@ impl Builder {
                 return Err(IndexError::Limit);
             }
             let id = file.attribute("id").ok_or(IndexError::Xml)?;
-            if !xml::decimal(id) || self.ids.contains(id) {
+            if !xml::decimal(id) || self.ids.contains_key(id) {
                 return Err(IndexError::Xml);
             }
 
@@ -407,9 +428,27 @@ impl Builder {
             {
                 return Err(IndexError::Profile);
             }
-            let kind = scalar(file, "type")?;
+            let type_node = element(file, "type").ok_or(IndexError::Xml)?;
+            let kind = text(type_node)?;
+            let link = match (kind.as_str(), type_node.attribute("link")) {
+                ("hardlink", Some(_)) if element(file, "link").is_some() => return Err(IndexError::Xml),
+                ("hardlink", Some("original")) => None,
+                ("hardlink", Some(target)) if target != "0" && xml::decimal(target) => {
+                    if element(file, "data").is_some() || element(file, "size").is_some() {
+                        return Err(IndexError::Xml);
+                    }
+                    self.reserve(target.len())?;
+                    Some(String::from(target))
+                }
+                ("hardlink", _) | (_, Some(_)) => return Err(IndexError::Xml),
+                _ => None,
+            };
             let data = element(file, "data").map(|node| self.data(node, false)).transpose()?;
-            if data.is_none() && kind == "file" && element(file, "size").is_some() && integer(file, "size")? != 0 {
+            if data.is_none()
+                && matches!(kind.as_str(), "file" | "hardlink")
+                && element(file, "size").is_some()
+                && integer(file, "size")? != 0
+            {
                 return Err(IndexError::Xml);
             }
             let mut attributes = Vec::new();
@@ -420,7 +459,8 @@ impl Builder {
                     data: self.data(node, true)?,
                 });
             }
-            self.ids.insert(id.into());
+            self.ids.insert(id.into(), self.entries.len());
+            self.links.push(link);
             let nested = element(file, "file").is_some();
             if nested && kind != "directory" {
                 return Err(IndexError::Xml);
@@ -437,6 +477,22 @@ impl Builder {
             }
         }
         Ok(())
+    }
+
+    /// Each alias must name an original directly. Chains and cycles have no authority.
+    fn owners(&self) -> Result<Vec<usize>, IndexError> {
+        self.links
+            .iter()
+            .enumerate()
+            .map(|(entry, link)| {
+                let Some(link) = link else { return Ok(entry) };
+                let &owner = self.ids.get(link).ok_or(IndexError::Xml)?;
+                if self.entries[owner].kind != "hardlink" || self.links[owner].is_some() {
+                    return Err(IndexError::Xml);
+                }
+                Ok(owner)
+            })
+            .collect()
     }
 
     /// Only fields on this data node can establish its heap range.

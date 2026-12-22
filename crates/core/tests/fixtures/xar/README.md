@@ -55,3 +55,19 @@ offset without storing the hole or member. SHA-256: `a83a130b15e9512aa563e8e9eb2
 extracted the fixture into a fresh directory, and `xattr -px com.okikio.fixture member` reproduced all 12 bytes. The TOC
 declares a 20-byte zlib extent for the attribute. SHA-256:
 `ef4b0e2d517939a1ebf913aa174a31c05f160a933ff9c482e4070028d60b0f56`.
+
+## Hardlinks written by Apple xar and libarchive
+
+Create a file named `original` containing `The hardlink body is stored once.\n`, with one final newline. Run
+`ln original alias` in the input directory. Create the two archives with
+`xar -c -f apple-hardlink.xar --compression=gzip original alias` and
+`bsdtar -c --format=xar -f libarchive-hardlink.xar original alias`. Apple xar writes the alias before the original.
+Apple bsdtar 3.5.3 with libarchive 3.7.4 writes the original first. Their native extraction commands each restored both
+names with the exact original bytes and the same inode within the extraction directory. Repeating the Apple case with an
+empty original produced an alias and original with no data extent.
+
+| Archive                    | SHA-256                                                            |
+| -------------------------- | ------------------------------------------------------------------ |
+| `apple-hardlink.xar`       | `d620ab4be00e7db33c4b7978d13a059a6aef7ff0439b8fc96d62525fd4d389ab` |
+| `libarchive-hardlink.xar`  | `5121a37cd923f8983833f8533da5fe3efce14abe99fb9030de1685711878a61b` |
+| `apple-empty-hardlink.xar` | `e9ba842300172d8468bcad1c51b59fff7c8760b9e2efb0cd6cf8a852a5a962c1` |

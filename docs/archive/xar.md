@@ -1,8 +1,8 @@
 # Preview selected files in Apple-profile XAR archives
 
 `openXar()` reads the compressed XML table of contents (TOC), builds a bounded file index, and then reads only selected
-members from the archive's heap. It does not extract files to a host directory or follow links. The caller supplies a
-stable byte source and keeps its resources available while the index is used.
+members from the archive's heap. It reads archive bytes without extracting to a host directory or following symlinks.
+The caller supplies a stable byte source and keeps its resources available while the index is used.
 
 ```ts
 import { createBlobSource } from "@okikio/opfs/source";
@@ -95,11 +95,17 @@ the already captured packed extent again.
 
 File IDs and logical paths must be unique. Names are single UTF8 components; empty names, dot components, slash,
 backslash, control characters, and encoded-name attributes are refused. Paths are metadata, never host destinations.
-Only directories may contain nested file elements. Directory, symlink, hardlink and other type records can be inspected
-but cannot be read as regular file content. Extended attributes have separately indexed names and heap extents. Reads
-return their bytes without applying xattrs, restoring permissions or ownership, following a URL, or fetching external
-content. Exact shared heap extents can represent coalesced bytes; a physical range alone does not prove unique file
-ownership.
+Only directories may contain nested file elements. A hardlink alias names an original hardlink by its archive file ID,
+so either entry can come first in the TOC. Open refuses missing or chained targets and aliases that declare a second
+payload. Read an alias by its own entry ID or path. The read uses the original's extent, checksums and work limits,
+including a zero-length body when the original is empty. In Cargo, `Entry::data` describes the entry's own declaration.
+Use `Index::data(ordinal)` or `RangeIndex::data(ordinal)` to look up the effective body extent. TypeScript and the
+foreign index packet expose the effective extent on both entries.
+
+A symlink, directory or special entry can be inspected as metadata. Each entry owns its extended attributes, including
+aliases that share another entry's body. Reads return opaque bytes without applying xattrs, restoring permissions or
+ownership, following a URL, or fetching external content. Exact shared heap extents can also represent coalesced bytes.
+A physical range alone does not prove unique file ownership.
 
 Pass `{ attribute: "com.example.label" }` to `archive.read(entry.id, options)` to preview that exact extended attribute.
 Put `attribute` on each applicable selection in a batch. Offsets and lengths are relative to the decoded attribute, and
@@ -283,7 +289,7 @@ little-endian 32-bit values for version (1), TOC checksum code, heap offset, and
 per entry in TOC order:
 
 - File ID, path, and type as UTF-8 fields, each prefixed by its little-endian 32-bit byte count.
-- A 32-bit payload presence flag (0 or 1), then the payload data record when present.
+- A 32-bit payload presence flag (0 or 1), then the effective payload data record when present.
 - A 32-bit attribute count, then each attribute name as a UTF-8 field followed by its data record.
 
 Data records contain three little-endian 64-bit integers (heap-relative offset, stored length, decoded size), an

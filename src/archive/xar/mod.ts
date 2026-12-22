@@ -183,7 +183,8 @@ export async function openXar(input: ByteSource, options: XarOpenOptionsType = {
     };
   }
   const entries: XarEntryType[] = [], data: (DataType | undefined)[] = [];
-  const ids = new Set<string>(), paths = new Set<string>();
+  const ids = new Map<string, number>(), paths = new Set<string>();
+  const links: (string | undefined)[] = [];
   let retained = decoded;
   const stack = elements(toc).filter((node) => node.name.raw === "file").reverse().map((node) => ({
     node,
@@ -200,7 +201,7 @@ export async function openXar(input: ByteSource, options: XarOpenOptionsType = {
     if (!fileId || !/^(0|[1-9][0-9]*)$/.test(fileId) || ids.has(fileId)) {
       throw invalid("XAR file IDs must be unique unsigned decimals.");
     }
-    ids.add(fileId);
+    ids.set(fileId, entries.length);
     const nameOf = scalar(node, "name");
     if (
       !nameOf || nameOf === "." || nameOf === ".." || Array.from(nameOf).some((part) => {
@@ -221,12 +222,30 @@ export async function openXar(input: ByteSource, options: XarOpenOptionsType = {
     if (paths.has(path)) throw invalid("Duplicate XAR logical path.");
     paths.add(path);
     const type = scalar(node, "type"), dataNode = child(node, "data");
+    const declared = child(node, "type")?.attributes.link;
+    let link: string | undefined;
+    if (type === "hardlink") {
+      if (!declared || child(node, "link")) throw invalid("XAR hardlink requires one link declaration.");
+      if (declared !== "original") {
+        if (!/^[1-9][0-9]*$/.test(declared) || dataNode || child(node, "size")) {
+          throw invalid("XAR hardlink alias must declare only a target file ID for its body.");
+        }
+        assertAtMost(retained + declared.length, policy.metadata, "XAR retained metadata");
+        retained += declared.length;
+        link = declared;
+      }
+    } else if (declared !== undefined) {
+      throw invalid("XAR link ID is only allowed on a hardlink type.");
+    }
+    links.push(link);
     if (child(node, "encryption")) throw unsupported("Encrypted XAR members are not supported.");
     if (child(node, "content") || child(node, "encoding")) {
       throw unsupported("XAR inline content or file transforms are not supported.");
     }
     const content = dataNode ? dataOf(dataNode) : undefined;
-    if (!content && type === "file" && child(node, "size") && decimal(scalar(node, "size")) !== 0) {
+    if (
+      !content && (type === "file" || type === "hardlink") && child(node, "size") && decimal(scalar(node, "size")) !== 0
+    ) {
       throw invalid("XAR regular file declares bytes without a data extent.");
     }
     const attributes: XarEntryType["attributes"][number][] = [];
@@ -265,6 +284,23 @@ export async function openXar(input: ByteSource, options: XarOpenOptionsType = {
       stack.push({ node: nested[index]!, parent: path, depth: depth + 1 });
     }
   }
+  // Resolve direct aliases after the full TOC is available. An alias keeps its own attributes.
+  links.forEach((link, index) => {
+    if (link === undefined) return;
+    const ordinal = ids.get(link);
+    const original = ordinal === undefined ? undefined : entries[ordinal];
+    if (ordinal === undefined || original?.type !== "hardlink" || links[ordinal] !== undefined) {
+      throw invalid("XAR hardlink alias must reference an original hardlink.");
+    }
+    data[index] = data[ordinal];
+    if (original.data) {
+      entries[index] = Object.freeze({
+        ...entries[index]!,
+        data: original.data,
+        ...(original.checksums ? { checksums: original.checksums } : {}),
+      });
+    }
+  });
   return Object.freeze(
     new Archive({
       source,

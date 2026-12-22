@@ -340,3 +340,53 @@ test("keeps XAR attribute bytes distinct through portable, private and shared Wo
   expect(results.decoded).toEqual(Array.from({ length: 6 }, () => [["OPFS-", "verified"], ["the f", "verified"]]));
   expect(results.buffered).toEqual(Array.from({ length: 3 }, () => ["OPFS-", "verified"]));
 });
+
+for (const variant of ["scalar", "simd"] as const) {
+  for (const delivery of ["raw", "inline", "gzip"] as const) {
+    test(`reads XAR hardlink aliases using ${variant} ${delivery} Worker batches`, async ({ page }) => {
+      await page.goto("/tests/browser/fixtures/xz.html");
+      const previews = await page.evaluate(async ({ variant, delivery }) => {
+        const { readXarBatchWorker } = await import(
+          "/src/archive/xar/mod.ts" as string
+        ) as typeof import("../../src/archive/xar/mod.ts");
+        const { compileSharedWasm, compileEmbeddedSharedWasm, readSharedXarBatchAt } = await import(
+          "/src/native/shared.ts" as string
+        ) as typeof import("../../src/native/shared.ts");
+        const module = delivery === "raw"
+          ? await compileSharedWasm(await fetch(`/src/native/shared/opfs${variant === "simd" ? "-simd" : ""}.wasm`))
+          : await compileEmbeddedSharedWasm(variant, delivery);
+        const bytes = new Uint8Array(
+          await (await fetch("/crates/core/tests/fixtures/xar/apple-hardlink.xar")).arrayBuffer(),
+        );
+        const source = {
+          size: bytes.length,
+          stability: "immutable" as const,
+          read: (offset: number, length: number) => Promise.resolve(bytes.subarray(offset, offset + length)),
+        };
+        const items = [
+          { path: "alias", offset: 4, length: 8 },
+          { path: "original", offset: 0, length: 3 },
+        ];
+        const previews = [];
+        for (const transport of ["transfer", "shared"] as const) {
+          for (const backend of ["portable-batch", "wasm-batch", "shared-wasm"] as const) {
+            const options = {
+              transport,
+              createWorker: () =>
+                new Worker(
+                  `/tests/browser/fixtures/xar.worker.ts?backend=${backend}&delivery=${delivery}&variant=${variant}`,
+                  { type: "module" },
+                ),
+            };
+            const selections = backend === "shared-wasm"
+              ? await readSharedXarBatchAt(source, items, { ...options, module })
+              : await readXarBatchWorker(source, items, options);
+            previews.push(selections.map(({ bytes, archived }) => [new TextDecoder().decode(bytes), archived]));
+          }
+        }
+        return previews;
+      }, { variant, delivery });
+      expect(previews).toEqual(Array.from({ length: 6 }, () => [["hardlink", "verified"], ["The", "verified"]]));
+    });
+  }
+}

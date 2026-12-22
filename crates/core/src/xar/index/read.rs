@@ -1,4 +1,4 @@
-//! Read a selected regular file with separate stored and decoded checksums.
+//! Read a selected file body with separate stored and decoded checksums.
 
 use alloc::borrow::Cow;
 use core::ops::Range;
@@ -65,7 +65,7 @@ pub struct Receipt {
 /// The value owned by a verified index entry. No target follows a filesystem link.
 #[derive(Clone, Copy, Debug)]
 pub enum ReadTarget {
-    /// Body of the regular file at this entry ordinal.
+    /// Body of the file or validated hardlink at this entry ordinal.
     File(usize),
     /// Opaque extended-attribute bytes of this entry.
     Attribute {
@@ -77,7 +77,7 @@ pub enum ReadTarget {
 }
 
 impl Index<'_> {
-    /// Copy a regular member preview into an exactly sized caller buffer.
+    /// Copy a file body preview into an exactly sized caller buffer.
     ///
     /// For stored data with verification disabled, reads only the requested span.
     /// Compressed or verified members admit complete bytes and verify the relevant
@@ -142,11 +142,11 @@ impl Catalog {
     ) -> Result<ReadPlan<'_>, IndexError> {
         let data = match target {
             ReadTarget::File(entry) => {
-                let entry = self.entries.get(entry).ok_or(IndexError::Extent)?;
-                if entry.kind != "file" {
+                let item = self.entries.get(entry).ok_or(IndexError::Extent)?;
+                if !matches!(item.kind.as_str(), "file" | "hardlink") {
                     return Err(IndexError::Profile);
                 }
-                entry.data.as_ref()
+                self.payload(entry)
             }
             ReadTarget::Attribute { entry, attribute } => Some(
                 &self

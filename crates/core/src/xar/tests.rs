@@ -333,6 +333,116 @@ mod index {
     }
 
     #[test]
+    fn xar_hardlink_reads_use_one_original_in_either_toc_order() {
+        let mut history = vec![0; 32 * 1024];
+        for (archive, alias, width) in [
+            (
+                &include_bytes!("../../tests/fixtures/xar/apple-hardlink.xar")[..],
+                0,
+                34,
+            ),
+            (
+                &include_bytes!("../../tests/fixtures/xar/libarchive-hardlink.xar")[..],
+                1,
+                34,
+            ),
+            (
+                &include_bytes!("../../tests/fixtures/xar/apple-empty-hardlink.xar")[..],
+                0,
+                0,
+            ),
+        ] {
+            let original = 1 - alias;
+            let limits = IndexLimits::default();
+            let index = Index::open(archive, &mut history, limits).unwrap();
+            assert_eq!(index.entries()[alias].path, "alias");
+            assert_eq!(index.entries()[original].path, "original");
+            assert!(index.entries()[alias].data.is_none());
+            assert_eq!(index.data(alias), index.data(original));
+            let mut range_index = RangeIndex::open(
+                archive.len() as u64,
+                |at, output: &mut [u8]| {
+                    let at = at as usize;
+                    output.copy_from_slice(&archive[at..at + output.len()]);
+                    Ok::<_, core::convert::Infallible>(())
+                },
+                &mut history,
+                limits,
+            )
+            .unwrap();
+            assert_eq!(range_index.data(alias), index.data(original));
+            let mut preview = vec![0; width];
+            let mut positional = vec![0; width];
+            let range = 0..width as u64;
+            let receipt = index
+                .read(alias, range.clone(), &mut preview, &mut history, ReadLimits::default())
+                .unwrap();
+            assert_eq!(
+                range_index
+                    .read(alias, range, &mut positional, &mut history, ReadLimits::default())
+                    .unwrap(),
+                receipt
+            );
+            assert_eq!(preview, b"The hardlink body is stored once.\n"[..width]);
+            assert_eq!(preview, positional);
+            assert_eq!(binding::read(archive, b"alias", 0, width, 0).unwrap().0, preview);
+            #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+            {
+                let selections = [alias, original].map(|entry| Selection {
+                    entry,
+                    offset: 0,
+                    length: width,
+                });
+                let limits = BatchLimits {
+                    workers: 2,
+                    ..BatchLimits::default()
+                };
+                let batch = index.read_parallel(&selections, limits).unwrap();
+                for selection in batch {
+                    assert_eq!(selection.bytes, preview);
+                    assert_eq!(selection.receipt, receipt);
+                }
+            }
+            if width != 0 {
+                assert_eq!(receipt.archived, ChecksumStatus::Verified);
+                assert_eq!(receipt.extracted, ChecksumStatus::Verified);
+            }
+        }
+    }
+
+    #[test]
+    fn xar_hardlink_refuses_ambiguous_or_missing_payload_authority() {
+        let alias = "<file id='2'><name>alias</name><type link='1'>hardlink</type></file>";
+        let mut history = vec![0; 32 * 1024];
+        for (link, target) in [
+            (alias, ""),
+            (alias, "<file id='1'><name>plain</name><type>file</type></file>"),
+            (
+                alias,
+                "<file id='1'><name>cycle</name><type link='2'>hardlink</type></file>",
+            ),
+            (
+                alias,
+                "<file id='1'><name>self</name><type link='1'>hardlink</type></file>",
+            ),
+            (
+                "<file id='2'><name>alias</name><type link='1'>hardlink</type><link>./original</link></file>",
+                "<file id='1'><name>original</name><type link='original'>hardlink</type></file>",
+            ),
+            (
+                "<file id='2'><name>alias</name><type link='1'>hardlink</type><data/></file>",
+                "<file id='1'><name>original</name><type link='original'>hardlink</type></file>",
+            ),
+        ] {
+            let bytes = unsigned(&format!("<xar><toc>{link}{target}</toc></xar>"));
+            assert!(matches!(
+                Index::open(&bytes, &mut history, IndexLimits::default()),
+                Err(IndexError::Xml)
+            ));
+        }
+    }
+
+    #[test]
     fn xar_reads_apple_attribute_bytes_and_keeps_file_body_separate() {
         let bytes = include_bytes!("../../tests/fixtures/xar/apple-zlib-attribute.xar");
         let mut history = vec![0; 32 * 1024];

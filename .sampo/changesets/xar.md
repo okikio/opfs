@@ -10,7 +10,9 @@ import { openXar } from "@okikio/opfs/archive/xar";
 
 export async function previewXar(bytes: ArrayBuffer, subtle: SubtleCrypto): Promise<Uint8Array> {
   const archive = await openXar(createBlobSource(new Blob([bytes])), { subtle });
-  const entry = archive.entries.find((entry) => entry.type === "file" && entry.path === "hello.txt");
+  const entry = archive.entries.find(({ path, type }) =>
+    path === "hello.txt" && (type === "file" || type === "hardlink")
+  );
   if (!entry) throw new Error("hello.txt is absent");
   const preview = await archive.read(entry.id, { length: Math.min(entry.data?.size ?? 0, 128) });
   console.log(archive.toc, preview.archived, preview.extracted, preview.work);
@@ -55,5 +57,8 @@ and thread-local state. The caller keeps the byte source, and the batch discards
 
 Preview an extended attribute by exact name using the `attribute` option or a per-selection attribute in a batch. The
 reader returns opaque bytes and checksum evidence for the attribute. It leaves the file body and host metadata alone.
+
+Read an archive hardlink by its own path or entry ID. The preview uses the original file body and its checksum evidence,
+even when the alias appears first. Named attributes still belong to the entry you selected.
 
 See the [XAR guide](docs/archive/xar.md) for caller-owned resources, finite work and unsupported profiles.

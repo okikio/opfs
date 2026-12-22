@@ -40,6 +40,7 @@ import {
   xarBatchAtEquivalence,
   xarBatchEquivalence,
   xarEquivalence,
+  xarHardlinkEquivalence,
   xarIndexEquivalence,
 } from "#tests/native/xar.ts";
 import { xzEquivalence } from "#tests/native/xz.ts";
@@ -345,6 +346,16 @@ describe("C ABI kernels through this runtime's FFI", () => {
       })
     ).toThrow("active positional XAR read");
     expect(() => native.indexXarAt(source)).toThrow("short or oversized span");
+  });
+
+  it("reads verified XAR hardlinks through ffi", async () => {
+    using native = createFfiNative(library, await host(), { xarIndex: true, xar: true, xarAt: true, xarBatch: true });
+    await xarHardlinkEquivalence(
+      native.indexXar,
+      native.readXar,
+      (archive, items) => native.readXarBatch(archive, items, { workers: 4 }),
+      native.readXarAt,
+    );
   });
 
   it("reads verified XAR attributes through ffi", async () => {

@@ -21,11 +21,18 @@ pub fn index(source: &[u8]) -> Result<Vec<u8>, i32> {
     }
     let mut history = vec![0; 32 * 1024];
     let index = Index::open(source, &mut history, IndexLimits::default()).map_err(status)?;
-    encode(index.checksum(), index.heap_offset(), index.entries())
+    encode(index.checksum(), index.heap_offset(), index.entries(), |entry| {
+        index.data(entry)
+    })
 }
 
 /// Keep XARI serialization identical for buffered and positional indexes.
-pub(super) fn encode(checksum: Checksum, heap_offset: usize, entries: &[Entry]) -> Result<Vec<u8>, i32> {
+pub(super) fn encode<'a>(
+    checksum: Checksum,
+    heap_offset: usize,
+    entries: &[Entry],
+    payload: impl Fn(usize) -> Option<&'a Data>,
+) -> Result<Vec<u8>, i32> {
     let mut packet = Packet(b"XARI".to_vec());
     packet.u32(1)?;
     packet.u32(match checksum {
@@ -36,12 +43,13 @@ pub(super) fn encode(checksum: Checksum, heap_offset: usize, entries: &[Entry]) 
     })?;
     packet.u32(heap_offset)?;
     packet.u32(entries.len())?;
-    for entry in entries {
+    for (ordinal, entry) in entries.iter().enumerate() {
         packet.field(entry.id.as_bytes())?;
         packet.field(entry.path.as_bytes())?;
         packet.field(entry.kind.as_bytes())?;
-        packet.u32(usize::from(entry.data.is_some()))?;
-        if let Some(data) = &entry.data {
+        let data = payload(ordinal);
+        packet.u32(usize::from(data.is_some()))?;
+        if let Some(data) = data {
             packet.data(data)?;
         }
         packet.u32(entry.attributes.len())?;

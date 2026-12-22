@@ -27,7 +27,7 @@ export interface XarEntryType {
   readonly path: string;
   /** Entry type from the table of contents. */
   readonly type: string;
-  /** Location of the file data, when the entry has data. */
+  /** Effective file body extent, including the original's extent for a hardlink alias. */
   readonly data?: XarExtentType;
   /** Checksums of the stored and the extracted data, when the table gives them. */
   readonly checksums?: { readonly archived?: XarChecksumType; readonly extracted?: XarChecksumType };
@@ -131,7 +131,7 @@ export interface XarArchive {
   read(id: number, options?: XarReadOptionsType): Promise<XarReadType>;
   /** Preflight the known member work and return owned results only after the whole batch succeeds. */
   readBatch(selections: readonly XarBatchSelectionType[], options?: XarBatchOptionsType): Promise<XarReadType[]>;
-  /** Stored regular files only. Returned source supplies no per-read member checksum guarantee. */
+  /** Use a stored file body or a stored attribute. The source supplies no per-read checksum guarantee. */
   source(id: number, options?: Omit<XarReadOptionsType, "verify">): ByteSource;
 }
 

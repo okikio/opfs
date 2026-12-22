@@ -280,3 +280,39 @@ export async function xarAttributeEquivalence(
     )).toEqual(expected);
   }
 }
+
+/** Verify foreign metadata and payload reads for either hardlink declaration order. */
+export async function xarHardlinkEquivalence(
+  index: XarIndex,
+  read: XarRead,
+  batch: (
+    archive: Uint8Array,
+    items: Parameters<XarBatchRead>[1],
+  ) => ReturnType<XarBatchRead> | Promise<ReturnType<XarBatchRead>>,
+  positional?: XarReadAt,
+): Promise<void> {
+  const folder = new URL("../../crates/core/tests/fixtures/xar/", import.meta.url);
+  for (const name of ["apple-hardlink.xar", "libarchive-hardlink.xar", "apple-empty-hardlink.xar"]) {
+    const bytes = await readFile(new URL(name, folder));
+    const portable = await openXar(createByteSource(bytes), { subtle: globalThis.crypto.subtle });
+    const entries = index(bytes).entries;
+    expect(entries).toMatchObject(portable.entries);
+    const size = name === "apple-empty-hardlink.xar" ? 0 : 34;
+    const expected = new TextEncoder().encode(size === 0 ? "" : "The hardlink body is stored once.\n");
+    const alias = read(bytes, "alias", 0, size);
+    expect(alias.bytes).toEqual(expected);
+    if (size) expect(alias).toMatchObject({ archived: "verified", extracted: "verified" });
+    const receipts = await batch(bytes, [
+      { path: "alias", offset: 0, length: size },
+      { path: "original", offset: 0, length: size },
+    ]);
+    expect(receipts).toEqual([alias, alias]);
+    if (positional) {
+      const source = {
+        size: bytes.length,
+        read: (offset: number, length: number) => bytes.subarray(offset, offset + length),
+      };
+      expect(positional(source, "alias", 0, size)).toEqual(alias);
+    }
+  }
+}

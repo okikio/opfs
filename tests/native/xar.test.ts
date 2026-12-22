@@ -3,7 +3,12 @@ import { expect } from "@std/expect";
 import { describe, it } from "node:test";
 import { openWasm, wasmDeliveries, wasmVariants } from "#harness/native.ts";
 import { createByteSource } from "#src/source.ts";
-import { xarAttributeEquivalence, xarEquivalence, xarIndexEquivalence } from "#tests/native/xar.ts";
+import {
+  xarAttributeEquivalence,
+  xarEquivalence,
+  xarHardlinkEquivalence,
+  xarIndexEquivalence,
+} from "#tests/native/xar.ts";
 
 describe("XAR Wasm reads", () => {
   for (const delivery of wasmDeliveries) {
@@ -20,6 +25,14 @@ describe("XAR Wasm reads", () => {
 describe("XAR Wasm positional batches", () => {
   for (const delivery of wasmDeliveries) {
     for (const variant of wasmVariants) {
+      it(`reads verified XAR hardlinks using ${delivery} ${variant}`, async () => {
+        using native = await openWasm(delivery, variant);
+        await xarHardlinkEquivalence(
+          native.indexXar,
+          native.readXar,
+          (archive, items) => native.readXarBatchAt(createByteSource(archive), items),
+        );
+      });
       it(`reads sparse verified batches using ${delivery} ${variant}`, async () => {
         using native = await openWasm(delivery, variant);
         await xarAttributeEquivalence(

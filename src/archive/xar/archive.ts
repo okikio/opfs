@@ -228,7 +228,7 @@ export class Archive implements XarArchive {
     });
   }
 
-  /** Select exact bytes by entry and optional attribute name without following links. */
+  /** Select the indexed file body or the named attribute belonging to this entry. */
   #selected(id: number, attribute?: string): { entry: XarEntryType; data?: DataType } {
     assertInteger(id, "XAR entry ID");
     const entry = this.entries[id];
@@ -246,7 +246,9 @@ export class Archive implements XarArchive {
       if (!match) throw new RangeError("XAR attribute was not found.");
       return { entry, data: { extent: match.extent, ...match.checksums } };
     }
-    if (entry.type !== "file") throw unsupported("XAR reads support regular files only; links are never followed.");
+    if (entry.type !== "file" && entry.type !== "hardlink") {
+      throw unsupported("XAR body reads require a regular file or an archive hardlink.");
+    }
     const content = this.#state.data[id];
     return { entry, ...(content ? { data: content } : {}) };
   }

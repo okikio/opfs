@@ -38,6 +38,82 @@ function authored(files = file(data()), bytes = encode("abc"), extra = ""): Uint
   return out;
 }
 describe("Apple-profile XAR1 bounded heap preview", () => {
+  it("reads forward, backward and empty hardlink aliases from native producers", async () => {
+    for (
+      const [name, alias, text] of [
+        ["apple-hardlink.xar", 0, "The hardlink body is stored once.\n"],
+        ["libarchive-hardlink.xar", 1, "The hardlink body is stored once.\n"],
+        ["apple-empty-hardlink.xar", 0, ""],
+      ] as const
+    ) {
+      const bytes = await readFile(new URL(`../../crates/core/tests/fixtures/xar/${name}`, import.meta.url));
+      const archive = await open(source(bytes));
+      const original = 1 - alias;
+      expect(archive.entries[alias]).toMatchObject({ path: "alias", type: "hardlink", fileId: "2" });
+      expect(archive.entries[alias]!.data).toBe(archive.entries[original]!.data);
+      const [first, second] = await archive.readBatch([
+        { id: alias, offset: 0, length: text.length },
+        { id: original, offset: 0, length: text.length },
+      ]);
+      expect(first).toEqual(second);
+      expect(first!.bytes).toEqual(encode(text));
+      expect(first!.bytes.buffer).not.toBe(second!.bytes.buffer);
+      if (text) {
+        expect(first).toMatchObject({ archived: "verified", extracted: "verified" });
+      }
+    }
+  });
+
+  it("uses the original body without inheriting its attributes", async () => {
+    const original = file(
+      data() + "<ea><name>original</name><offset>3</offset><length>2</length><size>2</size></ea>",
+      "original",
+      "hardlink",
+    ).replace("<type>", '<type link="original">');
+    const alias = file(
+      "<ea><name>alias</name><offset>5</offset><length>2</length><size>2</size></ea>",
+      "alias",
+      "hardlink",
+      "2",
+    ).replace("<type>", '<type link="1">');
+    const archive = await open(source(authored(alias + original, encode("abcORAL"))));
+    expect(await archive.source(0).read(1, 2)).toEqual(encode("bc"));
+    expect((await archive.read(0, { attribute: "alias" })).bytes).toEqual(encode("AL"));
+    await expect(archive.read(0, { attribute: "original" })).rejects.toThrow("attribute was not found");
+  });
+
+  it("refuses hardlinks with missing, chained or conflicting payload declarations", async () => {
+    const link = (name: string, id: string, target: string, extra = "") =>
+      file(extra, name, "hardlink", id).replace("<type>", `<type link="${target}">`);
+    const alias = link("alias", "2", "1");
+    const original = link("original", "1", "original", data());
+    for (
+      const input of [
+        alias,
+        alias + file(data()),
+        alias + link("cycle", "1", "2"),
+        alias + link("self", "1", "1"),
+        original + link("alias", "2", "1", data()),
+        original + link("alias", "2", "1", "<link>./original</link>"),
+        original + link("alias", "2", "01"),
+        file("", "unmarked", "hardlink"),
+      ]
+    ) {
+      const bytes = authored(input);
+      const heap = 28 + Number(new DataView(bytes.buffer).getBigUint64(8));
+      const calls: number[] = [];
+      await expect(open({
+        size: bytes.length,
+        stability: "immutable",
+        async read(offset, length) {
+          calls.push(offset + length);
+          return bytes.slice(offset, offset + length);
+        },
+      })).rejects.toThrow("hardlink");
+      expect(Math.max(...calls)).toBe(heap);
+    }
+  });
+
   it("reads an Apple binary attribute without substituting the file body", async () => {
     const bytes = await readFile(
       new URL("../../crates/core/tests/fixtures/xar/apple-zlib-attribute.xar", import.meta.url),
@@ -230,8 +306,8 @@ describe("Apple-profile XAR1 bounded heap preview", () => {
     await expect(open(source(authored()), { maxPathBytes: 4 })).rejects.toThrow("path bytes");
     await expect(open(source(authored()), { maxEntries: 0 })).rejects.toThrow("entries");
     const archive = await open(source(authored(file("", "link", "symlink"))));
-    await expect(archive.read(0)).rejects.toThrow("links are never followed");
-    expect(() => archive.source(0)).toThrow("links are never followed");
+    await expect(archive.read(0)).rejects.toThrow("require a regular file or an archive hardlink");
+    expect(() => archive.source(0)).toThrow("require a regular file or an archive hardlink");
   });
   it("rejects encrypted, inline and unsupported compressed data profiles without a fallback", async () => {
     await expect(open(source(authored(file(data() + "<encryption>aes</encryption>"))))).rejects.toThrow("Encrypted");

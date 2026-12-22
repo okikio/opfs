@@ -43,6 +43,7 @@ import {
   xarBatchAtEquivalence,
   xarBatchEquivalence,
   xarEquivalence,
+  xarHardlinkEquivalence,
   xarIndexEquivalence,
 } from "#tests/native/xar.ts";
 import { xzEquivalence } from "#tests/native/xz.ts";
@@ -358,6 +359,16 @@ describe("Node-API addon kernels", () => {
   it("reads positional XAR through Node-API", async () => {
     const native = createNodeNative(addon());
     await xarAtEquivalence(native.indexXarAt, native.readXarAt, native.readXar);
+  });
+
+  it("reads verified XAR hardlinks through addon", async () => {
+    const native = createNodeNative(addon());
+    await xarHardlinkEquivalence(
+      native.indexXar,
+      native.readXar,
+      (archive, items) => native.readXarBatch(archive, items, { workers: 4 }),
+      native.readXarAt,
+    );
   });
 
   it("reads verified XAR attributes through addon", async () => {

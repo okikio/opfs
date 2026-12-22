@@ -31,7 +31,10 @@ impl<E> From<SourceError<E>> for AtError<E> {
 pub fn index_at<E>(source_len: u64, read: impl FnMut(u64, &mut [u8]) -> Result<(), E>) -> Result<Vec<u8>, AtError<E>> {
     let mut history = vec![0; 32 * 1024];
     let index = RangeIndex::open(source_len, read, &mut history, IndexLimits::default())?;
-    index::encode(index.checksum(), index.heap_offset(), index.entries()).map_err(AtError::Status)
+    index::encode(index.checksum(), index.heap_offset(), index.entries(), |entry| {
+        index.data(entry)
+    })
+    .map_err(AtError::Status)
 }
 
 /// Read a named selection from one stable snapshot using exact positional reads.

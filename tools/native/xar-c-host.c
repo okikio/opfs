@@ -223,8 +223,23 @@ static void attribute(const char *filename) {
     for (size_t i = 0; i < sizeof bytes; ++i) assert(bytes[i] == 17);
 }
 
+/* The alias is first in the Apple TOC and shares the original's checksum receipts. */
+static void hardlink(const char *filename) {
+    uint8_t archive[4096];
+    FILE *file = fopen(filename, "rb");
+    assert(file != NULL);
+    const size_t width = fread(archive, 1, sizeof archive, file);
+    assert(feof(file) && !ferror(file));
+    assert(fclose(file) == 0);
+    uint8_t bytes[8], receipt[OPFS_XAR_RECEIPT_BYTES];
+    assert(opfs_xar_read(archive, width, (const uint8_t *)"alias", 5, 4,
+                         bytes, sizeof bytes, 0, receipt) == OPFS_XAR_OK);
+    assert(memcmp(bytes, "hardlink", sizeof bytes) == 0);
+    assert(count(receipt + 4) == 34 && receipt[12] == 2 && receipt[13] == 2);
+}
+
 int main(int argc, char **argv) {
-    assert(argc == 9);
+    assert(argc == 10);
     verify(argv[1], 0, 28);
     verify(argv[2], 1, 20);
     verify(argv[3], 1, 20);
@@ -233,6 +248,7 @@ int main(int argc, char **argv) {
     verify(argv[6], 0, 76);
     positional(argv[7]);
     attribute(argv[8]);
-    puts("XAR C ABI verified six native-produced archives and a sparse snapshot");
+    hardlink(argv[9]);
+    puts("XAR C ABI verified native-produced file, attribute and hardlink ranges and a sparse snapshot");
     return 0;
 }
