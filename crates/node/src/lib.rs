@@ -511,6 +511,41 @@ pub fn xz_read(source: Uint8Array, offset: f64, length: f64) -> napi::Result<Uin
         .map_err(|error| napi::Error::from_reason(format!("XZ read failed ({})", error as i32)))
 }
 
+/// A Snappy chunk status and its verified output. A failed chunk returns no decoded bytes.
+#[napi(object)]
+pub struct SnappyChunk {
+    /// Zero means success, otherwise the common C ABI status.
+    pub status: i32,
+    /// Bytes owned by the JavaScript result.
+    pub bytes: Uint8Array,
+}
+
+/// Verify a Snappy data chunk borrowed from a plain ArrayBuffer.
+#[napi(js_name = "snappyChunk")]
+pub fn snappy_chunk(
+    kind: f64,
+    #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+    offset: f64,
+    size: f64,
+    length: f64,
+) -> napi::Result<SnappyChunk> {
+    let source = borrow_array_buffer(source)?;
+    let result = (|| {
+        let body = buffer_extent(&source, offset, size)?;
+        opfs_core::snappy::binding::read(native_u32(kind)?, body, native_u32(length)?)
+    })();
+    Ok(match result {
+        Ok(bytes) => SnappyChunk {
+            status: 0,
+            bytes: bytes.into(),
+        },
+        Err(status) => SnappyChunk {
+            status,
+            bytes: Vec::new().into(),
+        },
+    })
+}
+
 /// A verified buffered BinHex selection and its encoded success status.
 #[napi(object)]
 pub struct BinhexSelection {

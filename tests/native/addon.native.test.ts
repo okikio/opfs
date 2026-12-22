@@ -37,6 +37,7 @@ import {
   zlibDictionaryWriteEquivalence,
 } from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
+import { snappyEquivalence } from "#tests/native/snappy.ts";
 import {
   xarAtEquivalence,
   xarAttributeEquivalence,
@@ -339,6 +340,15 @@ describe("Node-API addon kernels", () => {
     expect(() => raw(new SharedArrayBuffer(3) as unknown as ArrayBuffer, 0, 3, 0, 128, 4)).toThrow();
     const { deflateFixedWriteParallel: _, ...older } = module;
     expect(createNodeNative(older).writeFixedDeflateParallel).toBeUndefined();
+  });
+
+  it("reads verified Snappy chunks through addon", async () => {
+    const raw = addon();
+    await snappyEquivalence(createNodeNative(raw));
+    const read = raw.snappyChunk!;
+    expect(() => read(0, new SharedArrayBuffer(5) as unknown as ArrayBuffer, 0, 5, 0))
+      .toThrow("ArrayBuffer");
+    expect(read(0, new ArrayBuffer(5), 0, 5, 0.5).status).toBe(-2);
   });
 
   it("reads a verified BinHex fork through the addon", async () => {

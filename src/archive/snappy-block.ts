@@ -7,21 +7,14 @@ export function unpackSnappy(
   maximum: number,
   admit: (size: number) => void,
 ): Uint8Array<ArrayBuffer> {
-  let at = 0;
+  const { size, end } = snappyPreamble(input, maximum);
+  let at = end;
   const read = (width: number): number => {
     if (width > input.length - at) throw invalid("Truncated Snappy element.");
     let value = 0;
     for (let i = 0; i < width; i++) value += input[at++]! * 256 ** i;
     return value;
   };
-  let size = 0;
-  for (let i = 0;; i++) {
-    if (i === 5) throw invalid("Snappy size preamble exceeds five bytes.");
-    const byte = read(1);
-    size += (byte & 127) * 128 ** i;
-    if (size > maximum) throw invalid("Snappy block exceeds the admitted decoded extent.");
-    if (byte < 128) break;
-  }
   admit(size);
   const output = new Uint8Array(size);
   let written = 0;
@@ -43,4 +36,17 @@ export function unpackSnappy(
   }
   if (written !== size) throw invalid("Snappy block ended before its declared size.");
   return output;
+}
+
+/** Admit a raw decoded extent before a portable allocation or foreign call. */
+export function snappyPreamble(input: Uint8Array, maximum: number): { size: number; end: number } {
+  let size = 0;
+  for (let at = 0; at < 5; at++) {
+    const byte = input[at];
+    if (byte === undefined) throw invalid("Truncated Snappy element.");
+    size += (byte & 127) * 128 ** at;
+    if (size > maximum || size > 0xffff_ffff) throw invalid("Snappy block exceeds the admitted decoded extent.");
+    if (byte < 128) return { size, end: at + 1 };
+  }
+  throw invalid("Snappy size preamble exceeds five bytes.");
 }

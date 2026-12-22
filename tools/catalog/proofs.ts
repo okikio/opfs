@@ -1619,6 +1619,36 @@ export const proofs: readonly ProofType[] = [
       ["node", "tools/catalog/wasi.ts", "-", "snappy"],
     ],
   },
+  {
+    id: "snappy-framed-bindings",
+    records: ["compression-snappy", "codec-snappy-framed"],
+    lanes: ["c_abi", "napi_rs", ...wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"])],
+    component: true,
+    scope:
+      "Public range reads verify Snappy chunks through C ABI, Node-API and private scalar or SIMD Wasm. The C consumer verifies the exact destination contract and checks that failures preserve its bytes.",
+    commands: [
+      ["mise", "run", "build:native"],
+      ["node", "tools/native/snappy-c.ts"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern=reads verified Snappy",
+        "tests/native/addon.native.test.ts",
+        "tests/native/ffi.native.test.ts",
+      ],
+      ["node", "--test", "tests/native/snappy.test.ts"],
+    ],
+  },
+  {
+    id: "snappy-framed-workers",
+    records: ["compression-snappy", "codec-snappy-framed"],
+    lanes: ["ts_transfer_workers", "ts_sab_workers", ...wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"])],
+    component: true,
+    scope:
+      "Dedicated Workers read the independent fixture through pure TypeScript or private scalar/SIMD Wasm using transferred or shared input. Verified outputs are transferred into caller-owned buffers.",
+    commands: [["mise", "run", "test:browser", "--", "snappy.spec.ts"]],
+  },
   restricted("lzip-ts", ["codec-lzip"], "Selected bounded lzip members and trailer integrity.", "tests/lzip.test.ts"),
   {
     ...restricted(

@@ -67,6 +67,7 @@ import {
   type ZlibDictionaryParallelWrite,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
+import { admitSnappyChunk, checkSnappyChunk, type SnappyChunkRead } from "./snappy.ts";
 import {
   admitXar,
   admitXarBatch,
@@ -217,6 +218,7 @@ export interface FfiSymbolsType {
     length: number,
     workers: number,
   ): number;
+  opfs_snappy_chunk?(kind: number, body: Uint8Array, size: number, out: Uint8Array, length: number): number;
   opfs_binhex_read?(
     source: Uint8Array,
     size: number,
@@ -548,6 +550,7 @@ function definitions(
     readonly s3?: boolean;
     readonly s3Multipart?: boolean;
     readonly binhex?: boolean;
+    readonly snappy?: boolean;
     readonly xar?: boolean;
     readonly xarIndex?: boolean;
     readonly xarAt?: boolean;
@@ -622,6 +625,7 @@ function definitions(
       : {}),
     ...(options.deflate ? { opfs_deflate_read: shape([pointer, size, u32, pointer, u32], i32) } : {}),
     ...(options.deflateWrite ? { opfs_deflate_write: shape([pointer, size, u32, pointer, u32], i32) } : {}),
+    ...(options.snappy ? { opfs_snappy_chunk: shape([u32, pointer, size, pointer, u32], i32) } : {}),
     ...(options.binhex ? { opfs_binhex_read: shape([pointer, size, u32, u32, pointer, u32], i32) } : {}),
     ...(options.xarBatch
       ? { opfs_xar_batch: shape([pointer, size, pointer, size, u32, u32, pointer, size], i32) }
@@ -759,6 +763,7 @@ export function createFfiNative(
     readonly s3?: boolean;
     readonly s3Multipart?: boolean;
     readonly binhex?: boolean;
+    readonly snappy?: boolean;
     readonly xar?: boolean;
     readonly xarIndex?: boolean;
     readonly xarAt?: boolean;
@@ -1454,8 +1459,18 @@ export function createFfiNative(
       return bindLz4Writer(openLz4ThreadedWriter(...admitLz4Writer(limits), admitLz4Threads(workers)), stepLz4Writer);
     });
 
+  const snappy = symbols.opfs_snappy_chunk;
+  const readSnappyChunk: SnappyChunkRead | undefined = snappy && ((kind, body, length) => {
+    live();
+    const bytes = toRequestBytes(admitSnappyChunk(kind, body, length));
+    const output = new Uint8Array(length);
+    checkSnappyChunk(snappy(kind, bytes, bytes.length, output, length));
+    return output;
+  });
+
   return {
     backend: "ffi",
+    ...(readSnappyChunk ? { readSnappyChunk } : {}),
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),
     ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),

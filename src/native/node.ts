@@ -83,6 +83,7 @@ import {
   type ZlibDictionaryParallelWrite,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
+import { admitSnappyChunk, checkSnappyChunk, type SnappyChunkRead } from "./snappy.ts";
 import {
   admitLegacyLz4ParallelWriter,
   admitLegacyLz4Writer,
@@ -273,6 +274,13 @@ export interface NodeAddon {
     capacity: number,
     workers: number,
   ): Uint8Array;
+  snappyChunk?(
+    kind: number,
+    body: ArrayBuffer,
+    offset: number,
+    size: number,
+    length: number,
+  ): { bytes: Uint8Array; status: number };
   binhexRead?(source: Uint8Array, offset: number, length: number, flags: number): { bytes: Uint8Array; status: number };
   xarBatch?(
     source: ArrayBuffer,
@@ -840,8 +848,17 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   const createLz4ThreadedWriter: CreateLz4ThreadedWriter | undefined = threaded &&
     ((limits, workers = 2) => bindLz4Writer(threaded(...admitLz4Writer(limits), admitLz4Threads(workers))));
 
+  const snappy = addon.snappyChunk?.bind(addon);
+  const readSnappyChunk: SnappyChunkRead | undefined = snappy && ((kind, body, length) => {
+    const bytes = toRequestBytes(admitSnappyChunk(kind, body, length));
+    const result = snappy(kind, bytes.buffer, bytes.byteOffset, bytes.byteLength, length);
+    checkSnappyChunk(result.status);
+    return result.bytes;
+  });
+
   return {
     backend: "node",
+    ...(readSnappyChunk ? { readSnappyChunk } : {}),
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),
     ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),

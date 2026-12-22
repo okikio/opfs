@@ -1297,6 +1297,40 @@ pub unsafe extern "C" fn opfs_xz_read(
     OK
 }
 
+/// Verify one stored or compressed Snappy chunk body before writing its exact decoded width.
+///
+/// A chunk body starts with the masked CRC32C and excludes the four-byte frame header.
+/// Returns zero on success. Any error preserves the destination.
+///
+/// # Safety
+/// All nonempty pointers describe live, disjoint regions of the stated width.
+/// The source stays immutable and the caller grants exclusive access to the destination for the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_snappy_chunk(
+    kind: u32,
+    source: *const u8,
+    source_len: usize,
+    destination: *mut u8,
+    length: u32,
+) -> i32 {
+    use opfs_core::snappy::{CHUNK_BYTES, binding};
+    if source_len > binding::MAX_INPUT || length as usize > CHUNK_BYTES {
+        return binding::LIMIT;
+    }
+    let (Some(source), false) = (input(source, source_len), length != 0 && destination.is_null()) else {
+        return RANGE;
+    };
+    let decoded = match binding::read(kind, source, length) {
+        Ok(decoded) => decoded,
+        Err(error) => return error,
+    };
+    if length != 0 {
+        // SAFETY: the caller owns this destination, disjoint from the private verified buffer.
+        unsafe { std::ptr::copy_nonoverlapping(decoded.as_ptr(), destination, decoded.len()) };
+    }
+    OK
+}
+
 /// Reads an exact verified BinHex fork range into caller-owned memory.
 ///
 /// Nonnegative results follow `opfs_core::binhex::binding::status`. Errors leave

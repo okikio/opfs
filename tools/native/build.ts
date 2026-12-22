@@ -130,7 +130,8 @@ if (import.meta.main) {
       }
       if (
         typeof exports.opfs_xz_read !== "function" || typeof exports.opfs_s3_check !== "function" ||
-        typeof exports.opfs_binhex_read !== "function" || typeof exports.opfs_xar_read !== "function" ||
+        typeof exports.opfs_binhex_read !== "function" || typeof exports.opfs_snappy_chunk !== "function" ||
+        typeof exports.opfs_xar_read !== "function" ||
         typeof exports.opfs_xar_index !== "function" ||
         typeof exports.opfs_xar_batch_header !== "function" ||
         typeof exports.opfs_xar_batch_open !== "function" ||

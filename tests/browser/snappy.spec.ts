@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { SnappyWorkerRequestType } from "./fixtures/snappy.worker.ts";
 
 test("portable Snappy verifies independent chunk bytes in a browser", async ({ page }) => {
   await page.goto("/tests/browser/fixtures/xz.html");
@@ -35,4 +36,62 @@ test("portable Snappy verifies independent chunk bytes in a browser", async ({ p
     };
   });
   expect(observed).toEqual({ compressed: true, stored: "123456789", empty: 0, complete: true, refused: true });
+});
+
+test("Snappy Worker chunks match across transferred and shared input", async ({ page }) => {
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const observed = await page.evaluate(async () => {
+    const fixture = await fetch("/crates/core/tests/fixtures/snappy/libsnappy.sz");
+    const wire = new Uint8Array(await fixture.arrayBuffer());
+    const decoded = new TextEncoder().encode("opfs");
+    const receipts = [];
+    for (const variant of ["typescript", "scalar", "simd"] as const) {
+      for (const delivery of variant === "typescript" ? ["file"] as const : ["file", "inline", "gzip"] as const) {
+        for (const shared of [false, true]) {
+          const input = shared ? new SharedArrayBuffer(wire.length) : new ArrayBuffer(wire.length);
+          new Uint8Array(input).set(wire);
+          const worker = new Worker("/tests/browser/fixtures/snappy.worker.ts", { type: "module" });
+          try {
+            const reply = new Promise<Uint8Array[]>((resolve, reject) => {
+              worker.onmessage = ({ data }) => {
+                if (data.error) reject(new Error(data.error));
+                else resolve(data.chunks);
+              };
+              worker.onerror = (error) => reject(new Error(error.message || "Snappy Worker failed."));
+            });
+            worker.postMessage(
+              { input, variant, delivery } satisfies SnappyWorkerRequestType,
+              shared ? [] : [input as ArrayBuffer],
+            );
+            const chunks = await reply;
+            const [compressed, stored, empty] = chunks;
+            receipts.push({
+              count: chunks.length,
+              correct: compressed?.length === 65536 && compressed.every((byte, at) => byte === decoded[at % 4]),
+              stored: new TextDecoder().decode(stored),
+              empty: empty?.length,
+              owned: chunks.every(({ buffer }) => buffer instanceof ArrayBuffer),
+              inputAvailable: input.byteLength === wire.length,
+              shared,
+            });
+          } finally {
+            worker.terminate();
+          }
+        }
+      }
+    }
+    return receipts;
+  });
+  expect(observed).toHaveLength(14);
+  for (const receipt of observed) {
+    expect(receipt).toEqual({
+      count: 3,
+      correct: true,
+      stored: "123456789",
+      empty: 0,
+      owned: true,
+      inputAvailable: receipt.shared,
+      shared: receipt.shared,
+    });
+  }
 });

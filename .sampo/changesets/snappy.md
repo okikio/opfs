@@ -21,3 +21,7 @@ boundary.
 
 Cargo consumers can use `opfs_core::snappy::Frame` to read verified chunks with reusable scratch space. The
 [Snappy guide](docs/archive/snappy.md) shows the frame reader and explains the separate raw block decoder.
+
+Pass a Node-API, C ABI or Wasm backend as `{ native }` to use Rust for each verified chunk while keeping the portable
+range reader. Open the C library with `{ snappy: true }`. File-backed, raw embedded and gzip-embedded Wasm all supply
+the same chunk decoder. Earlier backends without that decoder continue to use TypeScript.

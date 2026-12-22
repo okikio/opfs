@@ -43,8 +43,36 @@ terminal marker, so a clean end at a chunk boundary cannot establish whether any
 
 `opfs_core::snappy::decode_block` is the separate raw decoder for container formats that carry their own framing. It
 checks the exact size and tag extents. The caller supplies any container-specific integrity check before publishing its
-output. The selected native Cargo and WASI profiles reuse the scalar algorithm. Native bindings, browser Wasm, and
-parallel chunk scheduling are separate catalog obligations.
+output. The selected native Cargo and WASI profiles reuse the scalar algorithm.
+
+## Use the Rust chunk decoder from TypeScript
+
+Pass a native backend to `readSnappy` to decode and verify each data chunk in Rust. The TypeScript reader still owns the
+source, frame headers, cancellation and the aggregate work limits. The adapter returns owned bytes. If the supplied
+backend lacks the chunk method, the reader uses the same portable TypeScript path.
+
+```ts
+import { readSnappy } from "@okikio/opfs/archive/snappy";
+import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
+import { createBlobSource } from "@okikio/opfs/source";
+
+export async function inspect(file: Blob, signal: AbortSignal) {
+  using native = await createEmbeddedWasmNative("scalar");
+  for await (const chunk of readSnappy(createBlobSource(file), { native, signal })) {
+    console.log(chunk.byteLength);
+  }
+}
+```
+
+The Node-API adapter exposes the chunk decoder when the addon supplies it. Use `{ snappy: true }` when opening a C ABI
+library through `createFfiNative`. The [C header](../../crates/ffi/include/opfs_snappy.h) defines `opfs_snappy_chunk`
+for direct callers. Pass the body starting with the four-byte masked CRC32C, chunk kind 0 or 1, and one destination with
+the exact decoded length. The ABI preserves the destination on failure. The same symbol is available in file-backed, raw
+embedded and gzip-embedded Wasm.
+
+A dedicated Worker can open a private module using the same API. The verified Worker tests transfer the frame or borrow
+immutable shared input and return owned chunks. Shared-input transport still uses private Wasm linear memory here.
+Scheduling independent chunks across multiple native threads or in shared Wasm memory remains open.
 
 [Snappy framing format](https://github.com/google/snappy/blob/1.2.2/framing_format.txt) ·
 [Raw Snappy format](https://github.com/google/snappy/blob/1.2.2/format_description.txt)

@@ -1,10 +1,11 @@
 /** Checked Snappy framing over borrowed, exact-range bytes. @module */
-import { unpackSnappy } from "./snappy-block.ts";
+import { snappyPreamble, unpackSnappy } from "./snappy-block.ts";
 import { checksum32c } from "../crc32c.ts";
 import type { ByteSource } from "../source.ts";
 import { FormatBudget, type FormatLimitsType } from "../format/budget.ts";
 import { invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
+import type { NativeOptionsType } from "../native/types.ts";
 
 export { FormatError } from "../format/error.ts";
 export type { FormatErrorCodeType } from "../format/error.ts";
@@ -12,7 +13,7 @@ export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/b
 export type { ByteSource, SourceReadOptionsType } from "../source.ts";
 
 /** Finite read and output budgets for one framed stream. */
-export interface SnappyOptionsType extends FormatLimitsType {
+export interface SnappyOptionsType extends FormatLimitsType, NativeOptionsType {
   /** Cancellation for reads and iteration. The caller retains the source. */
   readonly signal?: AbortSignal;
 }
@@ -29,6 +30,7 @@ export async function* readSnappy(source: ByteSource, options: SnappyOptionsType
     throw new TypeError("Snappy requires a stable byte source.");
   }
   const budget = new FormatBudget(source, options, signal), size = source.size;
+  const decode = options.native?.readSnappyChunk?.bind(options.native);
   let at = 0, identified = false;
   while (at < size) {
     const header = await budget.read(at, 4);
@@ -44,22 +46,28 @@ export async function* readSnappy(source: ByteSource, options: SnappyOptionsType
     } else if (type === 0 || type === 1) {
       if (length < 4 || (type === 1 && length > 65540)) throw invalid("Invalid Snappy chunk size.");
       const chunk = await budget.read(at, length);
-      const expected = createView(chunk).getUint32(0, true);
       const payload = chunk.subarray(4);
       let bytes: Uint8Array;
-      if (type === 0) {
-        bytes = unpackSnappy(payload, 65536, (size) => {
-          budget.decoded(size);
-          budget.output(size);
-        });
+      const admit = (size: number): void => {
+        budget.decoded(size);
+        budget.output(size);
+      };
+      if (decode) {
+        const size = type === 0 ? snappyPreamble(payload, 65536).size : payload.length;
+        admit(size);
+        bytes = decode(type, chunk, size);
       } else {
-        budget.decoded(payload.length);
-        budget.output(payload.length);
-        bytes = new Uint8Array(payload);
-      }
-      const crc = checksum32c(bytes);
-      if ((((crc >>> 15) | (crc << 17)) + 0xa282ead8) >>> 0 !== expected) {
-        throw invalid("Snappy chunk CRC32C mismatch.");
+        if (type === 0) {
+          bytes = unpackSnappy(payload, 65536, admit);
+        } else {
+          admit(payload.length);
+          bytes = new Uint8Array(payload);
+        }
+        const expected = createView(chunk).getUint32(0, true);
+        const crc = checksum32c(bytes);
+        if ((((crc >>> 15) | (crc << 17)) + 0xa282ead8) >>> 0 !== expected) {
+          throw invalid("Snappy chunk CRC32C mismatch.");
+        }
       }
       signal?.throwIfAborted();
       yield bytes;

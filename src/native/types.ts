@@ -15,6 +15,7 @@ import type {
   ReadBzipParallel,
   WriteBzipParallel,
 } from "./bzip.ts";
+import type { SnappyChunkRead } from "./snappy.ts";
 import type {
   CreateDeflateDecoder,
   CreateDeflateEncoder,
@@ -211,6 +212,8 @@ export type NativeBackendType = "pure" | "wasm" | "node" | "ffi";
 export interface Native {
   /** Where the kernels run. */
   readonly backend: NativeBackendType;
+  /** Verifies and decodes one Snappy data chunk body. */
+  readonly readSnappyChunk?: SnappyChunkRead;
   /** Admits a known-size S3 multipart transfer from a 27-byte frame into a 12-byte plan. */
   readonly planS3Multipart?: (frame: Uint8Array<ArrayBuffer>, result: Uint8Array<ArrayBuffer>) => number;
   /** Opens a bounded raw, zlib or gzip streaming decoder. */

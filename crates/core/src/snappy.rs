@@ -2,6 +2,8 @@
 
 use core::ops::Range;
 
+#[cfg(feature = "alloc")]
+pub mod binding;
 mod block;
 pub use block::{block_size, decode_block};
 
@@ -122,32 +124,16 @@ impl<'a> Frame<'a> {
                     self.identified = true;
                 }
                 0 | 1 => {
-                    let (checksum, payload) = bytes.split_at_checked(4).ok_or(Error::Size)?;
-                    let expected = u32::from_le_bytes(checksum.try_into().map_err(|_| Error::Size)?);
-                    let (size, payload) = if kind == 0 {
-                        block::split_block(payload)?
-                    } else {
-                        (payload.len(), payload)
-                    };
-                    if size > CHUNK_BYTES {
-                        return Err(Error::Size);
-                    }
-                    if size > self.remaining {
+                    let chunk = ChunkData::open(u32::from(kind), bytes)?;
+                    if chunk.size > self.remaining {
                         return Err(Error::Limit);
                     }
-                    let output = scratch.get_mut(..size).ok_or(Error::Capacity)?;
-                    if kind == 0 {
-                        block::decode_payload(payload, output)?;
-                    } else {
-                        output.copy_from_slice(payload);
-                    }
-                    if masked_crc(output) != expected {
-                        return Err(Error::Checksum);
-                    }
+                    let output = scratch.get_mut(..chunk.size).ok_or(Error::Capacity)?;
+                    chunk.verify(output)?;
                     let wire = self.at..end;
                     self.at = end;
                     self.chunks -= 1;
-                    self.remaining -= size;
+                    self.remaining -= chunk.size;
                     return Ok(Some(Chunk { wire, bytes: output }));
                 }
                 2..=127 => return Err(Error::Unsupported),
@@ -161,6 +147,47 @@ impl<'a> Frame<'a> {
         } else {
             Err(Error::Identifier)
         }
+    }
+}
+
+/// The checksum belongs to one data chunk, independent of the enclosing stream.
+struct ChunkData<'a> {
+    payload: &'a [u8],
+    compressed: bool,
+    size: usize,
+    checksum: u32,
+}
+
+impl<'a> ChunkData<'a> {
+    fn open(kind: u32, body: &'a [u8]) -> Result<Self, Error> {
+        let (checksum, payload) = body.split_at_checked(4).ok_or(Error::Size)?;
+        let (size, payload) = match kind {
+            0 => block::split_block(payload)?,
+            1 => (payload.len(), payload),
+            _ => return Err(Error::Unsupported),
+        };
+        if size > CHUNK_BYTES {
+            return Err(Error::Size);
+        }
+        Ok(Self {
+            payload,
+            compressed: kind == 0,
+            size,
+            checksum: u32::from_le_bytes(checksum.try_into().map_err(|_| Error::Size)?),
+        })
+    }
+
+    /// The caller admits the decoded width and publishes the buffer only on success.
+    fn verify(&self, output: &mut [u8]) -> Result<(), Error> {
+        if self.compressed {
+            block::decode_payload(self.payload, output)?;
+        } else {
+            output.copy_from_slice(self.payload);
+        }
+        if masked_crc(output) != self.checksum {
+            return Err(Error::Checksum);
+        }
+        Ok(())
     }
 }
 
