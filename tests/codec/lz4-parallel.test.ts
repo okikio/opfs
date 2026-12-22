@@ -4,6 +4,7 @@ import { expect } from "@std/expect";
 import { expectBytes } from "#tests/harness/bytes.ts";
 import {
   createFormatLedger,
+  createParallelLegacyLz4Decoder,
   createParallelLz4Decoder,
   createParallelLz4SequenceDecoder,
   serveLz4BlockWorker,
@@ -48,6 +49,34 @@ function endpoints(mode: "decode" | "silent" | "early-reply" = "decode") {
 
 for (const transport of ["transfer", "shared"] as const) {
   describe(`parallel LZ4 block admission with ${transport}`, () => {
+    it("rejects a nonterminal short legacy block after publishing only the admitted prefix", async () => {
+      const workers = endpoints();
+      // Two one-byte literal blocks, with the first illegally short for a nonterminal block.
+      const source = new Blob([Uint8Array.of(2, 33, 76, 24, 2, 0, 0, 0, 16, 97, 2, 0, 0, 0, 16, 98)]).stream();
+      const decoder = createParallelLegacyLz4Decoder(source, { ...workers, transport });
+      const reader = decoder.stream.getReader();
+      try {
+        expect((await reader.read()).value).toEqual(Uint8Array.of(97));
+        await expect(reader.read()).rejects.toThrow("Only the last legacy LZ4 block may be short.");
+        await expect(decoder.finished).rejects.toThrow("Only the last legacy LZ4 block may be short.");
+      } finally {
+        reader.releaseLock();
+      }
+      expect(workers.counts()).toEqual({ opened: 1, retired: 1, posted: 1 });
+      expect(source.locked).toBe(false);
+    });
+
+    it("refuses a legacy block before posting a job when the aggregate ledger is full", async () => {
+      const workers = endpoints();
+      const source = new Blob([Uint8Array.of(2, 33, 76, 24, 2, 0, 0, 0, 16, 97)]).stream();
+      const ledger = createFormatLedger({ maxDecodedBytes: 0 });
+      const decoder = createParallelLegacyLz4Decoder(source, { ...workers, transport, ledger });
+      await expect(new Response(decoder.stream).arrayBuffer()).rejects.toThrow("limit");
+      await expect(decoder.finished).rejects.toThrow("limit");
+      expect(workers.counts()).toEqual({ opened: 0, posted: 0, retired: 0 });
+      expect(source.locked).toBe(false);
+    });
+
     it("can emit the first block while the source waits for its consumer before supplying the second", {
       timeout: 3000,
     }, async () => {

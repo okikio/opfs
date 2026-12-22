@@ -130,6 +130,17 @@ Direct C callers use
 receipt contracts as the modern buffered functions. The legacy reader's `blockBytes` is an admission limit up to 8 MiB.
 The legacy writer uses the format's fixed block size.
 
+Use `createParallelLegacyLz4Decoder` and `createParallelLegacyLz4Encoder` to move independent blocks into dedicated
+Workers. Supply a fresh Worker per slot and register `serveLz4BlockWorker` or `serveLz4EncodeWorker` in its entry
+module. The service uses TypeScript by default and accepts a private scalar or SIMD Wasm initializer. The caller reads
+frame words and publishes packets in source order, even when a later Worker replies first. It retires the pool on
+completion, cancellation, or failure.
+
+The default `transport: "transfer"` moves owned byte buffers. Select `transport: "shared"` to reuse ordinary
+`SharedArrayBuffer` spans in a cross-origin isolated browser. The caller admits the measured plaintext before a Worker
+can decode it. A shared lane can reserve slightly more than 8 MiB for the compressed input because a legacy literal
+block carries length overhead. The Wasm instance itself uses private memory in either transport.
+
 ### Resolve an external dictionary
 
 Supply a resolver to read a frame that refers to preset bytes. The frame header checksum passes before the reader calls

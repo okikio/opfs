@@ -403,6 +403,8 @@ export function decodeLz4(
     if (legacy) {
       if (!size) throw invalid("Legacy LZ4 blocks must contain plaintext.");
       if (size > blockMaximum) throw new FormatError("budget-exceeded", "Legacy LZ4 block exceeds policy.");
+      // The ordered scanner, rather than a Worker reply, determines whether another block may follow.
+      shortLegacyBlock = size < LZ4_LEGACY_BLOCK_BYTES;
     }
     if (header!.contentSize !== undefined && size > header!.contentSize - (admitted - memberStart)) {
       throw invalid("LZ4 block exceeds declared remaining content size.");
@@ -423,7 +425,6 @@ export function decodeLz4(
     if (!next) return await end();
     const previous = header!.independent ? preset : history;
     const size = admit(next.raw, next.bytes, previous.length, decodedBytes);
-    if (legacy) shortLegacyBlock = size < LZ4_LEGACY_BLOCK_BYTES;
     publishBlock(next.raw ? next.bytes : kernel!.decode(next.bytes, previous, size));
     if (!header!.independent) {
       const length = Math.min(windowBytes, history.length + pending.length);

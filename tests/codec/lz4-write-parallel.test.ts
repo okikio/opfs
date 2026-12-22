@@ -3,6 +3,7 @@ import { expect } from "@std/expect";
 import {
   createFormatLedger,
   createLz4Encoder,
+  createParallelLegacyLz4Encoder,
   createParallelLz4Encoder,
   serveLz4EncodeWorker,
 } from "#src/codec/lz4/mod.ts";
@@ -69,6 +70,25 @@ function endpoints(mode: "encode" | "silent" | "invalid" = "encode") {
 for (const transport of ["transfer", "shared"] as const) {
   const transferred = transport === "transfer" ? 1 : 0;
   describe(`parallel LZ4 frame writing with ${transport}`, () => {
+    it("cancels a pending legacy block and retires the Worker before completion", async () => {
+      const workers = endpoints("silent");
+      const input = source();
+      const writer = createParallelLegacyLz4Encoder(input, { ...workers, transport });
+      const reader = writer.stream.getReader();
+      try {
+        expect((await reader.read()).value).toEqual(Uint8Array.of(2, 33, 76, 24));
+        const pending = reader.read();
+        await workers.firstRequest;
+        await reader.cancel();
+        expect((await pending).done).toBe(true);
+        expect(await writer.finished).toMatchObject({ status: "cancelled", compressedBlocks: 0, storedBlocks: 0 });
+      } finally {
+        reader.releaseLock();
+      }
+      expect(workers.counts()).toEqual({ retired: 1, sent: 1, detached: transferred });
+      expect(input.locked).toBe(false);
+    });
+
     it("writes the same compressed and stored blocks while keeping producer bytes owned", async () => {
       const workers = endpoints();
       const input = source();

@@ -474,7 +474,40 @@ pub unsafe extern "C" fn opfs_lz4_encode(
             return STALE;
         };
         // SAFETY: the caller owns the initialized byte ranges; the state owns disjoint match positions.
-        unsafe { encode_lz4_spans(source, length, destination, capacity, positions, history) }
+        unsafe { encode_lz4_spans(source, length, destination, capacity, positions, Some(history)) }
+    })
+}
+
+/// Try to compress one legacy block of up to 8 MiB using a match-table handle.
+/// A zero result leaves the output scratch and asks the frame writer to encode literals.
+/// # Safety
+/// Uses the same disjoint, initialized range contract as [opfs_lz4_encode].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_legacy_encode(
+    handle: u32,
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+) -> i32 {
+    if !valid_lz4_encode_ranges(
+        source,
+        length,
+        destination,
+        capacity,
+        opfs_core::lz4::LEGACY_BLOCK_BYTES,
+    ) {
+        return RANGE;
+    }
+    with_state(handle, |state| {
+        let State::Lz4BlockWriter { positions, history } = state else {
+            return STALE;
+        };
+        if !history.is_empty() {
+            return RANGE;
+        }
+        // SAFETY: the caller provides initialized disjoint spans; the state owns the match positions.
+        unsafe { encode_lz4_spans(source, length, destination, capacity, positions, None) }
     })
 }
 
@@ -506,7 +539,7 @@ pub unsafe extern "C" fn opfs_lz4_encode_history(
             return STALE;
         };
         // SAFETY: the caller supplies immutable inputs and a disjoint writable output.
-        unsafe { encode_lz4_spans(source, length, destination, capacity, positions, history) }
+        unsafe { encode_lz4_spans(source, length, destination, capacity, positions, Some(history)) }
     })
 }
 
@@ -578,15 +611,24 @@ pub unsafe extern "C" fn opfs_lz4_encode_dictionary_span(
     // Numeric bounds above reject overlap with each of the borrowed byte ranges.
     unsafe {
         let positions = &mut *scratch.cast::<[u32; MATCH_SLOTS]>();
-        encode_lz4_spans(source, length, destination, capacity, positions, history)
+        encode_lz4_spans(source, length, destination, capacity, positions, Some(history))
     }
 }
 
 /// Validate sizes and guard against numerical address overlap before forming any references.
 fn valid_lz4_encode_spans(source: *const u8, length: u32, destination: *mut u8, capacity: u32) -> bool {
-    use opfs_core::lz4::MAX_BLOCK_BYTES;
-    (13..=MAX_BLOCK_BYTES).contains(&(length as usize))
-        && capacity as usize <= MAX_BLOCK_BYTES
+    valid_lz4_encode_ranges(source, length, destination, capacity, opfs_core::lz4::MAX_BLOCK_BYTES)
+}
+
+fn valid_lz4_encode_ranges(
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    maximum: usize,
+) -> bool {
+    (13..=maximum).contains(&(length as usize))
+        && capacity as usize <= maximum
         && !source.is_null()
         && (capacity == 0 || !destination.is_null())
         && disjoint(source.addr(), length, destination.addr(), capacity)
@@ -607,7 +649,7 @@ unsafe fn encode_lz4_spans(
     destination: *mut u8,
     capacity: u32,
     positions: &mut [u32; opfs_core::lz4::MATCH_SLOTS],
-    history: &[u8],
+    history: Option<&[u8]>,
 ) -> i32 {
     // SAFETY: the caller provides initialized, disjoint byte ranges that cannot alias positions.
     let bytes = unsafe { std::slice::from_raw_parts(source, length as usize) };
@@ -617,7 +659,12 @@ unsafe fn encode_lz4_spans(
         // SAFETY: the destination is non-null and only this call can access its initialized range.
         unsafe { std::slice::from_raw_parts_mut(destination, capacity as usize) }
     };
-    opfs_core::lz4::encode_block_with_dictionary(bytes, output, positions, history).map_or(0, |written| written as i32)
+    let written = if let Some(history) = history {
+        opfs_core::lz4::encode_block_with_dictionary(bytes, output, positions, history)
+    } else {
+        opfs_core::lz4::encode_legacy_block(bytes, output, positions)
+    };
+    written.map_or(0, |written| written as i32)
 }
 
 /// Measures one LZ4 block at `ptr` that follows `history` bytes of earlier output, without writing it.

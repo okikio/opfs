@@ -4,13 +4,21 @@ import { resolveKernels } from "../../native/mod.ts";
 import type { Lz4Kernel, Native } from "../../native/types.ts";
 import type { WasmLz4BlockWriterType, WasmNative } from "../../native/wasm.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
-import { blockError, LZ4_BLOCK_MAXIMUM, sequences } from "./block.ts";
+import {
+  blockError,
+  LZ4_BLOCK_MAXIMUM,
+  LZ4_LEGACY_BLOCK_BYTES,
+  LZ4_LEGACY_PACKED_MAXIMUM,
+  sequences,
+} from "./block.ts";
 import { Lz4MatchTable } from "./encode.ts";
 import { decodeLz4, type Lz4BlockPoolType } from "./stream.ts";
 import type {
   Lz4DecoderType,
   Lz4EncoderOptionsType,
   Lz4EncoderType,
+  Lz4LegacyEncoderOptionsType,
+  Lz4LegacyOptionsType,
   Lz4OptionsType,
   Lz4SequenceDecoderType,
   Lz4SequenceOptionsType,
@@ -54,6 +62,7 @@ interface BlockRequestType {
   readonly sequence: number;
   readonly length: number;
   readonly previous?: Uint8Array<ArrayBuffer>;
+  readonly legacy?: true;
 }
 
 interface TransferJobType extends BlockRequestType {
@@ -72,10 +81,10 @@ interface ReplyType {
 }
 
 /** Both agents derive the same disjoint spans from the fixed-size buffer. */
-function sharedSpans(buffer: SharedArrayBuffer, inputBytes: number, outputBytes: number) {
+function sharedSpans(buffer: SharedArrayBuffer, inputBytes: number, outputBytes: number, maximum = LZ4_BLOCK_MAXIMUM) {
   const capacity = (buffer.byteLength - controlBytes) / 2;
   if (
-    !Number.isInteger(capacity) || capacity <= 0 || capacity > LZ4_BLOCK_MAXIMUM ||
+    !Number.isInteger(capacity) || capacity <= 0 || capacity > maximum ||
     !Number.isInteger(inputBytes) || inputBytes < 0 || inputBytes > capacity ||
     !Number.isInteger(outputBytes) || outputBytes < 0 || outputBytes > capacity
   ) throw new TypeError("Invalid shared LZ4 block spans.");
@@ -105,13 +114,20 @@ export function serveLz4BlockWorker(
   const receive = async ({ data }: MessageEvent<TransferJobType | SharedJobType>) => {
     if (data?.kind !== operation) return;
     try {
+      const legacy = data.legacy === true;
+      const inputMaximum = legacy ? LZ4_LEGACY_PACKED_MAXIMUM : LZ4_BLOCK_MAXIMUM;
+      const outputMaximum = legacy ? LZ4_LEGACY_BLOCK_BYTES : LZ4_BLOCK_MAXIMUM;
       const previous = data.previous ?? empty;
-      if (!(previous instanceof Uint8Array) || !(previous.buffer instanceof ArrayBuffer) || previous.length > 65536) {
+      if (
+        !(previous instanceof Uint8Array) || !(previous.buffer instanceof ArrayBuffer) ||
+        previous.length > (legacy ? 0 : 65536)
+      ) {
         throw new TypeError("Invalid LZ4 block history.");
       }
       if ("buffer" in data) {
         if (!(data.buffer instanceof SharedArrayBuffer)) throw new TypeError("Invalid shared LZ4 block buffer.");
-        const { state, input, output } = sharedSpans(data.buffer, data.inputBytes, data.length);
+        if (data.length > outputMaximum) throw new TypeError("Invalid LZ4 block output extent.");
+        const { state, input, output } = sharedSpans(data.buffer, data.inputBytes, data.length, inputMaximum);
         // Acquire the input publication before reading bytes. A lane runs one request until its reply is received.
         if (Atomics.compareExchange(state, 0, ready, running) !== ready) {
           throw new TypeError("The shared LZ4 block was not published.");
@@ -130,8 +146,8 @@ export function serveLz4BlockWorker(
       }
       if (
         !(data.bytes instanceof Uint8Array) || !(data.bytes.buffer instanceof ArrayBuffer) ||
-        data.bytes.length > LZ4_BLOCK_MAXIMUM || !Number.isInteger(data.length) || data.length < 0 ||
-        data.length > LZ4_BLOCK_MAXIMUM
+        data.bytes.length > inputMaximum || !Number.isInteger(data.length) || data.length < 0 ||
+        data.length > outputMaximum
       ) throw new TypeError("Invalid LZ4 block job.");
       const backend = initialize ? await open() : portable;
       const decoded = backend.decode(data.bytes, previous, data.length);
@@ -210,16 +226,29 @@ function openPool(
   timeout: number,
   transport: NonNullable<Lz4WorkerOptionsType["transport"]>,
   signal?: AbortSignal,
+  legacy = false,
 ): Lz4BlockPoolType {
   const workers = openWorkers(createWorker, capacity, timeout, transport, signal);
   return {
     capacity,
     close: workers.close,
     async decode(slot, bytes, length, maximum, previous) {
-      const { worker, buffer, index } = workers.open(slot, maximum);
-      const job = { kind: operation, sequence: index, length, ...(previous?.length ? { previous } : {}) } as const;
+      const slotBytes = legacy ? Math.max(bytes.length, length) : maximum;
+      const { worker, buffer, index } = workers.open(slot, slotBytes);
+      const job = {
+        kind: operation,
+        sequence: index,
+        length,
+        ...(previous?.length ? { previous } : {}),
+        ...(legacy ? { legacy: true as const } : {}),
+      } as const;
       if (buffer) {
-        const { state, input, output } = sharedSpans(buffer, bytes.length, length);
+        const { state, input, output } = sharedSpans(
+          buffer,
+          bytes.length,
+          length,
+          legacy ? LZ4_LEGACY_PACKED_MAXIMUM : undefined,
+        );
         if (Atomics.load(state, 0) !== idle) throw new TypeError("The shared LZ4 block slot is still in use.");
         input.set(bytes);
         Atomics.store(state, 0, ready);
@@ -276,6 +305,19 @@ export function createParallelLz4Decoder(
   );
 }
 
+export interface ParallelLegacyLz4OptionsType
+  extends Lz4WorkerOptionsType, Omit<Lz4LegacyOptionsType, "frameBackend"> {}
+
+/** Decode one legacy frame using ordered dedicated Worker replies. */
+export function createParallelLegacyLz4Decoder(
+  source: ReadableStream<Uint8Array>,
+  { createWorker, transport = "transfer", workers = 2, replyTimeoutMs = 30_000, ...options }:
+    ParallelLegacyLz4OptionsType,
+): Lz4DecoderType {
+  const pool = openPool(createWorker, workers, replyTimeoutMs, transport, options.signal, true);
+  return decodeLz4(source, options, undefined, pool, undefined, true);
+}
+
 /** Options for reusing the same pool across members of an LZ4 sequence. */
 export interface ParallelLz4SequenceOptionsType
   extends ParallelLz4OptionsType, Omit<Lz4SequenceOptionsType, "sequenceBackend"> {}
@@ -296,6 +338,7 @@ interface EncodeRequestType {
   readonly inputBytes: number;
   readonly history?: Uint8Array<ArrayBuffer>;
   readonly linked?: true;
+  readonly legacy?: true;
 }
 
 type EncodeJobType =
@@ -325,7 +368,7 @@ export function serveLz4EncodeWorker(
   let busy = false;
   let native: WasmNative | undefined;
   let writer: WasmLz4BlockWriterType | undefined;
-  const open = async (): Promise<WasmLz4BlockWriterType | undefined> => {
+  const open = async (legacy: boolean): Promise<WasmLz4BlockWriterType | undefined> => {
     if (!initialize || writer) return writer;
     const loaded = await initialize();
     if (stopped) {
@@ -333,7 +376,11 @@ export function serveLz4EncodeWorker(
       return undefined;
     }
     try {
-      writer = history ? loaded.createLz4DictionaryBlockWriter?.(history) : loaded.createLz4BlockWriter?.();
+      writer = legacy
+        ? loaded.createLegacyLz4BlockWriter?.()
+        : history
+        ? loaded.createLz4DictionaryBlockWriter?.(history)
+        : loaded.createLz4BlockWriter?.();
       if (!writer) throw new TypeError("This Wasm module has no LZ4 block writer.");
       native = loaded;
       return writer;
@@ -346,6 +393,7 @@ export function serveLz4EncodeWorker(
   let scratch = new Uint8Array();
   let history: Uint8Array | undefined;
   let started = false;
+  let legacyProfile = false;
   function encode(input: Uint8Array, output: Uint8Array, backend?: WasmLz4BlockWriterType, previous?: Uint8Array) {
     if (!backend) return (matches ??= new Lz4MatchTable()).encode(input, output, previous ?? history);
     if (!previous) return backend.encode(input, output);
@@ -357,10 +405,16 @@ export function serveLz4EncodeWorker(
     busy = true;
     const { sequence, inputBytes } = data;
     try {
-      if (!Number.isInteger(inputBytes) || inputBytes < 13 || inputBytes > LZ4_BLOCK_MAXIMUM) {
+      const legacy = data.legacy === true;
+      const maximum = legacy ? LZ4_LEGACY_BLOCK_BYTES : LZ4_BLOCK_MAXIMUM;
+      if (!Number.isInteger(inputBytes) || inputBytes < 13 || inputBytes > maximum) {
         throw new TypeError("Invalid LZ4 encode block length.");
       }
       const preset = data.history;
+      if ((started && legacy !== legacyProfile) || (legacy && (preset !== undefined || data.linked))) {
+        throw new TypeError("Invalid profile change or history for this LZ4 encoder Worker.");
+      }
+      legacyProfile = legacy;
       if (preset !== undefined) {
         if (
           (started && !data.linked) || !(preset instanceof Uint8Array) ||
@@ -374,11 +428,11 @@ export function serveLz4EncodeWorker(
       const acknowledgement = preset === undefined ? {} : { acceptedHistory: true } as const;
       if ("buffer" in data) {
         if (!(data.buffer instanceof SharedArrayBuffer)) throw new TypeError("Invalid shared LZ4 block buffer.");
-        const { state, input, output } = sharedSpans(data.buffer, inputBytes, inputBytes);
+        const { state, input, output } = sharedSpans(data.buffer, inputBytes, inputBytes, maximum);
         if (Atomics.compareExchange(state, 0, ready, running) !== ready) {
           throw new TypeError("The shared LZ4 block was not published.");
         }
-        const backend = initialize ? await open() : undefined;
+        const backend = initialize ? await open(legacy) : undefined;
         if (stopped) return;
         const written = encode(input, output, backend, data.linked ? preset : undefined);
         Atomics.store(state, 0, complete);
@@ -389,7 +443,7 @@ export function serveLz4EncodeWorker(
       if (!(input instanceof Uint8Array) || !(input.buffer instanceof ArrayBuffer) || input.length !== inputBytes) {
         throw new TypeError("Invalid LZ4 encode job.");
       }
-      const backend = initialize ? await open() : undefined;
+      const backend = initialize ? await open(legacy) : undefined;
       if (stopped) return;
       if (scratch.length < inputBytes) scratch = new Uint8Array(inputBytes);
       const written = encode(input, scratch, backend, data.linked ? preset : undefined);
@@ -444,8 +498,27 @@ export interface ParallelLz4EncoderOptionsType
  */
 export function createParallelLz4Encoder(
   source: ReadableStream<Uint8Array>,
+  options: ParallelLz4EncoderOptionsType,
+): Lz4EncoderType {
+  return writeParallel(source, options, false);
+}
+
+export interface ParallelLegacyLz4EncoderOptionsType
+  extends Lz4WorkerOptionsType, Omit<Lz4LegacyEncoderOptionsType, "encoderBackend" | "native"> {}
+
+/** Write one legacy frame with dedicated Workers and ordered output. */
+export function createParallelLegacyLz4Encoder(
+  source: ReadableStream<Uint8Array>,
+  options: ParallelLegacyLz4EncoderOptionsType,
+): Lz4EncoderType {
+  return writeParallel(source, options, true);
+}
+
+function writeParallel(
+  source: ReadableStream<Uint8Array>,
   { createWorker, transport = "transfer", workers: capacity = 2, replyTimeoutMs: timeout = 30_000, ...options }:
     ParallelLz4EncoderOptionsType,
+  legacy: boolean,
 ): Lz4EncoderType {
   const workers = openWorkers(createWorker, capacity, timeout, transport, options.signal);
   const configured = new Set<number>();
@@ -455,19 +528,25 @@ export function createParallelLz4Encoder(
     capacity,
     close: workers.close,
     async encode(slot, bytes, maximum, history, linked) {
-      const { worker, buffer, index } = workers.open(slot, maximum);
       const inputBytes = bytes.length;
+      const { worker, buffer, index } = workers.open(slot, legacy ? inputBytes : maximum);
       const preset = linked || !configured.has(slot) ? history : undefined;
       configured.add(slot);
       const request = {
         kind: encodeOperation,
         sequence: index,
         inputBytes,
+        ...(legacy ? { legacy: true as const } : {}),
         ...(preset ? { history: preset } : {}),
         ...(linked ? { linked: true as const } : {}),
       } as const;
       if (buffer) {
-        const { state, input, output } = sharedSpans(buffer, inputBytes, inputBytes);
+        const { state, input, output } = sharedSpans(
+          buffer,
+          inputBytes,
+          inputBytes,
+          legacy ? LZ4_LEGACY_BLOCK_BYTES : undefined,
+        );
         if (Atomics.load(state, 0) !== idle) throw new TypeError("The shared LZ4 block slot is still in use.");
         input.set(bytes);
         Atomics.store(state, 0, ready);
@@ -508,5 +587,10 @@ export function createParallelLz4Encoder(
       );
     },
   };
-  return writeLz4(source, { ...options, encoderBackend: "portable" }, options.strategy === "stored" ? undefined : pool);
+  return writeLz4(
+    source,
+    { ...options, encoderBackend: "portable" },
+    options.strategy === "stored" ? undefined : pool,
+    legacy,
+  );
 }

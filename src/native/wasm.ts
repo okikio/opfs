@@ -187,6 +187,7 @@ interface ExportsType {
     historyLength: number,
   ): number;
   opfs_lz4_encode?(handle: number, input: number, length: number, output: number, capacity: number): number;
+  opfs_lz4_legacy_encode?(handle: number, input: number, length: number, output: number, capacity: number): number;
   opfs_lz4_write_dictionary_open?(
     input: number,
     output: number,
@@ -305,6 +306,8 @@ export interface WasmNative extends Native, Disposable {
   readonly createSha256: () => Sha256Digest;
   /** Open reusable match scratch when this artifact provides independent block encoding. */
   readonly createLz4BlockWriter?: () => WasmLz4BlockWriterType;
+  /** Match one independent legacy block of up to 8 MiB without retaining the caller's ranges. */
+  readonly createLegacyLz4BlockWriter?: () => WasmLz4BlockWriterType;
   /** Open block scratch with an owned copy of the preset suffix. */
   readonly createLz4DictionaryBlockWriter?: (history: Uint8Array) => WasmLz4BlockWriterType;
   /** The LZ4 block decoder and XXH32. */
@@ -659,16 +662,18 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
   function bindLz4BlockWriter(
     handle: number,
     encode: NonNullable<typeof encodeLz4Block>,
+    legacy = false,
   ): WasmLz4BlockWriterType {
     const { shut } = state(handle, 0);
     let closed = false;
-    const encodeHistory = exports.opfs_lz4_encode_history;
+    const encodeHistory = legacy ? undefined : exports.opfs_lz4_encode_history;
+    const maximum = legacy ? LZ4_LEGACY_BLOCK_BYTES : LZ4_BLOCK_MAXIMUM;
     function block(source: Uint8Array, destination: Uint8Array, history?: Uint8Array) {
       live();
       if (closed) throw new TypeError("The LZ4 block writer is closed.");
       if (
         !isBytes(source) || !isBytes(destination) || source.length < 13 ||
-        source.length > LZ4_BLOCK_MAXIMUM || destination.length > LZ4_BLOCK_MAXIMUM
+        source.length > maximum || destination.length > maximum
       ) {
         throw new RangeError("Invalid LZ4 encode block spans.");
       }
@@ -708,6 +713,11 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
   const createLz4BlockWriter = openLz4BlockWriter && encodeLz4Block && (() => {
     live();
     return bindLz4BlockWriter(openLz4BlockWriter() >>> 0, encodeLz4Block);
+  });
+  const encodeLegacyBlock = exports.opfs_lz4_legacy_encode;
+  const createLegacyLz4BlockWriter = openLz4BlockWriter && encodeLegacyBlock && (() => {
+    live();
+    return bindLz4BlockWriter(openLz4BlockWriter() >>> 0, encodeLegacyBlock, true);
   });
   const openLz4DictionaryBlock = exports.opfs_lz4_encode_dictionary_open;
   const createLz4DictionaryBlockWriter = openLz4DictionaryBlock && encodeLz4Block && ((history: Uint8Array) => {
@@ -789,6 +799,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     ...(createLz4Writer ? { createLz4Writer } : {}),
     ...(createLz4DictionaryWriter ? { createLz4DictionaryWriter } : {}),
     ...(createLz4BlockWriter ? { createLz4BlockWriter } : {}),
+    ...(createLegacyLz4BlockWriter ? { createLegacyLz4BlockWriter } : {}),
     ...(createLz4DictionaryBlockWriter ? { createLz4DictionaryBlockWriter } : {}),
     ...(prepare
       ? {

@@ -34,12 +34,9 @@ pub fn encode_block_with_dictionary(
     encode(input, output, positions, dictionary)
 }
 
-/// Use the same match selector with the larger independent legacy block extent.
-pub(super) fn encode_legacy_block(
-    input: &[u8],
-    output: &mut [u8],
-    positions: &mut [u32; MATCH_SLOTS],
-) -> Option<usize> {
+/// Encode an independent legacy block of up to 8 MiB using caller-owned match positions.
+/// Returns a compressed prefix smaller than the plaintext, or leaves scratch on refusal.
+pub fn encode_legacy_block(input: &[u8], output: &mut [u8], positions: &mut [u32; MATCH_SLOTS]) -> Option<usize> {
     if !(13..=LEGACY_BLOCK_BYTES).contains(&input.len()) {
         return None;
     }

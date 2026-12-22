@@ -35,7 +35,7 @@ mod encode;
 #[cfg(test)]
 mod legacy_tests;
 mod write;
-pub use encode::{MATCH_SLOTS, MAX_BLOCK_BYTES, encode_block, encode_block_with_dictionary};
+pub use encode::{MATCH_SLOTS, MAX_BLOCK_BYTES, encode_block, encode_block_with_dictionary, encode_legacy_block};
 pub use write::{
     EncodeDictionary, EncodeError, EncodeLimits, EncodeOptions, EncodeProgress, EncodeStep, EncodeStrategy,
     FrameEncoder,

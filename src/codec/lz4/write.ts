@@ -94,7 +94,7 @@ export function writeLz4(
   if (legacy) {
     if (
       options.blockBytes !== undefined || blockMode !== "independent" || dictionary !== undefined ||
-      blockChecksum || contentChecksum || contentSize !== undefined || nativeWorkers !== undefined || workers
+      blockChecksum || contentChecksum || contentSize !== undefined || nativeWorkers !== undefined
     ) throw new TypeError("Legacy LZ4 uses fixed independent blocks without checksums, presets, or a size field.");
   } else if (blockCode < 0) throw new RangeError("Invalid LZ4 encoder block size.");
   if (blockMode !== "linked" && blockMode !== "independent") throw new TypeError("Invalid LZ4 block mode.");

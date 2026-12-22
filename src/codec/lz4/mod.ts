@@ -12,9 +12,13 @@ export { createLegacyLz4Encoder, createLz4Encoder } from "./write.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export {
+  createParallelLegacyLz4Decoder,
+  createParallelLegacyLz4Encoder,
   createParallelLz4Decoder,
   createParallelLz4Encoder,
   createParallelLz4SequenceDecoder,
+  type ParallelLegacyLz4EncoderOptionsType,
+  type ParallelLegacyLz4OptionsType,
   type ParallelLz4EncoderOptionsType,
   type ParallelLz4OptionsType,
   type ParallelLz4SequenceOptionsType,

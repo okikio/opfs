@@ -582,6 +582,19 @@ export const proofs: readonly ProofType[] = [
     env: { OPFS_NATIVE_DIR: undefined },
   },
   {
+    id: "lz4-legacy-dedicated-workers",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["ts_transfer_workers", "ts_sab_workers", ...wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"])],
+    component: true,
+    scope:
+      "Dedicated Workers write and read full legacy blocks using transferable bytes or ordinary shared buffers, including literal input whose compressed extent exceeds 8 MiB. Browsers cover portable TypeScript and all six private Wasm deliveries, with reordered replies and real Worker cancellation.",
+    commands: [
+      ["node", "--test", "tests/codec/lz4-parallel.test.ts", "tests/codec/lz4-write-parallel.test.ts"],
+      ["mise", "run", "check:wasm"],
+      ["mise", "run", "test:browser", "--", "lz4-legacy.spec.ts"],
+    ],
+  },
+  {
     id: "lz4-legacy-buffered-native",
     records: ["compression-lz4", "codec-lz4"],
     lanes: ["c_abi", "napi_rs"],
