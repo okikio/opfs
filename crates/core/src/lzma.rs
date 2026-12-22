@@ -25,6 +25,7 @@
 use alloc::vec::Vec;
 
 mod alone;
+pub(crate) use alone::decode_exact;
 pub use alone::{AloneError, decode_alone};
 
 /// The first status of an error: error `e` is reported as `ERROR_BASE - e`. It matches `LZMA_STATUS_BASE` in

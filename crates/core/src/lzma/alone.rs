@@ -28,8 +28,26 @@ pub enum AloneError {
 /// Reports invalid framing, a size disagreement, or exhausted work limits.
 /// The caller must treat the destination as scratch until the call succeeds.
 pub fn decode_alone(input: &[u8], output: &mut [u8]) -> Result<(), AloneError> {
-    let (header, mut packed) = input.split_first_chunk::<13>().ok_or(AloneError::Header)?;
-    let properties = header[0];
+    let (header, packed) = input.split_first_chunk::<13>().ok_or(AloneError::Header)?;
+    let dictionary = u32::from_le_bytes(header[1..5].try_into().unwrap()).max(4096) as usize;
+    let declared = u64::from_le_bytes(header[5..].try_into().unwrap());
+    decode_exact(
+        packed,
+        output,
+        header[0],
+        dictionary,
+        (declared != u64::MAX).then_some(declared),
+    )
+}
+
+/// Decode an exact output extent. Only LZMA-Alone with a known size may omit the marker.
+pub(crate) fn decode_exact(
+    mut packed: &[u8],
+    output: &mut [u8],
+    properties: u8,
+    dictionary: usize,
+    optional_marker_size: Option<u64>,
+) -> Result<(), AloneError> {
     let contexts = properties % 9 + (properties / 9) % 5;
     if properties >= 225 {
         return Err(AloneError::Header);
@@ -38,13 +56,11 @@ pub fn decode_alone(input: &[u8], output: &mut [u8]) -> Result<(), AloneError> {
         return Err(AloneError::Profile);
     }
 
-    let dictionary = u32::from_le_bytes(header[1..5].try_into().unwrap()).max(4096) as usize;
     if dictionary > 8 << 20 {
         return Err(AloneError::Limit);
     }
     let size = output.len() as u64;
-    let declared = u64::from_le_bytes(header[5..].try_into().unwrap());
-    if declared != u64::MAX && declared != size {
+    if optional_marker_size.is_some_and(|declared| declared != size) {
         return Err(AloneError::Size);
     }
 
@@ -62,7 +78,7 @@ pub fn decode_alone(input: &[u8], output: &mut [u8]) -> Result<(), AloneError> {
 
     let mut frame = Frame {
         size: Some(size),
-        optional: declared != u64::MAX,
+        optional: optional_marker_size.is_some(),
         exhausted: true,
         ..Frame::default()
     };

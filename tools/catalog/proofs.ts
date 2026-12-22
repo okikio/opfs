@@ -1727,7 +1727,24 @@ export const proofs: readonly ProofType[] = [
     commands: [["node", "tools/catalog/wasi.ts", "-", "snappy"]],
     env: { RUSTFLAGS: "-C target-feature=+simd128" },
   },
-  restricted("lzip-ts", ["codec-lzip"], "Selected bounded lzip members and trailer integrity.", "tests/lzip.test.ts"),
+  restricted(
+    "lzip-ts",
+    ["codec-lzip"],
+    "Trailer-based indexing and selected version 1 members from two distinct XZ Utils fixtures, including empty members, extent, CRC and work limits.",
+    "tests/lzip.test.ts",
+  ),
+  {
+    id: "lzip-member-cargo",
+    records: ["codec-lzip"],
+    lanes: ["cargo_scalar", "wasi_host"],
+    component: true,
+    scope:
+      "Cargo and WASI Preview 1 index version 1 lzip trailers and decode the selected member into a caller buffer. They check distinct native-accepted payloads, empty members, bounds, marker termination and CRC.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "alloc", "--lib", "lzip"],
+      ["node", "tools/catalog/wasi.ts", "alloc", "lzip"],
+    ],
+  },
   {
     ...restricted(
       "gzip-ts",

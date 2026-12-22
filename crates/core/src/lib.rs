@@ -43,6 +43,9 @@ pub mod bzip;
 pub mod lzma;
 
 #[cfg(feature = "alloc")]
+pub mod lzip;
+
+#[cfg(feature = "alloc")]
 pub mod xz;
 
 use sha2::Digest;
