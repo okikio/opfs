@@ -1,5 +1,10 @@
 /** Compile-only buffered Lzip contracts from the installed package. */
-import { type LzipBufferedOptionsType, readLzipBuffered } from "@okikio/opfs/archive/lzip";
+import {
+  type LzipBufferedOptionsType,
+  type LzipWriteOptionsType,
+  readLzipBuffered,
+  writeLzip,
+} from "@okikio/opfs/archive/lzip";
 import { readSharedLzipBatch, type SharedLzipOptionsType } from "@okikio/opfs/native/shared";
 import type { ByteSource } from "@okikio/opfs/source";
 
@@ -16,3 +21,9 @@ const selected: Promise<Uint8Array<ArrayBuffer>[]> = readSharedLzipBatch(archive
 // @ts-expect-error Positional selections use numeric member indices.
 readSharedLzipBatch(archive, ["1"], shared);
 void selected;
+
+const limits: LzipWriteOptionsType = { memberBytes: 65536, maxOutputBytes: 131072 };
+const packets: AsyncIterable<Uint8Array<ArrayBuffer>> = writeLzip(archive, limits);
+// @ts-expect-error Member size is counted in plaintext bytes.
+writeLzip(archive, { memberBytes: "65536" });
+void packets;

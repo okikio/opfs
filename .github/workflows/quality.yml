@@ -508,7 +508,7 @@ jobs:
         if: steps.passed.outputs.hit != 'true'
       - name: Install independent archive consumers
         if: steps.passed.outputs.hit != 'true'
-        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends 7zip libarchive-tools
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends 7zip libarchive-tools xz-utils
       - run: mise run ci:lane -- interop
         if: steps.passed.outputs.hit != 'true'
       - name: Save dependency downloads after successful checks

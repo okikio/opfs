@@ -1,7 +1,7 @@
 import { it } from "node:test";
 import { deepEqual, equal, rejects } from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { openLzip, readLzip, readLzipBuffered } from "../src/archive/lzip.ts";
+import { openLzip, readLzip, readLzipBuffered, writeLzip } from "../src/archive/lzip.ts";
 import { createByteSource } from "../src/source.ts";
 
 const combined = Uint8Array.from(
@@ -67,4 +67,61 @@ it("accepts the empty member on its own and in a sequence like XZ Utils", async 
   deepEqual(archive.members.map(({ decodedBytes }) => decodedBytes), [0n, 25n, 47n]);
   deepEqual(await archive.read(0), new Uint8Array());
   deepEqual(await archive.read(2), second);
+});
+
+it("writes owned, independently readable members and stops fetching when the cursor closes", async () => {
+  const reads: [offset: number, length: number][] = [];
+  const plain = new TextEncoder().encode("abababababababxyz!");
+  const source = {
+    size: plain.length,
+    stability: "caller" as const,
+    async read(offset: number, length: number) {
+      reads.push([offset, length]);
+      return plain.subarray(offset, offset + length);
+    },
+  };
+  const members = await Array.fromAsync(writeLzip(source, { memberBytes: 8 }));
+  deepEqual(reads, [[0, 8], [8, 8], [16, 2]]);
+  const index = await openLzip(createByteSource(new Uint8Array(await new Blob(members).arrayBuffer())));
+  for (const [member, [offset, length]] of reads.entries()) {
+    deepEqual(await index.read(member), plain.subarray(offset, offset + length));
+  }
+  reads.length = 0;
+  const cursor = writeLzip(source, { memberBytes: 8 });
+  await cursor.next();
+  await cursor.return();
+  deepEqual(reads, [[0, 8]]);
+});
+
+it("admits exact output budgets and refuses a member before publishing partial bytes", async () => {
+  const source = createByteSource(first);
+  const [member] = await Array.fromAsync(writeLzip(source));
+  deepEqual(await Array.fromAsync(writeLzip(source, { maxOutputBytes: member!.length })), [member]);
+  await rejects(writeLzip(source, { maxOutputBytes: member!.length - 1 }).next(), /output limit/u);
+  await rejects(writeLzip(source, { maxRequests: 0 }).next(), /write policy/u);
+  await rejects(writeLzip(source, { memberBytes: 0 }).next(), RangeError);
+  const [blank] = await Array.fromAsync(writeLzip(createByteSource(new Uint8Array()), { maxOutputBytes: 36 }));
+  equal(blank?.length, 36);
+  deepEqual(await readLzip(createByteSource(blank!)), new Uint8Array());
+});
+
+it("aborts a pending member read even when the borrowed source ignores its signal", async () => {
+  const controller = new AbortController();
+  const reading = Promise.withResolvers<void>();
+  const pending = Promise.withResolvers<Uint8Array>();
+  const cursor = writeLzip({
+    size: first.length,
+    stability: "immutable",
+    read() {
+      reading.resolve();
+      return pending.promise;
+    },
+  }, { signal: controller.signal });
+  const member = cursor.next();
+  await reading.promise;
+  const reason = new Error("stop Lzip");
+  controller.abort(reason);
+  await rejects(member, (failure) => failure === reason);
+  pending.resolve(first);
+  equal((await cursor.next()).done, true);
 });

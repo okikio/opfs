@@ -537,11 +537,13 @@
     "interface LzipBufferedOptionsType",
     "interface LzipIndexType",
     "interface LzipMemberType",
+    "interface LzipWriteOptionsType",
     "interface LzmaLimitsType",
     "function openLzip",
     "function readLzip",
     "function readLzipBuffered",
-    "reference SourceReadOptionsType"
+    "reference SourceReadOptionsType",
+    "function writeLzip"
   ],
   "./archive/mbox": [
     "reference createFormatLedger",

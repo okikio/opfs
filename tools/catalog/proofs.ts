@@ -1730,9 +1730,18 @@ export const proofs: readonly ProofType[] = [
   restricted(
     "lzip-ts",
     ["codec-lzip"],
-    "Trailer-based indexing and selected version 1 members from two distinct XZ Utils fixtures, including empty members, extent, CRC and work limits.",
+    "Trailer-based Lzip indexing and reads with independent fixture bytes. The portable writer emits complete members within source, output and request budgets and stops on early return or cancellation.",
     "tests/lzip.test.ts",
   ),
+  {
+    id: "lzip-write-xz",
+    records: ["codec-lzip"],
+    lanes: ["ts_direct"],
+    component: true,
+    scope:
+      "XZ Utils decompresses the portable writer's empty, literal-sized, repeated, distant-match and concatenated output. The independent consumer compares exact plaintext and checks that match-heavy sources actually compress.",
+    commands: [["mise", "run", "test:interop", "--", "tests/archive/lzip/consumer.test.ts"]],
+  },
   {
     id: "lzip-member-cargo",
     records: ["codec-lzip"],

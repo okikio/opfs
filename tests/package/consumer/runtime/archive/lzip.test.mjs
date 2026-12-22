@@ -1,7 +1,8 @@
 /** Confirm the new buffered entry point is callable from a clean install. */
 import { rejects } from "node:assert/strict";
 import { it } from "node:test";
-import { readLzipBuffered } from "@okikio/opfs/archive/lzip";
+import { readLzipBuffered, writeLzip } from "@okikio/opfs/archive/lzip";
+import { createByteSource } from "@okikio/opfs/source";
 import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
 import { createRawEmbeddedWasmNative } from "@okikio/opfs/native/embedded-raw";
 import { assertBytes, fromBase64 } from "../../bytes.mjs";
@@ -12,6 +13,14 @@ it("reads a selected buffered Lzip member from the installed archive leaf", asyn
   const expected = new TextEncoder().encode("Second member with a distinct dictionary code.\n");
   assertBytes(await readLzipBuffered(second, { maxOutputBytes: 47 }), expected);
   await rejects(readLzipBuffered(second, { maxOutputBytes: 46 }), /output policy/u);
+});
+
+it("writes readable Lzip members from the installed archive leaf", async () => {
+  const input = new TextEncoder().encode("installed Lzip writer");
+  const packets = await Array.fromAsync(writeLzip(createByteSource(input), { memberBytes: 12 }));
+  if (packets.length !== 2) throw new Error("Packed Lzip writer changed its member boundaries.");
+  assertBytes(await readLzipBuffered(packets[0]), input.subarray(0, 12));
+  assertBytes(await readLzipBuffered(packets[1]), input.subarray(12));
 });
 
 for (const [delivery, open] of [["inline", createRawEmbeddedWasmNative], ["gzip", createEmbeddedWasmNative]]) {

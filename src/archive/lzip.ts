@@ -15,6 +15,7 @@ export type { FormatErrorCodeType } from "../format/error.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 export type { LzmaLimitsType } from "../codec/lzma/mod.ts";
 export type { ByteSource, SourceReadOptionsType } from "../source.ts";
+export { type LzipWriteOptionsType, writeLzip } from "./lzip-write.ts";
 
 /** Limits and optional backend for a complete member already in memory. */
 export interface LzipBufferedOptionsType extends NativeOptionsType {
