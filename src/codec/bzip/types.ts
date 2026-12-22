@@ -7,7 +7,7 @@ import type { BzipWorkerOptionsType } from "./worker.ts";
 export interface BzipOptionsType extends FormatLimitsType, NativeOptionsType {
   /** Select a whole-member Rust session. The default keeps framing in TypeScript. */
   readonly streamBackend?: "portable" | "native";
-  /** Offload inverse BWT and CRC to one owned Worker. Uses portable framing, local limits and Worker scheduling. */
+  /** Offload inverse BWT and CRC to bounded, owned Workers. Uses portable framing, local limits and Worker scheduling. */
   readonly verificationWorker?: BzipWorkerOptionsType;
   /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;

@@ -116,6 +116,9 @@ export interface Lz4Kernel {
  */
 export const LZ4_STATUS_BASE: number = -16;
 
+/** The raw core-module ABI version used by private and imported-memory Wasm. */
+export const WASM_ABI_VERSION = 1;
+
 /**
  * One BZip2 stream's block kernel, from {@link BzipKernel.open}. The decoder keeps the headers, the source reads,
  * the yields and the work ledger, and calls {@link BzipState.run} for the four hot phases of each block. Each phase

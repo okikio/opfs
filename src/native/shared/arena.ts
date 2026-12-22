@@ -1,5 +1,5 @@
 /** Owns one imported linear memory and partitions it before any worker starts. @module */
-import { WASM_ABI_VERSION } from "../wasm.ts";
+import { WASM_ABI_VERSION } from "../types.ts";
 
 /** These limits match the shared Wasm linker configuration. */
 const initialPages = 256;
@@ -80,5 +80,11 @@ export function createSharedArena(module: WebAssembly.Module, operation: string)
     return { module, memory, stack: allocate(stackBytes, 16) + stackBytes, tls: allocate(tlsSize, tlsAlign) };
   }
 
-  return { memory, allocate, lane };
+  return {
+    memory,
+    allocate,
+    lane,
+    // The allocator can consume up to alignment minus one bytes in each region.
+    laneBytes: stackBytes + 15 + tlsSize + tlsAlign - 1,
+  };
 }

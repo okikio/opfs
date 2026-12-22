@@ -26,6 +26,7 @@ import {
   bzipStreamStep,
   type CreateBzipStreamSession,
   packBzipLimits,
+  readBzipVerification,
   type VerifyBzipBlock,
 } from "./bzip.ts";
 import { isBytes, toView } from "../bytes.ts";
@@ -90,11 +91,11 @@ import {
   type LzmaKernel,
   type Native,
   type Sha256Digest,
+  WASM_ABI_VERSION,
   type Xxh32Hash,
 } from "./types.ts";
 
-/** The protocol version of `crates/wasm` that this adapter speaks. */
-export const WASM_ABI_VERSION = 1;
+export { WASM_ABI_VERSION } from "./types.ts";
 
 /** The largest input that one module call receives. Larger inputs are fed in parts of this size. */
 const PART_BYTES = 1024 * 1024;
@@ -797,18 +798,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
         if (code < BZIP_STATUS_BASE) throw bzipKernelError(code);
         if (code !== 0) throw new TypeError("BZip2 Wasm refused the verification spans.");
         const memory = exports.memory.buffer;
-        const view = new DataView(memory, receipt, 12);
-        const result = {
-          checksum: view.getUint32(0, true),
-          expanded: view.getUint32(4, true),
-          steps: view.getUint32(8, true),
-        };
-        if (
-          result.expanded > Math.min(maxDecoded, 52 * position) || result.steps !== 2 * position + result.expanded ||
-          result.steps > maxSteps
-        ) {
-          throw new TypeError("Invalid BZip2 Wasm verification receipt.");
-        }
+        const result = readBzipVerification(new DataView(memory, receipt, 12), position, maxSteps, maxDecoded);
         target.set(new Uint8Array(memory, offset!, target.length));
         return result;
       });

@@ -320,3 +320,145 @@ for (const variant of ["scalar", "simd"] as const) {
     }
   });
 }
+
+for (const variant of ["scalar", "simd"] as const) {
+  test(`BZip2 verifies independent blocks in imported shared ${variant} Wasm memory`, async ({ page }) => {
+    await page.goto("/tests/browser/fixtures/xz.html");
+    const proof = await page.evaluate(async ({ packed, body, variant }) => {
+      const { createBzipDecoder } = await import(
+        "/src/codec/bzip/mod.ts" as string
+      ) as typeof import("../../src/codec/bzip/mod.ts");
+      const { compileEmbeddedSharedWasm, compileSharedWasm } = await import(
+        "/src/native/shared.ts" as string
+      ) as typeof import("../../src/native/shared.ts");
+      const { createBlobSource } = await import("/src/source.ts" as string) as typeof import("../../src/source.ts");
+      const fromBase64 = (value: string) => Uint8Array.from(atob(value), (byte) => byte.charCodeAt(0));
+      const source = createBlobSource(new Blob([fromBase64(packed)]));
+      const expected = fromBase64(body);
+      const baseline = createBzipDecoder(source);
+      await new Response(baseline.stream).arrayBuffer();
+      const { memoryBytes, ...reference } = await baseline.finished;
+      const results = [];
+      for (const delivery of ["raw", "inline", "gzip"] as const) {
+        const asset = variant === "scalar" ? "opfs.wasm" : "opfs-simd.wasm";
+        const module = delivery === "raw"
+          ? await compileSharedWasm(await fetch(`/src/native/shared/${asset}`))
+          : await compileEmbeddedSharedWasm(variant, delivery);
+        let opened = 0;
+        let retired = 0;
+        let direct = true;
+        const lanes: { readonly memory: WebAssembly.Memory; readonly stack: number; readonly offset: number }[] = [];
+        const decoder = createBzipDecoder(source, {
+          ...(delivery === "gzip" ? { maxMemoryBytes: 2_000_000 } : {}),
+          verificationWorker: {
+            backend: "shared-wasm",
+            module,
+            workers: 3,
+            createWorker() {
+              opened++;
+              const endpoint = new Worker("/tests/browser/fixtures/bzip-block.worker.ts?shared", { type: "module" });
+              return {
+                addEventListener: endpoint.addEventListener.bind(endpoint),
+                removeEventListener: endpoint.removeEventListener.bind(endpoint),
+                postMessage(job: unknown, options?: Transferable[] | StructuredSerializeOptions) {
+                  const message = job as { readonly lane?: typeof lanes[number]; readonly table?: unknown };
+                  if (message.lane) lanes.push(message.lane);
+                  const transfer = Array.isArray(options) ? options : options?.transfer ?? [];
+                  direct &&= transfer.length === 0 && message.table === undefined;
+                  endpoint.postMessage(job, transfer);
+                },
+                terminate() {
+                  retired++;
+                  endpoint.terminate();
+                },
+              };
+            },
+          },
+        });
+        const bytes = new Uint8Array(await new Response(decoder.stream).arrayBuffer());
+        const { memoryBytes: allocated, ...receipt } = await decoder.finished;
+        const oneMemory = lanes.length === opened && lanes.every((lane) => lane.memory === lanes[0]?.memory);
+        const distinct = new Set(lanes.map(({ stack }) => stack)).size === lanes.length &&
+          new Set(lanes.map(({ offset }) => offset)).size === lanes.length;
+        results.push({
+          delivery,
+          opened,
+          retired,
+          direct,
+          oneMemory,
+          distinct,
+          allocated,
+          receipt,
+          exact: bytes.length === expected.length && bytes.every((byte, i) => byte === expected[i]),
+        });
+      }
+      return { results, reference, memoryBytes };
+    }, { packed, body, variant });
+    for (const result of proof.results) {
+      const slots = result.delivery === "gzip" ? 1 : 3;
+      expect(result).toMatchObject({
+        opened: slots,
+        retired: slots,
+        direct: true,
+        oneMemory: true,
+        distinct: true,
+        receipt: proof.reference,
+        exact: true,
+      });
+      expect(result.allocated).toBeGreaterThan(proof.memoryBytes + slots * 1024 * 1024);
+    }
+  });
+}
+
+test("BZip2 retires every imported-memory Worker with verification pending", async ({ page }) => {
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const outcome = await page.evaluate(async (packed) => {
+    const { createBzipDecoder } = await import(
+      "/src/codec/bzip/mod.ts" as string
+    ) as typeof import("../../src/codec/bzip/mod.ts");
+    const { compileEmbeddedSharedWasm } = await import(
+      "/src/native/shared.ts" as string
+    ) as typeof import("../../src/native/shared.ts");
+    const { createBlobSource } = await import("/src/source.ts" as string) as typeof import("../../src/source.ts");
+    const module = await compileEmbeddedSharedWasm("scalar", "inline");
+    const source = createBlobSource(new Blob([Uint8Array.from(atob(packed), (byte) => byte.charCodeAt(0))]));
+    let opened = 0;
+    let retired = 0;
+    let posted = 0;
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => release = resolve);
+    const decoder = createBzipDecoder(source, {
+      verificationWorker: {
+        backend: "shared-wasm",
+        module,
+        workers: 3,
+        createWorker() {
+          opened++;
+          const endpoint = new Worker("/tests/browser/fixtures/bzip-block.worker.ts?shared&silent", { type: "module" });
+          return {
+            addEventListener: endpoint.addEventListener.bind(endpoint),
+            removeEventListener: endpoint.removeEventListener.bind(endpoint),
+            postMessage(job: unknown, options?: Transferable[] | StructuredSerializeOptions) {
+              endpoint.postMessage(job, Array.isArray(options) ? options : options?.transfer ?? []);
+              if (++posted === 2) release();
+            },
+            terminate() {
+              retired++;
+              endpoint.terminate();
+            },
+          };
+        },
+      },
+    });
+    const reader = decoder.stream.getReader();
+    const read = reader.read();
+    await pending;
+    await reader.cancel();
+    const next = await read;
+    const receipt = await decoder.finished;
+    return { opened, retired, done: next.done, status: receipt.status, verified: receipt.verifiedBlocks };
+  }, packed);
+  expect(outcome).toMatchObject({ done: true, status: "cancelled", verified: 0 });
+  expect(outcome.opened).toBeGreaterThanOrEqual(2);
+  expect(outcome.retired).toBe(outcome.opened);
+});

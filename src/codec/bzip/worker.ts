@@ -1,6 +1,7 @@
 /** Private protocol for a dedicated BZip2 block verification Worker. @module */
 import { close } from "../../close.ts";
 import type { BzipVerificationType, VerifyBzipBlock } from "../../native/bzip.ts";
+import { createSharedBzipBlocks } from "../../native/shared/bzip-block.ts";
 import { FormatError } from "../../format/error.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import { verifyBzipBlock } from "./block.ts";
@@ -15,18 +16,32 @@ const complete = 3;
 
 type ScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
 
-/** Supply a fresh, trusted endpoint for `serveBzipBlockWorker`. The decoder terminates it. */
-export interface BzipWorkerOptionsType {
+interface WorkerOptionsType {
+  /** Supply a fresh, trusted dedicated Worker. The decoder terminates it. */
   readonly createWorker: () => DedicatedWorkerType;
-  /** Move the transformed table by default, or reuse one ordinary shared buffer. */
-  readonly transport?: "transfer" | "shared";
-  /** Select a Worker initialized with private Wasm. The default uses TypeScript. */
-  readonly backend?: "portable" | "wasm";
   /** Maximum verification Workers. Defaults to one, with a ceiling of four. */
   readonly workers?: number;
   /** Deadline for each verification reply including startup. Default 30 seconds. */
   readonly replyTimeoutMs?: number;
 }
+
+/** Select the verification backend and its matching trusted Worker endpoint. */
+export type BzipWorkerOptionsType =
+  & WorkerOptionsType
+  & (
+    | {
+      /** Select TypeScript or a Worker initialized with private Wasm. */
+      readonly backend?: "portable" | "wasm";
+      /** Move the transformed table by default, or reuse one ordinary shared buffer. */
+      readonly transport?: "transfer" | "shared";
+    }
+    | {
+      /** Use one imported linear memory with disjoint regions for all Workers. */
+      readonly backend: "shared-wasm";
+      readonly module: WebAssembly.Module;
+      readonly transport?: "shared";
+    }
+  );
 
 interface RequestType {
   readonly kind: typeof operation | typeof wasmOperation;
@@ -149,13 +164,16 @@ async function verifyPortable(
 }
 
 /** Own one in-flight request and reuse its transformed table after the reply is accepted. */
-export function openBzipVerifier(
+function openBzipVerifier(
   { createWorker, transport = "transfer", backend = "portable", replyTimeoutMs = 30_000 }: BzipWorkerOptionsType,
+  shared?: ReturnType<typeof createSharedBzipBlocks>,
 ) {
   if (typeof createWorker !== "function" || (transport !== "transfer" && transport !== "shared")) {
     throw new TypeError("Invalid BZip2 Worker options.");
   }
-  if (backend !== "portable" && backend !== "wasm") throw new TypeError("Invalid BZip2 verification backend.");
+  if (backend !== "portable" && backend !== "wasm" && (!shared || backend !== "shared-wasm")) {
+    throw new TypeError("Invalid BZip2 verification backend.");
+  }
   if (!natural(replyTimeoutMs, 0x7fff_ffff) || replyTimeoutMs === 0) {
     throw new RangeError("Invalid BZip2 Worker reply timeout.");
   }
@@ -164,14 +182,17 @@ export function openBzipVerifier(
     (typeof SharedArrayBuffer !== "function" || globalThis.crossOriginIsolated === false)
   ) throw new TypeError("Shared BZip2 blocks require SharedArrayBuffer and an isolated browser context.");
   let worker: DedicatedWorkerType | undefined;
+  let sharedSlot: ReturnType<ReturnType<typeof createSharedBzipBlocks>["allocate"]> | undefined;
   let sequence = 0;
   let retirement: Promise<void> | undefined;
   return {
     slotBytes(size: number): number {
+      if (shared) return shared.slotBytes(size);
       const control = transport === "shared" ? controlBytes : 0;
       return 4 * size + control + (backend === "wasm" ? 4 * size + 1024 + 12 : 0);
     },
     allocate(size: number): Uint32Array {
+      if (shared) return (sharedSlot = shared.allocate(size)).table;
       return transport === "shared"
         ? new Uint32Array(new SharedArrayBuffer(controlBytes + 4 * size), controlBytes, size)
         : new Uint32Array(size);
@@ -188,6 +209,20 @@ export function openBzipVerifier(
       signal.throwIfAborted();
       worker ??= createWorker();
       const index = sequence++;
+      if (sharedSlot) {
+        if (sharedSlot.table !== table) throw new TypeError("The BZip2 table belongs to a different shared Wasm slot.");
+        return sharedSlot.verify(
+          worker,
+          index,
+          position,
+          origin,
+          frequencies,
+          maxSteps,
+          maxDecoded,
+          signal,
+          replyTimeoutMs,
+        );
+      }
       const size = table.length;
       const state = control(table);
       if (state && Atomics.compareExchange(state, 0, idle, published) !== idle) {
@@ -239,6 +274,7 @@ export function openBzipVerifier(
       return retirement ??= Promise.resolve().then(async () => {
         const owned = worker;
         worker = undefined;
+        sharedSlot = undefined;
         await owned?.terminate();
       });
     },
@@ -250,6 +286,10 @@ export function openBzipPool(options: BzipWorkerOptionsType) {
   if (typeof options.createWorker !== "function") throw new TypeError("BZip2 requires a Worker factory.");
   const capacity = options.workers ?? 1;
   if (!natural(capacity, 4) || capacity === 0) throw new RangeError("BZip2 requires one to four Worker slots.");
+  if (options.backend === "shared-wasm" && options.transport !== undefined && options.transport !== "shared") {
+    throw new TypeError("Imported Wasm BZip2 blocks require shared transport.");
+  }
+  const shared = options.backend === "shared-wasm" ? createSharedBzipBlocks(options.module) : undefined;
   const endpoints = new Set<DedicatedWorkerType>();
   const init = () =>
     openBzipVerifier({
@@ -260,7 +300,7 @@ export function openBzipPool(options: BzipWorkerOptionsType) {
         endpoints.add(worker);
         return worker;
       },
-    });
+    }, shared);
   // Validate the options without acquiring an endpoint.
   const first = { verifier: init() };
   const slots: BzipWorkerSlotType[] = [first];
@@ -286,6 +326,7 @@ export function openBzipPool(options: BzipWorkerOptionsType) {
       const errors = results.flatMap((result) => result.status === "rejected" ? [result.reason] : []);
       idle.length = slots.length = 0;
       endpoints.clear();
+      shared?.close();
       await close([], errors);
     },
   };

@@ -1243,6 +1243,18 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "bzip2-block-verification-shared-wasm",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
+    component: true,
+    scope:
+      "Scalar and SIMD Workers verify disjoint transformed blocks directly in one imported Wasm memory with raw and embedded delivery. Verify ordered bytes, exact work, workspace fallback and retirement with pending lanes.",
+    commands: [
+      ["mise", "run", "check:wasm", "--", "--shared"],
+      ["mise", "run", "test:browser", "--", "bzip-block.spec.ts"],
+    ],
+  },
+  {
     id: "bzip2-stream-workers",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: [

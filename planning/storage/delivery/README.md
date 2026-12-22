@@ -77,8 +77,8 @@ would leave too little for the next parser step. The decoder commits the block C
 admits the exact output span before replay. Malformed earlier blocks retain priority over later failures. The portable
 stream can move inverse BWT and CRC to a bounded pool of dedicated Workers using transfer or ordinary shared buffers.
 Replies commit in wire order, and tight budgets keep one block in flight. The pool can verify blocks in private scalar
-and SIMD Wasm through raw and embedded delivery. It accounts for copying the occupied table into private linear memory.
-Multi-Worker verification directly in imported shared Wasm memory remains open.
+and SIMD Wasm through raw and embedded delivery. Workers in imported shared Wasm memory link the caller's table in place
+and use separate stacks and receipts. Both memory models commit verification and replay in wire order.
 
 The gzip reader also works without a host decompression stream. Its restricted TypeScript proof covers a single member
 with optional headers and checks CRC32 and ISIZE at EOF. The ar proof uses an independently produced package with a

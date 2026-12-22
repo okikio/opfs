@@ -140,6 +140,27 @@ The Worker copies the occupied table prefix into private Wasm memory and returns
 transport uses an ordinary `SharedArrayBuffer` between agents. Private Wasm scratch for the table, frequency counts and
 receipt is included in the per-slot memory budget.
 
+For direct verification in imported shared Wasm memory, set `backend: "shared-wasm"` and pass the module from
+`compileSharedWasm` or `compileEmbeddedSharedWasm`. Use `serveSharedBzipBlockWorker` from `@okikio/opfs/native/shared`
+in the endpoint instead of the private-memory launcher.
+
+```ts
+const module = await compileEmbeddedSharedWasm("scalar", "gzip");
+const decoder = createBzipDecoder(source, {
+  verificationWorker: {
+    backend: "shared-wasm",
+    module,
+    workers: 3,
+    createWorker: () => new Worker(new URL("./shared-bzip-block.worker.js", import.meta.url), { type: "module" }),
+  },
+});
+```
+
+All slots use one imported linear memory. The parser writes the table there, a Worker links and verifies it in place,
+and the caller replays from the same table. A slot's table, counters, receipt, stack and thread-local storage count
+toward the workspace budget. The module's initial 16 MiB of linear memory is separate from that logical workspace. If a
+request is interrupted, the decoder retires the Workers and discards the arena before resolving `finished`.
+
 ## Verify and replay a buffered member on native threads
 
 Use `native.readBzipParallel(packed, capacity, { workers })` with a native addon that exposes it. Enable

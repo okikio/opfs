@@ -272,3 +272,22 @@ export type VerifyBzipBlock = (
   maxSteps: number,
   maxDecoded: number,
 ) => BzipVerificationType;
+
+/** Read the fixed Wasm verification receipt after a successful call and ownership handoff. */
+export function readBzipVerification(
+  view: DataView,
+  position: number,
+  maxSteps: number,
+  maxDecoded: number,
+): BzipVerificationType {
+  const result = {
+    checksum: view.getUint32(0, true),
+    expanded: view.getUint32(4, true),
+    steps: view.getUint32(8, true),
+  };
+  if (
+    result.expanded > Math.min(maxDecoded, 52 * position) || result.steps !== 2 * position + result.expanded ||
+    result.steps > maxSteps
+  ) throw new TypeError("Invalid BZip2 Wasm verification receipt.");
+  return result;
+}
