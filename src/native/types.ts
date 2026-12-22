@@ -8,7 +8,7 @@
  * @module
  */
 
-import type { CreateBzipStreamSession, CreateBzipWriter, ReadBzipParallel } from "./bzip.ts";
+import type { CreateBzipStreamSession, CreateBzipWriter, ReadBzipParallel, WriteBzipParallel } from "./bzip.ts";
 import type {
   CreateDeflateDecoder,
   CreateDeflateEncoder,
@@ -30,7 +30,15 @@ import type {
   WriteLegacyLz4FrameParallel,
   WriteLz4FrameParallel,
 } from "./lz4.ts";
-export type { BzipWriterLimitsType, BzipWriterType, BzipWriteStepType, CreateBzipWriter } from "./bzip.ts";
+export type {
+  BzipParallelWriteOptionsType,
+  BzipParallelWriteResultType,
+  BzipWriterLimitsType,
+  BzipWriterType,
+  BzipWriteStepType,
+  CreateBzipWriter,
+  WriteBzipParallel,
+} from "./bzip.ts";
 export type {
   CreateLegacyLz4Writer,
   CreateLz4DictionaryWriter,
@@ -252,6 +260,8 @@ export interface Native {
   readonly createBzipWriter?: CreateBzipWriter;
   /** Decodes a buffered BZip2 member with scoped native workers for verification and replay. */
   readonly readBzipParallel?: ReadBzipParallel;
+  /** Optional bounded complete-member writer with native block preparation threads. */
+  readonly writeBzipParallel?: WriteBzipParallel;
   /** The LZMA symbol loop. Without it, `createLzmaDecoder` runs its TypeScript loop. */
   readonly lzma?: LzmaKernel;
 }

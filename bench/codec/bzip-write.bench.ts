@@ -6,13 +6,14 @@ import { bench, do_not_optimize } from "mitata";
 import { env } from "node:process";
 import { decodeBase64 } from "@std/encoding/base64";
 import { type BzipEncoderOptionsType, createBzipEncoder } from "#src/codec/bzip/mod.ts";
+import type { WriteBzipParallel } from "#src/native/types.ts";
 import { createByteSource } from "#src/source.ts";
 import corpus from "#tests/fixtures/bzip/independent.json" with { type: "json" };
 import { type BenchState, report } from "#bench/harness/result.ts";
 import { backends } from "../native/backends.ts";
 
 const names = ["multiblock", "run-boundaries", "long-run"] as const;
-const kernels = env.BENCH_NATIVE === "1" ? await backends({ bzipWrite: true }) : [];
+const kernels = env.BENCH_NATIVE === "1" ? await backends({ bzipWrite: true, bzipWriteParallel: true }) : [];
 const writers = new Map<string, BzipEncoderOptionsType>([["portable", {}]]);
 for (const native of kernels) {
   if (native.createBzipWriter) writers.set(native.backend, { encoderBackend: "native", native });
@@ -28,6 +29,21 @@ bench("bzip write / $input $backend", function* (state: BenchState<{ input: type
     do_not_optimize(await encoder.finished);
   };
 }).args({ input: [...names], backend: [...writers.keys()] });
+
+// Measure the same buffered fixture across lane counts. The call includes
+// destination allocation and result publication through the selected binding.
+const buffered = new Map<string, WriteBzipParallel>(
+  kernels.flatMap((native) => native.writeBzipParallel ? [[native.backend, native.writeBzipParallel] as const] : []),
+);
+if (buffered.size) {
+  const input = decodeBase64(corpus.fixtures.find(({ name }) => name === "multiblock")!.body);
+  const capacity = input.length * 2;
+  bench("bzip buffered write / $backend $workers", function* (state: BenchState<{ backend: string; workers: number }>) {
+    const write = buffered.get(state.get("backend"))!;
+    const workers = state.get("workers");
+    yield () => do_not_optimize(write(input, capacity, { workers, maxMemoryBytes: 16 * 1024 * 1024 }));
+  }).args({ backend: [...buffered.keys()], workers: [1, 2, 4] });
+}
 
 try {
   await report();

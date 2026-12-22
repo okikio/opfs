@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createByteSource } from "#src/source.ts";
 import { createBzipEncoder } from "#src/codec/bzip/write.ts";
-import { bzipWriteEquivalence } from "./bzip-write.ts";
+import { bzipParallelWriteEquivalence, bzipWriteEquivalence } from "./bzip-write.ts";
 import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
 import { lz4DictionaryEquivalence, lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
 import { lz4NativeDictionaries } from "./lz4-dictionary.ts";
@@ -131,6 +131,14 @@ describe("Node-API addon kernels", () => {
     expect(await reading).toMatchObject({ done: true });
     expect(await encoder.finished).toMatchObject({ status: "cancelled", blocks: 0, work: { outputBytes: 0 } });
     expect(closed).toBe(1);
+  });
+
+  it("writes a buffered BZip2 member with the Node-API thread pool", async () => {
+    const raw = addon();
+    expect(() =>
+      raw.bzipWriteParallel!(new SharedArrayBuffer(0) as unknown as ArrayBuffer, 0, 0, 14, new ArrayBuffer(64), 2)
+    ).toThrow("ArrayBuffer");
+    await bzipParallelWriteEquivalence(createNodeNative(raw));
   });
 
   it("verifies complete native LZ4 frames and receipts", async () => {

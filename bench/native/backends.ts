@@ -35,6 +35,7 @@ export async function backends(
     | "lz4LegacyParallel"
     | "bzipStream"
     | "bzipWrite"
+    | "bzipWriteParallel"
     | "bzipParallel"
   >,
 ): Promise<Native[]> {

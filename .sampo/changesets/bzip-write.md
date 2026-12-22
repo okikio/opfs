@@ -23,3 +23,23 @@ options and pass a private Wasm loader as the second argument to `serveBzipWrite
 
 With an isolated browser, use `backend: "shared-wasm"` and a compiled shared artifact to run preparations in one
 imported memory. Register `serveSharedBzipWriteWorker` in each dedicated Worker.
+
+A thread-enabled native binding exposes a buffered `writeBzipParallel(input, capacity, options)` method for complete
+plaintext spans. Enable the C ABI symbol with `bzipWriteParallel: true` when opening the FFI library.
+
+For example, with a thread-enabled `opfs.node` addon and an `input.bin` file beside this script:
+
+```js
+import { readFile, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { createNodeNative } from "@okikio/opfs/native/node";
+
+const addon = createRequire(import.meta.url)("./opfs.node");
+const native = createNodeNative(addon);
+const input = await readFile(new URL("./input.bin", import.meta.url));
+const result = native.writeBzipParallel(input, 16 * 1024 * 1024, {
+  workers: 4,
+  maxMemoryBytes: 16 * 1024 * 1024,
+});
+await writeFile(new URL("./input.bz2", import.meta.url), result.bytes);
+```

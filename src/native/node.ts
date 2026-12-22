@@ -18,8 +18,10 @@
  */
 import {
   admitBzipParallel,
+  admitBzipParallelWrite,
   admitBzipStep,
   bzipParallelReceipt,
+  bzipParallelWriteReceipt,
   bzipStreamOpenError,
   bzipStreamStep,
   bzipWriteStep,
@@ -28,6 +30,7 @@ import {
   packBzipLimits,
   packBzipWriterLimits,
   type ReadBzipParallel,
+  type WriteBzipParallel,
 } from "./bzip.ts";
 import { isBytes, toRequestBytes } from "../bytes.ts";
 import { blockError, LZ4_LEGACY_BLOCK_BYTES } from "../codec/lz4/block.ts";
@@ -273,6 +276,14 @@ export interface NodeAddon {
   lz4Decode(block: Uint8Array, history: Uint8Array, length: number): Uint8Array;
   /** A BZip2 block state class; see `crates/node/src/lib.rs`. */
   bzipReadParallel?(
+    source: ArrayBuffer,
+    offset: number,
+    length: number,
+    capacity: number,
+    limits: ArrayBuffer,
+    workers: number,
+  ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
+  bzipWriteParallel?(
     source: ArrayBuffer,
     offset: number,
     length: number,
@@ -639,6 +650,22 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     return bzipParallelReceipt(result.status, result.receipt, request, () => result.bytes);
   });
 
+  const writeBzip = addon.bzipWriteParallel;
+  const writeBzipParallel: WriteBzipParallel | undefined = writeBzip && ((input, capacity, options) => {
+    const request = admitBzipParallelWrite(input, capacity, options);
+    const bytes = toRequestBytes(request.bytes);
+    const result = writeBzip.call(
+      addon,
+      bytes.buffer,
+      bytes.byteOffset,
+      bytes.length,
+      capacity,
+      request.packed.buffer,
+      request.workers,
+    );
+    return bzipParallelWriteReceipt(result.status, result.receipt, request, () => result.bytes);
+  });
+
   const openBzipStream = addon.createBzipStream;
   const createBzipStreamSession: CreateBzipStreamSession | undefined = openBzipStream && ((limits) => {
     const stream = openBzipStream.call(addon, packBzipLimits(limits).buffer);
@@ -715,6 +742,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),
     ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),
     ...(readBzipParallel ? { readBzipParallel } : {}),
+    ...(writeBzipParallel ? { writeBzipParallel } : {}),
     ...(createBzipStreamSession ? { createBzipStreamSession } : {}),
     ...(createBzipWriter ? { createBzipWriter } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),

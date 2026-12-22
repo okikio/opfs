@@ -26,3 +26,46 @@ export async function bzipWriteEquivalence(native: Native): Promise<void> {
     expect(memoryBytes).toBeLessThanOrEqual(8 * 1024 * 1024);
   }
 }
+
+/** Buffered foreign writers match the portable bytes and work at both full and tight admission. */
+export async function bzipParallelWriteEquivalence(native: Native): Promise<void> {
+  const write = native.writeBzipParallel!;
+  for (const name of ["empty", "binary", "multiblock"]) {
+    const plain = decodeBase64(fixture.fixtures.find((item) => item.name === name)!.body);
+    const backing = new Uint8Array(plain.length + 7);
+    backing.fill(0xa5);
+    backing.set(plain, 3);
+    const input = backing.subarray(3, 3 + plain.length);
+    const portable = createBzipEncoder(createByteSource(plain));
+    const expected = new Uint8Array(await new Response(portable.stream).arrayBuffer());
+    const proof = await portable.finished;
+    const options = { workers: 4, maxMemoryBytes: 16 * 1024 * 1024 };
+    const wide = write(input, expected.length + 1, options);
+    expect(wide.bytes).toEqual(expected);
+    expect(wide).toMatchObject({
+      inputBytes: plain.length,
+      outputBytes: expected.length,
+      blocks: proof.blocks,
+      steps: proof.steps,
+      lanes: Math.min(4, proof.blocks),
+    });
+    expect(wide.memoryBytes).toBeLessThanOrEqual(options.maxMemoryBytes);
+    const tight = write(input, expected.length, {
+      ...options,
+      maxOutputBytes: expected.length,
+      maxSteps: proof.steps,
+    });
+    expect(tight.bytes).toEqual(expected);
+    expect(tight.steps).toBe(proof.steps);
+    expect(tight.lanes).toBe(plain.length ? 1 : 0);
+    expect(input).toEqual(plain);
+    expect(backing[0]).toBe(0xa5);
+    expect(backing[backing.length - 1]).toBe(0xa5);
+    expect(() => write(input, expected.length, { ...options, maxSteps: proof.steps - 1 })).toThrow("admitted work");
+    expect(() => write(input, expected.length - 1, options)).toThrow("admitted work");
+    if (proof.blocks) {
+      expect(() => write(input, expected.length, { ...options, maxBlocks: proof.blocks - 1 })).toThrow("admitted work");
+    }
+  }
+  expect(() => write(new Uint8Array(), 14, { workers: 5 })).toThrow(RangeError);
+}

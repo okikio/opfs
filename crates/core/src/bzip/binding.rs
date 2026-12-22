@@ -239,6 +239,62 @@ pub fn read_parallel(
     ))
 }
 
+/// Admit a buffered BZh1 source and destination before a foreign adapter allocates output.
+/// # Errors
+/// Refuses unsupported span settings and policy violations.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub fn parallel_write_limits(packed: &[u8], input: usize, output: usize, workers: u32) -> Result<EncodeLimits, i32> {
+    let limits = parallel_limits(packed, input, output, workers)?;
+    if limits.block_bytes as usize != INPUT_BLOCK_BYTES {
+        return Err(-2);
+    }
+    if input as u64 > limits.decoded_bytes || input.div_ceil(INPUT_BLOCK_BYTES) > limits.blocks as usize || output < 14
+    {
+        return Err(-10);
+    }
+    Ok(EncodeLimits {
+        input_bytes: limits.input_bytes,
+        decoded_bytes: limits.decoded_bytes,
+        output_bytes: limits.output_bytes,
+        blocks: limits.blocks,
+        memory_bytes: limits.memory_bytes,
+        steps: limits.steps,
+    })
+}
+
+/// Encode a complete BZh1 member and pack its work receipt after all native threads join.
+/// # Errors
+/// Codec or thread failure leaves the output as scratch.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub fn write_parallel(
+    input: &[u8],
+    output: &mut [u8],
+    limits: EncodeLimits,
+    workers: u32,
+) -> Result<([u8; RECEIPT_BYTES], usize), i32> {
+    use super::write::{ParallelEncodeError, encode_parallel};
+    let result = encode_parallel(input, output, limits, workers as usize).map_err(|error| match error {
+        ParallelEncodeError::Encode(error) => write_status(error),
+        ParallelEncodeError::WorkerCount => -2,
+        ParallelEncodeError::Worker => -3,
+    })?;
+    let work = result.progress;
+    Ok((
+        pack_receipt([
+            work.input_bytes,
+            work.output_bytes,
+            work.input_bytes,
+            work.steps,
+            result.workspace_bytes as u64,
+            INPUT_BLOCK_BYTES as u64,
+            u64::from(work.blocks),
+            0,
+            result.lanes as u64,
+        ]),
+        work.output_bytes as usize,
+    ))
+}
+
 fn error_status(error: Error) -> i32 {
     match error {
         Error::Budget => -10,

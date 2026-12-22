@@ -256,6 +256,39 @@ pub unsafe extern "C" fn opfs_bzip_read_parallel(
     }
 }
 
+/// Encode one complete BZh1 member with bounded native threads. A successful call returns 2.
+/// The 64-byte limits use a fixed 65536-byte block size and a zero output span field.
+/// The receipt contains input, output, plaintext work, steps, workspace, block size, blocks, zero, and peak lanes.
+/// # Safety
+/// Source, initialized destination, limits and the 72-byte receipt must remain live and disjoint until all threads join.
+/// The source and limits are immutable. On failure treat the destination as scratch; the receipt is untouched.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_bzip_write_parallel(
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    limits: *const u8,
+    workers: u32,
+    receipt: *mut u8,
+) -> i32 {
+    use opfs_core::bzip::binding::{LIMIT_BYTES, RECEIPT_BYTES, parallel_write_limits, write_parallel};
+    let Some(packed) = input(limits, LIMIT_BYTES) else {
+        return RANGE;
+    };
+    let limits = match parallel_write_limits(packed, length as usize, capacity as usize, workers) {
+        Ok(limits) => limits,
+        Err(error) => return error,
+    };
+    // SAFETY: the ABI requires the caller's valid disjoint spans for the whole scoped operation.
+    unsafe {
+        with_parallel_spans::<RECEIPT_BYTES>(source, length, destination, capacity, receipt, |input, output| {
+            write_parallel(input, output, limits, workers).map(|(info, _)| info)
+        })
+    }
+}
+
 /// Opens a BZip2 block state for blocks of at most `block_bytes` (1..=900,000) transformed bytes. Returns its
 /// handle, or `0` for a bad size or when too many states are open.
 #[unsafe(no_mangle)]
@@ -1791,6 +1824,56 @@ mod tests {
                 STALE
             );
         }
+    }
+
+    #[test]
+    #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+    fn bzip_parallel_write_ffi_publishes_receipt_only_on_success() {
+        use opfs_core::bzip::binding::{LIMIT_BYTES, RECEIPT_BYTES};
+
+        let plain = [1u8, 2, 1, 2, 3];
+        let mut limits = [0; LIMIT_BYTES];
+        for (slot, value) in limits
+            .chunks_exact_mut(8)
+            .zip([5u64, 5, 256, 65536, 1, 8 << 20, 1000, 0])
+        {
+            slot.copy_from_slice(&value.to_le_bytes());
+        }
+        let mut output = [0xa5; 257];
+        let mut receipt = [0x5a; RECEIPT_BYTES + 1];
+        // SAFETY: both calls borrow disjoint initialized spans with exactly the supplied capacities.
+        unsafe {
+            assert_eq!(
+                opfs_bzip_write_parallel(
+                    plain.as_ptr(),
+                    5,
+                    output.as_mut_ptr(),
+                    14,
+                    limits.as_ptr(),
+                    2,
+                    receipt.as_mut_ptr(),
+                ),
+                -10
+            );
+            assert_eq!(receipt, [0x5a; RECEIPT_BYTES + 1]);
+            assert_eq!(
+                opfs_bzip_write_parallel(
+                    plain.as_ptr(),
+                    5,
+                    output.as_mut_ptr(),
+                    256,
+                    limits.as_ptr(),
+                    2,
+                    receipt.as_mut_ptr(),
+                ),
+                2
+            );
+        }
+        let written = u64::from_le_bytes(receipt[8..16].try_into().unwrap()) as usize;
+        assert!(written > 14);
+        assert_eq!(&output[..4], b"BZh1");
+        assert!(output[written..].iter().all(|&byte| byte == 0xa5));
+        assert_eq!(receipt[RECEIPT_BYTES], 0x5a);
     }
 
     #[test]

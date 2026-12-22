@@ -130,6 +130,21 @@ export type ReadBzipParallel = (
   options?: BzipParallelOptionsType,
 ) => BzipParallelResultType;
 
+/** Limits for a bounded native BZh1 member write over a complete plaintext span. */
+export type BzipParallelWriteOptionsType = Omit<BzipParallelOptionsType, "maxBlockBytes">;
+
+/** Complete owned output and cumulative receipt after every native thread has joined. */
+export interface BzipParallelWriteResultType extends Omit<BzipWriteStepType, "status" | "read"> {
+  /** Peak simultaneous preparations. Empty members use zero lanes. */
+  readonly lanes: number;
+}
+
+export type WriteBzipParallel = (
+  input: Uint8Array,
+  capacity: number,
+  options?: BzipParallelWriteOptionsType,
+) => BzipParallelWriteResultType;
+
 export function packBzipLimits(limits: BzipStreamLimitsType): Uint8Array<ArrayBuffer> {
   const words = [
     limits.maxSourceBytes,
@@ -186,15 +201,33 @@ export function admitBzipParallel(input: Uint8Array, capacity: number, options: 
     throw new FormatError("budget-exceeded", "BZip2 native buffered spans exceed admitted work.");
   }
   const memory = options.maxMemoryBytes ?? 8 * 1024 * 1024;
+  const maxBlocks = options.maxBlocks ?? 4096;
+  const maxSteps = options.maxSteps ?? 256 * 1024 * 1024;
   const packed = packBzipLimits({
     ...limits,
     maxBlockBytes: options.maxBlockBytes ?? 900000,
-    maxBlocks: options.maxBlocks ?? 4096,
+    maxBlocks,
     maxMemoryBytes: memory,
-    maxSteps: options.maxSteps ?? 256 * 1024 * 1024,
+    maxSteps,
     outputChunkBytes: 0,
   });
-  return { bytes, capacity, packed, workers, memory };
+  return { bytes, capacity, packed, workers, memory, maxBlocks, maxSteps, maxDecodedBytes: limits.maxDecodedBytes };
+}
+
+/** Reject an invalid fixed-block write before allocating its destination. */
+export function admitBzipParallelWrite(
+  input: Uint8Array,
+  capacity: number,
+  options: BzipParallelWriteOptionsType = {},
+) {
+  const request = admitBzipParallel(input, capacity, { ...options, maxBlockBytes: extent });
+  if (
+    capacity < 14 || request.bytes.length > request.maxDecodedBytes ||
+    Math.ceil(request.bytes.length / extent) > request.maxBlocks
+  ) {
+    throw new FormatError("budget-exceeded", "BZip2 native buffered write exceeds admitted work.");
+  }
+  return request;
 }
 
 function readReceipt(receipt: Uint8Array) {
@@ -238,6 +271,27 @@ export function bzipParallelReceipt(
   const bytes = copy(written);
   if (bytes.length !== written) throw new TypeError("Invalid BZip2 buffered output extent.");
   return { ...counts, bytes, sourceBytes: read, lanes };
+}
+
+/** Publish only a complete member and exactly the recorded output prefix after join. */
+export function bzipParallelWriteReceipt(
+  code: number,
+  receipt: Uint8Array,
+  request: ReturnType<typeof admitBzipParallelWrite>,
+  copy: (written: number) => Uint8Array,
+): BzipParallelWriteResultType {
+  if (code < 0) throw bzipStreamError(code);
+  const { read, written, decodedBytes, steps, memoryBytes, blockBytes, blocks, verifiedBlocks, lastWord: lanes } =
+    readReceipt(receipt);
+  if (
+    code !== 2 || read !== request.bytes.length || decodedBytes !== read ||
+    written < 14 || written > request.capacity || blockBytes !== extent || blocks !== Math.ceil(read / extent) ||
+    verifiedBlocks !== 0 || steps > request.maxSteps || memoryBytes > request.memory ||
+    (blocks ? lanes < 1 || lanes > Math.min(request.workers, blocks) : lanes !== 0)
+  ) throw new TypeError("Invalid BZip2 buffered writer progress.");
+  const bytes = copy(written);
+  if (bytes.length !== written) throw new TypeError("Invalid BZip2 buffered writer output extent.");
+  return { bytes, inputBytes: read, outputBytes: written, steps, memoryBytes, blocks, lanes };
 }
 
 /** Decode only successful receipts. Copies come after span admission. */

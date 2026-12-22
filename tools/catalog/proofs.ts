@@ -1262,6 +1262,28 @@ export const proofs: readonly ProofType[] = [
     ]],
   },
   {
+    id: "bzip2-write-native-thread-bindings",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["c_abi", "napi_rs", "native_threads"],
+    component: true,
+    scope:
+      "C ABI, TypeScript FFI and Node-API buffered writers match portable bytes and receipts at full and tight grants. Check bounded destination allocation, wrong block counts, and refusal before publishing a receipt.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-ffi", "bzip_parallel_write_ffi"],
+      ["mise", "run", "build:native"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern",
+        "buffered BZip2",
+        "tests/native/ffi.native.test.ts",
+        "tests/native/addon.native.test.ts",
+      ],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
     id: "bzip2-write-native-threads",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: ["native_threads"],

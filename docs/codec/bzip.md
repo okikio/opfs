@@ -220,14 +220,23 @@ source order. The memory grant accounts for work arrays and requested native sta
 reduce concurrency, and one lane uses the caller thread. Treat the destination as scratch on error. On success the
 receipt gives the initialized prefix, exact work and actual concurrency.
 
-The FFI and Node-API encoders currently expose the incremental single-threaded writer. To verify the buffered Cargo
-writer with bzip2 and 7-Zip, run `node tests/fixtures/bzip/check-writer.ts --rust-parallel`.
+To verify the buffered Cargo writer with bzip2 and 7-Zip, run
+`node tests/fixtures/bzip/check-writer.ts --rust-parallel`.
 
 Native callers can open the same writer with `opfs_bzip_write_open`, drain it in caller-owned buffers with
 `opfs_bzip_write_step`, and release it with `opfs_close`. All successful statuses can carry bytes, including completion.
 The written count identifies the initialized prefix of the output buffer. A refusal leaves the caller's output and
 receipt untouched. A later failure can leave previously delivered bytes as an incomplete member, so clients that need
 atomic output should stage it until completion. The C ABI declarations describe the limit and receipt layout.
+
+A native binding with threads can also write a complete plaintext span from TypeScript. Use `createNodeNative(addon)` or
+opt in with `createFfiNative(path, host, { bzipWriteParallel: true })`, then call
+`native.writeBzipParallel(input, capacity, { workers: 4, maxMemoryBytes: 16 * 1024 * 1024 })`. The capacity is the
+maximum destination size to allocate for that call. The result contains the owned encoded bytes and the actual peak lane
+count. Bindings without the optional symbol leave the method unavailable.
+
+C callers can use `opfs_bzip_write_parallel` for the same buffered operation. It fills the caller's destination and
+publishes the work receipt only after all threads join. Treat the destination as scratch if that call fails.
 
 With the OPFS Node-API addon loaded, pass it through `createNodeNative` from `@okikio/opfs/native/node`. Then call
 `createBzipEncoder(source, { encoderBackend: "native", native })`. The stream and completion receipt have the same
