@@ -145,6 +145,45 @@ caller's ledger grants the exact decoded extent of each block before the Worker 
 their own buffers. Cancellation, abort, a failed reply, or expiry of `replyTimeoutMs` retires that Worker and arena.
 Linked blocks decode in order so they can reference earlier plaintext.
 
+## Decode independent blocks with several Workers
+
+Use `createParallelLz4Decoder` when the producer writes independent blocks. The stream can keep two admitted blocks in
+flight by default. Set `workers` to a value from one to four to control how far it may read ahead and how many Worker
+endpoints it can own. The source may continue to supply input as results arrive. A later input read cannot delay a
+completed head block.
+
+Place the Worker service in `lz4-block.worker.ts`.
+
+```ts
+/// <reference lib="webworker" />
+import { serveLz4BlockWorker } from "@okikio/opfs/codec/lz4";
+
+serveLz4BlockWorker(globalThis);
+```
+
+A private Wasm module needs an initialization function in each Worker. Use
+`serveLz4BlockWorker(globalThis, () => createEmbeddedWasmNative("simd"))` with `createEmbeddedWasmNative` imported from
+`@okikio/opfs/native/embedded`. The service registers first so a job sent during Wasm startup waits for initialization.
+
+```ts
+import { createParallelLz4Decoder, type Lz4DecoderType } from "@okikio/opfs/codec/lz4";
+
+export function openLz4(source: ReadableStream<Uint8Array>): Lz4DecoderType {
+  return createParallelLz4Decoder(source, {
+    workers: 2,
+    createWorker: () => new Worker(new URL("./lz4-block.worker.ts", import.meta.url), { type: "module" }),
+  });
+}
+```
+
+The stream verifies checksummed encoded blocks and measures their decoded sizes before transferring them. Only its own
+encoded snapshots are detached. Stored blocks stay in the stream, and linked frames decode locally in order without
+opening Workers. Each slot can hold one encoded block or its result, with a bounded overlap while the Worker is
+decoding. Native backends also own their private scratch. Replies can arrive out of order. The stream emits and hashes
+them in frame order, then validates the footer and EOF. A failed budget charge sends no job for that block. Earlier
+blocks can still reach the reader, and `finished` observes the ordered failure or final checksum result. On early
+cancellation, admitted read-ahead work remains charged.
+
 ## Use the native frame reader
 
 Cargo consumers can open `opfs_core::lz4::FrameDecoder` with borrowed encoded-block, plaintext-block and history

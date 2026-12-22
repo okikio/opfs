@@ -3,6 +3,7 @@ import { decodeLz4, type OpenLz4FrameStreamType } from "./stream.ts";
 import type { Lz4DecoderType, Lz4OptionsType } from "./types.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
+export { createParallelLz4Decoder, type ParallelLz4OptionsType, serveLz4BlockWorker } from "./parallel.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 export type { Lz4DecoderType, Lz4HeaderType, Lz4OptionsType, Lz4ResultType } from "./types.ts";
 

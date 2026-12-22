@@ -22,10 +22,18 @@ export type OpenLz4FrameStreamType = (
   close(reason?: unknown): void | Promise<void>;
 };
 
+/** Each slot can borrow one admitted block until its reply is drained in stream order. */
+export interface Lz4BlockPoolType {
+  readonly capacity: number;
+  decode(slot: number, input: Uint8Array<ArrayBuffer>, length: number): Promise<Uint8Array>;
+  close(reason?: unknown): Promise<void>;
+}
+
 export function decodeLz4(
   source: ReadableStream<Uint8Array>,
   options: Lz4OptionsType,
   openFrame?: OpenLz4FrameStreamType,
+  pool?: Lz4BlockPoolType,
 ): Lz4DecoderType {
   options = { ...options };
   const inputMaximum = options.maxInputChunkBytes ?? 65536;
@@ -90,6 +98,7 @@ export function decodeLz4(
       try {
         await close([
           () => frame?.close(reason),
+          () => pool?.close(reason),
           () => content?.[Symbol.dispose]?.(),
           () => sourceDone || sourceFailed ? undefined : reader?.cancel(reason),
           () => reader?.releaseLock(),
@@ -98,6 +107,7 @@ export function decodeLz4(
         input = pending = history = new Uint8Array();
         frame = undefined;
         reader = undefined;
+        queue.length = 0;
       }
     });
   const result = (status: "complete" | "cancelled"): Lz4ResultType => ({
@@ -211,41 +221,52 @@ export function decodeLz4(
       ...(contentSize === undefined ? {} : { contentSize }),
     });
   };
-  const block = async (): Promise<boolean> => {
+  /** Read and verify one encoded block. The end marker leaves the footer for ordered completion. */
+  const readBlock = async (count: number) => {
     const encoded = await word();
-    if (encoded === 0) {
-      if (header!.contentChecksum && await word() !== content!.digest()) {
-        throw new FormatError("checksum-mismatch", "LZ4 complete content checksum failed.");
-      }
-      if (header!.contentSize !== undefined && decodedBytes !== header!.contentSize) {
-        throw invalid("LZ4 decoded content size disagrees with header.");
-      }
-      if (await more()) throw unsupported("LZ4 concatenated frames and trailing bytes are unsupported.");
-      return false;
-    }
-    if (blocks >= blockCount) throw new FormatError("budget-exceeded", "LZ4 block count exceeds maxBlocks.");
+    if (encoded === 0) return undefined;
+    if (count >= blockCount) throw new FormatError("budget-exceeded", "LZ4 block count exceeds maxBlocks.");
     const raw = Boolean(encoded & 0x80000000);
     const size = encoded & 0x7fffffff;
     if (size > header!.blockBytes) throw invalid("LZ4 encoded block exceeds declared block maximum.");
     const bytes = await read(size);
-    if (header!.blockChecksum) {
-      if (await word() !== kernel!.hash(bytes)) {
-        throw new FormatError("checksum-mismatch", "LZ4 encoded block checksum failed.");
-      }
-      verifiedBlocks++;
+    if (header!.blockChecksum && await word() !== kernel!.hash(bytes)) {
+      throw new FormatError("checksum-mismatch", "LZ4 encoded block checksum failed.");
     }
-    const previous = header!.independent ? new Uint8Array() : history;
-    const sizeDecoded = raw ? size : kernel!.measure(bytes, previous.length, header!.blockBytes);
-    if (header!.contentSize !== undefined && sizeDecoded > header!.contentSize - decodedBytes) {
+    return { raw, bytes };
+  };
+  const end = async (): Promise<false> => {
+    if (header!.contentChecksum && await word() !== content!.digest()) {
+      throw new FormatError("checksum-mismatch", "LZ4 complete content checksum failed.");
+    }
+    if (header!.contentSize !== undefined && decodedBytes !== header!.contentSize) {
+      throw invalid("LZ4 decoded content size disagrees with header.");
+    }
+    if (await more()) throw unsupported("LZ4 concatenated frames and trailing bytes are unsupported.");
+    return false;
+  };
+  const admit = (raw: boolean, bytes: Uint8Array, historyLength: number, admitted: number): number => {
+    const size = raw ? bytes.length : kernel!.measure(bytes, historyLength, header!.blockBytes);
+    if (header!.contentSize !== undefined && size > header!.contentSize - admitted) {
       throw invalid("LZ4 block exceeds declared remaining content size.");
     }
-    reserve("decodedBytes", sizeDecoded);
-    // Validate and measure without expanding matches first, so output allocation follows decoded admission.
-    pending = raw ? bytes : kernel!.decode(bytes, previous, sizeDecoded);
+    reserve("decodedBytes", size);
+    return size;
+  };
+  const publishBlock = (bytes: Uint8Array): void => {
+    pending = bytes;
     pendingOffset = 0;
-    decodedBytes += sizeDecoded;
+    decodedBytes += bytes.length;
     blocks++;
-    content!.update(pending);
+    if (header!.blockChecksum) verifiedBlocks++;
+    content!.update(bytes);
+  };
+  const block = async (): Promise<boolean> => {
+    const next = await readBlock(blocks);
+    if (!next) return await end();
+    const previous = header!.independent ? new Uint8Array() : history;
+    const size = admit(next.raw, next.bytes, previous.length, decodedBytes);
+    publishBlock(next.raw ? next.bytes : kernel!.decode(next.bytes, previous, size));
     if (!header!.independent) {
       const length = Math.min(65536, history.length + pending.length);
       const next = new Uint8Array(length);
@@ -254,6 +275,49 @@ export function decodeLz4(
       next.set(pending.subarray(pending.length - tail), length - tail);
       history = next;
     }
+    return true;
+  };
+
+  const queue: Promise<Uint8Array | undefined>[] = [];
+  let scan = Promise.resolve();
+  let scanEnded = false;
+  let scanned = 0;
+  let charged = 0;
+
+  /** Serialize input and budget admission. Decode replies may arrive in any order; the head alone can publish. */
+  const parallelBlock = async (): Promise<boolean> => {
+    const capacity = pool!.capacity;
+    while (!scanEnded && queue.length < capacity) {
+      const index = scanned++;
+      const read = scan.then(async () => {
+        if (scanEnded) return undefined;
+        assertActive();
+        const next = await readBlock(index);
+        if (!next) {
+          scanEnded = true;
+          return undefined;
+        }
+        assertActive();
+        const size = admit(next.raw, next.bytes, 0, charged);
+        charged += size;
+        return { ...next, size };
+      });
+      scan = read.then(undefined, () => {
+        // Keep later scans out of a failed input. The original error stays on its ordered queue entry.
+        scanEnded = true;
+      }).then(() => {});
+      const decoded = read.then((next) => {
+        if (!next) return undefined;
+        return next.raw ? next.bytes : pool!.decode(index % capacity, next.bytes, next.size);
+      });
+      // A later reply can fail while the reader is still draining earlier bytes.
+      void decoded.catch(() => {});
+      queue.push(decoded);
+    }
+    const next = await queue.shift()!;
+    assertActive();
+    if (!next) return await end();
+    publishBlock(next);
     return true;
   };
   /** Pull at most one output span. A pending grant waits until the next pull if output was published. */
@@ -333,7 +397,7 @@ export function decodeLz4(
           // History has its own bounded snapshot; release the consumed block before allocating its successor.
           pending = new Uint8Array();
           pendingOffset = 0;
-          if (!await block()) {
+          if (!await (pool && header!.independent ? parallelBlock() : block())) {
             await finish(controller);
             return;
           }

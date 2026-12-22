@@ -1211,6 +1211,7 @@
   "./codec/lz4": [
     "reference createFormatLedger",
     "function createLz4Decoder",
+    "function createParallelLz4Decoder",
     "reference FormatError",
     "reference FormatLedger",
     "reference FormatLimitsType",
@@ -1218,7 +1219,9 @@
     "interface Lz4DecoderType",
     "interface Lz4HeaderType",
     "interface Lz4OptionsType",
-    "interface Lz4ResultType"
+    "interface Lz4ResultType",
+    "interface ParallelLz4OptionsType",
+    "function serveLz4BlockWorker"
   ],
   "./codec/lzma": [
     "reference createFormatLedger",

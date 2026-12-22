@@ -270,6 +270,21 @@ export const proofs: readonly ProofType[] = [
       ["mise", "run", "test:browser", "--", "lz4-frame.spec.ts", "shared-lz4.spec.ts"],
     ],
   },
+  {
+    id: "lz4-parallel-blocks",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: [
+      "ts_transfer_workers",
+      ...wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"]),
+    ],
+    component: true,
+    scope:
+      "Public independent LZ4 streams verify bounded read-ahead and admission, then reorder transferable Worker replies and check the original liblz4 plaintext digest. Local and private Wasm Worker service use the same framing.",
+    commands: [
+      ["node", "--test", "tests/codec/lz4-parallel.test.ts"],
+      ["mise", "run", "test:browser", "--", "lz4-block.spec.ts"],
+    ],
+  },
   restricted(
     "bzip2-ts",
     ["compression-bzip2", "codec-bzip2"],

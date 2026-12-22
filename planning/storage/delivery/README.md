@@ -116,13 +116,24 @@ cancellation, or reply timeout. Independent streams can use independent arenas.
 The LZ4 frame reader also has a standalone bounded Rust implementation. It validates a complete modern frame over split
 spans and uses the existing block parser and checksum kernels. Cargo and WASI share native LZ4 CLI fixtures with the C
 ABI, Node-API and private Wasm adapters. Browser fixtures qualify transfer, shared JavaScript buffers, and separate
-frame states in one shared Wasm arena. Independent-block scheduling and additional LZ4 framing profiles remain open.
+frame states in one shared Wasm arena. Parallel decoding in shared Wasm linear memory and additional LZ4 framing
+profiles remain open.
 
 The low-level LZ4 reader can pause between measuring a block and expanding it so a caller can debit an aggregate
 decoded-byte budget. Cargo tests cover withheld, refused, and zero-byte grants. The C ABI, Node-API, and private raw and
 embedded scalar and SIMD Wasm tests check the exact grants and decoded bytes against the linked fixture. The public
 stream uses the same receipt with an injected native backend or a dedicated shared Wasm Worker. Tests check that
 aggregate refusal sends no grant and that success, cancellation, and errors release the Worker and source.
+
+The parallel independent-block stream uses up to four bounded slots with transferred buffers. Tests force a later Worker
+reply to arrive first and verify plaintext and the final checksum in frame order. The Worker implementations exercise
+pure TypeScript and private scalar and SIMD Wasm, in raw, inline and gzip deliveries. Linked frames keep the sequential
+path because their history belongs to the preceding plaintext.
+
+A separate Mitata run drained the 194,586-byte independent fixture on Apple M1 Pro with Node 26.13.1. The portable
+reader averaged 0.56 ms and the local scalar Wasm reader averaged 0.25 ms with an already loaded module. One, two, and
+three transfer Workers averaged 54.72, 60.12, and 62.82 ms, including fresh Worker and embedded Wasm startup for each
+decode. This small fixture measures full-call cost and leaves the throughput crossover size open.
 
 The local stream benchmark uses the same independent fixtures as correctness tests and drains the returned chunks. On an
 Apple M1 Pro with Node 26.13.1, the 130 KiB linked fixture averaged 308 microseconds with the pure TypeScript path and
