@@ -112,6 +112,10 @@ streaming ABI. Set the output span limit word to zero and pass an initialized de
 separately. On success, receipt word 8 reports admitted lanes. The JavaScript adapter returns owned plaintext only after
 successful completion.
 
+Rust builds with `native-simd` use NEON on AArch64 or SSE2 on x86-64 for move-to-front ranks 1 through 15. The SIMD Wasm
+builds use the same short-rank operation with `simd128`. Longer moves use the scalar path. Both paths charge the same
+work before changing the table. This helps workloads such as text, where recently used bytes often have short ranks.
+
 ## Supported framing and deliberate refusals
 
 The reader accepts one non-randomized `BZh1` through `BZh9` stream. It validates bit-aligned block markers, block CRCs,

@@ -24,6 +24,7 @@ use alloc::vec::Vec;
 
 /// Fixed-width framing for whole-member foreign sessions.
 pub mod binding;
+mod mtf;
 pub mod stream;
 
 /// The first status of a block error: error `e` is reported as `ERROR_BASE - e`. It matches `BZIP_STATUS_BASE` in
@@ -519,10 +520,7 @@ impl Bzip {
                     if let Err(error) = counters.decode(1) {
                         return Status::Error(error);
                     }
-                    let index = index as usize;
-                    let byte = self.mtf[index];
-                    self.mtf.copy_within(0..index, 1);
-                    self.mtf[0] = byte;
+                    let byte = mtf::front(&mut self.mtf, index as usize);
                     self.table[self.position as usize] = u32::from(byte);
                     self.position += 1;
                     self.frequencies[usize::from(byte)] += 1;

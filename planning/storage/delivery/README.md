@@ -71,7 +71,7 @@ successful completion. C ABI, Node-API and private and shared Wasm expose the sa
 Workers exercise private Wasm with transfer and ordinary shared buffers and exercise imported Wasm linear memory
 separately. Cargo, C ABI and Node-API can replay verified blocks on bounded native threads while one cursor parses and
 verifies in order. Huffman prefixes and repeated-byte CRC updates use bounded lookup tables on scalar and Wasm builds.
-An architecture-specific BZip2 SIMD kernel and parallel verification remain open.
+BZip2 also uses native and Wasm SIMD for short move-to-front ranks. Parallel block verification remains open.
 
 The gzip reader also works without a host decompression stream. Its restricted TypeScript proof covers a single member
 with optional headers and checks CRC32 and ISIZE at EOF. The ar proof uses an independently produced package with a

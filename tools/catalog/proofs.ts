@@ -1180,6 +1180,24 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "bzip2-mtf-native-simd",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["native_simd", "native_simd_threads"],
+    component: true,
+    scope:
+      "Target SIMD shifts short BZip2 move-to-front ranks. Cargo verifies every rank against rotation, and whole-member tests cover limits, integrity and threaded replay.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "native-simd,threads", "bzip"]],
+  },
+  {
+    id: "bzip2-mtf-wasi-simd",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["wasi_host"],
+    component: true,
+    scope: "Node WASI Preview 1 executes the SIMD move-to-front oracle and whole-member BZip2 reader.",
+    commands: [["node", "tools/catalog/wasi.ts", "alloc", "bzip"]],
+    env: { RUSTFLAGS: "-C target-feature=+simd128" },
+  },
+  {
     id: "bzip2-stream-native",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: ["c_abi", "napi_rs", ...wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"])],
