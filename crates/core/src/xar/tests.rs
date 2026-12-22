@@ -135,12 +135,13 @@ mod index {
     use super::*;
     use std::{cell::RefCell, format, string::String, vec::Vec};
 
+    const BZIP: &[u8] = include_bytes!("../../tests/fixtures/xar/apple-bzip2-sha1.xar");
     const SHA1: &[u8] = include_bytes!("../../tests/fixtures/xar/apple-stored-sha1.xar");
     const SHA512: &[u8] = include_bytes!("../../tests/fixtures/xar/apple-stored-sha512.xar");
 
     #[test]
     fn xar_range_reads_only_header_toc_digest_then_selected_bytes() {
-        for archive in [SHA1, ARCHIVE, SHA512] {
+        for archive in [SHA1, ARCHIVE, SHA512, BZIP] {
             let requests = RefCell::new(Vec::new());
             let mut history = vec![0; 32768];
             let mut index = RangeIndex::open(
@@ -265,6 +266,7 @@ mod index {
         for (archive, checksum, encoding) in [
             (SHA1, Checksum::Sha1, Encoding::Stored),
             (ARCHIVE, Checksum::Sha256, Encoding::Zlib),
+            (BZIP, Checksum::Sha1, Encoding::Bzip),
             (SHA512, Checksum::Sha512, Encoding::Stored),
         ] {
             let mut history = vec![0; 32768];
@@ -356,7 +358,7 @@ mod index {
                     length: 18,
                 },
             ];
-            for archive in [SHA1, ARCHIVE, SHA512] {
+            for archive in [SHA1, ARCHIVE, SHA512, BZIP] {
                 let mut history = vec![0; 32768];
                 let index = Index::open(archive, &mut history, IndexLimits::default()).unwrap();
                 let expected: Vec<_> = selections
@@ -453,6 +455,33 @@ mod index {
                 );
             }
         }
+    }
+
+    #[test]
+    fn xar_bzip_checks_block_integrity_even_without_member_digests() {
+        let mut history = vec![0; 32768];
+        let index = Index::open(BZIP, &mut history, IndexLimits::default()).unwrap();
+        let member = index.heap_offset() + index.entries()[3].data.as_ref().unwrap().range.start as usize;
+        let mut damaged = BZIP.to_vec();
+        // BZh header and block marker precede the stored block CRC.
+        damaged[member + 10] ^= 1;
+        let index = Index::open(&damaged, &mut history, IndexLimits::default()).unwrap();
+        let limits = ReadLimits {
+            verify_checksums: false,
+            ..ReadLimits::default()
+        };
+        let mut preview = [7; 7];
+        assert_eq!(
+            index.read(3, 9..16, &mut preview, &mut history, limits),
+            Err(IndexError::Checksum)
+        );
+        assert_eq!(preview, [7; 7]);
+        let original = Index::open(BZIP, &mut history, IndexLimits::default()).unwrap();
+        assert_eq!(
+            original.read(3, 9..16, &mut preview, &mut history, ReadLimits { blocks: 0, ..limits }),
+            Err(IndexError::Limit)
+        );
+        assert_eq!(preview, [7; 7]);
     }
 
     #[test]

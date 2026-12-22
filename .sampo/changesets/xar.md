@@ -26,4 +26,7 @@ For several ranges in one archive, use `readXarBatch` on Node-API or FFI, or `op
 one index, optionally uses up to four native lanes, and returns ordered receipts after every selection succeeds. Enable
 `{ xarBatch: true }` to load the FFI symbol.
 
+Preview Apple BZip2 members with the same range API. The decoder verifies the full BZip2 stream before returning the
+requested bytes, including on restricted TypeScript hosts.
+
 See the [XAR guide](docs/archive/xar.md) for caller-owned resources, finite work and unsupported profiles.

@@ -82,7 +82,8 @@ describe("Apple-profile XAR1 bounded heap preview", () => {
       expect([...result.bytes]).toEqual([250, 251, 252, 253, 254, 255, 0, 1, 2]);
       expect(result.archived).toBe("pending");
       expect(result.extracted).toBe("pending");
-      expect(result.work.decodedBytes).toBe(object.compression === "none" ? 9 : 768);
+      if (object.compression === "bzip2") expect(result.work.decodedBytes).toBeGreaterThan(768);
+      else expect(result.work.decodedBytes).toBe(object.compression === "none" ? 9 : 768);
       const empty = await archive.read(entry.id, { offset: entry.data!.size, length: 0 });
       expect(empty.archived).toBe("verified");
       expect(empty.work.sourceBytes).toBe(entry.data!.length);
@@ -175,9 +176,36 @@ describe("Apple-profile XAR1 bounded heap preview", () => {
   it("rejects encrypted, inline and unsupported compressed data profiles without a fallback", async () => {
     await expect(open(source(authored(file(data() + "<encryption>aes</encryption>"))))).rejects.toThrow("Encrypted");
     await expect(open(source(authored(file(data("<content>YWJj</content>")))))).rejects.toThrow("transform");
-    const archive = await open(source(authored(file(data("", 3, 3, 0, "application/x-bzip2")))));
+    const archive = await open(source(authored(file(data("", 3, 3, 0, "application/x-unrecognized")))));
     await expect(archive.read(0)).rejects.toThrow("encoding");
   });
+  it("checks BZip2 footer, exact size and codec work before releasing a preview", async () => {
+    const fixtureBzip = fixture.objects.find(({ compression }) => compression === "bzip2")!;
+    const bytes = decodeBase64(fixtureBzip.base64);
+    const index = await open(source(bytes));
+    const member = index.entries.find(({ path }) => path === "hello.txt")!;
+    const extent = member.data!;
+    const packed = bytes.slice(index.heapOffset + extent.offset, index.heapOffset + extent.offset + extent.length);
+    const from = async (input: Uint8Array, size = extent.size) =>
+      await open(source(authored(file(data("", size, input.length, 0, extent.encoding)), input)));
+    const good = await from(packed);
+    const range = { offset: 9, length: 7, verify: false };
+    expect((await good.read(0, range)).bytes).toEqual(encode("XAR ora"));
+    await expect(good.read(0, { ...range, maxDecodedBytes: extent.size })).rejects.toThrow("Decoded byte limit");
+    const wrongSize = await from(packed, extent.size + 1);
+    await expect(wrongSize.read(0, range)).rejects.toThrow("length disagrees");
+    const truncated = await from(packed.slice(0, -1));
+    await expect(truncated.read(0, range)).rejects.toThrow(/(truncated|ended)/i);
+    const trailing = await from(Uint8Array.of(...packed, 0));
+    await expect(trailing.read(0, range)).rejects.toThrow(/(follow|trail)/i);
+    const corrupt = packed.slice();
+    // The BZh header and block marker occupy 10 bytes before the block CRC.
+    corrupt[10] = corrupt[10]! ^ 1;
+    const bad = await from(corrupt);
+    await expect(bad.read(0, range)).rejects.toThrow("CRC mismatch");
+    expect(() => good.source(0)).toThrow("Only stored");
+  });
+
   it("distinguishes digest mismatch, pending, absent and unsupported checksum algorithms", async () => {
     const extra = `<archived-checksum style="sha1">${"00".repeat(20)}</archived-checksum>`;
     const archive = await open(source(authored(file(data(extra)))));

@@ -73,7 +73,7 @@ try {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, bytes, { flag: "wx" });
   }
-  const plans = (["none", "gzip"] as const).flatMap((compression) =>
+  const plans = (["none", "gzip", "bzip2"] as const).flatMap((compression) =>
     (["sha1", "sha256", "sha512"] as const).map((algorithm) => ({ producer: "xar", compression, algorithm }))
   )
     .concat([{ producer: "bsdtar", compression: "gzip", algorithm: "sha1" }]);

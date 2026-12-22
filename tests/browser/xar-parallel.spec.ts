@@ -5,114 +5,120 @@ const fixture = fixtures.objects.find(({ algorithm, compression }) =>
   algorithm === "sha256" && compression === "gzip"
 )!;
 
-for (const variant of ["scalar", "simd"] as const) {
-  for (const delivery of ["raw", "inline", "gzip"] as const) {
-    test(`XAR batches four selections in one ${variant} shared arena via ${delivery}`, async ({ page }) => {
-      await page.goto("/tests/browser/fixtures/xz.html");
-      const result = await page.evaluate(async ({ base64, variant, delivery }) => {
-        const { compileEmbeddedSharedWasm, compileSharedWasm, readSharedXarBatch } = await import(
-          "/src/native/shared.ts" as string
-        ) as typeof import("../../src/native/shared.ts");
-        const module = delivery === "raw"
-          ? await compileSharedWasm(await fetch(`/src/native/shared/opfs${variant === "simd" ? "-simd" : ""}.wasm`))
-          : await compileEmbeddedSharedWasm(variant, delivery);
-        const bytes = Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0));
-        const ranges = [
-          { path: "hello.txt", offset: 9, length: 7 },
-          { path: "nested/data.bin", offset: 252, length: 8 },
-          { path: "empty", offset: 0, length: 0 },
-          { path: "hello.txt", offset: 0, length: 8 },
-        ];
-        interface LaneType {
-          readonly memory: WebAssembly.Memory;
-          readonly input: number;
-          readonly stack: number;
-          readonly tls: number;
-          readonly path: number;
-          readonly output: number;
-          readonly receipt: number;
-          readonly state: number;
-        }
-        const lanes: LaneType[] = [];
-        const delivered: number[] = [];
-        const releaseFirst = Promise.withResolvers<void>();
-        let opened = 0;
-        let retired = 0;
-        const results = await readSharedXarBatch(bytes, ranges, {
-          module,
-          createWorker() {
-            const index = opened++;
-            const worker = new Worker("/tests/browser/fixtures/xar.worker.ts?backend=shared-wasm", { type: "module" });
-            const target = new EventTarget();
-            worker.addEventListener("error", () => target.dispatchEvent(new Event("error")));
-            worker.addEventListener("messageerror", () => target.dispatchEvent(new Event("messageerror")));
-            worker.addEventListener("message", async ({ data }) => {
-              if (index === 0) await releaseFirst.promise;
-              delivered.push(index);
-              target.dispatchEvent(new MessageEvent("message", { data }));
-              if (delivered.length === ranges.length - 1) releaseFirst.resolve();
-            });
-            return {
-              addEventListener: target.addEventListener.bind(target),
-              removeEventListener: target.removeEventListener.bind(target),
-              postMessage(job: unknown) {
-                lanes.push(job as LaneType);
-                worker.postMessage(job);
-              },
-              terminate() {
-                retired++;
-                releaseFirst.resolve();
-                worker.terminate();
-              },
-            };
-          },
+const bzip = fixtures.objects.find(({ compression }) => compression === "bzip2")!;
+
+for (const member of [fixture, bzip]) {
+  for (const variant of ["scalar", "simd"] as const) {
+    for (const delivery of ["raw", "inline", "gzip"] as const) {
+      test(`XAR ${member.compression} batches four selections in one ${variant} shared arena via ${delivery}`, async ({ page }) => {
+        await page.goto("/tests/browser/fixtures/xz.html");
+        const result = await page.evaluate(async ({ base64, variant, delivery }) => {
+          const { compileEmbeddedSharedWasm, compileSharedWasm, readSharedXarBatch } = await import(
+            "/src/native/shared.ts" as string
+          ) as typeof import("../../src/native/shared.ts");
+          const module = delivery === "raw"
+            ? await compileSharedWasm(await fetch(`/src/native/shared/opfs${variant === "simd" ? "-simd" : ""}.wasm`))
+            : await compileEmbeddedSharedWasm(variant, delivery);
+          const bytes = Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0));
+          const ranges = [
+            { path: "hello.txt", offset: 9, length: 7 },
+            { path: "nested/data.bin", offset: 252, length: 8 },
+            { path: "empty", offset: 0, length: 0 },
+            { path: "hello.txt", offset: 0, length: 8 },
+          ];
+          interface LaneType {
+            readonly memory: WebAssembly.Memory;
+            readonly input: number;
+            readonly stack: number;
+            readonly tls: number;
+            readonly path: number;
+            readonly output: number;
+            readonly receipt: number;
+            readonly state: number;
+          }
+          const lanes: LaneType[] = [];
+          const delivered: number[] = [];
+          const releaseFirst = Promise.withResolvers<void>();
+          let opened = 0;
+          let retired = 0;
+          const results = await readSharedXarBatch(bytes, ranges, {
+            module,
+            createWorker() {
+              const index = opened++;
+              const worker = new Worker("/tests/browser/fixtures/xar.worker.ts?backend=shared-wasm", {
+                type: "module",
+              });
+              const target = new EventTarget();
+              worker.addEventListener("error", () => target.dispatchEvent(new Event("error")));
+              worker.addEventListener("messageerror", () => target.dispatchEvent(new Event("messageerror")));
+              worker.addEventListener("message", async ({ data }) => {
+                if (index === 0) await releaseFirst.promise;
+                delivered.push(index);
+                target.dispatchEvent(new MessageEvent("message", { data }));
+                if (delivered.length === ranges.length - 1) releaseFirst.resolve();
+              });
+              return {
+                addEventListener: target.addEventListener.bind(target),
+                removeEventListener: target.removeEventListener.bind(target),
+                postMessage(job: unknown) {
+                  lanes.push(job as LaneType);
+                  worker.postMessage(job);
+                },
+                terminate() {
+                  retired++;
+                  releaseFirst.resolve();
+                  worker.terminate();
+                },
+              };
+            },
+          });
+          return {
+            receipts: results.map(({ bytes, ...receipt }) => ({ bytes: Array.from(bytes), ...receipt })),
+            distinctOutputs: new Set(results.map(({ bytes }) => bytes.buffer)).size,
+            oneArchive: lanes.every((lane) => lane.memory === lanes[0]?.memory && lane.input === lanes[0]?.input),
+            distinctRegions: (["stack", "tls", "path", "output", "receipt", "state"] as const)
+              .every((field) => new Set(lanes.map((lane) => lane[field])).size === ranges.length),
+            sourceAttached: bytes.length,
+            opened,
+            retired,
+            firstRequestDeliveredLast: delivered.at(-1) === 0,
+          };
+        }, { base64: member.base64, variant, delivery });
+        expect(result).toEqual({
+          receipts: [
+            {
+              bytes: [88, 65, 82, 32, 111, 114, 97],
+              packedBytes: member.compression === "bzip2" ? 62 : 28,
+              decodedBytes: 20,
+              archived: "verified",
+              extracted: "verified",
+            },
+            {
+              bytes: [252, 253, 254, 255, 0, 1, 2, 3],
+              packedBytes: member.compression === "bzip2" ? 493 : 284,
+              decodedBytes: 768,
+              archived: "verified",
+              extracted: "verified",
+            },
+            { bytes: [], packedBytes: 0, decodedBytes: 0, archived: "not-provided", extracted: "not-provided" },
+            {
+              bytes: [97, 117, 116, 104, 111, 114, 101, 100],
+              packedBytes: member.compression === "bzip2" ? 62 : 28,
+              decodedBytes: 20,
+              archived: "verified",
+              extracted: "verified",
+            },
+          ],
+          distinctOutputs: 4,
+          oneArchive: true,
+          distinctRegions: true,
+          sourceAttached: atob(member.base64).length,
+          opened: 4,
+          retired: 4,
+          firstRequestDeliveredLast: true,
         });
-        return {
-          receipts: results.map(({ bytes, ...receipt }) => ({ bytes: Array.from(bytes), ...receipt })),
-          distinctOutputs: new Set(results.map(({ bytes }) => bytes.buffer)).size,
-          oneArchive: lanes.every((lane) => lane.memory === lanes[0]?.memory && lane.input === lanes[0]?.input),
-          distinctRegions: (["stack", "tls", "path", "output", "receipt", "state"] as const)
-            .every((field) => new Set(lanes.map((lane) => lane[field])).size === ranges.length),
-          sourceAttached: bytes.length,
-          opened,
-          retired,
-          firstRequestDeliveredLast: delivered.at(-1) === 0,
-        };
-      }, { base64: fixture.base64, variant, delivery });
-      expect(result).toEqual({
-        receipts: [
-          {
-            bytes: [88, 65, 82, 32, 111, 114, 97],
-            packedBytes: 28,
-            decodedBytes: 20,
-            archived: "verified",
-            extracted: "verified",
-          },
-          {
-            bytes: [252, 253, 254, 255, 0, 1, 2, 3],
-            packedBytes: 284,
-            decodedBytes: 768,
-            archived: "verified",
-            extracted: "verified",
-          },
-          { bytes: [], packedBytes: 0, decodedBytes: 0, archived: "not-provided", extracted: "not-provided" },
-          {
-            bytes: [97, 117, 116, 104, 111, 114, 101, 100],
-            packedBytes: 28,
-            decodedBytes: 20,
-            archived: "verified",
-            extracted: "verified",
-          },
-        ],
-        distinctOutputs: 4,
-        oneArchive: true,
-        distinctRegions: true,
-        sourceAttached: 1368,
-        opened: 4,
-        retired: 4,
-        firstRequestDeliveredLast: true,
       });
-    });
+    }
   }
 }
 

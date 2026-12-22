@@ -17,3 +17,8 @@ The same receipt provides `apple-stored-sha1.xar` and `apple-stored-sha512.xar` 
 
 The index test opens all three originals and compares the selected decoded members with the authored bytes recorded in
 the receipt. It verifies the compressed TOC digest and both stored and decoded member checksums.
+
+`apple-bzip2-sha1.xar` comes from the `bzip2` and `sha1` record in the independent receipt. Its SHA-256 is
+`26ed64897e69c7bfcfa1e10e173f2d03fef5ca822d146a4cf422c81ac94a7c2f`. Apple `xar` and `bsdtar` both extracted the full
+original files. The archive labels the 62-byte encoded `hello.txt` member `application/x-bzip2`. Its decoded content is
+the 20-byte text in the same independent receipt.

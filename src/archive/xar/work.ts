@@ -3,6 +3,7 @@ import { assertAtMost, FormatBudget } from "../../format/budget.ts";
 import type { XmlElement } from "@std/xml/types";
 import type { ByteSource } from "../../source.ts";
 import { close } from "../../close.ts";
+import { createBzipDecoder } from "../../codec/bzip/mod.ts";
 import { decompressStream } from "../../codec/native.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import type { FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
@@ -160,14 +161,54 @@ export async function inflate(bytes: Uint8Array, size: number, signal?: AbortSig
       controller.enqueue(chunk);
     },
   }, { highWaterMark: 0 });
-  const output = new Uint8Array(size);
-  const reader = decompressStream(input, "deflate", {
+  return await exact(
+    decompressStream(input, "deflate", {
+      ...(signal ? { signal } : {}),
+      maxSourceBytes: bytes.length,
+      maxDecodedBytes: size,
+      maxOutputBytes: size,
+      maxRequests: Math.ceil(bytes.length / 65536) + 1,
+    }),
+    size,
+  );
+}
+
+/** Decode a private BZip2 extent and charge its transform and replay work to the archive call. */
+export async function unbzip(
+  bytes: Uint8Array,
+  size: number,
+  work: XarBudget,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const decoder = createBzipDecoder({
+    size: bytes.length,
+    stability: "immutable",
+    async read(offset, count) {
+      return bytes.subarray(offset, offset + count);
+    },
+  }, {
     ...(signal ? { signal } : {}),
     maxSourceBytes: bytes.length,
-    maxDecodedBytes: size,
+    maxDecodedBytes: Math.min(64 * 1024 * 1024, work.limits.maxDecodedBytes - work.inspect().decodedBytes),
     maxOutputBytes: size,
-    maxRequests: Math.ceil(bytes.length / 65536) + 1,
-  }).getReader();
+    ledger: {
+      reserve(kind, count) {
+        if (kind === "decodedBytes") work.decoded(count);
+      },
+      inspect: () => work.inspect(),
+    },
+  });
+  return await exact(decoder.stream, size, decoder.finished);
+}
+
+/** Keep decoded bytes private and join the codec before returning the admitted allocation. */
+async function exact(
+  stream: ReadableStream<Uint8Array>,
+  size: number,
+  finished?: Promise<unknown>,
+): Promise<Uint8Array> {
+  const output = new Uint8Array(size);
+  const reader = stream.getReader();
   let done = false, readFailed = false;
   let used = 0;
   try {
@@ -187,10 +228,15 @@ export async function inflate(bytes: Uint8Array, size: number, signal?: AbortSig
       output.set(next.value, used);
       used += next.value.length;
     }
+    if (finished) await finished;
     if (used !== size) throw invalid("XAR decoded length disagrees with TOC.");
   } catch (error) {
     await close([async () => {
       if (!done && !readFailed) await reader.cancel(error);
+    }, async () => {
+      await finished?.catch((reason) => {
+        if (reason !== error) throw reason;
+      });
     }, () => reader.releaseLock()], [error]);
     throw error;
   }

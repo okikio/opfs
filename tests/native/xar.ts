@@ -27,10 +27,11 @@ export async function xarIndexEquivalence(indexXar: XarIndex): Promise<void> {
 /** Compare exact bytes, work counts, and integrity refusals. */
 export async function xarEquivalence(read: XarRead): Promise<void> {
   for (
-    const [name, stored] of [
-      ["apple-gzip-sha256.xar", false],
-      ["apple-stored-sha1.xar", true],
-      ["apple-stored-sha512.xar", true],
+    const [name, stored, packed] of [
+      ["apple-gzip-sha256.xar", false, 28],
+      ["apple-bzip2-sha1.xar", false, 62],
+      ["apple-stored-sha1.xar", true, 20],
+      ["apple-stored-sha512.xar", true, 20],
     ] as const
   ) {
     const archive = await readFile(new URL(`../../crates/core/tests/fixtures/xar/${name}`, import.meta.url));
@@ -38,14 +39,14 @@ export async function xarEquivalence(read: XarRead): Promise<void> {
     wrapped.set(archive, 1);
     expect(read(wrapped.subarray(1, -1), "hello.txt", 9, 7)).toEqual({
       bytes: new TextEncoder().encode("XAR ora"),
-      packedBytes: stored ? 20 : 28,
+      packedBytes: packed,
       decodedBytes: 20,
       archived: "verified",
       extracted: "verified",
     });
     const unchecked = read(archive, "hello.txt", 9, 7, { verify: false });
     expect(unchecked.archived).toBe("pending");
-    expect(unchecked.packedBytes).toBe(stored ? 7 : 28);
+    expect(unchecked.packedBytes).toBe(stored ? 7 : packed);
     expect(read(archive, "empty", 0, 0).bytes).toHaveLength(0);
     expect(() => read(archive, "missing", 0, 1)).toThrow(RangeError);
     const damaged = Uint8Array.from(archive);
@@ -63,7 +64,7 @@ export async function xarBatchEquivalence(read: XarBatchRead, serial: XarRead): 
     { path: "nested/data.bin", offset: 254, length: 5 },
     { path: "hello.txt", offset: 9, length: 7 },
   ];
-  for (const name of ["apple-gzip-sha256.xar", "apple-stored-sha512.xar"]) {
+  for (const name of ["apple-gzip-sha256.xar", "apple-stored-sha512.xar", "apple-bzip2-sha1.xar"]) {
     const original = await readFile(new URL(`../../crates/core/tests/fixtures/xar/${name}`, import.meta.url));
     const wrapped = new Uint8Array(original.length + 8);
     wrapped.set(original, 3);

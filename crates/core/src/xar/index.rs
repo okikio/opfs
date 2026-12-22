@@ -56,6 +56,8 @@ impl Default for IndexLimits {
 pub enum IndexError {
     /// The fixed header or zlib frame was refused.
     Frame(Error),
+    /// BZip2 member framing or transform failed.
+    Bzip(crate::bzip::stream::Error),
     /// An XML syntax, hierarchy, or field error.
     Xml,
     /// An unsupported XML or archive feature.
@@ -81,6 +83,8 @@ pub enum Encoding {
     Stored,
     /// Apple's application/x-gzip label uses an RFC 1950 zlib frame.
     Zlib,
+    /// Apple's application/x-bzip2 label carries one BZip2 member.
+    Bzip,
     /// A method whose payload format is outside this reader's profile.
     Other(String),
 }
@@ -435,6 +439,7 @@ impl Builder {
                 Encoding::Stored
             }
             Some("application/x-gzip") => Encoding::Zlib,
+            Some("application/x-bzip2") => Encoding::Bzip,
             Some(label) => Encoding::Other(label.into()),
         };
         Ok(Data {

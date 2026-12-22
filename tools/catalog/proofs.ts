@@ -1856,7 +1856,7 @@ export const proofs: readonly ProofType[] = [
     ...restricted(
       "xar-ts",
       ["archive-xar"],
-      "Apple-profile XAR index and member reads with zlib TOCs and members beyond 64 KiB, including trailer and member integrity.",
+      "Apple-profile XAR index and member reads with zlib TOCs, zlib and BZip2 members, and complete codec trailer and member integrity checks.",
       "tests/archive/xar.test.ts",
     ),
     component: true,
@@ -1873,8 +1873,17 @@ export const proofs: readonly ProofType[] = [
     id: "xar-index-cargo",
     records: ["archive-xar"],
     lanes: ["cargo_scalar"],
-    scope: "Apple XAR1 indexes, verified TOC checksums and selected stored and zlib member reads from native archives.",
+    scope:
+      "Apple XAR1 indexes, verified TOC checksums and selected stored, zlib and BZip2 member reads from native archives.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "xar", "xar_index"]],
+  },
+  {
+    id: "xar-bzip-integrity",
+    records: ["archive-xar"],
+    lanes: ["cargo_scalar"],
+    component: true,
+    scope: "Apple BZip2 members verify embedded block CRCs even when optional XAR member digests are disabled.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "xar", "xar_bzip"]],
   },
   {
     id: "xar-range-cargo",
@@ -1893,7 +1902,7 @@ export const proofs: readonly ProofType[] = [
     lanes: [lane],
     component: true,
     scope:
-      "Native Cargo batch reads reuse one verified index and match serial receipts across up to four lanes. Tests cover aggregate admission, checksum failure ordering, and stored and zlib members.",
+      "Native Cargo batch reads reuse one verified index and match serial receipts across up to four lanes. Tests cover aggregate admission, checksum failure ordering, and stored, zlib and BZip2 members.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", features, "xar_parallel"]],
   })),
   {
@@ -1966,7 +1975,7 @@ export const proofs: readonly ProofType[] = [
     lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
     component: true,
     scope:
-      "Private scalar and SIMD Wasm index and read verified XAR ranges from file, inline and gzip artifacts in Node and browsers.",
+      "Private scalar and SIMD Wasm index and read verified zlib and BZip2 XAR ranges from file, inline and gzip artifacts in Node and browsers.",
     commands: [
       ["node", "--test", "tests/native/xar.test.ts"],
       ["mise", "run", "test:browser", "--", "xar.spec.ts"],
@@ -1987,7 +1996,7 @@ export const proofs: readonly ProofType[] = [
     ],
     component: true,
     scope:
-      "Browsers read a verified XAR member in dedicated Workers with restricted TypeScript, private Wasm over both transports, and one lane using imported shared Wasm memory. Failures retire the Worker.",
+      "Browsers read verified zlib and BZip2 XAR members in dedicated Workers with restricted TypeScript, private Wasm over both transports, and one lane using imported shared Wasm memory. Failures retire the Worker.",
     commands: [["mise", "run", "test:browser", "--", "xar-worker.spec.ts"]],
   },
   {

@@ -68,14 +68,17 @@ them into a claim about the entire archive. SHA-1 is supported for format intero
 authenticity mechanism. Unknown member digest labels remain inert metadata; verification refuses them before member I/O.
 Explicit `verify: false` leaves their status pending. MD5 verification is not implemented.
 
-Heap `offset` and `length` identify stored bytes; `size` is the decoded length. Stored `application/octet-stream` data
-requires equal stored/decoded lengths. Native XAR's `application/x-gzip` member encoding uses a zlib stream. When
-`DecompressionStream` is available, XAR uses it for the TOC and compressed members. On restricted runtimes, the
-TypeScript fallback reads one zlib stream without a preset dictionary and checks Adler-32 before releasing selected
-bytes. The TOC and member policies apply to both codecs. A partial read of a compressed member still admits and decodes
-the full member before returning the selected range. Bzip2, LZMA, encryption, inline content, and whole-heap transforms
-have no read implementation. Recognized transform declarations fail explicitly. Unsupported member codecs can be indexed
-but cannot be read. No codec SDK or fallback dependency is acquired.
+Heap `offset` and `length` identify stored bytes, and `size` is the decoded length. Stored `application/octet-stream`
+data requires equal stored and decoded lengths. Apple's `application/x-gzip` members carry zlib streams. XAR uses
+`DecompressionStream` for zlib when available. On restricted runtimes the TypeScript decoder verifies the zlib trailer
+and reads without a preset dictionary.
+
+Apple's `application/x-bzip2` members carry one BZip2 stream. The portable TypeScript and Rust readers verify block and
+stream CRCs and require exact decoded size and physical EOF. These checks apply even with `verify: false`, which
+controls the separate XAR member digests. The TypeScript reader charges BZip2 transform and replay work to the read's
+decoded budget. The Rust reader also caps BZip2 block count, scratch memory, intermediate bytes, and decoder steps. A
+compressed preview decodes the entire member before returning the requested bytes. BZip2 members remain outside the
+random-access source API. LZMA, encryption, inline content, and whole-heap transforms remain open format profiles.
 
 File IDs and logical paths must be unique. Names are single UTF8 components; empty names, dot components, slash,
 backslash, control characters, and encoded-name attributes are refused. Paths are metadata, never host destinations.

@@ -19,7 +19,7 @@ static size_t selection(uint8_t *record, const char *path, uint8_t offset, uint8
     return 16 + strlen(path);
 }
 
-static void batch(const uint8_t *archive, size_t length, int stored) {
+static void batch(const uint8_t *archive, size_t length, uint32_t packed) {
     uint8_t request[96] = {3};
     size_t size = 4;
     size += selection(request + size, "hello.txt", 9, 7);
@@ -40,7 +40,7 @@ static void batch(const uint8_t *archive, size_t length, int stored) {
     request[20] = 'h';
     for (size_t i = 0; i < sizeof output; ++i) assert(output[i] == 17);
     assert(opfs_xar_batch(archive, length, request, size, 4, 0, output, sizeof output) == OPFS_XAR_OK);
-    assert(count(output) == (stored ? 20u : 28u));
+    assert(count(output) == packed);
     assert(output[12] == 2 && output[13] == 2);
     assert(memcmp(output + 16, "XAR ora", 7) == 0);
     assert(count(output + 23 + 8) == 0 && output[23 + 12] == 0);
@@ -49,7 +49,7 @@ static void batch(const uint8_t *archive, size_t length, int stored) {
     assert(memcmp(output + 55, expected, sizeof expected) == 0);
 }
 
-static void verify(const char *filename, int stored) {
+static void verify(const char *filename, int stored, uint32_t packed) {
     uint8_t archive[4096];
     FILE *input = fopen(filename, "rb");
     assert(input != NULL);
@@ -67,7 +67,7 @@ static void verify(const char *filename, int stored) {
     assert(memcmp(index, "XARI", 4) == 0 && count(index + 4) == 1);
     assert(count(index + 16) == 4 && index[index_size] == 17);
 
-    batch(archive, length, stored);
+    batch(archive, length, packed);
 
     const uint8_t path[] = "hello.txt";
     uint8_t output[7];
@@ -75,7 +75,7 @@ static void verify(const char *filename, int stored) {
     assert(opfs_xar_read(archive, length, path, sizeof path - 1, 9,
                          output, sizeof output, 0, receipt) == OPFS_XAR_OK);
     assert(memcmp(output, "XAR ora", sizeof output) == 0);
-    assert(count(receipt) == (stored ? 20u : 28u));
+    assert(count(receipt) == packed);
     assert(count(receipt + 4) == 20 && count(receipt + 8) == sizeof output);
     assert(receipt[12] == 2 && receipt[13] == 2);
     assert(receipt[14] == 0 && receipt[15] == 0);
@@ -83,7 +83,7 @@ static void verify(const char *filename, int stored) {
     assert(opfs_xar_read(archive, length, path, sizeof path - 1, 9,
                          output, sizeof output, OPFS_XAR_SKIP_MEMBER_CHECKSUMS, receipt) == OPFS_XAR_OK);
     assert(memcmp(output, "XAR ora", sizeof output) == 0);
-    assert(count(receipt) == (stored ? 7u : 28u));
+    assert(count(receipt) == (stored ? 7u : packed));
     assert(count(receipt + 4) == (stored ? 7u : 20u));
     assert(receipt[12] == 1 && receipt[13] == 1);
 
@@ -114,10 +114,11 @@ static void verify(const char *filename, int stored) {
 }
 
 int main(int argc, char **argv) {
-    assert(argc == 4);
-    verify(argv[1], 0);
-    verify(argv[2], 1);
-    verify(argv[3], 1);
-    puts("XAR C ABI verified three Apple archives");
+    assert(argc == 5);
+    verify(argv[1], 0, 28);
+    verify(argv[2], 1, 20);
+    verify(argv[3], 1, 20);
+    verify(argv[4], 0, 62);
+    puts("XAR C ABI verified four Apple archives");
     return 0;
 }

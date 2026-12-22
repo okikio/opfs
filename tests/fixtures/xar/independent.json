@@ -251,6 +251,40 @@
         }
       ],
       "nativeExtractExact": true
+    },
+    {
+      "producer": "xar",
+      "compression": "bzip2",
+      "algorithm": "sha1",
+      "base64": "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",
+      "sha256": "26ed64897e69c7bfcfa1e10e173f2d03fef5ca822d146a4cf422c81ac94a7c2f",
+      "oracle": {
+        "headerBytes": 28,
+        "checksumCode": 1,
+        "tocBytes": 3486,
+        "memberChecksumWalk": false
+      },
+      "bsdtar": [
+        {
+          "path": "hello.txt",
+          "exitCode": 0,
+          "stderr": "",
+          "exact": true
+        },
+        {
+          "path": "nested/data.bin",
+          "exitCode": 0,
+          "stderr": "",
+          "exact": true
+        },
+        {
+          "path": "empty",
+          "exitCode": 0,
+          "stderr": "",
+          "exact": true
+        }
+      ],
+      "nativeExtractExact": true
     }
   ]
 }

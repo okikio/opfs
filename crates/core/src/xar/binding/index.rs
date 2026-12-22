@@ -77,6 +77,7 @@ impl Packet {
         let encoding = match &data.encoding {
             Encoding::Stored => "application/octet-stream",
             Encoding::Zlib => "application/x-gzip",
+            Encoding::Bzip => "application/x-bzip2",
             Encoding::Other(label) => label,
         };
         self.field(encoding.as_bytes())?;

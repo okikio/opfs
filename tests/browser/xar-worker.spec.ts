@@ -73,46 +73,50 @@ test("XAR workers retire on refusal, timeout and cancellation", async ({ page })
   expect(results).toEqual([...modes, ...modes]);
 });
 
-for (const variant of ["portable", "scalar", "simd"] as const) {
-  for (const delivery of variant === "portable" ? ["inline"] as const : ["raw", "inline", "gzip"] as const) {
-    for (const transport of ["transfer", "shared"] as const) {
-      test(`reads XAR in a ${variant} ${delivery} Worker over ${transport}`, async ({ page }) => {
-        await page.goto("/tests/browser/fixtures/xz.html");
-        const result = await page.evaluate(async ({ base64, variant, delivery, transport }) => {
-          const { readXarWorker } = await import(
-            "/src/archive/xar/mod.ts" as string
-          ) as typeof import("../../src/archive/xar/mod.ts");
-          const bytes = Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0));
-          let retired = 0;
-          const result = await readXarWorker(bytes, "hello.txt", 9, 7, {
-            transport,
-            createWorker() {
-              const backend = variant === "portable" ? "portable" : "wasm";
-              const worker = new Worker(
-                `/tests/browser/fixtures/xar.worker.ts?backend=${backend}&variant=${variant}&delivery=${delivery}`,
-                { type: "module" },
-              );
-              return {
-                addEventListener: worker.addEventListener.bind(worker),
-                removeEventListener: worker.removeEventListener.bind(worker),
-                postMessage: worker.postMessage.bind(worker),
-                terminate() {
-                  retired++;
-                  worker.terminate();
-                },
-              };
-            },
-          });
-          return {
-            text: new TextDecoder().decode(result.bytes),
-            archived: result.archived,
-            extracted: result.extracted,
-            original: bytes.length,
-            retired,
-          };
-        }, { base64: archive.base64, variant, delivery, transport });
-        expect(result).toEqual(expected);
-      });
+const bzip = fixtures.objects.find(({ compression }) => compression === "bzip2")!;
+
+for (const member of [archive, bzip]) {
+  for (const variant of ["portable", "scalar", "simd"] as const) {
+    for (const delivery of variant === "portable" ? ["inline"] as const : ["raw", "inline", "gzip"] as const) {
+      for (const transport of ["transfer", "shared"] as const) {
+        test(`reads XAR ${member.compression} in a ${variant} ${delivery} Worker over ${transport}`, async ({ page }) => {
+          await page.goto("/tests/browser/fixtures/xz.html");
+          const result = await page.evaluate(async ({ base64, variant, delivery, transport }) => {
+            const { readXarWorker } = await import(
+              "/src/archive/xar/mod.ts" as string
+            ) as typeof import("../../src/archive/xar/mod.ts");
+            const bytes = Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0));
+            let retired = 0;
+            const result = await readXarWorker(bytes, "hello.txt", 9, 7, {
+              transport,
+              createWorker() {
+                const backend = variant === "portable" ? "portable" : "wasm";
+                const worker = new Worker(
+                  `/tests/browser/fixtures/xar.worker.ts?backend=${backend}&variant=${variant}&delivery=${delivery}`,
+                  { type: "module" },
+                );
+                return {
+                  addEventListener: worker.addEventListener.bind(worker),
+                  removeEventListener: worker.removeEventListener.bind(worker),
+                  postMessage: worker.postMessage.bind(worker),
+                  terminate() {
+                    retired++;
+                    worker.terminate();
+                  },
+                };
+              },
+            });
+            return {
+              text: new TextDecoder().decode(result.bytes),
+              archived: result.archived,
+              extracted: result.extracted,
+              original: bytes.length,
+              retired,
+            };
+          }, { base64: member.base64, variant, delivery, transport });
+          expect(result).toEqual({ ...expected, original: atob(member.base64).length });
+        });
+      }
     }
   }
 }

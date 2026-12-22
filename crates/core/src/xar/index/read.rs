@@ -3,7 +3,7 @@
 use alloc::borrow::Cow;
 use core::ops::Range;
 
-use crate::deflate;
+use crate::{bzip::stream as bzip, deflate};
 
 use super::{
     Catalog, Data, Digest, Encoding, Error, Index, IndexError, SourceError, matches_digest, source, xml::extent,
@@ -16,7 +16,7 @@ pub struct ReadLimits {
     pub packed: usize,
     /// Maximum decoded bytes, including bytes outside the selected range.
     pub decoded: usize,
-    /// Maximum DEFLATE blocks in a compressed member.
+    /// Maximum codec blocks in a compressed member.
     pub blocks: usize,
     /// Maximum bytes under either single checksum scope.
     pub verify: usize,
@@ -136,7 +136,7 @@ impl Catalog {
         if matches!(data.encoding, Encoding::Other(_)) {
             return Err(IndexError::Profile);
         }
-        let complete = data.encoding == Encoding::Zlib
+        let complete = data.encoding != Encoding::Stored
             || (limits.verify_checksums && (data.archived.is_some() || data.extracted.is_some()));
         let stored = if complete {
             data.range.clone()
@@ -195,26 +195,33 @@ impl ReadPlan<'_> {
         }
 
         let mut scratch;
-        let bytes = if data.encoding == Encoding::Zlib {
-            scratch = alloc::vec![0; self.decoded];
-            let written = deflate::decode(
-                deflate::Format::Zlib,
-                &packed,
-                &mut scratch,
-                history,
-                deflate::Limits {
-                    input_bytes: self.packed,
-                    output_bytes: self.decoded,
-                    blocks: self.limits.blocks,
-                },
-            )
-            .map_err(|error| IndexError::Frame(Error::Deflate(error)))?;
-            if written != self.decoded {
-                return Err(IndexError::Frame(Error::Size).into());
+        let bytes = match data.encoding {
+            Encoding::Stored => packed.as_ref(),
+            Encoding::Zlib => {
+                scratch = alloc::vec![0; self.decoded];
+                let written = deflate::decode(
+                    deflate::Format::Zlib,
+                    &packed,
+                    &mut scratch,
+                    history,
+                    deflate::Limits {
+                        input_bytes: self.packed,
+                        output_bytes: self.decoded,
+                        blocks: self.limits.blocks,
+                    },
+                )
+                .map_err(|error| IndexError::Frame(Error::Deflate(error)))?;
+                if written != self.decoded {
+                    return Err(IndexError::Frame(Error::Size).into());
+                }
+                scratch.as_slice()
             }
-            scratch.as_slice()
-        } else {
-            packed.as_ref()
+            Encoding::Bzip => {
+                scratch = alloc::vec![0; self.decoded];
+                decode_bzip(&packed, &mut scratch, self.limits.blocks)?;
+                scratch.as_slice()
+            }
+            Encoding::Other(_) => return Err(IndexError::Profile.into()),
         };
         if verify {
             check(data.extracted.as_ref(), bytes)?;
@@ -265,6 +272,35 @@ fn pending(digest: Option<&Digest>) -> ChecksumStatus {
         ChecksumStatus::Pending
     } else {
         ChecksumStatus::Absent
+    }
+}
+
+/// Validate a complete BZip2 stream in private output, including physical EOF.
+fn decode_bzip(input: &[u8], output: &mut [u8], blocks: usize) -> Result<(), IndexError> {
+    let mut limits = bzip::Limits::default();
+    limits.blocks = blocks.min(limits.blocks as usize) as u32;
+    limits.input_bytes = input.len() as u64;
+    limits.output_bytes = output.len() as u64;
+    let status = |error| match error {
+        bzip::Error::Budget => IndexError::Limit,
+        bzip::Error::BlockChecksum | bzip::Error::StreamChecksum => IndexError::Checksum,
+        _ => IndexError::Bzip(error),
+    };
+    let mut decoder = bzip::Decoder::new(limits).map_err(status)?;
+    let (mut read, mut written) = (0, 0);
+    loop {
+        let step = decoder
+            .step(&input[read..], &mut output[written..], true)
+            .map_err(status)?;
+        read += step.read;
+        written += step.written;
+        match step.need {
+            bzip::Need::Done if written == output.len() => return Ok(()),
+            bzip::Need::Done => return Err(Error::Size.into()),
+            bzip::Need::Block { bytes } if bytes > (output.len() - written) as u64 => return Err(Error::Size.into()),
+            bzip::Need::Input => return Err(IndexError::Bzip(bzip::Error::Truncated)),
+            _ => {}
+        }
     }
 }
 
