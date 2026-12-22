@@ -218,6 +218,13 @@ selection on its own stack. The host publishes input and checks atomic completio
 Both Worker APIs own termination after success, refusal, timeout, or abort. Aborting discards the in-flight result and,
 for shared Wasm, drops the arena.
 
+Use `indexXarWorker(archive, options)` with the same portable or private Wasm Worker factory to list entries before
+selecting a read. Use `indexSharedXar(archive, options)` with the imported-memory factory. Both return verified TOC
+metadata, the absolute heap base, and heap-relative member and attribute extents. Member payloads are left unread. Run
+the index and each subsequent selection with a fresh dedicated Worker. The portable backend uses the supplied digest
+capability. The shared Wasm backend publishes one bounded index packet and copies its written prefix before decoding the
+result.
+
 Use `readSharedXarBatch(archive, ranges, options)` for one to four selections from the same archive. Each range has
 `path`, `offset`, and `length` fields. The batch limits combined output to 16 MiB, shares one immutable archive
 snapshot, and gives each Worker its own stack, path, output, and receipt. Each lane still opens and verifies its own

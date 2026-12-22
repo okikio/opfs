@@ -11,3 +11,6 @@ checksums separately. The [XAR guide](docs/archive/xar.md) shows the caller and 
 `readSharedXarBatch` reads up to four selections from one snapshot in a shared Wasm arena. The caller gets owned results
 in request order after every lane succeeds. A timeout, abort, or read failure retires the batch and returns no partial
 results.
+
+Use `indexXarWorker` or `indexSharedXar` to discover paths, heap-relative extents, and checksum declarations in a
+dedicated Worker before requesting member bytes.

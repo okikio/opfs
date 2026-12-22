@@ -32,7 +32,11 @@ export interface XarEntryType {
   /** Checksums of the stored and the extracted data, when the table gives them. */
   readonly checksums?: { readonly archived?: XarChecksumType; readonly extracted?: XarChecksumType };
   /** Extended attributes and the location of each value. */
-  readonly attributes: readonly { readonly name: string; readonly extent: XarExtentType }[];
+  readonly attributes: readonly {
+    readonly name: string;
+    readonly extent: XarExtentType;
+    readonly checksums?: XarEntryType["checksums"];
+  }[];
 }
 
 /** Finite TOC admission happens before native decode or XML tree construction. */
@@ -95,8 +99,10 @@ export interface XarArchive {
   readonly profile: "apple-v1";
   /** Entries in the order of the file. */
   readonly entries: readonly XarEntryType[];
+  /** Absolute byte offset of the heap, the base of entry and attribute extents. */
+  readonly heapOffset: number;
   /** Checksum of the table of contents and the result of its check. */
-  readonly toc: { readonly checksum: string; readonly status: XarChecksumStatusType };
+  readonly toc: { readonly checksum: "none" | "sha1" | "sha256" | "sha512"; readonly status: XarChecksumStatusType };
   /** Identity and stability of the byte source. */
   readonly provenance: {
     readonly identity?: string;

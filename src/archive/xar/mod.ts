@@ -6,7 +6,7 @@ import { assertExtent } from "../../source.ts";
 import { parseXmlRoot } from "../../xml.ts";
 import { invalid, unsupported } from "../../format/error.ts";
 import type { FormatWorkType } from "../../format/budget.ts";
-import type { XarArchive, XarChecksumStatusType, XarEntryType, XarExtentType, XarOpenOptionsType } from "./types.ts";
+import type { XarArchive, XarChecksumStatusType, XarEntryType, XarOpenOptionsType } from "./types.ts";
 import { Archive } from "./archive.ts";
 import {
   algorithm,
@@ -23,7 +23,9 @@ import {
 } from "./work.ts";
 import type { DataType } from "./work.ts";
 export { FormatError } from "../../format/error.ts";
+export type { XarIndexType } from "../../native/xar.ts";
 export {
+  indexXarWorker,
   readXarWorker,
   serveXarWorker,
   type XarWorkerBackendType,
@@ -225,11 +227,16 @@ export async function openXar(input: ByteSource, options: XarOpenOptionsType = {
     if (!content && type === "file" && child(node, "size") && decimal(scalar(node, "size")) !== 0) {
       throw invalid("XAR regular file declares bytes without a data extent.");
     }
-    const attributes: { name: string; extent: XarExtentType }[] = [];
+    const attributes: XarEntryType["attributes"][number][] = [];
     for (const ea of elements(node).filter((item) => item.name.raw === "ea")) {
       assertAtMost(retained + 128, policy.metadata, "XAR retained metadata");
       retained += 128;
-      attributes.push(Object.freeze({ name: scalar(ea, "name"), extent: dataOf(ea, true).extent }));
+      const { extent, archived, extracted } = dataOf(ea, true);
+      attributes.push(Object.freeze({
+        name: scalar(ea, "name"),
+        extent,
+        checksums: Object.freeze({ ...(archived && { archived }), ...(extracted && { extracted }) }),
+      }));
     }
     entries.push(
       Object.freeze({

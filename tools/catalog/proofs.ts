@@ -1947,6 +1947,24 @@ export const proofs: readonly ProofType[] = [
     commands: [["mise", "run", "test:browser", "--", "xar-worker.spec.ts"]],
   },
   {
+    id: "xar-worker-index",
+    records: ["archive-xar"],
+    lanes: [
+      "ts_transfer_workers",
+      "ts_sab_workers",
+      ...wasm([
+        "simd0_workers1_threads0",
+        "simd1_workers1_threads0",
+        "simd0_workers1_threads1",
+        "simd1_workers1_threads1",
+      ]),
+    ],
+    component: true,
+    scope:
+      "Dedicated Workers return a verified Apple XAR index with heap offsets and attribute digests over transferred and shared input. Shared Wasm copies the committed packet before decoding.",
+    commands: [["mise", "run", "test:browser", "--", "xar-index-worker.spec.ts"]],
+  },
+  {
     id: "xar-shared-batch",
     records: ["archive-xar"],
     lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),

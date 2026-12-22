@@ -25,6 +25,8 @@ export type XarRead = (
 /** Maximum decoded bytes returned by one buffered foreign call. */
 export const maxXarBufferedOutputBytes = 16 * 1024 * 1024;
 const maxXarBufferedInputBytes = 64 * 1024 * 1024;
+/** Maximum verified index packet width in the foreign ABI. */
+export const maxXarIndexBytes = 8 * 1024 * 1024;
 
 /** Admit caller inputs before allocating output or crossing the ABI. */
 export function admitXar(archive: Uint8Array, path: string, offset: number, length: number) {
@@ -44,11 +46,6 @@ export function admitXar(archive: Uint8Array, path: string, offset: number, leng
   return { bytes, key };
 }
 
-/** An indexed XAR entry with checksum declarations for its opaque attributes. */
-export type XarNativeEntryType = Omit<XarEntryType, "attributes"> & {
-  readonly attributes: readonly (XarEntryType["attributes"][number] & Pick<XarEntryType, "checksums">)[];
-};
-
 /** Verified buffered TOC metadata, independent of subsequent member reads. */
 export interface XarIndexType {
   readonly heapOffset: number;
@@ -56,7 +53,7 @@ export interface XarIndexType {
     readonly checksum: "none" | "sha1" | "sha256" | "sha512";
     readonly status: "not-provided" | "verified";
   };
-  readonly entries: readonly XarNativeEntryType[];
+  readonly entries: readonly XarEntryType[];
 }
 
 /** Index an immutable archive snapshot. */
@@ -75,7 +72,7 @@ export function admitXarIndex(archive: Uint8Array): Uint8Array {
 /** Admit a reported packet size before allocating a destination. */
 export function xarIndexSize(status: number): number {
   if (status < 0) checkXarStatus(status);
-  if (!Number.isInteger(status) || status < 20 || status > 8 * 1024 * 1024) {
+  if (!Number.isInteger(status) || status < 20 || status > maxXarIndexBytes) {
     throw new TypeError("XAR binding returned an invalid index size.");
   }
   return status;
@@ -124,7 +121,7 @@ export function xarIndex(packet: Uint8Array): XarIndexType {
   if (checksum === undefined) throw invalid();
   const heapOffset = u32(), count = u32();
   if (count > 10_000) throw invalid();
-  const entries: XarNativeEntryType[] = [];
+  const entries: XarEntryType[] = [];
   for (let id = 0; id < count; id++) {
     const fileId = decoder.decode(field()), path = decoder.decode(field()), type = decoder.decode(field());
     const present = u32();

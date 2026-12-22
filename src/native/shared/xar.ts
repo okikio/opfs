@@ -4,8 +4,13 @@ import { FormatError } from "../../format/error.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import {
   admitXar,
+  admitXarIndex,
   checkXarStatus,
   maxXarBufferedOutputBytes,
+  maxXarIndexBytes,
+  xarIndex,
+  xarIndexSize,
+  type XarIndexType,
   xarReceiptBytes,
   xarSelection,
   type XarSelectionType,
@@ -14,6 +19,8 @@ import { createSharedArena, openSharedLane, sharedBuffer, type SharedLaneType } 
 
 const operation = "opfs_xar_read";
 const kind = "xar-read";
+const indexKind = "xar-index";
+const indexOperation = "opfs_xar_index";
 const maxLanes = 4;
 const stateBytes = 2 * Int32Array.BYTES_PER_ELEMENT;
 type ScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
@@ -29,23 +36,28 @@ type Read = (
   receipt: number,
 ) => number;
 
-interface JobType extends SharedLaneType {
-  readonly kind: typeof kind;
+interface LaneJob extends SharedLaneType {
   readonly index: number;
   readonly input: number;
   readonly inputLength: number;
+  readonly output: number;
+  readonly state: number;
+}
+
+interface JobType extends LaneJob {
+  readonly kind: typeof kind;
   readonly path: number;
   readonly pathLength: number;
   readonly offset: number;
   readonly length: number;
   readonly flags: number;
-  readonly output: number;
   readonly receipt: number;
-  readonly state: number;
 }
 
+type IndexJob = LaneJob & { readonly kind: typeof indexKind };
+
 interface ReplyType {
-  readonly kind: typeof kind;
+  readonly kind: typeof kind | typeof indexKind;
   readonly index: number;
   readonly status?: number;
 }
@@ -72,26 +84,94 @@ export interface SharedXarOptionsType {
 /** Install a one-shot service on a dedicated Worker that trusts its owner and module. */
 export function serveSharedXarWorker(scope: ScopeType): () => void {
   const stop = () => scope.removeEventListener("message", receive);
-  const receive = ({ data }: MessageEvent<JobType>) => {
-    if (data?.kind !== kind) return;
+  const receive = ({ data }: MessageEvent<JobType | IndexJob>) => {
+    if (data?.kind !== kind && data?.kind !== indexKind) return;
     stop();
     try {
-      const { memory, input, inputLength, path, pathLength, offset, output, length, flags, receipt } = data;
+      const { memory, input, inputLength, output } = data;
       const state = new Int32Array(sharedBuffer(memory), data.state, 2);
       // Acquire the owner's initialized inputs before calling into Rust.
       if (Atomics.exchange(state, 0, 0) !== 1) throw new TypeError("The XAR selection was not published.");
-      const read = openSharedLane(data, operation)[operation] as Read;
-      const status = read(input, inputLength, path, pathLength, BigInt(offset), output, length, flags, receipt);
-      // Publish the status and both output spans before notifying the owner.
+      let status: number;
+      if (data.kind === indexKind) {
+        const index = openSharedLane(data, indexOperation)[indexOperation] as (
+          input: number,
+          length: number,
+          output: number,
+          capacity: number,
+        ) => number;
+        status = index(input, inputLength, output, maxXarIndexBytes);
+      } else {
+        const { path, pathLength, offset, length, flags, receipt } = data;
+        const read = openSharedLane(data, operation)[operation] as Read;
+        status = read(input, inputLength, path, pathLength, BigInt(offset), output, length, flags, receipt);
+      }
+      // Publish the status and output before notifying the owner.
       Atomics.store(state, 0, status);
       Atomics.store(state, 1, 1);
-      scope.postMessage({ kind, index: data.index, status } satisfies ReplyType);
+      scope.postMessage({ kind: data.kind, index: data.index, status } satisfies ReplyType);
     } catch {
-      scope.postMessage({ kind, index: data.index } satisfies ReplyType);
+      scope.postMessage({ kind: data.kind, index: data.index } satisfies ReplyType);
     }
   };
   scope.addEventListener("message", receive);
   return stop;
+}
+
+/**
+ * Inspect the verified XAR index in one imported-memory Wasm lane. Only the
+ * returned metadata survives termination of the dedicated Worker and its arena.
+ */
+export async function indexSharedXar(
+  source: Uint8Array,
+  { module, createWorker, replyTimeoutMs = 30_000, signal = new AbortController().signal }: Omit<
+    SharedXarOptionsType,
+    "verify"
+  >,
+): Promise<XarIndexType> {
+  signal.throwIfAborted();
+  if (!Number.isInteger(replyTimeoutMs) || replyTimeoutMs < 1 || replyTimeoutMs > 0x7fff_ffff) {
+    throw new RangeError("Invalid XAR Worker reply timeout.");
+  }
+  const bytes = admitXarIndex(source);
+  const { memory, allocate, lane } = createSharedArena(module, indexOperation);
+  const job: IndexJob = {
+    ...lane(),
+    kind: indexKind,
+    index: 0,
+    input: allocate(bytes.length, 16),
+    inputLength: bytes.length,
+    output: allocate(maxXarIndexBytes, 16),
+    state: allocate(stateBytes, Int32Array.BYTES_PER_ELEMENT),
+  };
+  const ready = sharedBuffer(memory);
+  new Uint8Array(ready, job.input, bytes.length).set(bytes);
+  const state = new Int32Array(ready, job.state, 2);
+  Atomics.store(state, 1, 0);
+  Atomics.store(state, 0, 1);
+
+  const worker = createWorker();
+  const failures: unknown[] = [];
+  try {
+    const length = await requestWorker(worker, job, "XAR", signal, replyTimeoutMs, (reply: ReplyType) => {
+      if (
+        reply?.kind !== indexKind || reply.index !== 0 || Atomics.load(state, 1) !== 1 ||
+        Atomics.load(state, 0) !== reply.status
+      ) {
+        throw new TypeError("Invalid XAR Worker index reply.");
+      }
+      return xarIndexSize(reply.status);
+    });
+    signal.throwIfAborted();
+    // Text decoders require ordinary memory. Copy only the committed packet.
+    return xarIndex(new Uint8Array(sharedBuffer(memory), job.output, length).slice());
+  } catch (reason) {
+    failures.push(reason);
+    throw reason;
+  } finally {
+    await close([() => worker.terminate()], failures);
+    signal.throwIfAborted();
+  }
 }
 
 /**

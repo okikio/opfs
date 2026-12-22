@@ -2,12 +2,13 @@
 import { isBuffer } from "../../bytes.ts";
 import { close } from "../../close.ts";
 import { FormatError, type FormatErrorCodeType } from "../../format/error.ts";
-import { admitXar, type XarRead } from "../../native/xar.ts";
+import { admitXar, admitXarIndex, type XarIndex, type XarIndexType, type XarRead } from "../../native/xar.ts";
 import { createByteSource } from "../../source.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import type { XarReadType } from "./types.ts";
 
 const kind = "xar-worker-read";
+const indexKind = "xar-worker-index";
 const controlBytes = Int32Array.BYTES_PER_ELEMENT;
 type ScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
 
@@ -28,31 +29,36 @@ export type XarWorkerBackendType =
   | { readonly subtle: SubtleCrypto }
   | {
     readonly openNative: () =>
-      | ({ readonly readXar: XarRead } & Disposable)
-      | Promise<{ readonly readXar: XarRead } & Disposable>;
+      | WorkerNative
+      | Promise<WorkerNative>;
   };
 
-interface JobType {
+type WorkerNative = Disposable & { readonly readXar: XarRead; readonly indexXar?: XarIndex };
+
+interface ReadType {
   readonly kind: typeof kind;
-  readonly input: ArrayBuffer | SharedArrayBuffer;
   readonly path: string;
   readonly offset: number;
   readonly length: number;
   readonly verify: boolean;
 }
 
+type TaskType = ReadType | { readonly kind: typeof indexKind };
+type JobType = TaskType & { readonly input: ArrayBuffer | SharedArrayBuffer };
+
 type ReplyType =
   | ({ readonly kind: typeof kind } & XarWorkerSelectionType)
-  | { readonly kind: typeof kind; readonly error: FormatErrorCodeType | "range" | "worker" };
+  | { readonly kind: typeof indexKind; readonly index: XarIndexType }
+  | { readonly kind: TaskType["kind"]; readonly error: FormatErrorCodeType | "range" | "worker" };
 
 /** Install a one-shot handler on an exclusive endpoint owned by the caller. */
 export function serveXarWorker(scope: ScopeType, backend: XarWorkerBackendType): () => void {
   const stop = () => scope.removeEventListener("message", receive);
   const receive = async ({ data }: MessageEvent<JobType>) => {
-    if (data?.kind !== kind) return;
+    if (data?.kind !== kind && data?.kind !== indexKind) return;
     stop();
     try {
-      const { input, path, offset, length, verify } = data;
+      const { input } = data;
       let bytes: Uint8Array;
       if (isBuffer(input)) {
         bytes = new Uint8Array(input);
@@ -66,6 +72,27 @@ export function serveXarWorker(scope: ScopeType, backend: XarWorkerBackendType):
       } else {
         throw new TypeError("Invalid XAR Worker input.");
       }
+      if (data.kind === indexKind) {
+        admitXarIndex(bytes);
+        let index: XarIndexType;
+        if ("openNative" in backend) {
+          using native = await backend.openNative();
+          if (!native.indexXar) {
+            throw new FormatError("unsupported-profile", "The XAR Worker backend cannot index archives.");
+          }
+          index = native.indexXar(bytes);
+        } else {
+          const { openXar } = await import("./mod.ts");
+          const { entries, heapOffset, toc: { checksum, status } } = await openXar(createByteSource(bytes), {
+            subtle: backend.subtle,
+          });
+          if (status === "pending") throw new TypeError("The XAR Worker did not verify the TOC.");
+          index = { entries, heapOffset, toc: { checksum, status } };
+        }
+        scope.postMessage({ kind: indexKind, index } satisfies ReplyType);
+        return;
+      }
+      const { path, offset, length, verify } = data;
       admitXar(bytes, path, offset, length);
       let selection: XarWorkerSelectionType;
       if ("openNative" in backend) {
@@ -85,7 +112,7 @@ export function serveXarWorker(scope: ScopeType, backend: XarWorkerBackendType):
       );
     } catch (reason) {
       const error = reason instanceof FormatError ? reason.code : reason instanceof RangeError ? "range" : "worker";
-      scope.postMessage({ kind, error } satisfies ReplyType);
+      scope.postMessage({ kind: data.kind, error } satisfies ReplyType);
     }
   };
   scope.addEventListener("message", receive);
@@ -97,25 +124,56 @@ export function serveXarWorker(scope: ScopeType, backend: XarWorkerBackendType):
  * leaving the original input available to its caller. Shared mode publishes an
  * immutable snapshot with an atomic handoff. Output is always transferred back.
  */
-export async function readXarWorker(
+export function readXarWorker(
   source: Uint8Array,
   path: string,
   offset: number,
   length: number,
+  options: XarWorkerOptionsType,
+): Promise<XarWorkerSelectionType> {
+  return run(
+    () => admitXar(source, path, offset, length).bytes,
+    { kind, path, offset, length, verify: options.verify !== false },
+    options,
+    (reply) => selection(reply, length),
+  );
+}
+
+/** Inspect a verified buffered XAR index in a dedicated Worker. */
+export function indexXarWorker(
+  source: Uint8Array,
+  options: Omit<XarWorkerOptionsType, "verify">,
+): Promise<XarIndexType> {
+  return run(() => admitXarIndex(source), { kind: indexKind }, options, (reply) => {
+    if (reply.kind !== indexKind) throw new TypeError("Invalid XAR Worker index reply.");
+    const { index } = reply;
+    if (
+      !Number.isSafeInteger(index?.heapOffset) || index.heapOffset < 28 || !Array.isArray(index.entries) ||
+      index.entries.length > 10_000 ||
+      (index.toc?.status !== "verified" && index.toc?.status !== "not-provided")
+    ) throw new TypeError("Invalid XAR Worker index.");
+    return index;
+  });
+}
+
+/** Own the input snapshot, the reply, and termination for either operation. */
+async function run<Result>(
+  admit: () => Uint8Array,
+  task: TaskType,
   {
     createWorker,
     transport = "transfer",
-    verify = true,
     replyTimeoutMs = 30_000,
     signal = new AbortController().signal,
-  }: XarWorkerOptionsType,
-): Promise<XarWorkerSelectionType> {
+  }: Omit<XarWorkerOptionsType, "verify">,
+  receive: (reply: Exclude<ReplyType, { error: string }>) => Result,
+): Promise<Result> {
   signal.throwIfAborted();
   if (!Number.isInteger(replyTimeoutMs) || replyTimeoutMs < 1 || replyTimeoutMs > 0x7fff_ffff) {
     throw new RangeError("Invalid XAR Worker reply timeout.");
   }
   if (transport !== "transfer" && transport !== "shared") throw new TypeError("Invalid XAR Worker transport.");
-  const { bytes } = admitXar(source, path, offset, length);
+  const bytes = admit();
   let input: ArrayBuffer | SharedArrayBuffer;
   let transfers: Transferable[];
   if (transport === "shared") {
@@ -136,11 +194,15 @@ export async function readXarWorker(
   try {
     const result = await requestWorker(
       worker,
-      { kind, input, path, offset, length, verify } satisfies JobType,
+      { ...task, input } satisfies JobType,
       "XAR",
       signal,
       replyTimeoutMs,
-      (reply: ReplyType) => selection(reply, length),
+      (reply: ReplyType) => {
+        if (reply?.kind !== task.kind) throw new TypeError("Invalid XAR Worker reply.");
+        if ("error" in reply) refuse(reply.error);
+        return receive(reply);
+      },
       transfers,
     );
     signal.throwIfAborted();
@@ -153,22 +215,24 @@ export async function readXarWorker(
   }
 }
 
-/** Accept only the protocol's bounded reply and known error categories. */
-function selection(reply: ReplyType, length: number): XarWorkerSelectionType {
-  if (reply?.kind !== kind) throw new TypeError("Invalid XAR Worker reply.");
-  if ("error" in reply) {
-    switch (reply.error) {
-      case "range":
-        throw new RangeError("XAR Worker could not select the member range.");
-      case "budget-exceeded":
-      case "checksum-mismatch":
-      case "invalid-archive":
-      case "unsupported-profile":
-        throw new FormatError(reply.error, "XAR Worker refused the archive or member.");
-      default:
-        throw new Error("The XAR Worker could not read the member.");
-    }
+/** Preserve known error categories without giving the endpoint the caller's error authority. */
+function refuse(error: FormatErrorCodeType | "range" | "worker"): never {
+  switch (error) {
+    case "range":
+      throw new RangeError("XAR Worker could not select the member range.");
+    case "budget-exceeded":
+    case "checksum-mismatch":
+    case "invalid-archive":
+    case "unsupported-profile":
+      throw new FormatError(error, "XAR Worker refused the archive or member.");
+    default:
+      throw new Error("The XAR Worker could not finish the request.");
   }
+}
+
+/** Validate the selected bytes and their scoped evidence. */
+function selection(reply: Exclude<ReplyType, { error: string }>, length: number): XarWorkerSelectionType {
+  if (reply.kind !== kind) throw new TypeError("Invalid XAR Worker selection reply.");
   const states = ["not-provided", "pending", "verified"];
   if (
     !(reply.bytes instanceof Uint8Array) || !isBuffer(reply.bytes.buffer) ||

@@ -39,6 +39,7 @@ export class Archive implements XarArchive {
   readonly format = "xar" as const;
   readonly profile = "apple-v1" as const;
   readonly entries: readonly XarEntryType[];
+  readonly heapOffset: number;
   readonly toc: XarArchive["toc"];
   readonly provenance: XarArchive["provenance"];
   readonly work: FormatWorkType;
@@ -48,6 +49,7 @@ export class Archive implements XarArchive {
     const { identity, stability } = state.source;
     this.#state = state;
     this.entries = state.entries;
+    this.heapOffset = state.heap;
     this.toc = state.toc;
     this.provenance = Object.freeze({
       ...(identity === undefined ? {} : { identity }),

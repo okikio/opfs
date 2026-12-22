@@ -34,6 +34,7 @@ export {
 } from "./shared/lz4-block.ts";
 export { readSharedXz, serveSharedXzWorker, type SharedXzOptionsType, type XzRangeType } from "./shared/xz.ts";
 export {
+  indexSharedXar,
   readSharedXar,
   readSharedXarBatch,
   serveSharedXarWorker,
