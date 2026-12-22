@@ -1222,6 +1222,15 @@ export const proofs: readonly ProofType[] = [
     env: { OPFS_NATIVE_DIR: undefined },
   },
   {
+    id: "bzip2-block-verification-worker",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["ts_transfer_workers", "ts_sab_workers"],
+    component: true,
+    scope:
+      "Three browsers run inverse BWT and CRC in a dedicated Worker while the TypeScript cursor retains framing and output. Check table ownership, exact work, budget refusal, CRC failure and pending cancellation.",
+    commands: [["mise", "run", "test:browser", "--", "bzip-block.spec.ts"]],
+  },
+  {
     id: "bzip2-stream-workers",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: [

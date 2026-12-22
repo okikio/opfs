@@ -95,6 +95,31 @@ byte came from a block whose CRC passed, but `finished` reports `status: "cancel
 output was only partly consumed. It does not verify an unseen footer or later blocks. An empty stream can complete with
 zero blocks and a matching zero combined CRC.
 
+## Move block verification to a dedicated Worker
+
+Pass `verificationWorker` to `createBzipDecoder` to run inverse BWT and CRC verification off the caller's thread. The
+caller still reads the source, parses Huffman symbols and replays the verified block as bounded chunks. The factory must
+supply a fresh, trusted dedicated Worker. In that Worker, call `serveBzipBlockWorker` from `@okikio/opfs/codec/bzip`
+with the Worker scope.
+
+```ts
+const decoder = createBzipDecoder(source, {
+  verificationWorker: {
+    createWorker: () => new Worker(new URL("./bzip-block.worker.js", import.meta.url), { type: "module" }),
+    transport: "transfer",
+  },
+});
+```
+
+Transfer moves the transformed table into the Worker and back without copying it. Set `transport: "shared"` to reuse one
+ordinary `SharedArrayBuffer` in an isolated browser context. The Worker never receives the caller's source or expanded
+output chunks. The decoder terminates the Worker on completion, rejection or cancellation. Observe `decoder.finished` to
+wait for retirement. The deadline for each reply defaults to 30 seconds.
+
+Use portable framing and local work limits with this option. A native backend, external work ledger, or caller `yield`
+callback requires using the reader without `verificationWorker`. That preserves the caller's accounting and scheduling
+semantics.
+
 ## Verify and replay a buffered member on native threads
 
 Use `native.readBzipParallel(packed, capacity, { workers })` with a native addon that exposes it. Enable

@@ -65,7 +65,8 @@ export function serveSharedBzipWorker(scope: SharedStreamScopeType): () => void 
 }
 
 /** Shared Wasm module and a factory that returns a dedicated endpoint per reader. */
-export interface SharedBzipOptionsType extends Omit<BzipOptionsType, "native" | "streamBackend"> {
+export interface SharedBzipOptionsType
+  extends Omit<BzipOptionsType, "native" | "streamBackend" | "verificationWorker"> {
   readonly module: WebAssembly.Module;
   readonly createWorker: () => DedicatedWorkerType;
   readonly replyTimeoutMs?: number;

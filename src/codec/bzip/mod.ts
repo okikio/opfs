@@ -3,6 +3,8 @@ import type { ByteSource } from "../../source.ts";
 import { assertInteger, createFormatLedger, FormatBudget } from "../../format/budget.ts";
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import type { BzipDecoderType, BzipOptionsType, BzipResultType } from "./types.ts";
+import { verifyBzipBlock, Walker } from "./block.ts";
+import { openBzipVerifier } from "./worker.ts";
 import { resolveKernels } from "../../native/mod.ts";
 import { bzipLimitBytes, bzipReceiptBytes, type BzipStreamSessionType } from "../../native/bzip.ts";
 import { BZIP_STATUS_BASE, type BzipState } from "../../native/types.ts";
@@ -145,46 +147,6 @@ function symbol(cursor: Cursor, table: TreeType): number {
   throw invalid("BZip2 Huffman symbol is absent from its tree.");
 }
 
-/** Inverse BWT emits the initial RLE representation; four equal bytes require a following count byte. */
-class Walker {
-  readonly #table: Uint32Array;
-  readonly #count: number;
-  readonly #step: (count: number) => void;
-  #position: number;
-  #used = 0;
-  #previous = -1;
-  #run = 0;
-  value = 0;
-  constructor(table: Uint32Array, count: number, origin: number, step: (count: number) => void) {
-    this.#table = table;
-    this.#count = count;
-    this.#position = table[origin]! >>> 8;
-    this.#step = step;
-  }
-  next(): number {
-    if (this.#used === this.#count) {
-      if (this.#run === 4) throw invalid("BZip2 RLE count byte is missing.");
-      return -1;
-    }
-    if (this.#position >= this.#count) throw invalid("BZip2 inverse BWT pointer exceeds its block.");
-    this.#step(1);
-    const packed = this.#table[this.#position]!;
-    this.#position = packed >>> 8;
-    this.#used++;
-    const value = packed & 255;
-    if (this.#run === 4) {
-      this.value = this.#previous;
-      this.#run = 0;
-      this.#previous = -1;
-      return value;
-    }
-    this.value = value;
-    this.#run = this.#previous === value ? this.#run + 1 : 1;
-    this.#previous = value;
-    return 1;
-  }
-}
-
 /** Decode one non-randomized BZh1..9 stream. Concatenation, whole trailing bytes and nonzero padding are refused.
  * The source stays borrowed. A whole transformed block is materialized, then traversed twice: once for CRC and
  * once to emit verified output. Cancellation joins through finished, never by closing the borrowed source.
@@ -216,6 +178,11 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
   const maximumSteps = options.maxSteps ?? 256 * 1024 * 1024;
   const nativeStream = options.streamBackend === "native";
   const nativeSpan = Math.min(inputChunk, 4096);
+  const verification = options.verificationWorker;
+  if (verification && (options.native || nativeStream || options.ledger || options.yield)) {
+    throw new TypeError("BZip2 block Workers require portable framing, local work limits and Worker scheduling.");
+  }
+  const verifier = verification ? openBzipVerifier(verification) : undefined;
   for (
     const [name, value] of Object.entries({
       inputChunk,
@@ -232,7 +199,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
   ) throw new RangeError("BZip2 implementation policy ceiling exceeded.");
   const fixedMemory = nativeStream
     ? inputChunk + nativeSpan + outputChunk + bzipLimitBytes + bzipReceiptBytes
-    : inputChunk + 8 + outputChunk + 65536;
+    : inputChunk + 8 + outputChunk + 65536 + (verifier?.controlBytes ?? 0);
   if (fixedMemory > maximumMemory) {
     throw new FormatError("budget-exceeded", "BZip2 cursor/table/output scratch exceeds memory policy.");
   }
@@ -271,7 +238,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
   let verifiedBlocks = 0;
   let blockBytes: number | undefined;
   let memoryBytes = fixedMemory;
-  let table = new Uint32Array(0);
+  let table: Uint32Array = new Uint32Array(0);
   let walker: Walker | undefined;
   let remaining = 0;
   let pending = 0;
@@ -338,15 +305,12 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
       else throw kernelError(code);
     }
   };
-  // The polynomial defines BZip2's non-reflected CRC, not ZIP's reflected CRC32.
-  const crcTable = new Uint32Array(nativeStream ? 0 : 256);
-  for (let i = 0; i < crcTable.length; i++) {
-    let value = i << 24;
-    for (let bit = 0; bit < 8; bit++) value = (value << 1) ^ (value < 0 ? 0x04c11db7 : 0);
-    crcTable[i] = value >>> 0;
-  }
-  const crc = (state: number, value: number): number =>
-    ((state << 8) ^ crcTable[((state >>> 24) ^ value) & 255]!) >>> 0;
+  const verificationWork = {
+    step,
+    decoded: (count: number) => budget.decoded(count),
+    due: () => steps >= nextYield,
+    pause,
+  };
   const result = (status: "complete" | "cancelled"): BzipResultType => ({
     status,
     integrity: status === "complete" ? "checksum-verified" : "checksum-pending",
@@ -376,7 +340,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
     walker = undefined;
     state?.[Symbol.dispose]?.();
     state = undefined;
-    return retireSession(reason);
+    return verifier ? verifier.close() : retireSession(reason);
   };
   const complete = async (status: "complete" | "cancelled"): Promise<void> => {
     if (settled) return;
@@ -447,7 +411,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
         throw new FormatError("budget-exceeded", "BZip2 transformed block exceeds memory policy.");
       }
       if (kernel) state = kernel.open(blockBytes!);
-      else table = new Uint32Array(blockBytes!);
+      else table = verifier?.allocate(blockBytes!) ?? new Uint32Array(blockBytes!);
     }
     const groups = await cursor.field(16);
     const alphabet = new Uint8Array(256);
@@ -554,38 +518,30 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
       if (steps >= nextYield) await pause();
     }
     if (!position || origin >= position) throw invalid("BZip2 origin exceeds actual transformed block.");
-    const starts = new Uint32Array(256);
-    let total = 0;
-    for (let i = 0; i < 256; i++) {
-      starts[i] = total;
-      total += frequencies[i]!;
+    let verified;
+    if (verifier) {
+      verified = await verifier.verify(
+        table,
+        position,
+        origin,
+        frequencies,
+        maximumSteps - steps,
+        budget.limits.maxDecodedBytes - local.inspect().decodedBytes,
+        signal,
+      );
+      step(verified.steps);
+      budget.decoded(verified.expanded);
+      table = verified.table;
+    } else {
+      verified = await verifyBzipBlock(table, position, origin, frequencies, verificationWork);
     }
-    for (let i = 0; i < position; i++) {
-      step(1);
-      const byte = table[i]! & 255;
-      const slot = starts[byte]!;
-      starts[byte] = slot + 1;
-      table[slot] = table[slot]! | (i << 8);
-      if ((i & 4095) === 0 && steps >= nextYield) await pause();
-    }
-    const verification = new Walker(table, position, origin, step);
-    let checksum = 0xffffffff;
-    let count: number;
-    let expanded = 0;
-    while ((count = verification.next()) !== -1) {
-      step(count);
-      budget.decoded(count);
-      expanded += count;
-      for (let i = 0; i < count; i++) checksum = crc(checksum, verification.value);
-      if (steps >= nextYield) await pause();
-    }
-    if (((checksum ^ 0xffffffff) >>> 0) !== expectedCRC) {
+    if (verified.checksum !== expectedCRC) {
       throw new FormatError("checksum-mismatch", "BZip2 block CRC mismatch.");
     }
     verifiedBlocks++;
     combined = (((combined << 1) | (combined >>> 31)) ^ expectedCRC) >>> 0;
     walker = new Walker(table, position, origin, step);
-    remaining = expanded;
+    remaining = verified.expanded;
     pending = 0;
     check();
     return true;
@@ -774,3 +730,6 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
 }
 
 export type { BzipDecoderType, BzipOptionsType, BzipResultType } from "./types.ts";
+
+export { serveBzipBlockWorker } from "./worker.ts";
+export type { BzipWorkerOptionsType } from "./worker.ts";
