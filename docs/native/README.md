@@ -227,23 +227,32 @@ inflates it to the declared size and verifies the digest before compiling. The
 [Compression Streams standard](https://compression.spec.whatwg.org/) exposes a format argument. Set compression strength
 in the build tool so that hosts only have to decompress the result.
 
-We compared the four packaged binaries at `7ec65bc1` on macOS ARM64 with Node 26.13.1 and Python 3.9.6. The baseline
-uses the package's gzip level 9 bytes. The Ascii85 candidate uses Python's `base64.a85encode` defaults. Serialize each
-encoded string with `JSON.stringify` to count quotes and escapes. Then compress the resulting literals with gzip level 6
-or Brotli quality 5 as proxies for HTTP delivery. These counts exclude module wrappers, decoder code and bundler
-transforms. Every candidate recovered the original bytes.
+We compared the four packaged binaries at `ecdab232` on macOS ARM64 with Node 26.13.1 and
+[`@std/encoding` 1.0.11](https://github.com/denoland/std/blob/main/encoding/deno.json). Start with the exact gzip level
+9 bytes in each generated `bytes.ts` and replace each payload with the candidate encoder's output serialized by
+`JSON.stringify`. Count the two resulting modules, including string escapes and the existing wrappers. Compress each
+module separately with gzip level 6 or Brotli quality 5 as proxies for HTTP delivery. The counts exclude decoder code
+and bundler transforms. Each candidate recovered all four original binaries through `DecompressionStream("gzip")` and
+compiled them in Node.
 
-| Wasm build     | Gzip 9 + Base64 literal | Gzip 9 + Ascii85 literal | Gzip transfer of Base64 literal | Gzip transfer of Ascii85 literal | Brotli 11 + Base64 literal |
-| -------------- | ----------------------: | -----------------------: | ------------------------------: | -------------------------------: | -------------------------: |
-| Private scalar |                 218,850 |                  210,030 |                         164,750 |                          169,759 |                    181,774 |
-| Private SIMD   |                 220,014 |                  211,110 |                         165,615 |                          170,610 |                    183,262 |
-| Shared scalar  |                 221,854 |                  212,975 |                         167,004 |                          172,116 |                    183,746 |
-| Shared SIMD    |                 223,386 |                  214,348 |                         168,108 |                          173,247 |                    185,798 |
+| Encoding applied after gzip level 9 | Module source bytes | Gzip delivery bytes | Brotli delivery bytes |
+| ----------------------------------- | ------------------: | ------------------: | --------------------: |
+| Base64                              |             896,858 |             675,066 |               674,170 |
+| Base64url                           |             896,851 |             675,094 |               674,322 |
+| Adobe Ascii85 or btoa               |             860,675 |             695,631 |               696,518 |
+| RFC 1924                            |             840,841 |             682,059 |               682,755 |
+| Z85                                 |             840,841 |             682,025 |               682,746 |
+| Base32                              |           1,076,094 |             683,721 |               679,772 |
+| Hex                                 |           1,344,930 |             726,768 |               745,673 |
 
-Ascii85 saved about 4% of the JavaScript literal but added about 3% after HTTP-style compression with either codec.
-Brotli quality 11 saved about 17% on the binary and Base64 literal. The raw DEFLATE candidate saved 18 binary bytes per
-artifact by dropping gzip framing. Node's gzip `CompressionStream` produced outputs 83–102 bytes larger than the
-packaged gzip level 9 payloads.
+Adobe Ascii85 reduced the source by about 4% and increased gzip delivery by about 3%. Z85 and RFC 1924 reduced the
+source by about 6.2% and increased gzip delivery by about 1%. Reversing the order, by Ascii85-encoding raw Wasm and
+gzipping the quoted string, took 264,982–271,623 bytes per artifact. Gzip followed by Ascii85 and then gzip delivery
+took 171,998–175,676 bytes per equivalent quoted payload.
+
+On the earlier `7ec65bc1` binaries, Brotli quality 11 saved about 17% on the binary and Base64 literal. Raw DEFLATE
+saved 18 binary bytes per artifact by dropping gzip framing. Node's gzip `CompressionStream` produced outputs 83–102
+bytes larger than the packaged gzip level 9 payloads.
 
 Playwright 1.66 recovered the exact Wasm digest and compiled all four gzip artifacts in Chromium 160, Firefox 162 and
 WebKit 27.2. Firefox and WebKit also recovered and compiled all four Brotli artifacts. Chromium 160 rejected
@@ -251,8 +260,8 @@ WebKit 27.2. Firefox and WebKit also recovered and compiled all four Brotli arti
 still need measurement before offering another embedded delivery.
 
 Use gzip plus Base64 for the default embedded delivery. Evaluate Brotli as an opt-in for hosts with Brotli stream
-support. Ascii85 is worth revisiting for an uncompressed distribution with a hard limit on JavaScript source size.
-Include the decoder and measure startup as well as the final packaged bytes before adding that option.
+support. Z85 and RFC 1924 are candidates for a distribution with a hard limit on uncompressed JavaScript source size.
+Include the decoder and measure startup as well as the final packaged bytes before adding an option.
 
 ## Build the kernels
 
