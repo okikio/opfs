@@ -91,6 +91,67 @@ pub extern "C" fn opfs_sha256_open() -> u32 {
     open(State::Sha256(Sha256::new()))
 }
 
+/// Open a whole-member BZip2 reader. Close a nonzero handle with opfs_close.
+/// # Safety
+/// The limits pointer must address a live, immutable 64-byte limit record.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_bzip_stream_open(limits: *const u8) -> u32 {
+    use opfs_core::bzip::binding::{LIMIT_BYTES, Streaming};
+    let Some(bytes) = input(limits, LIMIT_BYTES) else {
+        return 0;
+    };
+    match Streaming::new(bytes) {
+        Ok(state) => open(State::BzipStream(Box::new(state))),
+        Err(_) => 0,
+    }
+}
+
+/// Decode a bounded BZip2 span. Negative statuses leave the output and receipt untouched.
+/// # Safety
+/// The source, destination and 72-byte receipt must be live disjoint ranges. Input is
+/// immutable for the call. Source and destination may be null only with an empty span.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_bzip_stream_step(
+    handle: u32,
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    final_input: u32,
+    receipt: *mut u8,
+) -> i32 {
+    use opfs_core::bzip::binding::{RECEIPT_BYTES, SPAN};
+    if length as usize > SPAN
+        || capacity as usize > SPAN
+        || final_input > 1
+        || (capacity != 0 && destination.is_null())
+        || receipt.is_null()
+    {
+        return RANGE;
+    }
+    let Some(bytes) = input(source, length as usize) else {
+        return RANGE;
+    };
+    let decode = |state: &mut State| {
+        let State::BzipStream(stream) = state else {
+            return STALE;
+        };
+        let (status, info, output) = match stream.step(bytes, capacity as usize, final_input != 0) {
+            Ok(result) => result,
+            Err(code) => return code,
+        };
+        // SAFETY: the caller guarantees both writable spans are disjoint and cover the published prefixes.
+        unsafe {
+            core::ptr::copy_nonoverlapping(info.as_ptr(), receipt, RECEIPT_BYTES);
+            if !output.is_empty() {
+                core::ptr::copy_nonoverlapping(output.as_ptr(), destination, output.len());
+            }
+        }
+        status
+    };
+    guard(|| with_state(handle, decode))
+}
+
 /// Opens a BZip2 block state for blocks of at most `block_bytes` (1..=900,000) transformed bytes. Returns its
 /// handle, or `0` for a bad size or when too many states are open.
 #[unsafe(no_mangle)]
@@ -1475,6 +1536,62 @@ pub unsafe extern "C" fn opfs_s3_check(frame: *const u8, length: usize) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bzip_stream_ffi_leaves_the_receipt_and_output_private_on_refusal() {
+        use opfs_core::bzip::binding::{LIMIT_BYTES, RECEIPT_BYTES};
+        let mut limits = [0; LIMIT_BYTES];
+        for (word, value) in limits
+            .chunks_exact_mut(8)
+            .zip([14u64, 8, 8, 900000, 1, 8 << 20, 1000, 8])
+        {
+            word.copy_from_slice(&value.to_le_bytes());
+        }
+        let empty = [0x42, 0x5a, 0x68, 0x39, 0x17, 0x72, 0x45, 0x38, 0x50, 0x90, 0, 0, 0, 0];
+        let mut bad = empty;
+        bad[13] = 1;
+        let mut output = [0xa5; 8];
+        let mut receipt = [0x5a; RECEIPT_BYTES + 1];
+        // SAFETY: each pointer belongs to a live disjoint buffer of its declared extent.
+        unsafe {
+            let invalid = opfs_bzip_stream_open(limits.as_ptr());
+            assert_ne!(invalid, 0);
+            assert_eq!(
+                opfs_bzip_stream_step(
+                    invalid,
+                    bad.as_ptr(),
+                    14,
+                    output.as_mut_ptr(),
+                    8,
+                    1,
+                    receipt.as_mut_ptr()
+                ),
+                -39
+            );
+            assert_eq!(receipt, [0x5a; RECEIPT_BYTES + 1]);
+            assert_eq!(output, [0xa5; 8]);
+            assert_eq!(opfs_close(invalid), 0);
+
+            let valid = opfs_bzip_stream_open(limits.as_ptr());
+            assert_ne!(valid, 0);
+            assert_eq!(
+                opfs_bzip_stream_step(
+                    valid,
+                    empty.as_ptr(),
+                    14,
+                    output.as_mut_ptr(),
+                    8,
+                    1,
+                    receipt.as_mut_ptr()
+                ),
+                2
+            );
+            assert_eq!(receipt[..16], [14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            assert_eq!(receipt[RECEIPT_BYTES], 0x5a);
+            assert_eq!(output, [0xa5; 8]);
+            assert_eq!(opfs_close(valid), 0);
+        }
+    }
 
     #[test]
     fn lz4_sequence_ffi_checks_receipt_profile_before_writing() {

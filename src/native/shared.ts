@@ -1,6 +1,7 @@
 /** Loads the imported-memory Wasm artifacts and exposes bounded Worker reads and writes. @module */
 import { decodeWasmText, unpackWasm, verifyWasm } from "./compressed.ts";
 import type { WasmVariantType } from "./embedded.ts";
+export { createSharedBzipDecoder, serveSharedBzipWorker, type SharedBzipOptionsType } from "./shared/bzip.ts";
 export {
   decompressSharedDeflate,
   serveSharedDeflateWorker,

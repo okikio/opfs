@@ -16,6 +16,13 @@
  *
  * @module
  */
+import {
+  admitBzipStep,
+  bzipStreamOpenError,
+  bzipStreamStep,
+  type CreateBzipStreamSession,
+  packBzipLimits,
+} from "./bzip.ts";
 import { isBytes, toRequestBytes } from "../bytes.ts";
 import { blockError, LZ4_LEGACY_BLOCK_BYTES } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
@@ -249,6 +256,14 @@ export interface NodeAddon {
   /** Decodes one LZ4 block. Throws an error whose message is the status `LZ4_STATUS_BASE - e`. */
   lz4Decode(block: Uint8Array, history: Uint8Array, length: number): Uint8Array;
   /** A BZip2 block state class; see `crates/node/src/lib.rs`. */
+  createBzipStream?(limits: ArrayBuffer): {
+    step(source: ArrayBuffer, offset: number, length: number, capacity: number, final: boolean): {
+      status: number;
+      receipt: Uint8Array;
+      bytes: Uint8Array;
+    };
+    close(): void;
+  } | null;
   readonly Bzip: new (blockBytes: number) => {
     start(alphabet: Uint8Array, selectors: Uint8Array, lengths: Uint8Array, trees: number, origin: number): boolean;
     run(op: number, window: Uint8Array, bit: number, numbers: Float64Array, outLength: number): Float64Array;
@@ -590,6 +605,22 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
       };
     });
 
+  const openBzipStream = addon.createBzipStream;
+  const createBzipStreamSession: CreateBzipStreamSession | undefined = openBzipStream && ((limits) => {
+    const stream = openBzipStream.call(addon, packBzipLimits(limits).buffer);
+    if (!stream) throw bzipStreamOpenError();
+    return {
+      step(input, capacity, final) {
+        const bytes = toRequestBytes(admitBzipStep(input, capacity, final));
+        const result = stream.step(bytes.buffer, bytes.byteOffset, bytes.length, capacity, final);
+        return bzipStreamStep(result.status, result.receipt, bytes.length, capacity, final, () => result.bytes);
+      },
+      [Symbol.dispose]() {
+        stream.close();
+      },
+    };
+  });
+
   const Writer = addon.Lz4Writer;
   function bindLz4Writer(writer: NodeLz4WriterType): ReturnType<CreateLz4Writer> {
     return {
@@ -633,6 +664,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),
     ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),
+    ...(createBzipStreamSession ? { createBzipStreamSession } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
     ...(createLz4DictionaryWriter ? { createLz4DictionaryWriter } : {}),

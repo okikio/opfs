@@ -4,6 +4,8 @@ import type { NativeOptionsType } from "../../native/types.ts";
 
 /** Memory limits cover decoder-owned typed buffers, not borrowed source allocations or consumer-retained chunks. */
 export interface BzipOptionsType extends FormatLimitsType, NativeOptionsType {
+  /** Select a whole-member Rust session. The default keeps framing in TypeScript. */
+  readonly streamBackend?: "portable" | "native";
   /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** Allow a source that cannot prove that its bytes stay the same between reads. Default `false`. */

@@ -119,6 +119,7 @@ export function openSharedStream<Lane extends SharedStreamLaneType, Result>(
     copy: (written: number) => Uint8Array<ArrayBuffer>,
     length: number,
     capacity: number,
+    final: boolean,
   ) => Result,
 ) {
   const lifetime = new AbortController();
@@ -191,6 +192,7 @@ export function openSharedStream<Lane extends SharedStreamLaneType, Result>(
           (written) => new Uint8Array(buffer, lane.output, written).slice(),
           bytes.length,
           capacity,
+          final,
         );
       });
     },

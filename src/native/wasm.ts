@@ -18,6 +18,14 @@
  *
  * @module
  */
+import {
+  admitBzipStep,
+  bzipReceiptBytes,
+  bzipStreamOpenError,
+  bzipStreamStep,
+  type CreateBzipStreamSession,
+  packBzipLimits,
+} from "./bzip.ts";
 import { isBytes, toView } from "../bytes.ts";
 import { blockBytes, fixedBatchBlocks, type FixedCandidateType, fixedCapacity, fixedRecords } from "../codec/match.ts";
 import { blockError, LZ4_BLOCK_MAXIMUM } from "../codec/lz4/block.ts";
@@ -228,6 +236,16 @@ interface ExportsType {
     historyLength: number,
     out: number,
     outLength: number,
+  ): number;
+  opfs_bzip_stream_open?(limits: number): number;
+  opfs_bzip_stream_step?(
+    handle: number,
+    source: number,
+    length: number,
+    destination: number,
+    capacity: number,
+    final: number,
+    receipt: number,
   ): number;
   opfs_bzip_open(blockBytes: number): number;
   opfs_bzip_start(
@@ -739,6 +757,52 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     return bindLz4BlockWriter(handle, encodeLz4Block);
   });
 
+  const openBzipStream = exports.opfs_bzip_stream_open;
+  const stepBzipStream = exports.opfs_bzip_stream_step;
+  const createBzipStreamSession: CreateBzipStreamSession | undefined = openBzipStream && stepBzipStream &&
+    ((limits) => {
+      live();
+      const handle = call([packBzipLimits(limits)], 0, ([pointer]) => openBzipStream(pointer!)) >>> 0;
+      if (!handle) throw bzipStreamOpenError();
+      const { shut } = state(handle, 0);
+      let closed = false;
+      const stream: ReturnType<CreateBzipStreamSession> = {
+        step(input, capacity, final) {
+          live();
+          if (closed) throw new TypeError("The BZip2 stream is closed.");
+          const bytes = admitBzipStep(input, capacity, final);
+          return call([bytes], capacity + bzipReceiptBytes, ([pointer], target) => {
+            const code = stepBzipStream(
+              handle,
+              pointer!,
+              bytes.length,
+              target,
+              capacity,
+              Number(final),
+              target + capacity,
+            );
+            const memory = exports.memory.buffer;
+            const receipt = new Uint8Array(memory, target + capacity, bzipReceiptBytes);
+            return bzipStreamStep(
+              code,
+              receipt,
+              bytes.length,
+              capacity,
+              final,
+              (written) => new Uint8Array(memory, target, written).slice(),
+            );
+          });
+        },
+        [Symbol.dispose]() {
+          closed = true;
+          collected.unregister(stream);
+          shut();
+        },
+      };
+      collected.register(stream, handle, stream);
+      return stream;
+    });
+
   const openLz4Writer = exports.opfs_lz4_write_open;
   const stepLz4Writer = exports.opfs_lz4_write_step;
   const bindLz4Writer = (handle: number, step: NonNullable<typeof stepLz4Writer>): ReturnType<CreateLz4Writer> => {
@@ -807,6 +871,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),
     ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),
+    ...(createBzipStreamSession ? { createBzipStreamSession } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
     ...(createLz4DictionaryWriter ? { createLz4DictionaryWriter } : {}),

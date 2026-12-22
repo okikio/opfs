@@ -18,6 +18,14 @@
  *
  * @module
  */
+import {
+  admitBzipStep,
+  bzipReceiptBytes,
+  bzipStreamOpenError,
+  bzipStreamStep,
+  type CreateBzipStreamSession,
+  packBzipLimits,
+} from "./bzip.ts";
 import { toRequestBytes } from "../bytes.ts";
 import { blockError, LZ4_LEGACY_BLOCK_BYTES } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
@@ -331,6 +339,16 @@ export interface FfiSymbolsType {
     outLength: number,
   ): number;
   /** Opens a BZip2 block state and returns its handle, or 0. */
+  opfs_bzip_stream_open?(limits: Uint8Array): number;
+  opfs_bzip_stream_step?(
+    handle: number,
+    source: Uint8Array,
+    length: number,
+    destination: Uint8Array,
+    capacity: number,
+    final: number,
+    receipt: Uint8Array,
+  ): number;
   opfs_bzip_open(blockBytes: number): number;
   /** Starts a BZip2 block. Returns 0 or a negative status. */
   opfs_bzip_start(
@@ -420,6 +438,8 @@ function definitions(
     readonly lz4WriteParallel?: boolean;
     readonly lz4WriteDictionaryParallel?: boolean;
     readonly lz4Sequence?: boolean;
+    /** Load the optional whole-member BZip2 symbols. */
+    readonly bzipStream?: boolean;
     /** Load the mixed sequence entry points with the extended receipt. */
     readonly lz4MixedSequence?: boolean;
     readonly lz4Write?: boolean;
@@ -541,6 +561,12 @@ function definitions(
       : {}),
     opfs_lz4_measure: shape([pointer, size, size, size], i32),
     opfs_lz4_decode: shape([pointer, size, pointer, size, pointer, size], i32),
+    ...(options.bzipStream
+      ? {
+        opfs_bzip_stream_open: shape([pointer], u32),
+        opfs_bzip_stream_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32),
+      }
+      : {}),
     opfs_bzip_open: shape([u32], u32),
     opfs_bzip_start: shape([u32, pointer, size, pointer, size, pointer, size, u32, u32], i32),
     opfs_bzip_run: shape([u32, u32, pointer, size, u32, pointer, size, pointer], i32),
@@ -579,6 +605,8 @@ export function createFfiNative(
     readonly lz4WriteParallel?: boolean;
     readonly lz4WriteDictionaryParallel?: boolean;
     readonly lz4Sequence?: boolean;
+    /** Load the optional whole-member BZip2 symbols. */
+    readonly bzipStream?: boolean;
     /** Load the mixed sequence entry points with the extended receipt. */
     readonly lz4MixedSequence?: boolean;
     readonly lz4Write?: boolean;
@@ -1010,6 +1038,50 @@ export function createFfiNative(
       return sequence;
     });
 
+  const openBzipStream = symbols.opfs_bzip_stream_open;
+  const stepBzipStream = symbols.opfs_bzip_stream_step;
+  const createBzipStreamSession: CreateBzipStreamSession | undefined = openBzipStream && stepBzipStream &&
+    ((limits) => {
+      live();
+      const handle = openBzipStream(packBzipLimits(limits));
+      if (!handle) throw bzipStreamOpenError();
+      const { shut } = state(handle, 0);
+      let closed = false;
+      const stream: ReturnType<CreateBzipStreamSession> = {
+        step(input, capacity, final) {
+          live();
+          if (closed) throw new TypeError("The BZip2 stream is closed.");
+          const bytes = admitBzipStep(input, capacity, final);
+          const output = new Uint8Array(capacity);
+          const receipt = new Uint8Array(bzipReceiptBytes);
+          const code = stepBzipStream(
+            handle,
+            toRequestBytes(bytes),
+            bytes.length,
+            output,
+            capacity,
+            Number(final),
+            receipt,
+          );
+          return bzipStreamStep(
+            code,
+            receipt,
+            bytes.length,
+            capacity,
+            final,
+            (written) => written === capacity ? output : output.slice(0, written),
+          );
+        },
+        [Symbol.dispose]() {
+          closed = true;
+          collected.unregister(stream);
+          shut();
+        },
+      };
+      collected.register(stream, handle, stream);
+      return stream;
+    });
+
   const openLz4Writer = symbols.opfs_lz4_write_open;
   const stepLz4Writer = symbols.opfs_lz4_write_step;
   const openLz4ThreadedWriter = symbols.opfs_lz4_write_threaded_open;
@@ -1083,6 +1155,7 @@ export function createFfiNative(
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),
     ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),
+    ...(createBzipStreamSession ? { createBzipStreamSession } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
     ...(createLz4DictionaryWriter ? { createLz4DictionaryWriter } : {}),

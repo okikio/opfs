@@ -1,12 +1,11 @@
 /**
- * Question: how much faster does the BZip2 decoder run with the Wasm, Node-API and C ABI block kernels than with its
- * TypeScript loops?
+ * Compare the TypeScript BZip2 cursor, its block kernels and whole-member Rust sessions.
  *
  * Each lane decodes the same bzip2 streams through `createBzipDecoder`, so the time includes the headers, the
  * selectors, the code lengths, the work ledger and the output chunks that every backend shares. Three streams cover
  * the shapes that matter:
  *
- * - `multiblock`: 210,000 random bytes at level 1, so two blocks of mostly MTF symbols.
+ * - `multiblock`: 210,000 random bytes at level 1, spanning several blocks of mostly MTF symbols.
  * - `run-boundaries`: 58,048 bytes of runs around the RLE1 and RUNA/RUNB limits.
  * - `long-run`: 2,000,000 equal bytes, so a few symbols that expand into long runs and long replays.
  *
@@ -22,9 +21,10 @@ import { type BenchState, report } from "#bench/harness/result.ts";
 import { backends } from "./backends.ts";
 
 /** Drains the decoded output and returns its size without retaining chunks. */
-async function decode(packed: Uint8Array, native: Native): Promise<number> {
+async function decode(packed: Uint8Array, native: Native, streamBackend: "portable" | "native"): Promise<number> {
   const decoder = createBzipDecoder(createBlobSource(new Blob([packed as Uint8Array<ArrayBuffer>])), {
     native,
+    streamBackend,
     maxDecodedBytes: 64 * 1024 * 1024,
   });
   let size = 0;
@@ -33,7 +33,7 @@ async function decode(packed: Uint8Array, native: Native): Promise<number> {
   return size;
 }
 
-const kernels = await backends();
+const kernels = await backends({ bzipStream: true });
 const byName = new Map(kernels.map((native) => [native.backend, native]));
 const names = ["multiblock", "run-boundaries", "long-run"] as const;
 
@@ -41,8 +41,17 @@ bench("bzip/$name $backend", function* (state: BenchState<{ name: typeof names[n
   const name = state.get("name");
   const native = byName.get(state.get("backend"))!;
   const packed = decodeBase64(fixture.fixtures.find((entry) => entry.name === name)!.packed);
-  yield async () => do_not_optimize(await decode(packed, native));
+  yield async () => do_not_optimize(await decode(packed, native, "portable"));
 }).args({ name: [...names], backend: [...byName.keys()] });
+
+const streams = kernels.filter(({ createBzipStreamSession }) => createBzipStreamSession !== undefined);
+bench("bzip native stream / $name $backend", function* (
+  state: BenchState<{ name: typeof names[number]; backend: Native["backend"] }>,
+) {
+  const native = byName.get(state.get("backend"))!;
+  const packed = decodeBase64(fixture.fixtures.find((entry) => entry.name === state.get("name"))!.packed);
+  yield async () => do_not_optimize(await decode(packed, native, "native"));
+}).args({ name: [...names], backend: streams.map(({ backend }) => backend) });
 
 try {
   await report();

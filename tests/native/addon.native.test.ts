@@ -7,6 +7,7 @@ import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
 import { lz4DictionaryEquivalence, lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
 import { lz4NativeDictionaries } from "./lz4-dictionary.ts";
 import { lz4MixedSequenceEquivalence, lz4SequenceEquivalence } from "./lz4-sequence.ts";
+import { bzipStreamEquivalence, bzipStreamLifecycle } from "./bzip-stream.ts";
 import {
   lz4BufferedPresetEquivalence,
   lz4DictionaryWriteEquivalence,
@@ -39,6 +40,14 @@ const addon = () => createRequire(import.meta.url)(join(folder, "opfs.node")) as
 
 describe("Node-API addon kernels", () => {
   equivalence(() => createNodeNative(addon()));
+
+  it("decodes complete BZip2 members through Node-API", async () => {
+    const raw = addon();
+    expect(() => raw.createBzipStream!(new SharedArrayBuffer(64) as unknown as ArrayBuffer)).toThrow("ArrayBuffer");
+    const native = createNodeNative(raw);
+    await bzipStreamEquivalence(native);
+    await bzipStreamLifecycle(native);
+  });
 
   it("verifies complete native LZ4 frames and receipts", async () => {
     const native = createNodeNative(addon());

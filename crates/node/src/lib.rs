@@ -211,6 +211,73 @@ impl Bzip {
     }
 }
 
+/// One successful foreign BZip2 step, or a negative status and empty buffers.
+#[napi(object)]
+pub struct BzipStreamStep {
+    /// The status from the BZip2 stream protocol.
+    pub status: i32,
+    /// The fixed-width step receipt.
+    pub receipt: Uint8Array,
+    /// Verified bytes written by this step.
+    pub bytes: Uint8Array,
+}
+
+/// One bounded BZip2 member with an explicit close operation.
+#[napi]
+pub struct BzipStream {
+    inner: Option<Box<opfs_core::bzip::binding::Streaming>>,
+}
+
+/// Open a session using the same limit record as the C ABI and Wasm.
+#[napi]
+pub fn create_bzip_stream(
+    #[napi(ts_arg_type = "ArrayBuffer")] limits: napi::bindgen_prelude::Unknown<'_>,
+) -> napi::Result<Option<BzipStream>> {
+    let limits = borrow_array_buffer(limits)?;
+    Ok(opfs_core::bzip::binding::Streaming::new(&limits)
+        .ok()
+        .map(|state| BzipStream {
+            inner: Some(Box::new(state)),
+        }))
+}
+
+#[napi]
+impl BzipStream {
+    /// Consume an immutable input view for the duration of this call.
+    #[napi]
+    pub fn step(
+        &mut self,
+        #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+        offset: f64,
+        length: f64,
+        capacity: f64,
+        final_input: bool,
+    ) -> napi::Result<BzipStreamStep> {
+        let source = borrow_array_buffer(source)?;
+        let result = (|| {
+            let span = buffer_extent(&source, offset, length)?;
+            let capacity = native_u32(capacity)? as usize;
+            let (status, receipt, bytes) = self.inner.as_mut().ok_or(-1)?.step(span, capacity, final_input)?;
+            Ok(BzipStreamStep {
+                status,
+                receipt: Uint8Array::new(receipt.to_vec()),
+                bytes: Uint8Array::new(bytes.to_vec()),
+            })
+        })();
+        Ok(result.unwrap_or_else(|status| BzipStreamStep {
+            status,
+            receipt: Uint8Array::new(Vec::new()),
+            bytes: Uint8Array::new(Vec::new()),
+        }))
+    }
+
+    /// Release the stream's transformed block and staging allocation.
+    #[napi]
+    pub fn close(&mut self) {
+        self.inner = None;
+    }
+}
+
 /// One LZMA or LZMA2 stream's dictionary, model and range coder, for `createLzmaDecoder`.
 #[napi]
 pub struct Lzma {

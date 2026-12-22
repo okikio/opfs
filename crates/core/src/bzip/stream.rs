@@ -131,6 +131,7 @@ pub struct Step {
 }
 
 /// The borrowed input ends at the call boundary. Retain only the unread bits in this bounded window.
+#[derive(Clone, Debug)]
 struct Window {
     bytes: [u8; WINDOW],
     len: usize,
@@ -182,7 +183,7 @@ impl Window {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum Phase {
     Header,
     Magic,
@@ -208,6 +209,7 @@ enum Phase {
 
 /// Drive a single non-randomized member over finite input and output spans. The reader holds a
 /// transformed block in memory, verifies it and replays it without allocating expanded plaintext.
+#[derive(Clone, Debug)]
 pub struct Decoder {
     limits: Limits,
     progress: Progress,
@@ -275,6 +277,16 @@ impl Decoder {
         self.progress
     }
 
+    /// Conservative logical workspace admitted for the current decoder state.
+    #[must_use]
+    pub fn workspace_bytes(&self) -> usize {
+        if self.block.is_some() {
+            self.block_workspace_bytes()
+        } else {
+            size_of::<Self>()
+        }
+    }
+
     /// Decode with caller-owned input and output. Mark only input ending at physical EOF as final.
     /// When a call stops early, pass its unconsumed suffix to the next call with the same finality.
     /// # Errors
@@ -321,12 +333,15 @@ impl Decoder {
 
     /// Admit the worst-case logical block storage, including both selector copies and table
     /// construction while the previous block still owns its tables.
-    fn open_block(&mut self) -> Result<(), Error> {
-        let workspace = size_of::<Self>()
+    fn block_workspace_bytes(&self) -> usize {
+        size_of::<Self>()
             + self.progress.block_bytes as usize * size_of::<u32>()
             + 2 * SELECTORS
-            + 2 * TREES * (size_of::<Tree>() + SYMBOLS * size_of::<u16>());
-        if workspace > self.limits.memory_bytes {
+            + 2 * TREES * (size_of::<Tree>() + SYMBOLS * size_of::<u16>())
+    }
+
+    fn open_block(&mut self) -> Result<(), Error> {
+        if self.block_workspace_bytes() > self.limits.memory_bytes {
             return Err(Error::Budget);
         }
         self.block = Some(Bzip::new(self.progress.block_bytes));

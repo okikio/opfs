@@ -15,6 +15,7 @@ export default defineConfig({
         if (
           request.url?.startsWith("/tests/browser/fixtures/xz.") ||
           request.url?.startsWith("/tests/browser/fixtures/binhex.worker.ts") ||
+          request.url?.startsWith("/tests/browser/fixtures/bzip.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/deflate.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/lz4-frame.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/lz4-block.worker.ts") ||
@@ -22,6 +23,7 @@ export default defineConfig({
           request.url?.startsWith("/tests/browser/fixtures/encode.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/parallel.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-inflate.worker.ts") ||
+          request.url?.startsWith("/tests/browser/fixtures/shared-bzip.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-lz4.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-lz4-block.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-lz4-write.worker.ts") ||

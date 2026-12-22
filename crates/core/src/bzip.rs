@@ -22,6 +22,8 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
+/// Fixed-width framing for whole-member foreign sessions.
+pub mod binding;
 pub mod stream;
 
 /// The first status of a block error: error `e` is reported as `ERROR_BASE - e`. It matches `BZIP_STATUS_BASE` in

@@ -4,6 +4,7 @@ import { assertInteger, createFormatLedger, FormatBudget } from "../../format/bu
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import type { BzipDecoderType, BzipOptionsType, BzipResultType } from "./types.ts";
 import { resolveKernels } from "../../native/mod.ts";
+import { bzipLimitBytes, bzipReceiptBytes, type BzipStreamSessionType } from "../../native/bzip.ts";
 import { BZIP_STATUS_BASE, type BzipState } from "../../native/types.ts";
 
 /**
@@ -213,6 +214,8 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
   const maximumMemory = options.maxMemoryBytes ?? 8 * 1024 * 1024;
   const maximumBlocks = options.maxBlocks ?? 4096;
   const maximumSteps = options.maxSteps ?? 256 * 1024 * 1024;
+  const nativeStream = options.streamBackend === "native";
+  const nativeSpan = Math.min(inputChunk, 4096);
   for (
     const [name, value] of Object.entries({
       inputChunk,
@@ -227,7 +230,9 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
     !inputChunk || inputChunk > 65536 || !outputChunk || outputChunk > 65536 || maximumBlock > 900000 ||
     maximumMemory > 16 * 1024 * 1024 || maximumBlocks > 65536 || maximumSteps > 1024 * 1024 * 1024
   ) throw new RangeError("BZip2 implementation policy ceiling exceeded.");
-  const fixedMemory = inputChunk + 8 + outputChunk + 65536;
+  const fixedMemory = nativeStream
+    ? inputChunk + nativeSpan + outputChunk + bzipLimitBytes + bzipReceiptBytes
+    : inputChunk + 8 + outputChunk + 65536;
   if (fixedMemory > maximumMemory) {
     throw new FormatError("budget-exceeded", "BZip2 cursor/table/output scratch exceeds memory policy.");
   }
@@ -295,12 +300,13 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
       check();
     }
   };
-  const cursor = new Cursor(inputBudget, size, inputChunk, step);
+  const cursor = new Cursor(inputBudget, size, nativeStream ? 0 : inputChunk, step);
   // The native kernel, when one is supplied, runs the four hot loops of each block. It charges the same steps and
   // decoded bytes at the same points and stops where these loops await, so the counters, the yields and the first
   // error do not depend on the backend. The state is opened with the first block, where the TypeScript table is.
-  const kernel = resolveKernels(options.native).bzip;
+  const kernel = nativeStream ? undefined : resolveKernels(options.native).bzip;
   let state: BzipState | undefined;
+  let session: BzipStreamSessionType | undefined;
   const numbers = new Float64Array(9);
   const none = new Uint8Array(0);
   /** Runs native phase `op` to its end, doing the refills, yields and charges that it stops for. */
@@ -333,8 +339,8 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
     }
   };
   // The polynomial defines BZip2's non-reflected CRC, not ZIP's reflected CRC32.
-  const crcTable = new Uint32Array(256);
-  for (let i = 0; i < 256; i++) {
+  const crcTable = new Uint32Array(nativeStream ? 0 : 256);
+  for (let i = 0; i < crcTable.length; i++) {
     let value = i << 24;
     for (let bit = 0; bit < 8; bit++) value = (value << 1) ^ (value < 0 ? 0x04c11db7 : 0);
     crcTable[i] = value >>> 0;
@@ -351,32 +357,55 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
     memoryBytes,
     work: local.inspect(),
   });
-  const retire = (): void => {
+  let retirement: Promise<void> | undefined;
+  const retireSession = (reason?: unknown): Promise<void> | void => {
+    if (retirement) return retirement;
+    const owned = session;
+    session = undefined;
+    if (owned?.close) {
+      retirement = owned.close(reason);
+      // Abort may start retirement while a borrowed callback or Worker reply is still pending.
+      void retirement.catch(() => {});
+      return retirement;
+    }
+    owned?.[Symbol.dispose]();
+  };
+  const retire = (reason?: unknown): Promise<void> | void => {
     options.signal?.removeEventListener("abort", onAbort);
     table = new Uint32Array(0);
     walker = undefined;
     state?.[Symbol.dispose]?.();
     state = undefined;
+    return retireSession(reason);
   };
-  const complete = (status: "complete" | "cancelled"): void => {
+  const complete = async (status: "complete" | "cancelled"): Promise<void> => {
     if (settled) return;
     settled = true;
     stopped = true;
-    retire();
-    resolve(result(status));
+    try {
+      await retire();
+      resolve(result(status));
+    } catch (reason) {
+      reject(reason);
+    }
   };
-  const fail = (reason: unknown): void => {
+  const fail = async (reason: unknown): Promise<void> => {
     if (settled) return;
     settled = true;
     stopped = true;
-    retire();
     controller.error(reason);
-    reject(reason);
+    try {
+      await retire(reason);
+      reject(reason);
+    } catch (cleanup) {
+      reject(new AggregateError([reason, cleanup], "BZip2 decoding and session retirement failed."));
+    }
   };
   const onAbort = (): void => {
     if (!settled) {
       stopped = true;
-      if (!active) fail(options.signal?.reason);
+      if (!active) void fail(options.signal?.reason);
+      else if (session?.close) retireSession(options.signal?.reason);
     }
   };
 
@@ -615,6 +644,83 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
     check();
     return bytes;
   };
+
+  let offered: Uint8Array = none;
+  let consumed = 0;
+  let fetched = 0;
+  let needsInput = true;
+  let decoded = 0;
+
+  /** Keep I/O, the external ledger, and abort ownership on the host. Rust owns the member cursor. */
+  const pullNative = async (): Promise<Uint8Array | undefined> => {
+    if (!session) {
+      const native = options.native;
+      if (!native?.createBzipStreamSession) throw unsupported("This backend has no whole-member BZip2 decoder.");
+      session = native.createBzipStreamSession({
+        ...budget.limits,
+        maxBlockBytes: maximumBlock,
+        maxBlocks: maximumBlocks,
+        maxMemoryBytes: maximumMemory - fixedMemory,
+        maxSteps: maximumSteps,
+        outputChunkBytes: outputChunk,
+      });
+    }
+    while (true) {
+      check();
+      if (needsInput && consumed === offered.length && fetched < size) {
+        const length = Math.min(inputChunk, size - fetched);
+        offered = new Uint8Array(await inputBudget.read(fetched, length));
+        fetched += length;
+        consumed = 0;
+        check();
+      }
+      const end = Math.min(offered.length, consumed + nativeSpan);
+      const input = offered.subarray(consumed, end);
+      const final = fetched === size && end === offered.length;
+      const capacity = Math.min(remaining, outputChunk);
+      if (capacity) {
+        // The verified-block receipt gives the exact replay extent. Admit output before the session allocates it.
+        budget.output(capacity);
+        budget.decoded(capacity);
+      }
+      const next = await session.step(input, capacity, final);
+      check();
+      if (
+        next.read > input.length || next.decodedBytes < decoded || next.steps < steps || next.steps > maximumSteps ||
+        next.blocks < blocks || next.blocks > maximumBlocks || next.verifiedBlocks < verifiedBlocks ||
+        next.verifiedBlocks > next.blocks || next.memoryBytes + fixedMemory > maximumMemory ||
+        (next.blockBytes !== 0 && (next.blockBytes % 100000 !== 0 || next.blockBytes > maximumBlock)) ||
+        (blockBytes !== undefined && next.blockBytes !== blockBytes) ||
+        (capacity && (next.status !== "output" || next.read !== 0 || next.bytes.length !== capacity ||
+          next.decodedBytes !== decoded + capacity)) ||
+        (!capacity && (next.status === "output" || next.bytes.length))
+      ) throw invalid("BZip2 native stream returned inconsistent progress.");
+      // Internal work stops at a bounded checkpoint. Charge it before granting further work or publishing output.
+      if (!capacity) budget.decoded(next.decodedBytes - decoded);
+      consumed += next.read;
+      decoded = next.decodedBytes;
+      steps = next.steps;
+      blocks = next.blocks;
+      verifiedBlocks = next.verifiedBlocks;
+      memoryBytes = fixedMemory + next.memoryBytes;
+      blockBytes = next.blockBytes || undefined;
+      needsInput = next.status === "input";
+      switch (next.status) {
+        case "done":
+          return undefined;
+        case "block":
+          remaining = next.blockOutput;
+          break;
+        case "output":
+          remaining -= capacity;
+          return next.bytes;
+        case "yield":
+          await options.yield?.();
+          break;
+      }
+    }
+  };
+
   const stream = new ReadableStream<Uint8Array>({
     start(control) {
       controller = control;
@@ -627,34 +733,41 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
       active = Promise.resolve().then(async () => {
         try {
           check();
-          if (blockBytes === undefined) await open();
-          while (!remaining) {
-            if (!await block()) {
-              control.close();
-              complete("complete");
-              return;
+          let bytes: Uint8Array | undefined;
+          if (nativeStream) {
+            bytes = await pullNative();
+          } else {
+            if (blockBytes === undefined) await open();
+            while (!remaining) {
+              if (!await block()) break;
             }
+            if (remaining) bytes = await emit();
           }
-          const bytes = await emit();
           check();
+          if (!bytes) {
+            control.close();
+            await complete("complete");
+            return;
+          }
           control.enqueue(bytes);
           if (options.yield) {
             await options.yield();
             check();
           }
         } catch (reason) {
-          if (!(cancelled && reason === cancelReason)) fail(reason);
+          if (!(cancelled && reason === cancelReason)) await fail(reason);
         }
       });
       await active;
       active = undefined;
-      if (cancelled && !settled) complete("cancelled");
+      if (cancelled && !settled) await complete("cancelled");
     },
     cancel() {
       cancelled = true;
       stopped = true;
       abort.abort(cancelReason);
-      if (!active) complete("cancelled");
+      if (!active) return complete("cancelled");
+      if (session?.close) retireSession(cancelReason);
     },
   }, { highWaterMark: 0 });
   return Object.freeze({ stream, finished });

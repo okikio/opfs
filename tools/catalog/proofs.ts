@@ -1146,6 +1146,47 @@ export const proofs: readonly ProofType[] = [
     "tests/codec/bzip.test.ts",
   ),
   {
+    id: "bzip2-stream-native",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["c_abi", "napi_rs", ...wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"])],
+    component: true,
+    scope:
+      "Whole-member BZip2 sessions match the independent corpus and portable step and work receipts, including corrupt blocks, late padding, work refusal and disposal.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-ffi", "bzip_stream_ffi"],
+      ["mise", "run", "build:native"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern",
+        "complete BZip2",
+        "tests/native/addon.native.test.ts",
+        "tests/native/ffi.native.test.ts",
+        "tests/native/bzip-stream.test.ts",
+      ],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
+    id: "bzip2-stream-workers",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: [
+      "ts_transfer_workers",
+      "ts_sab_workers",
+      ...wasm([
+        "simd0_workers1_threads0",
+        "simd1_workers1_threads0",
+        "simd0_workers1_threads1",
+        "simd1_workers1_threads1",
+      ]),
+    ],
+    component: true,
+    scope:
+      "Three browsers exercise a high-expansion BZip2 member with TypeScript or private Wasm in Workers, and with dedicated Workers in imported linear memory. Shared sessions exercise pending cancellation, abort and timeout.",
+    commands: [["mise", "run", "test:browser", "--", "bzip-stream.spec.ts"]],
+  },
+  {
     id: "bzip2-stream-cargo",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: ["cargo_scalar", "wasi_host"],

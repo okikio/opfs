@@ -33,6 +33,7 @@ export async function backends(
     | "lz4WriteDictionaryParallel"
     | "lz4Legacy"
     | "lz4LegacyParallel"
+    | "bzipStream"
   >,
 ): Promise<Native[]> {
   const result: Native[] = [

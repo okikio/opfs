@@ -44,8 +44,39 @@ input and output spans. It retains a bounded bit window, selectors, Huffman tabl
 
 Source, decoded-work, output, transformed block size, memory, block count and CPU-step limits are cumulative where
 applicable. The Rust memory limit covers logical decoder workspace. The caller manages I/O and output lifetime. The
-Cargo tests also run under WASI Preview 1. The JavaScript entry point continues to own its stream framing, including
-when it delegates block work to a native kernel.
+Cargo tests also run under WASI Preview 1.
+
+## Use a whole-member native session from JavaScript
+
+`streamBackend: "native"` moves the complete BZip2 cursor into Rust. The host still acquires exact source ranges,
+charges the shared ledger at bounded step boundaries, and admits each output chunk before replay.
+
+```ts
+import { createBzipDecoder } from "@okikio/opfs/codec/bzip";
+import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
+import { createBlobSource } from "@okikio/opfs/source";
+
+export async function decodeInWasm(packed: Blob): Promise<ArrayBuffer> {
+  using native = await createEmbeddedWasmNative();
+  const decoder = createBzipDecoder(createBlobSource(packed), { native, streamBackend: "native" });
+  const [bytes] = await Promise.all([new Response(decoder.stream).arrayBuffer(), decoder.finished]);
+  return bytes;
+}
+```
+
+Node-API detects the whole-member factory when present. Use `bzipStream: true` with `createFfiNative` to load the
+additional C ABI entry points. `createSharedBzipDecoder` from `@okikio/opfs/native/shared` takes an imported-memory
+module and a dedicated Worker factory. Install `serveSharedBzipWorker` in the Worker. Cancellation retires that Worker
+and `finished` waits for its retirement. Browser shared-memory use requires cross-origin isolation.
+
+Direct C ABI callers open with `opfs_bzip_stream_open(limits)`, advance with
+`opfs_bzip_stream_step(handle, input, inputBytes, output, capacity, final, receipt)`, and release the handle with
+`opfs_close`. The limit record is eight little-endian unsigned 64-bit words in order of source bytes, decoded work,
+output bytes, block bytes, blocks, workspace bytes, steps and output span bytes. Input and output spans are at most 64
+KiB. The disjoint writable receipt is 72 bytes. Its nine unsigned 64-bit words record bytes read and written, cumulative
+decoded work and steps, admitted workspace, advertised block bytes, admitted and verified block counts, and the verified
+block's expanded size when the status is 4. Statuses 0, 1, 2 and 3 signal input, output, completion and a work
+checkpoint. A negative status leaves the receipt and output spans untouched.
 
 ## A verified prefix still decodes its complete block
 

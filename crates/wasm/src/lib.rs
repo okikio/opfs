@@ -823,6 +823,67 @@ pub extern "C" fn opfs_lz4_decode(
     decode_status(block, previous, target)
 }
 
+/// Open a whole-member BZip2 reader. Close a nonzero handle with opfs_close.
+/// # Safety
+/// The limits pointer must address a live, immutable 64-byte limit record.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_bzip_stream_open(limits: *const u8) -> u32 {
+    use opfs_core::bzip::binding::{LIMIT_BYTES, Streaming};
+    let Some(bytes) = input(limits, LIMIT_BYTES) else {
+        return 0;
+    };
+    match Streaming::new(bytes) {
+        Ok(state) => STATES.with_borrow_mut(|table| table.open(State::BzipStream(Box::new(state)))),
+        Err(_) => 0,
+    }
+}
+
+/// Decode a bounded BZip2 span. Negative statuses leave the output and receipt untouched.
+/// # Safety
+/// The source, destination and 72-byte receipt must be live disjoint ranges. Input is
+/// immutable for the call. Source and destination may be null only with an empty span.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_bzip_stream_step(
+    handle: u32,
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    final_input: u32,
+    receipt: *mut u8,
+) -> i32 {
+    use opfs_core::bzip::binding::{RECEIPT_BYTES, SPAN};
+    if length as usize > SPAN
+        || capacity as usize > SPAN
+        || final_input > 1
+        || (capacity != 0 && destination.is_null())
+        || receipt.is_null()
+    {
+        return RANGE;
+    }
+    let Some(bytes) = input(source, length as usize) else {
+        return RANGE;
+    };
+    let decode = |state: &mut State| {
+        let State::BzipStream(stream) = state else {
+            return STALE;
+        };
+        let (status, info, output) = match stream.step(bytes, capacity as usize, final_input != 0) {
+            Ok(result) => result,
+            Err(code) => return code,
+        };
+        // SAFETY: the caller guarantees both writable spans are disjoint and cover the published prefixes.
+        unsafe {
+            core::ptr::copy_nonoverlapping(info.as_ptr(), receipt, RECEIPT_BYTES);
+            if !output.is_empty() {
+                core::ptr::copy_nonoverlapping(output.as_ptr(), destination, output.len());
+            }
+        }
+        status
+    };
+    with_state(handle, decode)
+}
+
 /// Opens a BZip2 block state for blocks of at most `block_bytes` (1..=900,000) transformed bytes. Returns its
 /// handle, or `0` for a bad size or when too many states are open.
 #[unsafe(no_mangle)]
