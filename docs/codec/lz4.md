@@ -159,8 +159,7 @@ members and their payload bytes. A damaged later member rejects completion even 
 `createParallelLz4Decoder`. Independent compressed blocks can use those workers across member boundaries, with ordinary
 shared buffers growing between jobs if a later member needs more space. Linked blocks decode in order with their
 member's history. A private Wasm Worker can accelerate the blocks while TypeScript owns the sequence cursor. Cargo
-exposes `opfs_core::lz4::SequenceDecoder` for borrowed and owned scratch with explicit input and output spans. The
-dedicated whole-frame shared Wasm Worker stream accepts one frame.
+exposes `opfs_core::lz4::SequenceDecoder` for borrowed and owned scratch with explicit input and output spans.
 
 ### Select the Rust sequence reader
 
@@ -628,11 +627,18 @@ export async function openLz4(source: ReadableStream<Uint8Array>, signal: AbortS
 }
 ```
 
-Consume the returned stream and await `finished` as in the portable example. The Worker path requires an isolated
-browser context and a module that imports shared Wasm memory. Each stream owns one Worker and one memory arena. The
-caller's ledger grants the exact decoded extent of each block before the Worker expands it, and returned chunks have
-their own buffers. Cancellation, abort, a failed reply, or expiry of `replyTimeoutMs` retires that Worker and arena.
-Linked blocks decode in order so they can reference earlier plaintext.
+Consume the returned stream and await `finished` as in the portable example. The module must import shared Wasm memory.
+In a browser, the page must be cross-origin isolated. Each stream owns one Worker and one memory arena. The caller's
+ledger grants the exact decoded extent of each block before the Worker expands it, and returned chunks have their own
+buffers. Cancellation, abort, a failed reply, or expiry of `replyTimeoutMs` retires that Worker and arena. Linked blocks
+decode in order so they can reference earlier plaintext.
+
+Use `createSharedLz4SequenceDecoder` with the same Worker service for streams that contain multiple modern or skippable
+members. It accepts `maxFrames` and reports cumulative counts on `finished`. Both shared readers accept the usual
+`dictionary(id)` resolver. The calling thread picks a preset after the Worker verifies the descriptor. The transport
+copies at most the last 64 KiB into the shared input span and waits for the Worker to copy it into decoder history
+before reusing the span. This transfer does not count as compressed source input. When a later member's resolver
+declines a required preset, output already returned for earlier members remains available and `finished` rejects.
 
 ## Decode independent blocks with several Workers
 

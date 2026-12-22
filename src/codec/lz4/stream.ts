@@ -31,7 +31,9 @@ export type OpenLz4StreamType<Offer extends Lz4FrameOfferType | Lz4SequenceOffer
     final: boolean,
     grant?: number,
   ): Offer | Promise<Offer>;
-  readonly dictionary?: Lz4DictionarySessionType | undefined;
+  readonly dictionary?:
+    | (Pick<Lz4DictionarySessionType, "enable"> & { provide(bytes?: Uint8Array): void | Promise<void> })
+    | undefined;
   close(reason?: unknown): void | Promise<void>;
 };
 
@@ -467,7 +469,9 @@ export function decodeLz4(
         if (!options.dictionary || !frame.dictionary) throw invalid("Unexpected LZ4 dictionary request.");
         const preset = options.dictionary(nativeDictionaryId);
         assertActive();
-        frame.dictionary.provide(preset);
+        const provided = frame.dictionary.provide(preset);
+        if (provided instanceof Promise) await provided;
+        assertActive();
       }
       if (admission !== undefined) {
         reserve("decodedBytes", admission);

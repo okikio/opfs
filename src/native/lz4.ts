@@ -50,17 +50,23 @@ export function bindLz4Dictionary(
 ): Lz4DictionarySessionType {
   return {
     enable() {
-      assertStatus(control(0));
+      checkLz4Status(control(0));
     },
     provide(bytes) {
       if (bytes === undefined) {
-        assertStatus(control(1));
+        checkLz4Status(control(1));
         return;
       }
-      if (!isBytes(bytes)) throw new TypeError("The LZ4 dictionary resolver must return bytes.");
-      assertStatus(control(2, toView(bytes).subarray(Math.max(0, bytes.byteLength - 65536))));
+      checkLz4Status(control(2, lz4DictionarySuffix(bytes)));
     },
   };
+}
+
+/** The dictionary suffix borrowed only for the synchronous input copy. */
+export function lz4DictionarySuffix(bytes: Uint8Array): Uint8Array {
+  if (!isBytes(bytes)) throw new TypeError("The LZ4 dictionary resolver must return bytes.");
+  const view = toView(bytes);
+  return view.subarray(Math.max(0, view.length - 65536));
 }
 
 /** One modern frame. Dispose an abandoned or completed decoder to release its buffers. */
@@ -241,7 +247,7 @@ export function lz4SequenceOffer(
   capacity: number,
   output: (length: number) => Uint8Array,
 ): Lz4SequenceOfferType {
-  assertStatus(code);
+  checkLz4Status(code);
   if (receipt.length !== lz4SequenceOfferBytes) throw new TypeError("Invalid LZ4 sequence receipt.");
   const view = new DataView(receipt.buffer, receipt.byteOffset, receipt.byteLength);
   const read = view.getUint32(0, true);
@@ -289,7 +295,7 @@ function parseReceipt(
   output: (length: number) => Uint8Array,
   paused = false,
 ): Lz4FrameStepType {
-  assertStatus(code);
+  checkLz4Status(code);
   if (receipt.length !== lz4FrameReceiptBytes) throw new TypeError("The LZ4 binding returned an invalid receipt.");
   const view = new DataView(receipt.buffer, receipt.byteOffset, receipt.byteLength);
   const read = view.getUint32(0, true);
@@ -318,7 +324,8 @@ function parseReceipt(
   return { read, bytes: output(written), status, decodedBytes, blocks, verifiedBlocks, ...(header ? { header } : {}) };
 }
 
-function assertStatus(code: number): void {
+/** Translate a refused LZ4 ABI call before exposing its output or resuming a paused descriptor. */
+export function checkLz4Status(code: number): void {
   if (code <= LZ4_STATUS_BASE - 1) throw blockError(LZ4_STATUS_BASE - code);
   if (code === -10) throw new FormatError("budget-exceeded", "LZ4 frame exceeds its admitted work.");
   if (code === -11) throw new FormatError("invalid-archive", "LZ4 frame or span is invalid.");

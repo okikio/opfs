@@ -216,3 +216,191 @@ test("shared LZ4 retires a Worker with a pending request", async ({ page }) => {
     },
   ]);
 });
+
+for (const variant of ["scalar", "simd"] as const) {
+  for (const delivery of ["raw", "inline", "gzip"] as const) {
+    test(`shared whole-frame LZ4 resolves dictionaries through ${variant} ${delivery} Wasm`, async ({ page }) => {
+      await page.goto("/tests/browser/fixtures/xz.html");
+      const result = await page.evaluate(async ({ variant, delivery }) => {
+        const { compileEmbeddedSharedWasm, compileSharedWasm, createSharedLz4Decoder, createSharedLz4SequenceDecoder } =
+          await import("/src/native/shared.ts" as string) as typeof import("../../src/native/shared.ts");
+        const filename = variant === "simd" ? "opfs-simd.wasm" : "opfs.wasm";
+        const module = delivery === "raw"
+          ? await compileSharedWasm(await fetch(`/src/native/shared/${filename}`))
+          : await compileEmbeddedSharedWasm(variant, delivery);
+        const corpus: typeof import("../fixtures/lz4/dictionary.json")["default"] = await (
+          await fetch("/tests/fixtures/lz4/dictionary.json")
+        ).json();
+        const decode = (value: string) => Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+        const linked = decode(corpus.linked);
+        const independent = decode(corpus.independent);
+        const untagged = decode(corpus.untagged);
+        const plain = decode(corpus.plain);
+        const oversized = new Uint8Array(70 * 1024);
+        const dictionary = decode(corpus.dictionary);
+        oversized.fill(0xa5);
+        oversized.set(dictionary, oversized.length - dictionary.length);
+        let retired = 0;
+        const commands: number[] = [];
+        let dataSpan = 0;
+        let shared = 0;
+
+        function createWorker(afterPost?: (command: number | undefined) => void) {
+          const worker = new Worker("/tests/browser/fixtures/shared-lz4.worker.ts", { type: "module" });
+          return {
+            addEventListener: worker.addEventListener.bind(worker),
+            removeEventListener: worker.removeEventListener.bind(worker),
+            postMessage(message: unknown) {
+              const job = message as {
+                command?: number;
+                length: number;
+                lane?: { memory: WebAssembly.Memory };
+              };
+              if (job.lane?.memory.buffer instanceof SharedArrayBuffer) shared++;
+              if (job.command === undefined) dataSpan = Math.max(dataSpan, job.length);
+              else commands.push(job.command === 1 ? 0 : job.length);
+              worker.postMessage(message);
+              afterPost?.(job.command);
+            },
+            terminate() {
+              retired++;
+              worker.terminate();
+            },
+          };
+        }
+
+        const selected: (number | undefined)[] = [];
+        const resolve = (id: number | undefined) => {
+          selected.push(id);
+          return oversized;
+        };
+        let at = 0;
+        const stream = new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (at === linked.length) return controller.close();
+            const next = Math.min(linked.length, at + 3);
+            controller.enqueue(linked.subarray(at, next));
+            at = next;
+          },
+        }, { highWaterMark: 0 });
+        const frame = createSharedLz4Decoder(stream, {
+          module,
+          createWorker: () => createWorker(),
+          dictionary: resolve,
+          maxInputChunkBytes: 3,
+          outputChunkBytes: 19,
+        });
+        const lazy = !stream.locked && selected.length === 0 && shared === 0;
+        const output = new Uint8Array(await new Response(frame.stream).arrayBuffer());
+        const frameReceipt = await frame.finished;
+        const frameSpan = dataSpan;
+
+        const skip = Uint8Array.of(0x50, 0x2a, 0x4d, 0x18, 1, 0, 0, 0, 0xff);
+        const empty = Uint8Array.of(4, 34, 77, 24, 96, 64, 130, 0, 0, 0, 0);
+        const source = new Blob([independent, skip, empty, untagged]).stream();
+        let sequenceMember = 0;
+        const sequence = createSharedLz4SequenceDecoder(source, {
+          module,
+          createWorker: () => createWorker(),
+          dictionary(id) {
+            sequenceMember++;
+            if (id === undefined && sequenceMember === 2) {
+              selected.push(id);
+              return undefined;
+            }
+            return resolve(id);
+          },
+          maxFrames: 4,
+        });
+        const combined = new Uint8Array(await new Response(sequence.stream).arrayBuffer());
+        const sequenceReceipt = await sequence.finished;
+
+        const lateSource = new Blob([independent, linked]).stream();
+        let lookups = 0;
+        const late = createSharedLz4SequenceDecoder(lateSource, {
+          module,
+          createWorker: () => createWorker(),
+          dictionary: () => ++lookups === 1 ? dictionary : undefined,
+        });
+        const pending = late.stream.getReader();
+        const prefix = [];
+        let missing = "";
+        try {
+          while (true) {
+            const next = await pending.read();
+            if (next.done) break;
+            prefix.push(next.value);
+          }
+        } catch (error) {
+          missing = (error as { code: string }).code;
+        } finally {
+          pending.releaseLock();
+        }
+        const lateFinish = await late.finished.then(() => "complete", (error) => error.code);
+        const beforeFailure = new Uint8Array(await new Blob(prefix).arrayBuffer());
+
+        const abort = new AbortController();
+        const interruptedSource = new Blob([linked]).stream();
+        let posted = false;
+        const interrupted = createSharedLz4Decoder(interruptedSource, {
+          module,
+          signal: abort.signal,
+          dictionary: resolve,
+          createWorker: () =>
+            createWorker((command) => {
+              if (command === 2) {
+                posted = true;
+                abort.abort(new Error("Stopped during dictionary transfer."));
+              }
+            }),
+        });
+        const interruptedReader = interrupted.stream.getReader();
+        const interruption = await Promise.allSettled([interruptedReader.read(), interrupted.finished]);
+        interruptedReader.releaseLock();
+        return {
+          lazy,
+          frameSpan,
+          commands,
+          shared,
+          retired,
+          selected: selected.map((id) => id ?? null),
+          exactFrame: output.length === plain.length && output.every((value, i) => value === plain[i]),
+          exactSequence: combined.length === plain.length * 2 &&
+            combined.every((value, i) => value === plain[i % plain.length]),
+          exactPrefix: beforeFailure.length === plain.length && beforeFailure.every((value, i) => value === plain[i]),
+          frameId: frameReceipt.header?.dictionaryId,
+          frameWork: frameReceipt.work,
+          sequence: { frames: sequenceReceipt.frames, skipped: sequenceReceipt.skippedFrames },
+          unlocked: [stream, source, lateSource, interruptedSource].every((input) => !input.locked),
+          missing,
+          lateFinish,
+          posted,
+          interruption: interruption.map((item) => item.status === "rejected" ? item.reason.message : "complete"),
+          length: plain.length,
+          wireLength: linked.length,
+          dictionaryLength: dictionary.length,
+          id: corpus.id,
+        };
+      }, { variant, delivery });
+      expect(result).toMatchObject({
+        lazy: true,
+        frameSpan: 3,
+        exactFrame: true,
+        exactSequence: true,
+        exactPrefix: true,
+        frameId: result.id,
+        frameWork: { sourceBytes: result.wireLength, decodedBytes: result.length, outputBytes: result.length },
+        sequence: { frames: 3, skipped: 1 },
+        commands: [65536, 65536, 0, 65536, result.dictionaryLength, 0, 65536],
+        selected: [result.id, result.id, null, null, result.id],
+        shared: 4,
+        retired: 4,
+        unlocked: true,
+        missing: "unsupported-profile",
+        lateFinish: "unsupported-profile",
+        posted: true,
+        interruption: ["Stopped during dictionary transfer.", "Stopped during dictionary transfer."],
+      });
+    });
+  }
+}

@@ -663,6 +663,18 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lz4-dictionary-whole-shared-wasm",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
+    component: true,
+    scope:
+      "A dedicated shared Wasm Worker decodes complete frames and sequences from the liblz4 dictionary fixtures across raw, inline and gzip artifacts. Browser checks cover bounded preset transfer, earlier output after a late refusal, and abort during a pending selection.",
+    commands: [
+      ["mise", "run", "check:wasm", "--", "--shared"],
+      ["mise", "run", "test:browser", "--", "shared-lz4.spec.ts", "--grep", "shared whole-frame LZ4"],
+    ],
+  },
+  {
     id: "lz4-frame-workers",
     records: ["compression-lz4", "codec-lz4"],
     lanes: [

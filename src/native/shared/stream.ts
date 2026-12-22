@@ -24,6 +24,7 @@ interface JobType<Lane> extends StreamSpanType {
   readonly kind: string;
   readonly index: number;
   readonly lane?: Lane;
+  readonly command?: number;
 }
 
 interface ReplyType {
@@ -53,7 +54,11 @@ export function createStreamLane(
 export function serveSharedStream<Lane extends SharedStreamLaneType>(
   scope: SharedStreamScopeType,
   kind: string,
-  open: (lane: Lane) => { step(span: StreamSpanType): number; close(): void },
+  open: (lane: Lane) => {
+    step(span: StreamSpanType): number;
+    control?(command: number, length: number): number;
+    close(): void;
+  },
 ): () => void {
   let active: { lane: Lane; stream: ReturnType<typeof open> } | undefined;
   let next = 0;
@@ -71,14 +76,17 @@ export function serveSharedStream<Lane extends SharedStreamLaneType>(
       }
       if (data.lane) active = { lane: data.lane, stream: open(data.lane) };
       const { lane, stream } = active!;
-      const { length, capacity, final } = data;
+      const { length, capacity, final, command } = data;
       const state = new Int32Array(sharedBuffer(lane.memory), lane.state, 2);
       if (
         typeof final !== "boolean" || !Number.isInteger(length) || !Number.isInteger(capacity) ||
         length < 0 || length > lane.inputCapacity || capacity < 0 || capacity > lane.outputCapacity ||
+        (command !== undefined &&
+          (!stream.control || !Number.isInteger(command) || command < 0 || capacity !== 0 || final ||
+            data.grant !== undefined)) ||
         Atomics.exchange(state, 0, 0) !== 1 || Atomics.load(state, 1) !== 0
       ) throw new TypeError("The shared stream Worker received an invalid input span.");
-      const status = stream.step(data);
+      const status = command === undefined ? stream.step(data) : stream.control!(command, length);
       next++;
       if (status < 0 || status === 2) stop();
       // Release output and receipt writes before giving the host access.
@@ -118,9 +126,21 @@ export function openSharedStream<Lane extends SharedStreamLaneType, Result>(
   let next = 0;
   let opening: (() => Lane) | undefined = createLane;
   let retirement: Promise<void> | undefined;
-  return {
-    async step(bytes: Uint8Array, capacity: number, final: boolean, grant?: number): Promise<Result> {
-      lifetime.signal.throwIfAborted();
+  let busy = false;
+
+  /** The input range belongs to this request until the Worker releases its reply. */
+  async function request<Reply>(
+    bytes: Uint8Array,
+    capacity: number,
+    final: boolean,
+    grant: number | undefined,
+    command: number | undefined,
+    receive: (status: number, lane: Lane) => Reply,
+  ): Promise<Reply> {
+    lifetime.signal.throwIfAborted();
+    if (busy) throw new TypeError(`The ${label} Worker already has a pending request.`);
+    busy = true;
+    try {
       if (!session) {
         const lane = opening!();
         opening = undefined;
@@ -144,6 +164,7 @@ export function openSharedStream<Lane extends SharedStreamLaneType, Result>(
         capacity,
         final,
         ...(grant === undefined ? {} : { grant }),
+        ...(command === undefined ? {} : { command }),
         ...(index === 0 ? { lane } : {}),
       };
       return await requestWorker(worker, job, label, lifetime.signal, timeout, (data: ReplyType) => {
@@ -151,17 +172,31 @@ export function openSharedStream<Lane extends SharedStreamLaneType, Result>(
           data?.index !== index || typeof data.status !== "number" ||
           Atomics.load(state, 1) !== 1 || Atomics.load(state, 0) !== data.status
         ) throw new TypeError(`Invalid ${label} Worker reply.`);
+        return receive(data.status, lane);
+      });
+    } finally {
+      busy = false;
+    }
+  }
+
+  return {
+    step(bytes: Uint8Array, capacity: number, final: boolean, grant?: number): Promise<Result> {
+      return request(bytes, capacity, final, grant, undefined, (status, lane) => {
         // Rust can grow memory during a step. Reacquire it before reading the receipt and copying the output.
         const buffer = sharedBuffer(lane.memory);
         const receipt = new Uint8Array(buffer, lane.receipt, receiptBytes);
         return read(
-          data.status,
+          status,
           receipt,
           (written) => new Uint8Array(buffer, lane.output, written).slice(),
           bytes.length,
           capacity,
         );
       });
+    },
+    /** Send control bytes through the sequenced input span without exposing a data receipt. */
+    control(command: number, bytes: Uint8Array): Promise<number> {
+      return request(bytes, 0, false, undefined, command, (status) => status);
     },
     close(reason?: unknown): Promise<void> {
       lifetime.abort(reason);

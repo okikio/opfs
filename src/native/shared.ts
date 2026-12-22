@@ -6,7 +6,13 @@ export {
   serveSharedDeflateWorker,
   type SharedDeflateReadOptionsType,
 } from "./shared/inflate.ts";
-export { createSharedLz4Decoder, serveSharedLz4Worker, type SharedLz4OptionsType } from "./shared/lz4.ts";
+export {
+  createSharedLz4Decoder,
+  createSharedLz4SequenceDecoder,
+  serveSharedLz4Worker,
+  type SharedLz4OptionsType,
+  type SharedLz4SequenceOptionsType,
+} from "./shared/lz4.ts";
 export {
   createSharedParallelLz4Decoder,
   createSharedParallelLz4Encoder,
