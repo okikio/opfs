@@ -25,7 +25,7 @@ export type OpenLz4FrameStreamType = (
 /** Each slot can borrow one admitted block until its reply is drained in stream order. */
 export interface Lz4BlockPoolType {
   readonly capacity: number;
-  decode(slot: number, input: Uint8Array<ArrayBuffer>, length: number): Promise<Uint8Array>;
+  decode(slot: number, input: Uint8Array<ArrayBuffer>, length: number, maximum: number): Promise<Uint8Array>;
   close(reason?: unknown): Promise<void>;
 }
 
@@ -308,7 +308,7 @@ export function decodeLz4(
       }).then(() => {});
       const decoded = read.then((next) => {
         if (!next) return undefined;
-        return next.raw ? next.bytes : pool!.decode(index % capacity, next.bytes, next.size);
+        return next.raw ? next.bytes : pool!.decode(index % capacity, next.bytes, next.size, header!.blockBytes);
       });
       // A later reply can fail while the reader is still draining earlier bytes.
       void decoded.catch(() => {});

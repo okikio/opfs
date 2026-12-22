@@ -184,6 +184,41 @@ them in frame order, then validates the footer and EOF. A failed budget charge s
 blocks can still reach the reader, and `finished` observes the ordered failure or final checksum result. On early
 cancellation, admitted read-ahead work remains charged.
 
+## Schedule independent blocks in shared Wasm memory
+
+When the host supports shared Wasm, `createSharedParallelLz4Decoder` runs the same ordered block stream across one
+shared arena. Put the following in `shared-lz4-block.worker.ts`.
+
+```ts
+/// <reference lib="webworker" />
+import { serveSharedLz4BlockWorker } from "@okikio/opfs/native/shared";
+
+serveSharedLz4BlockWorker(globalThis);
+```
+
+Use a compiled shared module on the calling side. The example loads a scalar module embedded in the package.
+
+```ts
+import { compileEmbeddedSharedWasm, createSharedParallelLz4Decoder } from "@okikio/opfs/native/shared";
+
+export async function openLz4(source: ReadableStream<Uint8Array>, signal: AbortSignal) {
+  const module = await compileEmbeddedSharedWasm("scalar");
+  return createSharedParallelLz4Decoder(source, {
+    module,
+    signal,
+    workers: 2,
+    createWorker: () => new Worker(new URL("./shared-lz4-block.worker.ts", import.meta.url), { type: "module" }),
+  });
+}
+```
+
+Each slot has separate input and output spans, stack, and thread-local storage. The stream allocates the complete arena
+before dispatch and sizes each span from the frame's declared block maximum. Larger blocks and higher Worker counts
+increase this reservation even when the payload is small. Workers write into their own lanes. The reader copies
+completed output into owned chunks before reuse and emits it in order. The browser context must be isolated. Workers and
+memory are acquired only for compressed independent blocks. Linked frames use the sequential parser, and stored blocks
+are read directly. The stream retires its entire arena on EOF, cancellation or failure.
+
 ## Use the native frame reader
 
 Cargo consumers can open `opfs_core::lz4::FrameDecoder` with borrowed encoded-block, plaintext-block and history

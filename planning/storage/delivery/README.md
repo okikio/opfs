@@ -116,8 +116,7 @@ cancellation, or reply timeout. Independent streams can use independent arenas.
 The LZ4 frame reader also has a standalone bounded Rust implementation. It validates a complete modern frame over split
 spans and uses the existing block parser and checksum kernels. Cargo and WASI share native LZ4 CLI fixtures with the C
 ABI, Node-API and private Wasm adapters. Browser fixtures qualify transfer, shared JavaScript buffers, and separate
-frame states in one shared Wasm arena. Parallel decoding in shared Wasm linear memory and additional LZ4 framing
-profiles remain open.
+frame states in one shared Wasm arena. Additional LZ4 framing profiles remain open.
 
 The low-level LZ4 reader can pause between measuring a block and expanding it so a caller can debit an aggregate
 decoded-byte budget. Cargo tests cover withheld, refused, and zero-byte grants. The C ABI, Node-API, and private raw and
@@ -129,6 +128,16 @@ The parallel independent-block stream uses up to four bounded slots with transfe
 reply to arrive first and verify plaintext and the final checksum in frame order. The Worker implementations exercise
 pure TypeScript and private scalar and SIMD Wasm, in raw, inline and gzip deliveries. Linked frames keep the sequential
 path because their history belongs to the preceding plaintext.
+
+The shared parallel reader places disjoint lanes in one Wasm linear memory and runs the stateless Rust block decoder on
+each. Browser tests cover scalar and SIMD with raw, inline and gzip delivery, growth before lane publication, and
+out-of-order replies. The same stream owns admission, checksum order, and disposal for both the transfer and shared
+memory transports.
+
+For a 16 MiB frame of sixteen independent 1 MiB blocks with repeated 257-byte patterns, a Mitata run on the same host
+measured 5.79 ms through private Wasm, 66.40 ms through one shared frame Worker, and 65.35, 65.49, and 70.11 ms through
+the shared block pool at one, two, and four Workers. The modules were compiled before sampling. The timings include
+Worker and arena startup for each stream and leave steady-state parallel throughput open.
 
 A separate Mitata run drained the 194,586-byte independent fixture on Apple M1 Pro with Node 26.13.1. The portable
 reader averaged 0.56 ms and the local scalar Wasm reader averaged 0.25 ms with an already loaded module. One, two, and

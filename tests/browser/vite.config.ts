@@ -21,6 +21,7 @@ export default defineConfig({
           request.url?.startsWith("/tests/browser/fixtures/parallel.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-inflate.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-lz4.worker.ts") ||
+          request.url?.startsWith("/tests/browser/fixtures/shared-lz4-block.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/wasm.shared.worker.ts")
         ) {
           response.setHeader("Cross-Origin-Opener-Policy", "same-origin");

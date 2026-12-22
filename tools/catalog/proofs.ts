@@ -285,6 +285,18 @@ export const proofs: readonly ProofType[] = [
       ["mise", "run", "test:browser", "--", "lz4-block.spec.ts"],
     ],
   },
+  {
+    id: "lz4-shared-parallel-blocks",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
+    component: true,
+    scope:
+      "Independent LZ4 blocks decode concurrently in disjoint lanes of one shared Wasm memory. Real browsers check lane reuse, growth before publication, ordered output and checksums, refusal before dispatch, and termination.",
+    commands: [
+      ["mise", "run", "check:wasm", "--", "--shared"],
+      ["mise", "run", "test:browser", "--", "shared-lz4-block.spec.ts"],
+    ],
+  },
   restricted(
     "bzip2-ts",
     ["compression-bzip2", "codec-bzip2"],

@@ -19,6 +19,16 @@ export interface ParallelLz4OptionsType extends Omit<Lz4OptionsType, "frameBacke
   readonly replyTimeoutMs?: number;
 }
 
+/** Both block transports use the same bounded read-ahead and reply deadlines. */
+export function admitLz4Workers(workers: number, replyTimeoutMs: number): void {
+  if (!Number.isInteger(workers) || workers < 1 || workers > 4) {
+    throw new RangeError("Parallel LZ4 requires one to four block slots.");
+  }
+  if (!Number.isInteger(replyTimeoutMs) || replyTimeoutMs < 1 || replyTimeoutMs > 0x7fff_ffff) {
+    throw new RangeError("Invalid LZ4 block Worker reply timeout.");
+  }
+}
+
 interface JobType {
   readonly kind: typeof operation;
   readonly sequence: number;
@@ -122,11 +132,6 @@ export function createParallelLz4Decoder(
   source: ReadableStream<Uint8Array>,
   { createWorker, workers = 2, replyTimeoutMs = 30_000, ...options }: ParallelLz4OptionsType,
 ): Lz4DecoderType {
-  if (!Number.isInteger(workers) || workers < 1 || workers > 4) {
-    throw new RangeError("Parallel LZ4 requires one to four block slots.");
-  }
-  if (!Number.isInteger(replyTimeoutMs) || replyTimeoutMs < 1 || replyTimeoutMs > 0x7fff_ffff) {
-    throw new RangeError("Invalid LZ4 block Worker reply timeout.");
-  }
+  admitLz4Workers(workers, replyTimeoutMs);
   return decodeLz4(source, options, undefined, openPool(createWorker, workers, replyTimeoutMs));
 }

@@ -45,7 +45,7 @@ export function createStreamLane(
     inputCapacity: input,
     outputCapacity: output,
     state: arena.allocate(8, 4),
-    receipt: arena.allocate(receiptBytes, 4),
+    receipt: receiptBytes ? arena.allocate(receiptBytes, 4) : 0,
   };
 }
 
