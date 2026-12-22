@@ -1599,6 +1599,26 @@ export const proofs: readonly ProofType[] = [
     "Selected framed Snappy and checksum checks.",
     "tests/snappy.test.ts",
   ),
+  {
+    id: "snappy-framed-browser",
+    records: ["compression-snappy", "codec-snappy-framed"],
+    lanes: ["ts_direct"],
+    component: true,
+    scope: "Chromium, Firefox and WebKit check the shared libsnappy fixture and reject its corrupt second checksum.",
+    commands: [["mise", "run", "test:browser", "--", "snappy.spec.ts"]],
+  },
+  {
+    id: "snappy-framed-cargo",
+    records: ["compression-snappy", "codec-snappy-framed"],
+    lanes: ["cargo_scalar", "wasi_host"],
+    component: true,
+    scope:
+      "The allocation-free Cargo cursor verifies chunks from libsnappy and a stored CRC32C oracle. It checks raw copy widths, exact limits, truncation, retries and optional framing on native and WASI Preview 1.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--no-default-features", "snappy"],
+      ["node", "tools/catalog/wasi.ts", "-", "snappy"],
+    ],
+  },
   restricted("lzip-ts", ["codec-lzip"], "Selected bounded lzip members and trailer integrity.", "tests/lzip.test.ts"),
   {
     ...restricted(

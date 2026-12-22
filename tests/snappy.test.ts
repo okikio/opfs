@@ -1,6 +1,7 @@
 import { it } from "node:test";
 import { deepEqual, rejects } from "node:assert/strict";
 import { Buffer } from "node:buffer";
+import { readFile } from "node:fs/promises";
 import { readSnappy } from "../src/archive/snappy.ts";
 import { createByteSource } from "../src/source.ts";
 
@@ -32,4 +33,20 @@ it("checks a stored block using the standard CRC32C check string", async () => {
   deepEqual(output.value, new Uint8Array(Buffer.from("123456789")));
   await rejects(readSnappy(createByteSource(frame), { maxOutputBytes: 8 }).next(), /limit/iu);
   await rejects(readSnappy(createByteSource(frame.subarray(0, -1))).next(), /Truncated/u);
+});
+
+it("matches the Cargo fixture across compressed, stored and empty chunks", async () => {
+  const wire = await readFile(new URL("../crates/core/tests/fixtures/snappy/libsnappy.sz", import.meta.url));
+  const source = createByteSource(wire);
+  const chunks = readSnappy(source, { maxDecodedBytes: 65545, maxOutputBytes: 65545 });
+  deepEqual((await chunks.next()).value, new TextEncoder().encode("opfs".repeat(16384)));
+  deepEqual((await chunks.next()).value, new TextEncoder().encode("123456789"));
+  deepEqual((await chunks.next()).value, new Uint8Array());
+  deepEqual((await chunks.next()).done, true);
+
+  const corrupted = new Uint8Array(wire);
+  corrupted[3119] = corrupted[3119]! ^ 1;
+  const interrupted = readSnappy(createByteSource(corrupted));
+  deepEqual((await interrupted.next()).value?.length, 65536);
+  await rejects(interrupted.next(), /CRC32C/u);
 });

@@ -226,6 +226,9 @@ a property of the format for others:
 If a second sequential format gets a streaming reader, a shared visitor contract could then live at a format-neutral
 path. Until then, the format path is the honest name.
 
+[Snappy framing](snappy.md) reads compressed and stored chunks with per-chunk CRC32C in TypeScript and Cargo. It also
+exposes a separate Cargo decoder for containers that carry raw Snappy blocks.
+
 Focused checks are in `tests/archive/inspect.test.ts` and `tests/view/zip.test.ts`. Fixtures were produced with Python
 3.9 `zipfile`/`tarfile` plus explicit ZIP64 record assembly; expected content is independent of the parser. Tests cover
 selected ranges, duplicates, UTF-8, ZIP64, CRC/header corruption, limits, cancellation and read-only projection.

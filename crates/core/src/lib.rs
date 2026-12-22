@@ -33,6 +33,7 @@ pub mod binhex;
 pub mod deflate;
 pub mod lz4;
 mod match_prefix;
+pub mod snappy;
 pub mod xar;
 
 #[cfg(feature = "alloc")]
