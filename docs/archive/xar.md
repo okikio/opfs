@@ -165,6 +165,38 @@ ordinary ArrayBuffer input while reading. The Wasm adapter copies the archive an
 owned output bytes before freeing its allocations. File, inline, and gzip-embedded loaders use the same buffered
 contract. The scalar and SIMD artifact checks exercise equivalent XAR reads across those loader paths.
 
+Use `readXarWorker` from `@okikio/opfs/archive/xar` to read one selection in a fresh dedicated Worker. The entrypoint
+installs `serveXarWorker` with either an explicit `SubtleCrypto` capability for the portable reader or an `openNative`
+factory returning a disposable private Wasm reader. The default transfer mode posts a copy of the input. The `shared`
+transport posts an immutable snapshot in a regular SharedArrayBuffer. Both modes transfer owned output bytes back, with
+archived and extracted checksum statuses. In the browser, shared transport requires cross-origin isolation.
+
+```ts
+import { serveXarWorker } from "@okikio/opfs/archive/xar";
+import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
+
+serveXarWorker(globalThis, { openNative: () => createEmbeddedWasmNative("scalar") });
+```
+
+From the calling module, point the factory to that entrypoint. The original archive buffer stays attached.
+
+```ts
+import { readXarWorker } from "@okikio/opfs/archive/xar";
+
+export async function previewXar(archive: Uint8Array): Promise<Uint8Array> {
+  const result = await readXarWorker(archive, "hello.txt", 9, 7, {
+    createWorker: () => new Worker(new URL("./xar.worker.ts", import.meta.url), { type: "module" }),
+  });
+  return result.bytes;
+}
+```
+
+For imported shared Wasm memory, install `serveSharedXarWorker(globalThis)` in the entrypoint and pass its Worker
+factory and a compiled shared module to `readSharedXar` from `@okikio/opfs/native/shared`. One Worker lane reads the
+selection on its own stack. The host publishes input and checks atomic completion before copying the output and receipt.
+Both Worker APIs own termination after success, refusal, timeout, or abort. Aborting discards the in-flight result and,
+for shared Wasm, drops the arena.
+
 [Fixture production](https://github.com/okikio/opfs/blob/54971ba/tests/fixtures/xar/README.md) retains seven complete
 unmodified archives: six produced by native Apple `xar 1.8dev` (stored/zlib with three SHA algorithms), plus a
 bsdtar-produced XAR. Python's independent zlib/hashlib checks every TOC/member checksum and compares each decoded file

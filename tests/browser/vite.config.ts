@@ -14,6 +14,7 @@ export default defineConfig({
         }
         if (
           request.url?.startsWith("/tests/browser/fixtures/xz.") ||
+          request.url?.startsWith("/tests/browser/fixtures/xar.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/binhex.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/bzip.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/bzip-block.worker.ts") ||

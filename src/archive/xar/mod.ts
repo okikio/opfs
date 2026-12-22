@@ -23,6 +23,13 @@ import {
 } from "./work.ts";
 import type { DataType } from "./work.ts";
 export { FormatError } from "../../format/error.ts";
+export {
+  readXarWorker,
+  serveXarWorker,
+  type XarWorkerBackendType,
+  type XarWorkerOptionsType,
+  type XarWorkerSelectionType,
+} from "./worker.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export type { FormatErrorCodeType } from "../../format/error.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
