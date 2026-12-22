@@ -1,4 +1,4 @@
-/** Loads the imported-memory Wasm artifacts and exposes verified Worker reads. @module */
+/** Loads the imported-memory Wasm artifacts and exposes bounded Worker reads and writes. @module */
 import { decodeWasmText, unpackWasm, verifyWasm } from "./compressed.ts";
 import type { WasmVariantType } from "./embedded.ts";
 export {
@@ -9,8 +9,11 @@ export {
 export { createSharedLz4Decoder, serveSharedLz4Worker, type SharedLz4OptionsType } from "./shared/lz4.ts";
 export {
   createSharedParallelLz4Decoder,
+  createSharedParallelLz4Encoder,
   createSharedParallelLz4SequenceDecoder,
   serveSharedLz4BlockWorker,
+  serveSharedLz4EncodeWorker,
+  type SharedParallelLz4EncoderOptionsType,
   type SharedParallelLz4OptionsType,
   type SharedParallelLz4SequenceOptionsType,
 } from "./shared/lz4-block.ts";

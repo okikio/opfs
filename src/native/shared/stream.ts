@@ -67,7 +67,7 @@ export function serveSharedStream<Lane extends SharedStreamLaneType>(
     if (data?.kind !== kind) return;
     try {
       if (data.index !== next || Boolean(data.lane) !== (next === 0)) {
-        throw new TypeError("The shared decoder received a job out of sequence.");
+        throw new TypeError("The shared stream Worker received a job out of sequence.");
       }
       if (data.lane) active = { lane: data.lane, stream: open(data.lane) };
       const { lane, stream } = active!;
@@ -77,7 +77,7 @@ export function serveSharedStream<Lane extends SharedStreamLaneType>(
         typeof final !== "boolean" || !Number.isInteger(length) || !Number.isInteger(capacity) ||
         length < 0 || length > lane.inputCapacity || capacity < 0 || capacity > lane.outputCapacity ||
         Atomics.exchange(state, 0, 0) !== 1 || Atomics.load(state, 1) !== 0
-      ) throw new TypeError("The shared decoder received an invalid input span.");
+      ) throw new TypeError("The shared stream Worker received an invalid input span.");
       const status = stream.step(data);
       next++;
       if (status < 0 || status === 2) stop();
@@ -108,7 +108,7 @@ export function openSharedStream<Lane extends SharedStreamLaneType, Result>(
   read: (
     status: number,
     receipt: Uint8Array,
-    copy: (written: number) => Uint8Array,
+    copy: (written: number) => Uint8Array<ArrayBuffer>,
     length: number,
     capacity: number,
   ) => Result,

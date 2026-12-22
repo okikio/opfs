@@ -1,13 +1,24 @@
-/** Decode independent LZ4 blocks in disjoint Wasm lanes that borrow one shared linear memory. @module */
+/** Read and write independent LZ4 blocks in disjoint Wasm lanes that borrow one shared linear memory. @module */
 import { close } from "../../close.ts";
 import { blockError, LZ4_BLOCK_MAXIMUM } from "../../codec/lz4/block.ts";
-import { admitLz4Workers, type ParallelLz4OptionsType } from "../../codec/lz4/parallel.ts";
+import {
+  admitLz4Workers,
+  type ParallelLz4EncoderOptionsType,
+  type ParallelLz4OptionsType,
+} from "../../codec/lz4/parallel.ts";
 import { decodeLz4, type Lz4BlockPoolType } from "../../codec/lz4/stream.ts";
-import type { Lz4DecoderType, Lz4SequenceDecoderType } from "../../codec/lz4/types.ts";
+import type { Lz4DecoderType, Lz4EncoderType, Lz4SequenceDecoderType } from "../../codec/lz4/types.ts";
+import { type Lz4WriteBlockType, type Lz4WritePoolType, writeLz4 } from "../../codec/lz4/write.ts";
 import type { DedicatedWorkerType } from "../../worker/request.ts";
 import { LZ4_STATUS_BASE } from "../types.ts";
-import { createSharedArena, openSharedLane } from "./arena.ts";
-import { createStreamLane, openSharedStream, serveSharedStream, type SharedStreamScopeType } from "./stream.ts";
+import { createSharedArena, openSharedLane, sharedBuffer } from "./arena.ts";
+import {
+  createStreamLane,
+  openSharedStream,
+  serveSharedStream,
+  type SharedStreamLaneType,
+  type SharedStreamScopeType,
+} from "./stream.ts";
 
 const kind = "lz4-shared-block";
 const operation = "opfs_lz4_decode";
@@ -43,13 +54,16 @@ export function serveSharedLz4BlockWorker(scope: SharedStreamScopeType): () => v
   });
 }
 
-function openLanes(
-  module: WebAssembly.Module,
+interface LaneRequestType<Result> {
+  step(bytes: Uint8Array, capacity: number, final: boolean): Promise<Result>;
+  close(reason?: unknown): Promise<void>;
+}
+
+/** Open lazily and retire the arena as a unit. An interrupted Worker never reuses its spans. */
+function openLanes<Result>(
   createWorker: () => DedicatedWorkerType,
-  capacity: number,
-  timeout: number,
-  sequenceMaximum?: number,
-): Lz4BlockPoolType {
+  open: (maximum: number, fresh: () => DedicatedWorkerType) => LaneRequestType<Result>[],
+) {
   const workers = new Set<DedicatedWorkerType>();
   const fresh = () => {
     const worker = createWorker();
@@ -57,11 +71,38 @@ function openLanes(
     workers.add(worker);
     return worker;
   };
+  let lanes: LaneRequestType<Result>[] | undefined;
+  let retirement: Promise<void> | undefined;
+  return {
+    async step(slot: number, input: Uint8Array, length: number, maximum: number) {
+      if (retirement) throw new TypeError("The shared LZ4 block pool is closed.");
+      lanes ??= open(maximum, fresh);
+      return await lanes[slot]!.step(input, length, false);
+    },
+    close(reason?: unknown) {
+      return retirement ??= Promise.resolve().then(async () => {
+        const owned = lanes;
+        lanes = undefined;
+        // Abort every lane before waiting for termination.
+        const retired = await Promise.allSettled(owned?.map((lane) => lane.close(reason)) ?? []);
+        workers.clear();
+        await close([], retired.flatMap((entry) => entry.status === "rejected" ? [entry.reason] : []));
+      });
+    },
+  };
+}
 
-  /** Allocate every stack, TLS and span before publishing any of the arena to a Worker. */
-  function open(maximum: number) {
+function openDecoder(
+  module: WebAssembly.Module,
+  createWorker: () => DedicatedWorkerType,
+  capacity: number,
+  timeout: number,
+  sequenceMaximum?: number,
+): Lz4BlockPoolType {
+  const lanes = openLanes(createWorker, (maximum, fresh) => {
     const arena = createSharedArena(module, operation);
-    const layout = Array.from({ length: capacity }, () => createStreamLane(arena, maximum, maximum, 0));
+    const size = sequenceMaximum ?? maximum;
+    const layout = Array.from({ length: capacity }, () => createStreamLane(arena, size, size, 0));
     return layout.map((lane) =>
       openSharedStream(kind, "shared LZ4 block", fresh, timeout, () => lane, 0, (status, _, copy, _input, decoded) => {
         if (status <= LZ4_STATUS_BASE - 1) throw blockError(LZ4_STATUS_BASE - status);
@@ -69,28 +110,8 @@ function openLanes(
         return copy(decoded);
       })
     );
-  }
-
-  let lanes: ReturnType<typeof open> | undefined;
-  let retirement: Promise<void> | undefined;
-  return {
-    capacity,
-    async decode(slot, input, length, maximum) {
-      if (retirement) throw new TypeError("The shared LZ4 block pool is closed.");
-      lanes ??= open(sequenceMaximum ?? maximum);
-      return await lanes[slot]!.step(input, length, false);
-    },
-    close(reason) {
-      return retirement ??= Promise.resolve().then(async () => {
-        const owned = lanes;
-        lanes = undefined;
-        // Abort every lane before waiting for termination. Drop the arena as a unit after the Workers stop.
-        const retired = await Promise.allSettled(owned?.map((lane) => lane.close(reason)) ?? []);
-        workers.clear();
-        await close([], retired.flatMap((entry) => entry.status === "rejected" ? [entry.reason] : []));
-      });
-    },
-  };
+  });
+  return { capacity, decode: lanes.step, close: lanes.close };
 }
 
 /**
@@ -102,7 +123,7 @@ export function createSharedParallelLz4Decoder(
   { module, createWorker, workers = 2, replyTimeoutMs = 30_000, ...options }: SharedParallelLz4OptionsType,
 ): Lz4DecoderType {
   admitLz4Workers(workers, replyTimeoutMs);
-  return decodeLz4(source, options, undefined, openLanes(module, createWorker, workers, replyTimeoutMs));
+  return decodeLz4(source, options, undefined, openDecoder(module, createWorker, workers, replyTimeoutMs));
 }
 
 /**
@@ -127,7 +148,105 @@ export function createSharedParallelLz4SequenceDecoder(
     source,
     { ...options, maxBlockBytes },
     undefined,
-    openLanes(module, createWorker, workers, replyTimeoutMs, maxBlockBytes),
+    openDecoder(module, createWorker, workers, replyTimeoutMs, maxBlockBytes),
     { maxFrames },
   );
+}
+
+const encodeKind = "lz4-shared-write-block";
+const encodeOperation = "opfs_lz4_encode_span";
+const scratchBytes = 65536; // MATCH_SLOTS u32 positions in Rust. The ABI validates this byte count.
+const receiptBytes = Uint32Array.BYTES_PER_ELEMENT;
+
+interface EncodeLaneType extends SharedStreamLaneType {
+  readonly scratch: number;
+}
+
+type Encode = (
+  input: number,
+  length: number,
+  output: number,
+  capacity: number,
+  scratch: number,
+  bytes: number,
+) => number;
+
+/** Run independent LZ4 match search directly over one lane of imported Wasm memory. */
+export function serveSharedLz4EncodeWorker(scope: SharedStreamScopeType): () => void {
+  return serveSharedStream<EncodeLaneType>(scope, encodeKind, (lane) => {
+    const encode = openSharedLane(lane, encodeOperation)[encodeOperation] as Encode;
+    const receipt = new DataView(sharedBuffer(lane.memory), lane.receipt, receiptBytes);
+    return {
+      step({ length, capacity }) {
+        const written = encode(lane.input, length, lane.output, capacity, lane.scratch, scratchBytes);
+        if (written < 0) return written;
+        receipt.setUint32(0, written, true);
+        // Status zero keeps the sequential lane open. The receipt carries the compressed extent.
+        return 0;
+      },
+      close() {},
+    };
+  });
+}
+
+function openEncoder(
+  module: WebAssembly.Module,
+  createWorker: () => DedicatedWorkerType,
+  capacity: number,
+  timeout: number,
+): Lz4WritePoolType {
+  const lanes = openLanes(createWorker, (maximum, fresh) => {
+    const arena = createSharedArena(module, encodeOperation);
+    const layout: EncodeLaneType[] = Array.from({ length: capacity }, () => ({
+      ...createStreamLane(arena, maximum, maximum, receiptBytes),
+      scratch: arena.allocate(scratchBytes, Uint32Array.BYTES_PER_ELEMENT),
+    }));
+    const buffer = sharedBuffer(arena.memory);
+    return layout.map((lane) => {
+      // Initialize both regions before Rust borrows them. All allocation finishes before the first job.
+      new Uint8Array(buffer, lane.output, maximum).fill(0);
+      new Uint8Array(buffer, lane.scratch, scratchBytes).fill(0);
+      return openSharedStream(
+        encodeKind,
+        "shared LZ4 encode block",
+        fresh,
+        timeout,
+        () => lane,
+        receiptBytes,
+        (status, receipt, copy, length): Uint8Array<ArrayBuffer> | undefined => {
+          if (status !== 0) throw new TypeError("The shared Wasm LZ4 block encoder rejected its span.");
+          const written = new DataView(receipt.buffer, receipt.byteOffset, receipt.byteLength).getUint32(0, true);
+          if (written >= length) throw new TypeError("Invalid shared Wasm LZ4 block extent.");
+          return written ? copy(written) : undefined;
+        },
+      );
+    });
+  });
+  return {
+    capacity,
+    async encode(slot, input, maximum): Promise<Lz4WriteBlockType> {
+      const output = await lanes.step(slot, input, input.length, maximum);
+      // When the candidate does not fit, the frame writer still owns the original plaintext.
+      return output ? { bytes: output, stored: false } : { bytes: input, stored: true };
+    },
+    close: lanes.close,
+  };
+}
+
+/** A dedicated Worker factory and the shared scalar or SIMD Wasm module it will use. */
+export interface SharedParallelLz4EncoderOptionsType extends Omit<ParallelLz4EncoderOptionsType, "transport"> {
+  readonly module: WebAssembly.Module;
+}
+
+/**
+ * Write one modern LZ4 frame using disjoint spans in one shared Wasm memory.
+ * The caller admits input and emits frame packets in order. Workers reuse their match scratch until retirement.
+ */
+export function createSharedParallelLz4Encoder(
+  source: ReadableStream<Uint8Array>,
+  { module, createWorker, workers = 2, replyTimeoutMs = 30_000, ...options }: SharedParallelLz4EncoderOptionsType,
+): Lz4EncoderType {
+  admitLz4Workers(workers, replyTimeoutMs);
+  const pool = options.strategy !== "stored" ? openEncoder(module, createWorker, workers, replyTimeoutMs) : undefined;
+  return writeLz4(source, { ...options, encoderBackend: "portable" }, pool);
 }

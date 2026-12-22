@@ -256,6 +256,19 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lz4-write-shared-wasm-workers",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
+    component: true,
+    scope:
+      "Dedicated Workers reuse disjoint match tables and spans in one shared Wasm arena. Chromium, Firefox and WebKit cover raw and embedded scalar and SIMD forms, larger-than-initial arenas, out-of-order replies, stored fallback, budget refusal and retirement.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-wasm", "lz4_block_writer_span"],
+      ["mise", "run", "check:wasm", "--", "--shared"],
+      ["mise", "run", "test:browser", "--", "shared-lz4-write.spec.ts"],
+    ],
+  },
+  {
     id: "lz4-write-cargo",
     records: ["compression-lz4", "codec-lz4"],
     lanes: ["cargo_scalar"],

@@ -365,38 +365,88 @@ pub unsafe extern "C" fn opfs_lz4_encode(
     destination: *mut u8,
     capacity: u32,
 ) -> i32 {
-    use opfs_core::lz4::{MAX_BLOCK_BYTES, encode_block};
-    if !(13..=MAX_BLOCK_BYTES).contains(&(length as usize))
-        || capacity as usize > MAX_BLOCK_BYTES
-        || source.is_null()
-        || (capacity > 0 && destination.is_null())
-    {
-        return RANGE;
-    }
-    // Reject overlapping address ranges before forming either borrow.
-    let Some(source_end) = source.addr().checked_add(length as usize) else {
-        return RANGE;
-    };
-    let Some(output_end) = destination.addr().checked_add(capacity as usize) else {
-        return RANGE;
-    };
-    if capacity > 0 && source.addr() < output_end && destination.addr() < source_end {
+    if !valid_lz4_encode_spans(source, length, destination, capacity) {
         return RANGE;
     }
     with_state(handle, |state| {
         let State::Lz4BlockWriter(positions) = state else {
             return STALE;
         };
-        // SAFETY: the caller owns both initialized ranges and guarantees exclusive destination access.
-        // The overlap check above ensures that valid input and output spans do not alias each other.
-        let bytes = unsafe { std::slice::from_raw_parts(source, length as usize) };
-        let output = if capacity == 0 {
-            &mut []
-        } else {
-            unsafe { std::slice::from_raw_parts_mut(destination, capacity as usize) }
-        };
-        encode_block(bytes, output, positions).map_or(0, |written| written as i32)
+        // SAFETY: the caller owns the initialized byte ranges; the state owns disjoint match positions.
+        unsafe { encode_lz4_spans(source, length, destination, capacity, positions) }
     })
+}
+
+/// Encode one independent LZ4 block with caller-owned scratch. Returns a positive compressed
+/// length, zero to request a stored block, or RANGE for an invalid span. Zero leaves scratch
+/// data in the destination. No instance state or allocator is used.
+///
+/// # Safety
+/// The source, destination and scratch must be live, initialized, pairwise disjoint ranges.
+/// Scratch must be u32-aligned and contain exactly MATCH_SLOTS positions. Only this call
+/// may access the writable ranges while it runs. A zero-length destination may be null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_encode_span(
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    scratch: *mut u32,
+    scratch_bytes: u32,
+) -> i32 {
+    use opfs_core::lz4::MATCH_SLOTS;
+    if !valid_lz4_encode_spans(source, length, destination, capacity)
+        || scratch.is_null()
+        || !scratch.is_aligned()
+        || scratch_bytes as usize != size_of::<[u32; MATCH_SLOTS]>()
+        || !disjoint(source.addr(), length, scratch.addr(), scratch_bytes)
+        || !disjoint(destination.addr(), capacity, scratch.addr(), scratch_bytes)
+    {
+        return RANGE;
+    }
+    // SAFETY: the caller supplies an initialized aligned table, exclusive for this call.
+    // Numeric bounds above reject any overlap between the three borrowed ranges.
+    unsafe {
+        let positions = &mut *scratch.cast::<[u32; MATCH_SLOTS]>();
+        encode_lz4_spans(source, length, destination, capacity, positions)
+    }
+}
+
+/// Validate sizes and guard against numerical address overlap before forming any references.
+fn valid_lz4_encode_spans(source: *const u8, length: u32, destination: *mut u8, capacity: u32) -> bool {
+    use opfs_core::lz4::MAX_BLOCK_BYTES;
+    (13..=MAX_BLOCK_BYTES).contains(&(length as usize))
+        && capacity as usize <= MAX_BLOCK_BYTES
+        && !source.is_null()
+        && (capacity == 0 || !destination.is_null())
+        && disjoint(source.addr(), length, destination.addr(), capacity)
+}
+
+fn disjoint(left: usize, size: u32, right: usize, length: u32) -> bool {
+    let (Some(left_end), Some(right_end)) = (left.checked_add(size as usize), right.checked_add(length as usize))
+    else {
+        return false;
+    };
+    size == 0 || length == 0 || left_end <= right || right_end <= left
+}
+
+/// The callers validate sizes and separation before borrowing initialized buffers.
+unsafe fn encode_lz4_spans(
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    positions: &mut [u32; opfs_core::lz4::MATCH_SLOTS],
+) -> i32 {
+    // SAFETY: the caller provides initialized, disjoint byte ranges that cannot alias positions.
+    let bytes = unsafe { std::slice::from_raw_parts(source, length as usize) };
+    let output = if capacity == 0 {
+        &mut []
+    } else {
+        // SAFETY: the destination is non-null and only this call can access its initialized range.
+        unsafe { std::slice::from_raw_parts_mut(destination, capacity as usize) }
+    };
+    opfs_core::lz4::encode_block(bytes, output, positions).map_or(0, |written| written as i32)
 }
 
 /// Measures one LZ4 block at `ptr` that follows `history` bytes of earlier output, without writing it.
@@ -1268,6 +1318,37 @@ mod tests {
         assert_eq!(encode(handle, &input, &mut output), size);
         assert_eq!(opfs_close(handle), OK);
         assert_eq!(encode(handle, &input, &mut output), STALE);
+    }
+
+    #[test]
+    fn lz4_block_writer_span_checks_caller_owned_scratch() {
+        let plain = [32_u8; 256];
+        let mut output = [0_u8; 256];
+        let mut positions = vec![0_u32; opfs_core::lz4::MATCH_SLOTS];
+        let scratch = positions.as_mut_ptr();
+        let bytes = size_of_val(&*positions) as u32;
+        // SAFETY: the initialized input, output and position buffers are owned here and disjoint.
+        let encode = |destination: *mut u8, scratch: *mut u32, bytes| unsafe {
+            opfs_lz4_encode_span(plain.as_ptr(), 256, destination, 256, scratch, bytes)
+        };
+        assert_eq!(encode(output.as_mut_ptr(), scratch, bytes - 4), RANGE);
+        // The rejected scratch overlaps the destination. The call performs no dereference.
+        assert_eq!(encode(scratch.cast(), scratch, bytes), RANGE);
+        let written = encode(output.as_mut_ptr(), scratch, bytes);
+        assert!(written > 0 && written < 256);
+        let mut decoded = [0_u8; 256];
+        assert_eq!(
+            opfs_lz4_decode(
+                output.as_ptr(),
+                written as usize,
+                std::ptr::null(),
+                0,
+                decoded.as_mut_ptr(),
+                256
+            ),
+            OK
+        );
+        assert_eq!(decoded, plain);
     }
 
     #[test]

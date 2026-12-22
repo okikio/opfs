@@ -86,8 +86,9 @@ scratch, native SIMD match extension and scalar or SIMD WASI. C ABI, Node-API an
 Wasm expose the same Rust writer with validated span receipts. The TypeScript writer also runs independent blocks in
 ordered dedicated Workers with transferable buffers or ordinary shared buffers. TypeScript or private scalar and SIMD
 Wasm matchers run in these Workers. Raw, inline and gzip-embedded private Wasm support both transports. The caller owns
-frame order, checksums and aggregate admission. Shared Wasm linear-memory lanes and Cargo native writer threads remain
-open.
+frame order, checksums and aggregate admission. The shared Wasm writer runs independent blocks in one imported linear
+memory with disjoint Worker spans and match tables. Raw, inline and gzip-embedded scalar and SIMD artifacts all use that
+path. Cargo native writer threads and other frame profiles remain open.
 
 Restricted WARC reads index exact gzip member boundaries in one pass. The WACZ check finds one target in a ZipNum block,
 reads the complete compressed index, and opens the referenced capture. The package uses DEFLATED manifest and lookup
