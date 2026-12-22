@@ -1325,6 +1325,37 @@ pub unsafe extern "C" fn opfs_lzip_member(
     }
 }
 
+/// Write one Lzip member into an exclusive linear-memory allocation.
+///
+/// Returns its exact byte length. Negative statuses preserve the destination,
+/// and success writes only the member prefix. Empty input may use a null pointer.
+/// Input is capped at 8 MiB and destination capacity at 64 MiB.
+///
+/// # Safety
+/// Nonempty regions must be valid, disjoint allocations of the stated extents.
+/// No agent may mutate the input or access the destination until the call returns.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lzip_write_member(
+    source: *const u8,
+    source_len: usize,
+    destination: *mut u8,
+    capacity: u32,
+) -> i32 {
+    use opfs_core::lzip::{MAX_MEMBER_INPUT, binding};
+    if source_len > MAX_MEMBER_INPUT || capacity as usize > binding::MAX_BYTES {
+        return binding::LIMIT;
+    }
+    let (Some(source), false) = (input(source, source_len), capacity != 0 && destination.is_null()) else {
+        return RANGE;
+    };
+    let member = match binding::write(source, capacity) {
+        Ok(member) => member,
+        Err(status) => return status,
+    };
+    let status = output(destination, &member);
+    if status == OK { member.len() as i32 } else { status }
+}
+
 /// Verify one stored or compressed Snappy chunk body before writing its exact decoded width.
 ///
 /// A chunk body starts with the masked CRC32C and excludes the four-byte frame header.

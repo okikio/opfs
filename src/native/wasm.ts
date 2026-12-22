@@ -36,7 +36,16 @@ import {
   type VerifyBzipBlock,
 } from "./bzip.ts";
 import { createWasmCall } from "./wasm-memory.ts";
-import { admitLzipBytes, checkLzipLength, checkLzipStatus, type LzipMemberRead } from "./lzip.ts";
+import {
+  admitLzipBytes,
+  admitLzipWrite,
+  checkLzipLength,
+  checkLzipStatus,
+  checkLzipWriteStatus,
+  checkLzipWritten,
+  type LzipMemberRead,
+  type LzipMemberWrite,
+} from "./lzip.ts";
 import { createXarWasmBatch, type XarBatchExportsType } from "./xar-wasm.ts";
 import { isBytes, toView } from "../bytes.ts";
 import { blockBytes, fixedBatchBlocks, type FixedCandidateType, fixedCapacity, fixedRecords } from "../codec/match.ts";
@@ -174,6 +183,7 @@ interface ExportsType extends XarBatchExportsType {
   ): number;
   opfs_snappy_write_chunk?(strategy: number, source: number, size: number, out: number, capacity: number): number;
   opfs_lzip_member?(source: number, size: number, out: number, length: number): number;
+  opfs_lzip_write_member?(source: number, size: number, out: number, capacity: number): number;
   opfs_snappy_chunk?(kind: number, body: number, size: number, out: number, length: number): number;
   opfs_binhex_read?(source: number, size: number, offset: number, flags: number, out: number, length: number): number;
   opfs_xar_index?(source: number, size: number, out: number, capacity: number): number;
@@ -1058,6 +1068,18 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     });
   });
 
+  const lzipWrite = exports.opfs_lzip_write_member;
+  const writeLzipMember: LzipMemberWrite | undefined = lzipWrite && ((source, limit) => {
+    live();
+    const { bytes, capacity } = admitLzipWrite(source, limit);
+    return call([bytes], capacity, ([input], output) => {
+      const written = lzipWrite(input!, bytes.length, output, capacity);
+      if (written < 0) checkLzipWriteStatus(written);
+      checkLzipWritten(written, capacity);
+      return new Uint8Array(exports.memory.buffer, output, written).slice();
+    });
+  });
+
   const snappy = exports.opfs_snappy_chunk;
   const readSnappyChunk: SnappyChunkRead | undefined = snappy && ((kind, body, length) => {
     live();
@@ -1082,6 +1104,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
   return {
     backend: "wasm",
     ...(readLzipMember ? { readLzipMember } : {}),
+    ...(writeLzipMember ? { writeLzipMember } : {}),
     ...(readSnappyChunk ? { readSnappyChunk } : {}),
     ...(writeSnappyChunk ? { writeSnappyChunk } : {}),
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),

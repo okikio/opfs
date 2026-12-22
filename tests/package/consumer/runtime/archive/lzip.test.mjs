@@ -25,12 +25,16 @@ it("writes readable Lzip members from the installed archive leaf", async () => {
 
 for (const [delivery, open] of [["inline", createRawEmbeddedWasmNative], ["gzip", createEmbeddedWasmNative]]) {
   for (const variant of ["scalar", "simd"]) {
-    it(`reads a Lzip member with installed ${delivery} ${variant} Wasm`, async () => {
+    it(`reads and writes Lzip members with installed ${delivery} ${variant} Wasm`, async () => {
       using native = await open(variant);
       if (!native.readLzipMember) throw new Error("Packed Wasm lacks the Lzip member kernel.");
       const second = fromBase64(fixture.wire).subarray(60);
       const expected = new TextEncoder().encode("Second member with a distinct dictionary code.\n");
       assertBytes(await readLzipBuffered(second, { native, maxOutputBytes: 47 }), expected);
+      if (!native.writeLzipMember) throw new Error("Packed Wasm lacks the Lzip writer.");
+      const source = createByteSource(Uint8Array.of(0, 128, 255));
+      const [member] = await Array.fromAsync(writeLzip(source, { native, maxOutputBytes: 39 }));
+      assertBytes(member, fromBase64(fixture.writer));
     });
   }
 }

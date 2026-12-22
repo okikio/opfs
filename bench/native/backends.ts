@@ -38,6 +38,7 @@ export async function backends(
     | "bzipWriteParallel"
     | "bzipWriteThreaded"
     | "bzipParallel"
+    | "lzipWrite"
     | "snappyWrite"
     | "snappyWriteParallel"
   >,

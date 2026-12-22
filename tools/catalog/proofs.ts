@@ -1843,7 +1843,7 @@ export const proofs: readonly ProofType[] = [
     ],
     component: true,
     scope:
-      "Browsers read a complete Lzip member with raw, inline or gzip private-memory Wasm. Pure TypeScript and both Wasm builds run in dedicated Workers with transferred or ordinary shared input. The tests compare exact XZ Utils bytes, reject bad CRCs and check raw ABI output preservation.",
+      "Browsers read and write complete Lzip members with raw, inline or gzip private-memory Wasm. Pure TypeScript and both Wasm builds run in dedicated Workers with transferred or ordinary shared input. The tests compare exact XZ-verified bytes, reject bad CRCs and check that raw ABI failures preserve the destination.",
     commands: [
       ["node", "--test", "tests/native/lzip.test.ts"],
       ["mise", "run", "test:browser", "--", "lzip.spec.ts"],

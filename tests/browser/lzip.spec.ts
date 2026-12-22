@@ -8,19 +8,20 @@ for (const variant of ["scalar", "simd"] as const) {
 }
 
 for (const profile of profiles) {
-  test(`Lzip verifies ${profile.variant} ${profile.delivery} members in the page and Workers`, async ({ page }) => {
+  test(`Lzip reads and writes ${profile.variant} ${profile.delivery} members in the page and Workers`, async ({ page }) => {
     await page.goto("/tests/browser/fixtures/xz.html");
     const result = await page.evaluate(async (profile) => {
       if (!crossOriginIsolated) throw new Error("The shared-input case requires an isolated page.");
-      const { decodeLzip } = await import(
+      const { decodeLzip, encodeLzip } = await import(
         "/tests/browser/fixtures/lzip.ts" as string
       ) as typeof import("./fixtures/lzip.ts");
-      const path = "/crates/core/tests/fixtures/lzip/concatenated.lz";
-      const archive = new Uint8Array(await (await fetch(path)).arrayBuffer());
+      const root = "/crates/core/tests/fixtures/lzip/";
+      const read = async (name: string) => new Uint8Array(await (await fetch(root + name)).arrayBuffer());
+      const [archive, encoded] = await Promise.all([read("concatenated.lz"), read("writer.lz")]);
       const member = archive.subarray(60);
       const content = new TextDecoder();
 
-      async function inWorker(shared: boolean, input: Uint8Array) {
+      async function inWorker(shared: boolean, input: Uint8Array, operation: LzipWorkerRequestType["operation"]) {
         const source = shared ? new SharedArrayBuffer(input.length) : new ArrayBuffer(input.length);
         new Uint8Array(source).set(input);
         const worker = new Worker("/tests/browser/fixtures/lzip.worker.ts", { type: "module" });
@@ -30,12 +31,12 @@ for (const profile of profiles) {
             worker.onerror = ({ message }) => reject(new Error(message));
             worker.onmessageerror = () => reject(new TypeError("Lzip Worker reply could not be decoded."));
           });
-          const request: LzipWorkerRequestType = { ...profile, input: source };
+          const request: LzipWorkerRequestType = { ...profile, input: source, operation };
           worker.postMessage(request, source instanceof ArrayBuffer ? [source] : []);
           const { bytes, error } = await reply;
           return {
             detached: source.byteLength === 0,
-            text: bytes && content.decode(bytes),
+            output: bytes && (operation === "read" ? content.decode(bytes) : Array.from(bytes)),
             error,
           };
         } finally {
@@ -45,23 +46,33 @@ for (const profile of profiles) {
 
       const damaged = member.slice();
       damaged[61] = damaged[61]! ^ 1;
-      const [transferred, shared, corrupt] = await Promise.all([
-        inWorker(false, member),
-        inWorker(true, member),
-        inWorker(false, damaged),
+      const plaintext = Uint8Array.of(0, 128, 255);
+      const [transferred, shared, corrupt, written, writtenShared] = await Promise.all([
+        inWorker(false, member, "read"),
+        inWorker(true, member, "read"),
+        inWorker(false, damaged, "read"),
+        inWorker(false, plaintext, "write"),
+        inWorker(true, plaintext, "write"),
       ]);
       return {
         direct: content.decode(await decodeLzip(member, profile)),
         transferred,
         shared,
         corrupt,
+        written,
+        writtenShared,
+        directWrite: Array.from(await encodeLzip(plaintext, profile)),
+        expected: Array.from(encoded.subarray(0, 39)),
       };
     }, profile);
     const text = "Second member with a distinct dictionary code.\n";
     expect(result.direct).toBe(text);
-    expect(result.transferred).toEqual({ detached: true, text });
-    expect(result.shared).toEqual({ detached: false, text });
+    expect(result.transferred).toEqual({ detached: true, output: text });
+    expect(result.shared).toEqual({ detached: false, output: text });
     expect(result.corrupt.error).toContain("CRC32");
-    expect(result.corrupt.text).toBeUndefined();
+    expect(result.corrupt.output).toBeUndefined();
+    expect(result.directWrite).toEqual(result.expected);
+    expect(result.written).toEqual({ detached: true, output: result.expected });
+    expect(result.writtenShared).toEqual({ detached: false, output: result.expected });
   });
 }

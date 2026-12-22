@@ -1,6 +1,8 @@
-/** Measure the complete portable writer with the same plaintext under two member sizes. @module */
+/** Compare complete Lzip writes after setup, including source reads and backend copies. @module */
 import { bench, do_not_optimize } from "mitata";
 import { type BenchState, report } from "#bench/harness/result.ts";
+import { backends } from "#bench/native/backends.ts";
+import { openWasm } from "#harness/native.ts";
 import { writeLzip } from "#src/archive/lzip.ts";
 import { createByteSource } from "#src/source.ts";
 import { randomBytes } from "#tests/fixtures/codec.ts";
@@ -13,14 +15,26 @@ const sources = {
   noise: createByteSource(randomBytes(size, 1091)),
 };
 
-bench("Lzip write / $input / $memberBytes bytes per member", function* (
-  state: BenchState<{ input: keyof typeof sources; memberBytes: number }>,
+const kernels = await backends({ lzipWrite: true });
+using simd = await openWasm("file", "simd");
+const byName = new Map([
+  ...kernels.filter((native) => native.backend === "pure" || native.writeLzipMember)
+    .map((native) => [native.backend === "wasm" ? "wasm-scalar" : native.backend, native] as const),
+  ["wasm-simd", simd] as const,
+]);
+
+bench("Lzip write / $input / $memberBytes bytes per member / $backend", function* (
+  state: BenchState<{ input: keyof typeof sources; memberBytes: number; backend: string }>,
 ) {
   const source = sources[state.get("input")];
-  const options = { memberBytes: state.get("memberBytes") };
+  const options = { memberBytes: state.get("memberBytes"), native: byName.get(state.get("backend"))! };
   yield async () => {
     for await (const member of writeLzip(source, options)) do_not_optimize(member);
   };
-}).args({ input: ["repeated", "noise"], memberBytes: [1 << 16, 1 << 20] });
+}).args({ input: ["repeated", "noise"], memberBytes: [1 << 16, 1 << 20], backend: [...byName.keys()] });
 
-await report();
+try {
+  await report();
+} finally {
+  for (const native of kernels) (native as Partial<Disposable>)[Symbol.dispose]?.();
+}

@@ -5,8 +5,9 @@ import { readFile } from "node:fs/promises";
 export async function archiveFixtures(): Promise<Record<string, unknown>> {
   const snappy = await readFile(new URL("../../../crates/core/tests/fixtures/snappy/libsnappy.sz", import.meta.url));
   const lzip = await readFile(new URL("../../../crates/core/tests/fixtures/lzip/concatenated.lz", import.meta.url));
+  const lzipWrite = await readFile(new URL("../../../crates/core/tests/fixtures/lzip/writer.lz", import.meta.url));
   return {
-    "archive/lzip.json": { wire: lzip.toString("base64") },
+    "archive/lzip.json": { wire: lzip.toString("base64"), writer: lzipWrite.subarray(0, 39).toString("base64") },
     "archive/snappy.json": {
       wire: snappy.toString("base64"),
       compressed: [10, 3098],

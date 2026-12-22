@@ -11,9 +11,10 @@ can index the output and decode each member independently. An empty source produ
 interrupted write can leave a valid prefix of the intended file, so publish the destination only after iteration
 finishes.
 
-Pass `{ native }` to use a compatible Node-API addon or a C ABI backend opened with `{ lzipWrite: true }`. Each native
-call writes one complete member synchronously within the remaining output budget. If the backend does not expose a Lzip
-writer, the portable implementation still handles the request.
+Pass `{ native }` to use private-memory Wasm, a compatible Node-API addon, or a C ABI backend opened with
+`{ lzipWrite: true }`. Both scalar and SIMD Wasm builds support raw, inline and gzip delivery. Each native call writes
+one complete member synchronously within the remaining output budget. If the backend does not expose a Lzip writer, the
+portable implementation still handles the request.
 
 ```ts
 import { writeLzip } from "@okikio/opfs/archive/lzip";
