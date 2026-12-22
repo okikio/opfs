@@ -115,7 +115,7 @@ pub struct FrameOffer {
 }
 
 #[derive(Clone, Copy)]
-enum Permit {
+pub(super) enum Permit {
     Automatic,
     Governed(Option<usize>),
 }
@@ -192,6 +192,7 @@ pub struct FrameDecoder<'a> {
     history_length: usize,
     final_remaining: Option<usize>,
     failed: bool,
+    member: bool,
     content: XxHash32,
     encoded: Buffer<'a>,
     decoded: Buffer<'a>,
@@ -224,11 +225,30 @@ impl<'a> FrameDecoder<'a> {
             history_length: 0,
             final_remaining: None,
             failed: false,
+            member: false,
             content: XxHash32::new(),
             encoded,
             decoded,
             history,
         }
+    }
+
+    /// Start after the sequence cursor has verified a new member's four-byte magic.
+    pub(super) fn begin_member(&mut self, limits: FrameLimits) {
+        self.limits = limits;
+        self.progress = FrameProgress {
+            input_bytes: MAGIC.len(),
+            ..FrameProgress::default()
+        };
+        self.phase = Phase::Flags;
+        self.field[..MAGIC.len()].copy_from_slice(&MAGIC);
+        self.filled = MAGIC.len();
+        self.emitted = 0;
+        self.history_length = 0;
+        self.final_remaining = None;
+        self.failed = false;
+        self.member = true;
+        self.content.reset();
     }
 
     /// Observe the verified header and work already completed.
@@ -264,7 +284,7 @@ impl<'a> FrameDecoder<'a> {
         self.advance(input, output, final_input, Permit::Governed(grant))
     }
 
-    fn advance(
+    pub(super) fn advance(
         &mut self,
         input: &[u8],
         output: &mut [u8],
@@ -415,6 +435,9 @@ impl<'a> FrameDecoder<'a> {
                     self.phase = Phase::End;
                 }
                 Phase::End => {
+                    if self.member {
+                        break FrameStatus::Done;
+                    }
                     if read != input.len() {
                         return Err(FrameError::Trailing);
                     }
@@ -538,6 +561,7 @@ impl FrameDecoder<'static> {
             history_length: self.history_length,
             final_remaining: self.final_remaining,
             failed: self.failed,
+            member: self.member,
             content: self.content.clone(),
             encoded: Buffer::Owned(self.encoded.view().to_vec()),
             decoded: Buffer::Owned(self.decoded.view().to_vec()),
@@ -634,4 +658,4 @@ fn fill(destination: &mut [u8], input: &[u8], read: &mut usize, filled: &mut usi
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

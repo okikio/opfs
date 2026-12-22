@@ -17,7 +17,7 @@ fn sample(size: usize) -> Vec<u8> {
         .collect()
 }
 
-fn fixtures() -> impl Iterator<Item = (&'static str, Vec<u8>, Vec<u8>)> {
+pub(in crate::lz4) fn fixtures() -> impl Iterator<Item = (&'static str, Vec<u8>, Vec<u8>)> {
     FIXTURES.lines().map(|row| {
         let mut fields = row.split('\t');
         let profile = fields.next().unwrap();

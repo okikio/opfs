@@ -19,6 +19,9 @@ mod parallel;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 pub use parallel::{ParallelFrameError, decode_frame_parallel};
 
+mod sequence;
+pub use sequence::{SequenceDecoder, SequenceLimits, SequenceProgress};
+
 /// Why a block is invalid. The value is the index of the message in `LZ4_ERRORS` in `src/codec/lz4/block.ts`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]

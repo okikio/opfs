@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { expectBytes } from "../harness/bytes.ts";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createFormatLedger, createLz4Decoder } from "../../src/codec/lz4/mod.ts";
+import { createFormatLedger, createLz4Decoder, createLz4SequenceDecoder } from "../../src/codec/lz4/mod.ts";
 import fixtures from "../fixtures/lz4/independent.json" with { type: "json" };
 
 /** Independent producer bytes are split without using candidate token/header helpers. */
@@ -366,5 +366,117 @@ describe("bounded LZ4 frame streaming", () => {
     await expect(bad.finished).rejects.toMatchObject({
       errors: [expect.objectContaining({ code: "unsupported-profile" }), failure],
     });
+  });
+});
+
+describe("bounded LZ4 sequences", () => {
+  const small = fixtures.frames["content-only"];
+  const first = decodeBase64(small.archive);
+  const body = decodeBase64(small.body);
+  const skip = (tag: number, payload: Uint8Array) => join([word(0x184d2a50 + tag), word(payload.length), payload]);
+  const skipped = Array.from({ length: 16 }, (_, tag) => skip(tag, first));
+
+  it("checks each member with independent history and skips every defined magic", async () => {
+    const linked = fixtures.frames.dependent;
+    const members = join([skipped[0]!, first, ...skipped.slice(1), decodeBase64(linked.archive), first]);
+    const ledger = createFormatLedger();
+    const decoder = createLz4SequenceDecoder(chunks(members, 31), { ledger, maxFrames: 19 });
+    const expected = join([body, decodeBase64(linked.body), body]);
+    expectBytes(await collect(decoder.stream), expected, "modern and skippable sequence");
+    expect(await decoder.finished).toMatchObject({
+      status: "complete",
+      frames: 3,
+      verifiedFrames: 3,
+      skippedFrames: 16,
+      skippedBytes: 16 * first.length,
+      work: { sourceBytes: members.length, decodedBytes: expected.length, outputBytes: expected.length },
+    });
+    expect(ledger.inspect()).toEqual((await decoder.finished).work);
+  });
+
+  it("accepts empty and skip-only sources, with every short framing field split byte by byte", async () => {
+    for (const [input, skippedFrames] of [[new Uint8Array(), 0], [skip(15, new Uint8Array()), 1]] as const) {
+      const decoder = createLz4SequenceDecoder(chunks(input, 1), { maxFrames: skippedFrames });
+      expect((await collect(decoder.stream)).length).toBe(0);
+      expect(await decoder.finished).toMatchObject({ status: "complete", frames: 0, skippedFrames });
+    }
+  });
+
+  it("shares frame, block and decoded limits across member boundaries", async () => {
+    for (const limits of [{ maxFrames: 1 }, { maxBlocks: 1 }, { maxDecodedBytes: body.length }]) {
+      const source = chunks(join([first, first]), 1);
+      const decoder = createLz4SequenceDecoder(source, limits);
+      await expect(collect(decoder.stream)).rejects.toMatchObject({ code: "budget-exceeded" });
+      await expect(decoder.finished).rejects.toMatchObject({ code: "budget-exceeded" });
+      expect(source.locked).toBe(false);
+    }
+  });
+
+  it("refuses a skip extent beyond the source budget before another pull", async () => {
+    let pulls = 0;
+    const source = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls++;
+        if (pulls === 1) controller.enqueue(join([word(0x184d2a50), word(0xffffffff)]));
+        else controller.error(new Error("The skip payload must not be requested."));
+      },
+    }, { highWaterMark: 0 });
+    const decoder = createLz4SequenceDecoder(source, { maxSourceBytes: 16 });
+    await expect(collect(decoder.stream)).rejects.toMatchObject({ code: "budget-exceeded" });
+    await expect(decoder.finished).rejects.toMatchObject({ code: "budget-exceeded" });
+    expect(pulls).toBe(1);
+    expect(source.locked).toBe(false);
+  });
+
+  it("cancels an incomplete skip without certifying it or keeping the source locked", async () => {
+    const waiting = Promise.withResolvers<void>();
+    let pulls = 0;
+    let cancelled: unknown;
+    const source = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (pulls++ === 0) controller.enqueue(skip(3, first).slice(0, 9));
+        else waiting.resolve();
+      },
+      cancel(reason) {
+        cancelled = reason;
+      },
+    }, { highWaterMark: 0 });
+    const { stream, finished } = createLz4SequenceDecoder(source);
+    const reader = stream.getReader();
+    const pending = reader.read();
+    try {
+      await waiting.promise;
+      await reader.cancel("preview stopped");
+      expect((await pending).done).toBe(true);
+      expect(await finished).toMatchObject({ status: "cancelled", skippedFrames: 0, skippedBytes: 0 });
+      expect(cancelled).toBe("preview stopped");
+      expect(source.locked).toBe(false);
+    } finally {
+      reader.releaseLock();
+    }
+  });
+
+  it("rejects truncation, unknown trailing data and a second member's bad footer", async () => {
+    const damaged = first.slice();
+    damaged[damaged.length - 1] ^= 1;
+    for (
+      const [tail, code] of [
+        [skip(0, first).slice(0, -1), "invalid-archive"],
+        [word(0).slice(0, 1), "invalid-archive"],
+        [word(0), "unsupported-profile"],
+        [damaged, "checksum-mismatch"],
+      ] as const
+    ) {
+      const decoder = createLz4SequenceDecoder(chunks(join([first, tail]), 1));
+      const reader = decoder.stream.getReader();
+      try {
+        expect((await reader.read()).value).toEqual(body);
+        if (tail === damaged) expect((await reader.read()).value).toEqual(body);
+        await expect(reader.read()).rejects.toMatchObject({ code });
+        await expect(decoder.finished).rejects.toMatchObject({ code });
+      } finally {
+        reader.releaseLock();
+      }
+    }
   });
 });

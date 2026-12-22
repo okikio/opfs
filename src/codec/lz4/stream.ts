@@ -7,7 +7,14 @@ import type { FormatWorkType } from "../../format/budget.ts";
 import type { Lz4FrameLimitsType, Lz4FrameOfferType } from "../../native/lz4.ts";
 import { resolveKernels } from "../../native/mod.ts";
 import { hash32 } from "./block.ts";
-import type { Lz4DecoderType, Lz4HeaderType, Lz4OptionsType, Lz4ResultType } from "./types.ts";
+import type {
+  Lz4DecoderType,
+  Lz4HeaderType,
+  Lz4OptionsType,
+  Lz4ResultType,
+  Lz4SequenceDecoderType,
+  Lz4SequenceResultType,
+} from "./types.ts";
 /** One frame session. A foreign stream owns its decoder and any dedicated Worker. */
 export type OpenLz4FrameStreamType = (
   limits: Lz4FrameLimitsType,
@@ -34,13 +41,28 @@ export function decodeLz4(
   options: Lz4OptionsType,
   openFrame?: OpenLz4FrameStreamType,
   pool?: Lz4BlockPoolType,
-): Lz4DecoderType {
+): Lz4DecoderType;
+export function decodeLz4(
+  source: ReadableStream<Uint8Array>,
+  options: Lz4OptionsType,
+  openFrame: undefined,
+  pool: Lz4BlockPoolType | undefined,
+  sequence: { readonly maxFrames?: number | undefined },
+): Lz4SequenceDecoderType;
+export function decodeLz4(
+  source: ReadableStream<Uint8Array>,
+  options: Lz4OptionsType,
+  openFrame?: OpenLz4FrameStreamType,
+  pool?: Lz4BlockPoolType,
+  sequence?: { readonly maxFrames?: number | undefined },
+): { stream: ReadableStream<Uint8Array>; finished: Promise<Lz4ResultType | Lz4SequenceResultType> } {
   options = { ...options };
   const inputMaximum = options.maxInputChunkBytes ?? 65536;
   const blockMaximum = options.maxBlockBytes ?? 4 * 1024 * 1024;
   const blockCount = options.maxBlocks ?? 100000;
   const outputChunk = options.outputChunkBytes ?? 65536;
-  for (const [name, value] of Object.entries({ inputMaximum, blockMaximum, blockCount, outputChunk })) {
+  const frameCount = sequence?.maxFrames ?? 4096;
+  for (const [name, value] of Object.entries({ inputMaximum, blockMaximum, blockCount, outputChunk, frameCount })) {
     assertInteger(value, name);
   }
   if (!inputMaximum || !blockMaximum || !outputChunk || blockMaximum > 4 * 1024 * 1024 || outputChunk > 65536) {
@@ -55,9 +77,9 @@ export function decodeLz4(
   };
   const signal = options.signal;
   signal?.throwIfAborted();
-  let resolve!: (result: Lz4ResultType) => void;
+  let resolve!: (result: Lz4ResultType | Lz4SequenceResultType) => void;
   let reject!: (reason: unknown) => void;
-  const finished = new Promise<Lz4ResultType>((yes, no) => {
+  const finished = new Promise<Lz4ResultType | Lz4SequenceResultType>((yes, no) => {
     resolve = yes;
     reject = no;
   });
@@ -72,6 +94,11 @@ export function decodeLz4(
   let blocks = 0;
   let verifiedBlocks = 0;
   let decodedBytes = 0;
+  let memberStart = 0;
+  let frames = 0;
+  let verifiedFrames = 0;
+  let skippedFrames = 0;
+  let skippedBytes = 0;
   let input: Uint8Array = new Uint8Array();
   let inputOffset = 0;
   let pending: Uint8Array = new Uint8Array();
@@ -110,18 +137,19 @@ export function decodeLz4(
         queue.length = 0;
       }
     });
-  const result = (status: "complete" | "cancelled"): Lz4ResultType => ({
-    status,
-    ...(header ? { header } : {}),
-    blocks,
-    verifiedBlocks,
-    integrity: status === "cancelled"
-      ? "checksum-pending"
-      : header?.contentChecksum
-      ? "checksum-verified"
-      : "not-provided",
-    work: ledger.inspect(),
-  });
+  const result = (status: "complete" | "cancelled"): Lz4ResultType | Lz4SequenceResultType => {
+    const counts = { status, blocks, verifiedBlocks, work: ledger.inspect() };
+    if (sequence) return { ...counts, frames, verifiedFrames, skippedFrames, skippedBytes };
+    return {
+      ...counts,
+      ...(header ? { header } : {}),
+      integrity: status === "cancelled"
+        ? "checksum-pending"
+        : header?.contentChecksum
+        ? "checksum-verified"
+        : "not-provided",
+    };
+  };
   const onAbort = (): void => {
     if (stopped) return;
     stopped = true;
@@ -162,14 +190,17 @@ export function decodeLz4(
     }
     return true;
   };
-  const read = async (length: number): Promise<Uint8Array<ArrayBuffer>> => {
+  const admitSource = (length: number): void => {
     assertActive();
-    // Count bytes already owned by the cursor once. Refuse impossible extents before allocating their contiguous buffer.
+    // Count bytes already owned by the cursor once. Refuse impossible extents before acquiring more data.
     const additional = Math.max(0, length - (input.length - inputOffset));
     const remaining = (options.maxSourceBytes ?? 64 * 1024 * 1024) - ledger.inspect().sourceBytes;
     if (additional > remaining) {
       throw new FormatError("budget-exceeded", "LZ4 extent exceeds remaining source byte policy.");
     }
+  };
+  const read = async (length: number): Promise<Uint8Array<ArrayBuffer>> => {
+    admitSource(length);
     const bytes = new Uint8Array(length);
     let position = 0;
     while (position < length) {
@@ -182,11 +213,17 @@ export function decodeLz4(
     return bytes;
   };
   const word = async (): Promise<number> => new DataView((await read(4)).buffer).getUint32(0, true);
-  const open = async (): Promise<void> => {
-    const magic = await word();
-    if (magic !== 0x184d2204) {
-      throw unsupported("Only one modern LZ4 frame is supported; skippable and legacy frames are refused.");
+  /** Drain skippable payload without allocating a buffer sized by its untrusted extent. */
+  const skip = async (length: number): Promise<void> => {
+    admitSource(length);
+    while (length > 0) {
+      if (!await more()) throw invalid("LZ4 skippable frame is truncated.");
+      const count = Math.min(length, input.length - inputOffset);
+      inputOffset += count;
+      length -= count;
     }
+  };
+  const descriptor = async (): Promise<void> => {
     const flags = await read(2);
     const flg = flags[0]!;
     const bd = flags[1]!;
@@ -196,10 +233,10 @@ export function decodeLz4(
     const blockBytes = [65536, 262144, 1048576, 4194304][code - 4]!;
     if (blockBytes > blockMaximum) throw new FormatError("budget-exceeded", "LZ4 frame block maximum exceeds policy.");
     const optional = await read((flg & 8 ? 8 : 0) + (flg & 1 ? 4 : 0));
-    const descriptor = new Uint8Array(2 + optional.length);
-    descriptor.set(flags);
-    descriptor.set(optional, 2);
-    if ((await read(1))[0] !== ((hash32(descriptor) >>> 8) & 255)) {
+    const fields = new Uint8Array(2 + optional.length);
+    fields.set(flags);
+    fields.set(optional, 2);
+    if ((await read(1))[0] !== ((hash32(fields) >>> 8) & 255)) {
       throw new FormatError("checksum-mismatch", "LZ4 frame header checksum failed.");
     }
     if (flg & 1) throw unsupported("LZ4 dictionary IDs require an unsupported external dictionary profile.");
@@ -209,7 +246,7 @@ export function decodeLz4(
       if (size > BigInt(Number.MAX_SAFE_INTEGER)) throw invalid("LZ4 content size exceeds safe integer range.");
       contentSize = Number(size);
       const maximum = options.maxDecodedBytes ?? 64 * 1024 * 1024;
-      if (contentSize > maximum) {
+      if (contentSize > maximum - decodedBytes) {
         throw new FormatError("budget-exceeded", "LZ4 declared content size exceeds decoded policy.");
       }
     }
@@ -221,6 +258,33 @@ export function decodeLz4(
       ...(contentSize === undefined ? {} : { contentSize }),
     });
   };
+  const open = async (): Promise<boolean> => {
+    if (!sequence) {
+      if (await word() !== 0x184d2204) {
+        throw unsupported("Only one modern LZ4 frame is supported; skippable and legacy frames are refused.");
+      }
+      await descriptor();
+      return true;
+    }
+    while (await more()) {
+      if (frames + skippedFrames >= frameCount) {
+        throw new FormatError("budget-exceeded", "LZ4 sequence frame count exceeds maxFrames.");
+      }
+      const magic = await word();
+      if (magic === 0x184d2204) {
+        await descriptor();
+        return true;
+      }
+      if ((magic >>> 4) !== 0x184d2a5) throw unsupported("Expected a modern or skippable LZ4 frame.");
+      const length = await word();
+      await skip(length);
+      assertActive();
+      skippedFrames++;
+      skippedBytes += length;
+    }
+    return false;
+  };
+
   /** Read and verify one encoded block. The end marker leaves the footer for ordered completion. */
   const readBlock = async (count: number) => {
     const encoded = await word();
@@ -239,15 +303,32 @@ export function decodeLz4(
     if (header!.contentChecksum && await word() !== content!.digest()) {
       throw new FormatError("checksum-mismatch", "LZ4 complete content checksum failed.");
     }
-    if (header!.contentSize !== undefined && decodedBytes !== header!.contentSize) {
+    if (header!.contentSize !== undefined && decodedBytes - memberStart !== header!.contentSize) {
       throw invalid("LZ4 decoded content size disagrees with header.");
     }
-    if (await more()) throw unsupported("LZ4 concatenated frames and trailing bytes are unsupported.");
+    if (!sequence) {
+      if (await more()) throw unsupported("LZ4 concatenated frames and trailing bytes are unsupported.");
+      return false;
+    }
+    // The scanner can have empty queue entries behind the end marker. Drain those continuations
+    // before clearing their EOF flag and starting another member on the same source cursor.
+    if (pool && header!.independent) await scan;
+    assertActive();
+    frames++;
+    if (header!.contentChecksum) verifiedFrames++;
+    header = undefined;
+    memberStart = decodedBytes;
+    history = new Uint8Array();
+    content!.reset();
+    queue.length = 0;
+    scanEnded = false;
+    scanned = blocks;
+    charged = decodedBytes;
     return false;
   };
   const admit = (raw: boolean, bytes: Uint8Array, historyLength: number, admitted: number): number => {
     const size = raw ? bytes.length : kernel!.measure(bytes, historyLength, header!.blockBytes);
-    if (header!.contentSize !== undefined && size > header!.contentSize - admitted) {
+    if (header!.contentSize !== undefined && size > header!.contentSize - (admitted - memberStart)) {
       throw invalid("LZ4 block exceeds declared remaining content size.");
     }
     reserve("decodedBytes", size);
@@ -392,12 +473,15 @@ export function decodeLz4(
           if (!await pullFrame(controller)) await finish(controller);
           return;
         }
-        if (!header) await open();
         while (pendingOffset === pending.length) {
+          if (!header && !await open()) {
+            await finish(controller);
+            return;
+          }
           // History has its own bounded snapshot; release the consumed block before allocating its successor.
           pending = new Uint8Array();
           pendingOffset = 0;
-          if (!await (pool && header!.independent ? parallelBlock() : block())) {
+          if (!await (pool && header!.independent ? parallelBlock() : block()) && !sequence) {
             await finish(controller);
             return;
           }

@@ -1,4 +1,4 @@
-# Decode one LZ4 frame incrementally
+# Decode LZ4 frames incrementally
 
 Use the decoder when an LZ4-compressed file is larger than the preview or output you want to keep. It validates each
 block without retaining the entire file. Blocks can reach the caller before the complete frame checksum is known.
@@ -73,10 +73,46 @@ cannot accept that outcome. `finished` rejects terminal parser, producer and cle
 rejection observer so reading output before awaiting it does not create an unhandled-rejection window. Cleanup failures
 are retained with the primary failure rather than replaced by a successful cancellation result.
 
-Dictionaries and dictionary IDs (including ID zero), skippable frames, legacy frames, standalone raw LZ4 blocks,
-concatenated frames and trailing bytes are explicitly unsupported. There is no automatic file extraction, native codec
-fallback, global registry or runtime dependency. LZ4 is sequential here; this API does not claim random access or
-durable resume checkpoints.
+The single-frame entrypoint rejects skippable frames, concatenation and trailing bytes. Both entrypoints reject
+dictionaries and dictionary IDs (including ID zero), legacy frames and standalone raw LZ4 blocks. There is no automatic
+file extraction, native codec fallback, global registry or runtime dependency. LZ4 is sequential here; this API does not
+claim random access or durable resume checkpoints.
+
+## Decode a sequence of modern and skippable frames
+
+Use `createLz4SequenceDecoder` when a producer concatenates complete LZ4 frames. The decoder emits the plaintext of the
+modern members in order. Empty input and streams of only skippable members produce empty output. A skippable member's
+payload counts toward the source budget and is discarded as the input arrives.
+
+```ts
+import { createLz4SequenceDecoder } from "@okikio/opfs/codec/lz4";
+
+export async function decodeSequence(input: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+  const decoder = createLz4SequenceDecoder(input, {
+    maxFrames: 32,
+    maxSourceBytes: 8 * 1024 * 1024,
+    maxDecodedBytes: 16 * 1024 * 1024,
+    maxOutputBytes: 16 * 1024 * 1024,
+  });
+  const bytes = new Uint8Array(await new Response(decoder.stream).arrayBuffer());
+  const receipt = await decoder.finished;
+  if (receipt.status !== "complete") throw new Error("LZ4 decoding stopped before EOF.");
+  return bytes;
+}
+```
+
+The source, decoded output, request, block and frame counts are cumulative. `maxFrames` defaults to 4,096 and counts
+modern and skippable members together. Each producer chunk must fit `maxInputChunkBytes` (64 KiB by default). Linked
+history and content checksums restart for each modern member. `frames` counts completed modern members, `verifiedFrames`
+counts those with a verified content checksum, and `skippedFrames` and `skippedBytes` count fully consumed skippable
+members and their payload bytes. A damaged later member rejects completion even if earlier output reached the caller.
+
+`createParallelLz4SequenceDecoder` accepts the same worker factory and transfer or shared-buffer options as
+`createParallelLz4Decoder`. Independent compressed blocks can use those workers across member boundaries, with ordinary
+shared buffers growing between jobs if a later member needs more space. Linked blocks decode in order with their
+member's history. A private Wasm Worker can accelerate the blocks while TypeScript owns the sequence cursor. Cargo
+exposes `opfs_core::lz4::SequenceDecoder` for borrowed and owned scratch with explicit input and output spans. The
+whole-frame native and shared Wasm stream bindings expose the single-frame contract.
 
 ## Memory, work and cancellation
 

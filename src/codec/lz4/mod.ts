@@ -1,11 +1,25 @@
-/** Bounded single-frame LZ4 decoding; checksum evidence becomes complete only at successful EOF. @module */
+/** Bounded LZ4 frame and sequence decoding; checksum evidence becomes complete only at successful EOF. @module */
 import { decodeLz4, type OpenLz4FrameStreamType } from "./stream.ts";
-import type { Lz4DecoderType, Lz4OptionsType } from "./types.ts";
+import type { Lz4DecoderType, Lz4OptionsType, Lz4SequenceDecoderType, Lz4SequenceOptionsType } from "./types.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
-export { createParallelLz4Decoder, type ParallelLz4OptionsType, serveLz4BlockWorker } from "./parallel.ts";
+export {
+  createParallelLz4Decoder,
+  createParallelLz4SequenceDecoder,
+  type ParallelLz4OptionsType,
+  type ParallelLz4SequenceOptionsType,
+  serveLz4BlockWorker,
+} from "./parallel.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
-export type { Lz4DecoderType, Lz4HeaderType, Lz4OptionsType, Lz4ResultType } from "./types.ts";
+export type {
+  Lz4DecoderType,
+  Lz4HeaderType,
+  Lz4OptionsType,
+  Lz4ResultType,
+  Lz4SequenceDecoderType,
+  Lz4SequenceOptionsType,
+  Lz4SequenceResultType,
+} from "./types.ts";
 
 /**
  * Decode one modern frame, including dependent blocks with a 64 KiB history.
@@ -29,4 +43,12 @@ export function createLz4Decoder(source: ReadableStream<Uint8Array>, options: Lz
     }
     : undefined;
   return decodeLz4(source, options, open);
+}
+
+/** Decode successive modern frames and discard skippable payloads under one aggregate budget. */
+export function createLz4SequenceDecoder(
+  source: ReadableStream<Uint8Array>,
+  options: Lz4SequenceOptionsType = {},
+): Lz4SequenceDecoderType {
+  return decodeLz4(source, options, undefined, undefined, { maxFrames: options.maxFrames });
 }

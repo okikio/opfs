@@ -178,3 +178,63 @@ test("shared LZ4 reports missing isolation before acquiring a Worker", async ({ 
   const message = "Shared LZ4 blocks require SharedArrayBuffer and an isolated browser context.";
   expect(result).toEqual({ read: message, finish: message, opened: 0, unlocked: true });
 });
+
+for (const { transport, variant, delivery } of cases) {
+  test(`LZ4 sequences reuse ${variant} ${delivery} ${transport} Workers across different member sizes`, async ({ page }) => {
+    await page.goto(
+      transport === "shared" ? "/tests/browser/fixtures/xz.html" : "/tests/browser/fixtures/index.html",
+    );
+    const result = await page.evaluate(async ({ transport, variant, delivery }) => {
+      const { createParallelLz4SequenceDecoder } = await import(
+        "/src/codec/lz4/mod.ts" as string
+      ) as typeof import("../../src/codec/lz4/mod.ts");
+      const [small, fixtures] = await Promise.all([
+        fetch("/tests/fixtures/lz4/parallel.json").then((response) =>
+          response.json() as Promise<typeof import("../fixtures/lz4/parallel.json")>
+        ),
+        fetch("/tests/fixtures/lz4/independent.json").then((response) =>
+          response.json() as Promise<typeof import("../fixtures/lz4/independent.json")>
+        ),
+      ]);
+      const bytes = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
+      const large = fixtures.frames.block7;
+      const wire = bytes(small.wire);
+      // Zero-byte skippable member with the last of the sixteen assigned magics.
+      const skip = Uint8Array.of(0x5f, 0x2a, 0x4d, 0x18, 0, 0, 0, 0);
+      const input = new Blob([wire, wire, skip, bytes(large.archive)]).stream();
+      const workers: Worker[] = [];
+      const decoder = createParallelLz4SequenceDecoder(input, {
+        transport,
+        maxFrames: 4,
+        createWorker() {
+          const worker = new Worker(
+            `/tests/browser/fixtures/lz4-block.worker.ts?variant=${variant}&delivery=${delivery}`,
+            { type: "module" },
+          );
+          workers.push(worker);
+          return worker;
+        },
+      });
+      const out = new Uint8Array(await new Response(decoder.stream).arrayBuffer());
+      const expected = bytes(large.body);
+      const tail = out.subarray(2 * small.decoded);
+      const hashes = await Promise.all([0, small.decoded].map(async (at) => {
+        const hash = await crypto.subtle.digest("SHA-256", out.subarray(at, at + small.decoded));
+        return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      }));
+      return {
+        receipt: await decoder.finished,
+        matches: hashes.every((hash) => hash === small.sha256) &&
+          tail.length === expected.length && tail.every((byte, index) => byte === expected[index]),
+        unlocked: !input.locked,
+        workers: workers.length,
+      };
+    }, { transport, variant, delivery });
+    expect(result).toMatchObject({
+      receipt: { status: "complete", frames: 3, verifiedFrames: 3, skippedFrames: 1, blocks: 7, verifiedBlocks: 7 },
+      matches: true,
+      unlocked: true,
+      workers: 2,
+    });
+  });
+}

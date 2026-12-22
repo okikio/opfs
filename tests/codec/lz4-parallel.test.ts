@@ -1,7 +1,13 @@
 import { describe, it } from "node:test";
 import { decodeBase64 } from "@std/encoding/base64";
 import { expect } from "@std/expect";
-import { createFormatLedger, createParallelLz4Decoder, serveLz4BlockWorker } from "#src/codec/lz4/mod.ts";
+import { expectBytes } from "#tests/harness/bytes.ts";
+import {
+  createFormatLedger,
+  createParallelLz4Decoder,
+  createParallelLz4SequenceDecoder,
+  serveLz4BlockWorker,
+} from "#src/codec/lz4/mod.ts";
 import linked from "#tests/fixtures/lz4/independent.json" with { type: "json" };
 import fixture from "#tests/fixtures/lz4/parallel.json" with { type: "json" };
 
@@ -114,6 +120,24 @@ for (const transport of ["transfer", "shared"] as const) {
         reader.releaseLock();
       }
       expect(workers.counts()).toEqual({ opened: 2, retired: 2, posted: 2 });
+      expect(source.locked).toBe(false);
+    });
+
+    it("reuses its worker ring across members with larger block declarations", async () => {
+      const workers = endpoints();
+      const large = linked.frames.block7;
+      const source = new Blob([wire, wire, decodeBase64(large.archive)]).stream();
+      const decoder = createParallelLz4SequenceDecoder(source, { ...workers, transport });
+      const actual = new Uint8Array(await new Response(decoder.stream).arrayBuffer());
+      for (const start of [0, fixture.decoded]) {
+        const digest = new Uint8Array(
+          await crypto.subtle.digest("SHA-256", actual.subarray(start, start + fixture.decoded)),
+        );
+        expect(Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("")).toBe(fixture.sha256);
+      }
+      expectBytes(actual.subarray(2 * fixture.decoded), decodeBase64(large.body), "large final member");
+      expect(await decoder.finished).toMatchObject({ frames: 3, verifiedFrames: 3, blocks: 7, verifiedBlocks: 7 });
+      expect(workers.counts()).toEqual({ opened: 2, retired: 2, posted: 7 });
       expect(source.locked).toBe(false);
     });
 

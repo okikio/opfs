@@ -196,7 +196,7 @@ export const proofs: readonly ProofType[] = [
   restricted(
     "lz4-ts",
     ["compression-lz4", "codec-lz4"],
-    "Selected LZ4 frames and block/history checks.",
+    "Selected LZ4 frames and modern/skippable sequences with block, history and aggregate work checks.",
     "tests/codec/lz4.test.ts",
   ),
   {
@@ -227,6 +227,32 @@ export const proofs: readonly ProofType[] = [
     component: true,
     scope: "Node WASI Preview 1 runs borrowed and owned Rust frame states on the native corpus.",
     commands: [["node", "tools/catalog/wasi.ts", "alloc", "lz4_frame"]],
+  },
+  {
+    id: "lz4-sequence-cargo",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["cargo_scalar"],
+    component: true,
+    scope:
+      "Borrowed scratch decodes modern and skippable sequences with exact EOF, cumulative limits and block grants.",
+    commands: [[
+      "cargo",
+      "test",
+      "--locked",
+      "-p",
+      "opfs-core",
+      "--no-default-features",
+      "--lib",
+      "lz4_sequence",
+    ]],
+  },
+  {
+    id: "lz4-sequence-wasi",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["wasi_host"],
+    component: true,
+    scope: "The Cargo sequence cases execute as a WASI Preview 1 artifact with split input and output spans.",
+    commands: [["node", "tools/catalog/wasi.ts", "alloc", "lz4_sequence"]],
   },
   {
     id: "lz4-frame-native",
@@ -292,7 +318,7 @@ export const proofs: readonly ProofType[] = [
     ],
     component: true,
     scope:
-      "Public independent LZ4 streams exercise transferable and ordinary shared buffers with TypeScript and private Wasm Workers. Tests verify read-ahead and admission, ordered plaintext, completion publication, buffer ownership, retirement, and the original liblz4 digest.",
+      "Public independent LZ4 streams exercise transferable and ordinary shared buffers with TypeScript and private Wasm Workers. Tests verify read-ahead and admission, ordered plaintext, completion publication, buffer ownership, retirement, and the original liblz4 digest. Sequence cases also reuse workers across a larger block declaration and a skippable member.",
     commands: [
       ["node", "--test", "tests/codec/lz4-parallel.test.ts"],
       ["mise", "run", "test:browser", "--", "lz4-block.spec.ts"],

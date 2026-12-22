@@ -72,6 +72,11 @@ Node-API, and raw, inline and gzip-embedded Wasm. The browser matrix includes th
 shared JavaScript input, and imported shared Wasm memory with separate Worker states. Other concatenated-member profiles
 remain open.
 
+The LZ4 sequence proof concatenates independent liblz4 members, discards all sixteen skippable tags and checks the
+complete output under aggregate work limits. It covers restricted TypeScript, Cargo spans, WASI and TypeScript-managed
+transfer or shared-buffer Workers, including private scalar and SIMD Wasm block kernels. Whole-sequence bindings for C
+ABI, Node-API and shared Wasm linear memory remain separate work.
+
 Restricted WARC reads index exact gzip member boundaries in one pass. The WACZ check finds one target in a ZipNum block,
 reads the complete compressed index, and opens the referenced capture. The package uses DEFLATED manifest and lookup
 entries and STORED WARC and gzip index data. A separate ZIP proof covers method-8 reads, exact prefix budgets and the

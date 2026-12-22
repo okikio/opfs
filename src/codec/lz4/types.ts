@@ -55,3 +55,31 @@ export interface Lz4DecoderType {
   /** Settles with the result when the stream finished. */
   readonly finished: Promise<Lz4ResultType>;
 }
+
+/** Policy for successive modern frames with optional skippable records. Limits apply to the whole source. */
+export interface Lz4SequenceOptionsType extends Omit<Lz4OptionsType, "frameBackend"> {
+  /** Total number of modern and skippable frames. Defaults to 4096. */
+  readonly maxFrames?: number;
+}
+
+/** A completed or cancelled sequence. Counts describe frames whose entire encoded extent was consumed. */
+export interface Lz4SequenceResultType {
+  readonly status: "complete" | "cancelled";
+  /** Modern frames that reached their end marker and passed any content checksum. */
+  readonly frames: number;
+  /** Completed modern frames that carried a content checksum. */
+  readonly verifiedFrames: number;
+  /** Completed skippable records and their payload bytes, excluding their eight-byte headers. */
+  readonly skippedFrames: number;
+  readonly skippedBytes: number;
+  /** Decoded blocks and the subset with a verified encoded block checksum. */
+  readonly blocks: number;
+  readonly verifiedBlocks: number;
+  readonly work: FormatWorkType;
+}
+
+/** Consume decoded bytes in order and await the result for complete sequence evidence. */
+export interface Lz4SequenceDecoderType {
+  readonly stream: ReadableStream<Uint8Array>;
+  readonly finished: Promise<Lz4SequenceResultType>;
+}

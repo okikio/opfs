@@ -5,7 +5,7 @@ import type { Lz4Kernel, Native } from "../../native/types.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import { blockError, sequences } from "./block.ts";
 import { decodeLz4, type Lz4BlockPoolType } from "./stream.ts";
-import type { Lz4DecoderType, Lz4OptionsType } from "./types.ts";
+import type { Lz4DecoderType, Lz4OptionsType, Lz4SequenceDecoderType, Lz4SequenceOptionsType } from "./types.ts";
 
 const operation = "lz4-block";
 const ceiling = 4 * 1024 * 1024;
@@ -137,6 +137,8 @@ function openPool(
   transport: NonNullable<ParallelLz4OptionsType["transport"]>,
   signal?: AbortSignal,
 ): Lz4BlockPoolType {
+  admitLz4Workers(capacity, timeout);
+  if (transport !== "transfer" && transport !== "shared") throw new TypeError("Invalid LZ4 block transport.");
   const lifetime = new AbortController();
   const slots = new Map<number, { worker: DedicatedWorkerType; buffer?: SharedArrayBuffer }>();
   let sequence = 0;
@@ -157,7 +159,15 @@ function openPool(
       }
       lifetime.signal.throwIfAborted();
       signal?.throwIfAborted();
-      const { worker, buffer } = active;
+      const { worker } = active;
+      let { buffer } = active;
+      if (buffer && buffer.byteLength < controlBytes + 2 * maximum) {
+        // A later member may declare larger blocks. Replace the buffer only after the old reply was copied.
+        if (Atomics.load(new Int32Array(buffer, 0, 1), 0) !== idle) {
+          throw new TypeError("The shared LZ4 block slot is still in use.");
+        }
+        buffer = active.buffer = sharedSlot(maximum);
+      }
       const index = sequence++;
       if (buffer) {
         const { state, input, output } = sharedSpans(buffer, bytes.length, length);
@@ -225,12 +235,23 @@ export function createParallelLz4Decoder(
   source: ReadableStream<Uint8Array>,
   { createWorker, transport = "transfer", workers = 2, replyTimeoutMs = 30_000, ...options }: ParallelLz4OptionsType,
 ): Lz4DecoderType {
-  admitLz4Workers(workers, replyTimeoutMs);
-  if (transport !== "transfer" && transport !== "shared") throw new TypeError("Invalid LZ4 block transport.");
   return decodeLz4(
     source,
     options,
     undefined,
     openPool(createWorker, workers, replyTimeoutMs, transport, options.signal),
   );
+}
+
+/** Options for reusing the same pool across members of an LZ4 sequence. */
+export interface ParallelLz4SequenceOptionsType extends ParallelLz4OptionsType, Lz4SequenceOptionsType {}
+
+/** Decode independent blocks in parallel and emit complete members in source order. */
+export function createParallelLz4SequenceDecoder(
+  source: ReadableStream<Uint8Array>,
+  { createWorker, transport = "transfer", workers = 2, replyTimeoutMs = 30_000, maxFrames, ...options }:
+    ParallelLz4SequenceOptionsType,
+): Lz4SequenceDecoderType {
+  const pool = openPool(createWorker, workers, replyTimeoutMs, transport, options.signal);
+  return decodeLz4(source, options, undefined, pool, { maxFrames });
 }

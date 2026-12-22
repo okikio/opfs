@@ -1,6 +1,6 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createLz4Decoder } from "../../src/codec/lz4/mod.ts";
+import { createLz4Decoder, createLz4SequenceDecoder } from "../../src/codec/lz4/mod.ts";
 import type { Lz4ResultType } from "../../src/codec/lz4/mod.ts";
 import { expectBytes, report } from "../harness/result.ts";
 import fixtures from "../../tests/fixtures/lz4/independent.json" with { type: "json" };
@@ -98,4 +98,30 @@ for (const profile of ["independent", "dependent", "overlap", "raw"] as const) {
     async () => do_not_optimize(await decode(bytes, 4096, true)),
   );
 }
+// Compare one sequence with opening the same two frames from known boundaries. Both cases include parser and
+// stream construction, complete checksum verification, and teardown. Concatenation stays outside timing.
+const members = [fixtures.frames.independent, fixtures.frames.dependent].map(({ archive }) => decodeBase64(archive));
+const wire = new Uint8Array(members[0]!.length + members[1]!.length);
+wire.set(members[0]!);
+wire.set(members[1]!, members[0]!.length);
+
+async function drain(decoder: ReturnType<typeof createLz4Decoder> | ReturnType<typeof createLz4SequenceDecoder>) {
+  const reader = decoder.stream.getReader();
+  try {
+    while (!(await reader.read()).done) {
+      // Consume full output to include the EOF and checksum work without keeping decoded data.
+    }
+    return await decoder.finished;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+bench("lz4/two members known boundaries", async () => {
+  for (const member of members) do_not_optimize(await drain(createLz4Decoder(input(member))));
+});
+bench("lz4/two members sequence", async () => {
+  do_not_optimize(await drain(createLz4SequenceDecoder(input(wire), { maxFrames: members.length })));
+});
+
 await report();
