@@ -33,7 +33,7 @@ async function decode(packed: Uint8Array, native: Native, streamBackend: "portab
   return size;
 }
 
-const kernels = await backends({ bzipStream: true });
+const kernels = await backends({ bzipStream: true, bzipParallel: true });
 const byName = new Map(kernels.map((native) => [native.backend, native]));
 const names = ["multiblock", "run-boundaries", "long-run"] as const;
 
@@ -52,6 +52,20 @@ bench("bzip native stream / $name $backend", function* (
   const packed = decodeBase64(fixture.fixtures.find((entry) => entry.name === state.get("name"))!.packed);
   yield async () => do_not_optimize(await decode(packed, native, "native"));
 }).args({ name: [...names], backend: streams.map(({ backend }) => backend) });
+
+const pools = kernels.filter(({ readBzipParallel }) => readBzipParallel !== undefined);
+if (pools.length) {
+  const { packed, body } = fixture.fixtures.find(({ name }) => name === "multiblock")!;
+  const wire = decodeBase64(packed);
+  const capacity = decodeBase64(body).length;
+  bench("bzip buffered replay / $backend $workers", function* (
+    state: BenchState<{ backend: Native["backend"]; workers: number }>,
+  ) {
+    const read = byName.get(state.get("backend"))!.readBzipParallel!;
+    const workers = state.get("workers");
+    yield () => do_not_optimize(read(wire, capacity, { workers }));
+  }).args({ backend: pools.map(({ backend }) => backend), workers: [1, 2, 4] });
+}
 
 try {
   await report();

@@ -152,6 +152,39 @@ pub unsafe extern "C" fn opfs_bzip_stream_step(
     guard(|| with_state(handle, decode))
 }
 
+/// Decode one complete BZip2 member with a bounded pool for native replay.
+/// Returns 2 and publishes a receipt only after verified completion.
+/// # Safety
+/// Source, initialized destination, limits and receipt must be live disjoint ranges until the workers join.
+/// The source and 64-byte limits record are immutable. The destination may be null only at zero capacity.
+/// The receipt needs 72 writable bytes. Treat the destination as scratch on failure.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_bzip_read_parallel(
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    limits: *const u8,
+    workers: u32,
+    receipt: *mut u8,
+) -> i32 {
+    use opfs_core::bzip::binding::{LIMIT_BYTES, RECEIPT_BYTES, parallel_limits, read_parallel};
+    let Some(packed) = input(limits, LIMIT_BYTES) else {
+        return RANGE;
+    };
+    let limits = match parallel_limits(packed, length as usize, capacity as usize, workers) {
+        Ok(limits) => limits,
+        Err(error) => return error,
+    };
+    // SAFETY: the ABI requires the caller's valid disjoint spans for the whole scoped operation.
+    unsafe {
+        with_parallel_spans::<RECEIPT_BYTES>(source, length, destination, capacity, receipt, |input, output| {
+            read_parallel(input, output, limits, workers).map(|(info, _)| info)
+        })
+    }
+}
+
 /// Opens a BZip2 block state for blocks of at most `block_bytes` (1..=900,000) transformed bytes. Returns its
 /// handle, or `0` for a bad size or when too many states are open.
 #[unsafe(no_mangle)]
@@ -842,7 +875,7 @@ pub unsafe extern "C" fn opfs_lz4_frame_read_parallel(
     use opfs_core::lz4::binding::{RECEIPT_BYTES, read_parallel};
     // SAFETY: the caller provides the documented live and disjoint ranges.
     unsafe {
-        with_lz4_parallel_spans::<RECEIPT_BYTES>(source, length, destination, capacity, receipt, |input, output| {
+        with_parallel_spans::<RECEIPT_BYTES>(source, length, destination, capacity, receipt, |input, output| {
             read_parallel(input, output, block_bytes, blocks, workers).map(|(info, _)| info)
         })
     }
@@ -866,7 +899,7 @@ pub unsafe extern "C" fn opfs_lz4_legacy_frame_read_parallel(
     use opfs_core::lz4::binding::{RECEIPT_BYTES, read_legacy_parallel};
     // SAFETY: the caller provides the documented live and disjoint ranges.
     unsafe {
-        with_lz4_parallel_spans::<RECEIPT_BYTES>(source, length, destination, capacity, receipt, |input, output| {
+        with_parallel_spans::<RECEIPT_BYTES>(source, length, destination, capacity, receipt, |input, output| {
             read_legacy_parallel(input, output, block_bytes, blocks, workers).map(|(info, _)| info)
         })
     }
@@ -889,20 +922,15 @@ pub unsafe extern "C" fn opfs_lz4_legacy_frame_write_parallel(
     use opfs_core::lz4::binding::{WRITE_RECEIPT_BYTES, write_legacy_parallel};
     // SAFETY: the caller provides the documented live and disjoint ranges.
     unsafe {
-        with_lz4_parallel_spans::<WRITE_RECEIPT_BYTES>(
-            source,
-            length,
-            destination,
-            capacity,
-            receipt,
-            |input, output| write_legacy_parallel(input, output, blocks, workers).map(|(info, _)| info),
-        )
+        with_parallel_spans::<WRITE_RECEIPT_BYTES>(source, length, destination, capacity, receipt, |input, output| {
+            write_legacy_parallel(input, output, blocks, workers).map(|(info, _)| info)
+        })
     }
 }
 
 /// Borrow the foreign spans until the operation and its scoped workers return.
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
-unsafe fn with_lz4_parallel_spans<const RECEIPT: usize>(
+unsafe fn with_parallel_spans<const RECEIPT: usize>(
     source: *const u8,
     length: u32,
     destination: *mut u8,

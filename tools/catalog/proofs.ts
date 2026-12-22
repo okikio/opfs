@@ -1146,6 +1146,40 @@ export const proofs: readonly ProofType[] = [
     "tests/codec/bzip.test.ts",
   ),
   {
+    id: "bzip2-native-replay",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["native_threads", "c_abi", "napi_rs"],
+    component: true,
+    scope:
+      "A bounded scoped pool replays CRC-verified BZip2 blocks into disjoint output spans. Native tests verify exact output and work at one, two and four lanes, workspace fallback, and rejection of a later corrupt block.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "threads", "bzip_threaded_replay"],
+      ["mise", "run", "build:native"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern",
+        "BZip2 members with",
+        "tests/native/addon.native.test.ts",
+        "tests/native/ffi.native.test.ts",
+      ],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
+    id: "bzip2-kernel-work",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["cargo_scalar", "wasi_host"],
+    component: true,
+    scope:
+      "Short Huffman prefix lookup preserves bit consumption and refusal at each budget boundary. Repeated-byte CRC folding matches the bitwise polynomial for every repeat length.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "alloc", "bzip::tests"],
+      ["node", "tools/catalog/wasi.ts", "alloc", "bzip::tests"],
+    ],
+  },
+  {
     id: "bzip2-stream-native",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: ["c_abi", "napi_rs", ...wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"])],

@@ -19,12 +19,15 @@
  * @module
  */
 import {
+  admitBzipParallel,
   admitBzipStep,
+  bzipParallelReceipt,
   bzipReceiptBytes,
   bzipStreamOpenError,
   bzipStreamStep,
   type CreateBzipStreamSession,
   packBzipLimits,
+  type ReadBzipParallel,
 } from "./bzip.ts";
 import { toRequestBytes } from "../bytes.ts";
 import { blockError, LZ4_LEGACY_BLOCK_BYTES } from "../codec/lz4/block.ts";
@@ -339,6 +342,15 @@ export interface FfiSymbolsType {
     outLength: number,
   ): number;
   /** Opens a BZip2 block state and returns its handle, or 0. */
+  opfs_bzip_read_parallel?(
+    source: Uint8Array,
+    length: number,
+    destination: Uint8Array,
+    capacity: number,
+    limits: Uint8Array,
+    workers: number,
+    receipt: Uint8Array,
+  ): number;
   opfs_bzip_stream_open?(limits: Uint8Array): number;
   opfs_bzip_stream_step?(
     handle: number,
@@ -440,6 +452,8 @@ function definitions(
     readonly lz4Sequence?: boolean;
     /** Load the optional whole-member BZip2 symbols. */
     readonly bzipStream?: boolean;
+    /** Load the bounded native buffered BZip2 reader. */
+    readonly bzipParallel?: boolean;
     /** Load the mixed sequence entry points with the extended receipt. */
     readonly lz4MixedSequence?: boolean;
     readonly lz4Write?: boolean;
@@ -567,6 +581,11 @@ function definitions(
         opfs_bzip_stream_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32),
       }
       : {}),
+    ...(options.bzipParallel
+      ? {
+        opfs_bzip_read_parallel: shape([pointer, u32, pointer, u32, pointer, u32, pointer], i32),
+      }
+      : {}),
     opfs_bzip_open: shape([u32], u32),
     opfs_bzip_start: shape([u32, pointer, size, pointer, size, pointer, size, u32, u32], i32),
     opfs_bzip_run: shape([u32, u32, pointer, size, u32, pointer, size, pointer], i32),
@@ -607,6 +626,8 @@ export function createFfiNative(
     readonly lz4Sequence?: boolean;
     /** Load the optional whole-member BZip2 symbols. */
     readonly bzipStream?: boolean;
+    /** Load the bounded native buffered BZip2 reader. */
+    readonly bzipParallel?: boolean;
     /** Load the mixed sequence entry points with the extended receipt. */
     readonly lz4MixedSequence?: boolean;
     readonly lz4Write?: boolean;
@@ -1038,6 +1059,22 @@ export function createFfiNative(
       return sequence;
     });
 
+  const readBzip = symbols.opfs_bzip_read_parallel;
+  const readBzipParallel: ReadBzipParallel | undefined = readBzip && ((input, capacity, options) => {
+    live();
+    const request = admitBzipParallel(input, capacity, options);
+    const bytes = toRequestBytes(request.bytes);
+    const target = new Uint8Array(capacity);
+    const receipt = new Uint8Array(bzipReceiptBytes);
+    const code = readBzip(bytes, bytes.length, target, capacity, request.packed, request.workers, receipt);
+    return bzipParallelReceipt(
+      code,
+      receipt,
+      request,
+      (written) => written === capacity ? target : target.slice(0, written),
+    );
+  });
+
   const openBzipStream = symbols.opfs_bzip_stream_open;
   const stepBzipStream = symbols.opfs_bzip_stream_step;
   const createBzipStreamSession: CreateBzipStreamSession | undefined = openBzipStream && stepBzipStream &&
@@ -1155,6 +1192,7 @@ export function createFfiNative(
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),
     ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),
+    ...(readBzipParallel ? { readBzipParallel } : {}),
     ...(createBzipStreamSession ? { createBzipStreamSession } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),

@@ -17,11 +17,14 @@
  * @module
  */
 import {
+  admitBzipParallel,
   admitBzipStep,
+  bzipParallelReceipt,
   bzipStreamOpenError,
   bzipStreamStep,
   type CreateBzipStreamSession,
   packBzipLimits,
+  type ReadBzipParallel,
 } from "./bzip.ts";
 import { isBytes, toRequestBytes } from "../bytes.ts";
 import { blockError, LZ4_LEGACY_BLOCK_BYTES } from "../codec/lz4/block.ts";
@@ -256,6 +259,14 @@ export interface NodeAddon {
   /** Decodes one LZ4 block. Throws an error whose message is the status `LZ4_STATUS_BASE - e`. */
   lz4Decode(block: Uint8Array, history: Uint8Array, length: number): Uint8Array;
   /** A BZip2 block state class; see `crates/node/src/lib.rs`. */
+  bzipReadParallel?(
+    source: ArrayBuffer,
+    offset: number,
+    length: number,
+    capacity: number,
+    limits: ArrayBuffer,
+    workers: number,
+  ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
   createBzipStream?(limits: ArrayBuffer): {
     step(source: ArrayBuffer, offset: number, length: number, capacity: number, final: boolean): {
       status: number;
@@ -605,6 +616,22 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
       };
     });
 
+  const readBzip = addon.bzipReadParallel;
+  const readBzipParallel: ReadBzipParallel | undefined = readBzip && ((input, capacity, options) => {
+    const request = admitBzipParallel(input, capacity, options);
+    const bytes = toRequestBytes(request.bytes);
+    const result = readBzip.call(
+      addon,
+      bytes.buffer,
+      bytes.byteOffset,
+      bytes.length,
+      capacity,
+      request.packed.buffer,
+      request.workers,
+    );
+    return bzipParallelReceipt(result.status, result.receipt, request, () => result.bytes);
+  });
+
   const openBzipStream = addon.createBzipStream;
   const createBzipStreamSession: CreateBzipStreamSession | undefined = openBzipStream && ((limits) => {
     const stream = openBzipStream.call(addon, packBzipLimits(limits).buffer);
@@ -664,6 +691,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),
     ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),
+    ...(readBzipParallel ? { readBzipParallel } : {}),
     ...(createBzipStreamSession ? { createBzipStreamSession } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),

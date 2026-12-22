@@ -128,7 +128,10 @@ impl Counters {
     }
 }
 
-/// A canonical Huffman table, the same layout as `tree()` in `src/codec/bzip/mod.ts`.
+const PREFIX_BITS: usize = 8;
+const SYMBOL_BITS: usize = 9;
+
+/// A canonical Huffman table with a direct lookup for short codes.
 #[derive(Clone, Debug)]
 struct Tree {
     counts: [u16; 21],
@@ -136,6 +139,7 @@ struct Tree {
     starts: [u16; 21],
     symbols: Vec<u16>,
     width: usize,
+    prefix: [u16; 1 << PREFIX_BITS],
 }
 
 impl Tree {
@@ -167,10 +171,17 @@ impl Tree {
             used += counts[length];
         }
         let mut symbols = vec![0u16; lengths.len()];
+        let mut prefix = [0u16; 1 << PREFIX_BITS];
         let mut at = 0;
         for length in 1..=width {
             for (symbol, &value) in lengths.iter().enumerate() {
                 if usize::from(value) == length {
+                    if length <= PREFIX_BITS {
+                        let suffix = PREFIX_BITS - length;
+                        let code = first[length] as usize + at - usize::from(starts[length]);
+                        let start = code << suffix;
+                        prefix[start..start + (1 << suffix)].fill(((length as u16) << SYMBOL_BITS) | symbol as u16);
+                    }
                     symbols[at] = symbol as u16;
                     at += 1;
                 }
@@ -182,6 +193,7 @@ impl Tree {
             starts,
             symbols,
             width,
+            prefix,
         })
     }
 }
@@ -241,12 +253,14 @@ pub struct Bzip {
     walk: Walk,
     checksum: u32,
     expanded: u64,
+    #[cfg(all(feature = "threads", not(target_family = "wasm")))]
+    replay_visits: u32,
     pending: u32,
     written: usize,
 }
 
-/// The non-reflected CRC-32 table of BZip2, built at compile time.
-const CRC_TABLE: [u32; 256] = crc_table();
+/// Non-reflected BZip2 CRC-32 contributions for a byte followed by zero through seven zero bytes.
+const CRC_TABLES: [[u32; 256]; 8] = crc_tables();
 
 const fn crc_table() -> [u32; 256] {
     let mut table = [0u32; 256];
@@ -262,6 +276,47 @@ const fn crc_table() -> [u32; 256] {
         i += 1;
     }
     table
+}
+
+const fn crc_tables() -> [[u32; 256]; 8] {
+    let mut tables = [[0; 256]; 8];
+    tables[0] = crc_table();
+    let mut distance = 1;
+    while distance < tables.len() {
+        let mut byte = 0;
+        while byte < 256 {
+            let previous = tables[distance - 1][byte];
+            tables[distance][byte] = (previous << 8) ^ tables[0][(previous >> 24) as usize];
+            byte += 1;
+        }
+        distance += 1;
+    }
+    tables
+}
+
+#[inline]
+fn crc_byte(crc: u32, value: u8) -> u32 {
+    (crc << 8) ^ CRC_TABLES[0][(crc >> 24) as usize ^ usize::from(value)]
+}
+
+/// Fold RLE1 repeats eight at a time. The last four bytes contribute the same
+/// value in every full group. The first four XOR with the incoming register.
+#[inline]
+fn crc_repeat(mut crc: u32, value: u8, mut count: u32) -> u32 {
+    if count >= 8 {
+        let index = usize::from(value);
+        let tail = CRC_TABLES[3][index] ^ CRC_TABLES[2][index] ^ CRC_TABLES[1][index] ^ CRC_TABLES[0][index];
+        let word = u32::from_be_bytes([value; 4]);
+        while count >= 8 {
+            let [a, b, c, d] = (crc ^ word).to_be_bytes().map(usize::from);
+            crc = CRC_TABLES[7][a] ^ CRC_TABLES[6][b] ^ CRC_TABLES[5][c] ^ CRC_TABLES[4][d] ^ tail;
+            count -= 8;
+        }
+    }
+    for _ in 0..count {
+        crc = crc_byte(crc, value);
+    }
+    crc
 }
 
 /// Reads one bit at `bit` in `window`, most significant bit first.
@@ -293,6 +348,8 @@ impl Bzip {
             walk: Walk::default(),
             checksum: 0,
             expanded: 0,
+            #[cfg(all(feature = "threads", not(target_family = "wasm")))]
+            replay_visits: 0,
             pending: 0,
             written: 0,
         }
@@ -366,6 +423,25 @@ impl Bzip {
         self.selected -= 1;
         let tree = &self.trees[usize::from(self.selectors[self.selector - 1])];
         let total = window.len() as u64 * 8;
+        if total - *bit >= PREFIX_BITS as u64 {
+            let from = (*bit / 8) as usize;
+            let shift = (*bit % 8) as u32;
+            let first = u16::from(window[from]) << shift;
+            let next = if shift == 0 {
+                0
+            } else {
+                u16::from(window[from + 1]) >> (8 - shift)
+            };
+            let entry = tree.prefix[usize::from((first | next) as u8)];
+            let length = u64::from(entry >> SYMBOL_BITS);
+            // When the symbol would cross the work limit, the bit loop stops at
+            // the same bit as the scalar reference and reports its partial charge.
+            if length != 0 && length <= counters.max_steps.saturating_sub(counters.steps) {
+                counters.step(length)?;
+                *bit += length;
+                return Ok(u32::from(entry & ((1 << SYMBOL_BITS) - 1)));
+            }
+        }
         let mut code = 0u32;
         for length in 1..=tree.width {
             if *bit >= total {
@@ -529,6 +605,10 @@ impl Bzip {
         self.walk = self.walker();
         self.checksum = u32::MAX;
         self.expanded = 0;
+        #[cfg(all(feature = "threads", not(target_family = "wasm")))]
+        {
+            self.replay_visits = self.position;
+        }
         self.pending = 0;
         Status::Done
     }
@@ -593,11 +673,13 @@ impl Bzip {
                 return Status::Error(error);
             }
             self.expanded += u64::from(count);
-            let value = self.walk.value;
-            for _ in 0..count {
-                self.checksum =
-                    (self.checksum << 8) ^ CRC_TABLE[((self.checksum >> 24) ^ u32::from(value)) as usize & 255];
+            // A terminal RLE count of zero was consumed by verification but is
+            // past the end of the plaintext span that replay must fill.
+            #[cfg(all(feature = "threads", not(target_family = "wasm")))]
+            if count == 0 && self.walk.used == self.position {
+                self.replay_visits = self.position - 1;
             }
+            self.checksum = crc_repeat(self.checksum, self.walk.value, count);
             if counters.due() {
                 return Status::Yield;
             }
@@ -721,8 +803,54 @@ mod tests {
 
     #[test]
     fn the_crc_table_matches_the_bzip2_polynomial() {
-        assert_eq!(CRC_TABLE[1], 0x04c1_1db7);
-        assert_eq!(CRC_TABLE[255], 0xb1f7_40b4);
+        assert_eq!(CRC_TABLES[0][1], 0x04c1_1db7);
+        assert_eq!(CRC_TABLES[0][255], 0xb1f7_40b4);
+    }
+
+    #[test]
+    fn bzip_crc_windows_match_the_bitwise_reference_for_every_repeat_length() {
+        for byte in 0..=u8::MAX {
+            let state = u32::from(byte).wrapping_mul(0x9325_4ef7) ^ u32::MAX;
+            let mut expected = state;
+            for count in 0..=255 {
+                assert_eq!(crc_repeat(state, byte, count), expected, "{byte} repeated {count}");
+                expected ^= u32::from(byte) << 24;
+                for _ in 0..8 {
+                    expected = (expected << 1) ^ if expected >> 31 != 0 { 0x04c1_1db7 } else { 0 };
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn bzip_prefix_lookup_preserves_symbols_bits_and_budget_refusals() {
+        let canonical = [(0, 1), (4, 3), (5, 3), (384, 9), (385, 9), (790528, 20)];
+        let lengths = [1, 3, 3, 9, 9, 20];
+        let mut decoder = Bzip::new(16);
+        for (symbol, (code, width)) in canonical.into_iter().enumerate() {
+            for offset in 0..8 {
+                let window = (code as u32) << (32 - offset - width);
+                for allowance in 0..=width {
+                    assert!(decoder.start(b"abcd", &[0], &lengths, 1, 0));
+                    let mut counters = Counters {
+                        max_steps: allowance,
+                        ..counters()
+                    };
+                    let mut bit = offset;
+                    let result = decoder.next(&window.to_be_bytes(), &mut bit, &mut counters);
+                    assert_eq!(
+                        result,
+                        if allowance == width {
+                            Ok(symbol as u32)
+                        } else {
+                            Err(STEPS)
+                        }
+                    );
+                    assert_eq!(bit, offset + allowance);
+                    assert_eq!(counters.steps, allowance);
+                }
+            }
+        }
     }
 
     #[test]

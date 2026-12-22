@@ -228,6 +228,43 @@ pub struct BzipStream {
     inner: Option<Box<opfs_core::bzip::binding::Streaming>>,
 }
 
+/// Decode a complete BZip2 member using bounded native replay workers.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[napi]
+pub fn bzip_read_parallel(
+    #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+    offset: f64,
+    length: f64,
+    capacity: f64,
+    #[napi(ts_arg_type = "ArrayBuffer")] limits: napi::bindgen_prelude::Unknown<'_>,
+    workers: f64,
+) -> napi::Result<BzipStreamStep> {
+    use opfs_core::bzip::binding::{parallel_limits, read_parallel};
+    let source = borrow_array_buffer(source)?;
+    let packed = borrow_array_buffer(limits)?;
+    let result = (|| {
+        let input = buffer_extent(&source, offset, length)?;
+        let capacity = native_u32(capacity)? as usize;
+        let workers = native_u32(workers)?;
+        let limits = parallel_limits(&packed, input.len(), capacity, workers)?;
+        let mut output = Vec::new();
+        output.try_reserve_exact(capacity).map_err(|_| -10)?;
+        output.resize(capacity, 0);
+        let (receipt, written) = read_parallel(input, &mut output, limits, workers)?;
+        output.truncate(written);
+        Ok(BzipStreamStep {
+            status: 2,
+            receipt: Uint8Array::new(receipt.to_vec()),
+            bytes: Uint8Array::new(output),
+        })
+    })();
+    Ok(result.unwrap_or_else(|status| BzipStreamStep {
+        status,
+        receipt: Uint8Array::new(Vec::new()),
+        bytes: Uint8Array::new(Vec::new()),
+    }))
+}
+
 /// Open a session using the same limit record as the C ABI and Wasm.
 #[napi]
 pub fn create_bzip_stream(

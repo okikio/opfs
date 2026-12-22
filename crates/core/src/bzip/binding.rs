@@ -22,40 +22,12 @@ impl Streaming {
     /// # Errors
     /// Refuses malformed limits or insufficient workspace.
     pub fn new(packed: &[u8]) -> Result<Self, i32> {
-        if packed.len() != LIMIT_BYTES {
-            return Err(-2);
-        }
-        let mut limits = [0; 8];
-        for (word, bytes) in limits.iter_mut().zip(packed.chunks_exact(8)) {
-            *word = u64::from_le_bytes(bytes.try_into().expect("exact word width"));
-        }
-        let [
-            input_bytes,
-            decoded_bytes,
-            output_bytes,
-            block_bytes,
-            blocks,
-            memory_bytes,
-            steps,
-            span,
-        ] = limits;
+        let (mut limits, span) = unpack_limits(packed)?;
         let span = usize::try_from(span).map_err(|_| -2)?;
         if span > SPAN {
             return Err(-2);
         }
-        let memory_bytes = usize::try_from(memory_bytes)
-            .map_err(|_| -2)?
-            .checked_sub(span)
-            .ok_or(-10)?;
-        let limits = Limits {
-            input_bytes,
-            decoded_bytes,
-            output_bytes,
-            block_bytes: u32::try_from(block_bytes).map_err(|_| -2)?,
-            blocks: u32::try_from(blocks).map_err(|_| -2)?,
-            memory_bytes,
-            steps,
-        };
+        limits.memory_bytes = limits.memory_bytes.checked_sub(span).ok_or(-10)?;
         Ok(Self {
             decoder: Decoder::new(limits).map_err(error_status)?,
             staging: vec![0; span],
@@ -97,12 +69,95 @@ impl Streaming {
             u64::from(progress.verified_blocks),
             block_output,
         ];
-        let mut receipt = [0; RECEIPT_BYTES];
-        for (chunk, word) in receipt.chunks_exact_mut(8).zip(words) {
-            chunk.copy_from_slice(&word.to_le_bytes());
-        }
-        Ok((status, receipt, &self.staging[..step.written]))
+        Ok((status, pack_receipt(words), &self.staging[..step.written]))
     }
+}
+
+fn pack_receipt(words: [u64; 9]) -> [u8; RECEIPT_BYTES] {
+    let mut receipt = [0; RECEIPT_BYTES];
+    for (chunk, word) in receipt.chunks_exact_mut(8).zip(words) {
+        chunk.copy_from_slice(&word.to_le_bytes());
+    }
+    receipt
+}
+
+fn unpack_limits(packed: &[u8]) -> Result<(Limits, u64), i32> {
+    if packed.len() != LIMIT_BYTES {
+        return Err(-2);
+    }
+    let mut limits = [0; 8];
+    for (word, bytes) in limits.iter_mut().zip(packed.chunks_exact(8)) {
+        *word = u64::from_le_bytes(bytes.try_into().expect("exact word width"));
+    }
+    let [
+        input_bytes,
+        decoded_bytes,
+        output_bytes,
+        block_bytes,
+        blocks,
+        memory_bytes,
+        steps,
+        span,
+    ] = limits;
+    let limits = Limits {
+        input_bytes,
+        decoded_bytes,
+        output_bytes,
+        block_bytes: u32::try_from(block_bytes).map_err(|_| -2)?,
+        blocks: u32::try_from(blocks).map_err(|_| -2)?,
+        memory_bytes: usize::try_from(memory_bytes).map_err(|_| -2)?,
+        steps,
+    };
+    Ok((limits, span))
+}
+
+/// Admit a caller's buffered extent before allocating it in a foreign adapter.
+/// # Errors
+/// Refuses malformed settings and any source, destination or workspace limit outside the protocol.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub fn parallel_limits(packed: &[u8], input: usize, output: usize, workers: u32) -> Result<Limits, i32> {
+    let (limits, span) = unpack_limits(packed)?;
+    if span != 0 || !(1..=4).contains(&workers) {
+        return Err(-2);
+    }
+    if input as u64 > limits.input_bytes || output as u64 > limits.output_bytes {
+        return Err(-10);
+    }
+    Ok(limits)
+}
+
+/// Decode into a bounded output slice and report completed work and admitted parallel lanes.
+/// # Errors
+/// Worker or codec failure leaves the output slice as scratch.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub fn read_parallel(
+    input: &[u8],
+    output: &mut [u8],
+    limits: Limits,
+    workers: u32,
+) -> Result<([u8; RECEIPT_BYTES], usize), i32> {
+    use super::stream::{ParallelError, decode_parallel};
+    let result = decode_parallel(input, output, limits, workers as usize).map_err(|error| match error {
+        ParallelError::Decode(error) => error_status(error),
+        ParallelError::Destination => -10,
+        ParallelError::WorkerLimit => -2,
+        ParallelError::Worker => -3,
+    })?;
+    let work = result.progress;
+    Ok((
+        pack_receipt([
+            work.input_bytes,
+            work.output_bytes,
+            work.decoded_bytes,
+            work.steps,
+            result.workspace_bytes as u64,
+            u64::from(work.block_bytes),
+            u64::from(work.blocks),
+            u64::from(work.verified_blocks),
+            result.lanes as u64,
+        ]),
+        work.output_bytes as usize,
+    ))
 }
 
 fn error_status(error: Error) -> i32 {

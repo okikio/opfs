@@ -37,6 +37,44 @@ export async function bzipStreamEquivalence(native: Native): Promise<void> {
   }
 }
 
+/** Buffered native results use the same wire order and work accounting as the portable stream. */
+export async function bzipParallelEquivalence(native: Native): Promise<void> {
+  const read = native.readBzipParallel;
+  if (!read) throw new Error("Expected a BZip2 native replay pool.");
+  for (const vector of fixture.fixtures.filter(({ name }) => name === "multiblock" || name === "long-run")) {
+    const wire = decodeBase64(vector.packed);
+    const plain = decodeBase64(vector.body);
+    const portable = createBzipDecoder(source(wire));
+    expectBytes(new Uint8Array(await new Response(portable.stream).arrayBuffer()), plain, vector.name);
+    const receipt = await portable.finished;
+    for (const workers of [1, 2, 4]) {
+      const output = read(wire, plain.length, {
+        workers,
+        maxSourceBytes: wire.length,
+        maxOutputBytes: plain.length,
+        maxDecodedBytes: receipt.work.decodedBytes,
+        maxSteps: receipt.steps,
+      });
+      expectBytes(output.bytes, plain, "native replay pool");
+      expect(output).toMatchObject({
+        sourceBytes: wire.length,
+        decodedBytes: receipt.work.decodedBytes,
+        steps: receipt.steps,
+        blockBytes: receipt.blockBytes,
+        blocks: receipt.blocks,
+        verifiedBlocks: receipt.verifiedBlocks,
+        lanes: workers,
+      });
+    }
+    expect(() => read(wire, plain.length - 1)).toThrow("admitted work");
+    expect(() => read(wire, plain.length, { maxSteps: receipt.steps - 1 })).toThrow("admitted work");
+    expect(() => read(wire, plain.length, { workers: 0 })).toThrow("worker count");
+    const corrupted = wire.slice();
+    corrupted[10] = corrupted[10]! ^ 1;
+    expect(() => read(corrupted, plain.length)).toThrow("block CRC mismatch");
+  }
+}
+
 export async function bzipStreamLifecycle(native: Native): Promise<void> {
   const packed = decodeBase64(fixture.fixtures.find(({ name }) => name === "long-run")!.packed);
   const badBlock = packed.slice();

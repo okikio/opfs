@@ -8,7 +8,7 @@
  * @module
  */
 
-import type { CreateBzipStreamSession } from "./bzip.ts";
+import type { CreateBzipStreamSession, ReadBzipParallel } from "./bzip.ts";
 import type {
   CreateDeflateDecoder,
   CreateDeflateEncoder,
@@ -244,6 +244,8 @@ export interface Native {
   readonly bzip?: BzipKernel;
   /** Opens a whole-member BZip2 decoder with its own bit cursor. */
   readonly createBzipStreamSession?: CreateBzipStreamSession;
+  /** Decode a buffered BZip2 member with scoped native replay workers. */
+  readonly readBzipParallel?: ReadBzipParallel;
   /** The LZMA symbol loop. Without it, `createLzmaDecoder` runs its TypeScript loop. */
   readonly lzma?: LzmaKernel;
 }

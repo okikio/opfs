@@ -3,6 +3,11 @@
 use super::{Bzip, Counters, DECODED, STEPS, Status, Tree};
 use alloc::vec::Vec;
 
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+mod parallel;
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub use parallel::{ParallelError, ParallelResult, decode_parallel};
+
 const WINDOW: usize = 4096;
 const TREES: usize = 6;
 const SYMBOLS: usize = 258;

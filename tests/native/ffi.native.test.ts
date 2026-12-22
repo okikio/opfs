@@ -6,7 +6,7 @@ import { createFfiNative, type FfiHostType } from "#src/native/ffi.ts";
 import { lz4DictionaryEquivalence, lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
 import { lz4NativeDictionaries } from "./lz4-dictionary.ts";
 import { lz4MixedSequenceEquivalence, lz4SequenceEquivalence } from "./lz4-sequence.ts";
-import { bzipStreamEquivalence, bzipStreamLifecycle } from "./bzip-stream.ts";
+import { bzipParallelEquivalence, bzipStreamEquivalence, bzipStreamLifecycle } from "./bzip-stream.ts";
 import {
   lz4BufferedPresetEquivalence,
   lz4DictionaryWriteEquivalence,
@@ -63,6 +63,11 @@ describe("C ABI kernels through this runtime's FFI", () => {
     using native = createFfiNative(library, runtime, { bzipStream: true });
     await bzipStreamEquivalence(native);
     await bzipStreamLifecycle(native);
+  });
+
+  it("decodes complete BZip2 members with an opt-in C ABI replay pool", async () => {
+    using native = createFfiNative(library, await host(), { bzipParallel: true });
+    await bzipParallelEquivalence(native);
   });
 
   it("verifies complete native LZ4 frames and receipts", async () => {

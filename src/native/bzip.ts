@@ -1,6 +1,7 @@
 /** Limit and receipt encoding for the whole-member BZip2 bindings. @module */
 import { isBytes, toView } from "../bytes.ts";
 import { FormatError, invalid, unsupported } from "../format/error.ts";
+import { type FormatLimitsType, resolveLimits } from "../format/budget.ts";
 import { assertInteger } from "../integer.ts";
 
 const extent = 65536;
@@ -42,6 +43,29 @@ export interface BzipStreamSessionType extends Disposable {
 
 export type CreateBzipStreamSession = (limits: BzipStreamLimitsType) => BzipStreamSessionType;
 
+/** Limits for one buffered native read. The caller bounds the returned output span. */
+export interface BzipParallelOptionsType extends Omit<FormatLimitsType, "ledger" | "maxRequests"> {
+  readonly maxBlockBytes?: number;
+  readonly maxBlocks?: number;
+  readonly maxMemoryBytes?: number;
+  readonly maxSteps?: number;
+  /** One to four lanes including the parsing thread. Defaults to two. */
+  readonly workers?: number;
+}
+
+/** Complete plaintext and receipts after every replay worker has joined. */
+export interface BzipParallelResultType extends Omit<BzipStreamStepType, "status" | "read" | "blockOutput"> {
+  readonly sourceBytes: number;
+  /** Lanes admitted by the workspace limit, including the parsing thread. */
+  readonly lanes: number;
+}
+
+export type ReadBzipParallel = (
+  input: Uint8Array,
+  capacity: number,
+  options?: BzipParallelOptionsType,
+) => BzipParallelResultType;
+
 export function packBzipLimits(limits: BzipStreamLimitsType): Uint8Array<ArrayBuffer> {
   const words = [
     limits.maxSourceBytes,
@@ -76,6 +100,77 @@ export function admitBzipStep(input: Uint8Array, capacity: number, final: boolea
   return bytes;
 }
 
+/** Validate the caller's extents before either the host or addon allocates output. */
+export function admitBzipParallel(input: Uint8Array, capacity: number, options: BzipParallelOptionsType = {}) {
+  if (!isBytes(input)) throw new TypeError("Invalid BZip2 input.");
+  const bytes = toView(input);
+  const limits = resolveLimits(options);
+  assertInteger(capacity, "BZip2 output capacity");
+  const workers = options.workers ?? 2;
+  if (
+    !Number.isInteger(workers) || workers < 1 || workers > 4 ||
+    bytes.length > 0xffff_ffff || capacity > 0xffff_ffff
+  ) {
+    throw new RangeError("BZip2 buffered spans or worker count are out of range.");
+  }
+  if (bytes.length > limits.maxSourceBytes || capacity > limits.maxOutputBytes) {
+    throw new FormatError("budget-exceeded", "BZip2 native buffered spans exceed admitted work.");
+  }
+  const memory = options.maxMemoryBytes ?? 8 * 1024 * 1024;
+  const packed = packBzipLimits({
+    ...limits,
+    maxBlockBytes: options.maxBlockBytes ?? 900000,
+    maxBlocks: options.maxBlocks ?? 4096,
+    maxMemoryBytes: memory,
+    maxSteps: options.maxSteps ?? 256 * 1024 * 1024,
+    outputChunkBytes: 0,
+  });
+  return { bytes, capacity, packed, workers, memory };
+}
+
+function readReceipt(receipt: Uint8Array) {
+  if (receipt.length !== bzipReceiptBytes) throw new TypeError("Invalid BZip2 receipt extent.");
+  const view = new DataView(receipt.buffer, receipt.byteOffset, receipt.byteLength);
+  return {
+    read: word(0),
+    written: word(1),
+    decodedBytes: word(2),
+    steps: word(3),
+    memoryBytes: word(4),
+    blockBytes: word(5),
+    blocks: word(6),
+    verifiedBlocks: word(7),
+    lastWord: word(8),
+  };
+
+  function word(index: number): number {
+    const value = Number(view.getBigUint64(index * 8, true));
+    if (!Number.isSafeInteger(value)) throw new TypeError("BZip2 receipt count exceeds the safe integer range.");
+    return value;
+  }
+}
+
+/** Publish only a verified member and exactly the reported output extent. */
+export function bzipParallelReceipt(
+  code: number,
+  receipt: Uint8Array,
+  request: ReturnType<typeof admitBzipParallel>,
+  copy: (written: number) => Uint8Array,
+): BzipParallelResultType {
+  if (code < 0) throw bzipStreamError(code);
+  const { read, written, lastWord: lanes, ...counts } = readReceipt(receipt);
+  if (
+    code !== 2 || read !== request.bytes.length || written > request.capacity || written > counts.decodedBytes ||
+    counts.blocks !== counts.verifiedBlocks || counts.memoryBytes > request.memory || lanes < 1 ||
+    lanes > request.workers
+  ) {
+    throw new TypeError("Invalid BZip2 buffered progress.");
+  }
+  const bytes = copy(written);
+  if (bytes.length !== written) throw new TypeError("Invalid BZip2 buffered output extent.");
+  return { ...counts, bytes, sourceBytes: read, lanes };
+}
+
 /** Decode only successful receipts. Copies come after span admission. */
 export function bzipStreamStep(
   code: number,
@@ -87,17 +182,9 @@ export function bzipStreamStep(
 ): BzipStreamStepType {
   if (code < 0) throw bzipStreamError(code);
   const status = (["input", "output", "done", "yield", "block"] as const)[code];
-  if (!status || receipt.length !== bzipReceiptBytes) throw new TypeError("Invalid BZip2 stream receipt.");
-  const view = new DataView(receipt.buffer, receipt.byteOffset, receipt.byteLength);
-  const read = word(0);
-  const written = word(1);
-  const decodedBytes = word(2);
-  const steps = word(3);
-  const memoryBytes = word(4);
-  const blockBytes = word(5);
-  const blocks = word(6);
-  const verifiedBlocks = word(7);
-  const blockOutput = word(8);
+  if (!status) throw new TypeError("Invalid BZip2 stream status.");
+  const { read, written, lastWord: blockOutput, ...counts } = readReceipt(receipt);
+  const { decodedBytes, blocks, verifiedBlocks } = counts;
   if (
     read > input || written > capacity || written > decodedBytes || verifiedBlocks > blocks ||
     (status === "output" ? capacity !== 0 && written === 0 : written !== 0) ||
@@ -109,13 +196,7 @@ export function bzipStreamStep(
   }
   const bytes = copy(written);
   if (bytes.length !== written) throw new TypeError("Invalid BZip2 output extent.");
-  return { status, read, bytes, decodedBytes, steps, memoryBytes, blockBytes, blocks, verifiedBlocks, blockOutput };
-
-  function word(index: number): number {
-    const value = Number(view.getBigUint64(index * 8, true));
-    if (!Number.isSafeInteger(value)) throw new TypeError("BZip2 receipt count exceeds the safe integer range.");
-    return value;
-  }
+  return { ...counts, status, read, bytes, blockOutput };
 }
 
 /** A validated open can fail when the logical workspace does not fit the caller's memory budget. */
@@ -143,7 +224,7 @@ function bzipStreamError(code: number): Error {
     case -2:
       return new TypeError("The BZip2 stream is closed or refused the supplied span.");
     case -3:
-      return new Error("The BZip2 native stream panicked.");
+      return new Error("The BZip2 native worker or kernel failed.");
     default:
       return invalid("BZip2 native stream framing or block metadata is invalid.");
   }

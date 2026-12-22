@@ -231,3 +231,82 @@ fn bzip_stream_admits_work_before_publication_and_refuses_changed_final_offers()
     assert_eq!(reader.step(&wire[step.read..], &mut [], false), Err(Error::FinalInput));
     assert_eq!(reader.step(&[], &mut [], true), Err(Error::Failed));
 }
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[test]
+fn bzip_threaded_replay_preserves_order_and_exact_work_across_workspace_widths() {
+    let wire = hex(MULTI);
+    let (expected, bytes, _) = read(&wire, Limits::default(), 1, 1, 617);
+    let expected = expected.unwrap();
+    for workers in 1..=4 {
+        let limits = Limits {
+            input_bytes: expected.input_bytes,
+            decoded_bytes: expected.decoded_bytes,
+            output_bytes: expected.output_bytes,
+            steps: expected.steps,
+            ..Limits::default()
+        };
+        let mut output = vec![0xa5; bytes.len() + 1];
+        let receipt = decode_parallel(&wire, &mut output, limits, workers).unwrap();
+        assert_eq!(receipt.progress, expected);
+        assert_eq!(receipt.lanes, workers);
+        assert_eq!(&output[..bytes.len()], bytes);
+        assert_eq!(output[bytes.len()], 0xa5);
+    }
+
+    let mut output = vec![0; bytes.len()];
+    let mut decoder = Decoder::new(Limits::default()).unwrap();
+    let first = decoder.step(&wire, &mut [], true).unwrap();
+    assert_ne!(first.need, Need::Done);
+    assert!(decoder.progress.block_bytes > 0);
+    let one = decoder.block_workspace_bytes();
+    let limits = Limits {
+        memory_bytes: one,
+        ..Limits::default()
+    };
+    let receipt = decode_parallel(&wire, &mut output, limits, 4).unwrap();
+    assert_eq!(receipt.lanes, 1);
+    assert_eq!(output, bytes);
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[test]
+fn bzip_threaded_replay_joins_verified_prefix_and_refuses_bad_work() {
+    let mut wire = hex(MULTI);
+    let (expected, plain, _) = read(&wire, Limits::default(), wire.len(), 1, 4096);
+    let expected = expected.unwrap();
+    let mut output = vec![0xa5; plain.len()];
+    assert_eq!(
+        decode_parallel(&wire, &mut output, Limits::default(), 0),
+        Err(ParallelError::WorkerLimit)
+    );
+    assert_eq!(
+        decode_parallel(&wire, &mut output[..17], Limits::default(), 3),
+        Err(ParallelError::Destination)
+    );
+    let limits = Limits {
+        decoded_bytes: expected.decoded_bytes - 1,
+        ..Limits::default()
+    };
+    assert_eq!(
+        decode_parallel(&wire, &mut output, limits, 3),
+        Err(ParallelError::Decode(Error::Budget))
+    );
+    output.fill(0xa5);
+    // Replace one bit of the second block's CRC after its bit-aligned marker.
+    wire[346 / 8] ^= 0x80 >> (346 % 8);
+    assert_eq!(
+        decode_parallel(&wire, &mut output, Limits::default(), 3),
+        Err(ParallelError::Decode(Error::BlockChecksum))
+    );
+    assert_eq!(output[..99981], plain[..99981]);
+    assert!(output[99981..].iter().all(|&byte| byte == 0xa5));
+
+    // bzip2 -1c of four copies of A. The terminal RLE count byte adds no plaintext.
+    let wire = hex("425a6831314159265359e16e657100000244004000200020002100820b177245385090e16e6571");
+    let mut output = [0; 4];
+    let (expected, _, _) = read(&wire, Limits::default(), wire.len(), 1, 1);
+    let receipt = decode_parallel(&wire, &mut output, Limits::default(), 2).unwrap();
+    assert_eq!(receipt.progress, expected.unwrap());
+    assert_eq!(output, *b"AAAA");
+}

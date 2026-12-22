@@ -95,6 +95,23 @@ byte came from a block whose CRC passed, but `finished` reports `status: "cancel
 output was only partly consumed. It does not verify an unseen footer or later blocks. An empty stream can complete with
 zero blocks and a matching zero combined CRC.
 
+## Replay a buffered member on native threads
+
+Use `native.readBzipParallel(packed, capacity, { workers })` with a native addon that exposes it. Enable
+`bzipParallel: true` when opening the C ABI library through `createFfiNative`. The receipt includes the plaintext,
+cumulative work, verified block count and `lanes`, the width admitted by the workspace budget.
+
+One lane parses headers and Huffman symbols and verifies each block in wire order. A bounded pool replays verified
+blocks into disjoint output ranges while the cursor handles the next block. Each Worker lane holds one transformed
+block. The decoder joins the pool before returning. The requested width is one to four lanes, including the caller
+thread. The workspace budget can reduce the width, and short members can use fewer threads.
+
+Cargo callers with the `threads` feature can use `opfs_core::bzip::stream::decode_parallel`. If it fails, treat the
+destination as scratch. The raw C ABI `opfs_bzip_read_parallel` uses the same limits and receipt records as the
+streaming ABI. Set the output span limit word to zero and pass an initialized destination and the Worker limit
+separately. On success, receipt word 8 reports admitted lanes. The JavaScript adapter returns owned plaintext only after
+successful completion.
+
 ## Supported framing and deliberate refusals
 
 The reader accepts one non-randomized `BZh1` through `BZh9` stream. It validates bit-aligned block markers, block CRCs,

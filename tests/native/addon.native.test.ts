@@ -7,7 +7,7 @@ import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
 import { lz4DictionaryEquivalence, lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
 import { lz4NativeDictionaries } from "./lz4-dictionary.ts";
 import { lz4MixedSequenceEquivalence, lz4SequenceEquivalence } from "./lz4-sequence.ts";
-import { bzipStreamEquivalence, bzipStreamLifecycle } from "./bzip-stream.ts";
+import { bzipParallelEquivalence, bzipStreamEquivalence, bzipStreamLifecycle } from "./bzip-stream.ts";
 import {
   lz4BufferedPresetEquivalence,
   lz4DictionaryWriteEquivalence,
@@ -47,6 +47,10 @@ describe("Node-API addon kernels", () => {
     const native = createNodeNative(raw);
     await bzipStreamEquivalence(native);
     await bzipStreamLifecycle(native);
+  });
+
+  it("decodes complete BZip2 members with a Node-API replay pool", async () => {
+    await bzipParallelEquivalence(createNodeNative(addon()));
   });
 
   it("verifies complete native LZ4 frames and receipts", async () => {
