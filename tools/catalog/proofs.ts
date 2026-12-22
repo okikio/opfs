@@ -1870,6 +1870,19 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lzip-write-workers",
+    records: ["codec-lzip"],
+    lanes: [
+      "ts_transfer_workers",
+      "ts_sab_workers",
+      ...wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"]),
+    ],
+    component: true,
+    scope:
+      "The public Lzip pool writes ordered members with TypeScript or raw and embedded private Wasm Workers. It verifies exact XZ-verified bytes, source reuse, and retirement with transferred or ordinary shared input, and runs the portable transfer path outside cross-origin isolation.",
+    commands: [["mise", "run", "test:browser", "--", "lzip-write-workers.spec.ts"]],
+  },
+  {
     id: "lzip-member-shared-wasm",
     records: ["codec-lzip"],
     lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),

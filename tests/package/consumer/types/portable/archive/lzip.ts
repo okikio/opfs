@@ -3,9 +3,12 @@ import {
   type LzipBufferedOptionsType,
   type LzipBufferedWriteOptionsType,
   type LzipWriteOptionsType,
+  type LzipWriteWorkerOptionsType,
   readLzipBuffered,
+  serveLzipWriteWorker,
   writeLzip,
   writeLzipBuffered,
+  writeLzipWorkers,
 } from "@okikio/opfs/archive/lzip";
 import {
   readSharedLzipBatch,
@@ -44,3 +47,10 @@ void sharedPackets;
 const bufferedLimits: LzipBufferedWriteOptionsType = { native, workers: 4 };
 const buffered: Promise<Uint8Array<ArrayBuffer>> = writeLzipBuffered(source, bufferedLimits);
 void buffered;
+
+declare const dedicated: LzipWriteWorkerOptionsType;
+declare const scope: Parameters<typeof serveLzipWriteWorker>[0];
+const detach: () => void = serveLzipWriteWorker(scope);
+const workerPackets: AsyncIterable<Uint8Array<ArrayBuffer>> = writeLzipWorkers(archive, dedicated);
+void detach;
+void workerPackets;

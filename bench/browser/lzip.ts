@@ -1,7 +1,7 @@
 /** Measure complete in-browser Lzip writes, including shared arena and Worker teardown. @module */
 import { bench, do_not_optimize, run } from "mitata";
 import type { BenchState } from "#bench/harness/result.ts";
-import { writeLzip } from "#src/archive/lzip.ts";
+import { writeLzip, writeLzipWorkers } from "#src/archive/lzip.ts";
 import { createRawEmbeddedWasmNative } from "#src/native/embedded-raw.ts";
 import { compileEmbeddedSharedWasm, writeSharedLzip } from "#src/native/shared.ts";
 import { createByteSource } from "#src/source.ts";
@@ -19,8 +19,16 @@ export async function measureLzip() {
   using native = await createRawEmbeddedWasmNative("simd");
   const module = await compileEmbeddedSharedWasm("simd", "inline");
   const createWorker = () => new Worker("/tests/browser/fixtures/shared-lzip-write.worker.ts", { type: "module" });
+  const createPrivateWorker = () =>
+    new Worker("/tests/browser/fixtures/lzip-write.worker.ts?variant=simd&delivery=inline", { type: "module" });
+  const pool = { memberBytes, createWorker: createPrivateWorker, workers: 4 };
   const variants = {
+    portable: () => writeLzip(source, { memberBytes }),
     private: () => writeLzip(source, { memberBytes, native }),
+    portableTransfer: () => writeLzipWorkers(source, { ...pool, backend: "portable", transport: "transfer" }),
+    portableShared: () => writeLzipWorkers(source, { ...pool, backend: "portable", transport: "shared" }),
+    wasmTransfer: () => writeLzipWorkers(source, { ...pool, backend: "wasm", transport: "transfer" }),
+    wasmShared: () => writeLzipWorkers(source, { ...pool, backend: "wasm", transport: "shared" }),
     shared1: () => writeSharedLzip(source, { module, memberBytes, createWorker, workers: 1 }),
     shared2: () => writeSharedLzip(source, { module, memberBytes, createWorker, workers: 2 }),
     shared4: () => writeSharedLzip(source, { module, memberBytes, createWorker, workers: 4 }),

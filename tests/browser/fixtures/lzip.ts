@@ -10,7 +10,7 @@ export interface LzipDeliveryType {
   readonly delivery: "raw" | "inline" | "gzip";
 }
 
-async function open({ variant, delivery }: LzipDeliveryType) {
+export async function openLzipNative({ variant, delivery }: LzipDeliveryType) {
   return variant === "typescript" ? undefined : delivery === "raw"
     ? await createWasmNative(
       await fetch(variant === "simd" ? "/src/native/opfs-simd.wasm" : "/src/native/opfs.wasm"),
@@ -21,14 +21,14 @@ async function open({ variant, delivery }: LzipDeliveryType) {
 }
 
 export async function decodeLzip(input: Uint8Array, profile: LzipDeliveryType): Promise<Uint8Array<ArrayBuffer>> {
-  using native = await open(profile);
+  using native = await openLzipNative(profile);
   if (native && !native.readLzipMember) throw new TypeError("Missing Lzip kernel in the Wasm artifact.");
   const bytes = await readLzipBuffered(input, { ...(native ? { native } : {}), maxOutputBytes: 47 });
   return new Uint8Array(bytes);
 }
 
 export async function encodeLzip(input: Uint8Array, profile: LzipDeliveryType): Promise<Uint8Array<ArrayBuffer>> {
-  using native = await open(profile);
+  using native = await openLzipNative(profile);
   if (native && !native.writeLzipMember) throw new TypeError("Missing Lzip writer in the Wasm artifact.");
   const packets = await Array.fromAsync(
     writeLzip(createByteSource(input), { ...(native ? { native } : {}), maxOutputBytes: 39 }),

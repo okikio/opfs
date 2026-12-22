@@ -1,6 +1,6 @@
 import { test } from "@playwright/test";
 
-test("measures a complete Lzip write with private or shared SIMD Wasm", async ({ page, browserName }, info) => {
+test("measures complete serial and parallel Lzip writes", async ({ page, browserName }, info) => {
   test.setTimeout(120_000);
   await page.goto("/tests/browser/fixtures/xz.html");
   const result = await page.evaluate(async () => {

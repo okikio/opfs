@@ -49,6 +49,34 @@ export function packBuffered(bytes: Uint8Array, native: Native) {
 }
 ```
 
+Use `writeLzipWorkers` for concurrent writes with independent dedicated Workers. The default encoder is TypeScript and
+the default transport transfers private copies of the input. Set `transport: "shared"` to reuse ordinary shared input
+buffers in an isolated browser. Both transports return owned member bytes in source order. To use private-memory Wasm,
+set `backend: "wasm"` and pass a Wasm loader to `serveLzipWriteWorker` in the Worker entrypoint. This form uses one Wasm
+instance per Worker.
+
+```ts
+/// <reference lib="webworker" />
+
+import { serveLzipWriteWorker } from "@okikio/opfs/archive/lzip";
+import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
+
+serveLzipWriteWorker(globalThis, () => createEmbeddedWasmNative("scalar"));
+```
+
+```ts
+import { writeLzipWorkers } from "@okikio/opfs/archive/lzip";
+import { createByteSource } from "@okikio/opfs/source";
+
+export function packWithWorkerPool(input: Uint8Array, signal: AbortSignal) {
+  return writeLzipWorkers(createByteSource(input), {
+    backend: "wasm",
+    createWorker: () => new Worker(new URL("./lzip.worker.ts", import.meta.url), { type: "module" }),
+    signal,
+  });
+}
+```
+
 For concurrent writes in an isolated browser, use `writeSharedLzip` and the shared-memory Wasm build. Each Worker uses a
 separate stack and request span in the same memory. A slow member delays publication of later members so the archive
 stays in source order. Stop through the provided signal or close the iterator to retire the Workers. `memberBytes` and

@@ -41,6 +41,7 @@ export default defineConfig({
           request.url?.startsWith("/tests/browser/fixtures/encode.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/parallel.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/lzip.worker.ts") ||
+          request.url?.startsWith("/tests/browser/fixtures/lzip-write.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-lzip.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-lzip-write.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-inflate.worker.ts") ||

@@ -99,7 +99,11 @@ export function openLzipWrite(
 }
 
 /** Encode into a capped member buffer, keeping room for its CRC and size trailer. */
-function packet(input: Uint8Array, limit: number, admit: (bytes: number) => void): Uint8Array<ArrayBuffer> {
+export function encodeLzipMember(
+  input: Uint8Array,
+  limit: number,
+  admit?: (bytes: number) => void,
+): Uint8Array<ArrayBuffer> {
   let bytes = new Uint8Array(Math.min(limit, Math.min(input.length + lzipMinimumBytes, 65536)));
   bytes.set([0x4c, 0x5a, 0x49, 0x50, 1, 16]); // LZIP, version 1, 64 KiB dictionary.
   let at = headerBytes;
@@ -113,7 +117,7 @@ function packet(input: Uint8Array, limit: number, admit: (bytes: number) => void
     bytes[at++] = byte;
   });
   const extent = at + trailerBytes;
-  admit(extent);
+  admit?.(extent);
   const trailer = new DataView(bytes.buffer, at, trailerBytes);
   trailer.setUint32(0, crc32(input) ^ 0xffff_ffff, true);
   trailer.setBigUint64(4, BigInt(input.length), true);
@@ -146,7 +150,7 @@ export async function* writeLzip(
     const input = await (signal ? raceAbort(read, signal) : read);
     signal?.throwIfAborted();
     if (!encode) {
-      yield packet(input, remaining, admit);
+      yield encodeLzipMember(input, remaining, admit);
       continue;
     }
     const capacity = Math.min(remaining, lzipBufferedBytes);

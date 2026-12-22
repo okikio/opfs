@@ -21,6 +21,7 @@ export {
   writeLzip,
   writeLzipBuffered,
 } from "./lzip-write.ts";
+export { type LzipWriteWorkerOptionsType, serveLzipWriteWorker, writeLzipWorkers } from "./lzip-worker.ts";
 
 /** Limits and optional backend for a complete member already in memory. */
 export interface LzipBufferedOptionsType extends NativeOptionsType {
