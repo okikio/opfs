@@ -1335,6 +1335,43 @@ pub unsafe extern "C" fn opfs_snappy_chunk(
     })
 }
 
+/// Verify a complete buffered Snappy frame using up to four native lanes.
+///
+/// Returns the decoded byte count on success. Errors preserve the destination.
+///
+/// # Safety
+/// All nonempty pointers describe live, disjoint regions of the stated width. The caller owns the input
+/// and output throughout the call. The function joins all native lanes before returning.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_snappy_read_parallel(
+    source: *const u8,
+    source_len: usize,
+    destination: *mut u8,
+    capacity: u32,
+    chunks: u32,
+    workers: u32,
+) -> i32 {
+    guard(|| {
+        use opfs_core::snappy::binding;
+        if source_len > binding::MAX_FRAME || capacity as usize > binding::MAX_FRAME {
+            return binding::LIMIT;
+        }
+        let (Some(source), false) = (input(source, source_len), capacity != 0 && destination.is_null()) else {
+            return RANGE;
+        };
+        let decoded = match binding::read_parallel(source, capacity, chunks, workers) {
+            Ok(decoded) => decoded,
+            Err(error) => return error,
+        };
+        if !decoded.is_empty() {
+            // SAFETY: the caller owns the destination, which is disjoint from the verified staging buffer.
+            unsafe { std::ptr::copy_nonoverlapping(decoded.as_ptr(), destination, decoded.len()) };
+        }
+        decoded.len() as i32
+    })
+}
+
 /// Reads an exact verified BinHex fork range into caller-owned memory.
 ///
 /// Nonnegative results follow `opfs_core::binhex::binding::status`. Errors leave

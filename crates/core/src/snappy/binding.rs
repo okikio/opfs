@@ -47,3 +47,42 @@ fn status(error: Error) -> i32 {
         _ => FORMAT,
     }
 }
+
+/// Maximum input and output extent of one buffered Snappy frame through a foreign adapter.
+pub const MAX_FRAME: usize = 64 << 20;
+/// Maximum number of wire chunks admitted by a buffered foreign call.
+pub const MAX_CHUNKS: u32 = 65_536;
+/// A scoped native lane could not be started.
+pub const SPAWN: i32 = -13;
+/// A scoped lane panicked. No staged bytes are published.
+pub const PANIC: i32 = -3;
+
+/// Verify a complete frame into an exact private allocation using scoped native lanes.
+///
+/// # Errors
+///
+/// Reports the earliest failure among dispatched lanes and never publishes provisional bytes.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub fn read_parallel(source: &[u8], capacity: u32, chunks: u32, workers: u32) -> Result<Vec<u8>, i32> {
+    use super::{Limits, ParallelError, parallel::FramePlan};
+    if source.len() > MAX_FRAME || capacity as usize > MAX_FRAME || chunks > MAX_CHUNKS {
+        return Err(LIMIT);
+    }
+    let limits = Limits {
+        input_bytes: MAX_FRAME,
+        output_bytes: capacity as usize,
+        chunks: chunks as usize,
+    };
+    let status_parallel = |error| match error {
+        ParallelError::Workers => RANGE,
+        ParallelError::Frame(error) | ParallelError::Chunk { error, .. } => status(error),
+        ParallelError::Spawn(_) => SPAWN,
+        ParallelError::Panic(_) => PANIC,
+    };
+    let plan = FramePlan::new(source, limits, workers as usize).map_err(status_parallel)?;
+    let mut output = Vec::new();
+    output.try_reserve_exact(plan.size).map_err(|_| LIMIT)?;
+    output.resize(plan.size, 0);
+    plan.decode(&mut output).map_err(status_parallel)?;
+    Ok(output)
+}

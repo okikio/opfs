@@ -67,7 +67,13 @@ import {
   type ZlibDictionaryParallelWrite,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
-import { admitSnappyChunk, checkSnappyChunk, type SnappyChunkRead } from "./snappy.ts";
+import {
+  admitSnappyChunk,
+  admitSnappyParallel,
+  checkSnappyChunk,
+  type SnappyChunkRead,
+  type SnappyParallelRead,
+} from "./snappy.ts";
 import {
   admitXar,
   admitXarBatch,
@@ -216,6 +222,14 @@ export interface FfiSymbolsType {
     suffixLength: number,
     out: Uint8Array,
     length: number,
+    workers: number,
+  ): number;
+  opfs_snappy_read_parallel?(
+    source: Uint8Array,
+    size: number,
+    out: Uint8Array,
+    capacity: number,
+    chunks: number,
     workers: number,
   ): number;
   opfs_snappy_chunk?(kind: number, body: Uint8Array, size: number, out: Uint8Array, length: number): number;
@@ -551,6 +565,7 @@ function definitions(
     readonly s3Multipart?: boolean;
     readonly binhex?: boolean;
     readonly snappy?: boolean;
+    readonly snappyParallel?: boolean;
     readonly xar?: boolean;
     readonly xarIndex?: boolean;
     readonly xarAt?: boolean;
@@ -625,6 +640,9 @@ function definitions(
       : {}),
     ...(options.deflate ? { opfs_deflate_read: shape([pointer, size, u32, pointer, u32], i32) } : {}),
     ...(options.deflateWrite ? { opfs_deflate_write: shape([pointer, size, u32, pointer, u32], i32) } : {}),
+    ...(options.snappyParallel
+      ? { opfs_snappy_read_parallel: shape([pointer, size, pointer, u32, u32, u32], i32) }
+      : {}),
     ...(options.snappy ? { opfs_snappy_chunk: shape([u32, pointer, size, pointer, u32], i32) } : {}),
     ...(options.binhex ? { opfs_binhex_read: shape([pointer, size, u32, u32, pointer, u32], i32) } : {}),
     ...(options.xarBatch
@@ -764,6 +782,7 @@ export function createFfiNative(
     readonly s3Multipart?: boolean;
     readonly binhex?: boolean;
     readonly snappy?: boolean;
+    readonly snappyParallel?: boolean;
     readonly xar?: boolean;
     readonly xarIndex?: boolean;
     readonly xarAt?: boolean;
@@ -1468,8 +1487,21 @@ export function createFfiNative(
     return output;
   });
 
+  const snappyParallel = symbols.opfs_snappy_read_parallel;
+  const readSnappyParallel: SnappyParallelRead | undefined = snappyParallel && ((source, options) => {
+    live();
+    const { bytes, maxOutputBytes, maxChunks, workers } = admitSnappyParallel(source, options);
+    const input = toRequestBytes(bytes);
+    const output = new Uint8Array(maxOutputBytes);
+    const written = snappyParallel(input, input.length, output, output.length, maxChunks, workers);
+    if (written < 0) checkSnappyChunk(written);
+    if (written > output.length) throw new TypeError("Invalid native Snappy output width.");
+    return written === output.length ? output : output.slice(0, written);
+  });
+
   return {
     backend: "ffi",
+    ...(readSnappyParallel ? { readSnappyParallel } : {}),
     ...(readSnappyChunk ? { readSnappyChunk } : {}),
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),

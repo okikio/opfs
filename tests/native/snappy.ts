@@ -47,3 +47,21 @@ export async function snappyEquivalence(native: Native): Promise<void> {
   expect((await partial.next()).value).toEqual(expected[0]);
   await expect(partial.next()).rejects.toThrow("CRC32C");
 }
+
+/** Compare complete native frame reads with independently generated chunk bytes in wire order. */
+export async function snappyParallelEquivalence(native: Native): Promise<void> {
+  const read = native.readSnappyParallel?.bind(native);
+  if (!read) throw new Error("Missing native Snappy threaded reader.");
+  const fixture = await readFile(new URL("../../crates/core/tests/fixtures/snappy/libsnappy.sz", import.meta.url));
+  const wire = new Uint8Array(fixture.length * 3);
+  for (let at = 0; at < wire.length; at += fixture.length) wire.set(fixture, at);
+  const expected = new TextEncoder().encode(("opfs".repeat(16384) + "123456789").repeat(3));
+  const options = { maxOutputBytes: expected.length, maxChunks: 18 };
+  for (const workers of [1, 2, 3, 4]) expect(read(wire, { ...options, workers })).toEqual(expected);
+  expect(read(wire.subarray(0, 10), { maxOutputBytes: 0, maxChunks: 1 })).toEqual(new Uint8Array());
+  expect(() => read(wire, { ...options, workers: 5 })).toThrow(RangeError);
+  expect(() => read(wire, { ...options, maxChunks: 17 })).toThrow("limit");
+  expect(() => read(wire, { ...options, maxOutputBytes: expected.length - 1 })).toThrow("limit");
+  wire[3119] = wire[3119]! ^ 1;
+  expect(() => read(wire, { ...options, workers: 4 })).toThrow("CRC32C");
+}

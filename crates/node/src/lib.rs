@@ -546,6 +546,39 @@ pub fn snappy_chunk(
     })
 }
 
+/// Verify a complete Snappy frame with scoped native workers and return one owned buffer.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[napi]
+pub fn snappy_read_parallel(
+    #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+    offset: f64,
+    size: f64,
+    capacity: f64,
+    chunks: f64,
+    workers: f64,
+) -> napi::Result<SnappyChunk> {
+    let source = borrow_array_buffer(source)?;
+    let result = (|| {
+        let wire = buffer_extent(&source, offset, size)?;
+        opfs_core::snappy::binding::read_parallel(
+            wire,
+            native_u32(capacity)?,
+            native_u32(chunks)?,
+            native_u32(workers)?,
+        )
+    })();
+    Ok(match result {
+        Ok(bytes) => SnappyChunk {
+            status: 0,
+            bytes: bytes.into(),
+        },
+        Err(status) => SnappyChunk {
+            status,
+            bytes: Vec::new().into(),
+        },
+    })
+}
+
 /// A verified buffered BinHex selection and its encoded success status.
 #[napi(object)]
 pub struct BinhexSelection {

@@ -1658,6 +1658,28 @@ export const proofs: readonly ProofType[] = [
       "Dedicated Workers import one Wasm memory and verify chunks in disjoint lanes. Chromium, Firefox and WebKit cover scalar/SIMD raw and both embedded deliveries, reordered replies, a maximum-sized body, budget refusal, CRC failure, abort and early return.",
     commands: [["mise", "run", "test:browser", "--", "shared-snappy.spec.ts", "snappy.spec.ts"]],
   },
+  {
+    id: "snappy-framed-native-threads",
+    records: ["codec-snappy-framed", "compression-snappy"],
+    lanes: ["native_threads", "native_simd_threads", "c_abi", "napi_rs"],
+    component: true,
+    scope:
+      "Bounded complete-frame reads test disjoint output, serial parity and ordered CRC failure through the Cargo thread feature, C ABI and Node-API. The SIMD-enabled Cargo run verifies compatibility with that feature set; the Snappy decoder itself is scalar.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "threads", "snappy_parallel"],
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "threads,native-simd", "snappy_parallel"],
+      ["mise", "run", "build:native"],
+      ["node", "tools/native/snappy-c.ts"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern=reads threaded Snappy",
+        "tests/native/addon.native.test.ts",
+        "tests/native/ffi.native.test.ts",
+      ],
+    ],
+  },
   restricted("lzip-ts", ["codec-lzip"], "Selected bounded lzip members and trailer integrity.", "tests/lzip.test.ts"),
   {
     ...restricted(

@@ -83,7 +83,13 @@ import {
   type ZlibDictionaryParallelWrite,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
-import { admitSnappyChunk, checkSnappyChunk, type SnappyChunkRead } from "./snappy.ts";
+import {
+  admitSnappyChunk,
+  admitSnappyParallel,
+  checkSnappyChunk,
+  type SnappyChunkRead,
+  type SnappyParallelRead,
+} from "./snappy.ts";
 import {
   admitLegacyLz4ParallelWriter,
   admitLegacyLz4Writer,
@@ -274,6 +280,14 @@ export interface NodeAddon {
     capacity: number,
     workers: number,
   ): Uint8Array;
+  snappyReadParallel?(
+    source: ArrayBuffer,
+    offset: number,
+    size: number,
+    capacity: number,
+    chunks: number,
+    workers: number,
+  ): { bytes: Uint8Array; status: number };
   snappyChunk?(
     kind: number,
     body: ArrayBuffer,
@@ -856,8 +870,18 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     return result.bytes;
   });
 
+  const snappyParallel = addon.snappyReadParallel?.bind(addon);
+  const readSnappyParallel: SnappyParallelRead | undefined = snappyParallel && ((source, options) => {
+    const { bytes, maxOutputBytes, maxChunks, workers } = admitSnappyParallel(source, options);
+    const input = toRequestBytes(bytes);
+    const result = snappyParallel(input.buffer, input.byteOffset, input.byteLength, maxOutputBytes, maxChunks, workers);
+    checkSnappyChunk(result.status);
+    return result.bytes;
+  });
+
   return {
     backend: "node",
+    ...(readSnappyParallel ? { readSnappyParallel } : {}),
     ...(readSnappyChunk ? { readSnappyChunk } : {}),
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),

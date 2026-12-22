@@ -29,3 +29,7 @@ the same chunk decoder. Earlier backends without that decoder continue to use Ty
 Use `readSharedSnappy` with up to four dedicated Workers when the browser can share Wasm memory. Each lane verifies one
 chunk at a time, while the range reader publishes verified chunks in frame order. The
 [Snappy guide](docs/archive/snappy.md#read-with-shared-wasm-workers) shows the Worker service and caller setup.
+
+Use `readSnappyParallel` on a threaded Node-API or C ABI build for a complete buffered frame. It verifies independent
+chunks in up to four native lanes and exposes the output only after all started lanes join. The Cargo caller-buffer
+entrypoint is `decode_frame_parallel`.

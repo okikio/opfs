@@ -132,3 +132,81 @@ fn snappy_frame_refuses_decoded_lengths_beyond_the_wire_profile() {
     assert_eq!(frame.next(&mut []), Err(Error::Size));
     assert_eq!(masked_crc(b"123456789"), 0xc78a_b0e5);
 }
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[test]
+fn snappy_parallel_matches_the_serial_cursor_at_every_lane_count() {
+    let wire = [WIRE, WIRE, WIRE].concat();
+    let limits = Limits {
+        input_bytes: wire.len(),
+        output_bytes: (CHUNK_BYTES + 9) * 3,
+        chunks: 18,
+    };
+    let mut frame = Frame::new(&wire, limits).unwrap();
+    let mut scratch = vec![0; CHUNK_BYTES];
+    let mut expected = std::vec::Vec::new();
+    while let Some(chunk) = frame.next(&mut scratch).unwrap() {
+        expected.extend_from_slice(chunk.bytes);
+    }
+    for workers in 1..=4 {
+        let mut actual = vec![0xa5; expected.len() + 1];
+        assert_eq!(
+            decode_frame_parallel(&wire, &mut actual, limits, workers),
+            Ok(expected.len())
+        );
+        assert_eq!(&actual[..expected.len()], expected);
+        assert_eq!(actual[expected.len()], 0xa5);
+    }
+    assert_eq!(decode_frame_parallel(IDENTIFIER, &mut [], limits, 4), Ok(0));
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[test]
+fn snappy_parallel_preflights_budgets_and_reports_first_bad_chunk() {
+    let limits = Limits::default();
+    let mut bytes = WIRE.to_vec();
+    bytes[3119] ^= 1;
+    bytes[3136] ^= 1;
+    let mut output = vec![0xa5; CHUNK_BYTES + 9];
+    for (worker_count, limits, failure) in [
+        (0, limits, ParallelError::Workers),
+        (5, limits, ParallelError::Workers),
+        (4, Limits { chunks: 5, ..limits }, ParallelError::Frame(Error::Limit)),
+        (
+            4,
+            Limits {
+                output_bytes: CHUNK_BYTES,
+                ..limits
+            },
+            ParallelError::Frame(Error::Limit),
+        ),
+        (
+            4,
+            Limits {
+                input_bytes: WIRE.len() - 1,
+                ..limits
+            },
+            ParallelError::Frame(Error::Limit),
+        ),
+    ] {
+        assert_eq!(
+            decode_frame_parallel(&bytes, &mut output, limits, worker_count),
+            Err(failure)
+        );
+        assert!(output.iter().all(|&value| value == 0xa5));
+    }
+    assert_eq!(
+        decode_frame_parallel(&bytes, &mut output[..CHUNK_BYTES], limits, 4),
+        Err(ParallelError::Frame(Error::Capacity))
+    );
+    assert!(output.iter().all(|&value| value == 0xa5));
+    for workers in [1, 2, 4] {
+        assert_eq!(
+            decode_frame_parallel(&bytes, &mut output, limits, workers),
+            Err(ParallelError::Chunk {
+                wire: 3115..3132,
+                error: Error::Checksum
+            })
+        );
+    }
+}

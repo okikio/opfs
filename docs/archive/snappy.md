@@ -114,7 +114,32 @@ pending iteration. The caller still owns the source, and any uncooperative sourc
 Read-ahead can charge work for a chunk that the consumer never receives. The next operation creates fresh memory. The
 caller can set `replyTimeoutMs` to limit each request's wait. The default is 30 seconds.
 
-Native scoped-thread scheduling and Snappy-specific SIMD acceleration remain separate catalog obligations.
+## Decode a buffered frame on native threads
+
+A Cargo caller with the `threads` feature can use `decode_frame_parallel` with one to four native lanes. It admits the
+frame before starting any lane and gives each lane a disjoint range of the caller's output. The return value is the
+decoded length. Treat the destination as provisional if any chunk fails. Rust joins every started lane before it returns
+the first failure in file order.
+
+```rust
+use opfs_core::snappy::{Limits, ParallelError, decode_frame_parallel};
+
+pub fn read(wire: &[u8], output: &mut [u8]) -> Result<usize, ParallelError> {
+    let limits = Limits { output_bytes: output.len(), ..Limits::default() };
+    decode_frame_parallel(wire, output, limits, 4)
+}
+```
+
+Node-API and the opt-in C ABI expose `readSnappyParallel(source, options)` on threaded builds. Use
+`{ snappyParallel: true }` when opening FFI. They stage the complete output and return no plaintext on error. Use
+`maxOutputBytes` to bound the decoded extent and `maxChunks` to bound all frame headers, including padding and repeated
+identifiers. The [C header](../../crates/ffi/include/opfs_snappy.h) describes the corresponding native call, which
+preserves the caller's destination if the frame fails.
+
+The native benchmark uses Mitata to compare one, two, and four lanes on one fixture and 64 concatenated copies. It
+includes admission, allocation, CRC32C, thread startup, and joining. Run it with `node bench/native/snappy.bench.ts`
+after building the addon. Byte equivalence and failure tests run separately. Snappy-specific SIMD acceleration remains
+open.
 
 [Snappy framing format](https://github.com/google/snappy/blob/1.2.2/framing_format.txt) ·
 [Raw Snappy format](https://github.com/google/snappy/blob/1.2.2/format_description.txt)

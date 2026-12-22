@@ -6,6 +6,10 @@ use core::ops::Range;
 pub mod binding;
 mod block;
 pub use block::{block_size, decode_block};
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+mod parallel;
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub use parallel::{ParallelError, decode_frame_parallel};
 
 #[cfg(test)]
 mod tests;
@@ -104,6 +108,20 @@ impl<'a> Frame<'a> {
     /// A failed data chunk does not advance the cursor. A caller can retry with more scratch after [`Error::Capacity`].
     /// After any error the scratch contents are provisional. Only a returned [`Chunk`] grants access to verified bytes.
     pub fn next<'out>(&mut self, scratch: &'out mut [u8]) -> Result<Option<Chunk<'out>>, Error> {
+        let Some(plan) = self.plan_next()? else {
+            return Ok(None);
+        };
+        let output = scratch.get_mut(..plan.chunk.size).ok_or(Error::Capacity)?;
+        plan.chunk.verify(output)?;
+        self.advance(&plan);
+        Ok(Some(Chunk {
+            wire: plan.wire,
+            bytes: output,
+        }))
+    }
+
+    /// Admit one chunk without advancing past it until its owner accepts the plan.
+    fn plan_next(&mut self) -> Result<Option<Plan<'a>>, Error> {
         while self.at < self.source.len() {
             if self.chunks == 0 {
                 return Err(Error::Limit);
@@ -128,13 +146,10 @@ impl<'a> Frame<'a> {
                     if chunk.size > self.remaining {
                         return Err(Error::Limit);
                     }
-                    let output = scratch.get_mut(..chunk.size).ok_or(Error::Capacity)?;
-                    chunk.verify(output)?;
-                    let wire = self.at..end;
-                    self.at = end;
-                    self.chunks -= 1;
-                    self.remaining -= chunk.size;
-                    return Ok(Some(Chunk { wire, bytes: output }));
+                    return Ok(Some(Plan {
+                        wire: self.at..end,
+                        chunk,
+                    }));
                 }
                 2..=127 => return Err(Error::Unsupported),
                 _ => {} // The wire contract treats padding and reserved skippable bodies as opaque.
@@ -148,9 +163,24 @@ impl<'a> Frame<'a> {
             Err(Error::Identifier)
         }
     }
+
+    /// A verified serial read or an admitted batch consumes the planned extent exactly once.
+    fn advance(&mut self, plan: &Plan<'_>) {
+        self.at = plan.wire.end;
+        self.chunks -= 1;
+        self.remaining -= plan.chunk.size;
+    }
+}
+
+/// A checked frame extent whose decoded body can be verified independently.
+#[derive(Debug)]
+struct Plan<'a> {
+    wire: Range<usize>,
+    chunk: ChunkData<'a>,
 }
 
 /// The checksum belongs to one data chunk, independent of the enclosing stream.
+#[derive(Debug)]
 struct ChunkData<'a> {
     payload: &'a [u8],
     compressed: bool,
