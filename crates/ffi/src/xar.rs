@@ -230,6 +230,42 @@ pub unsafe extern "C" fn opfs_xar_batch(
     })
 }
 
+/// Read a positional batch using the buffered batch wire layout and caller-thread callbacks.
+///
+/// # Safety
+/// Keep callback and context valid throughout the call. The request must remain readable and
+/// immutable. The output must be writable and disjoint from the request and callback spans.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_xar_batch_at(
+    source_len: u64,
+    read: Option<XarReadAt>,
+    context: *mut core::ffi::c_void,
+    request: *const u8,
+    request_len: usize,
+    flags: u32,
+    output: *mut u8,
+    capacity: usize,
+) -> i32 {
+    guard(|| {
+        if request_len > binding::MAX_BATCH_REQUEST || capacity > binding::MAX_BATCH_OUTPUT {
+            return binding::LIMIT;
+        }
+        let (Some(read), Some(request)) = (read, input(request, request_len)) else {
+            return RANGE;
+        };
+        if output.is_null() {
+            return RANGE;
+        }
+        let packet = match binding::batch_at(source_len, at_reader(read, context), request, flags, Some(capacity)) {
+            Ok(packet) => packet,
+            Err(error) => return at_status(error),
+        };
+        // SAFETY: exact capacity was admitted and the ABI requires disjoint writable output.
+        unsafe { std::ptr::copy_nonoverlapping(packet.as_ptr(), output, packet.len()) };
+        OK
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

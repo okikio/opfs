@@ -10,10 +10,10 @@ static uint32_t count(const uint8_t *bytes) {
 }
 
 /* Build the wire fields explicitly so C struct alignment cannot affect the test. */
-static size_t selection(uint8_t *record, const char *path, uint8_t offset, uint8_t length) {
+static size_t selection(uint8_t *record, const char *path, uint8_t offset, uint32_t length) {
     memset(record, 0, 16);
     record[0] = offset;
-    record[8] = length;
+    for (size_t i = 0; i < 4; ++i) record[8 + i] = (uint8_t)(length >> (8 * i));
     record[12] = (uint8_t)strlen(path);
     memcpy(record + 16, path, strlen(path));
     return 16 + strlen(path);
@@ -178,6 +178,30 @@ static void positional(const char *filename) {
     assert(archive.calls == 4 && archive.offset == archive.member + 65536 && archive.width == 17);
     for (size_t i = 0; i < sizeof bytes; ++i) assert(bytes[i] == 17);
     for (size_t i = 0; i < sizeof receipt; ++i) assert(receipt[i] == 23);
+
+    uint8_t request[64] = {2};
+    size_t width = 4;
+    width += selection(request + width, "sparse", 8, 4);
+    width += selection(request + width, "sparse", 0, sizeof bytes);
+    uint8_t packet[2 * OPFS_XAR_RECEIPT_BYTES + 4 + sizeof bytes];
+    memset(packet, 17, sizeof packet);
+    archive.calls = 0;
+    assert(opfs_xar_batch_at(size, sparse_read, &archive, request, width, OPFS_XAR_SKIP_MEMBER_CHECKSUMS,
+                            packet, sizeof packet - 1) == OPFS_XAR_RANGE);
+    assert(archive.calls == 0);
+    assert(opfs_xar_batch_at(size, sparse_read, &archive, request, width, OPFS_XAR_SKIP_MEMBER_CHECKSUMS,
+                            packet, sizeof packet) == OPFS_XAR_SOURCE);
+    assert(archive.calls == 5 && archive.offset == archive.member + 65536 && archive.width == 17);
+    for (size_t i = 0; i < sizeof packet; ++i) assert(packet[i] == 17);
+
+    archive.short_read = 0;
+    archive.calls = 0;
+    assert(opfs_xar_batch_at(size, sparse_read, &archive, request, width, OPFS_XAR_SKIP_MEMBER_CHECKSUMS,
+                            packet, sizeof packet) == OPFS_XAR_OK);
+    assert(archive.calls == 5);
+    assert(count(packet) == 4 && memcmp(packet + OPFS_XAR_RECEIPT_BYTES, "AAAA", 4) == 0);
+    assert(count(packet + OPFS_XAR_RECEIPT_BYTES + 4) == sizeof bytes);
+    assert(packet[sizeof packet - 1] == 'A');
 }
 
 int main(int argc, char **argv) {

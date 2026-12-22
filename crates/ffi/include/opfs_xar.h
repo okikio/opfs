@@ -90,6 +90,19 @@ int32_t opfs_xar_batch(
 );
 
 /*
+ * Same wire packet and all-or-nothing output as opfs_xar_batch, with one
+ * verified index and synchronous callbacks on the calling thread. The exact
+ * output capacity is checked before opening the snapshot. Callback failure
+ * returns OPFS_XAR_SOURCE. Keep the request immutable and output disjoint
+ * throughout the call, including during callbacks.
+ */
+int32_t opfs_xar_batch_at(
+    uint64_t source_len, opfs_xar_read_at_fn read, void *context,
+    const uint8_t *request, size_t request_len, uint32_t flags,
+    uint8_t *output, size_t capacity
+);
+
+/*
  * Return the size of the verified XARI index packet. A NULL destination with
  * zero capacity queries the size. If capacity suffices, writes the complete
  * packet. Errors and short buffers preserve the destination.

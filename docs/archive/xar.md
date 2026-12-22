@@ -223,6 +223,17 @@ state in the callback context. Node-API and JavaScript FFI accept offsets up to 
 Node-API indexes in one call. The FFI facade uses the two-call C index sizing contract, so the metadata reads are
 repeated.
 
+Call `readXarBatchAt(source, selections, { verify: true })` when several previews share one stable snapshot. Node-API
+exposes this method directly. Open the FFI library with `{ xarBatchAt: true }` to load its C counterpart. Both use one
+verified index, accept up to 64 selections and preflight every range and the combined decode and output limits before
+the first member read. Callbacks run serially on the caller's thread. Results follow the input order and each preview
+has its own transferable buffer. A failure throws before the batch returns results.
+
+`opfs_xar_batch_at` uses the existing C batch packet and exact destination capacity, with the positional callback and
+context in place of the buffered input. A source failure leaves every receipt and preview untouched. Rust callers with
+an open `RangeIndex` can reuse it across multiple `read_batch` calls and receive the failed selection's index and
+original transport error.
+
 The C function `opfs_xar_index` returns a positive packet width. Call with zero capacity to size the output and again
 with a destination of that width. Each call verifies the index. Short destinations are preserved and receive the
 required width as the return value. The packet is capped at 8 MiB. It starts with four ASCII bytes `XARI`, then

@@ -34,7 +34,13 @@ import {
   zlibDictionaryWriteEquivalence,
 } from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
-import { xarAtEquivalence, xarBatchEquivalence, xarEquivalence, xarIndexEquivalence } from "#tests/native/xar.ts";
+import {
+  xarAtEquivalence,
+  xarBatchAtEquivalence,
+  xarBatchEquivalence,
+  xarEquivalence,
+  xarIndexEquivalence,
+} from "#tests/native/xar.ts";
 import { xzEquivalence } from "#tests/native/xz.ts";
 
 /** `mise run build:native` writes the library here; CI sets `OPFS_NATIVE_DIR` to the downloaded build. */
@@ -338,6 +344,16 @@ describe("C ABI kernels through this runtime's FFI", () => {
       })
     ).toThrow("active positional XAR read");
     expect(() => native.indexXarAt(source)).toThrow("short or oversized span");
+  });
+
+  it("reads positional XAR batches through the opt-in C ABI", async () => {
+    const ffi = await host();
+    using baseline = createFfiNative(library, ffi, { xarAt: true });
+    expect(() => baseline.readXarBatchAt({ size: 0, read: () => new Uint8Array() }, [])).toThrow(
+      "positional XAR batches enabled",
+    );
+    using native = createFfiNative(library, ffi, { xarBatch: true, xarBatchAt: true });
+    await xarBatchAtEquivalence(native.readXarBatchAt, native.readXarBatch);
   });
 
   it("reads XAR batches through the opt-in C ABI", async () => {

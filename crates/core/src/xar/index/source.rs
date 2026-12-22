@@ -1,9 +1,12 @@
 //! Source adapters for stable byte slices and exact positional callbacks.
 
-use alloc::{borrow::Cow, vec};
+use alloc::{borrow::Cow, vec, vec::Vec};
 use core::{convert::Infallible, ops::Range};
 
-use super::{Catalog, Checksum, Entry, IndexError, IndexLimits, ReadLimits, Receipt};
+use super::{
+    BatchError, BatchLimits, BatchRead, BatchSourceError, Catalog, Checksum, Entry, IndexError, IndexLimits,
+    ReadLimits, Receipt, Selection, batch::read_lane,
+};
 
 /// An archive error or the transport failure returned by a positional reader.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -104,6 +107,30 @@ impl<R> RangeIndex<R> {
     {
         self.data
             .read(entry, range, output, history, limits, collect(&mut self.read))
+    }
+
+    /// Read an ordered batch through this snapshot after preflighting every selection.
+    /// The synchronous reader stays on the calling thread and uses one lane.
+    ///
+    /// # Errors
+    /// Refuses unsupported worker counts, invalid or over-budget selections and source failures.
+    /// When any request fails, earlier results are dropped.
+    pub fn read_batch<E>(
+        &mut self,
+        selections: &[Selection],
+        limits: BatchLimits,
+    ) -> Result<Vec<BatchRead>, BatchSourceError<E>>
+    where
+        R: FnMut(u64, &mut [u8]) -> Result<(), E>,
+    {
+        if limits.workers != 1 {
+            return Err(BatchSourceError::Batch(BatchError::Width));
+        }
+        let plans = self
+            .data
+            .plan_batch(selections, limits)
+            .map_err(BatchSourceError::Batch)?;
+        read_lane(&plans, 0, collect(&mut self.read))
     }
 }
 

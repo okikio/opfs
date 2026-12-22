@@ -1,79 +1,14 @@
 //! Bounded native batching over one verified, immutable XAR index.
 
-use alloc::{vec, vec::Vec};
+use alloc::vec::Vec;
 use std::thread;
 
-use super::{Index, IndexError, ReadLimits, Receipt, SourceError, read::ReadPlan, source};
-
-const MAX_WORKERS: usize = 4;
-const MAX_REQUESTS: usize = 64;
-
-/// One logical selection from an entry in the opened index.
-#[derive(Clone, Copy, Debug)]
-pub struct Selection {
-    /// Position in the index's document-order entry array.
-    pub entry: usize,
-    /// Offset within the decoded member.
-    pub offset: u64,
-    /// Number of bytes to return.
-    pub length: usize,
-}
-
-/// Work limits for a complete native batch.
-#[derive(Clone, Copy, Debug)]
-pub struct BatchLimits {
-    /// Per-member decode and verification policy.
-    pub member: ReadLimits,
-    /// Total stored bytes across all selections, counting repeated reads.
-    pub packed: usize,
-    /// Total decoded bytes, including complete checksummed or zlib members.
-    pub decoded: usize,
-    /// Total bytes retained in the returned previews.
-    pub output: usize,
-    /// Number of lanes to schedule, from one through four.
-    pub workers: usize,
-}
-
-impl Default for BatchLimits {
-    fn default() -> Self {
-        Self {
-            member: ReadLimits::default(),
-            packed: 64 << 20,
-            decoded: 64 << 20,
-            output: 16 << 20,
-            workers: 1,
-        }
-    }
-}
-
-/// A complete selection and its normal per-member receipt.
-#[derive(Debug, Eq, PartialEq)]
-pub struct BatchRead {
-    /// Owned preview bytes.
-    pub bytes: Vec<u8>,
-    /// Read work and separate checksum scopes.
-    pub receipt: Receipt,
-}
-
-/// A native batch failure. Partial outputs are dropped.
-#[derive(Debug, Eq, PartialEq)]
-pub enum BatchError {
-    /// The request count or worker count is outside the batch profile.
-    Width,
-    /// Aggregate work exceeded a limit at this request.
-    Limit(usize),
-    /// An individual request was refused.
-    Read {
-        /// Position in the batch, independent of the entry ordinal.
-        request: usize,
-        /// The error that a corresponding individual read returns.
-        error: IndexError,
-    },
-    /// Could not start the lane beginning at this request.
-    Spawn(usize),
-    /// The lane beginning at this request did not return normally.
-    Panic(usize),
-}
+use super::{
+    Index,
+    batch::{BatchError, BatchLimits, BatchRead, BatchSourceError, MAX_WORKERS, Selection, read_lane},
+    read::ReadPlan,
+    source,
+};
 
 impl Index<'_> {
     /// Read up to 64 selections from one borrowed archive using up to four
@@ -86,34 +21,12 @@ impl Index<'_> {
     /// or aggregate limit fails. The first failed lane in request order is
     /// reported after all started lanes join. No partial results are returned.
     pub fn read_parallel(&self, selections: &[Selection], limits: BatchLimits) -> Result<Vec<BatchRead>, BatchError> {
-        if !(1..=MAX_REQUESTS).contains(&selections.len()) || !(1..=MAX_WORKERS).contains(&limits.workers) {
+        if !(1..=MAX_WORKERS).contains(&limits.workers) {
             return Err(BatchError::Width);
         }
-        let mut packed = limits.packed.min(64 << 20);
-        let mut decoded = limits.decoded.min(64 << 20);
-        let mut output = limits.output.min(64 << 20);
-        let mut plans = Vec::with_capacity(selections.len());
-        for (request, selection) in selections.iter().enumerate() {
-            let error = |error| BatchError::Read { request, error };
-            let end = selection
-                .offset
-                .checked_add(selection.length as u64)
-                .ok_or(error(IndexError::Extent))?;
-            let plan = self
-                .data
-                .plan(selection.entry, selection.offset..end, selection.length, limits.member)
-                .map_err(error)?;
-            if plan.packed > packed || plan.decoded > decoded || selection.length > output {
-                return Err(BatchError::Limit(request));
-            }
-            packed -= plan.packed;
-            decoded -= plan.decoded;
-            output -= selection.length;
-            plans.push(plan);
-        }
-
+        let plans = self.data.plan_batch(selections, limits)?;
         if limits.workers == 1 || plans.len() == 1 {
-            return read_lane(self.archive, &plans, 0);
+            return read_buffered(self.archive, &plans, 0);
         }
 
         let width = plans.len().div_ceil(limits.workers);
@@ -123,7 +36,7 @@ impl Index<'_> {
             for (at, plans) in plans.chunks(width).enumerate() {
                 let first = at * width;
                 let archive = self.archive;
-                match thread::Builder::new().spawn_scoped(scope, move || read_lane(archive, plans, first)) {
+                match thread::Builder::new().spawn_scoped(scope, move || read_buffered(archive, plans, first)) {
                     Ok(lane) => lanes.push((first, lane)),
                     Err(_) => {
                         spawn_error = Some(BatchError::Spawn(first));
@@ -148,20 +61,10 @@ impl Index<'_> {
     }
 }
 
-/// Complete one contiguous section in request order with private outputs.
-fn read_lane(archive: &[u8], plans: &[ReadPlan<'_>], first: usize) -> Result<Vec<BatchRead>, BatchError> {
-    let mut history = vec![0; 32 * 1024];
-    let mut read = source::slice(archive);
-    let mut results = Vec::with_capacity(plans.len());
-    for (at, plan) in plans.iter().enumerate() {
-        let mut bytes = vec![0; plan.output.len()];
-        let receipt = plan
-            .read(&mut bytes, &mut history, &mut read)
-            .map_err(|error| BatchError::Read {
-                request: first + at,
-                error: SourceError::format_only(error),
-            })?;
-        results.push(BatchRead { bytes, receipt });
-    }
-    Ok(results)
+/// Adapt a slice-backed lane, whose transport cannot fail, to its existing batch error.
+fn read_buffered(archive: &[u8], plans: &[ReadPlan<'_>], first: usize) -> Result<Vec<BatchRead>, BatchError> {
+    read_lane(plans, first, source::slice(archive)).map_err(|error| match error {
+        BatchSourceError::Batch(error) => error,
+        BatchSourceError::Source { error, .. } => match error {},
+    })
 }

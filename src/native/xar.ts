@@ -101,18 +101,33 @@ export type XarBatchRead = (
   options?: { readonly verify?: boolean; readonly workers?: number },
 ) => XarSelectionType[];
 
-/** Encode bounded requests without lending the caller's path or selection objects to native code. */
+/** Read an ordered batch through a single synchronous source on the calling thread. */
+export type XarBatchReadAt = (
+  source: XarSourceAtType,
+  items: readonly XarBatchItemType[],
+  options?: { readonly verify?: boolean },
+) => XarSelectionType[];
+
+/** Admit the buffered archive and the caller's requested parallelism. */
 export function admitXarBatch(
   archive: Uint8Array,
   items: readonly XarBatchItemType[],
   options: Parameters<XarBatchRead>[2],
 ) {
   const bytes = admitXarIndex(archive);
+  const workers = options?.workers ?? 1;
+  if (!Number.isInteger(workers) || workers < 1 || workers > 4) {
+    throw new RangeError("XAR batches require 1 to 4 workers.");
+  }
+  return { bytes, workers, ...packXarBatch(items, options) };
+}
+
+/** Capture paths and ranges in an owned wire packet before invoking native code. */
+export function packXarBatch(items: readonly XarBatchItemType[], options: Parameters<XarBatchReadAt>[2]) {
   if (!Array.isArray(items)) throw new TypeError("XAR batch selections must be an array.");
   const count = items.length;
-  const workers = options?.workers ?? 1;
-  if (!Number.isInteger(count) || count < 1 || count > 64 || !Number.isInteger(workers) || workers < 1 || workers > 4) {
-    throw new RangeError("XAR batches require 1 to 64 selections and 1 to 4 workers.");
+  if (!Number.isInteger(count) || count < 1 || count > 64) {
+    throw new RangeError("XAR batches require 1 to 64 selections.");
   }
   const selections = [];
   let width = 4;
@@ -139,9 +154,7 @@ export function admitXarBatch(
     at += 16 + key.length;
   }
   return {
-    bytes,
     request,
-    workers,
     flags: Number(options?.verify === false),
     capacity: payload + count * xarReceiptBytes,
     lengths: selections.map(({ length }) => length),

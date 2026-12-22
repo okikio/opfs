@@ -4,10 +4,10 @@ use alloc::{vec, vec::Vec};
 
 use super::{ChecksumStatus, Error, Index, IndexError, IndexLimits, ReadLimits, Receipt};
 
-#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 mod batch;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
-pub use batch::{MAX_BATCH_OUTPUT, MAX_BATCH_REQUEST, batch};
+pub use batch::batch;
+pub use batch::{MAX_BATCH_OUTPUT, MAX_BATCH_REQUEST, batch_at};
 mod index;
 mod positional;
 pub use index::{MAX_INDEX, index};

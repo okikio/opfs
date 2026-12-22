@@ -2,8 +2,12 @@
 
 use alloc::{vec, vec::Vec};
 
-use super::{LIMIT, MAX_INPUT, MAX_OUTPUT, MAX_PATH, NOT_FOUND, RANGE, RECEIPT_BYTES, encode_receipt, status};
-use crate::xar::{BatchError, BatchLimits, Index, IndexLimits, ReadLimits, Selection};
+use super::{AtError, LIMIT, MAX_OUTPUT, MAX_PATH, NOT_FOUND, RANGE, RECEIPT_BYTES, encode_receipt, status};
+use crate::xar::{
+    BatchError, BatchLimits, BatchRead, BatchSourceError, Entry, IndexLimits, RangeIndex, ReadLimits, Selection,
+};
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+use {super::MAX_INPUT, crate::xar::Index};
 
 const MAX_SELECTIONS: usize = 64;
 const RECORD_BYTES: usize = 16;
@@ -18,6 +22,7 @@ pub const MAX_BATCH_OUTPUT: usize = MAX_OUTPUT + MAX_SELECTIONS * RECEIPT_BYTES;
 ///
 /// # Errors
 /// Returns the stable foreign status of a refused batch.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 pub fn batch(
     archive: &[u8],
     request: &[u8],
@@ -28,7 +33,50 @@ pub fn batch(
     if archive.len() > MAX_INPUT || request.len() > MAX_BATCH_REQUEST {
         return Err(LIMIT);
     }
-    if !(1..=4).contains(&workers) || flags & !1 != 0 {
+    if !(1..=4).contains(&workers) {
+        return Err(RANGE);
+    }
+    let (requests, width) = requests(request, flags, capacity)?;
+    let index = Index::open(archive, &mut vec![0; 32 * 1024], IndexLimits::default()).map_err(status)?;
+    let selections = resolve(requests, index.entries())?;
+    let results = index
+        .read_parallel(&selections, limits(flags, workers))
+        .map_err(batch_status)?;
+    Ok(packet(results, width))
+}
+
+/// Read an ordered batch from one positional snapshot. The source callback stays
+/// on the caller's thread, and all reads use the same verified index.
+///
+/// # Errors
+/// Returns an archive status or the exact source failure without publishing output.
+pub fn batch_at<E>(
+    source_len: u64,
+    read: impl FnMut(u64, &mut [u8]) -> Result<(), E>,
+    request: &[u8],
+    flags: u32,
+    capacity: Option<usize>,
+) -> Result<Vec<u8>, AtError<E>> {
+    let (requests, width) = requests(request, flags, capacity).map_err(AtError::Status)?;
+    let mut index = RangeIndex::open(source_len, read, &mut vec![0; 32 * 1024], IndexLimits::default())?;
+    let selections = resolve(requests, index.entries()).map_err(AtError::Status)?;
+    let results = index
+        .read_batch(&selections, limits(flags, 1))
+        .map_err(|error| match error {
+            BatchSourceError::Batch(error) => AtError::Status(batch_status(error)),
+            BatchSourceError::Source { error, .. } => AtError::Source(error),
+        })?;
+    Ok(packet(results, width))
+}
+
+type Request<'a> = (&'a str, u64, usize);
+
+/// Validate the entire wire packet and exact destination width before opening an archive.
+fn requests(request: &[u8], flags: u32, capacity: Option<usize>) -> Result<(Vec<Request<'_>>, usize), i32> {
+    if request.len() > MAX_BATCH_REQUEST {
+        return Err(LIMIT);
+    }
+    if flags & !1 != 0 {
         return Err(RANGE);
     }
     let (count, mut remaining) = request.split_first_chunk::<4>().ok_or(RANGE)?;
@@ -60,36 +108,46 @@ pub fn batch(
         return Err(RANGE);
     }
 
-    let index = Index::open(archive, &mut vec![0; 32 * 1024], IndexLimits::default()).map_err(status)?;
-    let selections = requests
+    Ok((requests, width))
+}
+
+/// Resolve all names before the batch planner reads any payload.
+fn resolve(requests: Vec<Request<'_>>, entries: &[Entry]) -> Result<Vec<Selection>, i32> {
+    requests
         .into_iter()
         .map(|(path, offset, length)| {
-            let entry = index
-                .entries()
-                .iter()
-                .position(|entry| entry.path == path)
-                .ok_or(NOT_FOUND)?;
+            let entry = entries.iter().position(|entry| entry.path == path).ok_or(NOT_FOUND)?;
             Ok(Selection { entry, offset, length })
         })
-        .collect::<Result<Vec<_>, i32>>()?;
-    let limits = BatchLimits {
+        .collect()
+}
+
+fn limits(flags: u32, workers: u32) -> BatchLimits {
+    BatchLimits {
         workers: workers as usize,
         member: ReadLimits {
             verify_checksums: flags == 0,
             ..ReadLimits::default()
         },
         ..BatchLimits::default()
-    };
-    let results = index.read_parallel(&selections, limits).map_err(|error| match error {
+    }
+}
+
+fn batch_status(error: BatchError) -> i32 {
+    match error {
         BatchError::Width => RANGE,
         BatchError::Limit(_) => LIMIT,
         BatchError::Read { error, .. } => status(error),
         BatchError::Spawn(_) | BatchError::Panic(_) => -3,
-    })?;
+    }
+}
+
+/// Publish the same wire layout for buffered and positional batches.
+fn packet(results: Vec<BatchRead>, width: usize) -> Vec<u8> {
     let mut packet = Vec::with_capacity(width);
     for result in results {
         packet.extend_from_slice(&encode_receipt(&result.receipt));
         packet.extend_from_slice(&result.bytes);
     }
-    Ok(packet)
+    packet
 }

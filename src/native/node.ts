@@ -40,7 +40,9 @@ import {
   admitXarBatch,
   admitXarIndex,
   checkXarStatus,
+  packXarBatch,
   type XarBatchRead,
+  type XarBatchReadAt,
   xarBatchSelections,
   type XarIndex,
   xarIndex,
@@ -279,6 +281,12 @@ export interface NodeAddon {
     workers: number,
     flags: number,
   ): Uint8Array;
+  xarBatchAt?(
+    size: number,
+    read: (offset: number, length: number) => ArrayBuffer | null,
+    request: ArrayBuffer,
+    flags: number,
+  ): Uint8Array | number;
   xarIndexAt?(size: number, read: (offset: number, length: number) => ArrayBuffer | null): Uint8Array | number;
   xarReadAt?(
     size: number,
@@ -365,6 +373,8 @@ export interface NodeNative extends Native {
   readonly readXar: XarRead;
   /** Read an ordered batch using a thread-enabled addon. */
   readonly readXarBatch: XarBatchRead;
+  /** Read an ordered batch through one synchronous positional source. */
+  readonly readXarBatchAt: XarBatchReadAt;
   /** Inspect a verified buffered XAR TOC. */
   readonly indexXar: XarIndex;
   /** Inspect an archive through a synchronous positional source. */
@@ -929,6 +939,13 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
         withXarSource(source, (size, sourceRead) => read(size, sourceRead, path, offset, length, flags)),
       );
       return xarSelection(0, result.receipt, result.bytes);
+    },
+    readXarBatchAt(source, items, options) {
+      const batch = addon.xarBatchAt?.bind(addon);
+      if (!batch) throw new TypeError("This addon build does not expose positional XAR batches.");
+      const { request, flags, capacity, lengths } = packXarBatch(items, options);
+      const result = withXarSource(source, (size, read) => batch(size, read, request.buffer, flags));
+      return xarBatchSelections(xarAtValue(result), lengths, capacity);
     },
     readXarBatch(archive, items, options) {
       if (!addon.xarBatch) throw new TypeError("This addon build does not expose XAR batch reads.");

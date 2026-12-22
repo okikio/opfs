@@ -670,6 +670,38 @@ pub fn xar_index_at(
     )
 }
 
+/// Read a positional batch into an owned packet after all selections succeed.
+#[napi]
+pub fn xar_batch_at(
+    env: Env,
+    source_len: f64,
+    #[napi(ts_arg_type = "(offset: number, length: number) => ArrayBuffer | null")] read: Function<
+        '_,
+        FnArgs<(f64, u32)>,
+        Unknown<'_>,
+    >,
+    #[napi(ts_arg_type = "ArrayBuffer")] request: Unknown<'_>,
+    flags: f64,
+) -> napi::Result<Either<Uint8Array, i32>> {
+    use opfs_core::xar::binding;
+
+    let (Ok(source_len), Ok(flags)) = (xar_safe_u64(source_len), native_u32(flags)) else {
+        return Ok(Either::B(binding::RANGE));
+    };
+    let request = {
+        let bytes = borrow_array_buffer(request)?;
+        if bytes.len() > binding::MAX_BATCH_REQUEST {
+            return Ok(Either::B(binding::LIMIT));
+        }
+        // The callback can reenter JavaScript and mutate or detach the input buffer.
+        bytes.to_vec()
+    };
+    xar_at_result(
+        binding::batch_at(source_len, xar_callback(env, read), &request, flags, None),
+        Uint8Array::new,
+    )
+}
+
 /// JavaScript Number positions must survive the trip in both directions.
 fn xar_safe_u64(value: f64) -> Result<u64, i32> {
     if value.fract() == 0.0 && (0.0..=9_007_199_254_740_991.0).contains(&value) {

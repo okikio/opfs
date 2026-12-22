@@ -6,13 +6,13 @@ use roxmltree::{Document, Node, ParsingOptions};
 
 use super::{Checksum, Error, Header, Limits};
 
+mod batch;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 mod parallel;
 mod read;
 mod source;
 mod xml;
-#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
-pub use parallel::{BatchError, BatchLimits, BatchRead, Selection};
+pub use batch::{BatchError, BatchLimits, BatchRead, BatchSourceError, Selection};
 pub use read::{ChecksumStatus, ReadLimits, Receipt};
 pub use source::{RangeIndex, SourceError};
 use xml::{element, elements, extent, integer, scalar, text};

@@ -39,4 +39,8 @@ Use `indexXarAt` and `readXarAt` on Node-API or open the FFI facade with `{ xarA
 through an exact synchronous callback. These calls can preview a stored member beyond 4 GiB without materializing the
 archive, and preserve the original source failure.
 
+Read several previews from one caller-owned snapshot with `readXarBatchAt`. Enable `{ xarBatchAt: true }` when opening
+FFI, or call `opfs_xar_batch_at` from C. The positional batch verifies one index and returns ordered receipts only after
+all selections succeed.
+
 See the [XAR guide](docs/archive/xar.md) for caller-owned resources, finite work and unsupported profiles.

@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { packXarBatch } from "#src/native/xar.ts";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import process from "node:process";
@@ -35,7 +37,13 @@ import {
   zlibDictionaryWriteEquivalence,
 } from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
-import { xarAtEquivalence, xarBatchEquivalence, xarEquivalence, xarIndexEquivalence } from "#tests/native/xar.ts";
+import {
+  xarAtEquivalence,
+  xarBatchAtEquivalence,
+  xarBatchEquivalence,
+  xarEquivalence,
+  xarIndexEquivalence,
+} from "#tests/native/xar.ts";
 import { xzEquivalence } from "#tests/native/xz.ts";
 
 /** `mise run build:native` writes the addon here; CI sets `OPFS_NATIVE_DIR` to the downloaded build. */
@@ -349,6 +357,30 @@ describe("Node-API addon kernels", () => {
   it("reads positional XAR through Node-API", async () => {
     const native = createNodeNative(addon());
     await xarAtEquivalence(native.indexXarAt, native.readXarAt, native.readXar);
+  });
+
+  it("reads positional XAR batches through Node-API", async () => {
+    const raw = addon();
+    const native = createNodeNative(raw);
+    await xarBatchAtEquivalence(native.readXarBatchAt, native.readXarBatch);
+    const archive = await readFile(
+      new URL("../../crates/core/tests/fixtures/xar/apple-stored-sha1.xar", import.meta.url),
+    );
+    const items = [{ path: "hello.txt", offset: 9, length: 7 }];
+    const { request } = packXarBatch(items, undefined);
+    const read = (offset: number, length: number) => Uint8Array.from(archive.subarray(offset, offset + length)).buffer;
+    const expected = raw.xarBatchAt!(archive.length, read, request.buffer, 0);
+    const actual = raw.xarBatchAt!(
+      archive.length,
+      (offset, length) => {
+        if (offset === 0) structuredClone(request.buffer, { transfer: [request.buffer] });
+        return read(offset, length);
+      },
+      request.buffer,
+      0,
+    );
+    expect(request.byteLength).toBe(0);
+    expect(actual).toEqual(expected);
   });
 
   it("reads XAR batches through Node-API", async () => {

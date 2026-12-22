@@ -72,7 +72,9 @@ import {
   admitXarBatch,
   admitXarIndex,
   checkXarStatus,
+  packXarBatch,
   type XarBatchRead,
+  type XarBatchReadAt,
   xarBatchSelections,
   type XarIndex,
   xarIndex,
@@ -221,6 +223,16 @@ export interface FfiSymbolsType {
     flags: number,
     out: Uint8Array,
     length: number,
+  ): number;
+  opfs_xar_batch_at?(
+    size: bigint,
+    callback: unknown,
+    context: null,
+    request: Uint8Array,
+    requestLength: number,
+    flags: number,
+    out: Uint8Array,
+    capacity: number,
   ): number;
   opfs_xar_index_at?(size: bigint, callback: unknown, context: null, out: Uint8Array, capacity: number): number;
   opfs_xar_read_at?(
@@ -496,6 +508,8 @@ export interface FfiNative extends Native, Disposable {
   readonly readXar: XarRead;
   /** Read an ordered batch through the opt-in native symbol. */
   readonly readXarBatch: XarBatchRead;
+  /** Read an ordered batch through one synchronous positional source. */
+  readonly readXarBatchAt: XarBatchReadAt;
   /** Inspect a verified buffered XAR TOC. Open the library with the XAR index option. */
   readonly indexXar: XarIndex;
   /** Inspect an archive using a synchronous positional source. Enable xarAt at load time. */
@@ -536,6 +550,7 @@ function definitions(
     readonly xar?: boolean;
     readonly xarIndex?: boolean;
     readonly xarAt?: boolean;
+    readonly xarBatchAt?: boolean;
     readonly xarBatch?: boolean;
     readonly deflate?: boolean;
     readonly deflateWrite?: boolean;
@@ -609,6 +624,9 @@ function definitions(
     ...(options.binhex ? { opfs_binhex_read: shape([pointer, size, u32, u32, pointer, u32], i32) } : {}),
     ...(options.xarBatch
       ? { opfs_xar_batch: shape([pointer, size, pointer, size, u32, u32, pointer, size], i32) }
+      : {}),
+    ...(options.xarBatchAt
+      ? { opfs_xar_batch_at: shape([u64, address, address, pointer, size, u32, pointer, size], i32) }
       : {}),
     ...(options.xarAt
       ? {
@@ -743,6 +761,7 @@ export function createFfiNative(
     readonly xar?: boolean;
     readonly xarIndex?: boolean;
     readonly xarAt?: boolean;
+    readonly xarBatchAt?: boolean;
     readonly xarBatch?: boolean;
     readonly deflate?: boolean;
     readonly deflateWrite?: boolean;
@@ -840,7 +859,7 @@ export function createFfiNative(
   const live = () => {
     if (disposed) throw new TypeError("The FFI kernels were disposed.");
   };
-  const positional = options.xarAt ? xarCallbacks(host, nodeLibrary) : undefined;
+  const positional = options.xarAt || options.xarBatchAt ? xarCallbacks(host, nodeLibrary) : undefined;
   let activePositional = 0;
 
   /** Keep native callbacks live through the last synchronous read. */
@@ -1554,6 +1573,17 @@ export function createFfiNative(
           read(size, callback, null, key, key.length, BigInt(offset), output, length, flags, receipt),
         );
         return xarSelection(code, receipt, output);
+      });
+    },
+    readXarBatchAt(source, items, options) {
+      live();
+      const batch = symbols.opfs_xar_batch_at;
+      if (!batch) throw new TypeError("Open the FFI library with positional XAR batches enabled.");
+      const { request, flags, capacity, lengths } = packXarBatch(items, options);
+      return withXarSource(source, (size, callback, result) => {
+        const output = new Uint8Array(capacity);
+        checkXarStatus(result(batch(size, callback, null, request, request.length, flags, output, capacity)));
+        return xarBatchSelections(output, lengths, capacity);
       });
     },
     readXarBatch(archive, items, options) {

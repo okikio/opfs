@@ -1,7 +1,7 @@
 /** Run the buffered XAR contract against native Apple archives. @module */
 import { readFile } from "node:fs/promises";
 import { expect } from "@std/expect";
-import type { XarBatchRead, XarIndex, XarIndexAt, XarRead, XarReadAt } from "#src/native/xar.ts";
+import type { XarBatchRead, XarBatchReadAt, XarIndex, XarIndexAt, XarRead, XarReadAt } from "#src/native/xar.ts";
 import { openXar } from "#src/archive/xar/mod.ts";
 import { createByteSource } from "#src/source.ts";
 
@@ -180,4 +180,60 @@ export async function xarAtEquivalence(index: XarIndexAt, read: XarReadAt, buffe
   expect(caught).toBe(failure);
   expect(calls).toEqual([...metadata, [member, 65536], [member + 65536, 17]]);
   expect(read(snapshot, "sparse", 8, 1, { verify: false }).bytes).toEqual(Uint8Array.of(65));
+}
+
+/** Compare real archives and exercise caller-thread batching over a sparse source. */
+export async function xarBatchAtEquivalence(batch: XarBatchReadAt, buffered: XarBatchRead): Promise<void> {
+  const fixtures = new URL("../../crates/core/tests/fixtures/xar/", import.meta.url);
+  const preview = { path: "hello.txt", offset: 9, length: 7 };
+  const selections = [preview, { path: "empty", offset: 0, length: 0 }, preview];
+  for (const name of ["apple-stored-sha1.xar", "apple-bzip2-sha1.xar", "libarchive-xz-sha1.xar"]) {
+    const archive = await readFile(new URL(name, fixtures));
+    const source = {
+      size: archive.length,
+      read: (offset: number, length: number) => archive.subarray(offset, offset + length),
+    };
+    const actual = batch(source, selections);
+    expect(actual).toEqual(buffered(archive, selections));
+    expect(actual[0]!.bytes.buffer).not.toBe(actual[2]!.bytes.buffer);
+  }
+
+  const prefix = await readFile(new URL("sparse-prefix.xar", fixtures));
+  const member = prefix.length + 2 ** 32 + 123;
+  const failure = { error: "source disconnected" };
+  const calls: [number, number][] = [];
+  const source = {
+    size: member + 65553,
+    read(offset: number, length: number) {
+      calls.push([offset, length]);
+      if (offset < prefix.length) return prefix.subarray(offset, offset + length);
+      if (offset === member + 65536) throw failure;
+      expect(offset).toBeGreaterThanOrEqual(member);
+      return new Uint8Array(length).fill(offset === member + 8 ? 65 : 66);
+    },
+  };
+  const metadata = [[0, 28], [28, prefix.length - 28]];
+  const first = { path: "sparse", offset: 8, length: 4 };
+  const second = { path: "sparse", offset: 4, length: 1 };
+  const full = { path: "sparse", offset: 0, length: 65553 };
+  const options = { verify: false };
+  expect(() => batch(source, [first, { ...second, offset: 65553 }], options)).toThrow();
+  expect(calls).toEqual(metadata);
+  calls.length = 0;
+  expect(batch(source, [first, second], options).map(({ bytes }) => bytes)).toEqual([
+    Uint8Array.of(65, 65, 65, 65),
+    Uint8Array.of(66),
+  ]);
+  expect(calls).toEqual([...metadata, [member + 8, 4], [member + 4, 1]]);
+
+  calls.length = 0;
+  let caught: unknown;
+  try {
+    batch(source, [first, full, second], options);
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBe(failure);
+  expect(calls).toEqual([...metadata, [member + 8, 4], [member, 65536], [member + 65536, 17]]);
+  expect(batch(source, [second], options)[0]!.bytes).toEqual(Uint8Array.of(66));
 }

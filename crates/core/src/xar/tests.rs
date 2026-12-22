@@ -269,6 +269,70 @@ mod index {
     }
 
     #[test]
+    fn xar_positional_batch_preflights_aggregate_work_and_preserves_source_errors() {
+        let prefix = include_bytes!("../../tests/fixtures/xar/sparse-prefix.xar");
+        let member = prefix.len() as u64 + (1u64 << 32) + 123;
+        let calls = RefCell::new(Vec::new());
+        let mut index = RangeIndex::open(
+            member + 65553,
+            |offset, output: &mut [u8]| {
+                calls.borrow_mut().push((offset, output.len()));
+                if offset < prefix.len() as u64 {
+                    let start = offset as usize;
+                    output.copy_from_slice(&prefix[start..start + output.len()]);
+                } else if offset == member + 65536 {
+                    return Err("short read");
+                } else {
+                    assert!(offset >= member);
+                    output.fill(b'A');
+                }
+                Ok(())
+            },
+            &mut vec![0; 32768],
+            IndexLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(&*calls.borrow(), &[(0, 28), (28, prefix.len() - 28)]);
+        calls.borrow_mut().clear();
+
+        let preview = Selection {
+            entry: 0,
+            offset: 8,
+            length: 4,
+        };
+        let whole = Selection {
+            entry: 0,
+            offset: 0,
+            length: 65553,
+        };
+        let limits = BatchLimits::default();
+        assert_eq!(
+            index.read_batch(&[preview, preview], BatchLimits { packed: 7, ..limits }),
+            Err(BatchSourceError::Batch(BatchError::Limit(1)))
+        );
+        assert_eq!(
+            index.read_batch(&[preview], BatchLimits { workers: 2, ..limits }),
+            Err(BatchSourceError::Batch(BatchError::Width))
+        );
+        assert!(calls.borrow().is_empty());
+
+        assert_eq!(
+            index.read_batch(&[preview, whole, preview], limits),
+            Err(BatchSourceError::Source {
+                request: 1,
+                error: "short read"
+            })
+        );
+        assert_eq!(
+            &*calls.borrow(),
+            &[(member + 8, 4), (member, 65536), (member + 65536, 17)]
+        );
+        let selection = index.read_batch(&[preview], limits).unwrap();
+        assert_eq!(selection[0].bytes, b"AAAA");
+        assert_eq!(selection[0].receipt.packed, 4);
+    }
+
+    #[test]
     fn xar_index_verifies_native_toc_and_reads_selected_members() {
         for (archive, checksum, encoding) in [
             (SHA1, Checksum::Sha1, Encoding::Stored),

@@ -2008,6 +2008,49 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "xar-positional-batch-core",
+    records: ["archive-xar"],
+    lanes: ["cargo_scalar", "wasi_host"],
+    component: true,
+    scope:
+      "Cargo and WASI run RangeIndex batches with aggregate work preflight and original source-error reporting beyond 4 GiB.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "xar", "xar_positional_batch"],
+      ["node", "tools/catalog/wasi.ts", "xar", "xar_positional_batch"],
+    ],
+  },
+  {
+    id: "xar-positional-batch-c-abi",
+    records: ["archive-xar"],
+    lanes: ["c_abi"],
+    component: true,
+    scope:
+      "The C consumer checks exact result capacity before opening the source and preserves the complete output after a late short read. Node FFI also verifies ordered parity with buffered reads.",
+    commands: [
+      ["mise", "run", "build:native"],
+      ["node", "tools/native/xar-c.ts"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern=reads positional XAR batches",
+        "tests/native/ffi.native.test.ts",
+      ],
+    ],
+  },
+  {
+    id: "xar-positional-batch-node-api",
+    records: ["archive-xar"],
+    lanes: ["napi_rs"],
+    component: true,
+    scope:
+      "Node-API compares verified positional and buffered batches and verifies preflight, failure identity, and safe request detachment inside a callback.",
+    commands: [
+      ["mise", "run", "build:native"],
+      ["node", "--test", "--test-name-pattern=reads positional XAR batches", "tests/native/addon.native.test.ts"],
+    ],
+  },
+  {
     id: "xar-batch-c-abi",
     records: ["archive-xar"],
     lanes: ["c_abi"],
