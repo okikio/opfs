@@ -31,6 +31,10 @@ export async function preview(blob: Blob): Promise<Uint8Array | undefined> {
 }
 ```
 
+A RAR file header gives the stored byte count and the next payload begins immediately after that header. A stored member
+has a direct decoded-to-physical mapping. The reader first validates the header, then uses that mapping to choose
+between an exact range and a wider payload checksum pass.
+
 For a member with a CRC32 field, the default read checks its **entire payload before returning any selected bytes**. A 4
 KiB prefix can therefore scan a much larger file. The scan uses at most one 64 KiB source request at a time and retains
 only the selected output. The result reports `integrity: "crc32-verified"`, including when an empty member's declared

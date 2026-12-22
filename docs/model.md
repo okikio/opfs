@@ -90,11 +90,11 @@ Three things in the diagram are easy to miss:
 
 The table lists every backend by shape:
 
-| Shape   | Generic adapter               | Backends                                                                                           | What an append or partial update costs                                                                                         |
-| ------- | ----------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Files   | `@okikio/opfs/adapter/file`   | Node, Deno, Bun, browser OPFS, WebDAV, WebHDFS                                                     | Native positional writes on local disks and browser OPFS. WebDAV and WebHDFS have none; `inspect()` reports this               |
-| Records | `@okikio/opfs/adapter/record` | memory, IndexedDB, Deno KV, localStorage, Cache Storage, SQLite, D1, db0, Drizzle, RxDB, unstorage | Usually read the whole record, change it, replace it. A driver with a faster route, such as Deno KV, reports it in `inspect()` |
-| Objects | `@okikio/opfs/adapter/object` | S3, Azure Blob, Google Cloud Storage, R2, B2, Swift, Cloudflare KV                                 | Read the whole object, change it, replace it; directories are marker objects                                                   |
+| Shape   | Generic adapter               | Backends                                                                                  | What an append or partial update costs                                                                                         |
+| ------- | ----------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Files   | `@okikio/opfs/adapter/file`   | Node, Deno, Bun, browser OPFS, WebDAV, WebHDFS                                            | Native positional writes on local disks and browser OPFS. WebDAV and WebHDFS have none; `inspect()` reports this               |
+| Records | `@okikio/opfs/adapter/record` | memory, IndexedDB, Deno KV, localStorage, Cache Storage, SQLite, D1, db0, RxDB, unstorage | Usually read the whole record, change it, replace it. A driver with a faster route, such as Deno KV, reports it in `inspect()` |
+| Objects | `@okikio/opfs/adapter/object` | S3, Azure Blob, Google Cloud Storage, R2, B2, Swift, Cloudflare KV                        | Read the whole object, change it, replace it; directories are marker objects                                                   |
 
 The last column is why the shape matters. The same `writeFile(path, data, { mode: "append" })` call is cheap on a local
 disk and rewrites the whole value on S3 or IndexedDB. The adapter does that rewrite with the shared
@@ -501,9 +501,9 @@ can give, so they have no bridge:
 - **SQL and Drizzle** need a query engine. The right route is a SQLite VFS that stores the database file in a
   filesystem; that is future work.
 
-The reverse direction is different and often easier. RxDB, db0, Drizzle and unstorage can all be the _storage below_ a
-filesystem today, as record drivers. [Ecosystem integrations](ecosystems.md) lists both directions for each library, and
-`@okikio/opfs/integration/catalog` records which directions each one supports.
+The reverse direction is different and often easier. RxDB, db0 and unstorage can all be the _storage below_ a filesystem
+today, as record drivers. [Ecosystem integrations](ecosystems.md) lists both directions for each library, and
+`@okikio/opfs/integration` records which directions each one supports.
 
 ## See what the convenience constructor hides
 

@@ -1,10 +1,10 @@
 /** Bounded, independent Lzip member writes over a stable byte source. @module */
 import { concat } from "@std/bytes/concat";
-import { raceAbort } from "../cancellation.ts";
-import { encodeLzipPayload } from "../codec/lzma/encode.ts";
-import { FormatBudget, type FormatLimitsType } from "../format/budget.ts";
-import { FormatError } from "../format/error.ts";
-import { crc32 } from "../hash.ts";
+import { raceAbort } from "../../cancellation.ts";
+import { encodeLzipPayload } from "../../codec/lzma/encode.ts";
+import { FormatBudget, type FormatLimitsType } from "../../format/budget.ts";
+import { FormatError } from "../../format/error.ts";
+import { crc32 } from "../../hash.ts";
 import {
   admitLzipParallel,
   checkLzipWritten,
@@ -12,9 +12,9 @@ import {
   lzipBufferedMembers,
   lzipMemberInputBytes,
   lzipMinimumBytes,
-} from "../native/lzip.ts";
-import type { NativeOptionsType } from "../native/types.ts";
-import { type ByteSource, createByteSource } from "../source.ts";
+} from "../../native/lzip.ts";
+import type { NativeOptionsType } from "../../native/types.ts";
+import { type ByteSource, createByteSource } from "../../source.ts";
 
 const headerBytes = 6;
 const trailerBytes = 20;

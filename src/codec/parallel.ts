@@ -25,6 +25,9 @@ import {
   type SharedDeflateJobType,
 } from "../native/shared/deflate.ts";
 
+export type { DeflateFormat } from "../native/deflate.ts";
+export type { ZlibDictionaryType } from "./zlib.ts";
+
 const maxWorkers = 4;
 
 /** The client owns these fresh endpoints for one encode, including termination. */

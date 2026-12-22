@@ -81,6 +81,7 @@ export interface Lz4SequenceOptionsType extends Omit<Lz4OptionsType, "frameBacke
 
 /** A completed or cancelled sequence. Counts describe frames whose entire encoded extent was consumed. */
 export interface Lz4SequenceResultType {
+  /** Complete after the stream reaches its terminal boundary, or cancelled when the caller stops it. */
   readonly status: "complete" | "cancelled";
   /** Modern frames that reached their end marker and passed any content checksum. */
   readonly frames: number;
@@ -90,20 +91,24 @@ export interface Lz4SequenceResultType {
   readonly legacyFrames?: number;
   /** Completed skippable records and their payload bytes, excluding their eight-byte headers. */
   readonly skippedFrames: number;
+  /** Payload bytes skipped across skippable frames. */
   readonly skippedBytes: number;
   /** Decoded blocks and the subset with a verified encoded block checksum. */
   readonly blocks: number;
+  /** Number of blocks with a declared checksum that was checked successfully. */
   readonly verifiedBlocks: number;
+  /** Measured work accumulated by the operation, including any work before cancellation. */
   readonly work: FormatWorkType;
 }
 
 /** Consume decoded bytes in order and await the result for complete sequence evidence. */
 export interface Lz4SequenceDecoderType {
+  /** Stream of output bytes. Cancelling the stream stops the operation. */
   readonly stream: ReadableStream<Uint8Array>;
+  /** Settles with terminal work and status after consumption or cancellation. Failures reject it. */
   readonly finished: Promise<Lz4SequenceResultType>;
 }
 
-/** One version-1 frame with independent blocks. All byte and request limits cover the complete stream. */
 /** Preset history for each independent block and its optional frame descriptor ID. */
 export interface Lz4WriteDictionaryType {
   /** The encoder copies at most the final 64 KiB before it acquires the source. */
@@ -112,6 +117,7 @@ export interface Lz4WriteDictionaryType {
   readonly id?: number;
 }
 
+/** Configure one version-1 frame. All byte and request limits apply across its complete stream. */
 export interface Lz4EncoderOptionsType extends FormatLimitsType, NativeOptionsType {
   /** Use independent blocks by default. Linked blocks reuse the preceding plaintext window. */
   readonly blockMode?: "independent" | "linked";
@@ -155,14 +161,20 @@ export type Lz4LegacyEncoderOptionsType = Pick<
 
 /** Work charged and blocks admitted to output before normal completion or consumer cancellation. */
 export interface Lz4EncodeResultType {
+  /** Complete after the stream reaches its terminal boundary, or cancelled when the caller stops it. */
   readonly status: "complete" | "cancelled";
+  /** Number of blocks written with LZ4 compressed payloads. */
   readonly compressedBlocks: number;
+  /** Number of blocks written as literal payloads. */
   readonly storedBlocks: number;
+  /** Measured work accumulated by the operation, including any work before cancellation. */
   readonly work: FormatWorkType;
 }
 
 /** Read the encoded frame and observe when framing and cleanup are complete. */
 export interface Lz4EncoderType {
+  /** Stream of output bytes. Cancelling the stream stops the operation. */
   readonly stream: ReadableStream<Uint8Array>;
+  /** Settles with terminal work and status after consumption or cancellation. Failures reject it. */
   readonly finished: Promise<Lz4EncodeResultType>;
 }

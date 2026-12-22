@@ -10,6 +10,8 @@ import { createXarWasmBatch, type XarBatchExportsType } from "../xar-wasm.ts";
 import { createSharedArena, openSharedLane, type SharedLaneType } from "./arena.ts";
 import type { SharedXarOptionsType, SharedXarRangeType } from "./xar.ts";
 
+export type { XarSelectionType } from "../xar.ts";
+
 const operation = "opfs_xar_batch_header";
 const maxLanes = 4;
 const headerBytes = 28;

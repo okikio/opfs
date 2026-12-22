@@ -1,10 +1,11 @@
 /** Portable version 0 LZO1X encoding with an exact terminal marker. @module */
-import { isBytes, toRequestBytes, toView } from "../bytes.ts";
-import { FormatError } from "../format/error.ts";
+import { isBytes, toRequestBytes, toView } from "../../bytes.ts";
+import { FormatError } from "../../format/error.ts";
 
 const maximumSourceBytes = 64 << 20;
 const maximumDistance = 49151;
 
+/** Bounds one synchronous version 0 block encode. Successful output contains the complete terminal marker. */
 export interface Lzo1xWriteOptionsType {
   /** Maximum encoded bytes. Defaults to 64 MiB. */
   readonly maxOutputBytes?: number;

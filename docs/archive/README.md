@@ -150,6 +150,18 @@ abort and failure. Cleanup errors preserve an already observed primary failure. 
 an archive starts no background worker, timer or connection. A custom codec must honor its stream lifecycle; OPFS cannot
 preempt an indefinitely running synchronous decoder.
 
+## Choose a filesystem or record boundary
+
+| What the consumer needs                                          | Entry point                                                                                            | Ownership and evidence                                                                             |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Raw metadata, duplicate names, or per-read verification evidence | Open the format under `@okikio/opfs/archive/<format>`                                                  | The reader borrows the source and returns format-specific bytes and evidence.                      |
+| Paths for an existing filesystem consumer                        | Use a format view such as `@okikio/opfs/view/zip`, or build a view with `@okikio/opfs/adapter/archive` | The adapter validates the namespace, borrows the archive, and returns read-only file bytes.        |
+| Records in a database or key-value store                         | Choose a [record bridge](../model.md#the-bridges-that-exist-and-the-ones-that-do-not)                  | The bridge defines record identity and how to store the bytes. It has no role in archive decoding. |
+
+For a storage-to-filesystem example, [mount a revision-bound S3 object as a 7z view](seven.md). Use the format-qualified
+paths for streaming TAR and ZIP writing. The shipped legacy `@okikio/opfs/view/_tree` spelling still resolves to the
+archive adapter. Use `@okikio/opfs/adapter/archive` for new integrations.
+
 ## Project a strict read-only filesystem
 
 ```ts

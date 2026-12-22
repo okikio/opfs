@@ -1,4 +1,8 @@
 /** One outstanding request on an exclusively owned dedicated Worker. @module */
+/** Endpoint on which a worker receives requests and publishes replies. The application owns its lifetime. */
+export type WorkerMessageScope = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
+
+/** Caller-owned dedicated worker. A request borrows its messaging endpoint and leaves termination to the owner. */
 export type DedicatedWorkerType = Pick<
   Worker,
   "postMessage" | "addEventListener" | "removeEventListener" | "terminate"

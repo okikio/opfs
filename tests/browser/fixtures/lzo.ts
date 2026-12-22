@@ -1,5 +1,5 @@
 /** Run the same raw block exchange in a browser page or dedicated Worker. @module */
-import { decodeLzo1x, encodeLzo1x } from "#src/codec/lzo.ts";
+import { decodeLzo1x, encodeLzo1x } from "#src/codec/lzo/mod.ts";
 import { createEmbeddedWasmNative, type WasmVariantType } from "#src/native/embedded.ts";
 import { createAscii85EmbeddedWasmNative } from "#src/native/embedded-ascii85.ts";
 import { createRawEmbeddedWasmNative } from "#src/native/embedded-raw.ts";

@@ -1,9 +1,11 @@
-import { deepEqual, equal, throws } from "node:assert/strict";
+import { throws } from "node:assert/strict";
+import { decodeBase64 } from "@std/encoding/base64";
+import { expect } from "@std/expect";
+import { expectBytes } from "#tests/harness/bytes.ts";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { Buffer } from "node:buffer";
 import { openWasm, wasmDeliveries, wasmVariants } from "#harness/native.ts";
-import { encodeLzo1x } from "#src/codec/lzo.ts";
+import { encodeLzo1x } from "#src/codec/lzo/mod.ts";
 import { lzoCases } from "#tests/fixtures/lzo/cases.ts";
 import fixtures from "#tests/fixtures/lzo/liblzo2.json" with { type: "json" };
 
@@ -18,14 +20,14 @@ for (const delivery of wasmDeliveries) {
       const retained = new Map<Uint8Array, Uint8Array>();
       for (const name of Object.keys(fixtures) as (keyof typeof fixtures)[]) {
         const input = new Uint8Array(cases[name].input);
-        const reference = new Uint8Array(Buffer.from(fixtures[name], "base64"));
+        const reference = decodeBase64(fixtures[name]);
         const expected = encodeLzo1x(input);
         const sample = new Uint8Array(input.length + 2);
         sample.set(input, 1);
         const written = write(sample.subarray(1, -1), expected.length);
-        deepEqual(written, expected);
-        deepEqual(read(reference, input.length), input);
-        deepEqual(read(written, input.length), input);
+        expectBytes(written, expected, "native LZO result");
+        expectBytes(read(reference, input.length), input, "native LZO result");
+        expectBytes(read(written, input.length), input, "native LZO result");
         retained.set(written, expected);
         throws(() => write(input, expected.length - 1), { code: "budget-exceeded" });
       }
@@ -33,14 +35,14 @@ for (const delivery of wasmDeliveries) {
       const plain = new Uint8Array(31);
       plain[0] = 42;
       plain.set([9, 8, 7], 28);
-      deepEqual(read(zeroRun, plain.length), plain);
+      expectBytes(read(zeroRun, plain.length), plain, "native LZO result");
       throws(() => read(Uint8Array.of(17, 2, 17, 0, 0), 0), { code: "unsupported-profile" });
       throws(() => read(Uint8Array.of(17, 0), 0), { code: "invalid-archive" });
       throws(() => read(Uint8Array.of(17, 0, 0), 1), { code: "invalid-archive" });
       throws(() => read(Uint8Array.of(), 1.5), RangeError);
       native[Symbol.dispose]();
       throws(() => read(Uint8Array.of(), 0), TypeError);
-      for (const [written, expected] of retained) deepEqual(written, expected);
+      for (const [written, expected] of retained) expectBytes(written, expected, "native LZO result");
     });
   }
 }
@@ -55,7 +57,7 @@ it("keeps raw Wasm destinations untouched on error and preserves the writer's un
     opfs_lzo1x_read: (input: number, size: number, output: number, length: number) => number;
     opfs_lzo1x_write: (input: number, size: number, output: number, capacity: number) => number;
   };
-  const packed = new Uint8Array(Buffer.from(fixtures.tiny, "base64"));
+  const packed = decodeBase64(fixtures.tiny);
   const plain = cases.tiny.input;
   const source = exports.opfs_alloc(packed.length);
   const capacity = 32;
@@ -66,23 +68,23 @@ it("keeps raw Wasm destinations untouched on error and preserves the writer's un
     const input = () => new Uint8Array(exports.memory.buffer, source, packed.length);
     input().set(packed);
     target().set(sentinel);
-    equal(exports.opfs_lzo1x_read(source, packed.length - 1, destination, plain.length), -11);
-    equal(exports.opfs_lzo1x_read(source, packed.length, destination, plain.length + 1), -2);
-    equal(exports.opfs_lzo1x_read(source, packed.length, destination, plain.length - 1), -10);
-    equal(exports.opfs_lzo1x_read(source, packed.length, 0, plain.length), -2);
-    deepEqual(target(), sentinel);
-    equal(exports.opfs_lzo1x_read(source, packed.length, destination, plain.length), 0);
-    deepEqual(target().subarray(0, plain.length), plain);
+    expect(exports.opfs_lzo1x_read(source, packed.length - 1, destination, plain.length)).toBe(-11);
+    expect(exports.opfs_lzo1x_read(source, packed.length, destination, plain.length + 1)).toBe(-2);
+    expect(exports.opfs_lzo1x_read(source, packed.length, destination, plain.length - 1)).toBe(-10);
+    expect(exports.opfs_lzo1x_read(source, packed.length, 0, plain.length)).toBe(-2);
+    expectBytes(target(), sentinel, "native LZO result");
+    expect(exports.opfs_lzo1x_read(source, packed.length, destination, plain.length)).toBe(0);
+    expectBytes(target().subarray(0, plain.length), plain, "native LZO result");
     input().set(plain);
     target().set(sentinel);
-    equal(exports.opfs_lzo1x_write(source, plain.length, destination, packed.length - 1), -10);
-    deepEqual(target(), sentinel);
+    expect(exports.opfs_lzo1x_write(source, plain.length, destination, packed.length - 1)).toBe(-10);
+    expectBytes(target(), sentinel, "native LZO result");
     const written = exports.opfs_lzo1x_write(source, plain.length, destination, capacity);
-    equal(written, packed.length);
-    deepEqual(target().subarray(0, written), packed);
-    deepEqual(target().subarray(written), sentinel.subarray(written));
-    equal(exports.opfs_lzo1x_write(0, 0, destination, 3), 3);
-    equal(exports.opfs_lzo1x_read(destination, 3, 0, 0), 0);
+    expect(written).toBe(packed.length);
+    expectBytes(target().subarray(0, written), packed, "native LZO result");
+    expectBytes(target().subarray(written), sentinel.subarray(written), "native LZO result");
+    expect(exports.opfs_lzo1x_write(0, 0, destination, 3)).toBe(3);
+    expect(exports.opfs_lzo1x_read(destination, 3, 0, 0)).toBe(0);
   } finally {
     exports.opfs_free(destination, capacity);
     exports.opfs_free(source, packed.length);

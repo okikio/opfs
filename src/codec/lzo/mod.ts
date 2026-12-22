@@ -1,10 +1,10 @@
 /** Raw LZO1X blocks with bounded input windows and a rolling history. @module */
 import { concat } from "@std/bytes/concat";
-import { raceAbort } from "../cancellation.ts";
-import { FormatBudget, type FormatLimitsType } from "../format/budget.ts";
-import { FormatError, invalid, unsupported } from "../format/error.ts";
-import type { ByteSource } from "../source.ts";
-export { encodeLzo1x, type Lzo1xWriteOptionsType } from "./lzo-write.ts";
+import { raceAbort } from "../../cancellation.ts";
+import { FormatBudget, type FormatLimitsType } from "../../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../../format/error.ts";
+import type { ByteSource } from "../../source.ts";
+export { encodeLzo1x, type Lzo1xWriteOptionsType } from "./write.ts";
 
 // The farthest LZO1X reference is 49,151 bytes. A power-of-two ring
 // keeps all live history and lets the decoder emit owned output chunks.
@@ -13,6 +13,7 @@ const mask = ringBytes - 1;
 const inputWindow = 32768;
 const bufferedBytes = 64 << 20;
 
+/** Bounds one raw LZO1X block read. The surrounding format owns framing and any checksum. */
 export interface Lzo1xReadOptionsType extends FormatLimitsType {
   /** Expected plaintext length when supplied by the enclosing format. */
   readonly decodedBytes?: number;

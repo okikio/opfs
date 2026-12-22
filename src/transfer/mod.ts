@@ -52,12 +52,19 @@ export interface UploadDestination {
 
 /** Versioned durable admission data. Upload URLs can contain bearer credentials; protect the checkpoint. */
 export const TransferCheckpointSchema: z.ZodObject<{
+  /** On-disk checkpoint shape version. */
   version: z.ZodLiteral<1>;
+  /** Upload protocol that owns interpretation of the acknowledged offset. */
   protocol: z.ZodString;
+  /** Identity of the upload destination. Resume must prove it refers to the same upload. */
   destination: z.ZodString;
+  /** Stable identity of the byte source. Resume checks this before sending data. */
   source: z.ZodString;
+  /** Total source bytes recorded when the upload started. */
   size: z.ZodNumber;
+  /** Number of bytes acknowledged by the destination, independent of bytes already read. */
   offset: z.ZodNumber;
+  /** Active and paused can continue. Completed and cancelled are terminal. */
   state: z.ZodEnum<{
     active: "active";
     paused: "paused";

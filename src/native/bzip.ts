@@ -12,44 +12,66 @@ export const bzipReceiptBytes = 72;
 
 /** Limits for one Rust member and its output staging. */
 export interface BzipStreamLimitsType {
+  /** Maximum compressed input for a decoder or original input for a writer, in bytes. */
   readonly maxSourceBytes: number;
+  /** Maximum number of bytes the decoder may expand before refusing the input. */
   readonly maxDecodedBytes: number;
+  /** Maximum number of bytes the operation may produce, including format overhead for writers. */
   readonly maxOutputBytes: number;
+  /** Maximum working size of one block, in bytes. */
   readonly maxBlockBytes: number;
+  /** Maximum number of blocks admitted over the whole operation. */
   readonly maxBlocks: number;
+  /** Maximum number of bytes admitted for native working storage. */
   readonly maxMemoryBytes: number;
+  /** Maximum amount of algorithm work admitted in native work units. */
   readonly maxSteps: number;
+  /** Maximum bytes returned by a single decoding step. */
   readonly outputChunkBytes: number;
 }
 
 /** One validated step. Cumulative decoded work includes replay. */
 export interface BzipStreamStepType {
+  /** Next action at the cursor boundary, including block boundary and cooperative yield. */
   readonly status: "input" | "output" | "done" | "yield" | "block";
+  /** Bytes consumed from this input offer. Resubmit the unread suffix with the same finality. */
   readonly read: number;
+  /** Owned output produced by this step. */
   readonly bytes: Uint8Array;
+  /** Cumulative bytes decoded, including replay during block verification. */
   readonly decodedBytes: number;
+  /** Cumulative decoding work in native work units. */
   readonly steps: number;
+  /** Bytes of native scratch storage reported by the decoder. */
   readonly memoryBytes: number;
+  /** Decoded size of the block at a block boundary. */
   readonly blockBytes: number;
+  /** Cumulative count of decoded blocks. */
   readonly blocks: number;
+  /** Cumulative count of blocks whose declared CRC matched. */
   readonly verifiedBlocks: number;
+  /** Decoded bytes emitted for the current block. */
   readonly blockOutput: number;
 }
 
 /** A foreign cursor owns its unread bit window across calls. */
 export interface BzipStreamSessionType extends Disposable {
+  /** Offer input up to the output capacity, in bytes. Keep the final flag when resubmitting a partially consumed final span. */
   step(input: Uint8Array, capacity: number, final: boolean): BzipStreamStepType | Promise<BzipStreamStepType>;
   /** Await retirement when the cursor is owned by a Worker. */
   close?(reason?: unknown): Promise<void>;
 }
 
+/** Open a resumable BZip2 decoder with explicit memory and work ceilings. */
 export type CreateBzipStreamSession = (limits: BzipStreamLimitsType) => BzipStreamSessionType;
 
 /** A reusable private Wasm slot returning owned alphabet and symbol arrays. */
 export interface BzipBlockWriterType extends Disposable {
+  /** Prepare one independently owned encoded block within the supplied work budget. */
   prepare(input: Uint8Array, maxSteps: number): { readonly block: BzipEncodedBlockType; readonly steps: number };
 }
 
+/** Open a bounded writer for independently prepared BZip2 blocks. */
 export type CreateBzipBlockWriter = (maxBlockBytes: number) => BzipBlockWriterType;
 
 const blockHeader = 24;
@@ -90,13 +112,21 @@ export type BzipWriterLimitsType = Omit<BzipStreamLimitsType, "maxBlockBytes">;
 
 /** Cumulative progress for a bounded BZh1 writer. Every successful step can return bytes. */
 export interface BzipWriteStepType {
+  /** Next action after this step. Supply input, drain output, resume yielded work, or stop at completion. */
   readonly status: "input" | "output" | "done" | "yield";
+  /** Number of bytes consumed from the input span offered to this step. Resubmit any unread suffix. */
   readonly read: number;
+  /** Owned bytes produced during this step. A productive step may leave an unread input suffix. */
   readonly bytes: Uint8Array;
+  /** Cumulative bytes consumed by this session, including format framing on decode. */
   readonly inputBytes: number;
+  /** Cumulative bytes produced by this session. */
   readonly outputBytes: number;
+  /** Cumulative algorithm work measured in implementation work units. */
   readonly steps: number;
+  /** Bytes of native working storage reported by the encoder. */
   readonly memoryBytes: number;
+  /** Cumulative number of completed blocks. */
   readonly blocks: number;
   /** Peak simultaneous native preparations, when a threaded cursor supplied the step. */
   readonly lanes?: number;
@@ -104,10 +134,13 @@ export interface BzipWriteStepType {
 
 /** Owns one Rust writer. Dispose after completion or early stop. */
 export interface BzipWriterType extends Disposable {
+  /** Offer input up to the output capacity, in bytes. Keep the final flag when resubmitting a partially consumed final span. */
   step(input: Uint8Array, capacity: number, final: boolean): BzipWriteStepType;
 }
 
+/** Open an incremental BZip2 encoder with fixed lifetime budgets. */
 export type CreateBzipWriter = (limits: BzipWriterLimitsType) => BzipWriterType;
+/** Open an incremental encoder that prepares blocks on native threads and writes them in input order. */
 export type CreateBzipThreadedWriter = (limits: BzipWriterLimitsType, workers: number) => BzipWriterType;
 
 export function admitBzipWorkers(workers: number): number {
@@ -119,9 +152,13 @@ export function admitBzipWorkers(workers: number): number {
 
 /** Limits for one buffered native read. The caller bounds the returned output span. */
 export interface BzipParallelOptionsType extends Omit<FormatLimitsType, "ledger" | "maxRequests"> {
+  /** Maximum working size of one block, in bytes. */
   readonly maxBlockBytes?: number;
+  /** Maximum number of blocks admitted over the whole operation. */
   readonly maxBlocks?: number;
+  /** Maximum number of bytes admitted for native working storage. */
   readonly maxMemoryBytes?: number;
+  /** Maximum amount of algorithm work admitted in native work units. */
   readonly maxSteps?: number;
   /** One to four lanes including the parsing thread. Defaults to two. */
   readonly workers?: number;
@@ -129,11 +166,13 @@ export interface BzipParallelOptionsType extends Omit<FormatLimitsType, "ledger"
 
 /** Complete plaintext and receipts after every replay worker has joined. */
 export interface BzipParallelResultType extends Omit<BzipStreamStepType, "status" | "read" | "blockOutput"> {
+  /** Total compressed bytes consumed by the parallel decoder. */
   readonly sourceBytes: number;
   /** Lanes admitted by the workspace limit, including the parsing thread. */
   readonly lanes: number;
 }
 
+/** Decode an owned result using independent block work within source, output and memory budgets. */
 export type ReadBzipParallel = (
   input: Uint8Array,
   capacity: number,
@@ -149,6 +188,7 @@ export interface BzipParallelWriteResultType extends Omit<BzipWriteStepType, "st
   readonly lanes: number;
 }
 
+/** Encode independent blocks on native threads and assemble them as an ordered BZip2 stream. */
 export type WriteBzipParallel = (
   input: Uint8Array,
   capacity: number,
@@ -440,8 +480,11 @@ export function bzipKernelError(code: number): FormatError {
 
 /** The work and CRC for an in-place inverse transform, before bounded host replay. */
 export interface BzipVerificationType {
+  /** BZip2 CRC computed over the full expanded block. */
   readonly checksum: number;
+  /** Number of decoded bytes represented by the verified block. */
   readonly expanded: number;
+  /** Cumulative algorithm work measured in implementation work units. */
   readonly steps: number;
 }
 

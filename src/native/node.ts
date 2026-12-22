@@ -139,7 +139,6 @@ import {
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
   type BzipKernel,
-  type Checksum,
   type Crc64Check,
   LZ4_STATUS_BASE,
   type Lz4Kernel,
@@ -147,288 +146,22 @@ import {
   type Native,
   type Sha256Digest,
 } from "./types.ts";
+import type { NodeAddon, NodeBzipSessionType, NodeLz4WriterType } from "./node/types.ts";
+
+export type { NodeAddon, NodeBzipSessionType, NodeLz4WriterType, NodeStepType } from "./node/types.ts";
+export type {
+  Lz4DictionaryWriteArgs,
+  Lz4FrameLimitsArgs,
+  Lz4LegacyWriteArgs,
+  Lz4SequenceLimitsArgs,
+  Lz4WriteArgs,
+} from "./lz4.ts";
+export type { BinHexRead } from "./binhex.ts";
+export type { XarBatchRead, XarBatchReadAt, XarIndex, XarIndexAt, XarRead, XarReadAt } from "./xar.ts";
+export type { DeflateRead, DeflateWrite } from "./deflate.ts";
 
 /** The protocol version of `crates/node` that this adapter speaks. */
 export const NODE_ABI_VERSION = 1;
-
-/** A synchronous BZip2 cursor over caller-provided input spans. */
-interface NodeBzipSessionType {
-  step(source: ArrayBuffer, offset: number, length: number, capacity: number, final: boolean): {
-    status: number;
-    receipt: Uint8Array;
-    bytes: Uint8Array;
-  };
-  close(): void;
-}
-
-interface NodeLz4WriterType {
-  step(source: ArrayBuffer, offset: number, length: number, capacity: number, final: boolean): {
-    status: number;
-    receipt: Uint8Array;
-    bytes: Uint8Array;
-  };
-  close(): void;
-}
-
-/** The exports of the `@okikio/opfs-native` addon, protocol version 1. */
-export interface NodeAddon {
-  /** The protocol version of the addon. */
-  readonly ABI_VERSION: number;
-  readonly DEFLATE_GZIP_MEMBERS?: number;
-  /** Validates one bounded S3 frame. */
-  s3Check?(frame: Uint8Array): number;
-  s3PlanUpload?(frame: Uint8Array): number | Uint8Array;
-  lz4FrameReadParallel?(
-    source: ArrayBuffer,
-    offset: number,
-    length: number,
-    capacity: number,
-    blockBytes: number,
-    blocks: number,
-    workers: number,
-  ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
-  lz4LegacyFrameReadParallel?: NodeAddon["lz4FrameReadParallel"];
-  lz4LegacyFrameWriteParallel?(
-    source: ArrayBuffer,
-    offset: number,
-    length: number,
-    capacity: number,
-    blocks: number,
-    workers: number,
-  ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
-  lz4FrameWriteParallel?(
-    source: ArrayBuffer,
-    offset: number,
-    length: number,
-    capacity: number,
-    blockBytes: number,
-    blocks: number,
-    flags: number,
-    size: number,
-    workers: number,
-  ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
-  lz4FrameWriteDictionaryParallel?(
-    source: ArrayBuffer,
-    offset: number,
-    length: number,
-    capacity: number,
-    blockBytes: number,
-    blocks: number,
-    flags: number,
-    size: number,
-    workers: number,
-    id: number,
-    preset: ArrayBuffer,
-    presetOffset: number,
-    presetLength: number,
-  ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
-  readonly Lz4Frame?: new (source: number, output: number, blockBytes: number, blocks: number) => {
-    step(
-      input: Uint8Array,
-      capacity: number,
-      final: boolean,
-    ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
-    offer?(
-      input: Uint8Array,
-      capacity: number,
-      final: boolean,
-      grant?: number,
-    ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
-    enableDictionaries?(): number;
-    provideDictionary?(offset: number, length: number, source?: ArrayBuffer): number;
-    close(): void;
-  };
-  createLegacyLz4Frame?(...limits: ReturnType<typeof admitLz4Frame>): InstanceType<NonNullable<NodeAddon["Lz4Frame"]>>;
-  createLegacyLz4Writer?(...limits: ReturnType<typeof admitLegacyLz4Writer>): NodeLz4WriterType;
-  readonly Lz4Sequence?: new (source: number, output: number, blockBytes: number, blocks: number, frames: number) => {
-    offer(source: ArrayBuffer, offset: number, length: number, capacity: number, final: boolean, grant?: number): {
-      status: number;
-      receipt: Uint8Array;
-      bytes: Uint8Array;
-    };
-    enableDictionaries?(): number;
-    provideDictionary?(offset: number, length: number, source?: ArrayBuffer): number;
-    close(): void;
-  };
-  createMixedLz4Sequence?(
-    ...limits: ReturnType<typeof admitLz4Sequence>
-  ): InstanceType<NonNullable<NodeAddon["Lz4Sequence"]>>;
-  readonly Lz4Writer?: {
-    new (...limits: ReturnType<typeof admitLz4Writer>): NodeLz4WriterType;
-  };
-  createLz4DictionaryWriter?(
-    ...parameters: [
-      ...ReturnType<typeof admitLz4DictionaryWriter>["limits"],
-      offset: number,
-      length: number,
-      workers: number,
-      preset: ArrayBuffer,
-    ]
-  ): NodeLz4WriterType;
-  createLz4ThreadedWriter?(...limits: [...ReturnType<typeof admitLz4Writer>, workers: number]): NodeLz4WriterType;
-  readonly DeflateStream?: new (format: number, input: number, output: number, blocks: number) => {
-    step(input: Uint8Array, capacity: number, finalInput: boolean): { read: number; status: number; bytes: Uint8Array };
-    close(): void;
-  };
-  readonly DeflateEncoder?: new (
-    format: number,
-    input: number,
-    output: number,
-    blocks: number,
-    fixed?: boolean,
-  ) => InstanceType<NonNullable<NodeAddon["DeflateStream"]>>;
-  createZlibDictionaryDecoder?(
-    id: number,
-    suffix: Uint8Array,
-    source: number,
-    output: number,
-    blocks: number,
-  ): InstanceType<NonNullable<NodeAddon["DeflateStream"]>>;
-  createZlibDictionaryEncoder?: NonNullable<NodeAddon["createZlibDictionaryDecoder"]>;
-  deflateRead?(source: Uint8Array, format: number, length: number): Uint8Array;
-  deflateWrite?(source: Uint8Array, format: number, length: number): Uint8Array;
-  deflateFixedWrite?(source: Uint8Array, format: number, capacity: number): Uint8Array;
-  /** The raw entry point borrows a non-shared backing and an exact subrange until its workers join. */
-  deflateFixedWriteParallel?(
-    source: ArrayBuffer,
-    offset: number,
-    length: number,
-    format: number,
-    capacity: number,
-    workers: number,
-  ): Uint8Array;
-  snappyWriteParallel?(
-    strategy: number,
-    source: ArrayBuffer,
-    offset: number,
-    size: number,
-    capacity: number,
-    chunks: number,
-    workers: number,
-  ): { bytes: Uint8Array; status: number };
-  snappyReadParallel?(
-    source: ArrayBuffer,
-    offset: number,
-    size: number,
-    capacity: number,
-    chunks: number,
-    workers: number,
-  ): { bytes: Uint8Array; status: number };
-  snappyWriteChunk?(
-    strategy: number,
-    source: ArrayBuffer,
-    offset: number,
-    size: number,
-  ): { bytes: Uint8Array; status: number };
-  snappyChunk?(
-    kind: number,
-    body: ArrayBuffer,
-    offset: number,
-    size: number,
-    length: number,
-  ): { bytes: Uint8Array; status: number };
-  lzipMember?(source: ArrayBuffer, offset: number, size: number, length: number): { bytes: Uint8Array; status: number };
-  lzipWriteMember?(
-    source: ArrayBuffer,
-    offset: number,
-    size: number,
-    capacity: number,
-  ): { bytes: Uint8Array; status: number };
-  lzipWriteParallel?(
-    source: ArrayBuffer,
-    offset: number,
-    size: number,
-    capacity: number,
-    memberBytes: number,
-    workers: number,
-  ): { bytes: Uint8Array; status: number };
-  binhexRead?(source: Uint8Array, offset: number, length: number, flags: number): { bytes: Uint8Array; status: number };
-  xarBatch?(
-    source: ArrayBuffer,
-    sourceOffset: number,
-    sourceLength: number,
-    request: ArrayBuffer,
-    workers: number,
-    flags: number,
-  ): Uint8Array;
-  xarBatchAt?(
-    size: number,
-    read: (offset: number, length: number) => ArrayBuffer | null,
-    request: ArrayBuffer,
-    flags: number,
-  ): Uint8Array | number;
-  xarIndexAt?(size: number, read: (offset: number, length: number) => ArrayBuffer | null): Uint8Array | number;
-  xarReadAt?(
-    size: number,
-    read: (offset: number, length: number) => ArrayBuffer | null,
-    path: string,
-    offset: number,
-    length: number,
-    flags: number,
-  ): { bytes: Uint8Array<ArrayBuffer>; receipt: Uint8Array } | number;
-  xarIndex?(source: ArrayBuffer, sourceOffset: number, sourceLength: number): Uint8Array;
-  xarRead?(
-    source: ArrayBuffer,
-    sourceOffset: number,
-    sourceLength: number,
-    path: ArrayBuffer,
-    offset: number,
-    length: number,
-    flags: number,
-  ): { bytes: Uint8Array<ArrayBuffer>; receipt: Uint8Array };
-  xzRead?(source: Uint8Array, offset: number, length: number): Uint8Array;
-  deflateFixedDictionaryWriteParallel?(
-    source: ArrayBuffer,
-    offset: number,
-    length: number,
-    id: number,
-    suffix: ArrayBuffer,
-    capacity: number,
-    workers: number,
-  ): Uint8Array;
-  /** Advances a CRC-32 register over `bytes`. */
-  crc32(bytes: Uint8Array, state: number): number;
-  /** A CRC-64/XZ check class. */
-  readonly Crc64: new () => Crc64Check;
-  /** A SHA-256 digest class. */
-  readonly Sha256: new () => Checksum & { digest(): Uint8Array };
-  /** An XXH32 class with seed zero. */
-  readonly Xxh32: new () => Checksum & { digest(): number };
-  /** Measures one LZ4 block: its decoded size, or `LZ4_STATUS_BASE - e` for block error `e`. */
-  lz4Measure(block: Uint8Array, history: number, maximum: number): number;
-  /** Decodes one LZ4 block. Throws an error whose message is the status `LZ4_STATUS_BASE - e`. */
-  lz4Decode(block: Uint8Array, history: Uint8Array, length: number): Uint8Array;
-  /** A BZip2 block state class; see `crates/node/src/lib.rs`. */
-  bzipReadParallel?(
-    source: ArrayBuffer,
-    offset: number,
-    length: number,
-    capacity: number,
-    limits: ArrayBuffer,
-    workers: number,
-  ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
-  bzipWriteParallel?(
-    source: ArrayBuffer,
-    offset: number,
-    length: number,
-    capacity: number,
-    limits: ArrayBuffer,
-    workers: number,
-  ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
-  createBzipStream?(limits: ArrayBuffer): NodeBzipSessionType | null;
-  createBzipWriter?(limits: ArrayBuffer): NodeBzipSessionType | null;
-  createBzipThreadedWriter?(limits: ArrayBuffer, workers: number): NodeBzipSessionType | null;
-  readonly Bzip: new (blockBytes: number) => {
-    start(alphabet: Uint8Array, selectors: Uint8Array, lengths: Uint8Array, trees: number, origin: number): boolean;
-    run(op: number, window: Uint8Array, bit: number, numbers: Float64Array, outLength: number): Float64Array;
-    output(): Uint8Array;
-  };
-  /** An LZMA state class; see `crates/node/src/lib.rs`. */
-  readonly Lzma: new (dictionary: number) => {
-    call(op: number, window: Uint8Array, numbers: Float64Array, outLength: number): Float64Array;
-    output(): Uint8Array;
-  };
-}
 
 /** Kernels in a loaded Node-API addon. */
 export interface NodeNative extends Native {
@@ -436,7 +169,6 @@ export interface NodeNative extends Native {
   readonly backend: "node";
   /** Validates a versioned S3 metadata frame and returns the admitted byte count or a negative status. */
   readonly checkS3: (frame: Uint8Array) => number;
-  /** Reads a verified range from a buffered XZ stream with one LZMA2 filter. */
   /** Reads a verified buffered BinHex fork range. */
   readonly readBinHex: BinHexRead;
   /** Reads a buffered XAR member range and returns its checksum receipt. */
@@ -521,6 +253,7 @@ function xarAtValue<T>(value: T | number): T {
   return value;
 }
 
+/** Adapt an already loaded Node-API addon to the portable native capability interface. */
 export function createNodeNative(addon: NodeAddon): NodeNative {
   if (addon.ABI_VERSION !== NODE_ABI_VERSION) {
     throw new TypeError(`The addon speaks protocol ${addon.ABI_VERSION}; this adapter needs ${NODE_ABI_VERSION}.`);
@@ -1219,3 +952,6 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     },
   };
 }
+
+export type { BinHexOptionsType, BinHexSelectionType } from "./binhex.ts";
+export type { XarSelectionType, XarSourceAtType, XarTargetOptionsType } from "./xar.ts";

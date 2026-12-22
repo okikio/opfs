@@ -1,4 +1,5 @@
 /** Decode bounded LZ4 frames and sequences in a dedicated Worker with imported Wasm memory. @module */
+import type { WorkerMessageScope } from "../../worker/request.ts";
 import { LZ4_LEGACY_BLOCK_BYTES } from "../../codec/lz4/block.ts";
 import { decodeLz4, type OpenLz4StreamType } from "../../codec/lz4/stream.ts";
 import type {
@@ -25,13 +26,9 @@ import {
   type Lz4SequenceOfferType,
 } from "../lz4.ts";
 import { createSharedArena, openSharedLane } from "./arena.ts";
-import {
-  createStreamLane,
-  openSharedStream,
-  serveSharedStream,
-  type SharedStreamLaneType,
-  type SharedStreamScopeType,
-} from "./stream.ts";
+import { createStreamLane, openSharedStream, serveSharedStream, type SharedStreamLaneType } from "./stream.ts";
+
+export type { WorkerMessageScope } from "../../worker/request.ts";
 
 const frameOperation = "opfs_lz4_frame_offer";
 const sequenceOperation = "opfs_lz4_sequence_offer";
@@ -39,7 +36,8 @@ const mixedSequenceOperation = "opfs_lz4_mixed_sequence_offer";
 const kind = "lz4-read";
 const empty = new Uint8Array();
 
-interface SharedLz4WorkerOptionsType {
+/** A trusted Worker and compiled imported-memory kernel for the LZ4 session. */
+export interface SharedLz4WorkerOptionsType {
   /** A scalar or SIMD Wasm module compiled from an artifact that imports shared memory. */
   readonly module: WebAssembly.Module;
   /** A fresh, trusted dedicated Worker running the LZ4 service. The stream owns its termination. */
@@ -48,6 +46,7 @@ interface SharedLz4WorkerOptionsType {
   readonly replyTimeoutMs?: number;
 }
 
+/** Modern frame decoder limits and the shared Wasm session that owns its lane. */
 export interface SharedLz4OptionsType
   extends Omit<Lz4OptionsType, "native" | "frameBackend">, SharedLz4WorkerOptionsType {}
 
@@ -55,6 +54,7 @@ export interface SharedLz4OptionsType
 export interface SharedLegacyLz4OptionsType
   extends Omit<Lz4LegacyOptionsType, "native" | "frameBackend">, SharedLz4WorkerOptionsType {}
 
+/** Sequence limits and the shared Wasm session that consumes concatenated frames. */
 export interface SharedLz4SequenceOptionsType
   extends Omit<Lz4SequenceOptionsType, "native" | "sequenceBackend">, SharedLz4WorkerOptionsType {}
 
@@ -98,7 +98,7 @@ interface ExportsType {
 }
 
 /** Serve one frame or sequence. The lane owns its stack, TLS, history and output until the session ends. */
-export function serveSharedLz4Worker(scope: SharedStreamScopeType): () => void {
+export function serveSharedLz4Worker(scope: WorkerMessageScope): () => void {
   return serveSharedStream(scope, kind, (lane: LaneType) => {
     const operation = operationFor(lane);
     const wasm = openSharedLane(lane, operation) as unknown as ExportsType;

@@ -9,10 +9,9 @@ source remains valid as long as that original source remains available and stabl
 
 ```ts
 import { openQcow2 } from "@okikio/opfs/image/qcow2";
-import { createByteSource } from "@okikio/opfs/source";
+import type { ByteSource } from "@okikio/opfs/source";
 
-export async function preview(imageBytes: ArrayBuffer): Promise<Uint8Array> {
-  const physical = createByteSource(new Uint8Array(imageBytes));
+export async function preview(physical: ByteSource): Promise<Uint8Array> {
   const image = await openQcow2(physical, {
     maxGuestBytes: 1024 ** 4,
     maxMetadataBytes: 8 * 1024 * 1024,
@@ -29,9 +28,10 @@ export async function preview(imageBytes: ArrayBuffer): Promise<Uint8Array> {
 }
 ```
 
-Native QEMU fixture production has passed original-raw-byte readback, while candidate runtime and installed-package
-validation remain pending. The public subpath is an integration target until those checks complete. Authored malformed
-controls remain separate from genuine native images.
+For local bytes, pass `createByteSource(bytes)`. For an object store, use the revision-bound source in the
+[S3-backed 7z guide](../archive/seven.md) as `physical`. The index resolves guest ranges through L1 and L2 tables. The
+provider sees reads for physical metadata and allocated clusters. Holes and explicit zero clusters need no payload read.
+Reopen the image if the provider reports a lost source revision.
 
 ## Mapping and supported profile
 

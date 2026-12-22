@@ -1,11 +1,5 @@
 import { z } from "zod";
 
-/** Compile-time assertion that fails when a boolean type is not `true`. */
-type AssertTrue<T extends true> = T;
-
-/** Bidirectional assignability check used to catch schema/type drift. */
-type IsEquivalent<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
-
 import type { DriverMetricsType } from "../metrics.ts";
 import type {
   DriverKindType,
@@ -25,6 +19,12 @@ import {
   WriteModeSchema,
 } from "../schema/mod.ts";
 import { parseOption } from "../schema/option.ts";
+
+/** Compile-time assertion that fails when a boolean type is not `true`. */
+type AssertTrue<T extends true> = T;
+
+/** Bidirectional assignability check used to catch schema/type drift. */
+type IsEquivalent<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
 /**
  * Layer that identified one storage planning problem.

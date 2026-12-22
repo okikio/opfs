@@ -2,7 +2,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { Buffer } from "node:buffer";
 import { argv } from "node:process";
-import { encodeLzo1x } from "#src/codec/lzo.ts";
+import { encodeLzo1x } from "#src/codec/lzo/mod.ts";
 import { observe } from "../codec.ts";
 import { lzoCases } from "./cases.ts";
 

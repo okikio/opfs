@@ -1,9 +1,12 @@
 /** Independent BZh1 block preparation in one imported shared Wasm memory. @module */
+import type { WorkerMessageScope } from "../../worker/request.ts";
 import { bzipInputBlockBytes } from "../../codec/bzip/encode.ts";
 import { FormatError } from "../../format/error.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import { bzipBlockRecordBytes, readBzipPreparedBlock } from "../bzip.ts";
 import { createSharedArena, openSharedLane, sharedBuffer, type SharedLaneType } from "./arena.ts";
+
+export type { WorkerMessageScope } from "../../worker/request.ts";
 
 const operation = "opfs_bzip_prepare_block";
 const kind = "bzip-shared-wasm-prepare";
@@ -13,7 +16,6 @@ const published = 1;
 const running = 2;
 const complete = 3;
 
-type ScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
 type Prepare = (
   handle: number,
   input: number,
@@ -72,7 +74,7 @@ function open(lane: WriteLaneType) {
 }
 
 /** Serve one Worker lane. Its stack, TLS, and Rust state belong exclusively to this endpoint. */
-export function serveSharedBzipWriteWorker(scope: ScopeType): () => void {
+export function serveSharedBzipWriteWorker(scope: WorkerMessageScope): () => void {
   let active: ReturnType<typeof open> | undefined;
   const receive = ({ data }: MessageEvent<RequestType>) => {
     if (data?.kind !== kind) return;

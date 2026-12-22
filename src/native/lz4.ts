@@ -7,20 +7,31 @@ import { LZ4_STATUS_BASE } from "./types.ts";
 
 /** Cumulative limits for the foreign frame reader. */
 export interface Lz4FrameLimitsType {
+  /** Maximum compressed input for a decoder or original input for a writer, in bytes. */
   readonly maxSourceBytes?: number;
+  /** Maximum number of bytes the decoder may expand before refusing the input. */
   readonly maxDecodedBytes?: number;
+  /** Maximum working size of one block, in bytes. */
   readonly maxBlockBytes?: number;
+  /** Maximum number of blocks admitted over the whole operation. */
   readonly maxBlocks?: number;
 }
 
 /** One successful span and its cumulative, validated frame metadata. */
 export interface Lz4FrameStepType {
+  /** Number of bytes consumed from the input span offered to this step. Resubmit any unread suffix. */
   readonly read: number;
+  /** Owned bytes produced during this step. A productive step may leave an unread input suffix. */
   readonly bytes: Uint8Array;
+  /** Supply more source on input, continue draining on output, and stop the current session on done. */
   readonly status: "input" | "output" | "done";
+  /** Cumulative decoded bytes, including bytes produced during previous calls. */
   readonly decodedBytes: number;
+  /** Cumulative number of completed blocks. */
   readonly blocks: number;
+  /** Number of blocks with a declared checksum that was checked successfully. */
   readonly verifiedBlocks: number;
+  /** Parsed frame header when enough source bytes have arrived. */
   readonly header?: Lz4HeaderType;
 }
 
@@ -31,7 +42,7 @@ export type Lz4FrameOfferType =
   | (Omit<Lz4FrameStepType, "status"> & { readonly status: "admit"; readonly decodedBlockBytes: number });
 
 /** A descriptor pause carries an optional unsigned ID, including zero. */
-type Lz4DictionaryOfferType<Step> = Omit<Step, "status"> & {
+export type Lz4DictionaryOfferType<Step> = Omit<Step, "status"> & {
   readonly status: "dictionary";
   readonly dictionaryId?: number;
 };
@@ -79,9 +90,11 @@ export interface Lz4FrameDecoderType extends Disposable {
   offer?(input: Uint8Array, capacity: number, final: boolean, grant?: number): Lz4FrameOfferType;
 }
 
+/** Open a bounded decoder for one LZ4 frame. */
 export type CreateLz4FrameDecoder = (limits?: Lz4FrameLimitsType) => Lz4FrameDecoderType;
 /** Limits for one buffered LZ4 frame with a native worker count from one to four. */
 export interface Lz4ParallelFrameOptionsType extends Lz4FrameLimitsType {
+  /** Maximum native workers the operation may use. */
   readonly workers?: number;
 }
 
@@ -94,6 +107,7 @@ export type ReadLz4FrameParallel = (
 
 /** Limits across every member of one foreign LZ4 sequence. */
 export interface Lz4SequenceLimitsType extends Lz4FrameLimitsType {
+  /** Maximum number of frames admitted across this input sequence. */
   readonly maxFrames?: number;
   /** Admit legacy members and use receipts with a separate legacy frame count. */
   readonly allowLegacy?: boolean;
@@ -101,13 +115,19 @@ export interface Lz4SequenceLimitsType extends Lz4FrameLimitsType {
 
 /** Progress in one successful span and counts from complete sequence members. */
 export interface Lz4SequenceStepType extends Omit<Lz4FrameStepType, "header"> {
+  /** Number of ordinary frames completely consumed. */
   readonly frames: number;
+  /** Number of ordinary frames whose declared content checksum matched. */
   readonly verifiedFrames: number;
+  /** Number of legacy frames consumed when mixed-frame decoding is enabled. */
   readonly legacyFrames?: number;
+  /** Number of skippable frames consumed from the sequence. */
   readonly skippedFrames: number;
+  /** Payload bytes skipped across skippable frames. */
   readonly skippedBytes: number;
 }
 
+/** A sequence step may return progress, request a named dictionary, or pause at decoded-block admission. */
 export type Lz4SequenceOfferType =
   | Lz4SequenceStepType
   | Lz4DictionaryOfferType<Lz4SequenceStepType>
@@ -117,9 +137,11 @@ export type Lz4SequenceOfferType =
 export interface Lz4SequenceSessionType extends Disposable {
   /** Present when the native artifact supports dictionary selection. */
   readonly dictionary?: Lz4DictionarySessionType;
+  /** Offer input with an optional decoded-block grant. An admission reply asks for a new grant before decoding. */
   offer(input: Uint8Array, capacity: number, final: boolean, grant?: number): Lz4SequenceOfferType;
 }
 
+/** Open a bounded decoder for concatenated and skippable LZ4 frames. */
 export type CreateLz4SequenceSession = (limits?: Lz4SequenceLimitsType) => Lz4SequenceSessionType;
 
 export const lz4SequenceOfferBytes = 40;
@@ -127,7 +149,7 @@ export const lz4MixedSequenceOfferBytes = lz4SequenceOfferBytes + Uint32Array.BY
 
 export function admitLz4Sequence(
   limits: Lz4SequenceLimitsType = {},
-): readonly [source: number, decoded: number, block: number, blocks: number, frames: number] {
+): Lz4SequenceLimitsArgs {
   const frames = limits.maxFrames ?? 4096;
   if (!Number.isInteger(frames) || frames < 0 || frames > 0xffff_ffff) {
     throw new RangeError("Invalid LZ4 sequence frame limit.");
@@ -149,7 +171,7 @@ export function admitLz4Grant(grant: number | undefined, maximum = LZ4_BLOCK_MAX
 export function admitLz4Frame(
   limits: Lz4FrameLimitsType = {},
   maximum = LZ4_BLOCK_MAXIMUM,
-): readonly [source: number, decoded: number, block: number, blocks: number] {
+): Lz4FrameLimitsArgs {
   const counts = [
     limits.maxSourceBytes ?? 64 * 1024 * 1024,
     limits.maxDecodedBytes ?? 64 * 1024 * 1024,
@@ -379,20 +401,29 @@ export type Lz4WriterLimitsType = Pick<
 
 /** A successful span and cumulative work from the native writer. */
 export interface Lz4WriteStepType {
+  /** Number of bytes consumed from the input span offered to this step. Resubmit any unread suffix. */
   readonly read: number;
+  /** Owned bytes produced during this step. A productive step may leave an unread input suffix. */
   readonly bytes: Uint8Array;
+  /** Supply more source on input, continue draining on output, and stop the current session on done. */
   readonly status: "input" | "output" | "done";
+  /** Cumulative bytes consumed by this session, including format framing on decode. */
   readonly inputBytes: number;
+  /** Cumulative bytes produced by this session. */
   readonly outputBytes: number;
+  /** Number of blocks written with LZ4 compressed payloads. */
   readonly compressedBlocks: number;
+  /** Number of blocks written as literal payloads. */
   readonly storedBlocks: number;
 }
 
 /** An owned writer. Keep the final flag when resubmitting an unconsumed suffix. */
 export interface Lz4WriterSessionType extends Disposable {
+  /** Advance the writer within the output capacity, in bytes. Preserve finality when offering an unread suffix. */
   step(input: Uint8Array, capacity: number, final: boolean): Lz4WriteStepType;
 }
 
+/** Open an incremental modern LZ4 frame writer. */
 export type CreateLz4Writer = (limits?: Lz4WriterLimitsType) => Lz4WriterSessionType;
 
 /** Legacy framing accepts cumulative limits and uses the format's fixed block size. */
@@ -400,12 +431,13 @@ export type Lz4LegacyWriterLimitsType = Pick<
   Lz4WriterLimitsType,
   "maxSourceBytes" | "maxDecodedBytes" | "maxOutputBytes" | "maxBlocks"
 >;
+/** Open an incremental legacy LZ4 frame writer with the legacy block layout. */
 export type CreateLegacyLz4Writer = (limits?: Lz4LegacyWriterLimitsType) => Lz4WriterSessionType;
 
 /** Admit the fixed legacy magic and the limits sent to each host. */
 export function admitLegacyLz4Writer(
   limits: Lz4LegacyWriterLimitsType = {},
-): readonly [input: number, output: number, blocks: number] {
+): Lz4LegacyWriteArgs {
   const counts = lz4WriterBudgets(limits);
   if (counts[1] < 4) throw new FormatError("budget-exceeded", "Legacy LZ4 magic exceeds its work budget.");
   return counts;
@@ -429,15 +461,7 @@ export type CreateLz4DictionaryWriter = (
 
 /** Encode the optional ID separately from the preset bytes. A present ID may be zero. */
 export function admitLz4DictionaryWriter(limits: Lz4WriterLimitsType, dictionary: Lz4WriteDictionaryType): {
-  limits: readonly [
-    input: number,
-    output: number,
-    block: number,
-    blocks: number,
-    flags: number,
-    size: number,
-    dictionaryId: number,
-  ];
+  limits: Lz4DictionaryWriteArgs;
   bytes: Uint8Array;
 } {
   const [input, output, block, blocks, flags, size] = admitLz4Writer(limits);
@@ -477,7 +501,7 @@ export const lz4WriteReceiptBytes = 24;
 /** Convert writer options into the fixed C ABI arguments, without truncating counts. */
 export function admitLz4Writer(
   limits: Lz4WriterLimitsType = {},
-): readonly [input: number, output: number, block: number, blocks: number, flags: number, size: number] {
+): Lz4WriteArgs {
   const {
     blockBytes = 65536,
     strategy = "fast",
@@ -551,9 +575,11 @@ export type WriteLz4FrameParallel = (
 
 /** Cumulative source limits and one to four workers for a complete legacy frame. */
 export interface Lz4LegacyParallelWriterOptionsType extends Omit<Lz4LegacyWriterLimitsType, "maxOutputBytes"> {
+  /** Maximum native workers the operation may use. */
   readonly workers?: number;
 }
 
+/** Compress independent legacy blocks with native threads and emit them in input order. */
 export type WriteLegacyLz4FrameParallel = (
   input: Uint8Array,
   capacity: number,
@@ -622,3 +648,39 @@ export function lz4ParallelWrite(
   ) throw new TypeError("Invalid native LZ4 buffered writer receipt.");
   return { ...step, status: step.status };
 }
+
+/** Unsigned byte budgets for compressed input, decoded output and one decoded block, followed by the block count. */
+export type Lz4FrameLimitsArgs = readonly [source: number, decoded: number, block: number, blocks: number];
+
+/** Frame decoder budgets followed by the maximum number of concatenated frames. */
+export type Lz4SequenceLimitsArgs = readonly [
+  source: number,
+  decoded: number,
+  block: number,
+  blocks: number,
+  frames: number,
+];
+
+/** Legacy writer input and output byte budgets and maximum number of blocks. */
+export type Lz4LegacyWriteArgs = readonly [input: number, output: number, blocks: number];
+
+/** Writer byte and block budgets, followed by ABI option bits and the declared content size. */
+export type Lz4WriteArgs = readonly [
+  input: number,
+  output: number,
+  block: number,
+  blocks: number,
+  flags: number,
+  size: number,
+];
+
+/** Frame writer arguments followed by the preset ID. The flags indicate whether the ID is present. */
+export type Lz4DictionaryWriteArgs = readonly [
+  input: number,
+  output: number,
+  block: number,
+  blocks: number,
+  flags: number,
+  size: number,
+  dictionaryId: number,
+];

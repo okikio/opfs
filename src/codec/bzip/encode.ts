@@ -24,9 +24,13 @@ interface WorkType {
 
 /** One complete block's canonical symbols. The preparation storage stays owned by the encoder. */
 export interface BzipEncodedBlockType {
+  /** Index of the original rotation in the sorted block. */
   readonly origin: number;
+  /** CRC of the original uncompressed block. */
   readonly checksum: number;
+  /** Byte values used by the transformed and run-coded block. */
   readonly alphabet: Uint8Array;
+  /** Move-to-front and run symbols consumed by the Huffman writer. */
   readonly symbols: Uint16Array;
 }
 

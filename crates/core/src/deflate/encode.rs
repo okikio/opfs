@@ -332,6 +332,8 @@ impl<'a> FixedEncoder<'a> {
         Self::new_zlib_prepared(scratch, positions, adler32(dictionary, 1), suffix, limits)
     }
 
+    /// Open a zlib writer with a validated preset. The complete dictionary ID is
+    /// written to the wrapper while only its retained history enters match state.
     pub(super) fn new_zlib_prepared(
         scratch: &'a mut [u8],
         positions: &'a mut [u16],
@@ -417,6 +419,7 @@ impl Writer {
     }
 
     #[cfg(feature = "alloc")]
+    /// Drain pending packed bytes first so output pressure never re-encodes a block.
     pub(super) fn step_fixed(
         &mut self,
         scratch: &mut [u8],

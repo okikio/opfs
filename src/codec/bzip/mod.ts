@@ -809,3 +809,7 @@ export type { BzipEncodeResultType, BzipEncoderOptionsType, BzipEncoderType } fr
 
 export { serveBzipWriteWorker } from "./write-worker.ts";
 export type { BzipWriteWorkerOptionsType } from "./write-worker.ts";
+
+export type { WorkerMessageScope } from "../../worker/request.ts";
+export type { BzipReadWorkerOptionsType } from "./worker.ts";
+export type { BzipWritePoolOptionsType } from "./write-worker.ts";

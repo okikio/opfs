@@ -2,7 +2,7 @@
 import { deepEqual, equal } from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { it } from "node:test";
-import { openLzip, writeLzip } from "#src/archive/lzip.ts";
+import { openLzip, writeLzip } from "#src/archive/lzip/mod.ts";
 import { createByteSource } from "#src/source.ts";
 import { readFile } from "node:fs/promises";
 import { randomBytes } from "#tests/fixtures/codec.ts";

@@ -31,7 +31,9 @@ export function adler32(bytes: Uint8Array, state: number): number {
 
 /** The whole-dictionary identifier and the only bytes a DEFLATE window can reference. */
 export interface ZlibDictionaryType {
+  /** Adler-32 of the complete preset dictionary, including bytes outside the retained history window. */
   readonly id: number;
+  /** Owned suffix of the preset dictionary, limited to the DEFLATE history window. */
   readonly history: Uint8Array<ArrayBuffer>;
 }
 

@@ -1,5 +1,5 @@
 /** Select an installed-style Wasm delivery before calling the same archive API in a page or Worker. @module */
-import { readLzipBuffered, writeLzip } from "#src/archive/lzip.ts";
+import { readLzipBuffered, writeLzip } from "#src/archive/lzip/mod.ts";
 import { createEmbeddedWasmNative, type WasmVariantType } from "#src/native/embedded.ts";
 import { createRawEmbeddedWasmNative } from "#src/native/embedded-raw.ts";
 import { createWasmNative } from "#src/native/wasm.ts";

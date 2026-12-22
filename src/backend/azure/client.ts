@@ -397,6 +397,7 @@ class Client implements AzureClient {
     let dispatched = false;
     let response: Response;
     try {
+      // Track dispatch separately from the response. Retrying an uncertain commit can publish a second version.
       response = await this.#send({ ...options, retry: false }, () => {
         dispatched = true;
       });

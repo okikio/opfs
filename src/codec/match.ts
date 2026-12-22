@@ -60,8 +60,11 @@ function hash(bytes: Uint8Array, at: number, shift: number): number {
 
 /** A fixed block starts at a local byte boundary and carries its unpadded final bits. */
 export interface FixedCandidateType {
+  /** Owned bytes containing the candidate fixed-Huffman encoding. */
   readonly bytes: Uint8Array<ArrayBuffer>;
+  /** Residual bits from the candidate, to be emitted into the enclosing bit stream. */
   readonly tail: number;
+  /** Number of valid residual bits in the tail. */
   readonly width: number;
 }
 

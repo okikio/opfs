@@ -1,5 +1,9 @@
 # Preview a 7z archive
 
+A 7z file stores compressed byte streams alongside an index that names its files. A coder transforms one stream, for
+example by reversing LZMA compression. A 7z folder describes that chain of transformations. A solid folder packs several
+files into the same compressed stream, so reading one of them can require decoding other bytes first.
+
 ```ts
 import { createBlobSource } from "@okikio/opfs/source";
 import { createFormatLedger, openSeven } from "@okikio/opfs/archive/seven";
@@ -45,6 +49,40 @@ the signature's `start` and outer `next` checks and from all file payload checks
 by a member's `verify: false`. Encrypted or recursively encoded headers, additional streams, external metadata,
 unsupported file properties, alternative coders, SFX prefixes, concatenation and bytes after the declared next header
 are refused. This is a strict subset of 7z, not a general 7-Zip replacement.
+
+## Read an S3 archive as a filesystem
+
+An S3 object can supply the same range reads as an in-memory Blob. Opening its byte source captures the object's size
+and revision. The archive reads its index on that snapshot, and the archive adapter validates the names before exposing
+paths. The application keeps ownership of the S3 client. Close the returned filesystem to release the adapter it owns.
+
+```ts
+import { createFileSystem } from "@okikio/opfs";
+import { createArchiveAdapter } from "@okikio/opfs/adapter/archive";
+import { openSeven } from "@okikio/opfs/archive/seven";
+import type { S3Client } from "@okikio/opfs/s3";
+import { openObjectSource } from "@okikio/opfs/source";
+
+export async function openSevenFileSystem(client: S3Client, key: string, signal?: AbortSignal) {
+  const options = signal === undefined ? {} : { signal };
+  const source = await openObjectSource(client, key, options);
+  const archive = await openSeven(source, options);
+  const adapter = createArchiveAdapter(
+    "7z",
+    archive.entries,
+    async (entry, range) => (await archive.read(entry.id, range)).bytes,
+  );
+  return createFileSystem(adapter, { disposeAdapter: true });
+}
+```
+
+With your configured client, open the archive using `await using files = await openSevenFileSystem(client, "files.7z")`.
+Read a path using `await files.readFile("/folder/first.bin")`. Mutations are refused. If the provider rejects a later
+request because the revision changed, reopen the archive to capture a fresh index.
+
+Use the direct archive API for duplicate names, unsupported entry kinds or detailed checksum receipts. The filesystem
+returns only the selected bytes. A verified prefix can still read the whole stored member or decode through the end of
+its compressed stream. Set a shared [source budget](../source.md) if the number or size of remote requests matters.
 
 ## Integrity and bounded reads
 

@@ -78,3 +78,8 @@ export async function compileEmbeddedSharedWasm(
   const entry = embedded[variant];
   return await compileSharedWasm(await verifyWasm(entry, decodeWasmText(entry.raw)));
 }
+
+export type { WorkerMessageScope } from "../worker/request.ts";
+
+export type { SharedLz4WorkerOptionsType } from "./shared/lz4.ts";
+export type { XarSelectionType } from "./xar.ts";

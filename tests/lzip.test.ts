@@ -1,7 +1,7 @@
 import { it } from "node:test";
 import { deepEqual, equal, rejects } from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { openLzip, readLzip, readLzipBuffered, writeLzip } from "../src/archive/lzip.ts";
+import { openLzip, readLzip, readLzipBuffered, writeLzip } from "../src/archive/lzip/mod.ts";
 import { createByteSource } from "../src/source.ts";
 
 const combined = Uint8Array.from(

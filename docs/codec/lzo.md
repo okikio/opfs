@@ -27,6 +27,10 @@ been emitted when a bad terminal marker or a truncated block is detected. Use `d
 returned only after validation. The buffered result is capped at 64 MiB. Supply the enclosing format's plaintext size as
 `decodedBytes` when available. Raw LZO1X has no checksum. The enclosing format owns integrity verification.
 
+The synchronous writer borrows the input during the call. Check cancellation before calling it. The caller cannot
+interrupt a synchronous encode already running on the same thread. Use a Worker when the owner must be able to stop
+waiting or terminate the encoder.
+
 ## Verify against liblzo2
 
 The tests retain raw bytes from liblzo2 2.10 and reload those files without a native dependency. To regenerate and

@@ -6,6 +6,8 @@ import type { ByteSource } from "../../source.ts";
 import { SnappyMatchTable } from "./encode.ts";
 import { maskedSnappyCrc, snappyChunkBytes, type SnappyFrameOptionsType } from "./frame.ts";
 
+export type { SnappyFrameOptionsType } from "./frame.ts";
+
 /** Limits apply to plaintext reads and the emitted wire, including framing bytes. */
 export interface SnappyWriteOptionsType extends SnappyFrameOptionsType {
   /** Use `stored` to skip match search. The default chooses compression when it saves bytes. */

@@ -2,43 +2,52 @@
 import type { FfiHostType } from "./ffi.ts";
 
 /** The positional ABI uses fixed-width integers for the offset and span width. */
-type Callback = (context: unknown, offset: bigint, destination: unknown, length: number) => number;
+export type XarReadCallback = (context: unknown, offset: bigint, destination: unknown, length: number) => number;
 
-interface Registration {
+/** A callback registration retained only for the synchronous native call that borrows it. */
+export interface XarCallbackRegistration {
+  /** Native callback address passed to the library for the lifetime of this registration. */
   readonly pointer: unknown;
+  /** Release the native callback registration after the borrowing call returns. */
   close(): void;
 }
 
 /** Deno objects are injected by the caller along with dlopen. */
 export interface DenoXarCallbacks {
+  /** Deno constructor for a synchronous C callback with a u64 offset and u32 byte count. */
   readonly UnsafeCallback?: new (
     definition: { readonly parameters: readonly ["pointer", "u64", "pointer", "u32"]; readonly result: "i32" },
-    callback: Callback,
-  ) => Registration;
+    callback: XarReadCallback,
+  ) => XarCallbackRegistration;
+  /** Deno view over the native destination. Its buffer is only used during the callback. */
   readonly UnsafePointerView?: new (pointer: never) => { getArrayBuffer(length: number): ArrayBuffer };
 }
 
 /** Bun positional calls use a synchronous JSCallback. */
 export interface BunXarCallbacks {
+  /** Bun constructor for the synchronous positional read callback. */
   readonly JSCallback?: new (
-    callback: Callback,
+    callback: XarReadCallback,
     signature: { readonly args: readonly ["ptr", "u64", "ptr", "u32"]; readonly returns: "i32" },
   ) => { readonly ptr: number | null; close(): void };
+  /** Borrow the Bun destination bytes for the callback duration. */
   readonly toArrayBuffer?: (pointer: never, offset: number, length: number) => ArrayBuffer;
 }
 
 /** Node's FFI attaches each callback to the loaded library. */
 export interface NodeXarLibrary {
+  /** Register a synchronous read callback with this Node FFI library and return its address. */
   registerCallback?(
     signature: { readonly arguments: readonly ["pointer", "uint64", "pointer", "uint32"]; readonly return: "int32" },
-    callback: Callback,
+    callback: XarReadCallback,
   ): bigint;
+  /** Release a callback previously registered with this library. */
   unregisterCallback?(pointer: bigint): void;
 }
 
 /** These views remain private to the callback and never reach the source object. */
 export interface XarCallbacksType {
-  register(callback: Callback): Registration;
+  register(callback: XarReadCallback): XarCallbackRegistration;
   write(pointer: unknown, bytes: Uint8Array): void;
 }
 

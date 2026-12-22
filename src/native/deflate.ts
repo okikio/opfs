@@ -107,8 +107,11 @@ export const maxDeflateBlocks = 1_048_576;
 
 /** Cumulative limits for a foreign stream, with byte counts up to 2³²−1. */
 export interface DeflateLimits {
+  /** Maximum compressed input for a decoder or original input for a writer, in bytes. */
   readonly maxSourceBytes?: number;
+  /** Maximum number of bytes the decoder may expand before refusing the input. */
   readonly maxDecodedBytes?: number;
+  /** Maximum number of blocks admitted over the whole operation. */
   readonly maxBlocks?: number;
 }
 
@@ -149,8 +152,11 @@ export const GZIP_MEMBERS = 3;
 
 /** Cumulative limits for a foreign DEFLATE encoder. Byte limits are unsigned 32-bit counts. */
 export interface DeflateEncodeLimits {
+  /** Maximum compressed input for a decoder or original input for a writer, in bytes. */
   readonly maxSourceBytes?: number;
+  /** Maximum number of bytes the operation may produce, including format overhead for writers. */
   readonly maxOutputBytes?: number;
+  /** Maximum number of blocks admitted over the whole operation. */
   readonly maxBlocks?: number;
 }
 

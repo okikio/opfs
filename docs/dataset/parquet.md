@@ -72,9 +72,10 @@ unverified.
 ## Supported framing and checksum scope
 
 The profile accepts one local `PAR1` file with an unencrypted footer and a flat root of REQUIRED or OPTIONAL primitive
-fields. It reads UNCOMPRESSED PLAIN data pages in the original page format or DATA_PAGE_V2. Optional fields use the
-one-bit RLE/bit-packed definition levels that distinguish null from present. There is no repeated/nested row
-reconstruction.
+fields. It reads PLAIN-encoded values from uncompressed or Snappy-compressed data pages in both page versions. PLAIN
+describes how the values are stored before compression. In version 1, Snappy wraps the page body. In version 2, the
+definition levels stay outside the compressed values. Optional fields use one-bit RLE/bit-packed definition levels to
+distinguish null from present. There is no repeated/nested row reconstruction.
 
 A selected row range can cross pages and row groups. The reader scans all page headers in each intersected row group for
 the selected column, checks their declared totals, and reads each overlapping page body completely. It does not decode

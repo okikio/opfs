@@ -1,4 +1,5 @@
 /** Read a buffered XAR member through a dedicated, one-shot Worker. @module */
+import type { WorkerMessageScope } from "../../worker/request.ts";
 import { isBuffer } from "../../bytes.ts";
 import { close } from "../../close.ts";
 import { FormatError, type FormatErrorCodeType } from "../../format/error.ts";
@@ -7,20 +8,26 @@ import { createByteSource } from "../../source.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import type { XarReadType } from "./types.ts";
 
+export type { DedicatedWorkerType, WorkerMessageScope } from "../../worker/request.ts";
+
 const kind = "xar-worker-read";
 const indexKind = "xar-worker-index";
 const controlBytes = Int32Array.BYTES_PER_ELEMENT;
-type ScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
 
 /** The selection is owned by the recipient, including when the input used shared memory. */
 export type XarWorkerSelectionType = Pick<XarReadType, "bytes" | "archived" | "extracted">;
 
 /** A one-shot Worker factory and the transfer mode for the input snapshot. */
 export interface XarWorkerOptionsType {
+  /** Factory for a fresh, trusted dedicated Worker. The operation terminates it. */
   readonly createWorker: () => DedicatedWorkerType;
+  /** Transfer an owned snapshot by default or share a stable input span with the Worker. */
   readonly transport?: "transfer" | "shared";
+  /** Verify declared member checksums when true. Defaults to true. */
   readonly verify?: boolean;
+  /** Maximum time to receive a reply from the Worker, including startup. Defaults to 30 seconds. */
   readonly replyTimeoutMs?: number;
+  /** Optional cancellation signal owned by the caller. */
   readonly signal?: AbortSignal;
 }
 
@@ -29,11 +36,12 @@ export type XarWorkerBackendType =
   | { readonly subtle: SubtleCrypto }
   | {
     readonly openNative: () =>
-      | WorkerNative
-      | Promise<WorkerNative>;
+      | XarWorkerNativeType
+      | Promise<XarWorkerNativeType>;
   };
 
-type WorkerNative = Disposable & { readonly readXar: XarRead; readonly indexXar?: XarIndex };
+/** Initialized native reader owned by the Worker. Indexing is available when the artifact exports it. */
+export type XarWorkerNativeType = Disposable & { readonly readXar: XarRead; readonly indexXar?: XarIndex };
 
 interface ReadType {
   readonly kind: typeof kind;
@@ -53,7 +61,7 @@ type ReplyType =
   | { readonly kind: TaskType["kind"]; readonly error: FormatErrorCodeType | "range" | "worker" };
 
 /** Install a one-shot handler on an exclusive endpoint owned by the caller. */
-export function serveXarWorker(scope: ScopeType, backend: XarWorkerBackendType): () => void {
+export function serveXarWorker(scope: WorkerMessageScope, backend: XarWorkerBackendType): () => void {
   const stop = () => scope.removeEventListener("message", receive);
   const receive = async ({ data }: MessageEvent<JobType>) => {
     if (data?.kind !== kind && data?.kind !== indexKind) return;

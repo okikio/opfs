@@ -554,6 +554,7 @@ class Client implements S3Client {
   ): Promise<T> {
     let response: Response;
     try {
+      // Dispatch starts the interval in which a network error cannot prove that the object stayed unchanged.
       response = await this.#send({ ...options, retry: false }, () => {
         disposition.phase = "unknown";
       });
@@ -567,6 +568,7 @@ class Client implements S3Client {
         const value = await read(response, text, () => {
           disposition.phase = "rejected";
         });
+        // Some S3 completions return an error in a success-status body. The reader must accept the receipt first.
         disposition.phase = "acknowledged";
         return value;
       } catch (error) {

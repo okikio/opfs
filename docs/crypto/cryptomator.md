@@ -150,7 +150,7 @@ Primary references are the pinned official
 [security target](https://github.com/cryptomator/docs/blob/e10cef2459fa320042ac426a9a1f4bf844648071/docs/security/security-target.mdx),
 [RFC 5297](https://www.rfc-editor.org/rfc/rfc5297) and [RFC 4493](https://www.rfc-editor.org/rfc/rfc4493).
 
-The [fixture recipe](../tests/fixtures/cryptomator/README.md) uses released Cryptolib 2.4.0 and PyCryptodome 4.8.0 as
+The [fixture recipe](../../tests/fixtures/cryptomator/README.md) uses released Cryptolib 2.4.0 and PyCryptodome 4.8.0 as
 independent implementations. The offline producer checks every original byte and filename in both directions. It
 preserves the 19 original cases and includes the active dependency digests, licenses and an execution receipt.
 

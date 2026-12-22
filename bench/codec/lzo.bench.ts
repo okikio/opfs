@@ -3,9 +3,9 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { bench, do_not_optimize } from "mitata";
 import { resolve } from "node:path";
 import { env, getBuiltinModule, platform } from "node:process";
-import { type BenchState, report } from "#bench/harness/result.ts";
+import { type BenchState, expectBytes, report } from "#bench/harness/result.ts";
 import { openWasm, wasmVariants } from "#harness/native.ts";
-import { decodeLzo1x, encodeLzo1x } from "#src/codec/lzo.ts";
+import { decodeLzo1x, encodeLzo1x } from "#src/codec/lzo/mod.ts";
 import { createByteSource } from "#src/source.ts";
 import { lzoCases } from "#tests/fixtures/lzo/cases.ts";
 import liblzo from "#tests/fixtures/lzo/liblzo2.json" with { type: "json" };
@@ -78,8 +78,12 @@ if (library) {
   bench("LZO1X C ABI decode / $input", function* (state: BenchState<{ input: InputType }>) {
     const input = state.get("input");
     const source = fixtures[input];
-    const bytes = cases[input].input.length;
+    const expected = cases[input].input;
+    const bytes = expected.length;
     const size = BigInt(source.length), length = BigInt(bytes);
+    const checked = new Uint8Array(bytes);
+    if (read(source, size, checked, length) !== 0) throw new Error(`LZO1X C decode preflight failed for ${input}.`);
+    expectBytes(checked, expected, `LZO1X C decode / ${input}`);
     yield () => {
       const output = new Uint8Array(bytes);
       do_not_optimize(read(source, size, output, length));
@@ -87,9 +91,14 @@ if (library) {
     };
   }).args({ input: Object.keys(fixtures) });
   bench("LZO1X C ABI encode / $input", function* (state: BenchState<{ input: InputType }>) {
-    const { input } = cases[state.get("input")];
+    const name = state.get("input");
+    const { input } = cases[name];
     const capacity = input.length + Math.floor(input.length / 4) + 8;
     const size = BigInt(input.length), length = BigInt(capacity);
+    const checked = new Uint8Array(capacity);
+    const written = write(input, size, checked, length);
+    if (written < 3 || written > capacity) throw new Error(`LZO1X C encode preflight failed for ${name}.`);
+    expectBytes(checked.subarray(0, written), encodeLzo1x(input), `LZO1X C encode / ${name}`);
     yield () => {
       const output = new Uint8Array(capacity);
       const written = write(input, size, output, length);

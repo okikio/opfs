@@ -1,8 +1,7 @@
 /** Owns sequential shared-memory request spans and the lifetime of their dedicated Worker. @module */
+import type { WorkerMessageScope } from "../../worker/request.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import { createSharedArena, sharedBuffer, type SharedLaneType } from "./arena.ts";
-
-export type SharedStreamScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
 
 export interface SharedStreamLaneType extends SharedLaneType {
   readonly input: number;
@@ -52,7 +51,7 @@ export function createStreamLane(
 
 /** A reply publishes exactly one status and receipt. The caller waits before reusing the input span. */
 export function serveSharedStream<Lane extends SharedStreamLaneType>(
-  scope: SharedStreamScopeType,
+  scope: WorkerMessageScope,
   kind: string,
   open: (lane: Lane) => {
     step(span: StreamSpanType): number;

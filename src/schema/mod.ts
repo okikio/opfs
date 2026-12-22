@@ -411,7 +411,7 @@ export const DirectoryRecordSchema: z.ZodType<DirectoryRecordType, DirectoryReco
   .refine(recordIdentity, "Record path, parent and name must agree.");
 
 /**
- * One directory row of a record-store adapter (RxDB, unstorage, db0 or Drizzle). `path`, `parent` and
+ * One directory row of a record-store adapter (RxDB, unstorage or db0). `path`, `parent` and
  * `name` must agree, so a hostile row cannot claim one path and list under another.
  */
 export type DirectoryRecordType = import("./types.ts").DirectoryRecordType;

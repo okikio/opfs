@@ -1,6 +1,6 @@
 import type { Adapter } from "../adapter/definition.ts";
 import type { ZipArchive, ZipReadOptionsType } from "../archive/zip/mod.ts";
-import { createArchiveAdapter } from "./tree.ts";
+import { createArchiveAdapter } from "../adapter/archive.ts";
 
 /** Each filesystem read has finite archive limits. No streaming claim is made for buffered results. */
 export interface ZipViewOptionsType extends

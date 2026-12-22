@@ -1,5 +1,6 @@
 /** Decode independently indexed Lzip members in one imported Wasm memory. @module */
-import { openLzip } from "../../archive/lzip.ts";
+import type { WorkerMessageScope } from "../../worker/request.ts";
+import { openLzip } from "../../archive/lzip/mod.ts";
 import { raceAbort } from "../../cancellation.ts";
 import { close } from "../../close.ts";
 import { createChildLedger, FormatBudget, type FormatLimitsType } from "../../format/budget.ts";
@@ -9,7 +10,9 @@ import type { DedicatedWorkerType } from "../../worker/request.ts";
 import { checkLzipStatus, lzipBufferedBytes } from "../lzip.ts";
 import { createSharedArena, openSharedLane } from "./arena.ts";
 import { sharedInitialBytes, sharedMaximumBytes } from "./memory.ts";
-import { createStreamLane, openSharedStream, serveSharedStream, type SharedStreamScopeType } from "./stream.ts";
+import { createStreamLane, openSharedStream, serveSharedStream } from "./stream.ts";
+
+export type { DedicatedWorkerType, WorkerMessageScope } from "../../worker/request.ts";
 
 const kind = "lzip-shared-member";
 const operation = "opfs_lzip_member";
@@ -34,7 +37,7 @@ export interface SharedLzipOptionsType extends FormatLimitsType {
 type Decode = (source: number, sourceBytes: number, output: number, outputBytes: number) => number;
 
 /** Serve sequential complete members in one lane with an exclusive stack and output range. */
-export function serveSharedLzipWorker(scope: SharedStreamScopeType): () => void {
+export function serveSharedLzipWorker(scope: WorkerMessageScope): () => void {
   return serveSharedStream(scope, kind, (lane) => {
     const decode = openSharedLane(lane, operation)[operation] as Decode;
     return {

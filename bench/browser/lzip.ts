@@ -1,7 +1,7 @@
 /** Measure complete in-browser Lzip writes, including shared arena and Worker teardown. @module */
 import { bench, do_not_optimize, run } from "mitata";
 import type { BenchState } from "#bench/harness/result.ts";
-import { writeLzip, writeLzipWorkers } from "#src/archive/lzip.ts";
+import { writeLzip, writeLzipWorkers } from "#src/archive/lzip/mod.ts";
 import { createRawEmbeddedWasmNative } from "#src/native/embedded-raw.ts";
 import { compileEmbeddedSharedWasm, writeSharedLzip } from "#src/native/shared.ts";
 import { createByteSource } from "#src/source.ts";

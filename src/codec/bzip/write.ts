@@ -16,7 +16,9 @@ import {
 
 import { type BzipWriteWorkerOptionsType, openBzipWriteWorker } from "./write-worker.ts";
 
+/** Streaming encoding policy, cancellation, and work limits for a BZip2 stream. */
 export interface BzipEncoderOptionsType extends FormatLimitsType {
+  /** Optional cancellation signal owned by the caller. */
   readonly signal?: AbortSignal;
   /** The portable writer is the default. Native writing requires an explicit binding. */
   readonly encoderBackend?: "portable" | "native";
@@ -40,18 +42,25 @@ export interface BzipEncoderOptionsType extends FormatLimitsType {
   readonly yield?: () => Promise<void>;
 }
 
+/** Terminal status and work measured by the BZip2 encoder. */
 export interface BzipEncodeResultType {
+  /** Complete after the stream trailer has been emitted, or cancelled after a caller stops consumption. */
   readonly status: "complete" | "cancelled";
+  /** Cumulative number of completed blocks. */
   readonly blocks: number;
+  /** Cumulative algorithm work measured in implementation work units. */
   readonly steps: number;
   /** Peak simultaneous native preparations when nativeWorkers is selected. */
   readonly lanes?: number;
   /** Admitted typed scratch for the member, including the current source and output spans. */
   readonly memoryBytes: number;
+  /** Measured work accumulated by the operation, including any work before cancellation. */
   readonly work: FormatWorkType;
 }
 
+/** A BZip2 output stream and its independent terminal result. */
 export interface BzipEncoderType {
+  /** Stream of output bytes. Cancelling the stream stops the operation. */
   readonly stream: ReadableStream<Uint8Array>;
   /** Completion includes final member CRC and padding. Cancellation waits for the active borrowed callback. */
   readonly finished: Promise<BzipEncodeResultType>;

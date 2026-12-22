@@ -13,6 +13,10 @@ import { createNativeTink } from "../../../src/crypto/tink/mod.ts";
 import type { FetchType } from "../../../src/client/request.ts";
 import type { TusClientOptionsType } from "../../../src/transfer/tus.ts";
 import type { TransferCheckpointType } from "../../../src/transfer/mod.ts";
+import { decodeBase64 } from "@std/encoding/base64";
+import { createS3Client, type S3Client } from "#src/backend/s3/client.ts";
+import type { FileSystem } from "#src/filesystem/mod.ts";
+import seven from "../seven/independent.json" with { type: "json" };
 
 /** Frozen Python-stdlib ZIP is an independent container oracle, not a candidate-writer round trip. */
 function zip(): Uint8Array {
@@ -76,6 +80,54 @@ export async function archive(preview: (blob: Blob, signal?: AbortSignal) => Pro
     const bytes = await preview(blob, signal);
     deepStrictEqual(bytes, new Uint8Array(4096).fill(90));
   });
+}
+
+/** Exercise the documented archive adapter with a revision-bound S3 transport and independent COPY bytes. */
+export async function sevenFileSystem(
+  open: (client: S3Client, key: string, signal?: AbortSignal) => Promise<FileSystem>,
+): Promise<void> {
+  const archive = new Uint8Array(decodeBase64(seven.copy.archive));
+  const revision = '"fixture"';
+  let changed = false;
+  const ranges: [number, number][] = [];
+  const client = createS3Client({
+    endpoint: "https://s3.example.invalid",
+    bucket: "examples",
+    region: "us-east-1",
+    credentials: { accessKeyId: "fixture", secretAccessKey: "fixture" },
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      if (request.method === "HEAD") {
+        return new Response(null, { headers: { "content-length": String(archive.length), etag: revision } });
+      }
+      equal(request.method, "GET");
+      equal(request.headers.get("if-match"), revision);
+      if (changed) return new Response(null, { status: 412 });
+      const range = /^bytes=(\d+)-(\d+)$/u.exec(request.headers.get("range") ?? "");
+      ok(range, "the archive requests bounded ranges");
+      const first = Number(range[1]), last = Number(range[2]);
+      ranges.push([first, last]);
+      return new Response(archive.slice(first, last + 1), {
+        status: 206,
+        headers: {
+          "content-length": String(last - first + 1),
+          "content-range": `bytes ${first}-${last}/${archive.length}`,
+          etag: revision,
+        },
+      });
+    },
+  });
+  await using files = await open(client, "example.7z");
+  const original = seven.copy.entries.find((entry) => entry.name === "folder/first.bin");
+  ok(original);
+  deepStrictEqual(await files.readFile("/folder/first.bin"), decodeBase64(original.body));
+  ok(ranges.length > 0);
+  ok(ranges.every(([first, last]) => last - first + 1 < archive.length));
+  const beforeWrite = ranges.length;
+  await rejects(files.writeFile("/a.txt", "read-only"), { code: "not-supported" });
+  equal(ranges.length, beforeWrite, "refuse mutation without dispatching an archive read");
+  changed = true;
+  await rejects(files.readFile("/folder/first.bin"));
 }
 
 export async function encrypted(

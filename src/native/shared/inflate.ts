@@ -1,4 +1,5 @@
 /** Stream one verified DEFLATE sequence through a dedicated Worker and imported Wasm memory. @module */
+import type { WorkerMessageScope } from "../../worker/request.ts";
 import { decompressDeflate, type OpenRemoteDeflateType } from "../../codec/inflate.ts";
 import type { CompressionOptionsType } from "../../codec/native.ts";
 import type { DedicatedWorkerType } from "../../worker/request.ts";
@@ -12,17 +13,16 @@ import {
   GZIP_MEMBERS,
 } from "../deflate.ts";
 import { createSharedArena, openSharedLane, sharedBuffer } from "./arena.ts";
-import {
-  createStreamLane,
-  openSharedStream,
-  serveSharedStream,
-  type SharedStreamLaneType,
-  type SharedStreamScopeType,
-} from "./stream.ts";
+import { createStreamLane, openSharedStream, serveSharedStream, type SharedStreamLaneType } from "./stream.ts";
+
+export type { DedicatedWorkerType, WorkerMessageScope } from "../../worker/request.ts";
+
+export type { DeflateFormat } from "../deflate.ts";
 
 const operation = "opfs_deflate_step";
 const kind = "deflate-read";
 
+/** Shared Wasm lane and decode budgets for a bounded buffered DEFLATE operation. */
 export interface SharedDeflateReadOptionsType
   extends Omit<CompressionOptionsType, "native" | "parallelDeflate" | "compressionStrategy" | "portableCompression"> {
   /** A compiled scalar or SIMD artifact that imports shared memory. Each stream owns its arena. */
@@ -88,7 +88,7 @@ function openLane(lane: LaneType) {
 }
 
 /** Serve one sequential raw DEFLATE, zlib or gzip stream on a trusted, dedicated Worker. */
-export function serveSharedDeflateWorker(scope: SharedStreamScopeType): () => void {
+export function serveSharedDeflateWorker(scope: WorkerMessageScope): () => void {
   return serveSharedStream(scope, kind, openLane);
 }
 

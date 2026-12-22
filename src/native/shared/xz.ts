@@ -1,19 +1,26 @@
 /** Bounded, verified XZ range reads sharing one imported Wasm memory. @module */
+import type { WorkerMessageScope } from "../../worker/request.ts";
 import { close } from "../../close.ts";
 import { FormatError } from "../../format/error.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import { admitXz, checkXzStatus, maxXzBufferedOutputBytes } from "../xz.ts";
 import { createSharedArena, openSharedLane, sharedBuffer, type SharedLaneType } from "./arena.ts";
 
+export type { DedicatedWorkerType, WorkerMessageScope } from "../../worker/request.ts";
+
 const operation = "opfs_xz_read";
 const maxRanges = 4;
 type Read = (input: number, length: number, offset: bigint, output: number, capacity: number) => number;
 
+/** A range in the uncompressed XZ stream. */
 export interface XzRangeType {
+  /** Zero-based byte offset in the decoded member or stream. */
   readonly offset: number;
+  /** Number of decoded bytes to return after the offset. */
   readonly length: number;
 }
 
+/** A compiled imported-memory kernel, Worker factory and cancellation policy for XZ ranges. */
 export interface SharedXzOptionsType {
   /** Compiled scalar or SIMD module that imports shared memory. */
   readonly module: WebAssembly.Module;
@@ -21,6 +28,7 @@ export interface SharedXzOptionsType {
   readonly createWorker: () => DedicatedWorkerType;
   /** Time from posting a range until its verified reply. Defaults to 30 seconds. */
   readonly replyTimeoutMs?: number;
+  /** Optional cancellation signal owned by the caller. */
   readonly signal?: AbortSignal;
 }
 
@@ -40,10 +48,8 @@ interface ReplyType {
   readonly status?: number;
 }
 
-type ScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
-
 /** Install a one-shot XZ service on a Worker that trusts its dedicated owner and Wasm module. */
-export function serveSharedXzWorker(scope: ScopeType): () => void {
+export function serveSharedXzWorker(scope: WorkerMessageScope): () => void {
   const stop = () => scope.removeEventListener("message", receive);
   const receive = ({ data }: MessageEvent<JobType>) => {
     if (data?.kind !== "xz-range") return;

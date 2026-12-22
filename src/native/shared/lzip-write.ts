@@ -1,11 +1,14 @@
 /** Write independent Lzip members in disjoint Worker lanes of one Wasm memory. @module */
-import { type LzipWorkerOptionsType, writeOrderedLzip } from "../../archive/lzip-ordered.ts";
+import type { WorkerMessageScope } from "../../worker/request.ts";
+import { type LzipWorkerOptionsType, writeOrderedLzip } from "../../archive/lzip/order.ts";
 import { FormatError } from "../../format/error.ts";
 import type { ByteSource } from "../../source.ts";
 import { checkLzipWriteStatus, checkLzipWritten, lzipMinimumBytes, lzipWriteCapacity } from "../lzip.ts";
 import { createSharedArena, openSharedLane } from "./arena.ts";
 import { sharedInitialBytes, sharedMaximumBytes } from "./memory.ts";
-import { createStreamLane, openSharedStream, serveSharedStream, type SharedStreamScopeType } from "./stream.ts";
+import { createStreamLane, openSharedStream, serveSharedStream } from "./stream.ts";
+
+export type { WorkerMessageScope } from "../../worker/request.ts";
 
 const kind = "lzip-shared-write-member";
 const operation = "opfs_lzip_write_member";
@@ -13,6 +16,7 @@ const operation = "opfs_lzip_write_member";
 // probability models. Leave the rest for alignment and allocator metadata.
 const scratchBytes = 256 << 10;
 
+/** Lzip member partition and Worker policy for the shared-memory encoder. */
 export interface SharedLzipWriteOptionsType extends LzipWorkerOptionsType {
   /** Compiled scalar or SIMD artifact that imports shared linear memory. */
   readonly module: WebAssembly.Module;
@@ -21,7 +25,7 @@ export interface SharedLzipWriteOptionsType extends LzipWorkerOptionsType {
 type Write = (input: number, length: number, output: number, capacity: number) => number;
 
 /** Serve successive complete members in one exclusive stack and request span. */
-export function serveSharedLzipWriteWorker(scope: SharedStreamScopeType): () => void {
+export function serveSharedLzipWriteWorker(scope: WorkerMessageScope): () => void {
   return serveSharedStream(scope, kind, (lane) => {
     const write = openSharedLane(lane, operation)[operation] as Write;
     return {

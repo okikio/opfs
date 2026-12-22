@@ -7,16 +7,23 @@ import { toHex } from "./mod.ts";
 
 /** A buffered selection and the independent integrity status of each scope. */
 export interface XarSelectionType {
+  /** Owned selection of the decoded member. */
   readonly bytes: Uint8Array<ArrayBuffer>;
+  /** Compressed payload bytes the selection read. */
   readonly packedBytes: number;
+  /** Uncompressed payload bytes decoded, including bytes outside the returned range. */
   readonly decodedBytes: number;
+  /** Verification evidence for the stored member payload. */
   readonly archived: XarChecksumStatusType;
+  /** Verification evidence for the decoded member payload. */
   readonly extracted: XarChecksumStatusType;
 }
 
 /** Explicitly select an extended attribute instead of the file body. */
 export interface XarTargetOptionsType {
+  /** Verify declared member checksums when true. Defaults to true. */
   readonly verify?: boolean;
+  /** Name of an extended attribute to read in place of the main payload. */
   readonly attribute?: string;
 }
 
@@ -122,9 +129,13 @@ export function xarFlags(verify: boolean | undefined, attributes: boolean): numb
 
 /** One member range in a native batch. Results follow this request order. */
 export interface XarBatchItemType {
+  /** Archive path used to select the member. */
   readonly path: string;
+  /** Name of an extended attribute to read in place of the main payload. */
   readonly attribute?: string;
+  /** Zero-based byte offset in the decoded member or stream. */
   readonly offset: number;
+  /** Number of decoded bytes to return after the offset. */
   readonly length: number;
 }
 
@@ -227,11 +238,14 @@ export function xarBatchSelections(
 
 /** Verified buffered TOC metadata, independent of subsequent member reads. */
 export interface XarIndexType {
+  /** Absolute source offset where the XAR heap begins. */
   readonly heapOffset: number;
+  /** Compressed and decoded byte sizes of the table of contents. */
   readonly toc: {
     readonly checksum: "none" | "sha1" | "sha256" | "sha512";
     readonly status: "not-provided" | "verified";
   };
+  /** Entries described by the decoded table of contents, in archive order. */
   readonly entries: readonly XarEntryType[];
 }
 

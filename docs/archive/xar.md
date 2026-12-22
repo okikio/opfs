@@ -24,6 +24,10 @@ checksummed archive fails clearly. `verifyToc: false` permits inspection with pe
 `read(..., { verify: false })` permits pending member evidence. Code 0 TOCs and members without checksums need no crypto
 capability.
 
+An entry's heap offset is relative to the end of the table of contents. Add the heap start to find the encoded bytes.
+The archived digest covers those bytes before decompression. The extracted digest covers the bytes produced by the
+codec. TOC verification establishes a separate scope and does not verify either member digest.
+
 The default read verifies every provided supported member checksum over its **complete** byte sequence. A 128-byte
 preview can therefore read and hash a whole selected file. It does not read other files. Set `verify: false` explicitly
 when selective stored ranges matter more than complete checksum verification. That result reports provided checksums as

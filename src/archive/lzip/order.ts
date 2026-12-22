@@ -1,11 +1,11 @@
 /** Own input order, output budgets, and the lifetime of Lzip writer lanes. @module */
-import { raceAbort } from "../cancellation.ts";
-import { close } from "../close.ts";
-import { FormatError } from "../format/error.ts";
-import { lzipMinimumBytes, lzipWriteCapacity } from "../native/lzip.ts";
-import type { ByteSource } from "../source.ts";
-import type { DedicatedWorkerType } from "../worker/request.ts";
-import { type LzipWriteOptionsType, openLzipWrite } from "./lzip-write.ts";
+import { raceAbort } from "../../cancellation.ts";
+import { close } from "../../close.ts";
+import { FormatError } from "../../format/error.ts";
+import { lzipMinimumBytes, lzipWriteCapacity } from "../../native/lzip.ts";
+import type { ByteSource } from "../../source.ts";
+import type { DedicatedWorkerType } from "../../worker/request.ts";
+import { type LzipWriteOptionsType, openLzipWrite } from "./write.ts";
 
 /** Shared policy for dedicated Workers that each encode one complete member at a time. */
 export interface LzipWorkerOptionsType extends Omit<LzipWriteOptionsType, "native"> {

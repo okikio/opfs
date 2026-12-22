@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 
-import { serveLzipWriteWorker } from "#src/archive/lzip.ts";
+import { serveLzipWriteWorker } from "#src/archive/lzip/mod.ts";
 import { type LzipDeliveryType, openLzipNative } from "./lzip.ts";
 
 const options = new URL(globalThis.location.href).searchParams;

@@ -1,9 +1,14 @@
 /** Move BZh1 block preparation to a dedicated Worker while the encoder owns member framing. @module */
+import type { WorkerMessageScope } from "../../worker/request.ts";
 import { FormatError } from "../../format/error.ts";
 import { bzipBlockRecordBytes, type BzipBlockWriterType, type CreateBzipBlockWriter } from "../../native/bzip.ts";
 import type { createSharedBzipWriteSlots } from "../../native/shared/bzip-write.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import { BzipBlocks, type BzipEncodedBlockType, bzipInputBlockBytes, bzipTransformCapacity } from "./encode.ts";
+
+export type { WorkerMessageScope } from "../../worker/request.ts";
+
+export type { CreateBzipBlockWriter } from "../../native/bzip.ts";
 
 const kind = "bzip-prepare";
 const controlBytes = Int32Array.BYTES_PER_ELEMENT;
@@ -12,9 +17,8 @@ const published = 1;
 const running = 2;
 const complete = 3;
 
-type ScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
-
-interface WorkerOptionsType {
+/** Lifecycle and concurrency options for BZip2 encoder Workers. */
+export interface BzipWritePoolOptionsType {
   /** Supply a fresh, trusted Worker running the handler for the selected backend. The encoder terminates it. */
   readonly createWorker: () => DedicatedWorkerType;
   /** Maximum concurrent block Workers. Defaults to one, with a ceiling of four. */
@@ -25,7 +29,7 @@ interface WorkerOptionsType {
 
 /** A trusted Worker factory and the transport that matches its entrypoint. */
 export type BzipWriteWorkerOptionsType =
-  & WorkerOptionsType
+  & BzipWritePoolOptionsType
   & (
     | {
       readonly backend?: "portable" | "wasm";
@@ -77,7 +81,7 @@ function control(input: Uint8Array): Int32Array | undefined {
 
 /** Register a block preparer on the encoder's exclusive message endpoint. */
 export function serveBzipWriteWorker(
-  scope: ScopeType,
+  scope: WorkerMessageScope,
   initialize?: () =>
     | { readonly createBzipBlockWriter?: CreateBzipBlockWriter }
     | Promise<{ readonly createBzipBlockWriter?: CreateBzipBlockWriter }>,

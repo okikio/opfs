@@ -351,6 +351,7 @@ class Client implements SwiftClient {
           throw cause;
         }
         try {
+          // A 201 alone is insufficient. The body must be consumed and the returned revision must be usable.
           if (!complete) throw new TypeError("Swift acknowledged before the complete input was consumed.");
           const tag = etag(response.headers.get("etag"));
           if (tag === undefined) throw new TypeError("Swift PUT acknowledgement omitted ETag.");

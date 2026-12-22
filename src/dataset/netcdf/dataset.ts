@@ -102,7 +102,7 @@ export class Dataset implements NetcdfDataset {
       }
       return attribute.values[0]!;
     };
-    let factor = 1, addition = 0;
+    let scaleFactor = 1, addOffset = 0;
     if (scale === "physical") {
       const unsigned = get("_Unsigned");
       if (
@@ -110,8 +110,8 @@ export class Dataset implements NetcdfDataset {
         (unsigned.type !== "char" || unsigned.values.length !== 5 ||
           String.fromCharCode(...unsigned.values).toLowerCase() !== "false")
       ) throw unsupported("netCDF unsigned interpretation is not implemented for physical scaling.");
-      factor = scalar("scale_factor", 1);
-      addition = scalar("add_offset", 0);
+      scaleFactor = scalar("scale_factor", 1);
+      addOffset = scalar("add_offset", 0);
     }
     const sentinelArrays: (readonly number[])[] = [];
     let sentinelCount = 0;
@@ -217,7 +217,8 @@ export class Dataset implements NetcdfDataset {
         const value = numberAt(data, index * width, variable.type);
         undefinedMask[output] =
           missing !== "none" && variable.type !== "char" && (Number.isNaN(value) || sentinels.has(value)) ? 1 : 0;
-        values[output++] = scale === "physical" ? value * factor + addition : value;
+        // Sentinels belong to the stored domain, so apply the physical conversion after testing them.
+        values[output++] = scale === "physical" ? value * scaleFactor + addOffset : value;
       }
     }
     signal?.throwIfAborted();

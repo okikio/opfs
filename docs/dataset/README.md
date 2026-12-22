@@ -2,6 +2,12 @@
 
 Readers for dataset formats. Each one reads ranges from a byte source and does not need a filesystem.
 
+A file footer or index can locate row groups, stripes, or other storage units without loading the whole file. A selected
+column still needs the encoded pages that cover its requested rows. Decompression and interpretation can therefore cost
+more than the returned array. Pass a source with provider-bound stability for remote range reads. The
+[S3-backed 7z example](../archive/seven.md) shows how to obtain that same `ByteSource`. Pass the source to your dataset
+opener and keep the source revision stable across metadata and data reads.
+
 - [Preview Arrow columns without loading the dataset](arrow.md)
 - [Preview BAM alignments without loading the whole file](bam.md)
 - [Preview FITS image values](fits.md)

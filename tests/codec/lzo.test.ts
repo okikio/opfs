@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { concat } from "@std/bytes/concat";
 import { decodeBase64 } from "@std/encoding/base64";
 import { expect } from "@std/expect";
-import { decodeLzo1x, encodeLzo1x, readLzo1x } from "#src/codec/lzo.ts";
+import { decodeLzo1x, encodeLzo1x, readLzo1x } from "#src/codec/lzo/mod.ts";
 import { createByteSource } from "#src/source.ts";
 import { expectBytes } from "../harness/bytes.ts";
 import { lzoCases } from "../fixtures/lzo/cases.ts";

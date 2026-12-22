@@ -3,7 +3,7 @@ import { bench, do_not_optimize } from "mitata";
 import { type BenchState, report } from "#bench/harness/result.ts";
 import { backends } from "#bench/native/backends.ts";
 import { openWasm } from "#harness/native.ts";
-import { writeLzip, writeLzipBuffered } from "#src/archive/lzip.ts";
+import { writeLzip, writeLzipBuffered } from "#src/archive/lzip/mod.ts";
 import { createByteSource } from "#src/source.ts";
 import { randomBytes } from "#tests/fixtures/codec.ts";
 

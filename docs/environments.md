@@ -93,6 +93,27 @@ Use `serveOpfsPort({ mount })` once in the realm that owns OPFS. For each author
 mount for every admitted port. Each session owns its port and follows the same close and expiry rules as a SharedWorker
 session. The SharedWorker convenience API already receives its port from the browser.
 
+```mermaid
+sequenceDiagram
+  participant App as Client application
+  participant Port as Session port
+  participant Host as OPFS host
+  App->>Port: Connect and confirm the fixed mount
+  Port->>Host: Admit session and start its lease
+  App->>Port: Send requests and one-way heartbeats
+  Port->>Host: Run bounded work on the mounted filesystem
+  Host-->>App: Reply with matching request ID
+  alt The client disconnects
+    App->>Port: Close the session
+  else The client disappears
+    Host->>Host: Expire that session's lease
+  end
+  Host->>Host: Retire the port and its pending work
+```
+
+The session port and lease belong to one client. The host and its other ports remain available when a tab closes. A new
+connection gets a new port and lease.
+
 For a dedicated worker, send the port with `worker.postMessage(message, [port])`. In a service worker, check the sending
 client against your application policy before attaching its port. The browser can stop or replace a service worker
 between operations. Reconnect after a lost reply and inspect the stored file before retrying a write.

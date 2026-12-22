@@ -1,4 +1,5 @@
 /** Read buffered XAR members in dedicated lanes of one imported-memory Wasm arena. @module */
+import type { WorkerMessageScope } from "../../worker/request.ts";
 import { serveXarBatchLane } from "../../archive/xar/batch-worker.ts";
 import { close } from "../../close.ts";
 import { FormatError } from "../../format/error.ts";
@@ -19,13 +20,15 @@ import {
 import { createSharedArena, openSharedLane, sharedBuffer, type SharedLaneType } from "./arena.ts";
 import { sharedXarBatchBackend } from "./xar-positional.ts";
 
+export type { DedicatedWorkerType, WorkerMessageScope } from "../../worker/request.ts";
+export type { XarSelectionType } from "../xar.ts";
+
 const operation = "opfs_xar_read";
 const kind = "xar-read";
 const indexKind = "xar-index";
 const indexOperation = "opfs_xar_index";
 const maxLanes = 4;
 const stateBytes = 2 * Int32Array.BYTES_PER_ELEMENT;
-type ScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
 type Read = (
   input: number,
   inputLength: number,
@@ -66,14 +69,19 @@ interface ReplyType {
 
 /** A decoded byte range in one named member. */
 export interface SharedXarRangeType {
+  /** Archive path used to select the member. */
   readonly path: string;
+  /** Name of an extended attribute to read in place of the main payload. */
   readonly attribute?: string;
+  /** Zero-based byte offset in the decoded member or stream. */
   readonly offset: number;
+  /** Number of decoded bytes to return after the offset. */
   readonly length: number;
 }
 
 /** Options for selections from an imported-memory Wasm build. */
 export interface SharedXarOptionsType {
+  /** Compiled kernel that imports shared Wasm memory. Compile it before creating the lanes. */
   readonly module: WebAssembly.Module;
   /** Return a fresh dedicated Worker serving XAR. The read owns termination. */
   readonly createWorker: () => DedicatedWorkerType;
@@ -81,11 +89,12 @@ export interface SharedXarOptionsType {
   readonly verify?: boolean;
   /** Defaults to 30 seconds, including Worker startup. */
   readonly replyTimeoutMs?: number;
+  /** Optional cancellation signal owned by the caller. */
   readonly signal?: AbortSignal;
 }
 
 /** Install a one-shot service on a dedicated Worker that trusts its owner and module. */
-export function serveSharedXarWorker(scope: ScopeType): () => void {
+export function serveSharedXarWorker(scope: WorkerMessageScope): () => void {
   const stopBatch = serveXarBatchLane(scope, sharedXarBatchBackend);
   const stop = () => {
     scope.removeEventListener("message", receive);

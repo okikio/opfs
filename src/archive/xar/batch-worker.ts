@@ -1,4 +1,5 @@
 /** Positional XAR batches use a one-shot Worker and a private port for exact source reads. @module */
+import type { WorkerMessageScope } from "../../worker/request.ts";
 import { isBuffer, isBytes } from "../../bytes.ts";
 import { close } from "../../close.ts";
 import { FormatError, type FormatErrorCodeType } from "../../format/error.ts";
@@ -17,10 +18,13 @@ import {
   type XarWorkerSelectionType,
 } from "./worker.ts";
 
+export type { WorkerMessageScope } from "../../worker/request.ts";
+
+export type { XarBatchReadSource } from "../../native/xar.ts";
+
 const kind = "xar-positional-batch";
 const chunk = 64 * 1024;
 const stateBytes = Int32Array.BYTES_PER_ELEMENT;
-type ScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
 type ErrorType = FormatErrorCodeType | "range" | "worker";
 
 interface JobType {
@@ -220,13 +224,13 @@ async function runBatch(
 }
 
 /** Install the handler on an exclusive dedicated Worker endpoint. */
-export function serveXarBatchWorker(scope: ScopeType, backend: XarBatchWorkerBackendType): () => void {
+export function serveXarBatchWorker(scope: WorkerMessageScope, backend: XarBatchWorkerBackendType): () => void {
   return serveXarBatchLane(scope, () => backend);
 }
 
 /** Open the backend supplied by the owner of this lane after the job arrives. */
 export function serveXarBatchLane(
-  scope: ScopeType,
+  scope: WorkerMessageScope,
   selectBackend: (lane: unknown) => XarBatchWorkerBackendType,
 ): () => void {
   const stop = () => scope.removeEventListener("message", receive);

@@ -10,8 +10,8 @@ test("Lzip's portable transfer pool works without cross-origin isolation", async
   await page.goto("/tests/browser/fixtures/index.html");
   const result = await page.evaluate(async () => {
     const { readLzipBuffered, writeLzipWorkers } = await import(
-      "/src/archive/lzip.ts" as string
-    ) as typeof import("#src/archive/lzip.ts");
+      "/src/archive/lzip/mod.ts" as string
+    ) as typeof import("#src/archive/lzip/mod.ts");
     const { createByteSource } = await import("/src/source.ts" as string) as typeof import("#src/source.ts");
     const input = createByteSource(Uint8Array.of(0, 128, 255));
     const createWorker = () =>
@@ -36,8 +36,8 @@ test("Lzip writer pools retire on malformed replies, missing kernels, deadline a
   await page.goto("/tests/browser/fixtures/xz.html");
   const outcomes = await page.evaluate(async () => {
     const { writeLzipWorkers } = await import(
-      "/src/archive/lzip.ts" as string
-    ) as typeof import("#src/archive/lzip.ts");
+      "/src/archive/lzip/mod.ts" as string
+    ) as typeof import("#src/archive/lzip/mod.ts");
     const { createByteSource } = await import("/src/source.ts" as string) as typeof import("#src/source.ts");
     const results = [];
     for (const mode of ["bad-member", "missing-wasm", "deadline", "abort"] as const) {
@@ -118,8 +118,8 @@ for (const profile of profiles) {
     await page.goto("/tests/browser/fixtures/xz.html");
     const outputs = await page.evaluate(async (profile) => {
       const { readLzipBuffered, writeLzipWorkers } = await import(
-        "/src/archive/lzip.ts" as string
-      ) as typeof import("#src/archive/lzip.ts");
+        "/src/archive/lzip/mod.ts" as string
+      ) as typeof import("#src/archive/lzip/mod.ts");
       const { createByteSource } = await import("/src/source.ts" as string) as typeof import("#src/source.ts");
       const expected = new Uint8Array(
         await (await fetch("/crates/core/tests/fixtures/lzip/writer.lz")).arrayBuffer(),

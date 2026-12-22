@@ -27,10 +27,15 @@ export interface ArchiveStateType {
   readonly lifetime: FormatLedger;
   /** The caller's open ledger. A read ledger that is the same object is not charged twice. */
   readonly opening: FormatLedger | undefined;
+  /** Validated directory entries by archive ID. */
   readonly entries: readonly SevenEntryType[];
+  /** Validated decoder graphs referenced by directory entries. */
   readonly folders: readonly SevenFolderType[];
+  /** Addressable encoded extents referenced by decoder graphs. */
   readonly packs: readonly SevenPackType[];
+  /** Header integrity evidence recorded during opening. */
   readonly headers: SevenArchive["headers"];
+  /** Opening work only. Member reads report their own work. */
   readonly work: FormatWorkType;
 }
 
@@ -62,6 +67,7 @@ export class Archive implements SevenArchive {
     const active = options.signal && readOptions.signal
       ? AbortSignal.any([options.signal, readOptions.signal])
       : options.signal ?? readOptions.signal;
+    // Charge lifetime work once, even if the caller passes the same ledger again for this read.
     const extra = readOptions.ledger;
     const ledger: FormatLedger = {
       reserve(kind, count) {
@@ -91,6 +97,7 @@ export class Archive implements SevenArchive {
     if (item?.crc !== undefined) checks.push({ scope: "folder", crc: item.crc });
     if (entry.crc !== undefined && entry.crcSource !== "folder") checks.push({ scope: "substream", crc: entry.crc });
     const readBudget = new FormatBudget(snapshot, readOptions, readOptions.signal);
+    // A compressed interval may finish before the payload needed for a full verification receipt.
     if (item && pack && item.coders[0]!.method !== "00") {
       const result = await decode(
         snapshot,
@@ -125,6 +132,7 @@ export class Archive implements SevenArchive {
       };
     }
     const verify = (readOptions.verify ?? true) && checks.length > 0;
+    // COPY has direct source offsets. Widen the fetch only when the declared CRC covers the full member.
     const workLength = verify ? entry.size : length;
     if (
       workLength > readBudget.limits.maxSourceBytes || Math.ceil(workLength / 65536) > readBudget.limits.maxRequests

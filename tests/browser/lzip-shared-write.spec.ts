@@ -9,8 +9,8 @@ for (const variant of ["scalar", "simd"] as const) {
           "/src/native/shared.ts" as string
         ) as typeof import("#src/native/shared.ts");
         const { readLzipBuffered } = await import(
-          "/src/archive/lzip.ts" as string
-        ) as typeof import("#src/archive/lzip.ts");
+          "/src/archive/lzip/mod.ts" as string
+        ) as typeof import("#src/archive/lzip/mod.ts");
         const expected = new Uint8Array(
           await (await fetch("/crates/core/tests/fixtures/lzip/writer.lz")).arrayBuffer(),
           0,
@@ -110,8 +110,8 @@ test("Lzip shared writers retire after limits, cancellation, and iterator close"
     ) as typeof import("#src/native/shared.ts");
     const { createByteSource } = await import("/src/source.ts" as string) as typeof import("#src/source.ts");
     const { readLzipBuffered } = await import(
-      "/src/archive/lzip.ts" as string
-    ) as typeof import("#src/archive/lzip.ts");
+      "/src/archive/lzip/mod.ts" as string
+    ) as typeof import("#src/archive/lzip/mod.ts");
     const module = await compileEmbeddedSharedWasm("simd");
     const outcomes: Record<string, { opened: number; retired: number; observed: string }> = {};
     for (const name of ["budget", "abort", "read-stalled", "return", "return-stalled", "empty", "arena"]) {

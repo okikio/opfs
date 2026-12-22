@@ -1,4 +1,5 @@
 /** Read and write independent LZ4 blocks in disjoint Wasm lanes that borrow one shared linear memory. @module */
+import type { WorkerMessageScope } from "../../worker/request.ts";
 import { close } from "../../close.ts";
 import {
   blockError,
@@ -19,19 +20,16 @@ import { type Lz4WriteBlockType, type Lz4WritePoolType, writeLz4 } from "../../c
 import type { DedicatedWorkerType } from "../../worker/request.ts";
 import { LZ4_STATUS_BASE } from "../types.ts";
 import { createSharedArena, openSharedLane, sharedBuffer } from "./arena.ts";
-import {
-  createStreamLane,
-  openSharedStream,
-  serveSharedStream,
-  type SharedStreamLaneType,
-  type SharedStreamScopeType,
-} from "./stream.ts";
+import { createStreamLane, openSharedStream, serveSharedStream, type SharedStreamLaneType } from "./stream.ts";
+
+export type { WorkerMessageScope } from "../../worker/request.ts";
 
 const kind = "lz4-shared-block";
 const operation = "opfs_lz4_decode";
 const historyBytes = 65536;
 const historyPrefix = Uint32Array.BYTES_PER_ELEMENT;
 
+/** Frame decoding policy for independent block lanes in imported Wasm memory. */
 export interface SharedParallelLz4OptionsType extends Omit<ParallelLz4OptionsType, "native" | "transport"> {
   /** Scalar or SIMD Wasm compiled from an artifact that imports shared memory. */
   readonly module: WebAssembly.Module;
@@ -60,7 +58,7 @@ interface DecodeLaneType extends SharedStreamLaneType {
 }
 
 /** Serve independent blocks on one dedicated Worker lane. Neither decoding nor the reply allocates in Wasm. */
-export function serveSharedLz4BlockWorker(scope: SharedStreamScopeType): () => void {
+export function serveSharedLz4BlockWorker(scope: WorkerMessageScope): () => void {
   return serveSharedStream<DecodeLaneType>(scope, kind, (lane) => {
     const decode = openSharedLane(lane, operation)[operation] as Decode;
     const history = lane.history === undefined
@@ -194,9 +192,11 @@ export function createSharedParallelLz4Decoder(
 
 /** Decode independent legacy blocks in lanes of one imported Wasm memory. */
 export interface SharedParallelLegacyLz4OptionsType extends Omit<ParallelLegacyLz4OptionsType, "native" | "transport"> {
+  /** Compiled kernel that imports shared Wasm memory. Compile it before creating the lanes. */
   readonly module: WebAssembly.Module;
 }
 
+/** Decode independent legacy blocks in shared Wasm lanes and emit them in source order. */
 export function createSharedParallelLegacyLz4Decoder(
   source: ReadableStream<Uint8Array>,
   { module, createWorker, workers = 2, replyTimeoutMs = 30_000, ...options }: SharedParallelLegacyLz4OptionsType,
@@ -268,7 +268,7 @@ type Encode = (
 ) => number;
 
 /** Run independent LZ4 match search directly over one lane of imported Wasm memory. */
-export function serveSharedLz4EncodeWorker(scope: SharedStreamScopeType): () => void {
+export function serveSharedLz4EncodeWorker(scope: WorkerMessageScope): () => void {
   return serveSharedStream<EncodeLaneType>(scope, encodeKind, (lane) => {
     const selected = lane.legacy
       ? encodeLegacyOperation
@@ -384,6 +384,7 @@ function openEncoder(
 
 /** A dedicated Worker factory and the shared scalar or SIMD Wasm module it will use. */
 export interface SharedParallelLz4EncoderOptionsType extends Omit<ParallelLz4EncoderOptionsType, "transport"> {
+  /** Compiled kernel that imports shared Wasm memory. Compile it before creating the lanes. */
   readonly module: WebAssembly.Module;
 }
 
@@ -405,9 +406,11 @@ export function createSharedParallelLz4Encoder(
 /** Write independent legacy blocks in lanes of one imported Wasm memory. */
 export interface SharedParallelLegacyLz4EncoderOptionsType
   extends Omit<ParallelLegacyLz4EncoderOptionsType, "transport"> {
+  /** Compiled kernel that imports shared Wasm memory. Compile it before creating the lanes. */
   readonly module: WebAssembly.Module;
 }
 
+/** Encode independent legacy blocks in shared Wasm lanes and emit them in source order. */
 export function createSharedParallelLegacyLz4Encoder(
   source: ReadableStream<Uint8Array>,
   { module, createWorker, workers = 2, replyTimeoutMs = 30_000, ...options }: SharedParallelLegacyLz4EncoderOptionsType,

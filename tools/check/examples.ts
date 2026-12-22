@@ -46,6 +46,17 @@ const examples: readonly ExampleType[] = [
     check: "await checks.remote(preview);",
   },
   {
+    document: "docs/codec/lzo.md",
+    heading: "Read and write raw LZO1X blocks",
+    expected: [["hello hello hello"]],
+  },
+  {
+    document: "docs/archive/seven.md",
+    heading: "Read an S3 archive as a filesystem",
+    expected: [],
+    check: "await checks.sevenFileSystem(openSevenFileSystem);",
+  },
+  {
     document: "docs/crypto/README.md",
     heading: "What a preview verifies",
     expected: [],

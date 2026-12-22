@@ -18,7 +18,7 @@
  * @module
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -69,6 +69,13 @@ export function compare(recorded: Record<string, string[]>, actual: Record<strin
 }
 
 if (import.meta.main) {
+  // Node and Bun use this map for checkout imports. npm generation uses deno.jsonc.
+  const manifest: { exports: Record<string, string> } = JSON.parse(readFileSync(root + "package.json", "utf8"));
+  for (const [subpath, target] of Object.entries(manifest.exports)) {
+    if (!statSync(new URL(target, pathToFileURL(root)), { throwIfNoEntry: false })?.isFile()) {
+      throw new Error("Missing checkout export file for " + subpath + ": " + target);
+    }
+  }
   const actual = read();
   if (process.argv.includes("--write")) {
     writeFileSync(record, `${JSON.stringify(actual, null, 2)}\n`);

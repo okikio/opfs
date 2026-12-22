@@ -7,11 +7,15 @@ const needsInput = Symbol("Incomplete DEFLATE input");
 
 /** Bit positions refer to the original packed block, so final-byte consumption is exact. */
 export class DeflateBits {
+  /** Current position measured in bits from the start of the borrowed source. */
   position = 0;
+  /** Source view borrowed by the cursor for the duration of the decode. */
   bytes: Uint8Array;
+  /** Start a bit cursor at the first byte of a stable input view. */
   constructor(bytes: Uint8Array) {
     this.bytes = bytes;
   }
+  /** Consume the requested little-endian bits or refuse a truncated source. */
   read(count: number): number {
     if (count > this.bytes.length * 8 - this.position) throw needsInput;
     let value = 0;
@@ -33,6 +37,7 @@ export class DeflateBits {
       this.bytes.set(next, rest.length);
     }
   }
+  /** Skip unused bits to reach the next byte boundary before a stored block. */
   align(): void {
     this.position = Math.ceil(this.position / 8) * 8;
   }
@@ -220,6 +225,7 @@ export class Inflate {
     if (this.#available < this.#limit) this.#available++;
   }
 
+  /** Whether the cursor has completed the final DEFLATE block. */
   get done(): boolean {
     return this.#phase === "done";
   }

@@ -6,21 +6,21 @@
  * get the same checks. The format reader keeps ownership of verification and work budgets:
  *
  * ```ts
- * import { createArchiveAdapter } from "@okikio/opfs/view/_tree";
+ * import { createArchiveAdapter } from "@okikio/opfs/adapter/archive";
  * import { createFileSystem } from "@okikio/opfs";
  *
  * const entries = [{ id: 0, name: "notes/hello.txt", size: 5, kind: "file" }];
- * const adapter = createArchiveAdapter("example", entries, async (entry, { offset, length }) => {
+ * const adapter = createArchiveAdapter("example", entries, async (_entry, { offset, length }) => {
  *   return new TextEncoder().encode("hello").slice(offset, offset + length);
  * });
- * const fs = createFileSystem(adapter);
+ * await using fs = createFileSystem(adapter, { disposeAdapter: true });
  * console.log(await fs.readText("/notes/hello.txt")); // "hello"
  * ```
  *
  * @module
  */
-import type { Adapter } from "../adapter/definition.ts";
-import { defineReadAdapter } from "../adapter/read.ts";
+import type { Adapter } from "./definition.ts";
+import { defineReadAdapter } from "./read.ts";
 import { defineDriver } from "../driver/definition.ts";
 import { FileSystemError } from "../error.ts";
 import type { PathType } from "../path.ts";
@@ -32,7 +32,7 @@ import type {
 import { FormatError } from "../format/error.ts";
 
 /** Literal identity and regular-file size; links stay visible to admission and are refused. */
-export interface EntryType {
+export interface ArchiveEntryType {
   /** Format-owned identity passed back to `read`. */
   readonly id: number;
   /** Archive member name. A directory name can end in `/`. */
@@ -49,7 +49,7 @@ interface NodeType<T> {
   readonly children: Map<string, string>;
 }
 /** Normalized member range. The format reader still owns verification and work budgets. */
-export interface ReadType {
+export interface ArchiveReadType {
   /** First byte of the member to return. */
   readonly offset: number;
   /** Bytes to return. */
@@ -65,10 +65,10 @@ export interface ReadType {
  * adapter's diagnostic name. `maxOutputBytes` caps one read's returned bytes; the default is 16 MiB. The generic
  * entry type lets each format keep its own entry identity and fields.
  */
-export function createArchiveAdapter<T extends EntryType>(
+export function createArchiveAdapter<T extends ArchiveEntryType>(
   name: string,
   entries: readonly T[],
-  read: (entry: T, options: ReadType) => Promise<Uint8Array>,
+  read: (entry: T, options: ArchiveReadType) => Promise<Uint8Array>,
   maxOutputBytes = 16 * 1024 * 1024,
 ): Adapter {
   if (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 0) {
@@ -162,7 +162,7 @@ export function createArchiveAdapter<T extends EntryType>(
 }
 
 /** Never normalize raw names into collisions or allow links to become host paths. */
-function project<T extends EntryType>(entries: readonly T[]): Map<string, NodeType<T>> {
+function project<T extends ArchiveEntryType>(entries: readonly T[]): Map<string, NodeType<T>> {
   const nodes = new Map<string, NodeType<T>>([["/", { kind: "directory", children: new Map() }]]);
   const explicit = new Set<string>();
   const ids = new Set<number>();
@@ -215,3 +215,9 @@ function project<T extends EntryType>(entries: readonly T[]): Map<string, NodeTy
   }
   return nodes;
 }
+
+/** @deprecated Use ArchiveEntryType for new archive views. */
+export type EntryType = ArchiveEntryType;
+
+/** @deprecated Use ArchiveReadType for new archive views. */
+export type ReadType = ArchiveReadType;

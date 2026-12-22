@@ -2,7 +2,7 @@ import { deepEqual, equal, throws } from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { openWasm, wasmDeliveries, wasmVariants } from "#harness/native.ts";
-import { readLzipBuffered } from "#src/archive/lzip.ts";
+import { readLzipBuffered } from "#src/archive/lzip/mod.ts";
 import { randomBytes } from "#tests/fixtures/codec.ts";
 import { lzipEquivalence, lzipWriteEquivalence } from "#tests/native/lzip.ts";
 

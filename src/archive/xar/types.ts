@@ -83,9 +83,13 @@ export interface XarReadOptionsType extends FormatLimitsType {
 
 /** Exact decoded range in an already opened archive. */
 export interface XarBatchSelectionType {
+  /** Name of an extended attribute to read in place of the main payload. */
   readonly attribute?: string;
+  /** Stable numeric ID of the member in the opened archive. */
   readonly id: number;
+  /** Zero-based byte offset in the decoded member or stream. */
   readonly offset: number;
+  /** Number of decoded bytes to return after the offset. */
   readonly length: number;
 }
 

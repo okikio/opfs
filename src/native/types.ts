@@ -39,6 +39,20 @@ import type {
   WriteLegacyLz4FrameParallel,
   WriteLz4FrameParallel,
 } from "./lz4.ts";
+
+export type { LzoBlockRead, LzoBlockWrite } from "./lzo.ts";
+export type { LzipMemberRead, LzipMemberWrite, LzipParallelWrite } from "./lzip.ts";
+export type { SnappyChunkRead, SnappyChunkWrite, SnappyParallelRead, SnappyParallelWrite } from "./snappy.ts";
+export type {
+  CreateDeflateDecoder,
+  CreateDeflateEncoder,
+  CreateGzipMembersDecoder,
+  CreateZlibDictionaryDecoder,
+  CreateZlibDictionaryEncoder,
+  DeflateParallelWrite,
+  ZlibDictionaryParallelWrite,
+} from "./deflate.ts";
+export type { BzipStreamStepType, CreateBzipStreamSession, ReadBzipParallel } from "./bzip.ts";
 export type {
   BzipParallelWriteOptionsType,
   BzipParallelWriteResultType,
@@ -326,3 +340,13 @@ export interface NativeOptionsType {
   /** Checksum, digest and decoder kernels to use. Default: the TypeScript kernels. */
   readonly native?: Native;
 }
+
+export type {
+  BzipParallelOptionsType,
+  BzipParallelResultType,
+  BzipStreamLimitsType,
+  BzipStreamSessionType,
+} from "./bzip.ts";
+export type { SnappyParallelOptionsType, SnappyParallelWriteOptionsType } from "./snappy.ts";
+export type { DeflateDecoder, DeflateEncodeLimits, DeflateEncoder, DeflateLimits } from "./deflate.ts";
+export type { Lz4DictionaryOfferType } from "./lz4.ts";

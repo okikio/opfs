@@ -1,4 +1,5 @@
 /** Verify independent Snappy chunks in disjoint Worker lanes of one imported Wasm memory. @module */
+import type { WorkerMessageScope } from "../../worker/request.ts";
 import { scanSnappy, snappyChunkBytes, type SnappyFrameOptionsType } from "../../archive/snappy/frame.ts";
 import {
   checkSnappyWorkerPacket,
@@ -11,7 +12,12 @@ import type { ByteSource } from "../../source.ts";
 import type { DedicatedWorkerType } from "../../worker/request.ts";
 import { checkSnappyChunk, checkSnappyWrite } from "../snappy.ts";
 import { createSharedArena, openSharedLane } from "./arena.ts";
-import { createStreamLane, openSharedStream, serveSharedStream, type SharedStreamScopeType } from "./stream.ts";
+import { createStreamLane, openSharedStream, serveSharedStream } from "./stream.ts";
+
+export type { DedicatedWorkerType, WorkerMessageScope } from "../../worker/request.ts";
+export type { SnappyWorkerOptionsType } from "../../archive/snappy/ordered.ts";
+
+export type { SnappyFrameOptionsType } from "../../archive/snappy/frame.ts";
 
 const kind = "snappy-shared-chunk";
 const operation = "opfs_snappy_chunk";
@@ -19,6 +25,7 @@ const operation = "opfs_snappy_chunk";
 // Copies cost at most five bytes per decoded byte. Reserve the checksum and five-byte preamble too.
 const bodyMaximum = 6 * snappyChunkBytes + 9;
 
+/** Framed Snappy limits and Worker policy for the shared-memory kernel. */
 export interface SharedSnappyOptionsType extends SnappyFrameOptionsType {
   /** Compiled scalar or SIMD artifact that imports shared memory. */
   readonly module: WebAssembly.Module;
@@ -33,7 +40,7 @@ export interface SharedSnappyOptionsType extends SnappyFrameOptionsType {
 type ChunkCall = (kind: number, input: number, size: number, output: number, length: number) => number;
 
 /** Serve successive Snappy chunks in one initialized lane. The range reader owns the frame. */
-export function serveSharedSnappyWorker(scope: SharedStreamScopeType): () => void {
+export function serveSharedSnappyWorker(scope: WorkerMessageScope): () => void {
   return serveSharedStream(scope, kind, (lane) => {
     const decode = openSharedLane(lane, operation)[operation] as ChunkCall;
     return {
@@ -166,7 +173,7 @@ export interface SharedSnappyWriteOptionsType extends SnappyWorkerOptionsType {
 }
 
 /** Serve one write slot inside a shared Wasm arena. */
-export function serveSharedSnappyWriteWorker(scope: SharedStreamScopeType): () => void {
+export function serveSharedSnappyWriteWorker(scope: WorkerMessageScope): () => void {
   return serveSharedStream(scope, writeKind, (lane) => {
     const write = openSharedLane(lane, writeOperation)[writeOperation] as ChunkCall;
     return {

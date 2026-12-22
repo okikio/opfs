@@ -1,27 +1,22 @@
 /** Indexed and verified Lzip version 1 reads over a borrowed byte source. @module */
-import { createLzmaDecoder } from "../codec/lzma/mod.ts";
-import type { LzmaLimitsType } from "../codec/lzma/mod.ts";
-import { crc32 } from "../hash.ts";
-import { FormatBudget } from "../format/budget.ts";
-import { FormatError, invalid, unsupported } from "../format/error.ts";
-import { createView } from "../format/field.ts";
-import { type ByteSource, createByteSource } from "../source.ts";
-import { toRequestBytes } from "../bytes.ts";
-import { admitLzipBytes, checkLzipLength, lzipBufferedBytes } from "../native/lzip.ts";
-import type { NativeOptionsType } from "../native/types.ts";
+import { createLzmaDecoder } from "../../codec/lzma/mod.ts";
+import type { LzmaLimitsType } from "../../codec/lzma/mod.ts";
+import { crc32 } from "../../hash.ts";
+import { FormatBudget } from "../../format/budget.ts";
+import { FormatError, invalid, unsupported } from "../../format/error.ts";
+import { createView } from "../../format/field.ts";
+import { type ByteSource, createByteSource } from "../../source.ts";
+import { toRequestBytes } from "../../bytes.ts";
+import { admitLzipBytes, checkLzipLength, lzipBufferedBytes } from "../../native/lzip.ts";
+import type { NativeOptionsType } from "../../native/types.ts";
 
-export { FormatError } from "../format/error.ts";
-export type { FormatErrorCodeType } from "../format/error.ts";
-export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
-export type { LzmaLimitsType } from "../codec/lzma/mod.ts";
-export type { ByteSource, SourceReadOptionsType } from "../source.ts";
-export {
-  type LzipBufferedWriteOptionsType,
-  type LzipWriteOptionsType,
-  writeLzip,
-  writeLzipBuffered,
-} from "./lzip-write.ts";
-export { type LzipWriteWorkerOptionsType, serveLzipWriteWorker, writeLzipWorkers } from "./lzip-worker.ts";
+export { FormatError } from "../../format/error.ts";
+export type { FormatErrorCodeType } from "../../format/error.ts";
+export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
+export type { LzmaLimitsType } from "../../codec/lzma/mod.ts";
+export type { ByteSource, SourceReadOptionsType } from "../../source.ts";
+export { type LzipBufferedWriteOptionsType, type LzipWriteOptionsType, writeLzip, writeLzipBuffered } from "./write.ts";
+export { type LzipWriteWorkerOptionsType, serveLzipWriteWorker, writeLzipWorkers } from "./worker.ts";
 
 /** Limits and optional backend for a complete member already in memory. */
 export interface LzipBufferedOptionsType extends NativeOptionsType {
@@ -185,3 +180,7 @@ export async function openLzip(source: ByteSource, options: LzmaLimitsType = {})
     },
   };
 }
+
+export type { DedicatedWorkerType, WorkerMessageScope } from "../../worker/request.ts";
+export type { LzipWorkerOptionsType } from "./order.ts";
+export type { LzipWorkerBackendType, LzipWorkerKernelType } from "./worker.ts";

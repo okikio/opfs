@@ -136,12 +136,14 @@ pub(super) enum DictionaryMode<'call, 'd> {
 }
 
 #[derive(Clone, Copy)]
+/// Decoded-block admission granted by a caller or enforced inside a buffered decoder.
 pub(super) enum Permit {
     Automatic,
     Governed(Option<usize>),
 }
 
 #[derive(Debug)]
+/// Scratch storage either owned by the decoder or borrowed for its lifetime.
 pub(super) enum Buffer<'a, T = u8> {
     Borrowed(&'a mut [T]),
     #[cfg(feature = "alloc")]

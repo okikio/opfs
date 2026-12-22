@@ -109,3 +109,6 @@ export function createLz4SequenceDecoder(
     allowLegacy: options.allowLegacy,
   });
 }
+
+export type { WorkerMessageScope } from "../../worker/request.ts";
+export type { Lz4WorkerOptionsType } from "./parallel.ts";

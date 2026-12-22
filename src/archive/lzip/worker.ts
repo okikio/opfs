@@ -1,30 +1,35 @@
 /** Write independent Lzip members in dedicated Workers with private encoder state. @module */
-import { FormatError } from "../format/error.ts";
+import { FormatError } from "../../format/error.ts";
 import {
   checkLzipWriteStatus,
   checkLzipWritten,
   lzipMemberInputBytes,
   lzipMinimumBytes,
   lzipWriteCapacity,
-} from "../native/lzip.ts";
-import type { Native } from "../native/types.ts";
-import type { ByteSource } from "../source.ts";
-import { type DedicatedWorkerType, requestWorker } from "../worker/request.ts";
-import { type LzipWorkerOptionsType, writeOrderedLzip } from "./lzip-ordered.ts";
-import { encodeLzipMember } from "./lzip-write.ts";
+} from "../../native/lzip.ts";
+import type { Native } from "../../native/types.ts";
+import type { ByteSource } from "../../source.ts";
+import { type DedicatedWorkerType, requestWorker, type WorkerMessageScope } from "../../worker/request.ts";
+import { type LzipWorkerOptionsType, writeOrderedLzip } from "./order.ts";
+import { encodeLzipMember } from "./write.ts";
+
+export type { LzipWorkerOptionsType } from "./order.ts";
+export type { WorkerMessageScope } from "../../worker/request.ts";
 
 const kind = "lzip-write-member";
 const stateBytes = Int32Array.BYTES_PER_ELEMENT;
+// The producer publishes once, the Worker borrows the span while running, then the owner may reuse it.
 const idle = 0, published = 1, running = 2, complete = 3;
 
-type BackendType = "portable" | "wasm";
-type ScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
-type KernelType = Pick<Native, "writeLzipMember"> & Partial<Disposable>;
+/** Encoder implementation selected when the Worker initializes. */
+export type LzipWorkerBackendType = "portable" | "wasm";
+/** Encoder owned by the endpoint. Its stop callback disposes it when the kernel is disposable. */
+export type LzipWorkerKernelType = Pick<Native, "writeLzipMember"> & Partial<Disposable>;
 
 /** Select the Worker encoder and the way its host lends each input span. */
 export interface LzipWriteWorkerOptionsType extends LzipWorkerOptionsType {
   /** The Worker uses TypeScript by default. Select Wasm to require its initializer. */
-  readonly backend?: BackendType;
+  readonly backend?: LzipWorkerBackendType;
   /** Transfer an owned input copy by default, or reuse ordinary shared storage. */
   readonly transport?: "transfer" | "shared";
 }
@@ -33,7 +38,7 @@ interface JobType {
   readonly kind: typeof kind;
   readonly sequence: number;
   readonly capacity: number;
-  readonly backend: BackendType;
+  readonly backend: LzipWorkerBackendType;
   readonly input: Uint8Array;
 }
 
@@ -44,7 +49,8 @@ interface ReplyType {
 }
 
 /** Verify the region shape before treating its first word as an atomic handoff. */
-function control(input: Uint8Array): Int32Array | undefined {
+/** Read the state word that precedes the input. Transfer mode has no shared state word. */
+function inputControl(input: Uint8Array): Int32Array | undefined {
   if (input.buffer instanceof ArrayBuffer && input.byteOffset === 0 && input.length === input.buffer.byteLength) {
     return;
   }
@@ -80,11 +86,11 @@ function checkMember(
  * lazily on the first Wasm request and its return value belongs to this endpoint.
  */
 export function serveLzipWriteWorker(
-  scope: ScopeType,
-  initialize?: () => KernelType | Promise<KernelType>,
+  scope: WorkerMessageScope,
+  initialize?: () => LzipWorkerKernelType | Promise<LzipWorkerKernelType>,
 ): () => void {
-  let backend: BackendType | undefined;
-  let kernel: KernelType | undefined;
+  let backend: LzipWorkerBackendType | undefined;
+  let kernel: LzipWorkerKernelType | undefined;
   let busy = false, stopped = false, sequence = 0;
   async function receive({ data }: MessageEvent<JobType>): Promise<void> {
     if (stopped || data?.kind !== kind) return;
@@ -104,7 +110,7 @@ export function serveLzipWriteWorker(
         capacity > lzipWriteCapacity(input.length, capacity)
       ) throw new TypeError("Invalid Lzip writer Worker request.");
       backend = data.backend;
-      state = control(input);
+      state = inputControl(input);
       if (state && Atomics.compareExchange(state, 0, published, running) !== published) {
         throw new TypeError("Lzip shared input was not published.");
       }
@@ -183,7 +189,7 @@ export function writeLzipWorkers(
             if (transport === "shared") shared ??= new SharedArrayBuffer(stateBytes + maxInput);
             const length = plain.length;
             const input = shared ? new Uint8Array(shared, stateBytes, length) : new Uint8Array(length);
-            const state = control(input);
+            const state = inputControl(input);
             if (state && Atomics.load(state, 0) !== idle) throw new TypeError("The Lzip shared input is busy.");
             input.set(plain);
             if (state) Atomics.store(state, 0, published);

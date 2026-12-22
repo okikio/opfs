@@ -1,4 +1,5 @@
 /** Whole-member BZip2 sessions in one dedicated Worker and imported Wasm memory. @module */
+import type { WorkerMessageScope } from "../../worker/request.ts";
 import { type BzipDecoderType, type BzipOptionsType, createBzipDecoder } from "../../codec/bzip/mod.ts";
 import type { ByteSource } from "../../source.ts";
 import type { DedicatedWorkerType } from "../../worker/request.ts";
@@ -10,13 +11,9 @@ import {
   packBzipLimits,
 } from "../bzip.ts";
 import { createSharedArena, openSharedLane, sharedBuffer } from "./arena.ts";
-import {
-  createStreamLane,
-  openSharedStream,
-  serveSharedStream,
-  type SharedStreamLaneType,
-  type SharedStreamScopeType,
-} from "./stream.ts";
+import { createStreamLane, openSharedStream, serveSharedStream, type SharedStreamLaneType } from "./stream.ts";
+
+export type { DedicatedWorkerType, WorkerMessageScope } from "../../worker/request.ts";
 
 const kind = "bzip-stream";
 const operation = "opfs_bzip_stream_step";
@@ -26,7 +23,7 @@ interface LaneType extends SharedStreamLaneType {
 }
 
 /** The Worker owns the Rust cursor until the caller retires the stream. */
-export function serveSharedBzipWorker(scope: SharedStreamScopeType): () => void {
+export function serveSharedBzipWorker(scope: WorkerMessageScope): () => void {
   return serveSharedStream(scope, kind, (lane: LaneType) => {
     const wasm = openSharedLane(lane, operation) as unknown as {
       opfs_bzip_stream_open(source: number): number;
@@ -67,8 +64,11 @@ export function serveSharedBzipWorker(scope: SharedStreamScopeType): () => void 
 /** Shared Wasm module and a factory that returns a dedicated endpoint per reader. */
 export interface SharedBzipOptionsType
   extends Omit<BzipOptionsType, "native" | "streamBackend" | "verificationWorker"> {
+  /** Compiled kernel that imports shared Wasm memory. Compile it before creating the lanes. */
   readonly module: WebAssembly.Module;
+  /** Factory for a fresh, trusted dedicated Worker. The operation terminates it. */
   readonly createWorker: () => DedicatedWorkerType;
+  /** Maximum time to receive a reply from the Worker, including startup. Defaults to 30 seconds. */
   readonly replyTimeoutMs?: number;
 }
 

@@ -31,6 +31,7 @@ export async function findMember(budget: FormatBudget, size: number, from: numbe
   return size;
 }
 
+/** Selected plaintext, total expansion, and terminal bytes from one bounded GZIP member. */
 export interface InflateType {
   /** The selected decoded interval, clipped to the member's decoded length. */
   readonly bytes: Uint8Array;

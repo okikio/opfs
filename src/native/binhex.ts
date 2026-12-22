@@ -14,9 +14,13 @@ export interface BinHexOptionsType {
 
 /** A verified buffered selection, with terminal framing covered only for resource reads. */
 export interface BinHexSelectionType {
+  /** Owned decoded bytes from the requested data or resource fork. */
   readonly bytes: Uint8Array;
+  /** Padding bits reported at the terminal marker, or null when the marker was not observed. */
   readonly terminalPadding: number | null;
+  /** True when the selected operation verified the declared data-fork CRC. */
   readonly dataVerified: boolean;
+  /** True when the selected operation verified the declared resource-fork CRC. */
   readonly resourceVerified: boolean;
 }
 

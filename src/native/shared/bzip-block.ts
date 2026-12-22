@@ -1,8 +1,11 @@
 /** In-place verification of independent BZip2 tables in imported shared Wasm memory. @module */
+import type { WorkerMessageScope } from "../../worker/request.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import { bzipKernelError, type BzipVerificationType, readBzipVerification } from "../bzip.ts";
 import { BZIP_STATUS_BASE } from "../types.ts";
 import { createSharedArena, openSharedLane, sharedBuffer, type SharedLaneType } from "./arena.ts";
+
+export type { WorkerMessageScope } from "../../worker/request.ts";
 
 const operation = "opfs_bzip_verify_block";
 const kind = "bzip-shared-wasm-verify";
@@ -14,7 +17,6 @@ const published = 1;
 const running = 2;
 const complete = 3;
 
-type ScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
 type Verify = (
   table: number,
   position: number,
@@ -71,7 +73,7 @@ function open(lane: BlockLaneType) {
 }
 
 /** Serve one independently owned lane on a trusted dedicated Worker. */
-export function serveSharedBzipBlockWorker(scope: ScopeType): () => void {
+export function serveSharedBzipBlockWorker(scope: WorkerMessageScope): () => void {
   let active: ReturnType<typeof open> | undefined;
   const receive = ({ data }: MessageEvent<RequestType>) => {
     if (data?.kind !== kind) return;

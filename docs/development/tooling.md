@@ -63,7 +63,7 @@ because the Node and Deno release and packaging scripts both read it. Browser te
 | `prepare:browser`                          | The pinned Playwright browsers and their system packages                                                     |
 | `check:types`                              | `deno check` on tracked repository TypeScript programs, then `tsc` on the root program and each worker entry |
 | `check:format`, `check:lint`, `check:docs` | `deno fmt --check`, `deno lint`, Deno documentation lint for all package entrypoints                         |
-| `check:examples`                           | Type-checks the complete examples in Markdown                                                                |
+| `check:examples`                           | Type-checks the Markdown examples registered in `tools/check/examples.ts`                                    |
 | `check:schema`                             | JSON Schemas match their Zod sources (`build:schema` rewrites them)                                          |
 | `check:fixtures`                           | No tracked fixture is over 256 KiB, and the fixture manifest is consistent                                   |
 | `check:jsr`, `check:package`               | JSR dry run; npm tarball built and tested from a clean consumer                                              |
@@ -82,7 +82,7 @@ because the Node and Deno release and packaging scripts both read it. Browser te
 | `test:browser`                             | Playwright browser tests (Chromium, Firefox, WebKit)                                                         |
 | `test:stress`, `test:coverage`             | Shuffled repeats of the portable suite; Deno coverage                                                        |
 | `test:ecosystems`                          | unstorage, db0 and RxDB installed fresh at pinned versions                                                   |
-| `bench:local`                              | Every container-free benchmark once, as a correctness check; reports in `.tmp/reports/bench/`                |
+| `bench:local`                              | Discovered container-free workloads once, with timing reports; reports in `.tmp/reports/bench/`              |
 | `bench:providers`, `bench:browser`         | Provider baselines and browser OPFS benchmarks                                                               |
 | `build:wasm`, `check:wasm`, `build:native` | Build or check the Rust kernels. See the [native kernel guide](../native/README.md).                         |
 | `check:rust`, `test:rust`, `test:native`   | Run Rust lint, Rust tests, and the native equivalence tests.                                                 |
@@ -146,6 +146,26 @@ The [installed-package fixtures](package.md) have a separate owner. `check:packa
 clean npm install, then Node, Deno and Bun discover its `runtime/` tree with their native test commands. TypeScript
 discovers `types/portable/**/*.ts` within the same installed consumer. These fixtures must not run through the
 repository source aliases or its ordinary portable-suite discovery.
+
+## Find a benchmark
+
+- List runnable local workloads and their runtimes with `node tools/bench/local.ts --list`. Pass a benchmark path to the
+  same command without `--list` to run that workload.
+- Use `node bench/harness/report.ts` for the curated storage and lifecycle comparison. Run `mise run bench:native` for
+  the curated native cohort. The task files declare the included workloads and native prerequisites.
+- The embedded Wasm startup probe runs separately as `node bench/native/embedded.ts`. Each cold sample uses a fresh
+  process. Its receipt identifies the compressed delivery, Wasm digest and size, runtime, CPU, architecture, and OS.
+  Peak RSS is a process measurement.
+
+Run correctness tests and fixture preflight separately from timing. Keep sampled closures limited to the workload and
+output consumption. Record the workload file and environment alongside a saved performance claim.
+
+## Choose public imports
+
+Use the subpaths in `deno.jsonc` for consumer examples. The npm tarball uses the same public map. The root
+`package.json` also maps checkout imports for Node and Bun, including historical aliases. Underscore-prefixed subpaths
+expose low-level implementation contracts used by repository checks and extensions. Consumer guides use the feature
+entrypoints, such as `@okikio/opfs/archive/tar/stream` and `@okikio/opfs/archive/zip/write`.
 
 ## CI runs the same tasks
 

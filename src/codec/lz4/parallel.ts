@@ -1,4 +1,5 @@
 /** Runs measured independent LZ4 blocks on dedicated Workers. The frame cursor stays with the stream. @module */
+import type { WorkerMessageScope } from "../../worker/request.ts";
 import { close } from "../../close.ts";
 import { resolveKernels } from "../../native/mod.ts";
 import type { Lz4Kernel, Native } from "../../native/types.ts";
@@ -25,6 +26,8 @@ import type {
 } from "./types.ts";
 import { type Lz4WritePoolType, writeLz4 } from "./write.ts";
 
+export type { WorkerMessageScope } from "../../worker/request.ts";
+
 const operation = "lz4-block";
 const encodeOperation = "lz4-write-block";
 const controlBytes = Int32Array.BYTES_PER_ELEMENT;
@@ -32,9 +35,9 @@ const idle = 0;
 const ready = 1;
 const running = 2;
 const complete = 3;
-type ScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
 
-interface Lz4WorkerOptionsType {
+/** Dedicated Worker factory, concurrency, and transport policy for independent blocks. */
+export interface Lz4WorkerOptionsType {
   /** Supply a fresh trusted dedicated Worker. The stream takes ownership and terminates it. */
   readonly createWorker: () => DedicatedWorkerType;
   /** Transfer owned bytes by default. Select shared to reuse ordinary shared buffers between Workers. */
@@ -45,6 +48,7 @@ interface Lz4WorkerOptionsType {
   readonly replyTimeoutMs?: number;
 }
 
+/** Frame decoding limits and a Worker pool for independently decodable blocks. */
 export interface ParallelLz4OptionsType extends Lz4WorkerOptionsType, Omit<Lz4OptionsType, "frameBackend"> {}
 
 /** All block transports use the same bounded read-ahead and reply deadlines. */
@@ -104,7 +108,7 @@ function sharedSlot(capacity: number): SharedArrayBuffer {
 
 /** Register before asynchronous native initialization so the first request stays with the Worker. */
 export function serveLz4BlockWorker(
-  scope: ScopeType,
+  scope: WorkerMessageScope,
   initialize?: () => Native | Promise<Native>,
 ): () => void {
   let kernel: Promise<Lz4Kernel> | undefined;
@@ -302,6 +306,7 @@ export function createParallelLz4Decoder(
   );
 }
 
+/** Legacy sequence limits and a Worker pool for its independent blocks. */
 export interface ParallelLegacyLz4OptionsType
   extends Lz4WorkerOptionsType, Omit<Lz4LegacyOptionsType, "frameBackend"> {}
 
@@ -358,7 +363,7 @@ interface EncodeReplyType {
  * Calling the returned function drops the listener and releases the instance and match scratch.
  */
 export function serveLz4EncodeWorker(
-  scope: ScopeType,
+  scope: WorkerMessageScope,
   initialize?: () => WasmNative | Promise<WasmNative>,
 ): () => void {
   let stopped = false;
@@ -500,6 +505,7 @@ export function createParallelLz4Encoder(
   return writeParallel(source, options, false);
 }
 
+/** Encoding options for legacy blocks assembled in input order. */
 export interface ParallelLegacyLz4EncoderOptionsType
   extends Lz4WorkerOptionsType, Omit<Lz4LegacyEncoderOptionsType, "encoderBackend" | "native"> {}
 

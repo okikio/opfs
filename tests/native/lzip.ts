@@ -1,7 +1,7 @@
 /** The independent member oracle and native adapter contract. @module */
 import { deepEqual, rejects, throws } from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { readLzipBuffered, writeLzip, writeLzipBuffered } from "#src/archive/lzip.ts";
+import { readLzipBuffered, writeLzip, writeLzipBuffered } from "#src/archive/lzip/mod.ts";
 import type { Native } from "#src/native/types.ts";
 import { createByteSource } from "#src/source.ts";
 

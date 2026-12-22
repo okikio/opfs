@@ -1,7 +1,7 @@
 /** Read-only indexed TAR projection. @module */
 import type { Adapter } from "../adapter/definition.ts";
 import type { TarArchive, TarReadOptionsType } from "../archive/tar/mod.ts";
-import { createArchiveAdapter } from "./tree.ts";
+import { createArchiveAdapter } from "../adapter/archive.ts";
 
 /** Per-read budgets; share a ledger when several previews need an aggregate limit. */
 export interface TarViewOptionsType extends Omit<TarReadOptionsType, "offset" | "length" | "signal"> {}

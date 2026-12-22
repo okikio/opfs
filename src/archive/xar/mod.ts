@@ -329,3 +329,6 @@ export type {
   XarReadOptionsType,
   XarReadType,
 } from "./types.ts";
+
+export type { DedicatedWorkerType, WorkerMessageScope } from "../../worker/request.ts";
+export type { XarWorkerNativeType } from "./worker.ts";

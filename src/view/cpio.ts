@@ -1,7 +1,7 @@
 /** Read-only indexed SVR4 CPIO projection. @module */
 import type { Adapter } from "../adapter/definition.ts";
 import type { CpioArchive, CpioReadOptionsType } from "../archive/cpio.ts";
-import { createArchiveAdapter } from "./tree.ts";
+import { createArchiveAdapter } from "../adapter/archive.ts";
 
 /** Per-read budgets and CRC policy; use a shared ledger to limit several previews together. */
 export interface CpioViewOptionsType extends Omit<CpioReadOptionsType, "offset" | "length" | "signal"> {}

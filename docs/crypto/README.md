@@ -4,6 +4,14 @@ Encryption hides bytes from readers without the key. Authenticated encryption al
 units it verifies. A preview needs both an addressable layout and a verification boundary: the reader must know which
 ciphertext to fetch and how much it must authenticate before releasing the selected plaintext.
 
+A checksum such as CRC32 detects accidental corruption. An authentication tag binds ciphertext and associated data to
+the secret key used for the operation. Associated data tells the receiver which context it is authenticating and remains
+visible to anyone who reads it. A successful tag check does not identify a sender who shares the same key. For sender
+identity, the application needs a trusted signing key and an appropriate signature verification policy.
+
+See the [age](age.md), [JWE](jwe.md), and [Cryptomator](cryptomator.md) guides for the guarantees and verification
+boundaries of those profiles.
+
 That boundary depends on the format. Independently authenticated segments can support bounded selected reads. A format
 with one authentication tag for an entire member can require reading that member's complete ciphertext before even a
 small preview is trusted. A stream API alone does not remove that requirement. Compression inside encryption can add

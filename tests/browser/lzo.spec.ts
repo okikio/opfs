@@ -5,8 +5,8 @@ test("reads and writes raw LZO1X with the portable browser codec", async ({ page
   await page.goto("/tests/browser/fixtures/index.html");
   const result = await page.evaluate(async () => {
     const { decodeLzo1x, encodeLzo1x } = await import(
-      "/src/codec/lzo.ts" as string
-    ) as typeof import("#src/codec/lzo.ts");
+      "/src/codec/lzo/mod.ts" as string
+    ) as typeof import("#src/codec/lzo/mod.ts");
     const { createByteSource } = await import("/src/source.ts" as string) as typeof import("#src/source.ts");
     const fixture: { tiny: string } = await (await fetch("/tests/fixtures/lzo/liblzo2.json")).json();
     const packed = Uint8Array.from(atob(fixture.tiny), (value) => value.charCodeAt(0));

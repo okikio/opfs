@@ -1,22 +1,29 @@
 /** Dedicated Snappy packet Workers over transfer or ordinary shared input. @module */
 import type { Native } from "../../native/types.ts";
 import type { ByteSource } from "../../source.ts";
-import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
+import { type DedicatedWorkerType, requestWorker, type WorkerMessageScope } from "../../worker/request.ts";
 import { snappyChunkBytes } from "./frame.ts";
 import { checkSnappyWorkerPacket, type SnappyWorkerOptionsType, writeOrderedSnappy } from "./ordered.ts";
 import { createSnappyPacketWriter, type SnappyStrategyType } from "./write.ts";
 
+export type { SnappyWorkerOptionsType } from "./ordered.ts";
+export type { WorkerMessageScope } from "../../worker/request.ts";
+
 const kind = "snappy-write-packet";
 const stateBytes = Int32Array.BYTES_PER_ELEMENT;
+// The producer publishes once, the Worker borrows the span while running, then the owner may reuse it.
 const idle = 0, published = 1, running = 2, complete = 3;
 
-type ScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
-type KernelType = Pick<Native, "writeSnappyChunk"> & Partial<Disposable>;
-type BackendType = "portable" | "wasm";
+/** Encoder owned by the endpoint. Its stop callback disposes it when the kernel is disposable. */
+export type SnappyWorkerKernelType = Pick<Native, "writeSnappyChunk"> & Partial<Disposable>;
+/** Encoder implementation selected when the Worker initializes. */
+export type SnappyWorkerBackendType = "portable" | "wasm";
 
 /** The factory supplies the handler for the selected backend. Plain input can transfer or use shared storage. */
 export interface SnappyWriteWorkerOptionsType extends SnappyWorkerOptionsType {
-  readonly backend?: BackendType;
+  /** Select the portable encoder by default, or require an initialized Wasm encoder. */
+  readonly backend?: SnappyWorkerBackendType;
+  /** Transfer an owned snapshot by default or share a stable input span with the Worker. */
   readonly transport?: "transfer" | "shared";
 }
 
@@ -24,7 +31,7 @@ interface JobType {
   readonly kind: typeof kind;
   readonly sequence: number;
   readonly strategy: SnappyStrategyType;
-  readonly backend: BackendType;
+  readonly backend: SnappyWorkerBackendType;
   readonly input: Uint8Array;
 }
 
@@ -33,7 +40,8 @@ interface ReplyType {
   readonly packet?: Uint8Array<ArrayBuffer>;
 }
 
-function control(input: Uint8Array): Int32Array | undefined {
+/** Read the state word that precedes the input. Transfer mode has no shared state word. */
+function inputControl(input: Uint8Array): Int32Array | undefined {
   if (input.buffer instanceof ArrayBuffer && input.byteOffset === 0 && input.byteLength === input.buffer.byteLength) {
     return undefined;
   }
@@ -46,12 +54,12 @@ function control(input: Uint8Array): Int32Array | undefined {
 
 /** Register one dedicated Worker endpoint. The host owns sequencing and the frame identifier. */
 export function serveSnappyWriteWorker(
-  scope: ScopeType,
-  initialize?: () => KernelType | Promise<KernelType>,
+  scope: WorkerMessageScope,
+  initialize?: () => SnappyWorkerKernelType | Promise<SnappyWorkerKernelType>,
 ): () => void {
-  let backend: BackendType | undefined;
+  let backend: SnappyWorkerBackendType | undefined;
   let strategy: SnappyStrategyType | undefined;
-  let kernels: KernelType | undefined;
+  let kernels: SnappyWorkerKernelType | undefined;
   let portable: ReturnType<typeof createSnappyPacketWriter> | undefined;
   let busy = false, stopped = false, sequence = 0;
   async function receive({ data }: MessageEvent<JobType>): Promise<void> {
@@ -71,7 +79,7 @@ export function serveSnappyWriteWorker(
       ) throw new TypeError("Invalid Snappy writer Worker request.");
       strategy = data.strategy;
       backend = data.backend;
-      const state = control(input);
+      const state = inputControl(input);
       if (state && Atomics.compareExchange(state, 0, published, running) !== published) {
         throw new TypeError("Snappy shared input was not published.");
       }
@@ -137,7 +145,7 @@ export function writeSnappyWorkers(
             const length = plain.length;
             if (transport === "shared") shared ??= new SharedArrayBuffer(stateBytes + snappyChunkBytes);
             const input = shared ? new Uint8Array(shared, stateBytes, length) : new Uint8Array(length);
-            const state = control(input);
+            const state = inputControl(input);
             if (state && Atomics.load(state, 0) !== idle) throw new TypeError("The Snappy shared input is busy.");
             input.set(plain);
             if (state) Atomics.store(state, 0, published);

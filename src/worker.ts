@@ -116,11 +116,12 @@ async function connectPort(
 ): Promise<OpfsWorkerSessionType> {
   const page = globalThis.window;
   const pending = new Map<number, {
-    readonly settle: PromiseWithResolvers<ReplyValueType>;
+    readonly completion: PromiseWithResolvers<ReplyValueType>;
     readonly timer: ReturnType<typeof setTimeout>;
   }>();
   let next = 0;
-  let heart: ReturnType<typeof setInterval> | undefined;
+  // Only this connection owns its lease timer and pending replies. Closing it leaves other ports live.
+  let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
   let closed = false;
   let closing: Promise<void> | undefined;
 
@@ -128,15 +129,15 @@ async function connectPort(
   function retire(error: FileSystemError): void {
     if (closed) return;
     closed = true;
-    clearInterval(heart);
+    clearInterval(heartbeatTimer);
     errors?.removeEventListener("error", failed);
     port.removeEventListener("message", receive);
     port.removeEventListener("messageerror", failed);
     page?.removeEventListener("pagehide", pageHide);
     port.close();
-    for (const { settle, timer } of pending.values()) {
+    for (const { completion, timer } of pending.values()) {
       clearTimeout(timer);
-      settle.reject(error);
+      completion.reject(error);
     }
     pending.clear();
   }
@@ -153,8 +154,8 @@ async function connectPort(
     if (!record) return;
     pending.delete(reply.data.id);
     clearTimeout(record.timer);
-    if (reply.data.ok) record.settle.resolve(reply.data.value);
-    else record.settle.reject(toFileSystemError(reply.data.error, "worker"));
+    if (reply.data.ok) record.completion.resolve(reply.data.value);
+    else record.completion.reject(toFileSystemError(reply.data.error, "worker"));
   }
 
   function call(message: CallType): Promise<ReplyValueType> {
@@ -169,7 +170,7 @@ async function connectPort(
       );
     }
     const id = ++next;
-    const settle = Promise.withResolvers<ReplyValueType>();
+    const completion = Promise.withResolvers<ReplyValueType>();
     const timer = setTimeout(() => {
       try {
         port.postMessage({ id: ++next, operation: "close" });
@@ -186,15 +187,15 @@ async function connectPort(
         );
       }
     }, replyTimeoutMs);
-    pending.set(id, { settle, timer });
+    pending.set(id, { completion, timer });
     try {
       port.postMessage({ ...message, id });
     } catch (error) {
       pending.delete(id);
       clearTimeout(timer);
-      settle.reject(toFileSystemError(error, message.operation, mount));
+      completion.reject(toFileSystemError(error, message.operation, mount));
     }
-    return settle.promise;
+    return completion.promise;
   }
 
   function close(): Promise<void> {
@@ -216,7 +217,7 @@ async function connectPort(
     if (typeof lease !== "number" || !Number.isSafeInteger(lease) || lease < 300 || lease > 2_147_483_647) {
       throw new FileSystemError("unavailable", "connect", mount, "The worker did not grant a lease.");
     }
-    heart = setInterval(() => {
+    heartbeatTimer = setInterval(() => {
       try {
         port.postMessage({ operation: "ping" });
       } catch {

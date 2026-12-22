@@ -1,10 +1,15 @@
 /** Private protocol for a dedicated BZip2 block verification Worker. @module */
+import type { WorkerMessageScope } from "../../worker/request.ts";
 import { close } from "../../close.ts";
 import type { BzipVerificationType, VerifyBzipBlock } from "../../native/bzip.ts";
 import { createSharedBzipBlocks } from "../../native/shared/bzip-block.ts";
 import { FormatError } from "../../format/error.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import { verifyBzipBlock } from "./block.ts";
+
+export type { WorkerMessageScope } from "../../worker/request.ts";
+
+export type { VerifyBzipBlock } from "../../native/bzip.ts";
 
 const operation = "bzip-verify";
 const wasmOperation = "bzip-wasm-verify";
@@ -14,9 +19,8 @@ const published = 1;
 const running = 2;
 const complete = 3;
 
-type ScopeType = Pick<MessagePort, "addEventListener" | "removeEventListener" | "postMessage">;
-
-interface WorkerOptionsType {
+/** Lifecycle and concurrency options for BZip2 verification Workers. */
+export interface BzipReadWorkerOptionsType {
   /** Supply a fresh, trusted dedicated Worker. The decoder terminates it. */
   readonly createWorker: () => DedicatedWorkerType;
   /** Maximum verification Workers. Defaults to one, with a ceiling of four. */
@@ -27,7 +31,7 @@ interface WorkerOptionsType {
 
 /** Select the verification backend and its matching trusted Worker endpoint. */
 export type BzipWorkerOptionsType =
-  & WorkerOptionsType
+  & BzipReadWorkerOptionsType
   & (
     | {
       /** Select TypeScript or a Worker initialized with private Wasm. */
@@ -83,7 +87,7 @@ function control(table: Uint32Array): Int32Array | undefined {
 
 /** Register the verifier on a trusted dedicated Worker before the first request arrives. */
 export function serveBzipBlockWorker(
-  scope: ScopeType,
+  scope: WorkerMessageScope,
   initialize?: () =>
     | { readonly verifyBzipBlock?: VerifyBzipBlock }
     | Promise<{ readonly verifyBzipBlock?: VerifyBzipBlock }>,

@@ -1,5 +1,7 @@
+/** Compile-only installed archive contracts. These expressions run only in the type checker. */
+import { createFileSystem } from "@okikio/opfs";
+import { createArchiveAdapter } from "@okikio/opfs/adapter/archive";
 import { openRar } from "@okikio/opfs/archive/rar";
-/** Compile-only installed archive containers contracts; never execute these expressions. */
 import { openCpio } from "@okikio/opfs/archive/cpio";
 import { createCpioAdapter } from "@okikio/opfs/view/cpio";
 import { openCab } from "@okikio/opfs/archive/cab";
@@ -19,6 +21,14 @@ const cabDeflateBlocks: number = (await cab.read(0, { maxDeflateBlocks: 8192 }))
 void cabRole;
 void cabDeflateBlocks;
 const seven = await openSeven(createByteSource(new Uint8Array()));
+const sevenAdapter = createArchiveAdapter(
+  "7z",
+  seven.entries,
+  async (entry, options) => (await seven.read(entry.id, options)).bytes,
+);
+const sevenFiles = createFileSystem(sevenAdapter, { disposeAdapter: true });
+const selectedBytes: Promise<Uint8Array> = sevenFiles.readFile("/folder/first.bin");
+void selectedBytes;
 const sevenReadable: boolean = seven.entries[0]!.readable;
 const sevenCodecPolicy: import("@okikio/opfs/archive/seven").SevenLzmaOptionsType = { maxDictionaryBytes: 65536 };
 const sevenHeader: string | undefined = seven.headers.decoded?.method;

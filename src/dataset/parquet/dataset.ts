@@ -77,6 +77,8 @@ export class Dataset implements ParquetDataset {
     }
     if (length > policy.rows) limit("Returned row");
     const owners = ledgers.together([lifetime, opening, ledgers.capture(opts.ledger)], signal);
+    // Planning reserves the selected body reads up front. Spend those credits on the same reads
+    // during decoding so the ledger refuses oversize plans before I/O and counts each byte once.
     const credits = { sourceBytes: 0, requests: 0 };
     const operation = new FormatBudget(source, {
       ...opts,

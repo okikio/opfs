@@ -50,6 +50,10 @@ physical identity; a resource does not own a unique filename. Original methods, 
 captured when opening. Missing stability evidence requires explicit `allowUnverifiedSource: true` and remains
 unverified.
 
+The image metadata maps a file path to a resource, and the resource table maps it to physical stored bytes or compressed
+chunks. A selected range can decode covering chunks while reporting that whole-resource verification is pending. The
+optional whole-image integrity table has a separate scope from any one path or resource.
+
 ## The supported profiles
 
 `uncompressed-1.13` means ordinary `MSWIM` magic, exact 208-byte header, format version `0x10d00`, one complete unsplit

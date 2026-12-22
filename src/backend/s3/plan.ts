@@ -7,6 +7,7 @@ export interface S3MultipartKernel {
   planS3Multipart(frame: Uint8Array<ArrayBuffer>, result: Uint8Array<ArrayBuffer>): number;
 }
 
+/** Memory admission and optional native planning for a known-length object. */
 export interface S3MultipartOptionsType {
   /** Maximum retained bytes in admitted part bodies per upload. Excludes producer and transport storage. */
   readonly maxInFlightBytes: number;
@@ -14,10 +15,13 @@ export interface S3MultipartOptionsType {
   readonly native?: Partial<S3MultipartKernel>;
 }
 
+/** Part sizes and concurrency admitted before an upload begins. */
 export interface S3MultipartPlanType {
   /** Largest actual part, which can be shorter than the preferred size for a single-part object. */
   readonly partBytes: number;
+  /** Number of parts needed to cover the entire object, including the possibly shorter last part. */
   readonly parts: number;
+  /** Number of complete part bodies the uploader may retain simultaneously. */
   readonly concurrency: number;
 }
 
