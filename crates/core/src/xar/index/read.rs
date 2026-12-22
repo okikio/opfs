@@ -5,7 +5,9 @@ use core::ops::Range;
 
 use crate::deflate;
 
-use super::{Catalog, Digest, Encoding, Error, Index, IndexError, SourceError, matches_digest, source, xml::extent};
+use super::{
+    Catalog, Data, Digest, Encoding, Error, Index, IndexError, SourceError, matches_digest, source, xml::extent,
+};
 
 /// Bounds for a selected read. Complete work is admitted before allocation.
 #[derive(Clone, Copy, Debug)]
@@ -97,70 +99,117 @@ impl Catalog {
         limits: ReadLimits,
         mut read: impl FnMut(u64, usize) -> Result<Cow<'src, [u8]>, SourceError<E>>,
     ) -> Result<Receipt, SourceError<E>> {
+        self.plan(entry, range, output.len(), limits)?
+            .read(output, history, &mut read)
+    }
+
+    /// Resolve read authority and admit physical and decoded widths before any payload fetch.
+    pub(super) fn plan(
+        &self,
+        entry: usize,
+        range: Range<u64>,
+        length: usize,
+        limits: ReadLimits,
+    ) -> Result<ReadPlan<'_>, IndexError> {
         let entry = self.entries.get(entry).ok_or(IndexError::Extent)?;
         if entry.kind != "file" {
-            return Err(IndexError::Profile.into());
+            return Err(IndexError::Profile);
         }
-        let length = range.end.checked_sub(range.start).ok_or(IndexError::Extent)?;
-        let length = usize::try_from(length).map_err(|_| IndexError::Extent)?;
-        if length != output.len() {
-            return Err(IndexError::Frame(Error::Size).into());
+        let width = range.end.checked_sub(range.start).ok_or(IndexError::Extent)?;
+        let width = usize::try_from(width).map_err(|_| IndexError::Extent)?;
+        if width != length {
+            return Err(IndexError::Frame(Error::Size));
         }
-        let Some(data) = &entry.data else {
+        let mut plan = ReadPlan {
+            data: entry.data.as_ref(),
+            physical: 0,
+            packed: 0,
+            decoded: 0,
+            output: 0..length,
+            limits,
+        };
+        let Some(data) = plan.data else {
             extent(range.start, length as u64, 0)?;
-            return Ok(receipt(0, 0, 0, ChecksumStatus::Absent, ChecksumStatus::Absent));
+            return Ok(plan);
         };
         extent(range.start, length as u64, data.size)?;
         if matches!(data.encoding, Encoding::Other(_)) {
-            return Err(IndexError::Profile.into());
+            return Err(IndexError::Profile);
         }
-        let verify = limits.verify_checksums;
-        let archived = pending(data.archived.as_ref());
-        let extracted = pending(data.extracted.as_ref());
-        let complete =
-            data.encoding == Encoding::Zlib || (verify && (data.archived.is_some() || data.extracted.is_some()));
-        let stored_range = if complete {
+        let complete = data.encoding == Encoding::Zlib
+            || (limits.verify_checksums && (data.archived.is_some() || data.extracted.is_some()));
+        let stored = if complete {
             data.range.clone()
         } else {
             data.range.start + range.start..data.range.start + range.end
         };
-        let packed_len = usize::try_from(stored_range.end - stored_range.start).map_err(|_| IndexError::Limit)?;
-        let decoded = if complete {
+        plan.physical = self.heap_offset as u64 + stored.start;
+        plan.packed = usize::try_from(stored.end - stored.start).map_err(|_| IndexError::Limit)?;
+        plan.decoded = if complete {
             usize::try_from(data.size).map_err(|_| IndexError::Limit)?
         } else {
             length
         };
         let ceiling = 64 << 20;
-        if packed_len > limits.packed.min(ceiling) || decoded > limits.decoded.min(ceiling) {
-            return Err(IndexError::Limit.into());
+        if plan.packed > limits.packed.min(ceiling) || plan.decoded > limits.decoded.min(ceiling) {
+            return Err(IndexError::Limit);
         }
-        if verify {
-            admit_digest(data.archived.as_ref(), packed_len, limits.verify)?;
-            admit_digest(data.extracted.as_ref(), decoded, limits.verify)?;
+        if complete {
+            // The requested range fits the complete decoded size admitted above.
+            plan.output = range.start as usize..range.end as usize;
         }
-        // Indexing checked the heap extent against the declared source length.
-        // The selected subrange fits that extent even when its offset exceeds usize.
-        let packed = read(self.heap_offset as u64 + stored_range.start, packed_len)?;
+        if limits.verify_checksums {
+            admit_digest(data.archived.as_ref(), plan.packed, limits.verify)?;
+            admit_digest(data.extracted.as_ref(), plan.decoded, limits.verify)?;
+        }
+        Ok(plan)
+    }
+}
+
+/// An admitted read. The decoded member may be larger than the copied subrange.
+pub(super) struct ReadPlan<'a> {
+    data: Option<&'a Data>,
+    physical: u64,
+    pub(super) packed: usize,
+    pub(super) decoded: usize,
+    pub(super) output: Range<usize>,
+    limits: ReadLimits,
+}
+
+impl ReadPlan<'_> {
+    /// Verify all applicable boundaries before touching the caller's destination.
+    pub(super) fn read<'src, E>(
+        &self,
+        output: &mut [u8],
+        history: &mut [u8],
+        read: &mut impl FnMut(u64, usize) -> Result<Cow<'src, [u8]>, SourceError<E>>,
+    ) -> Result<Receipt, SourceError<E>> {
+        let Some(data) = self.data else {
+            return Ok(receipt(0, 0, 0, ChecksumStatus::Absent, ChecksumStatus::Absent));
+        };
+        // The index checked the physical extent against the stable source.
+        let packed = read(self.physical, self.packed)?;
+        let verify = self.limits.verify_checksums;
         if verify {
             check(data.archived.as_ref(), &packed)?;
         }
 
         let mut scratch;
         let bytes = if data.encoding == Encoding::Zlib {
-            scratch = alloc::vec![0; decoded];
+            scratch = alloc::vec![0; self.decoded];
             let written = deflate::decode(
                 deflate::Format::Zlib,
                 &packed,
                 &mut scratch,
                 history,
                 deflate::Limits {
-                    input_bytes: packed.len(),
-                    output_bytes: decoded,
-                    blocks: limits.blocks,
+                    input_bytes: self.packed,
+                    output_bytes: self.decoded,
+                    blocks: self.limits.blocks,
                 },
             )
             .map_err(|error| IndexError::Frame(Error::Deflate(error)))?;
-            if written != decoded {
+            if written != self.decoded {
                 return Err(IndexError::Frame(Error::Size).into());
             }
             scratch.as_slice()
@@ -170,24 +219,20 @@ impl Catalog {
         if verify {
             check(data.extracted.as_ref(), bytes)?;
         }
-        output.copy_from_slice(if complete {
-            &bytes[range.start as usize..range.end as usize]
-        } else {
-            bytes
-        });
+        output.copy_from_slice(&bytes[self.output.clone()]);
         Ok(receipt(
-            packed.len(),
-            decoded,
-            length,
+            self.packed,
+            self.decoded,
+            output.len(),
             if verify && data.archived.is_some() {
                 ChecksumStatus::Verified
             } else {
-                archived
+                pending(data.archived.as_ref())
             },
             if verify && data.extracted.is_some() {
                 ChecksumStatus::Verified
             } else {
-                extracted
+                pending(data.extracted.as_ref())
             },
         ))
     }

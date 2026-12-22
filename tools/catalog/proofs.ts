@@ -1884,6 +1884,18 @@ export const proofs: readonly ProofType[] = [
       "Positional XAR index and selected reads preserve exact source receipts, wide offsets, and transport errors.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", "xar", "xar_range"]],
   },
+  ...([
+    ["native_threads", "xar,threads"],
+    ["native_simd_threads", "xar,threads,native-simd"],
+  ] as const).map(([lane, features]): ProofType => ({
+    id: `xar-cargo-${lane.replaceAll("_", "-")}`,
+    records: ["archive-xar"],
+    lanes: [lane],
+    component: true,
+    scope:
+      "Native Cargo batch reads reuse one verified index and match serial receipts across up to four lanes. Tests cover aggregate admission, checksum failure ordering, and stored and zlib members.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", features, "xar_parallel"]],
+  })),
   {
     id: "xar-c-abi",
     records: ["archive-xar"],

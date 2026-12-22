@@ -298,7 +298,160 @@ mod index {
                 index.read(1, 0..0, &mut [], &mut history, limits),
                 Err(IndexError::Profile)
             );
+            let reversed = core::ops::Range { start: 16, end: 9 };
+            assert_eq!(
+                index.read(3, reversed, &mut preview, &mut history, limits),
+                Err(IndexError::Extent)
+            );
+            #[cfg(target_pointer_width = "32")]
+            assert_eq!(
+                index.read(3, 0..(u32::MAX as u64 + 1), &mut preview, &mut history, limits),
+                Err(IndexError::Extent)
+            );
             assert_eq!(index.read(0, 0..0, &mut [], &mut history, limits).unwrap().written, 0);
+        }
+    }
+
+    #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+    mod parallel {
+        use super::*;
+        use crate::xar::{BatchError, BatchLimits, BatchRead, Selection};
+
+        #[test]
+        fn xar_parallel_preserves_selection_order_and_serial_receipts() {
+            let selections = [
+                Selection {
+                    entry: 3,
+                    offset: 9,
+                    length: 7,
+                },
+                Selection {
+                    entry: 0,
+                    offset: 0,
+                    length: 0,
+                },
+                Selection {
+                    entry: 2,
+                    offset: 250,
+                    length: 64,
+                },
+                Selection {
+                    entry: 3,
+                    offset: 2,
+                    length: 11,
+                },
+                Selection {
+                    entry: 2,
+                    offset: 0,
+                    length: 768,
+                },
+                Selection {
+                    entry: 3,
+                    offset: 9,
+                    length: 7,
+                },
+                Selection {
+                    entry: 2,
+                    offset: 750,
+                    length: 18,
+                },
+            ];
+            for archive in [SHA1, ARCHIVE, SHA512] {
+                let mut history = vec![0; 32768];
+                let index = Index::open(archive, &mut history, IndexLimits::default()).unwrap();
+                let expected: Vec<_> = selections
+                    .iter()
+                    .map(|selection| {
+                        let mut bytes = vec![0; selection.length];
+                        let range = selection.offset..selection.offset + selection.length as u64;
+                        let receipt = index
+                            .read(selection.entry, range, &mut bytes, &mut history, ReadLimits::default())
+                            .unwrap();
+                        BatchRead { bytes, receipt }
+                    })
+                    .collect();
+                for workers in 1..=4 {
+                    let actual = index
+                        .read_parallel(
+                            &selections,
+                            BatchLimits {
+                                workers,
+                                packed: expected.iter().map(|item| item.receipt.packed).sum(),
+                                decoded: expected.iter().map(|item| item.receipt.decoded).sum(),
+                                output: expected.iter().map(|item| item.bytes.len()).sum(),
+                                ..BatchLimits::default()
+                            },
+                        )
+                        .unwrap();
+                    assert_eq!(actual, expected);
+                }
+            }
+        }
+
+        #[test]
+        fn xar_parallel_checks_batch_limits_before_reads_and_reports_first_failed_request() {
+            let mut history = vec![0; 32768];
+            let original = Index::open(SHA1, &mut history, IndexLimits::default()).unwrap();
+            let mut archive = SHA1.to_vec();
+            for entry in [2, 3] {
+                let offset = original.entries()[entry].data.as_ref().unwrap().range.start as usize;
+                archive[original.heap_offset() + offset] ^= 1;
+            }
+            let index = Index::open(&archive, &mut history, IndexLimits::default()).unwrap();
+            let empty = Selection {
+                entry: 0,
+                offset: 0,
+                length: 0,
+            };
+            let first = Selection {
+                entry: 3,
+                offset: 0,
+                length: 5,
+            };
+            let second = Selection {
+                entry: 2,
+                offset: 0,
+                length: 5,
+            };
+            let selections = [empty, first, empty, second];
+
+            let limits = BatchLimits {
+                workers: 4,
+                ..BatchLimits::default()
+            };
+            assert_eq!(index.read_parallel(&[], limits), Err(BatchError::Width));
+            assert_eq!(index.read_parallel(&[empty; 65], limits), Err(BatchError::Width));
+            assert_eq!(
+                index.read_parallel(&selections, BatchLimits { workers: 5, ..limits }),
+                Err(BatchError::Width)
+            );
+            for limited in [
+                BatchLimits { output: 9, ..limits },
+                BatchLimits { packed: 20, ..limits },
+                BatchLimits { decoded: 20, ..limits },
+            ] {
+                assert_eq!(index.read_parallel(&selections, limited), Err(BatchError::Limit(3)));
+            }
+            let invalid = Selection {
+                offset: u64::MAX,
+                ..second
+            };
+            assert_eq!(
+                index.read_parallel(&[first, invalid], limits),
+                Err(BatchError::Read {
+                    request: 1,
+                    error: IndexError::Extent
+                })
+            );
+            for workers in 1..=4 {
+                assert_eq!(
+                    index.read_parallel(&selections, BatchLimits { workers, ..limits }),
+                    Err(BatchError::Read {
+                        request: 1,
+                        error: IndexError::Checksum
+                    })
+                );
+            }
         }
     }
 

@@ -140,6 +140,18 @@ to 64 levels, and attributes to 128 per tag before tree construction. DTDs and n
 preflight bounds work separately from the parser's node limit and the retained-index budget. Indexing and selected reads
 are covered in Cargo and WASI.
 
+On native Rust builds, enable `threads` with `xar` to call `Index::read_parallel`. Pass 1 to 64 `Selection` values with
+entry ordinals, decoded offsets, and output lengths. `BatchLimits` defaults to one lane and accepts up to four. It
+applies the normal member policy plus totals for packed bytes, decoded bytes, and returned bytes. The defaults are 64
+MiB packed, 64 MiB decoded, and 16 MiB returned. Each total has an implementation ceiling of 64 MiB. Repeated selections
+count separately because each read performs its own verification and decode.
+
+The call admits all selections before touching member payloads. Each lane borrows the immutable archive and reuses its
+own 32 KiB history buffer. A successful result returns owned bytes and the usual checksum receipts in selection order.
+On failure the call waits for all started lanes, drops partial results, and returns a batch error. A read error includes
+its selection position. Use one lane for small previews to avoid thread startup. Parallel results currently require an
+in-memory `Index`; the positional `RangeIndex` reads individual selections.
+
 For a file or remote snapshot, use `opfs_core::xar::RangeIndex::open` with the source length and an exact positional
 callback. Keep the callback tied to the same snapshot until the index is dropped. Opening requests just the header,
 compressed TOC, and declared digest, in spans of at most 64 KiB. A stored preview with verification disabled requests

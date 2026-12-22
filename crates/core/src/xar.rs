@@ -16,6 +16,8 @@ pub use index::{
     Attribute, ChecksumStatus, Data, Digest, Encoding, Entry, Index, IndexError, IndexLimits, RangeIndex, ReadLimits,
     Receipt, SourceError,
 };
+#[cfg(all(feature = "xar", feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub use index::{BatchError, BatchLimits, BatchRead, Selection};
 
 /// Width of the fixed Apple-profile header.
 pub const HEADER_BYTES: usize = 28;
