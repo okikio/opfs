@@ -41,6 +41,7 @@ interface ReadType {
   readonly offset: number;
   readonly length: number;
   readonly verify: boolean;
+  readonly attribute?: string;
 }
 
 type TaskType = ReadType | { readonly kind: typeof indexKind };
@@ -92,18 +93,19 @@ export function serveXarWorker(scope: ScopeType, backend: XarWorkerBackendType):
         scope.postMessage({ kind: indexKind, index } satisfies ReplyType);
         return;
       }
-      const { path, offset, length, verify } = data;
-      admitXar(bytes, path, offset, length);
+      const { path, offset, length, verify, attribute } = data;
+      const options = { verify, ...(attribute === undefined ? {} : { attribute }) };
+      admitXar(bytes, path, offset, length, options);
       let selection: XarWorkerSelectionType;
       if ("openNative" in backend) {
         using native = await backend.openNative();
-        selection = native.readXar(bytes, path, offset, length, { verify });
+        selection = native.readXar(bytes, path, offset, length, options);
       } else {
         const { openXar } = await import("./mod.ts");
         const archive = await openXar(createByteSource(bytes), { subtle: backend.subtle });
-        const entry = archive.entries.find((entry) => entry.type === "file" && entry.path === path);
+        const entry = archive.entries.find((entry) => entry.path === path);
         if (!entry) throw new RangeError("XAR file path was not found.");
-        selection = await archive.read(entry.id, { offset, length, verify });
+        selection = await archive.read(entry.id, { offset, length, ...options });
       }
       const output = Uint8Array.from(selection.bytes);
       scope.postMessage(
@@ -129,11 +131,13 @@ export function readXarWorker(
   path: string,
   offset: number,
   length: number,
-  options: XarWorkerOptionsType,
+  options: XarWorkerOptionsType & { readonly attribute?: string },
 ): Promise<XarWorkerSelectionType> {
+  const { attribute } = options;
+  const target = attribute === undefined ? {} : { attribute };
   return run(
-    () => admitXar(source, path, offset, length).bytes,
-    { kind, path, offset, length, verify: options.verify !== false },
+    () => admitXar(source, path, offset, length, target).bytes,
+    { kind, path, offset, length, verify: options.verify !== false, ...target },
     options,
     (reply) => selection(reply, length),
   );

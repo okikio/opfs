@@ -2,7 +2,7 @@
 
 use alloc::{vec, vec::Vec};
 
-use super::{NOT_FOUND, index, request, status};
+use super::{index, request, status};
 use crate::xar::{IndexLimits, RangeIndex, Receipt, SourceError};
 
 /// A foreign archive status or the original positional source failure.
@@ -47,15 +47,11 @@ pub fn read_at<E>(
     length: usize,
     flags: u32,
 ) -> Result<(Vec<u8>, Receipt), AtError<E>> {
-    let (path, end, options) = request(path, offset, length, flags).map_err(AtError::Status)?;
+    let (target, end, options) = request(path, offset, length, flags).map_err(AtError::Status)?;
     let mut history = vec![0; 32 * 1024];
     let mut index = RangeIndex::open(source_len, read, &mut history, IndexLimits::default())?;
-    let entry = index
-        .entries()
-        .iter()
-        .position(|entry| entry.path == path)
-        .ok_or(AtError::Status(NOT_FOUND))?;
+    let target = target.resolve(index.entries()).map_err(AtError::Status)?;
     let mut output = vec![0; length];
-    let receipt = index.read(entry, offset..end, &mut output, &mut history, options)?;
+    let receipt = index.read_target(target, offset..end, &mut output, &mut history, options)?;
     Ok((output, receipt))
 }

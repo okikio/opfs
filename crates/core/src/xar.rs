@@ -14,10 +14,10 @@ mod index;
 #[cfg(feature = "xar")]
 pub use index::{
     Attribute, ChecksumStatus, Data, Digest, Encoding, Entry, Index, IndexError, IndexLimits, RangeIndex, ReadLimits,
-    Receipt, SourceError,
+    ReadTarget, Receipt, SourceError,
 };
 #[cfg(feature = "xar")]
-pub use index::{BatchError, BatchLimits, BatchRead, BatchSourceError, Selection};
+pub use index::{BatchError, BatchLimits, BatchRead, BatchSourceError, Selection, TargetSelection};
 
 /// Width of the fixed Apple-profile header.
 pub const HEADER_BYTES: usize = 28;

@@ -2,7 +2,7 @@
 import { assertAtMost, assertInteger, createFormatLedger } from "../../format/budget.ts";
 import type { ByteSource } from "../../source.ts";
 import { assertExtent } from "../../source.ts";
-import { unsupported } from "../../format/error.ts";
+import { invalid, unsupported } from "../../format/error.ts";
 import type { FormatLedger, FormatWorkType } from "../../format/budget.ts";
 import type {
   XarArchive,
@@ -80,10 +80,14 @@ export class Archive implements XarArchive {
     const batch = createFormatLedger(call);
     const plans = [];
     for (let at = 0; at < count; at++) {
-      const { id, offset, length } = selections[at]!;
+      const { id, offset, length, attribute } = selections[at]!;
       assertInteger(offset, "XAR batch offset");
       assertInteger(length, "XAR batch length");
-      const plan = this.#plan(id, { ...call, offset, length }, batch);
+      const plan = this.#plan(
+        id,
+        { ...call, offset, length, ...(attribute === undefined ? {} : { attribute }) },
+        batch,
+      );
       admission.reserve("outputBytes", length);
       admission.reserve("decodedBytes", plan.decoded);
       admission.reserve("sourceBytes", plan.packed);
@@ -101,7 +105,7 @@ export class Archive implements XarArchive {
   /** Capture one selection and its known work before contacting the source. */
   #plan(id: number, call: XarReadOptionsType, batch?: FormatLedger) {
     const { options, subtle, policy, heap } = this.#state;
-    const item = this.#selected(id), extent = item.data?.extent;
+    const item = this.#selected(id, call.attribute), extent = item.data?.extent;
     const size = extent?.size ?? 0, offset = call.offset ?? 0, length = call.length ?? size - offset;
     assertExtent(size, offset, length);
     const work = this.#operation(call, batch), signal = call.signal ?? options.signal;
@@ -179,7 +183,7 @@ export class Archive implements XarArchive {
   source(id: number, call: Omit<XarReadOptionsType, "verify"> = {}): ByteSource {
     const { options, source: { identity, stability } } = this.#state;
     call = { ...call };
-    const item = this.#selected(id), extent = item.data?.extent;
+    const item = this.#selected(id, call.attribute), extent = item.data?.extent;
     if (extent && extent.encoding !== "application/octet-stream") {
       throw unsupported("Only stored XAR members expose random-access sources.");
     }
@@ -189,9 +193,17 @@ export class Archive implements XarArchive {
     const capturedSignal = captured.signal ?? options.signal;
     return Object.freeze({
       size: length,
-      ...(identity === undefined
-        ? {}
-        : { identity: JSON.stringify([identity, "xar-apple-v1", id, extent?.offset ?? null, offset, length]) }),
+      ...(identity === undefined ? {} : {
+        identity: JSON.stringify([
+          identity,
+          "xar-apple-v1",
+          id,
+          extent?.offset ?? null,
+          offset,
+          length,
+          ...(call.attribute === undefined ? [] : [call.attribute]),
+        ]),
+      }),
       ...(stability === undefined ? {} : { stability }),
       async read(at: number, count: number, readOptions: { signal?: AbortSignal } = {}) {
         assertExtent(length, at, count);
@@ -216,11 +228,24 @@ export class Archive implements XarArchive {
     });
   }
 
-  /** The regular file `id` and its data. Links and directories fail; links are never followed. */
-  #selected(id: number): { entry: XarEntryType; data?: DataType } {
+  /** Select exact bytes by entry and optional attribute name without following links. */
+  #selected(id: number, attribute?: string): { entry: XarEntryType; data?: DataType } {
     assertInteger(id, "XAR entry ID");
     const entry = this.entries[id];
     if (!entry) throw new RangeError("Unknown XAR entry ID.");
+    if (attribute !== undefined) {
+      if (
+        typeof attribute !== "string" || !attribute.length || attribute.includes("\0") ||
+        /\p{Surrogate}/u.test(attribute)
+      ) {
+        throw new TypeError("XAR attribute must be a nonempty Unicode string without NUL.");
+      }
+      const matches = entry.attributes.filter(({ name }) => name === attribute);
+      if (matches.length > 1) throw invalid("Duplicate XAR attribute name.");
+      const [match] = matches;
+      if (!match) throw new RangeError("XAR attribute was not found.");
+      return { entry, data: { extent: match.extent, ...match.checksums } };
+    }
     if (entry.type !== "file") throw unsupported("XAR reads support regular files only; links are never followed.");
     const content = this.#state.data[id];
     return { entry, ...(content ? { data: content } : {}) };

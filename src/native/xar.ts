@@ -14,13 +14,19 @@ export interface XarSelectionType {
   readonly extracted: XarChecksumStatusType;
 }
 
+/** Explicitly select an extended attribute instead of the file body. */
+export interface XarTargetOptionsType {
+  readonly verify?: boolean;
+  readonly attribute?: string;
+}
+
 /** Read an exact decoded range for a UTF-8 archive path. */
 export type XarRead = (
   archive: Uint8Array,
   path: string,
   offset: number,
   length: number,
-  options?: { readonly verify?: boolean },
+  options?: XarTargetOptionsType,
 ) => XarSelectionType;
 
 /** Maximum decoded bytes returned by one buffered foreign call. */
@@ -30,8 +36,19 @@ const maxXarBufferedInputBytes = 64 * 1024 * 1024;
 export const maxXarIndexBytes = 8 * 1024 * 1024;
 
 /** Admit caller inputs before allocating output or crossing the ABI. */
-export function admitXar(archive: Uint8Array, path: string, offset: number, length: number) {
-  return { bytes: admitXarIndex(archive), key: xarKey(path, offset, length) };
+export function admitXar(
+  archive: Uint8Array,
+  path: string,
+  offset: number,
+  length: number,
+  options?: XarTargetOptionsType,
+) {
+  const attribute = options?.attribute;
+  return {
+    bytes: admitXarIndex(archive),
+    ...xarTarget(path, offset, length, attribute),
+    flags: xarFlags(options?.verify, attribute !== undefined),
+  };
 }
 
 /** A stable archive snapshot with an exact synchronous positional reader. */
@@ -48,7 +65,7 @@ export type XarReadAt = (
   path: string,
   offset: number,
   length: number,
-  options?: { readonly verify?: boolean },
+  options?: XarTargetOptionsType,
 ) => XarSelectionType;
 
 /** Inspect a verified index without reading any member payload. */
@@ -71,26 +88,42 @@ export function xarSourceAt(source: XarSourceAtType) {
   };
 }
 
-/** Validate a logical path and range shared by individual and batch reads. */
-export function xarKey(path: string, offset: number, length: number): Uint8Array<ArrayBuffer> {
-  if (typeof path !== "string" || !path.length || /\p{Surrogate}/u.test(path)) {
-    throw new TypeError("XAR path must be a nonempty Unicode string.");
+/** Validate a logical path, optional opaque attribute name and decoded range. */
+export function xarTarget(path: string, offset: number, length: number, attribute?: string) {
+  if (typeof path !== "string" || !path.length || path.includes("\0") || /\p{Surrogate}/u.test(path)) {
+    throw new TypeError("XAR path must be a nonempty Unicode string without NUL.");
   }
+  if (
+    attribute !== undefined &&
+    (typeof attribute !== "string" || !attribute.length || attribute.includes("\0") || /\p{Surrogate}/u.test(attribute))
+  ) throw new TypeError("XAR attribute must be a nonempty Unicode string without NUL.");
   if (
     !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(length) || length < 0 ||
     !Number.isSafeInteger(offset + length)
   ) throw new RangeError("Invalid XAR member range.");
-  if (path.length > 4096 || length > maxXarBufferedOutputBytes) {
+  if (path.length > 4096 || (attribute?.length ?? 0) > 4096 || length > maxXarBufferedOutputBytes) {
     throw new FormatError("budget-exceeded", "XAR selection exceeds the buffered profile.");
   }
-  const key = new TextEncoder().encode(path);
-  if (key.length > 4096) throw new FormatError("budget-exceeded", "XAR path exceeds the UTF-8 byte limit.");
-  return key;
+  const text = attribute === undefined ? path : `${path}\0${attribute}`;
+  const key = new TextEncoder().encode(text);
+  if (key.length > 4096) {
+    const separator = key.indexOf(0);
+    if (separator === -1 || separator > 4096 || key.length - separator - 1 > 4096) {
+      throw new FormatError("budget-exceeded", "XAR path or attribute exceeds the UTF-8 byte limit.");
+    }
+  }
+  return { text, key };
+}
+
+/** Encode the checksum policy and explicit attribute selector extension. */
+export function xarFlags(verify: boolean | undefined, attributes: boolean): number {
+  return Number(verify === false) | (attributes ? 2 : 0);
 }
 
 /** One member range in a native batch. Results follow this request order. */
 export interface XarBatchItemType {
   readonly path: string;
+  readonly attribute?: string;
   readonly offset: number;
   readonly length: number;
 }
@@ -141,12 +174,12 @@ export function admitXarBatchItems(items: readonly XarBatchItemType[]) {
   let width = 4;
   let payload = 0;
   for (let i = 0; i < count; i++) {
-    const { path, offset, length } = items[i]!;
-    const key = xarKey(path, offset, length);
+    const { path, offset, length, attribute } = items[i]!;
+    const { key } = xarTarget(path, offset, length, attribute);
     if (length > maxXarBufferedOutputBytes - payload) {
       throw new FormatError("budget-exceeded", "XAR batch output exceeds the buffered profile.");
     }
-    selections.push({ path, key, offset, length });
+    selections.push({ path, key, offset, length, ...(attribute === undefined ? {} : { attribute }) });
     width += 16 + key.length;
     payload += length;
   }
@@ -170,7 +203,7 @@ export function packXarBatch(items: readonly XarBatchItemType[], options: Parame
   }
   return {
     request,
-    flags: Number(options?.verify === false),
+    flags: xarFlags(options?.verify, selections.some(({ attribute }) => attribute !== undefined)),
     capacity: payload + count * xarReceiptBytes,
     lengths: selections.map(({ length }) => length),
   };

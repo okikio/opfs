@@ -62,7 +62,7 @@ pub unsafe extern "C" fn opfs_xar_read(
     receipt: *mut u8,
 ) -> i32 {
     guard(|| {
-        if archive_len > binding::MAX_INPUT || length > binding::MAX_OUTPUT || path_len > binding::MAX_PATH {
+        if archive_len > binding::MAX_INPUT || length > binding::MAX_OUTPUT || path_len > binding::MAX_SELECTOR {
             return binding::LIMIT;
         }
         let (Some(archive), Some(path)) = (input(archive, archive_len), input(path, path_len)) else {
@@ -155,7 +155,7 @@ pub unsafe extern "C" fn opfs_xar_read_at(
     receipt: *mut u8,
 ) -> i32 {
     guard(|| {
-        if path_len > binding::MAX_PATH || length > binding::MAX_OUTPUT {
+        if path_len > binding::MAX_SELECTOR || length > binding::MAX_OUTPUT {
             return binding::LIMIT;
         }
         let (Some(read), Some(path)) = (read, input(path, path_len)) else {

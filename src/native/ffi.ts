@@ -76,17 +76,18 @@ import {
   type XarBatchRead,
   type XarBatchReadAt,
   xarBatchSelections,
+  xarFlags,
   type XarIndex,
   xarIndex,
   type XarIndexAt,
   xarIndexSize,
-  xarKey,
   type XarRead,
   type XarReadAt,
   xarReceiptBytes,
   xarSelection,
   xarSourceAt,
   type XarSourceAtType,
+  xarTarget,
 } from "./xar.ts";
 import { type BunXarCallbacks, type DenoXarCallbacks, type NodeXarLibrary, xarCallbacks } from "./xar-ffi.ts";
 import {
@@ -1564,8 +1565,9 @@ export function createFfiNative(
       live();
       const read = symbols.opfs_xar_read_at;
       if (!read) throw new TypeError("Open the FFI library with positional XAR enabled.");
-      const key = xarKey(path, offset, length);
-      const flags = Number(options?.verify === false);
+      const attribute = options?.attribute;
+      const { key } = xarTarget(path, offset, length, attribute);
+      const flags = xarFlags(options?.verify, attribute !== undefined);
       return withXarSource(source, (size, callback, result) => {
         const output = new Uint8Array(length);
         const receipt = new Uint8Array(xarReceiptBytes);
@@ -1601,7 +1603,7 @@ export function createFfiNative(
       live();
       const read = symbols.opfs_xar_read;
       if (!read) throw new TypeError("Open the FFI library with XAR enabled.");
-      const { bytes, key } = admitXar(archive, path, offset, length);
+      const { bytes, key, flags } = admitXar(archive, path, offset, length, options);
       const output = new Uint8Array(length);
       const receipt = new Uint8Array(xarReceiptBytes);
       const status = read(
@@ -1612,7 +1614,7 @@ export function createFfiNative(
         BigInt(offset),
         output,
         length,
-        Number(options?.verify === false),
+        flags,
         receipt,
       );
       return xarSelection(status, receipt, output);

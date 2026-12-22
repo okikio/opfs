@@ -1388,7 +1388,7 @@ pub unsafe extern "C" fn opfs_xar_read(
 ) -> i32 {
     use opfs_core::xar::binding;
     if archive_len as usize > binding::MAX_INPUT
-        || path_len as usize > binding::MAX_PATH
+        || path_len as usize > binding::MAX_SELECTOR
         || length as usize > binding::MAX_OUTPUT
     {
         return binding::LIMIT;

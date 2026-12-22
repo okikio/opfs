@@ -67,6 +67,7 @@ interface ReplyType {
 /** A decoded byte range in one named member. */
 export interface SharedXarRangeType {
   readonly path: string;
+  readonly attribute?: string;
   readonly offset: number;
   readonly length: number;
 }
@@ -190,9 +191,15 @@ export async function readSharedXar(
   path: string,
   offset: number,
   length: number,
-  options: SharedXarOptionsType,
+  options: SharedXarOptionsType & { readonly attribute?: string },
 ): Promise<XarSelectionType> {
-  const [selection] = await readSharedXarBatch(source, [{ path, offset, length }], options);
+  const { attribute } = options;
+  const [selection] = await readSharedXarBatch(source, [{
+    path,
+    offset,
+    length,
+    ...(attribute === undefined ? {} : { attribute }),
+  }], options);
   return selection!;
 }
 
@@ -221,18 +228,21 @@ export async function readSharedXarBatch(
     throw new RangeError("Invalid XAR Worker reply timeout.");
   }
   let totalOutput = 0;
-  const selections = Array.from(ranges, ({ path, offset, length }) => {
-    const { bytes, key } = admitXar(source, path, offset, length);
+  const selections = Array.from(ranges, ({ path, offset, length, attribute }) => {
+    const { bytes, key, flags } = admitXar(source, path, offset, length, {
+      verify,
+      ...(attribute === undefined ? {} : { attribute }),
+    });
     totalOutput += length;
     if (totalOutput > maxXarBufferedOutputBytes) {
       throw new FormatError("budget-exceeded", "Shared XAR output exceeds the buffered profile.");
     }
-    return { bytes, key, offset, length };
+    return { bytes, key, offset, length, flags };
   });
   const bytes = selections[0]!.bytes;
   const { memory, allocate, lane } = createSharedArena(module, operation);
   const input = allocate(bytes.length, 16);
-  const jobs: JobType[] = selections.map(({ key, offset, length }, index) => ({
+  const jobs: JobType[] = selections.map(({ key, offset, length, flags }, index) => ({
     ...lane(),
     kind,
     index,
@@ -242,7 +252,7 @@ export async function readSharedXarBatch(
     pathLength: key.length,
     offset,
     length,
-    flags: Number(verify === false),
+    flags,
     output: allocate(length, 16),
     receipt: allocate(xarReceiptBytes, 4),
     state: allocate(stateBytes, Int32Array.BYTES_PER_ELEMENT),

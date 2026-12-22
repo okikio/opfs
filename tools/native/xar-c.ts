@@ -38,4 +38,5 @@ spawn(executable, [
   join(fixtures, "libarchive-lzma-sha1.xar"),
   join(fixtures, "libarchive-xz-sha1.xar"),
   join(fixtures, "sparse-prefix.xar"),
+  join(fixtures, "apple-zlib-attribute.xar"),
 ]);

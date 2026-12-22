@@ -53,4 +53,7 @@ Wasm. Use `archive.readBatch` to run the portable path directly.
 Use `readSharedXarBatchAt` for up to four positional previews in one imported Wasm memory. Each lane has its own stack
 and thread-local state. The caller keeps the byte source, and the batch discards its arena on failure.
 
+Preview an extended attribute by exact name using the `attribute` option or a per-selection attribute in a batch. The
+reader returns opaque bytes and checksum evidence for the attribute. It leaves the file body and host metadata alone.
+
 See the [XAR guide](docs/archive/xar.md) for caller-owned resources, finite work and unsupported profiles.

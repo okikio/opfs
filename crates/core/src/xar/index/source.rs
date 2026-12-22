@@ -5,7 +5,7 @@ use core::{convert::Infallible, ops::Range};
 
 use super::{
     BatchError, BatchLimits, BatchRead, BatchSourceError, Catalog, Checksum, Entry, IndexError, IndexLimits,
-    ReadLimits, Receipt, Selection, batch::read_lane,
+    ReadLimits, ReadTarget, Receipt, Selection, TargetSelection, batch::read_lane,
 };
 
 /// An archive error or the transport failure returned by a positional reader.
@@ -105,8 +105,26 @@ impl<R> RangeIndex<R> {
     where
         R: FnMut(u64, &mut [u8]) -> Result<(), E>,
     {
+        self.read_target(ReadTarget::File(entry), range, output, history, limits)
+    }
+
+    /// Read a file body or extended attribute from the same stable snapshot.
+    ///
+    /// # Errors
+    /// Preserves the destination and original transport failure on error.
+    pub fn read_target<E>(
+        &mut self,
+        target: ReadTarget,
+        range: Range<u64>,
+        output: &mut [u8],
+        history: &mut [u8],
+        limits: ReadLimits,
+    ) -> Result<Receipt, SourceError<E>>
+    where
+        R: FnMut(u64, &mut [u8]) -> Result<(), E>,
+    {
         self.data
-            .read(entry, range, output, history, limits, collect(&mut self.read))
+            .read(target, range, output, history, limits, collect(&mut self.read))
     }
 
     /// Read an ordered batch through this snapshot after preflighting every selection.
@@ -118,6 +136,32 @@ impl<R> RangeIndex<R> {
     pub fn read_batch<E>(
         &mut self,
         selections: &[Selection],
+        limits: BatchLimits,
+    ) -> Result<Vec<BatchRead>, BatchSourceError<E>>
+    where
+        R: FnMut(u64, &mut [u8]) -> Result<(), E>,
+    {
+        self.read_selections(selections.iter().copied().map(TargetSelection::from), limits)
+    }
+
+    /// Preflight an ordered batch containing file bodies and extended attributes.
+    ///
+    /// # Errors
+    /// Preserves the original transport failure and returns no partial results.
+    pub fn read_targets<E>(
+        &mut self,
+        selections: &[TargetSelection],
+        limits: BatchLimits,
+    ) -> Result<Vec<BatchRead>, BatchSourceError<E>>
+    where
+        R: FnMut(u64, &mut [u8]) -> Result<(), E>,
+    {
+        self.read_selections(selections.iter().copied(), limits)
+    }
+
+    fn read_selections<E>(
+        &mut self,
+        selections: impl ExactSizeIterator<Item = TargetSelection>,
         limits: BatchLimits,
     ) -> Result<Vec<BatchRead>, BatchSourceError<E>>
     where

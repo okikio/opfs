@@ -2,9 +2,11 @@
 
 use alloc::{vec, vec::Vec};
 
-use super::{AtError, LIMIT, MAX_OUTPUT, MAX_PATH, NOT_FOUND, RANGE, RECEIPT_BYTES, encode_receipt, status};
+use super::{
+    AtError, FLAG_ATTRIBUTE, LIMIT, MAX_OUTPUT, MAX_SELECTOR, NamedTarget, RANGE, RECEIPT_BYTES, encode_receipt, status,
+};
 use crate::xar::{
-    BatchError, BatchLimits, BatchRead, BatchSourceError, Entry, IndexLimits, RangeIndex, ReadLimits, Selection,
+    BatchError, BatchLimits, BatchRead, BatchSourceError, Entry, IndexLimits, RangeIndex, ReadLimits, TargetSelection,
 };
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 use {super::MAX_INPUT, crate::xar::Index};
@@ -15,7 +17,7 @@ pub use session::{BatchSession, batch_toc_width};
 const MAX_SELECTIONS: usize = 64;
 const RECORD_BYTES: usize = 16;
 /// Largest request packet, including the count and every path.
-pub const MAX_BATCH_REQUEST: usize = 4 + MAX_SELECTIONS * (RECORD_BYTES + MAX_PATH);
+pub const MAX_BATCH_REQUEST: usize = 4 + MAX_SELECTIONS * (RECORD_BYTES + MAX_SELECTOR);
 /// Largest result packet, including one receipt per selection.
 pub const MAX_BATCH_OUTPUT: usize = MAX_OUTPUT + MAX_SELECTIONS * RECEIPT_BYTES;
 
@@ -43,7 +45,7 @@ pub fn batch(
     let index = Index::open(archive, &mut vec![0; 32 * 1024], IndexLimits::default()).map_err(status)?;
     let selections = resolve(requests, index.entries())?;
     let results = index
-        .read_parallel(&selections, limits(flags, workers))
+        .read_parallel_targets(&selections, limits(flags, workers))
         .map_err(batch_status)?;
     Ok(packet(results, width))
 }
@@ -64,7 +66,7 @@ pub fn batch_at<E>(
     let mut index = RangeIndex::open(source_len, read, &mut vec![0; 32 * 1024], IndexLimits::default())?;
     let selections = resolve(requests, index.entries()).map_err(AtError::Status)?;
     let results = index
-        .read_batch(&selections, limits(flags, 1))
+        .read_targets(&selections, limits(flags, 1))
         .map_err(|error| match error {
             BatchSourceError::Batch(error) => AtError::Status(batch_status(error)),
             BatchSourceError::Source { error, .. } => AtError::Source(error),
@@ -72,14 +74,14 @@ pub fn batch_at<E>(
     Ok(packet(results, width))
 }
 
-type Request<'a> = (&'a str, u64, usize);
+type Request<'a> = (NamedTarget<'a>, u64, usize);
 
 /// Validate the entire wire packet and exact destination width before opening an archive.
 fn requests(request: &[u8], flags: u32, capacity: Option<usize>) -> Result<(Vec<Request<'_>>, usize), i32> {
     if request.len() > MAX_BATCH_REQUEST {
         return Err(LIMIT);
     }
-    if flags & !1 != 0 {
+    if flags & !(1 | FLAG_ATTRIBUTE) != 0 {
         return Err(RANGE);
     }
     let (count, mut remaining) = request.split_first_chunk::<4>().ok_or(RANGE)?;
@@ -94,20 +96,23 @@ fn requests(request: &[u8], flags: u32, capacity: Option<usize>) -> Result<(Vec<
         let offset = u64::from_le_bytes(record[..8].try_into().unwrap());
         let length = u32::from_le_bytes(record[8..12].try_into().unwrap()) as usize;
         let path_len = u32::from_le_bytes(record[12..].try_into().unwrap()) as usize;
-        if path_len > MAX_PATH || length > MAX_OUTPUT - payload {
+        if path_len > MAX_SELECTOR || length > MAX_OUTPUT - payload {
             return Err(LIMIT);
         }
         let (path, rest) = rest.split_at_checked(path_len).ok_or(RANGE)?;
-        let path = core::str::from_utf8(path).map_err(|_| RANGE)?;
-        if path.is_empty() || offset.checked_add(length as u64).is_none() {
+        let target = NamedTarget::parse(path, flags)?;
+        if offset.checked_add(length as u64).is_none() {
             return Err(RANGE);
         }
         payload += length;
-        requests.push((path, offset, length));
+        requests.push((target, offset, length));
         remaining = rest;
     }
     let width = payload + count * RECEIPT_BYTES;
-    if !remaining.is_empty() || capacity.is_some_and(|capacity| capacity != width) {
+    if !remaining.is_empty()
+        || capacity.is_some_and(|capacity| capacity != width)
+        || (flags & FLAG_ATTRIBUTE != 0 && !requests.iter().any(|(target, ..)| target.attribute.is_some()))
+    {
         return Err(RANGE);
     }
 
@@ -115,12 +120,15 @@ fn requests(request: &[u8], flags: u32, capacity: Option<usize>) -> Result<(Vec<
 }
 
 /// Resolve all names before the batch planner reads any payload.
-fn resolve(requests: Vec<Request<'_>>, entries: &[Entry]) -> Result<Vec<Selection>, i32> {
+fn resolve(requests: Vec<Request<'_>>, entries: &[Entry]) -> Result<Vec<TargetSelection>, i32> {
     requests
         .into_iter()
-        .map(|(path, offset, length)| {
-            let entry = entries.iter().position(|entry| entry.path == path).ok_or(NOT_FOUND)?;
-            Ok(Selection { entry, offset, length })
+        .map(|(target, offset, length)| {
+            Ok(TargetSelection {
+                target: target.resolve(entries)?,
+                offset,
+                length,
+            })
         })
         .collect()
 }
@@ -129,7 +137,7 @@ fn limits(flags: u32, workers: u32) -> BatchLimits {
     BatchLimits {
         workers: workers as usize,
         member: ReadLimits {
-            verify_checksums: flags == 0,
+            verify_checksums: flags & 1 == 0,
             ..ReadLimits::default()
         },
         ..BatchLimits::default()

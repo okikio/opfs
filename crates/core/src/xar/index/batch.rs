@@ -2,7 +2,7 @@
 
 use alloc::{borrow::Cow, vec, vec::Vec};
 
-use super::{Catalog, IndexError, ReadLimits, Receipt, SourceError, read::ReadPlan};
+use super::{Catalog, IndexError, ReadLimits, ReadTarget, Receipt, SourceError, read::ReadPlan};
 
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 pub(super) const MAX_WORKERS: usize = 4;
@@ -17,6 +17,27 @@ pub struct Selection {
     pub offset: u64,
     /// Number of bytes to return.
     pub length: usize,
+}
+
+/// A decoded range in a file body or an extended attribute.
+#[derive(Clone, Copy, Debug)]
+pub struct TargetSelection {
+    /// Logical value selected from the index.
+    pub target: ReadTarget,
+    /// First decoded byte requested.
+    pub offset: u64,
+    /// Number of bytes to return.
+    pub length: usize,
+}
+
+impl From<Selection> for TargetSelection {
+    fn from(selection: Selection) -> Self {
+        Self {
+            target: ReadTarget::File(selection.entry),
+            offset: selection.offset,
+            length: selection.length,
+        }
+    }
 }
 
 /// Work limits for a complete native batch.
@@ -94,7 +115,7 @@ impl Catalog {
     /// Admit every selection and aggregate work before reading any payload.
     pub(in crate::xar) fn plan_batch(
         &self,
-        selections: &[Selection],
+        selections: impl ExactSizeIterator<Item = TargetSelection>,
         limits: BatchLimits,
     ) -> Result<Vec<ReadPlan<'_>>, BatchError> {
         if !(1..=MAX_REQUESTS).contains(&selections.len()) {
@@ -104,14 +125,14 @@ impl Catalog {
         let mut decoded = limits.decoded.min(64 << 20);
         let mut output = limits.output.min(64 << 20);
         let mut plans = Vec::with_capacity(selections.len());
-        for (request, selection) in selections.iter().enumerate() {
+        for (request, selection) in selections.enumerate() {
             let error = |error| BatchError::Read { request, error };
             let end = selection
                 .offset
                 .checked_add(selection.length as u64)
                 .ok_or(error(IndexError::Extent))?;
             let plan = self
-                .plan(selection.entry, selection.offset..end, selection.length, limits.member)
+                .plan(selection.target, selection.offset..end, selection.length, limits.member)
                 .map_err(error)?;
             if plan.packed > packed || plan.decoded > decoded || selection.length > output {
                 return Err(BatchError::Limit(request));

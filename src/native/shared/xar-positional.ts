@@ -47,8 +47,13 @@ export async function readSharedXarBatchAt(
   const pending = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal;
   const cached = metadataSource(snapshot, pending);
   const workers = new Set<DedicatedWorkerType>();
-  const jobs = selections.map(async ({ path, offset, length }, index) => {
-    const [preview] = await readXarBatchLane(cached, [{ path, offset, length }], {
+  const jobs = selections.map(async ({ path, offset, length, attribute }, index) => {
+    const [preview] = await readXarBatchLane(cached, [{
+      path,
+      offset,
+      length,
+      ...(attribute === undefined ? {} : { attribute }),
+    }], {
       ...laneOptions,
       createWorker() {
         const worker = createWorker();

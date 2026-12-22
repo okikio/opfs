@@ -36,6 +36,7 @@ import {
 import { binHexEquivalence } from "#tests/native/binhex.ts";
 import {
   xarAtEquivalence,
+  xarAttributeEquivalence,
   xarBatchAtEquivalence,
   xarBatchEquivalence,
   xarEquivalence,
@@ -344,6 +345,23 @@ describe("C ABI kernels through this runtime's FFI", () => {
       })
     ).toThrow("active positional XAR read");
     expect(() => native.indexXarAt(source)).toThrow("short or oversized span");
+  });
+
+  it("reads verified XAR attributes through ffi", async () => {
+    using native = createFfiNative(library, await host(), { xar: true, xarAt: true, xarBatchAt: true, xarBatch: true });
+    await xarAttributeEquivalence(
+      native.readXar,
+      (archive, items) => native.readXarBatch(archive, items, { workers: 4 }),
+      native.readXarAt,
+    );
+    await xarAttributeEquivalence(
+      native.readXar,
+      (archive, items) =>
+        native.readXarBatchAt({
+          size: archive.length,
+          read: (offset, length) => archive.subarray(offset, offset + length),
+        }, items),
+    );
   });
 
   it("reads positional XAR batches through the opt-in C ABI", async () => {

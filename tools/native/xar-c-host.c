@@ -204,8 +204,27 @@ static void positional(const char *filename) {
     assert(packet[sizeof packet - 1] == 'A');
 }
 
+static void attribute(const char *filename) {
+    uint8_t archive[4096];
+    FILE *file = fopen(filename, "rb");
+    assert(file != NULL);
+    const size_t width = fread(archive, 1, sizeof archive, file);
+    assert(feof(file) && !ferror(file));
+    assert(fclose(file) == 0);
+    const uint8_t selector[] = "member\0com.okikio.fixture";
+    uint8_t bytes[5], receipt[OPFS_XAR_RECEIPT_BYTES];
+    assert(opfs_xar_read(archive, width, selector, sizeof selector - 1, 3,
+                         bytes, sizeof bytes, OPFS_XAR_ATTRIBUTE_SELECTOR, receipt) == OPFS_XAR_OK);
+    assert(memcmp(bytes, "OPFS-", 5) == 0);
+    assert(count(receipt) == 20 && count(receipt + 4) == 12 && receipt[12] == 2 && receipt[13] == 2);
+    memset(bytes, 17, sizeof bytes);
+    assert(opfs_xar_read(archive, width, selector, sizeof selector - 1, 3,
+                         bytes, sizeof bytes, 0, receipt) == OPFS_XAR_RANGE);
+    for (size_t i = 0; i < sizeof bytes; ++i) assert(bytes[i] == 17);
+}
+
 int main(int argc, char **argv) {
-    assert(argc == 8);
+    assert(argc == 9);
     verify(argv[1], 0, 28);
     verify(argv[2], 1, 20);
     verify(argv[3], 1, 20);
@@ -213,6 +232,7 @@ int main(int argc, char **argv) {
     verify(argv[5], 0, 44);
     verify(argv[6], 0, 76);
     positional(argv[7]);
+    attribute(argv[8]);
     puts("XAR C ABI verified six native-produced archives and a sparse snapshot");
     return 0;
 }

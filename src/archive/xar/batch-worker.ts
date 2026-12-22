@@ -100,7 +100,12 @@ export async function readXarBatchLane(
     {
       kind,
       size,
-      items: selections.map(({ path, offset, length }) => ({ path, offset, length })),
+      items: selections.map(({ path, offset, length, attribute }) => ({
+        path,
+        offset,
+        length,
+        ...(attribute === undefined ? {} : { attribute }),
+      })),
       verify: verify !== false,
       ...(lane === undefined ? {} : { lane }),
       ...(shared ? { shared } : {}),
@@ -233,7 +238,12 @@ export function serveXarBatchLane(
       if (!(data.port instanceof MessagePort)) throw new TypeError("Invalid XAR Worker source port.");
       const source = remoteSource(data);
       const { selections } = admitXarBatchItems(data.items);
-      const items = selections.map(({ path, offset, length }) => ({ path, offset, length }));
+      const items = selections.map(({ path, offset, length, attribute }) => ({
+        path,
+        offset,
+        length,
+        ...(attribute === undefined ? {} : { attribute }),
+      }));
       const options = { verify: data.verify !== false };
       let selectionsRead: LaneSelection[];
       const backend = selectBackend(data.lane);
@@ -244,10 +254,10 @@ export function serveXarBatchLane(
         const { openXar } = await import("./mod.ts");
         const archive = await openXar(source, { subtle: backend.subtle });
         const paths = new Map(archive.entries.map(({ path, id }) => [path, id]));
-        const ranges = items.map(({ path, offset, length }) => {
+        const ranges = items.map(({ path, offset, length, attribute }) => {
           const id = paths.get(path);
           if (id === undefined) throw new RangeError("XAR file path was not found.");
-          return { id, offset, length };
+          return { id, offset, length, ...(attribute === undefined ? {} : { attribute }) };
         });
         selectionsRead = await archive.readBatch(ranges, options);
       }

@@ -75,7 +75,7 @@ impl BatchSession {
         .map_err(|error: SourceError<core::convert::Infallible>| status(error.format_only()))?;
         let selections = resolve(requests, &catalog.entries)?;
         let plans = catalog
-            .plan_batch(&selections, limits(flags, 1))
+            .plan_batch(selections.into_iter(), limits(flags, 1))
             .map_err(batch_status)?
             .into_iter()
             .map(ReadPlan::owned)

@@ -3,7 +3,7 @@ import { expect } from "@std/expect";
 import { describe, it } from "node:test";
 import { openWasm, wasmDeliveries, wasmVariants } from "#harness/native.ts";
 import { createByteSource } from "#src/source.ts";
-import { xarEquivalence, xarIndexEquivalence } from "#tests/native/xar.ts";
+import { xarAttributeEquivalence, xarEquivalence, xarIndexEquivalence } from "#tests/native/xar.ts";
 
 describe("XAR Wasm reads", () => {
   for (const delivery of wasmDeliveries) {
@@ -22,6 +22,10 @@ describe("XAR Wasm positional batches", () => {
     for (const variant of wasmVariants) {
       it(`reads sparse verified batches using ${delivery} ${variant}`, async () => {
         using native = await openWasm(delivery, variant);
+        await xarAttributeEquivalence(
+          native.readXar,
+          (archive, items) => native.readXarBatchAt(createByteSource(archive), items),
+        );
         const folder = new URL("../../crates/core/tests/fixtures/xar/", import.meta.url);
         const prefix = await readFile(new URL("sparse-prefix.xar", folder));
         const member = prefix.length + 2 ** 32 + 123;

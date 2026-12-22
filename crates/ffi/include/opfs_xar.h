@@ -19,7 +19,8 @@ enum {
     OPFS_XAR_NOT_FOUND = -8,
     OPFS_XAR_SOURCE = -9,
     OPFS_XAR_RECEIPT_BYTES = 16,
-    OPFS_XAR_SKIP_MEMBER_CHECKSUMS = 1
+    OPFS_XAR_SKIP_MEMBER_CHECKSUMS = 1,
+    OPFS_XAR_ATTRIBUTE_SELECTOR = 2
 };
 
 /*
@@ -35,6 +36,14 @@ enum {
  * Receipt layout is three little-endian uint32_t counts (packed, decoded,
  * written), archived and extracted checksum statuses (0 absent, 1 pending,
  * 2 verified), then two zero bytes.
+ *
+ * With OPFS_XAR_ATTRIBUTE_SELECTOR, a single read encodes a path, a single
+ * NUL separator, then an exact attribute name. Both fields are nonempty UTF-8
+ * and at most 4096 bytes each. Include the separator in path_len and omit any
+ * trailing terminator. In a batch using this flag, include at least one
+ * attribute selector. Plain paths elsewhere in that batch select file bodies.
+ * The same encoding applies to positional and batch reads. Returned
+ * attributes are opaque bytes and are never applied to a filesystem.
  */
 int32_t opfs_xar_read(
     const uint8_t *archive, size_t archive_len, const uint8_t *path, size_t path_len,

@@ -96,9 +96,22 @@ the already captured packed extent again.
 File IDs and logical paths must be unique. Names are single UTF8 components; empty names, dot components, slash,
 backslash, control characters, and encoded-name attributes are refused. Paths are metadata, never host destinations.
 Only directories may contain nested file elements. Directory, symlink, hardlink and other type records can be inspected
-but cannot be read as regular file content. Extended attributes have separately indexed names and heap extents; the
-reader never applies xattrs, restores permissions/ownership, follows a URL, or fetches external content. Exact shared
-heap extents can represent coalesced bytes; a physical range alone does not prove unique file ownership.
+but cannot be read as regular file content. Extended attributes have separately indexed names and heap extents. Reads
+return their bytes without applying xattrs, restoring permissions or ownership, following a URL, or fetching external
+content. Exact shared heap extents can represent coalesced bytes; a physical range alone does not prove unique file
+ownership.
+
+Pass `{ attribute: "com.example.label" }` to `archive.read(entry.id, options)` to preview that exact extended attribute.
+Put `attribute` on each applicable selection in a batch. Offsets and lengths are relative to the decoded attribute, and
+the two checksum statuses describe only its bytes. Missing or duplicate names fail before acquiring the attribute's
+payload. A stored attribute can also supply a bounded `archive.source(entry.id, { attribute })`. This can read an
+attribute carried on a link entry without following the link.
+
+Node-API, FFI, Wasm and the Worker batches accept a per-selection `attribute`. Native `readXar` and `readXarAt` take it
+in the options. Cargo can use `ReadTarget::Attribute` with an entry ordinal and attribute ordinal. The C ABI and raw
+Wasm use flag bit 1 for an attribute selector made of a UTF-8 path, NUL byte, and UTF-8 attribute name. Neither field
+may be empty or exceed 4096 UTF-8 bytes. A batch can include plain file paths alongside attribute selectors. Use the
+same exact-width receipts and positional source rules as for file bodies.
 
 ## Limits, work and resource ownership
 

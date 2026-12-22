@@ -333,6 +333,54 @@ mod index {
     }
 
     #[test]
+    fn xar_reads_apple_attribute_bytes_and_keeps_file_body_separate() {
+        let bytes = include_bytes!("../../tests/fixtures/xar/apple-zlib-attribute.xar");
+        let mut history = vec![0; 32 * 1024];
+        let index = Index::open(bytes, &mut history, IndexLimits::default()).unwrap();
+        let entry = index.entries().iter().position(|item| item.path == "member").unwrap();
+        let attribute = index.entries()[entry]
+            .attributes
+            .iter()
+            .position(|item| item.name == "com.okikio.fixture")
+            .unwrap();
+        let target = ReadTarget::Attribute { entry, attribute };
+        let mut preview = [0; 5];
+        let receipt = index
+            .read_target(target, 3..8, &mut preview, &mut history, ReadLimits::default())
+            .unwrap();
+        assert_eq!(&preview, b"OPFS-");
+        assert_eq!(receipt.archived, ChecksumStatus::Verified);
+        assert_eq!(receipt.extracted, ChecksumStatus::Verified);
+        assert_eq!((receipt.packed, receipt.decoded), (20, 12));
+        index
+            .read(entry, 0..5, &mut preview, &mut history, ReadLimits::default())
+            .unwrap();
+        assert_eq!(&preview, b"the f");
+
+        let selector = b"member\0com.okikio.fixture";
+        assert_eq!(binding::read(bytes, selector, 3, 5, 0), Err(binding::RANGE));
+        assert_eq!(binding::read(bytes, selector, 3, 5, 2).unwrap().0, b"OPFS-");
+        let mut request = vec![1, 0, 0, 0];
+        request.extend_from_slice(&3u64.to_le_bytes());
+        request.extend_from_slice(&5u32.to_le_bytes());
+        request.extend_from_slice(&(selector.len() as u32).to_le_bytes());
+        request.extend_from_slice(selector);
+        let packet = binding::batch_at(
+            bytes.len() as u64,
+            |offset, span| {
+                let at = offset as usize;
+                span.copy_from_slice(&bytes[at..at + span.len()]);
+                Ok::<_, ()>(())
+            },
+            &request,
+            2,
+            None,
+        )
+        .unwrap();
+        assert_eq!(&packet[16..], b"OPFS-");
+    }
+
+    #[test]
     fn xar_index_verifies_native_toc_and_reads_selected_members() {
         for (archive, checksum, encoding) in [
             (SHA1, Checksum::Sha1, Encoding::Stored),

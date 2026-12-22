@@ -237,3 +237,46 @@ export async function xarBatchAtEquivalence(batch: XarBatchReadAt, buffered: Xar
   expect(calls).toEqual([...metadata, [member + 8, 4], [member, 65536], [member + 65536, 17]]);
   expect(batch(source, [second], options)[0]!.bytes).toEqual(Uint8Array.of(66));
 }
+
+/** Compare exact Apple attribute bytes and mixed batch order through foreign bindings. */
+export async function xarAttributeEquivalence(
+  buffered: XarRead,
+  batch: (
+    archive: Uint8Array,
+    items: Parameters<XarBatchRead>[1],
+  ) => ReturnType<XarBatchRead> | Promise<ReturnType<XarBatchRead>>,
+  positional?: XarReadAt,
+): Promise<void> {
+  const archive = await readFile(
+    new URL("../../crates/core/tests/fixtures/xar/apple-zlib-attribute.xar", import.meta.url),
+  );
+  const attribute = "com.okikio.fixture";
+  const preview = { path: "member", offset: 3, length: 5, attribute };
+  const body = { path: "member", offset: 0, length: 5 };
+  const expected = {
+    bytes: new TextEncoder().encode("OPFS-"),
+    archived: "verified",
+    extracted: "verified",
+    packedBytes: 20,
+    decodedBytes: 12,
+  };
+  expect(buffered(archive, preview.path, preview.offset, preview.length, { attribute })).toEqual(expected);
+  const selections = await batch(archive, [preview, body, preview]);
+  expect(selections[0]).toEqual(expected);
+  expect(selections[1]!.bytes).toEqual(new TextEncoder().encode("the f"));
+  expect(selections[2]).toEqual(expected);
+  expect(selections[0]!.bytes.buffer).not.toBe(selections[2]!.bytes.buffer);
+  expect(() => buffered(archive, preview.path, 0, 0, { attribute: "missing" })).toThrow("not found");
+  if (positional) {
+    expect(positional(
+      {
+        size: archive.length,
+        read: (offset, length) => archive.subarray(offset, offset + length),
+      },
+      preview.path,
+      preview.offset,
+      preview.length,
+      { attribute },
+    )).toEqual(expected);
+  }
+}

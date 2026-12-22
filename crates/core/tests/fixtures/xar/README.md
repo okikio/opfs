@@ -48,3 +48,10 @@ records unpadded width 17 and decoded width zero. SHA-256:
 entry is the stored file `sparse`, with heap-relative offset 4,294,967,419 and packed and decoded lengths of 65,553
 bytes. The C and JavaScript tests supply the member contents virtually. Keeping just the framing tests the wide archive
 offset without storing the hole or member. SHA-256: `a83a130b15e9512aa563e8e9eb2a2da8c291d681e92ea3d6dfb1588dd367b1a6`.
+
+`apple-zlib-attribute.xar` was written with the system Apple `xar` using `--compression=gzip` after setting
+`com.okikio.fixture` on a regular file named `member`. The authored attribute is the 12-byte sequence
+`00ff104f5046532d58415200`. The file body is `the file body has different bytes` followed by a newline. Apple `xar`
+extracted the fixture into a fresh directory, and `xattr -px com.okikio.fixture member` reproduced all 12 bytes. The TOC
+declares a 20-byte zlib extent for the attribute. SHA-256:
+`ef4b0e2d517939a1ebf913aa174a31c05f160a933ff9c482e4070028d60b0f56`.

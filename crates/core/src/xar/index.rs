@@ -13,8 +13,8 @@ mod read;
 pub(super) use read::ReadPlan;
 mod source;
 mod xml;
-pub use batch::{BatchError, BatchLimits, BatchRead, BatchSourceError, Selection};
-pub use read::{ChecksumStatus, ReadLimits, Receipt};
+pub use batch::{BatchError, BatchLimits, BatchRead, BatchSourceError, Selection, TargetSelection};
+pub use read::{ChecksumStatus, ReadLimits, ReadTarget, Receipt};
 pub use source::{RangeIndex, SourceError};
 use xml::{element, elements, extent, integer, scalar, text};
 

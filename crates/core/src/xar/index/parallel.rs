@@ -5,7 +5,7 @@ use std::thread;
 
 use super::{
     Index,
-    batch::{BatchError, BatchLimits, BatchRead, BatchSourceError, MAX_WORKERS, Selection, read_lane},
+    batch::{BatchError, BatchLimits, BatchRead, BatchSourceError, MAX_WORKERS, Selection, TargetSelection, read_lane},
     read::ReadPlan,
     source,
 };
@@ -21,6 +21,26 @@ impl Index<'_> {
     /// or aggregate limit fails. The first failed lane in request order is
     /// reported after all started lanes join. No partial results are returned.
     pub fn read_parallel(&self, selections: &[Selection], limits: BatchLimits) -> Result<Vec<BatchRead>, BatchError> {
+        self.read_parallel_selections(selections.iter().copied().map(TargetSelection::from), limits)
+    }
+
+    /// Dispatch whole-file or attribute previews on scoped lanes.
+    ///
+    /// # Errors
+    /// Applies the same admission, ordering and failure rules as `read_parallel`.
+    pub fn read_parallel_targets(
+        &self,
+        selections: &[TargetSelection],
+        limits: BatchLimits,
+    ) -> Result<Vec<BatchRead>, BatchError> {
+        self.read_parallel_selections(selections.iter().copied(), limits)
+    }
+
+    fn read_parallel_selections(
+        &self,
+        selections: impl ExactSizeIterator<Item = TargetSelection>,
+        limits: BatchLimits,
+    ) -> Result<Vec<BatchRead>, BatchError> {
         if !(1..=MAX_WORKERS).contains(&limits.workers) {
             return Err(BatchError::Width);
         }
@@ -45,7 +65,7 @@ impl Index<'_> {
                 }
             }
 
-            let mut results = Vec::with_capacity(selections.len());
+            let mut results = Vec::with_capacity(plans.len());
             let mut failure = None;
             for (first, lane) in lanes {
                 // Join even after a failure, so a later thread cannot unwind the scope.

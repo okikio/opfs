@@ -62,6 +62,20 @@ pub struct Receipt {
     pub extracted: ChecksumStatus,
 }
 
+/// The value owned by a verified index entry. No target follows a filesystem link.
+#[derive(Clone, Copy, Debug)]
+pub enum ReadTarget {
+    /// Body of the regular file at this entry ordinal.
+    File(usize),
+    /// Opaque extended-attribute bytes of this entry.
+    Attribute {
+        /// Entry ordinal in the index.
+        entry: usize,
+        /// Attribute ordinal within that entry.
+        attribute: usize,
+    },
+}
+
 impl Index<'_> {
     /// Copy a regular member preview into an exactly sized caller buffer.
     ///
@@ -82,8 +96,23 @@ impl Index<'_> {
         history: &mut [u8],
         limits: ReadLimits,
     ) -> Result<Receipt, IndexError> {
+        self.read_target(ReadTarget::File(entry), range, output, history, limits)
+    }
+
+    /// Read a file body or extended attribute with the same checksum and work limits.
+    ///
+    /// # Errors
+    /// Invalid targets, ranges, budgets and integrity failures preserve the destination.
+    pub fn read_target(
+        &self,
+        target: ReadTarget,
+        range: Range<u64>,
+        output: &mut [u8],
+        history: &mut [u8],
+        limits: ReadLimits,
+    ) -> Result<Receipt, IndexError> {
         self.data
-            .read(entry, range, output, history, limits, source::slice(self.archive))
+            .read(target, range, output, history, limits, source::slice(self.archive))
             .map_err(SourceError::format_only)
     }
 }
@@ -92,36 +121,49 @@ impl Catalog {
     /// Admit all source and decoded work, then read the selected physical extent.
     pub(in crate::xar) fn read<'src, E>(
         &self,
-        entry: usize,
+        target: ReadTarget,
         range: Range<u64>,
         output: &mut [u8],
         history: &mut [u8],
         limits: ReadLimits,
         mut read: impl FnMut(u64, usize) -> Result<Cow<'src, [u8]>, SourceError<E>>,
     ) -> Result<Receipt, SourceError<E>> {
-        self.plan(entry, range, output.len(), limits)?
+        self.plan(target, range, output.len(), limits)?
             .read(output, history, &mut read)
     }
 
     /// Resolve read authority and admit physical and decoded widths before any payload fetch.
     pub(super) fn plan(
         &self,
-        entry: usize,
+        target: ReadTarget,
         range: Range<u64>,
         length: usize,
         limits: ReadLimits,
     ) -> Result<ReadPlan<'_>, IndexError> {
-        let entry = self.entries.get(entry).ok_or(IndexError::Extent)?;
-        if entry.kind != "file" {
-            return Err(IndexError::Profile);
-        }
+        let data = match target {
+            ReadTarget::File(entry) => {
+                let entry = self.entries.get(entry).ok_or(IndexError::Extent)?;
+                if entry.kind != "file" {
+                    return Err(IndexError::Profile);
+                }
+                entry.data.as_ref()
+            }
+            ReadTarget::Attribute { entry, attribute } => Some(
+                &self
+                    .entries
+                    .get(entry)
+                    .and_then(|item| item.attributes.get(attribute))
+                    .ok_or(IndexError::Extent)?
+                    .data,
+            ),
+        };
         let width = range.end.checked_sub(range.start).ok_or(IndexError::Extent)?;
         let width = usize::try_from(width).map_err(|_| IndexError::Extent)?;
         if width != length {
             return Err(IndexError::Frame(Error::Size));
         }
         let mut plan = ReadPlan {
-            data: entry.data.as_ref().map(Cow::Borrowed),
+            data: data.map(Cow::Borrowed),
             physical: 0,
             packed: 0,
             decoded: 0,

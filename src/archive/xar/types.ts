@@ -69,6 +69,8 @@ export interface XarOpenOptionsType extends FormatLimitsType {
 
 /** Stored unverified ranges are selective; compressed reads decode the complete selected member. */
 export interface XarReadOptionsType extends FormatLimitsType {
+  /** Read these opaque attribute bytes instead of the regular file body. */
+  readonly attribute?: string;
   /** Cancels the operation. The caller keeps ownership of the signal. */
   readonly signal?: AbortSignal;
   /** First byte to read, relative to the start of the selected data. Default `0`. */
@@ -81,13 +83,14 @@ export interface XarReadOptionsType extends FormatLimitsType {
 
 /** Exact decoded range in an already opened archive. */
 export interface XarBatchSelectionType {
+  readonly attribute?: string;
   readonly id: number;
   readonly offset: number;
   readonly length: number;
 }
 
 /** Work limits and checksum policy for a batch. */
-export type XarBatchOptionsType = Omit<XarReadOptionsType, "offset" | "length">;
+export type XarBatchOptionsType = Omit<XarReadOptionsType, "offset" | "length" | "attribute">;
 
 /** TOC, stored data and decoded data have distinct checksum scopes. */
 export interface XarReadType {

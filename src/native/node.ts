@@ -44,15 +44,16 @@ import {
   type XarBatchRead,
   type XarBatchReadAt,
   xarBatchSelections,
+  xarFlags,
   type XarIndex,
   xarIndex,
   type XarIndexAt,
-  xarKey,
   type XarRead,
   type XarReadAt,
   xarSelection,
   xarSourceAt,
   type XarSourceAtType,
+  xarTarget,
 } from "./xar.ts";
 import { blockError, LZ4_LEGACY_BLOCK_BYTES } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
@@ -933,10 +934,11 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     readXarAt(source, path, offset, length, options) {
       const read = addon.xarReadAt?.bind(addon);
       if (!read) throw new TypeError("This addon build does not expose positional XAR reads.");
-      xarKey(path, offset, length);
-      const flags = Number(options?.verify === false);
+      const attribute = options?.attribute;
+      const { text } = xarTarget(path, offset, length, attribute);
+      const flags = xarFlags(options?.verify, attribute !== undefined);
       const result = xarAtValue(
-        withXarSource(source, (size, sourceRead) => read(size, sourceRead, path, offset, length, flags)),
+        withXarSource(source, (size, sourceRead) => read(size, sourceRead, text, offset, length, flags)),
       );
       return xarSelection(0, result.receipt, result.bytes);
     },
@@ -967,7 +969,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     },
     readXar(archive, path, offset, length, options) {
       if (!addon.xarRead) throw new TypeError("This addon build does not expose XAR.");
-      const request = admitXar(archive, path, offset, length);
+      const request = admitXar(archive, path, offset, length, options);
       const bytes = toRequestBytes(request.bytes);
       try {
         const result = addon.xarRead(
@@ -977,7 +979,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
           request.key.buffer,
           offset,
           length,
-          Number(options?.verify === false),
+          request.flags,
         );
         return xarSelection(0, result.receipt, result.bytes);
       } catch (error) {

@@ -1148,7 +1148,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
       live();
       const read = exports.opfs_xar_read;
       if (!read) throw new TypeError("This Wasm build does not expose XAR.");
-      const { bytes, key } = admitXar(archive, path, offset, length);
+      const { bytes, key, flags } = admitXar(archive, path, offset, length, options);
       return call([bytes, key], length + xarReceiptBytes, ([input, name], out) => {
         const record = out + length;
         const status = read(
@@ -1159,7 +1159,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
           BigInt(offset),
           out,
           length,
-          Number(options?.verify === false),
+          flags,
           record,
         );
         checkXarStatus(status);

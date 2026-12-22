@@ -78,6 +78,24 @@ for (const variant of ["scalar", "simd"] as const) {
             [{ path: "hello.txt", offset: 9, length: 7 }],
             { module, transport, createWorker },
           );
+          const attributes = new Uint8Array(
+            await (await fetch(
+              "/crates/core/tests/fixtures/xar/apple-zlib-attribute.xar",
+            )).arrayBuffer(),
+          );
+          const named = await readSharedXarBatchAt(
+            {
+              size: attributes.length,
+              stability: "immutable",
+              read: (offset, length) => Promise.resolve(attributes.subarray(offset, offset + length)),
+            },
+            [{ path: "member", attribute: "com.okikio.fixture", offset: 3, length: 5 }],
+            {
+              module,
+              transport,
+              createWorker,
+            },
+          );
           return {
             bytes: bytes.map(({ bytes }) => Array.from(bytes)),
             packed: bytes.map(({ packedBytes }) => packedBytes),
@@ -92,6 +110,8 @@ for (const variant of ["scalar", "simd"] as const) {
             retired,
             compressed: new TextDecoder().decode(compressed[0]!.bytes),
             checksum: compressed[0]!.extracted,
+            attribute: new TextDecoder().decode(named[0]!.bytes),
+            attributeChecksum: named[0]!.extracted,
           };
         }, { variant, delivery, transport, base64: xz.base64 });
         expect(observed.bytes).toEqual([[65, 65, 65, 65], [66]]);
@@ -102,13 +122,15 @@ for (const variant of ["scalar", "simd"] as const) {
           [observed.member + 8, 4],
         ]);
         expect(observed.completed).toEqual([observed.member + 4, observed.member + 8]);
-        expect(observed.replies).toEqual([1, 0, 2]);
+        expect(observed.replies).toEqual([1, 0, 2, 3]);
         expect(observed.singleArena).toBe(true);
         expect(observed.distinctLanes).toBe(true);
         expect(observed.requestedSlots).toEqual([transport === "shared", transport === "shared"]);
-        expect(observed.retired).toBe(3);
+        expect(observed.retired).toBe(4);
         expect(observed.compressed).toBe("XAR ora");
         expect(observed.checksum).toBe("verified");
+        expect(observed.attribute).toBe("OPFS-");
+        expect(observed.attributeChecksum).toBe("verified");
       });
     }
   }
@@ -262,4 +284,59 @@ test("shared positional XAR preserves owned results after the arena grows", asyn
     };
   });
   expect(result).toEqual({ grew: true, previews: [true, true, true, true], owned: true, retired: 4 });
+});
+
+test("keeps XAR attribute bytes distinct through portable, private and shared Worker batches", async ({ page }) => {
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const results = await page.evaluate(async () => {
+    const { readXarBatchWorker, readXarWorker } = await import(
+      "/src/archive/xar/mod.ts" as string
+    ) as typeof import("../../src/archive/xar/mod.ts");
+    const { compileEmbeddedSharedWasm, readSharedXar, readSharedXarBatchAt } = await import(
+      "/src/native/shared.ts" as string
+    ) as typeof import("../../src/native/shared.ts");
+    const bytes = new Uint8Array(
+      await (await fetch("/crates/core/tests/fixtures/xar/apple-zlib-attribute.xar")).arrayBuffer(),
+    );
+    const source = {
+      size: bytes.length,
+      stability: "immutable" as const,
+      read: (offset: number, length: number) => Promise.resolve(bytes.subarray(offset, offset + length)),
+    };
+    const items = [
+      { path: "member", attribute: "com.okikio.fixture", offset: 3, length: 5 },
+      { path: "member", offset: 0, length: 5 },
+    ];
+    const decoded = [];
+    const module = await compileEmbeddedSharedWasm("simd", "gzip");
+    for (const backend of ["portable-batch", "wasm-batch", "shared-wasm"]) {
+      for (const transport of ["transfer", "shared"] as const) {
+        const options = {
+          transport,
+          createWorker: () =>
+            new Worker(`/tests/browser/fixtures/xar.worker.ts?backend=${backend}&delivery=gzip`, { type: "module" }),
+        };
+        const selections = backend === "shared-wasm"
+          ? await readSharedXarBatchAt(source, items, { ...options, module })
+          : await readXarBatchWorker(source, items, options);
+        decoded.push(selections.map(({ bytes, archived }) => [new TextDecoder().decode(bytes), archived]));
+      }
+    }
+    const buffered = [];
+    for (const backend of ["portable", "wasm", "shared-wasm"]) {
+      const options = {
+        module,
+        attribute: "com.okikio.fixture",
+        createWorker: () =>
+          new Worker(`/tests/browser/fixtures/xar.worker.ts?backend=${backend}&delivery=gzip`, { type: "module" }),
+      };
+      const item = backend === "shared-wasm"
+        ? await readSharedXar(bytes, "member", 3, 5, options)
+        : await readXarWorker(bytes, "member", 3, 5, options);
+      buffered.push([new TextDecoder().decode(item.bytes), item.extracted]);
+    }
+    return { decoded, buffered };
+  });
+  expect(results.decoded).toEqual(Array.from({ length: 6 }, () => [["OPFS-", "verified"], ["the f", "verified"]]));
+  expect(results.buffered).toEqual(Array.from({ length: 3 }, () => ["OPFS-", "verified"]));
 });

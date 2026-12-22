@@ -38,6 +38,31 @@ function authored(files = file(data()), bytes = encode("abc"), extra = ""): Uint
   return out;
 }
 describe("Apple-profile XAR1 bounded heap preview", () => {
+  it("reads an Apple binary attribute without substituting the file body", async () => {
+    const bytes = await readFile(
+      new URL("../../crates/core/tests/fixtures/xar/apple-zlib-attribute.xar", import.meta.url),
+    );
+    const archive = await open(source(bytes));
+    const entry = archive.entries.find(({ path }) => path === "member")!;
+    const attribute = "com.okikio.fixture";
+    const [value, body] = await archive.readBatch([
+      { id: entry.id, attribute, offset: 0, length: 12 },
+      { id: entry.id, offset: 0, length: 5 },
+    ]);
+    expect(value).toMatchObject({
+      bytes: Uint8Array.of(0, 255, 16, 79, 80, 70, 83, 45, 88, 65, 82, 0),
+      archived: "verified",
+      extracted: "verified",
+    });
+    expect(body!.bytes).toEqual(encode("the f"));
+    await expect(archive.read(entry.id, { attribute: "missing" })).rejects.toThrow("attribute was not found");
+    const ea = "<ea><name>fixture</name><offset>0</offset><length>3</length><size>3</size></ea>";
+    const ambiguous = await open(source(authored(file(ea + ea))));
+    await expect(ambiguous.read(0, { attribute: "fixture" })).rejects.toThrow("Duplicate XAR attribute");
+    const raw = await open(source(authored(file(ea))));
+    expect(await raw.source(0, { attribute: "fixture" }).read(1, 2)).toEqual(encode("bc"));
+  });
+
   it("preflights portable batches before payload reads and returns independent previews in order", async () => {
     const prefix = await readFile(new URL("../../crates/core/tests/fixtures/xar/sparse-prefix.xar", import.meta.url));
     const member = prefix.length + 2 ** 32 + 123;
