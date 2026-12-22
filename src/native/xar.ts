@@ -1,5 +1,6 @@
 /** Buffered XAR selection and receipt parsing for foreign hosts. @module */
 import { isBytes, toView } from "../bytes.ts";
+import type { ByteSource } from "../source.ts";
 import { FormatError } from "../format/error.ts";
 import type { XarChecksumStatusType, XarChecksumType, XarEntryType, XarExtentType } from "../archive/xar/types.ts";
 import { toHex } from "./mod.ts";
@@ -107,6 +108,13 @@ export type XarBatchReadAt = (
   items: readonly XarBatchItemType[],
   options?: { readonly verify?: boolean },
 ) => XarSelectionType[];
+
+/** Pull exact ranges from a stable asynchronous snapshot and return an owned ordered batch. */
+export type XarBatchReadSource = (
+  source: ByteSource,
+  items: readonly XarBatchItemType[],
+  options?: { readonly verify?: boolean; readonly signal?: AbortSignal },
+) => Promise<XarSelectionType[]>;
 
 /** Admit the buffered archive and the caller's requested parallelism. */
 export function admitXarBatch(

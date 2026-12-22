@@ -2095,6 +2095,19 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "xar-positional-batch-private-wasm",
+    records: ["archive-xar"],
+    lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
+    component: true,
+    scope:
+      "Private scalar and SIMD Wasm batch reads beyond 4 GiB through file, inline and gzip delivery. Tests check exact source ranges, XZ member integrity, cancellation, and no visible partial result.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-wasm", "xar_wasm"],
+      ["node", "--test", "tests/native/xar.test.ts"],
+      ["mise", "run", "test:browser", "--", "xar.spec.ts", "--grep", "pulls positional XAR"],
+    ],
+  },
+  {
     id: "xar-workers",
     records: ["archive-xar"],
     lanes: [

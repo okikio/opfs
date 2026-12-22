@@ -25,7 +25,7 @@ impl<E> From<IndexError> for SourceError<E> {
 
 impl SourceError<Infallible> {
     /// Slice reads do not invoke a fallible transport.
-    pub(super) fn format_only(self) -> IndexError {
+    pub(in crate::xar) fn format_only(self) -> IndexError {
         match self {
             Self::Archive(error) => error,
             Self::Read(never) => match never {},

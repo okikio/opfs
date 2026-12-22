@@ -92,7 +92,7 @@ pub enum BatchSourceError<E> {
 
 impl Catalog {
     /// Admit every selection and aggregate work before reading any payload.
-    pub(super) fn plan_batch(
+    pub(in crate::xar) fn plan_batch(
         &self,
         selections: &[Selection],
         limits: BatchLimits,

@@ -10,6 +10,7 @@ mod batch;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 mod parallel;
 mod read;
+pub(super) use read::ReadPlan;
 mod source;
 mod xml;
 pub use batch::{BatchError, BatchLimits, BatchRead, BatchSourceError, Selection};
@@ -81,7 +82,7 @@ impl From<Error> for IndexError {
 }
 
 /// Declared storage method. Other labels remain inspectable metadata.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Encoding {
     /// Bytes stored directly in the heap.
     Stored,
@@ -98,7 +99,7 @@ pub enum Encoding {
 }
 
 /// One declared digest over the archived or the extracted member bytes.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Digest {
     /// Archive-declared algorithm label.
     pub algorithm: String,
@@ -107,7 +108,7 @@ pub struct Digest {
 }
 
 /// An admitted heap extent and its separate checksum scopes.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Data {
     /// Stored bytes relative to the start of the heap.
     pub range: Range<u64>,
@@ -154,8 +155,8 @@ pub struct Index<'a> {
 
 /// Parsed metadata shared by slice and positional readers.
 #[derive(Debug)]
-struct Catalog {
-    entries: Vec<Entry>,
+pub(super) struct Catalog {
+    pub(super) entries: Vec<Entry>,
     checksum: Checksum,
     heap_offset: usize,
 }
@@ -207,21 +208,48 @@ impl Catalog {
         let prefix = read(0, super::HEADER_BYTES)?;
         let header = Header::read(&prefix, source_bytes, limits.toc).map_err(IndexError::from)?;
         drop(prefix);
+        Self::admit_header(header, limits)?;
         let range = header.toc_range();
-        let heap_bytes = source_bytes - range.end as u64;
-        let checksum = header.checksum();
+        let packed = read(range.start as u64, range.len())?;
+        Self::decode(header, source_bytes, &packed, history, limits, |name, range| {
+            let expected = read(
+                header.toc_range().end as u64 + range.start,
+                (range.end - range.start) as usize,
+            )?;
+            if !matches_digest(name, &packed, &expected)? {
+                return Err(IndexError::Checksum.into());
+            }
+            Ok(())
+        })
+    }
+
+    /// Bound metadata and checksum work before fetching the compressed TOC.
+    pub(super) fn admit_header(header: Header, limits: IndexLimits) -> Result<(), IndexError> {
         if header.xml_bytes() > limits.metadata
             || limits.tags > 30_000
             || limits.verify > 16 << 20
-            || (checksum != Checksum::None && range.len() > limits.verify)
+            || (header.checksum() != Checksum::None && header.toc_range().len() > limits.verify)
         {
-            return Err(IndexError::Limit.into());
+            return Err(IndexError::Limit);
         }
+        Ok(())
+    }
 
-        let packed = read(range.start as u64, range.len())?;
+    /// Decode a checked TOC. A staged caller can retain the digest request privately.
+    pub(super) fn decode<E>(
+        header: Header,
+        source_bytes: u64,
+        packed: &[u8],
+        history: &mut [u8],
+        limits: IndexLimits,
+        verify: impl FnOnce(&'static str, &Range<u64>) -> Result<(), SourceError<E>>,
+    ) -> Result<Self, SourceError<E>> {
+        let range = header.toc_range();
+        let heap_bytes = source_bytes - range.end as u64;
+        let checksum = header.checksum();
         let mut output = alloc::vec![0; header.xml_bytes()];
         let xml = header
-            .decode_toc(&packed, &mut output, history)
+            .decode_toc(packed, &mut output, history)
             .map_err(IndexError::from)?;
         xml::admit(xml, limits.tags)?;
         let doc = Document::parse_with_options(
@@ -252,18 +280,11 @@ impl Catalog {
             return Err(IndexError::Profile.into());
         }
         let digest = if let Some((name, range)) = toc_digest(toc, checksum, heap_bytes)? {
-            let expected = read(
-                header.toc_range().end as u64 + range.start,
-                (range.end - range.start) as usize,
-            )?;
-            if !matches_digest(name, &packed, &expected)? {
-                return Err(IndexError::Checksum.into());
-            }
+            verify(name, &range)?;
             Some(range)
         } else {
             None
         };
-        drop(packed);
         let mut index = Builder {
             limits,
             retained: xml.len(),
@@ -311,7 +332,7 @@ fn toc_digest(
 }
 
 /// Reuse established digest implementations for XAR wire interoperability.
-fn matches_digest(name: &str, bytes: &[u8], expected: &[u8]) -> Result<bool, IndexError> {
+pub(super) fn matches_digest(name: &str, bytes: &[u8], expected: &[u8]) -> Result<bool, IndexError> {
     use sha1::Digest as _;
     use sha2::Digest as _;
     Ok(match name {

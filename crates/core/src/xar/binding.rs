@@ -7,7 +7,7 @@ use super::{ChecksumStatus, Error, Index, IndexError, IndexLimits, ReadLimits, R
 mod batch;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 pub use batch::batch;
-pub use batch::{MAX_BATCH_OUTPUT, MAX_BATCH_REQUEST, batch_at};
+pub use batch::{BatchSession, MAX_BATCH_OUTPUT, MAX_BATCH_REQUEST, batch_at, batch_toc_width};
 mod index;
 mod positional;
 pub use index::{MAX_INDEX, index};

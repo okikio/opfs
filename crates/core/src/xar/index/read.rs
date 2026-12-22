@@ -90,7 +90,7 @@ impl Index<'_> {
 
 impl Catalog {
     /// Admit all source and decoded work, then read the selected physical extent.
-    pub(super) fn read<'src, E>(
+    pub(in crate::xar) fn read<'src, E>(
         &self,
         entry: usize,
         range: Range<u64>,
@@ -121,14 +121,14 @@ impl Catalog {
             return Err(IndexError::Frame(Error::Size));
         }
         let mut plan = ReadPlan {
-            data: entry.data.as_ref(),
+            data: entry.data.as_ref().map(Cow::Borrowed),
             physical: 0,
             packed: 0,
             decoded: 0,
             output: 0..length,
             limits,
         };
-        let Some(data) = plan.data else {
+        let Some(data) = plan.data.as_deref() else {
             extent(range.start, length as u64, 0)?;
             return Ok(plan);
         };
@@ -170,24 +170,37 @@ impl Catalog {
 }
 
 /// An admitted read. The decoded member may be larger than the copied subrange.
-pub(super) struct ReadPlan<'a> {
-    data: Option<&'a Data>,
-    physical: u64,
-    pub(super) packed: usize,
+#[derive(Clone, Debug)]
+pub(in crate::xar) struct ReadPlan<'a> {
+    data: Option<Cow<'a, Data>>,
+    pub(in crate::xar) physical: u64,
+    pub(in crate::xar) packed: usize,
     pub(super) decoded: usize,
-    pub(super) output: Range<usize>,
+    pub(in crate::xar) output: Range<usize>,
     limits: ReadLimits,
 }
 
 impl ReadPlan<'_> {
+    /// Retain only the selected member metadata across a host read.
+    pub(in crate::xar) fn owned(self) -> ReadPlan<'static> {
+        ReadPlan {
+            data: self.data.map(|data| Cow::Owned(data.into_owned())),
+            physical: self.physical,
+            packed: self.packed,
+            decoded: self.decoded,
+            output: self.output,
+            limits: self.limits,
+        }
+    }
+
     /// Verify all applicable boundaries before touching the caller's destination.
-    pub(super) fn read<'src, E>(
+    pub(in crate::xar) fn read<'src, E>(
         &self,
         output: &mut [u8],
         history: &mut [u8],
         read: &mut impl FnMut(u64, usize) -> Result<Cow<'src, [u8]>, SourceError<E>>,
     ) -> Result<Receipt, SourceError<E>> {
-        let Some(data) = self.data else {
+        let Some(data) = self.data.as_deref() else {
             return Ok(receipt(0, 0, 0, ChecksumStatus::Absent, ChecksumStatus::Absent));
         };
         // The index checked the physical extent against the stable source.

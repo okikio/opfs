@@ -9,6 +9,9 @@ use crate::xar::{
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 use {super::MAX_INPUT, crate::xar::Index};
 
+mod session;
+pub use session::{BatchSession, batch_toc_width};
+
 const MAX_SELECTIONS: usize = 64;
 const RECORD_BYTES: usize = 16;
 /// Largest request packet, including the count and every path.

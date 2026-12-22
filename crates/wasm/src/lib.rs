@@ -13,6 +13,8 @@
 // pointer contract that each export relies on.
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
+mod xar;
+
 use std::alloc::{Layout, alloc, dealloc};
 use std::cell::RefCell;
 

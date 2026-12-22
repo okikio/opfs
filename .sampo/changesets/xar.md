@@ -43,4 +43,7 @@ Read several previews from one caller-owned snapshot with `readXarBatchAt`. Enab
 FFI, or call `opfs_xar_batch_at` from C. The positional batch verifies one index and returns ordered receipts only after
 all selections succeed.
 
+Private scalar and SIMD Wasm loaders read positional batches from an async stable byte source. The raw, inline and
+gzip-embedded builds pull only the planned source ranges, and a failed or cancelled batch returns no previews.
+
 See the [XAR guide](docs/archive/xar.md) for caller-owned resources, finite work and unsupported profiles.

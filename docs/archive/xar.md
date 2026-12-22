@@ -165,16 +165,16 @@ count separately because each read performs its own verification and decode.
 The call admits all selections before touching member payloads. Each lane borrows the immutable archive and reuses its
 own 32 KiB history buffer. A successful result returns owned bytes and the usual checksum receipts in selection order.
 On failure the call waits for all started lanes, drops partial results, and returns a batch error. A read error includes
-its selection position. Use one lane for small previews to avoid thread startup. Parallel results currently require an
-in-memory `Index`; the positional `RangeIndex` reads individual selections.
+its selection position. Use one lane for small previews to avoid thread startup. Parallel lanes borrow an in-memory
+`Index`. Use `RangeIndex::read_batch` for serial callbacks against a positional source.
 
 For a file or remote snapshot, use `opfs_core::xar::RangeIndex::open` with the source length and an exact positional
 callback. Keep the callback tied to the same snapshot until the index is dropped. Opening requests just the header,
 compressed TOC, and declared digest, in spans of at most 64 KiB. A stored preview with verification disabled requests
 only the chosen bytes. Verified or compressed reads collect the selected member within the same byte limits as the slice
 reader. The callback owns short-read retries and cancellation. An error from the callback is returned as
-`SourceError::Read`, and the caller's destination remains unchanged. This callback is synchronous. Browser and
-asynchronous host adapters require their own delivery entry points.
+`SourceError::Read`, and the caller's destination remains unchanged. This callback is synchronous. The private Wasm host
+API described below accepts an asynchronous source.
 
 C consumers can include `crates/ffi/include/opfs_xar.h` and link the native OPFS library. Call `opfs_xar_read` with an
 immutable archive buffer, an exact UTF-8 member path, a decoded range, and a writable 16-byte receipt buffer. It builds
@@ -233,6 +233,35 @@ has its own transferable buffer. A failure throws before the batch returns resul
 context in place of the buffered input. A source failure leaves every receipt and preview untouched. Rust callers with
 an open `RangeIndex` can reuse it across multiple `read_batch` calls and receive the failed selection's index and
 original transport error.
+
+The private Wasm loaders also expose `readXarBatchAt(source, selections, { verify, signal })`. Pass a stable async
+`ByteSource`, such as a Blob source or a provider-enforced snapshot. Wasm verifies the TOC and plans each selection.
+JavaScript fetches only the requested extents in chunks of at most 64 KiB. The active stored member is assembled before
+its decoder runs. An abort, short read, or checksum failure closes the batch and publishes no previews. Raw, inline, and
+gzip-embedded scalar and SIMD modules share this interface.
+
+```ts
+import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
+import { createBlobSource } from "@okikio/opfs/source";
+
+export async function previewXar(file: Blob, signal: AbortSignal): Promise<Uint8Array> {
+  using native = await createEmbeddedWasmNative();
+  const [preview] = await native.readXarBatchAt(
+    createBlobSource(file),
+    [{ path: "hello.txt", offset: 0, length: 4 }],
+    { signal },
+  );
+  return preview!.bytes;
+}
+```
+
+The raw Wasm protocol adds five exports. `opfs_xar_batch_header` admits the fixed header and returns the compressed TOC
+width. `opfs_xar_batch_open` opens a handle from the header, compressed TOC and the C batch request packet.
+`opfs_xar_batch_next` emits the next 12-byte range record, a little-endian u64 offset and u32 length. A declared TOC
+digest is requested before any member. `opfs_xar_batch_offer` accepts the exact requested bytes, including an empty
+range, and advances the batch. When `next` returns zero, `opfs_xar_batch_result` copies the completed packet to an
+exactly sized allocation. Close the handle with `opfs_close` on success or failure. Reacquire linear memory views after
+calls that can grow memory.
 
 The C function `opfs_xar_index` returns a positive packet width. Call with zero capacity to size the output and again
 with a destination of that width. Each call verifies the index. Short destinations are preserved and receive the

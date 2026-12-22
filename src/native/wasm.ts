@@ -36,6 +36,7 @@ import {
   type VerifyBzipBlock,
 } from "./bzip.ts";
 import { isBytes, toView } from "../bytes.ts";
+import { assertExtent } from "../source.ts";
 import { blockBytes, fixedBatchBlocks, type FixedCandidateType, fixedCapacity, fixedRecords } from "../codec/match.ts";
 import { FormatError } from "../format/error.ts";
 import { blockError, LZ4_BLOCK_MAXIMUM } from "../codec/lz4/block.ts";
@@ -67,6 +68,9 @@ import {
   admitXar,
   admitXarIndex,
   checkXarStatus,
+  packXarBatch,
+  type XarBatchReadSource,
+  xarBatchSelections,
   type XarIndex,
   xarIndex,
   xarIndexSize,
@@ -161,6 +165,20 @@ interface ExportsType {
     capacity: number,
   ): number;
   opfs_binhex_read?(source: number, size: number, offset: number, flags: number, out: number, length: number): number;
+  opfs_xar_batch_header?(prefix: number, size: bigint): number;
+  opfs_xar_batch_open?(
+    size: bigint,
+    prefix: number,
+    toc: number,
+    tocLength: number,
+    request: number,
+    requestLength: number,
+    flags: number,
+    destination: number,
+  ): number;
+  opfs_xar_batch_next?(handle: number, destination: number): number;
+  opfs_xar_batch_offer?(handle: number, bytes: number, length: number): number;
+  opfs_xar_batch_result?(handle: number, destination: number, length: number): number;
   opfs_xar_index?(source: number, size: number, out: number, capacity: number): number;
   opfs_xar_read?(
     source: number,
@@ -363,6 +381,8 @@ export interface WasmNative extends Native, Disposable {
   readonly readBinHex: BinHexRead;
   /** Reads a buffered XAR member range and returns its checksum receipt. */
   readonly readXar: XarRead;
+  /** Read an ordered batch from one stable, asynchronous source. */
+  readonly readXarBatchAt: XarBatchReadSource;
   /** Inspect a verified buffered XAR TOC. */
   readonly indexXar: XarIndex;
   /** Reads one exact, buffered raw DEFLATE, zlib or gzip stream. */
@@ -1163,6 +1183,83 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
           return xarIndex(new Uint8Array(exports.memory.buffer, out, size));
         });
       });
+    },
+    async readXarBatchAt(source, items, options) {
+      live();
+      const {
+        opfs_xar_batch_header: header,
+        opfs_xar_batch_open: openBatch,
+        opfs_xar_batch_next: next,
+        opfs_xar_batch_offer: offer,
+        opfs_xar_batch_result: result,
+      } = exports;
+      if (!header || !openBatch || !next || !offer || !result) {
+        throw new TypeError("This Wasm build does not expose positional XAR batches.");
+      }
+      const { request, flags, capacity, lengths } = packXarBatch(items, options);
+      const { size, stability } = source;
+      const read = source.read.bind(source);
+      const signal = options?.signal;
+      const readOptions = signal ? { signal } : undefined;
+      const guard = () => {
+        live();
+        signal?.throwIfAborted();
+      };
+      if (!["immutable", "provider", "caller"].includes(stability ?? "")) {
+        throw new TypeError("XAR positional Wasm batches require a stable source.");
+      }
+      const fetchRange = async (offset: number, width: number) => {
+        assertExtent(size, offset, width);
+        const bytes = new Uint8Array(width);
+        for (let at = 0; at < width; at += 65536) {
+          guard();
+          const length = Math.min(65536, width - at);
+          const span = await read(offset + at, length, readOptions);
+          guard();
+          if (!isBytes(span) || span.byteLength !== length) {
+            throw new RangeError("XAR source returned a short or oversized span.");
+          }
+          bytes.set(span, at);
+        }
+        return bytes;
+      };
+      const prefix = await fetchRange(0, 28);
+      guard();
+      const tocLength = call([prefix], 0, ([input]) => {
+        const width = header(input!, BigInt(size));
+        if (width < 0) checkXarStatus(width);
+        return width;
+      });
+      const toc = await fetchRange(28, tocLength);
+      guard();
+      const handle = call([prefix, toc, request], 4, ([prefixAt, tocAt, requestAt], out) => {
+        checkXarStatus(openBatch(BigInt(size), prefixAt!, tocAt!, tocLength, requestAt!, request.length, flags, out));
+        return new DataView(exports.memory.buffer, out, 4).getUint32(0, true);
+      });
+      open.add(handle);
+      try {
+        // No view into linear memory survives an allocation or an asynchronous source read.
+        while (true) {
+          guard();
+          const range = call([], 12, (_, out) => {
+            const code = next(handle, out);
+            if (code < 0) checkXarStatus(code);
+            if (code === 0) return undefined;
+            const view = new DataView(exports.memory.buffer, out, 12);
+            return { offset: Number(view.getBigUint64(0, true)), width: view.getUint32(8, true) };
+          });
+          if (!range) break;
+          const bytes = await fetchRange(range.offset, range.width);
+          guard();
+          call([bytes], 0, ([input]) => checkXarStatus(offer(handle, input!, bytes.length)));
+        }
+        return call([], capacity, (_, out) => {
+          checkXarStatus(result(handle, out, capacity));
+          return xarBatchSelections(new Uint8Array(exports.memory.buffer, out, capacity), lengths, capacity);
+        });
+      } finally {
+        if (open.delete(handle)) exports.opfs_close(handle);
+      }
     },
     readXar(archive, path, offset, length, options) {
       live();

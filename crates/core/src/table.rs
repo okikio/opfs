@@ -57,6 +57,9 @@ pub enum State {
     BzipPreparation(Box<crate::bzip::write::Preparation>),
     /// An LZMA or LZMA2 decoder.
     Lzma(Box<Lzma>),
+    /// An import-free XAR batch waiting for host reads.
+    #[cfg(feature = "xar")]
+    XarBatch(Box<crate::xar::binding::BatchSession>),
     /// A raw, zlib or gzip streaming decoder.
     Deflate(Box<Streaming>),
     /// A raw, zlib or gzip streaming stored encoder.

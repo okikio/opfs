@@ -132,6 +132,11 @@ if (import.meta.main) {
         typeof exports.opfs_xz_read !== "function" || typeof exports.opfs_s3_check !== "function" ||
         typeof exports.opfs_binhex_read !== "function" || typeof exports.opfs_xar_read !== "function" ||
         typeof exports.opfs_xar_index !== "function" ||
+        typeof exports.opfs_xar_batch_header !== "function" ||
+        typeof exports.opfs_xar_batch_open !== "function" ||
+        typeof exports.opfs_xar_batch_next !== "function" ||
+        typeof exports.opfs_xar_batch_offer !== "function" ||
+        typeof exports.opfs_xar_batch_result !== "function" ||
         typeof exports.opfs_deflate_write !== "function" ||
         typeof exports.opfs_deflate_write_open !== "function" ||
         typeof exports.opfs_deflate_fixed_open !== "function" ||
