@@ -219,6 +219,53 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lz4-write-cargo",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["cargo_scalar"],
+    component: true,
+    scope:
+      "A Rust frame writer uses borrowed scratch with no allocation feature. Its deterministic frames match the TypeScript and liblz4 fixtures across transport partitions.",
+    commands: [[
+      "cargo",
+      "test",
+      "--locked",
+      "-p",
+      "opfs-core",
+      "--no-default-features",
+      "--lib",
+      "lz4_writer",
+    ]],
+  },
+  {
+    id: "lz4-write-native-simd",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["native_simd"],
+    component: true,
+    scope:
+      "The Rust writer uses platform SIMD for match extension where enabled, with byte-for-byte parity across alignments and short tails.",
+    commands: [[
+      "cargo",
+      "test",
+      "--locked",
+      "-p",
+      "opfs-core",
+      "--features",
+      "native-simd",
+      "--lib",
+      "lz4_writer",
+    ]],
+  },
+  ...([["scalar", "-simd128"], ["simd", "+simd128"]] as const).map(([profile, target]): ProofType => ({
+    id: `lz4-write-wasi-${profile}`,
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["wasi_host"],
+    component: true,
+    scope:
+      `Node WASI Preview 1 executes the Rust borrowed and owned independent-frame writer with ${target} and validates exact bytes.`,
+    commands: [["node", "tools/catalog/wasi.ts", "alloc", "lz4_writer"]],
+    env: { RUSTFLAGS: `-C target-feature=${target}` },
+  })),
+  {
     id: "lz4-frame-cargo",
     records: ["compression-lz4", "codec-lz4"],
     lanes: ["cargo_scalar"],

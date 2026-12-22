@@ -90,7 +90,7 @@ pub enum FrameStatus {
     Input,
     /// The output span filled. Resubmit only the unconsumed input.
     Output,
-    /// Exact physical EOF and all applicable checksums have been confirmed.
+    /// Physical EOF and the complete frame footer have been processed.
     Done,
 }
 
@@ -121,15 +121,15 @@ pub(super) enum Permit {
 }
 
 #[derive(Debug)]
-enum Buffer<'a> {
-    Borrowed(&'a mut [u8]),
+pub(super) enum Buffer<'a, T = u8> {
+    Borrowed(&'a mut [T]),
     #[cfg(feature = "alloc")]
-    Owned(alloc::vec::Vec<u8>),
+    Owned(alloc::vec::Vec<T>),
 }
 
-impl Buffer<'_> {
+impl<T: Copy + Default> Buffer<'_, T> {
     /// Admit capacity before writing an extent. Owned scratch only grows to a used size.
-    fn reserve(&mut self, length: usize) -> Result<(), FrameError> {
+    pub(super) fn reserve(&mut self, length: usize) -> Result<(), FrameError> {
         match self {
             Self::Borrowed(bytes) if bytes.len() < length => Err(FrameError::Scratch),
             Self::Borrowed(_) => Ok(()),
@@ -139,14 +139,14 @@ impl Buffer<'_> {
                     bytes
                         .try_reserve_exact(length - bytes.len())
                         .map_err(|_| FrameError::Scratch)?;
-                    bytes.resize(length, 0);
+                    bytes.resize(length, T::default());
                 }
                 Ok(())
             }
         }
     }
 
-    fn view(&self) -> &[u8] {
+    pub(super) fn view(&self) -> &[T] {
         match self {
             Self::Borrowed(bytes) => bytes,
             #[cfg(feature = "alloc")]
@@ -154,7 +154,7 @@ impl Buffer<'_> {
         }
     }
 
-    fn view_mut(&mut self) -> &mut [u8] {
+    pub(super) fn view_mut(&mut self) -> &mut [T] {
         match self {
             Self::Borrowed(bytes) => bytes,
             #[cfg(feature = "alloc")]

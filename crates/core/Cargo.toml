@@ -18,7 +18,7 @@ default = []
 # The generation-tagged state table that the Wasm and C ABI adapters share. It needs `alloc`.
 alloc = []
 table = ["alloc"]
-# Use the target baseline instruction set for XZ padding and fixed DEFLATE match search.
+# Use the target baseline instruction set for XZ padding and DEFLATE/LZ4 match search.
 native-simd = ["alloc"]
 # Bounded native workers for XZ ranges, LZ4 frame reads and fixed DEFLATE writes.
 threads = ["alloc"]

@@ -1,0 +1,415 @@
+//! Modern independent LZ4 frames written through bounded spans.
+
+use super::{
+    FrameStatus, MATCH_SLOTS, MAX_BLOCK_BYTES, XxHash32, encode_block,
+    frame::{Buffer, MAGIC},
+    xxh32,
+};
+
+/// How to encode each independent data block.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum EncodeStrategy {
+    /// Search one recent candidate per position. Store the block if compression would increase its size.
+    #[default]
+    Fast,
+    /// Copy plaintext directly into a stored block.
+    Stored,
+}
+
+/// Descriptor and block policy for one modern frame.
+#[derive(Clone, Copy, Debug)]
+pub struct EncodeOptions {
+    /// One of 64 KiB, 256 KiB, 1 MiB, or 4 MiB.
+    pub block_bytes: usize,
+    /// Match search or direct storage.
+    pub strategy: EncodeStrategy,
+    /// Include XXH32 of each encoded block.
+    pub block_checksum: bool,
+    /// Include XXH32 of the complete plaintext.
+    pub content_checksum: bool,
+    /// Require this exact input size and include it in the descriptor.
+    pub content_size: Option<usize>,
+}
+
+impl Default for EncodeOptions {
+    fn default() -> Self {
+        Self {
+            block_bytes: 65536,
+            strategy: EncodeStrategy::Fast,
+            block_checksum: true,
+            content_checksum: true,
+            content_size: None,
+        }
+    }
+}
+
+/// Cumulative work admitted for a complete frame.
+#[derive(Clone, Copy, Debug)]
+pub struct EncodeLimits {
+    /// Maximum plaintext bytes consumed.
+    pub input_bytes: usize,
+    /// Maximum encoded bytes, including the header and footer.
+    pub output_bytes: usize,
+    /// Maximum nonempty blocks.
+    pub blocks: usize,
+}
+
+/// Successful span prefixes and the next resource the encoder needs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct EncodeStep {
+    /// Consumed plaintext bytes in this call.
+    pub read: usize,
+    /// Encoded prefix written in this call.
+    pub written: usize,
+    /// Provide input or output, or observe completion.
+    pub status: FrameStatus,
+}
+
+/// Counters from admitted input and encoded packets.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct EncodeProgress {
+    /// Plaintext consumed by the encoder.
+    pub input_bytes: usize,
+    /// Encoded bytes admitted, including a packet that has not drained yet.
+    pub output_bytes: usize,
+    /// Blocks with a smaller compressed representation.
+    pub compressed_blocks: usize,
+    /// Blocks sent as plaintext.
+    pub stored_blocks: usize,
+}
+
+/// A refusal from the Rust frame encoder.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EncodeError {
+    /// The requested block size cannot be represented by the modern descriptor.
+    BlockSize,
+    /// The plaintext extent disagrees with the declared length.
+    ContentSize,
+    /// The caller's plaintext budget refused the offered extent.
+    InputLimit,
+    /// The encoded budget cannot admit a packet.
+    OutputLimit,
+    /// The block count has reached the caller's limit.
+    BlockLimit,
+    /// Caller scratch is short or allocation failed.
+    Scratch,
+    /// A previously offered final suffix changed length or lost its final flag.
+    FinalInput,
+    /// This encoder encountered a previous terminal failure.
+    Failed,
+}
+
+/// One packet owns its header and checksum. The payload remains in its scratch span
+/// until all parts drain. A stored block never moves through a second block-sized buffer.
+#[derive(Debug)]
+struct Packet {
+    prefix: [u8; 15],
+    prefix_len: usize,
+    compressed: bool,
+    payload_len: usize,
+    suffix: [u8; 4],
+    suffix_len: usize,
+    emitted: usize,
+}
+
+impl Packet {
+    fn prefix(prefix: [u8; 15], prefix_len: usize) -> Self {
+        Self {
+            prefix,
+            prefix_len,
+            compressed: false,
+            payload_len: 0,
+            suffix: [0; 4],
+            suffix_len: 0,
+            emitted: 0,
+        }
+    }
+
+    const fn len(&self) -> usize {
+        self.prefix_len + self.payload_len + self.suffix_len
+    }
+
+    /// Drain a prefix of the remaining packet without retaining the caller's output.
+    fn drain(&mut self, plain: &[u8], compressed: &[u8], output: &mut [u8]) -> usize {
+        let payload = if self.compressed { compressed } else { plain };
+        let (mut skip, mut written) = (self.emitted, 0);
+        for part in [
+            &self.prefix[..self.prefix_len],
+            &payload[..self.payload_len],
+            &self.suffix[..self.suffix_len],
+        ] {
+            let start = skip.min(part.len());
+            skip -= start;
+            let count = (part.len() - start).min(output.len() - written);
+            output[written..written + count].copy_from_slice(&part[start..start + count]);
+            written += count;
+        }
+        self.emitted += written;
+        written
+    }
+}
+
+/// One independent frame with a reusable plaintext block, compressed candidate, and match table.
+/// Input and output steps borrow spans only for the duration of the call.
+#[derive(Debug)]
+pub struct FrameEncoder<'a> {
+    options: EncodeOptions,
+    limits: EncodeLimits,
+    progress: EncodeProgress,
+    plain: Buffer<'a>,
+    candidate: Buffer<'a>,
+    positions: Buffer<'a, u32>,
+    filled: usize,
+    pending: Option<Packet>,
+    hash: XxHash32,
+    final_remaining: Option<usize>,
+    footer: bool,
+    failed: bool,
+}
+
+impl<'a> FrameEncoder<'a> {
+    /// Borrow working storage. For inputs of arbitrary admitted size, supply the declared
+    /// block size for plaintext and candidate and the full match table for positions.
+    /// Stored encoding only uses plaintext. Scratch for an empty or short stream can be smaller.
+    /// # Errors
+    /// Refuses an invalid descriptor, declared size above input policy, or a header above output policy.
+    pub fn new(
+        options: EncodeOptions,
+        limits: EncodeLimits,
+        plaintext: &'a mut [u8],
+        candidate: &'a mut [u8],
+        positions: &'a mut [u32],
+    ) -> Result<Self, EncodeError> {
+        Self::open(
+            options,
+            limits,
+            Buffer::Borrowed(plaintext),
+            Buffer::Borrowed(candidate),
+            Buffer::Borrowed(positions),
+        )
+    }
+
+    fn open(
+        options: EncodeOptions,
+        limits: EncodeLimits,
+        plain: Buffer<'a>,
+        candidate: Buffer<'a>,
+        positions: Buffer<'a, u32>,
+    ) -> Result<Self, EncodeError> {
+        let code = match options.block_bytes {
+            65536 => 4,
+            262144 => 5,
+            1048576 => 6,
+            MAX_BLOCK_BYTES => 7,
+            _ => return Err(EncodeError::BlockSize),
+        };
+        let mut header = [0u8; 15];
+        header[..4].copy_from_slice(&MAGIC);
+        header[4] = 0x60 | (u8::from(options.block_checksum) << 4) | (u8::from(options.content_checksum) << 2);
+        header[5] = code << 4;
+        let mut length = 7;
+        if let Some(declared) = options.content_size {
+            if declared > limits.input_bytes {
+                return Err(EncodeError::InputLimit);
+            }
+            header[4] |= 8;
+            header[6..14].copy_from_slice(&(declared as u64).to_le_bytes());
+            length = 15;
+        }
+        header[length - 1] = (xxh32(&header[4..length - 1]) >> 8) as u8;
+        if length > limits.output_bytes {
+            return Err(EncodeError::OutputLimit);
+        }
+        Ok(Self {
+            options,
+            limits,
+            progress: EncodeProgress {
+                output_bytes: length,
+                ..EncodeProgress::default()
+            },
+            plain,
+            candidate,
+            positions,
+            filled: 0,
+            pending: Some(Packet::prefix(header, length)),
+            hash: XxHash32::new(),
+            final_remaining: None,
+            footer: false,
+            failed: false,
+        })
+    }
+
+    /// Return aggregate work admitted so far.
+    #[must_use]
+    pub const fn progress(&self) -> EncodeProgress {
+        self.progress
+    }
+
+    /// Read and write bounded spans. Only mark spans ending at physical EOF as final. After
+    /// output backpressure, re-offer the unconsumed suffix with the same final flag.
+    /// # Errors
+    /// A failed call makes the encoder terminal and invalidates output written by that call.
+    /// Earlier successful steps can still hold a prefix of an incomplete frame.
+    pub fn step(&mut self, input: &[u8], output: &mut [u8], final_input: bool) -> Result<EncodeStep, EncodeError> {
+        if self.failed {
+            return Err(EncodeError::Failed);
+        }
+        let result = if self
+            .final_remaining
+            .is_some_and(|length| !final_input || length != input.len())
+        {
+            Err(EncodeError::FinalInput)
+        } else if input.len() > self.limits.input_bytes - self.progress.input_bytes {
+            Err(EncodeError::InputLimit)
+        } else if self.options.content_size.is_some_and(|size| {
+            let remaining = size - self.progress.input_bytes;
+            input.len() > remaining || (final_input && input.len() != remaining)
+        }) {
+            Err(EncodeError::ContentSize)
+        } else {
+            self.drive(input, output, final_input)
+        };
+        match result {
+            Ok(step) => {
+                self.progress.input_bytes += step.read;
+                if final_input {
+                    self.final_remaining = Some(input.len() - step.read);
+                }
+                Ok(step)
+            }
+            Err(reason) => {
+                self.failed = true;
+                Err(reason)
+            }
+        }
+    }
+
+    fn drive(&mut self, input: &[u8], output: &mut [u8], final_input: bool) -> Result<EncodeStep, EncodeError> {
+        let (mut read, mut written) = (0, 0);
+        let status = loop {
+            if let Some(packet) = &mut self.pending {
+                written += packet.drain(self.plain.view(), self.candidate.view(), &mut output[written..]);
+                if packet.emitted < packet.len() {
+                    break FrameStatus::Output;
+                }
+                self.pending = None;
+                self.filled = 0;
+            }
+            if self.footer {
+                break FrameStatus::Done;
+            }
+            if read < input.len() {
+                if self.progress.compressed_blocks + self.progress.stored_blocks >= self.limits.blocks {
+                    return Err(EncodeError::BlockLimit);
+                }
+                let count = (input.len() - read).min(self.options.block_bytes - self.filled);
+                let end = self.filled + count;
+                // Amortize allocation for owned blocks assembled from tiny producer spans.
+                let extent = match self.plain {
+                    #[cfg(feature = "alloc")]
+                    Buffer::Owned(_) => end.next_power_of_two().min(
+                        self.options
+                            .content_size
+                            .unwrap_or(self.options.block_bytes)
+                            .min(self.options.block_bytes),
+                    ),
+                    Buffer::Borrowed(_) => end,
+                };
+                self.plain.reserve(extent).map_err(|_| EncodeError::Scratch)?;
+                self.plain.view_mut()[self.filled..end].copy_from_slice(&input[read..read + count]);
+                self.filled = end;
+                read += count;
+            }
+            if self.filled == self.options.block_bytes || (final_input && self.filled > 0) {
+                self.block()?;
+            } else if final_input {
+                self.end()?;
+            } else {
+                break FrameStatus::Input;
+            }
+        };
+        Ok(EncodeStep { read, written, status })
+    }
+
+    fn admit(&mut self, packet: Packet) -> Result<(), EncodeError> {
+        if packet.len() > self.limits.output_bytes - self.progress.output_bytes {
+            return Err(EncodeError::OutputLimit);
+        }
+        self.progress.output_bytes += packet.len();
+        self.pending = Some(packet);
+        Ok(())
+    }
+
+    fn block(&mut self) -> Result<(), EncodeError> {
+        let plain = &self.plain.view()[..self.filled];
+        if self.options.content_checksum {
+            self.hash.update(plain);
+        }
+        let compressed = if self.options.strategy == EncodeStrategy::Fast && plain.len() >= 13 {
+            self.candidate
+                .reserve(plain.len() - 1)
+                .map_err(|_| EncodeError::Scratch)?;
+            self.positions.reserve(MATCH_SLOTS).map_err(|_| EncodeError::Scratch)?;
+            let (positions, _) = self
+                .positions
+                .view_mut()
+                .split_first_chunk_mut()
+                .expect("admitted positions");
+            encode_block(plain, self.candidate.view_mut(), positions)
+        } else {
+            None
+        };
+        let (bytes, stored) = match compressed {
+            Some(length) => (&self.candidate.view()[..length], 0),
+            None => (plain, 0x8000_0000u32),
+        };
+        let mut prefix = [0u8; 15];
+        prefix[..4].copy_from_slice(&(stored | bytes.len() as u32).to_le_bytes());
+        let mut packet = Packet::prefix(prefix, 4);
+        packet.compressed = compressed.is_some();
+        packet.payload_len = bytes.len();
+        if self.options.block_checksum {
+            packet.suffix = xxh32(bytes).to_le_bytes();
+            packet.suffix_len = 4;
+        }
+        self.admit(packet)?;
+        if compressed.is_some() {
+            self.progress.compressed_blocks += 1;
+        } else {
+            self.progress.stored_blocks += 1;
+        }
+        Ok(())
+    }
+
+    fn end(&mut self) -> Result<(), EncodeError> {
+        let mut prefix = [0u8; 15];
+        let length = if self.options.content_checksum {
+            prefix[4..8].copy_from_slice(&self.hash.digest().to_le_bytes());
+            8
+        } else {
+            4
+        };
+        self.admit(Packet::prefix(prefix, length))?;
+        self.footer = true;
+        Ok(())
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl FrameEncoder<'static> {
+    /// Acquire scratch lazily. Stored encoding does not allocate a match table or candidate.
+    /// # Errors
+    /// Refuses the same descriptor, size, and header limits as the borrowed constructor.
+    pub fn owned(options: EncodeOptions, limits: EncodeLimits) -> Result<Self, EncodeError> {
+        Self::open(
+            options,
+            limits,
+            Buffer::Owned(alloc::vec::Vec::new()),
+            Buffer::Owned(alloc::vec::Vec::new()),
+            Buffer::Owned(alloc::vec::Vec::new()),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests;

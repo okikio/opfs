@@ -191,8 +191,46 @@ waiting for output demand. The encoder reserves a packet's complete output bytes
 counts admitted encoded packets, including a packet only partially delivered when the caller cancels. `finished` settles
 after the source reader has been released.
 
-The portable writer handles independent modern frames. Linked compression, dictionaries and accelerated writer bindings
-are tracked separately.
+Both TypeScript and Cargo handle independent modern frames. Linked compression, dictionaries and foreign or Worker
+writer bindings are tracked separately.
+
+### Write bounded spans from Rust
+
+Use `opfs_core::lz4::FrameEncoder`. The `owned` constructor uses the crate's `alloc` feature. With caller-owned scratch,
+use `new` and supply a plaintext block, a compressed candidate, and `MATCH_SLOTS` positions. For stored encoding, the
+candidate and positions can be empty. Stored packets drain directly from plaintext scratch. The encoder borrows input
+and output only for the duration of each step.
+
+```rust
+use opfs_core::lz4::{EncodeError, EncodeLimits, EncodeOptions, FrameEncoder, FrameStatus};
+
+fn encode_lz4(plain: &[u8]) -> Result<Vec<u8>, EncodeError> {
+    let options = EncodeOptions { content_size: Some(plain.len()), ..EncodeOptions::default() };
+    let blocks = plain.len().div_ceil(options.block_bytes);
+    let limits = EncodeLimits {
+        input_bytes: plain.len(),
+        output_bytes: plain.len().saturating_add(23 + 8 * blocks),
+        blocks,
+    };
+    let mut encoder = FrameEncoder::owned(options, limits)?;
+    let mut source = plain;
+    let mut buffer = [0; 4096];
+    let mut encoded = Vec::new();
+    loop {
+        let step = encoder.step(source, &mut buffer, true)?;
+        source = &source[step.read..];
+        encoded.extend_from_slice(&buffer[..step.written]);
+        if step.status == FrameStatus::Done {
+            return Ok(encoded);
+        }
+    }
+}
+```
+
+Mark only a span that ends at EOF as final. When the output fills, keep that flag and re-offer just the unconsumed
+suffix. A failure retires the encoder and invalidates the failing call's output span. Earlier successful spans can
+contain a partial frame. The match-extension loop uses the scalar implementation by default and can use the
+`native-simd` feature on supported ARM64 and x86-64 builds, or SIMD on WASI compiled with `+simd128`.
 
 ## Memory, work and cancellation
 

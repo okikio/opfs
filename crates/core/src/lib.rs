@@ -32,6 +32,7 @@ pub mod table;
 pub mod binhex;
 pub mod deflate;
 pub mod lz4;
+mod match_prefix;
 
 #[cfg(feature = "alloc")]
 pub mod bzip;

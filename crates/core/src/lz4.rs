@@ -1,4 +1,4 @@
-//! LZ4 block decoding and XXH32, the two loops that `src/codec/lz4/mod.ts` spends its time in.
+//! LZ4 block and modern frame codecs with XXH32 checksums.
 //!
 //! FrameDecoder owns the native frame phases, cumulative admission and staging. The TypeScript
 //! implementation can also call the block and XXH32 kernels independently.
@@ -21,6 +21,11 @@ pub use parallel::{ParallelFrameError, decode_frame_parallel};
 
 mod sequence;
 pub use sequence::{SequenceDecoder, SequenceLimits, SequenceProgress};
+
+mod encode;
+mod write;
+pub use encode::{MATCH_SLOTS, MAX_BLOCK_BYTES, encode_block};
+pub use write::{EncodeError, EncodeLimits, EncodeOptions, EncodeProgress, EncodeStep, EncodeStrategy, FrameEncoder};
 
 /// Why a block is invalid. The value is the index of the message in `LZ4_ERRORS` in `src/codec/lz4/block.ts`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
