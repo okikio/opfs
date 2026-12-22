@@ -20,20 +20,24 @@
  */
 import {
   admitBzipStep,
+  bzipBlockRecordBytes,
   bzipKernelError,
   bzipReceiptBytes,
   bzipStreamOpenError,
   bzipStreamStep,
   bzipWriteStep,
+  type CreateBzipBlockWriter,
   type CreateBzipStreamSession,
   type CreateBzipWriter,
   packBzipLimits,
   packBzipWriterLimits,
+  readBzipPreparedBlock,
   readBzipVerification,
   type VerifyBzipBlock,
 } from "./bzip.ts";
 import { isBytes, toView } from "../bytes.ts";
 import { blockBytes, fixedBatchBlocks, type FixedCandidateType, fixedCapacity, fixedRecords } from "../codec/match.ts";
+import { FormatError } from "../format/error.ts";
 import { blockError, LZ4_BLOCK_MAXIMUM } from "../codec/lz4/block.ts";
 import { LZ4_LEGACY_BLOCK_BYTES } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
@@ -253,6 +257,15 @@ interface ExportsType {
     maxDecoded: number,
     receipt: number,
   ): number;
+  opfs_bzip_prepare_open?(maximum: number): number;
+  opfs_bzip_prepare_block?(
+    handle: number,
+    source: number,
+    length: number,
+    destination: number,
+    capacity: number,
+    maxSteps: bigint,
+  ): number;
   opfs_bzip_stream_open?(limits: number): number;
   opfs_bzip_stream_step?(
     handle: number,
@@ -363,6 +376,8 @@ export interface WasmNative extends Native, Disposable {
   readonly bzip: BzipKernel;
   /** Inverts and verifies an entropy-decoded BZip2 table in private Wasm memory. */
   readonly verifyBzipBlock?: VerifyBzipBlock;
+  /** Prepares independent BZh1 blocks for an ordered writer Worker. */
+  readonly createBzipBlockWriter?: CreateBzipBlockWriter;
   /** The LZMA symbol loop. */
   readonly lzma: LzmaKernel;
 }
@@ -862,6 +877,45 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
       return stream;
     });
 
+  const openPreparation = exports.opfs_bzip_prepare_open;
+  const prepareBlock = exports.opfs_bzip_prepare_block;
+  const createBzipBlockWriter: CreateBzipBlockWriter | undefined = openPreparation && prepareBlock &&
+    ((maximum) => {
+      live();
+      if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 65536) {
+        throw new RangeError("Invalid BZip2 maximum plaintext block.");
+      }
+      const handle = openPreparation(maximum) >>> 0;
+      if (!handle) throw bzipStreamOpenError();
+      const { shut } = state(handle, 0);
+      let closed = false;
+      const slot: ReturnType<CreateBzipBlockWriter> = {
+        prepare(input, maxSteps) {
+          live();
+          if (closed) throw new TypeError("The BZip2 Wasm preparation slot is closed.");
+          const bytes = admitBzipStep(input, 0, true);
+          if (!bytes.length || bytes.length > maximum || !Number.isSafeInteger(maxSteps) || maxSteps < 0) {
+            throw new RangeError("Invalid BZip2 preparation extent or work grant.");
+          }
+          const capacity = bzipBlockRecordBytes(bytes.length);
+          return call([bytes], capacity, ([pointer], target) => {
+            const code = prepareBlock(handle, pointer!, bytes.length, target, capacity, BigInt(maxSteps));
+            if (code === -10) throw new FormatError("budget-exceeded", "BZip2 encoder step limit exceeded.");
+            if (code < 1 || code > capacity) throw new TypeError("The Wasm kernel refused the BZip2 block.");
+            const record = new Uint8Array(exports.memory.buffer, target, code);
+            return readBzipPreparedBlock(record, bytes.length, maxSteps);
+          });
+        },
+        [Symbol.dispose]() {
+          closed = true;
+          collected.unregister(slot);
+          shut();
+        },
+      };
+      collected.register(slot, handle, slot);
+      return slot;
+    });
+
   const openBzipWriter = exports.opfs_bzip_write_open;
   const stepBzipWriter = exports.opfs_bzip_write_step;
   const createBzipWriter: CreateBzipWriter | undefined = openBzipWriter && stepBzipWriter &&
@@ -983,6 +1037,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     ...(createBzipStreamSession ? { createBzipStreamSession } : {}),
     ...(createBzipWriter ? { createBzipWriter } : {}),
     ...(verifyBzipBlock ? { verifyBzipBlock } : {}),
+    ...(createBzipBlockWriter ? { createBzipBlockWriter } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
     ...(createLz4DictionaryWriter ? { createLz4DictionaryWriter } : {}),

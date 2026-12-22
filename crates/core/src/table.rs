@@ -48,6 +48,8 @@ pub enum State {
     BzipStream(Box<crate::bzip::binding::Streaming>),
     /// A bounded whole-member BZh1 writer.
     BzipWriter(Box<crate::bzip::binding::Writing>),
+    /// A BZh1 block preparation slot for a Worker.
+    BzipPreparation(Box<crate::bzip::write::Preparation>),
     /// An LZMA or LZMA2 decoder.
     Lzma(Box<Lzma>),
     /// A raw, zlib or gzip streaming decoder.

@@ -1245,6 +1245,18 @@ export const proofs: readonly ProofType[] = [
     commands: [["mise", "run", "test:browser", "--", "bzip-write.spec.ts", "--grep", "Worker"]],
   },
   {
+    id: "bzip2-write-private-wasm-workers",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"]),
+    component: true,
+    scope:
+      "Three browsers match portable BZh1 bytes and work through four private Wasm writer Workers. Verify scalar and SIMD instances with file, raw embedded and gzip embedded loaders over transfer and ordinary shared input.",
+    commands: [
+      ["node", "--test", "tests/native/bzip-write.test.ts"],
+      ["mise", "run", "test:browser", "--", "bzip-write.spec.ts", "--grep", "Wasm writer Workers"],
+    ],
+  },
+  {
     id: "bzip2-write-private-wasm",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),

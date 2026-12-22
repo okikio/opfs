@@ -15,6 +15,21 @@ describe("whole-member BZip2 writing in private Wasm", () => {
     }
   }
 
+  it("reuses a Wasm preparation slot after a refused grant", async () => {
+    using native = await openWasm("file", "scalar");
+    using slot = native.createBzipBlockWriter!(32);
+    const input = new Uint8Array([2, 1, 2, 1, 2, 1]);
+    expect(() => slot.prepare(input, 1)).toThrow("step limit");
+    const first = slot.prepare(input, 1000);
+    const next = slot.prepare(Uint8Array.of(3), 1000);
+    expect(first.block.alphabet).toEqual(Uint8Array.of(1, 2));
+    expect(next.block.alphabet).toEqual(Uint8Array.of(3));
+    expect(first.block.symbols[first.block.symbols.length - 1]).toBe(3);
+    expect(slot.prepare(input, first.steps)).toEqual(first);
+    slot[Symbol.dispose]();
+    expect(() => slot.prepare(input, 1000)).toThrow("closed");
+  });
+
   it("refuses an insufficient Wasm grant and retires active writers on disposal", async () => {
     using native = await openWasm("file", "scalar");
     const emptySource = createByteSource(new Uint8Array());

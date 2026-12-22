@@ -925,6 +925,54 @@ pub unsafe extern "C" fn opfs_bzip_stream_step(
     with_state(handle, decode)
 }
 
+/// Open a reusable block preparer. Close a nonzero handle with opfs_close.
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_bzip_prepare_open(maximum: u32) -> u32 {
+    use opfs_core::bzip::write::Preparation;
+    match Preparation::new(maximum as usize) {
+        Ok(state) => STATES.with_borrow_mut(|table| table.open(State::BzipPreparation(Box::new(state)))),
+        Err(_) => 0,
+    }
+}
+
+/// Prepare the alphabet and symbols for one BZh1 block and return the record length.
+/// # Safety
+/// The source and writable destination must cover the declared live, disjoint ranges.
+/// The source is immutable for the call. The result is an initialized prefix only on success.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_bzip_prepare_block(
+    handle: u32,
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    max_steps: u64,
+) -> i32 {
+    use opfs_core::bzip::write::{BLOCK_RECORD_BYTES, INPUT_BLOCK_BYTES};
+    if length == 0
+        || length as usize > INPUT_BLOCK_BYTES
+        || capacity as usize > BLOCK_RECORD_BYTES
+        || capacity == 0
+        || destination.is_null()
+    {
+        return RANGE;
+    }
+    let Some(bytes) = input(source, length as usize) else {
+        return RANGE;
+    };
+    with_state(handle, |state| {
+        let State::BzipPreparation(slot) = state else {
+            return STALE;
+        };
+        // SAFETY: the caller supplies a disjoint writable span that may be uninitialized.
+        let output = unsafe {
+            std::slice::from_raw_parts_mut(destination.cast::<std::mem::MaybeUninit<u8>>(), capacity as usize)
+        };
+        slot.prepare(bytes, output, max_steps)
+            .map_or(-10, |written| written as i32)
+    })
+}
+
 /// Open a whole-member BZh1 writer. An unsupported limit record returns zero. Close a nonzero handle with opfs_close.
 ///
 /// The record holds eight little-endian u64 words: maximum input bytes, maximum plaintext work bytes,

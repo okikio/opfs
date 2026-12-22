@@ -17,3 +17,6 @@ embedded loaders all expose the bounded Rust writer.
 For portable encoding off the calling thread, register `serveBzipWriteWorker` in a dedicated module Worker and pass its
 factory through the encoder's `worker` option. Set `workers` to allow up to four concurrent blocks within the work and
 memory budgets. The encoder commits blocks in source order and retires each Worker on completion or early stop.
+
+Worker pools can also prepare blocks in private scalar or SIMD Wasm. Select `backend: "wasm"` in the encoder's Worker
+options and pass a private Wasm loader as the second argument to `serveBzipWriteWorker` in each endpoint.

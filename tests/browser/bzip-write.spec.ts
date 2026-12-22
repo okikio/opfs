@@ -294,3 +294,57 @@ test("BZip2 drains earlier Worker output before reporting a later source failure
   });
   expect(result).toEqual({ header: [66, 90, 104, 49], streamFailure: true, receiptFailure: true });
 });
+
+for (const variant of ["scalar", "simd"] as const) {
+  for (const delivery of ["raw", "inline", "gzip"] as const) {
+    test(`BZip2 Wasm writer Workers preserve output over both transports using ${delivery} ${variant}`, async ({ page }) => {
+      await page.goto("/tests/browser/fixtures/xz.html");
+      const results = await page.evaluate(async ({ body, variant, delivery }) => {
+        const { createBzipEncoder } = await import(
+          "/src/codec/bzip/mod.ts" as string
+        ) as typeof import("../../src/codec/bzip/mod.ts");
+        const { createByteSource } = await import("/src/source.ts" as string) as typeof import("../../src/source.ts");
+        const source = createByteSource(Uint8Array.from(atob(body), (byte) => byte.charCodeAt(0)));
+        const reference = createBzipEncoder(source);
+        const expected = new Uint8Array(await new Response(reference.stream).arrayBuffer());
+        const proof = await reference.finished;
+        const results = [];
+        for (const transport of ["transfer", "shared"] as const) {
+          let opened = 0;
+          const encoder = createBzipEncoder(source, {
+            maxMemoryBytes: 16 * 1024 * 1024,
+            outputChunkBytes: 1023,
+            maxOutputBytes: expected.length,
+            worker: {
+              backend: "wasm",
+              workers: 4,
+              transport,
+              createWorker() {
+                opened++;
+                return new Worker(
+                  `/tests/browser/fixtures/bzip-write.worker.ts?variant=${variant}&delivery=${delivery}`,
+                  {
+                    type: "module",
+                  },
+                );
+              },
+            },
+          });
+          const bytes = new Uint8Array(await new Response(encoder.stream).arrayBuffer());
+          const receipt = await encoder.finished;
+          results.push({
+            exact: bytes.length === expected.length && bytes.every((value, index) => value === expected[index]),
+            steps: receipt.steps === proof.steps,
+            blocks: receipt.blocks,
+            opened,
+          });
+        }
+        return results;
+      }, { body: fixture.body, variant, delivery });
+      expect(results).toEqual([
+        { exact: true, steps: true, blocks: 4, opened: 4 },
+        { exact: true, steps: true, blocks: 4, opened: 4 },
+      ]);
+    });
+  }
+}

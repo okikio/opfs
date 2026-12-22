@@ -1,5 +1,6 @@
 /** Limit and receipt encoding for the whole-member BZip2 bindings. @module */
 import { isBytes, toView } from "../bytes.ts";
+import { type BzipEncodedBlockType, bzipTransformCapacity } from "../codec/bzip/encode.ts";
 import { FormatError, invalid, unsupported } from "../format/error.ts";
 import { type FormatLimitsType, resolveLimits } from "../format/budget.ts";
 import { assertInteger } from "../integer.ts";
@@ -43,6 +44,41 @@ export interface BzipStreamSessionType extends Disposable {
 }
 
 export type CreateBzipStreamSession = (limits: BzipStreamLimitsType) => BzipStreamSessionType;
+
+/** A reusable private Wasm slot returning owned alphabet and symbol arrays. */
+export interface BzipBlockWriterType extends Disposable {
+  prepare(input: Uint8Array, maxSteps: number): { readonly block: BzipEncodedBlockType; readonly steps: number };
+}
+
+export type CreateBzipBlockWriter = (maxBlockBytes: number) => BzipBlockWriterType;
+
+const blockHeader = 24;
+
+/** Worst little-endian record for the admitted plaintext extent. */
+export function bzipBlockRecordBytes(length: number): number {
+  return blockHeader + 256 + 2 * (bzipTransformCapacity(length) + 1);
+}
+
+/** Read the record before Wasm releases its temporary output. The returned arrays are owned by JavaScript. */
+export function readBzipPreparedBlock(record: Uint8Array, length: number, maxSteps: number) {
+  if (record.length < blockHeader) throw new TypeError("Incomplete BZip2 preparation record.");
+  const view = new DataView(record.buffer, record.byteOffset, record.length);
+  const origin = view.getUint32(0, true);
+  const checksum = view.getUint32(4, true);
+  const letters = view.getUint32(8, true);
+  const count = view.getUint32(12, true);
+  const steps = Number(view.getBigUint64(16, true));
+  const extent = bzipTransformCapacity(length);
+  const offset = blockHeader + letters;
+  if (
+    origin >= extent || !letters || letters > 256 || !count || count > extent + 1 ||
+    record.length !== offset + 2 * count || !Number.isSafeInteger(steps) || steps > maxSteps
+  ) throw new TypeError("Invalid BZip2 preparation record.");
+  const alphabet = record.slice(blockHeader, offset);
+  const symbols = new Uint16Array(count);
+  for (let i = 0; i < count; i++) symbols[i] = view.getUint16(offset + 2 * i, true);
+  return { steps, block: { origin, checksum, alphabet, symbols } };
+}
 
 /** Limits for the fixed 64 KiB plaintext block writer and its output staging. */
 export type BzipWriterLimitsType = Omit<BzipStreamLimitsType, "maxBlockBytes">;

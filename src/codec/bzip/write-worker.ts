@@ -1,5 +1,6 @@
 /** Move BZh1 block preparation to a dedicated Worker while the encoder owns member framing. @module */
 import { FormatError } from "../../format/error.ts";
+import { bzipBlockRecordBytes, type BzipBlockWriterType, type CreateBzipBlockWriter } from "../../native/bzip.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import { BzipBlocks, type BzipEncodedBlockType, bzipInputBlockBytes, bzipTransformCapacity } from "./encode.ts";
 
@@ -17,6 +18,8 @@ export interface BzipWriteWorkerOptionsType {
   readonly createWorker: () => DedicatedWorkerType;
   /** Maximum concurrent block Workers. Defaults to one, with a ceiling of four. */
   readonly workers?: number;
+  /** Match the Worker entrypoint: portable by default, or initialized with private Wasm. */
+  readonly backend?: "portable" | "wasm";
   /** Transfer an owned input copy, or reuse one shared input span. Replies transfer their symbols in both modes. */
   readonly transport?: "transfer" | "shared";
   /** Deadline for one block, including Worker startup. Default 30 seconds. */
@@ -25,6 +28,7 @@ export interface BzipWriteWorkerOptionsType {
 
 interface JobType {
   readonly kind: typeof kind;
+  readonly backend: "portable" | "wasm";
   readonly sequence: number;
   readonly input: Uint8Array;
   readonly maxBlockBytes: number;
@@ -32,7 +36,12 @@ interface JobType {
 }
 
 type ReplyType =
-  | { readonly sequence: number; readonly steps: number; readonly block: BzipEncodedBlockType }
+  | {
+    readonly sequence: number;
+    readonly backend: "portable" | "wasm";
+    readonly steps: number;
+    readonly block: BzipEncodedBlockType;
+  }
   | { readonly sequence: number; readonly error: "budget-exceeded" | "worker" };
 
 function natural(value: number, limit: number): boolean {
@@ -52,47 +61,71 @@ function control(input: Uint8Array): Int32Array | undefined {
   throw new TypeError("Invalid BZip2 writer input storage.");
 }
 
-/** Register the portable block preparer. The message endpoint must belong exclusively to this encoder. */
-export function serveBzipWriteWorker(scope: ScopeType): () => void {
+/** Register a block preparer on the encoder's exclusive message endpoint. */
+export function serveBzipWriteWorker(
+  scope: ScopeType,
+  initialize?: () =>
+    | { readonly createBzipBlockWriter?: CreateBzipBlockWriter }
+    | Promise<{ readonly createBzipBlockWriter?: CreateBzipBlockWriter }>,
+): () => void {
   let blocks: BzipBlocks | undefined;
+  let native: BzipBlockWriterType | undefined;
+  let stopped = false;
   let blockBytes = 0;
+  let selectedBackend: JobType["backend"] | undefined;
   let pending = false;
   const receive = async ({ data }: MessageEvent<JobType>) => {
-    if (data?.kind !== kind) return;
+    if (stopped || data?.kind !== kind) return;
     if (pending) {
       scope.postMessage({ sequence: data.sequence, error: "worker" } satisfies ReplyType);
       return;
     }
     pending = true;
     try {
-      const { sequence, input, maxBlockBytes, maxSteps } = data;
+      const { sequence, input, maxBlockBytes, maxSteps, backend } = data;
       if (
         !(input instanceof Uint8Array) || !natural(maxBlockBytes, bzipInputBlockBytes) ||
         !input.length || input.length > maxBlockBytes || !natural(maxSteps, Number.MAX_SAFE_INTEGER) ||
-        !natural(sequence, Number.MAX_SAFE_INTEGER) || (blocks && blockBytes !== maxBlockBytes)
+        !natural(sequence, Number.MAX_SAFE_INTEGER) || (blockBytes !== 0 && blockBytes !== maxBlockBytes) ||
+        (backend !== "portable" && backend !== "wasm") || (selectedBackend && backend !== selectedBackend)
       ) throw new TypeError("Invalid BZip2 writer request.");
       const state = control(input);
       if (state && Atomics.compareExchange(state, 0, published, running) !== published) {
         throw new TypeError("The shared BZip2 input was not published.");
       }
       blockBytes = maxBlockBytes;
-      blocks ??= new BzipBlocks(bzipTransformCapacity(blockBytes));
+      selectedBackend = backend;
       let steps = 0;
-      const result = await blocks.prepare(input, {
-        step(count) {
-          if (count > maxSteps - steps) throw new FormatError("budget-exceeded", "BZip2 encoder step limit exceeded.");
-          steps += count;
-        },
-        checkpoint() {},
-      });
-      const alphabet = result.alphabet.slice();
-      const symbols = result.symbols.slice();
+      let block: BzipEncodedBlockType;
+      if (backend === "wasm") {
+        if (!native) {
+          const kernels = await initialize?.();
+          if (stopped) return;
+          if (!kernels?.createBzipBlockWriter) throw new TypeError("The Wasm BZip2 block preparer is unavailable.");
+          native = kernels.createBzipBlockWriter(blockBytes);
+        }
+        ({ steps, block } = native.prepare(input, maxSteps));
+      } else {
+        blocks ??= new BzipBlocks(bzipTransformCapacity(blockBytes));
+        const result = await blocks.prepare(input, {
+          step(count) {
+            if (count > maxSteps - steps) {
+              throw new FormatError("budget-exceeded", "BZip2 encoder step limit exceeded.");
+            }
+            steps += count;
+          },
+          checkpoint() {},
+        });
+        block = { ...result, alphabet: result.alphabet.slice(), symbols: result.symbols.slice() };
+      }
+      if (stopped) return;
       if (state) Atomics.store(state, 0, complete);
       scope.postMessage(
-        { sequence, steps, block: { ...result, alphabet, symbols } } satisfies ReplyType,
-        [alphabet.buffer, symbols.buffer],
+        { sequence, backend, steps, block } satisfies ReplyType,
+        [block.alphabet.buffer as ArrayBuffer, block.symbols.buffer as ArrayBuffer],
       );
     } catch (reason) {
+      if (stopped) return;
       scope.postMessage(
         {
           sequence: data.sequence,
@@ -104,15 +137,23 @@ export function serveBzipWriteWorker(scope: ScopeType): () => void {
     }
   };
   scope.addEventListener("message", receive);
-  return () => scope.removeEventListener("message", receive);
+  return () => {
+    stopped = true;
+    scope.removeEventListener("message", receive);
+    native?.[Symbol.dispose]();
+    native = undefined;
+  };
 }
 
 /** Reserve one source copy, one Worker workspace, and owned result spans. Reuse the slot only after a valid reply. */
 export function openBzipWriteWorker(
-  { createWorker, transport = "transfer", replyTimeoutMs = 30_000 }: BzipWriteWorkerOptionsType,
+  { createWorker, backend = "portable", transport = "transfer", replyTimeoutMs = 30_000 }: BzipWriteWorkerOptionsType,
   maxBlockBytes: number,
 ) {
-  if (typeof createWorker !== "function" || (transport !== "transfer" && transport !== "shared")) {
+  if (
+    typeof createWorker !== "function" || (backend !== "portable" && backend !== "wasm") ||
+    (transport !== "transfer" && transport !== "shared")
+  ) {
     throw new TypeError("Invalid BZip2 writer Worker options.");
   }
   if (!natural(replyTimeoutMs, 0x7fff_ffff) || !replyTimeoutMs) throw new RangeError("Invalid BZip2 Worker timeout.");
@@ -125,9 +166,12 @@ export function openBzipWriteWorker(
   let buffer: SharedArrayBuffer | undefined;
   let worker: DedicatedWorkerType | undefined;
   let sequence = 0;
+  // The pool already charges one preparation workspace and owned result per lane.
+  // Private Wasm also holds a transient input and packed record in linear memory.
+  const wasmBytes = backend === "wasm" ? maxBlockBytes + bzipBlockRecordBytes(maxBlockBytes) : 0;
   return {
     memoryBytes: maxBlockBytes
-      ? maxBlockBytes + 256 + 2 * (capacity + 1) + (transport === "shared" ? controlBytes : 0)
+      ? maxBlockBytes + 256 + 2 * (capacity + 1) + wasmBytes + (transport === "shared" ? controlBytes : 0)
       : 0,
     async prepare(plain: Uint8Array, maxSteps: number, signal: AbortSignal) {
       signal.throwIfAborted();
@@ -139,7 +183,7 @@ export function openBzipWriteWorker(
       input.set(plain);
       if (state) Atomics.store(state, 0, published);
       const index = sequence++;
-      const job = { kind, sequence: index, input, maxBlockBytes, maxSteps } satisfies JobType;
+      const job = { kind, backend, sequence: index, input, maxBlockBytes, maxSteps } satisfies JobType;
       return await requestWorker(worker, job, "BZip2 writer", signal, replyTimeoutMs, (reply: ReplyType) => {
         if (reply?.sequence !== index) throw new TypeError("Invalid BZip2 writer Worker sequence.");
         if ("error" in reply) {
@@ -148,6 +192,7 @@ export function openBzipWriteWorker(
           }
           throw new TypeError("The BZip2 writer Worker refused its request.");
         }
+        if (reply.backend !== backend) throw new TypeError("Invalid BZip2 writer Worker backend.");
         const { block, steps } = reply;
         const transformed = bzipTransformCapacity(plain.length);
         if (

@@ -263,7 +263,22 @@ isolation in a browser. Both modes transfer the results back. The encoder termin
 cancellation, failure, or timeout. `finished` waits for retirement and for any borrowed source read to settle. A Worker
 grant refusal leaves the current block unpublished.
 
-Private Wasm inside the writer Worker and writing through imported shared Wasm memory remain open.
+To prepare blocks in private Wasm, initialize the same Worker handler with one of the native Wasm loaders and set
+`backend: "wasm"` in the encoder's Worker options. The endpoint creates one Rust preparation slot on its first request
+and reuses it for later blocks.
+
+```ts
+import { serveBzipWriteWorker } from "@okikio/opfs/codec/bzip";
+import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
+
+serveBzipWriteWorker(globalThis, () => createEmbeddedWasmNative("scalar"));
+```
+
+Both worker transports work with private Wasm. Shared input can be reused across requests, and each Worker copies that
+input into its own linear memory before preparation. Each Worker returns owned alphabet and symbol arrays. The writer
+still frames blocks and combines their checksums in source order.
+
+Writing through imported shared Wasm memory remains open.
 
 ## Supported framing and deliberate refusals
 

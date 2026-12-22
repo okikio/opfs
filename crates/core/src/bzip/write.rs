@@ -5,7 +5,7 @@ mod block;
 use super::Counters;
 use alloc::vec::Vec;
 use block::{Block, Blocks, transform_capacity};
-use core::mem::size_of;
+use core::mem::{MaybeUninit, size_of};
 
 /// The first run-length transform of 64 KiB fits a BZh1 block even in the worst case.
 pub const INPUT_BLOCK_BYTES: usize = 65_536;
@@ -207,6 +207,74 @@ fn frame(bits: &mut Bits, block: &Block<'_>, work: &mut Counters) -> Result<(), 
         bits.write(width, u32::from(symbol), work)?;
     }
     Ok(())
+}
+
+/// Size of the little-endian prepared-block header before the alphabet and MTF symbols.
+pub const BLOCK_HEADER_BYTES: usize = 24;
+/// Largest prepared-block record, for a whole 64 KiB plaintext span.
+pub const BLOCK_RECORD_BYTES: usize = BLOCK_HEADER_BYTES + 256 + 2 * (transform_capacity(INPUT_BLOCK_BYTES) + 1);
+
+/// Reusable BZh1 block preparation for a Worker that leaves bit framing to its caller.
+#[derive(Clone, Debug)]
+pub struct Preparation {
+    maximum: usize,
+    blocks: Blocks,
+}
+
+impl Preparation {
+    /// Allocate the work arrays for one nonempty block.
+    /// # Errors
+    /// Refuses unsupported extents or an allocation failure.
+    pub fn new(maximum: usize) -> Result<Self, EncodeError> {
+        if !(1..=INPUT_BLOCK_BYTES).contains(&maximum) {
+            return Err(EncodeError::Budget);
+        }
+        Ok(Self {
+            maximum,
+            blocks: Blocks::new(transform_capacity(maximum))?,
+        })
+    }
+
+    /// Prepare a block into an owned record without publishing any bytes on failure.
+    /// # Errors
+    /// Refuses an empty or oversized source, a short destination or exhaustion of the work grant.
+    pub fn prepare(
+        &mut self,
+        input: &[u8],
+        output: &mut [MaybeUninit<u8>],
+        max_steps: u64,
+    ) -> Result<usize, EncodeError> {
+        if input.is_empty() || input.len() > self.maximum {
+            return Err(EncodeError::Budget);
+        }
+        let mut work = Counters {
+            max_steps,
+            ..Counters::default()
+        };
+        let block = self.blocks.prepare(input, &mut work)?;
+        let offset = BLOCK_HEADER_BYTES + block.alphabet.len();
+        let written = offset + 2 * block.symbols.len();
+        if output.len() < written {
+            return Err(EncodeError::Budget);
+        }
+        put(&mut output[..4], &(block.origin as u32).to_le_bytes());
+        put(&mut output[4..8], &block.checksum.to_le_bytes());
+        put(&mut output[8..12], &(block.alphabet.len() as u32).to_le_bytes());
+        put(&mut output[12..16], &(block.symbols.len() as u32).to_le_bytes());
+        put(&mut output[16..BLOCK_HEADER_BYTES], &work.steps.to_le_bytes());
+        put(&mut output[BLOCK_HEADER_BYTES..offset], block.alphabet);
+        for (word, symbol) in output[offset..written].chunks_exact_mut(2).zip(block.symbols) {
+            put(word, &symbol.to_le_bytes());
+        }
+        Ok(written)
+    }
+}
+
+/// Write the checked prefix without reading allocator-owned uninitialized bytes.
+fn put(span: &mut [MaybeUninit<u8>], bytes: &[u8]) {
+    for (slot, byte) in span.iter_mut().zip(bytes) {
+        slot.write(*byte);
+    }
 }
 
 /// A streaming BZh1 encoder. The writer holds one plaintext block, its preparation workspace,
