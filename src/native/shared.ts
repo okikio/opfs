@@ -61,11 +61,18 @@ export async function compileSharedWasm(source: BufferSource | Response): Promis
 /** Verify and compile a shipped shared module without fetching a raw Wasm asset. */
 export async function compileEmbeddedSharedWasm(
   variant: WasmVariantType = "scalar",
-  delivery: "gzip" | "inline" = "gzip",
+  delivery: "gzip" | "inline" | "gzip-ascii85" = "gzip",
 ): Promise<WebAssembly.Module> {
   if (delivery === "gzip") {
     const { embedded } = await import("./shared/bytes.ts");
     return await compileSharedWasm(await unpackWasm(embedded[variant]));
+  }
+  if (delivery === "gzip-ascii85") {
+    const [{ embedded }, { decodeAscii85 }] = await Promise.all([
+      import("./shared/ascii85-bytes.ts"),
+      import("@std/encoding/ascii85"),
+    ]);
+    return await compileSharedWasm(await unpackWasm(embedded[variant], decodeAscii85));
   }
   const { embedded } = await import("./shared/raw-bytes.ts");
   const entry = embedded[variant];

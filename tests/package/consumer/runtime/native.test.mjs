@@ -4,10 +4,19 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createRawEmbeddedWasmNative } from "@okikio/opfs/native/embedded-raw";
 import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
+import { createAscii85EmbeddedWasmNative } from "@okikio/opfs/native/embedded-ascii85";
+import { compileEmbeddedSharedWasm } from "@okikio/opfs/native/shared";
 import { createWasmNative } from "@okikio/opfs/native/wasm";
 import { loadNative } from "@okikio/opfs/native/load";
 
 describe("packed native kernels", () => {
+  it("loads the installed Ascii85 payloads without fetching", async () => {
+    using native = await createAscii85EmbeddedWasmNative();
+    const state = native.crc32(new TextEncoder().encode("123456789"));
+    if (((state ^ 0xffffffff) >>> 0) !== 0xcbf43926) throw new Error("Packed Ascii85 Wasm CRC-32 mismatch");
+    await compileEmbeddedSharedWasm("scalar", "gzip-ascii85");
+  });
+
   it("resolves @okikio/opfs/native/opfs.wasm and runs CRC-32", async () => {
     if ("Deno" in globalThis) {
       // The consumer test runs Deno without read access; Deno loads a Wasm module as a module import instead.

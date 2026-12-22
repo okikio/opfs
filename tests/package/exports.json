@@ -2527,6 +2527,9 @@
     "function createEmbeddedWasmNative",
     "typeAlias WasmVariantType"
   ],
+  "./native/embedded-ascii85": [
+    "function createAscii85EmbeddedWasmNative"
+  ],
   "./native/embedded-raw": [
     "function createRawEmbeddedWasmNative"
   ],

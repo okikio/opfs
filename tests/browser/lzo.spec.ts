@@ -20,7 +20,7 @@ test("reads and writes raw LZO1X with the portable browser codec", async ({ page
 
 const profiles: LzoProfileType[] = [{ variant: "typescript", delivery: "raw" }];
 for (const variant of ["scalar", "simd"] as const) {
-  for (const delivery of ["raw", "inline", "gzip"] as const) profiles.push({ variant, delivery });
+  for (const delivery of ["raw", "inline", "gzip", "gzip-ascii85"] as const) profiles.push({ variant, delivery });
 }
 
 for (const profile of profiles) {

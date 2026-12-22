@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 for (const variant of ["scalar", "simd"] as const) {
-  for (const delivery of ["raw", "inline", "gzip"] as const) {
+  for (const delivery of ["raw", "inline", "gzip", "gzip-ascii85"] as const) {
     test(`Lzip reuses ordered shared Wasm lanes for ${variant} ${delivery}`, async ({ page }) => {
       await page.goto("/tests/browser/fixtures/xz.html");
       const result = await page.evaluate(async ({ variant, delivery }) => {

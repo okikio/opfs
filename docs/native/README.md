@@ -259,9 +259,41 @@ WebKit 27.2. Firefox and WebKit also recovered and compiled all four Brotli arti
 `DecompressionStream("brotli")`. The comparison covers size and decoding support. Loader startup time and peak memory
 still need measurement before offering another embedded delivery.
 
-Use gzip plus Base64 for the default embedded delivery. Evaluate Brotli as an opt-in for hosts with Brotli stream
-support. Z85 and RFC 1924 are candidates for a distribution with a hard limit on uncompressed JavaScript source size.
-Include the decoder and measure startup as well as the final packaged bytes before adding an option.
+### Opt in to gzip and Ascii85
+
+The default embedded loader uses Base64. Import the Ascii85 entrypoint when the application benefits from a smaller
+uncompressed TypeScript or JavaScript module. The build compresses the binary with gzip first, encodes the resulting
+bytes as Adobe Ascii85 using `@std/encoding` and serializes the string with `JSON.stringify`. The loader decodes that
+string and uses the same bounded gzip inflation and digest verification as the default. The separate entrypoint loads
+only the Ascii85 payload. The build pattern is also used by
+[bundlejs-api's Wasm generator](https://github.com/okikio/bundlejs-api/blob/34be097/compress/scripts/build-wasm.ts).
+
+```ts
+import { createAscii85EmbeddedWasmNative } from "@okikio/opfs/native/embedded-ascii85";
+
+using native = await createAscii85EmbeddedWasmNative();
+const state = native.crc32(new TextEncoder().encode("123456789"));
+console.log(((state ^ 0xffffffff) >>> 0).toString(16)); // cbf43926
+```
+
+Pass `"simd"` as the first argument to select the SIMD binary. For imported shared Wasm memory, call
+`compileEmbeddedSharedWasm("scalar", "gzip-ascii85")` from `@okikio/opfs/native/shared` and pass the compiled module to
+the relevant shared operation.
+
+Run `node bench/native/embedded.ts` to compare the two encodings. Each sample runs in a fresh Node process and times the
+import and the first public loader call, ending after instantiation for private Wasm and after compilation for shared
+Wasm. The process peak resident set includes the runtime's starting footprint. The probe records the peak before and
+after the load. Process launch, network transfer and caller operations are outside the timed region.
+
+On Apple M1 Pro with Node 26.13.1, 15 fresh processes per entry reported the following medians. Each peak RSS value is
+the median of the process high-water marks. The numbers describe local Node startup with an OS file cache.
+
+| Wasm loader    | Base64 startup | Ascii85 startup | Base64 peak RSS | Ascii85 peak RSS |
+| -------------- | -------------: | --------------: | --------------: | ---------------: |
+| Private scalar |        55.0 ms |         58.8 ms |       122.9 MiB |        125.2 MiB |
+| Private SIMD   |        55.4 ms |         58.9 ms |       123.9 MiB |        125.9 MiB |
+| Shared scalar  |        88.5 ms |         90.3 ms |       139.0 MiB |        140.5 MiB |
+| Shared SIMD    |        87.8 ms |         90.6 ms |       140.3 MiB |        140.4 MiB |
 
 ## Build the kernels
 
