@@ -44,3 +44,34 @@ node tests/fixtures/lzo/prepare.ts .tmp/lzo/oracle
 Pass `--write` as the last argument to regenerate the retained fixture bytes.
 
 [Linux LZO format notes](https://www.kernel.org/doc/html/latest/staging/lzo.html)
+
+## Call the Rust kernel
+
+The `opfs_core::lzo` module reads into an exact-size destination. It validates the entire block before writing and keeps
+the storage with the caller. `measure_block` returns the plaintext size without expanding any matches. The writer uses
+caller-provided scratch from `scratch_words`. Reserve `maximum_encoded_len` bytes to encode in one pass, or supply a
+tighter destination to preflight the encoded size. Failed calls preserve the destination and successful writes leave its
+unused suffix untouched.
+
+```rust
+use opfs_core::lzo::{decode_block, encode_block, maximum_encoded_len, scratch_words};
+
+let input = b"a reusable buffer for LZO1X";
+let mut scratch = vec![0; scratch_words(input.len())];
+let mut wire = vec![0; maximum_encoded_len(input.len()).unwrap()];
+let written = encode_block(input, &mut wire, &mut scratch).unwrap();
+let mut decoded = vec![0; input.len()];
+decode_block(&wire[..written], &mut decoded).unwrap();
+assert_eq!(decoded, input);
+```
+
+C consumers can call `opfs_lzo1x_read` and `opfs_lzo1x_write` from `opfs_lzo.h`. The same destination rules apply. The C
+writer allocates its bounded match table for the call. Both C entrypoints limit each input and output extent to 64 MiB.
+In restricted Rust hosts, provide the scratch directly through Cargo.
+
+To compare the TypeScript and C entrypoints on the same fixtures, build with `mise run build:native` and run the
+following command on Node. Both paths include their output allocations and the C path includes FFI dispatch.
+
+```sh
+BENCH_NATIVE=1 BENCH_JSON=1 node --experimental-ffi bench/codec/lzo.bench.ts
+```

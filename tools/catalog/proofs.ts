@@ -1916,6 +1916,38 @@ export const proofs: readonly ProofType[] = [
     component: true,
   },
   {
+    id: "lzo1x-cargo",
+    records: ["codec-lzo"],
+    lanes: ["cargo_scalar", "native_simd", "wasi_host"],
+    component: true,
+    scope:
+      "A caller-owned Rust kernel decodes retained liblzo2 blocks and writes byte-identical TypeScript blocks. Default-feature-free Cargo, native SIMD, and scalar/SIMD WASI run the same fixture and invalid-destination checks.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--no-default-features", "--lib", "lzo::tests"],
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "native-simd", "--lib", "lzo::tests"],
+      ["node", "tools/catalog/wasi.ts", "-", "lzo::tests"],
+    ],
+  },
+  {
+    id: "lzo1x-wasi-simd",
+    records: ["codec-lzo"],
+    lanes: ["wasi_host"],
+    component: true,
+    scope: "WASI Preview 1 executes LZO1X encoding and decoding with Wasm SIMD match search.",
+    env: { RUSTFLAGS: "-C target-feature=+simd128" },
+    commands: [["node", "tools/catalog/wasi.ts", "-", "lzo::tests"]],
+  },
+  {
+    id: "lzo1x-c-abi",
+    records: ["codec-lzo"],
+    lanes: ["c_abi"],
+    component: true,
+    scope:
+      "A compiled C consumer decodes the retained liblzo2 block, matches the portable encoding and verifies exact outputs, empty regions and untouched destinations on malformed input or insufficient capacity.",
+    prerequisite: ["mise", "run", "build:native"],
+    commands: [["node", "tools/native/lzo-c.ts"]],
+  },
+  {
     ...restricted(
       "gzip-ts",
       ["codec-gzip", "compression-gzip"],

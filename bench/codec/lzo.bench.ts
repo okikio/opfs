@@ -1,6 +1,8 @@
 /** Measure whole blocks, including source windows and owned output copies. @module */
 import { decodeBase64 } from "@std/encoding/base64";
 import { bench, do_not_optimize } from "mitata";
+import { resolve } from "node:path";
+import { env, getBuiltinModule, platform } from "node:process";
 import { type BenchState, report } from "#bench/harness/result.ts";
 import { decodeLzo1x, encodeLzo1x } from "#src/codec/lzo.ts";
 import { createByteSource } from "#src/source.ts";
@@ -8,21 +10,72 @@ import { lzoCases } from "#tests/fixtures/lzo/cases.ts";
 import liblzo from "#tests/fixtures/lzo/liblzo2.json" with { type: "json" };
 
 const cases = lzoCases();
-const sources = {
-  literal: createByteSource(decodeBase64(liblzo.literal)),
-  repeated: createByteSource(decodeBase64(liblzo.repeated)),
-  distant: createByteSource(decodeBase64(liblzo.distant)),
+const fixtures = {
+  literal: decodeBase64(liblzo.literal),
+  repeated: decodeBase64(liblzo.repeated),
+  distant: decodeBase64(liblzo.distant),
 };
-type InputType = keyof typeof sources;
+type InputType = keyof typeof fixtures;
 
 bench("LZO1X decode / $input", function* (state: BenchState<{ input: InputType }>) {
-  const source = sources[state.get("input")];
-  yield async () => do_not_optimize(await decodeLzo1x(source));
-}).args({ input: Object.keys(sources) });
+  const input = state.get("input");
+  const source = createByteSource(fixtures[input]);
+  const decodedBytes = cases[input].input.length;
+  yield async () => do_not_optimize(await decodeLzo1x(source, { decodedBytes }));
+}).args({ input: Object.keys(fixtures) });
 
 bench("LZO1X encode / $input", function* (state: BenchState<{ input: InputType }>) {
   const { input } = cases[state.get("input")];
   yield () => do_not_optimize(encodeLzo1x(input));
-}).args({ input: Object.keys(sources) });
+}).args({ input: Object.keys(fixtures) });
 
-await report();
+type Call = (source: Uint8Array, size: bigint, output: Uint8Array, length: bigint) => number;
+interface LibraryType {
+  readonly lib: { close(): void };
+  readonly functions: { readonly opfs_lzo1x_read: Call; readonly opfs_lzo1x_write: Call };
+}
+
+/** Load only for an explicitly requested native run, before timed callbacks. */
+function open(): LibraryType | undefined {
+  if (env.BENCH_NATIVE !== "1") return;
+  const api = getBuiltinModule("node:ffi") as {
+    dlopen(path: string, symbols: Record<string, { arguments: string[]; return: string }>): LibraryType;
+  };
+  const file = platform === "win32" ? "opfs.dll" : platform === "darwin" ? "libopfs.dylib" : "libopfs.so";
+  const shape = { arguments: ["buffer", "uint64", "buffer", "uint64"], return: "int32" };
+  return api.dlopen(resolve(env.OPFS_NATIVE_DIR ?? ".tmp/native", file), {
+    opfs_lzo1x_read: shape,
+    opfs_lzo1x_write: shape,
+  });
+}
+
+const library = open();
+if (library) {
+  const { opfs_lzo1x_read: read, opfs_lzo1x_write: write } = library.functions;
+  bench("LZO1X C ABI decode / $input", function* (state: BenchState<{ input: InputType }>) {
+    const input = state.get("input");
+    const source = fixtures[input];
+    const bytes = cases[input].input.length;
+    const size = BigInt(source.length), length = BigInt(bytes);
+    yield () => {
+      const output = new Uint8Array(bytes);
+      do_not_optimize(read(source, size, output, length));
+      do_not_optimize(output);
+    };
+  }).args({ input: Object.keys(fixtures) });
+  bench("LZO1X C ABI encode / $input", function* (state: BenchState<{ input: InputType }>) {
+    const { input } = cases[state.get("input")];
+    const capacity = input.length + Math.floor(input.length / 4) + 8;
+    const size = BigInt(input.length), length = BigInt(capacity);
+    yield () => {
+      const output = new Uint8Array(capacity);
+      const written = write(input, size, output, length);
+      do_not_optimize(output.slice(0, written));
+    };
+  }).args({ input: Object.keys(fixtures) });
+}
+try {
+  await report();
+} finally {
+  library?.lib.close();
+}

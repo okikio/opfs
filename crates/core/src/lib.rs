@@ -14,6 +14,7 @@
 //! output quantum.
 //!
 //! [`lz4`] holds the LZ4 block decoder and XXH32, which `src/codec/lz4/mod.ts` calls for each block.
+//! [`lzo`] validates and writes raw LZO1X blocks with caller-owned output and encoder scratch.
 //!
 //! The crate has no host imports. The checksum and LZ4 kernels do not allocate; the `alloc` feature adds [`bzip`] and
 //! [`lzma`], whose states own their block table or dictionary. The Wasm, Node-API and C ABI adapters share the crate as is.
@@ -32,6 +33,7 @@ pub mod table;
 pub mod binhex;
 pub mod deflate;
 pub mod lz4;
+pub mod lzo;
 mod match_prefix;
 pub mod snappy;
 pub mod xar;

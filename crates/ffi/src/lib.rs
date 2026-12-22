@@ -9,7 +9,9 @@
 // pointer contract that each export relies on.
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
+mod lzo;
 mod xar;
+pub use lzo::{opfs_lzo1x_read, opfs_lzo1x_write};
 pub use xar::{opfs_xar_index, opfs_xar_read};
 
 use std::panic::{AssertUnwindSafe, UnwindSafe, catch_unwind};
@@ -23,6 +25,7 @@ use opfs_core::{Crc64, Sha256, crc32};
 
 /// The protocol version that `src/native/ffi.ts` checks before it uses the library.
 pub const ABI_VERSION: u32 = 1;
+
 /// A call succeeded.
 pub const OK: i32 = 0;
 /// The handle names no open state.
