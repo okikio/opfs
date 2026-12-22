@@ -168,3 +168,28 @@ Warm samples share one index with an explicit finite sampling allowance of 64 Gi
 bytes and ten million requests; each read keeps its ordinary default operation limits. This permits repeated samples
 without disabling the production lifetime-budget contract. Local Node 26.13.0 on arm64 macOS completed all workloads; CI
 retains raw Mitata JSON. Timings describe these fixtures and host, not every archive size or runtime.
+
+## Create a bounded COPY archive
+
+Use the portable COPY writer when you have stable, buffered bytes and want to reduce the layers' compression cost. For
+example, a gzip member can keep its own compression inside 7z. COPY means that the 7z layer stores those bytes directly
+while recording a CRC for the member.
+
+```ts
+import { writeSeven } from "@okikio/opfs/archive/seven/write";
+import { openSeven } from "@okikio/opfs/archive/seven";
+import { createByteSource } from "@okikio/opfs/source";
+
+const archive = writeSeven([{ name: "notes/readme.txt", bytes: new TextEncoder().encode("hello") }]);
+const opened = await openSeven(createByteSource(archive));
+const file = await opened.read(0);
+console.log(new TextDecoder().decode(file.bytes)); // hello
+```
+
+The writer returns owned bytes and admits a maximum archive size before copying file contents. The default limit is 64
+MiB for the complete archive. Callers can supply empty files and directories. Names are relative, and the writer rejects
+duplicate paths, traversal and paths whose parents are files. Each nonempty member uses an independent uncompressed
+stream. Rebuilding existing archive metadata and mounting an archive for transparent editing require additional write
+support.
+
+[7z format specification](https://github.com/ip7z/7zip/blob/main/DOC/7zFormat.txt)

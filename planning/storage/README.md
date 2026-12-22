@@ -22,6 +22,11 @@ Keep new implementation status in `docs/expansion.md` and the capability guides.
 records to make proposals look implemented. These research inputs are excluded from runtime package publication; no
 production module imports them.
 
+## Writable format composition
+
+The [nested write plan](nesting.md) starts with 7z, gzip, and conditional S3 replacement. It also defines the
+publication and recovery requirements for Cryptomator vault edits.
+
 ## Current implementation sequence
 
 The language migration gates completed before the next Kafka implementation slice. Maintained task runners and fixture

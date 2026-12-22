@@ -189,6 +189,7 @@
     "./oci": "./src/backend/oci/client.ts",
     "./archive/mime": "./src/archive/mime/mod.ts",
     "./archive/seven": "./src/archive/seven/mod.ts",
+    "./archive/seven/write": "./src/archive/seven/write.ts",
     "./ftp": "./src/backend/ftp/client.ts",
     "./archive/mbox": "./src/archive/mbox.ts",
     "./archive/ar": "./src/archive/ar.ts",

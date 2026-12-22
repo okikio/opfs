@@ -52,6 +52,11 @@ const examples: readonly ExampleType[] = [
   },
   {
     document: "docs/archive/seven.md",
+    heading: "Create a bounded COPY archive",
+    expected: [["hello"]],
+  },
+  {
+    document: "docs/archive/seven.md",
     heading: "Read an S3 archive as a filesystem",
     expected: [],
     check: "await checks.sevenFileSystem(openSevenFileSystem);",
