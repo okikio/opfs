@@ -12,7 +12,7 @@ import { type BenchState, report } from "#bench/harness/result.ts";
 import { backends } from "../native/backends.ts";
 
 const names = ["multiblock", "run-boundaries", "long-run"] as const;
-const kernels = env.BENCH_NATIVE === "1" ? await backends() : [];
+const kernels = env.BENCH_NATIVE === "1" ? await backends({ bzipWrite: true }) : [];
 const writers = new Map<string, BzipEncoderOptionsType>([["portable", {}]]);
 for (const native of kernels) {
   if (native.createBzipWriter) writers.set(native.backend, { encoderBackend: "native", native });

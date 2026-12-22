@@ -25,8 +25,11 @@ import {
   bzipReceiptBytes,
   bzipStreamOpenError,
   bzipStreamStep,
+  bzipWriteStep,
   type CreateBzipStreamSession,
+  type CreateBzipWriter,
   packBzipLimits,
+  packBzipWriterLimits,
   type ReadBzipParallel,
 } from "./bzip.ts";
 import { toRequestBytes } from "../bytes.ts";
@@ -361,6 +364,16 @@ export interface FfiSymbolsType {
     final: number,
     receipt: Uint8Array,
   ): number;
+  opfs_bzip_write_open?(limits: Uint8Array): number;
+  opfs_bzip_write_step?(
+    handle: number,
+    source: Uint8Array,
+    length: number,
+    destination: Uint8Array,
+    capacity: number,
+    final: number,
+    receipt: Uint8Array,
+  ): number;
   opfs_bzip_open(blockBytes: number): number;
   /** Starts a BZip2 block. Returns 0 or a negative status. */
   opfs_bzip_start(
@@ -452,6 +465,8 @@ function definitions(
     readonly lz4Sequence?: boolean;
     /** Load the optional whole-member BZip2 symbols. */
     readonly bzipStream?: boolean;
+    /** Load the optional bounded BZh1 member writer. */
+    readonly bzipWrite?: boolean;
     /** Load the bounded native buffered BZip2 reader. */
     readonly bzipParallel?: boolean;
     /** Load the mixed sequence entry points with the extended receipt. */
@@ -581,6 +596,12 @@ function definitions(
         opfs_bzip_stream_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32),
       }
       : {}),
+    ...(options.bzipWrite
+      ? {
+        opfs_bzip_write_open: shape([pointer], u32),
+        opfs_bzip_write_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32),
+      }
+      : {}),
     ...(options.bzipParallel
       ? {
         opfs_bzip_read_parallel: shape([pointer, u32, pointer, u32, pointer, u32, pointer], i32),
@@ -626,6 +647,8 @@ export function createFfiNative(
     readonly lz4Sequence?: boolean;
     /** Load the optional whole-member BZip2 symbols. */
     readonly bzipStream?: boolean;
+    /** Load the optional bounded BZh1 member writer. */
+    readonly bzipWrite?: boolean;
     /** Load the bounded native buffered BZip2 reader. */
     readonly bzipParallel?: boolean;
     /** Load the mixed sequence entry points with the extended receipt. */
@@ -1119,6 +1142,39 @@ export function createFfiNative(
       return stream;
     });
 
+  const openBzipWriter = symbols.opfs_bzip_write_open;
+  const stepBzipWriter = symbols.opfs_bzip_write_step;
+  const createBzipWriter: CreateBzipWriter | undefined = openBzipWriter && stepBzipWriter &&
+    ((limits) => {
+      live();
+      const handle = openBzipWriter(packBzipWriterLimits(limits));
+      if (!handle) throw bzipStreamOpenError();
+      const { shut } = state(handle, 0);
+      const outputChunkBytes = limits.outputChunkBytes;
+      let closed = false;
+      const writer: ReturnType<CreateBzipWriter> = {
+        step(input, capacity, final) {
+          live();
+          if (closed) throw new TypeError("The BZip2 writer is closed.");
+          if (capacity > outputChunkBytes) throw new RangeError("BZip2 output exceeds the admitted span.");
+          const bytes = toRequestBytes(admitBzipStep(input, capacity, final));
+          const output = new Uint8Array(capacity);
+          const receipt = new Uint8Array(bzipReceiptBytes);
+          const code = stepBzipWriter(handle, bytes, bytes.length, output, capacity, Number(final), receipt);
+          // This step owns its backing buffer. Returning a prefix view avoids a second
+          // output allocation and later steps cannot overwrite previously returned bytes.
+          return bzipWriteStep(code, receipt, bytes.length, capacity, final, (written) => output.subarray(0, written));
+        },
+        [Symbol.dispose]() {
+          closed = true;
+          collected.unregister(writer);
+          shut();
+        },
+      };
+      collected.register(writer, handle, writer);
+      return writer;
+    });
+
   const openLz4Writer = symbols.opfs_lz4_write_open;
   const stepLz4Writer = symbols.opfs_lz4_write_step;
   const openLz4ThreadedWriter = symbols.opfs_lz4_write_threaded_open;
@@ -1194,6 +1250,7 @@ export function createFfiNative(
     ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),
     ...(readBzipParallel ? { readBzipParallel } : {}),
     ...(createBzipStreamSession ? { createBzipStreamSession } : {}),
+    ...(createBzipWriter ? { createBzipWriter } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
     ...(createLz4DictionaryWriter ? { createLz4DictionaryWriter } : {}),

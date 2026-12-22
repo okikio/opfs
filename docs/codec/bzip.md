@@ -225,7 +225,12 @@ contract as the portable writer. The native writer closes after completion or on
 cancellation. The source remains owned by the caller. Selecting native writing with an older addon reports an
 unsupported binding. The portable writer remains the default.
 
-The TypeScript FFI adapter, Wasm and Worker writer paths remain open.
+With a built OPFS shared library, call `createFfiNative(path, host, { bzipWrite: true })` from `@okikio/opfs/native/ffi`
+and pass the result to the same encoder options. The explicit flag loads the writer symbols and allows older libraries
+to keep using other kernels. Keep the library open until the encoder's `finished` promise settles. Disposing the library
+also retires any open writer sessions.
+
+Wasm and Worker writer paths remain open.
 
 ## Supported framing and deliberate refusals
 

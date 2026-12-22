@@ -1198,6 +1198,31 @@ export const proofs: readonly ProofType[] = [
     env: { RUSTFLAGS: `-C target-feature=${target}` },
   })),
   {
+    id: "bzip2-write-ffi",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["c_abi"],
+    component: true,
+    scope:
+      "The opt-in C ABI adapter produces portable BZh1 bytes and work through the public TypeScript stream, rejects output refusal, and invalidates active sessions when the library closes.",
+    commands: [
+      ["mise", "run", "build:native"],
+      ["node", "--experimental-ffi", "--test", "--test-name-pattern", "BZip2", "tests/native/ffi.native.test.ts"],
+      ["bun", "test", "--test-name-pattern=BZip2", "tests/native/ffi.native.test.ts"],
+      [
+        "deno",
+        "test",
+        "--no-check",
+        "--allow-read",
+        "--allow-env",
+        "--allow-ffi",
+        "--filter",
+        "C ABI kernels through this runtime",
+        "tests/native/ffi.native.test.ts",
+      ],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
     id: "bzip2-write-node-api",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: ["napi_rs"],

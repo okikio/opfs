@@ -3,10 +3,9 @@ import { join } from "node:path";
 import process from "node:process";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { decodeBase64 } from "@std/encoding/base64";
 import { createByteSource } from "#src/source.ts";
 import { createBzipEncoder } from "#src/codec/bzip/write.ts";
-import bzipFixture from "../fixtures/bzip/independent.json" with { type: "json" };
+import { bzipWriteEquivalence } from "./bzip-write.ts";
 import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
 import { lz4DictionaryEquivalence, lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
 import { lz4NativeDictionaries } from "./lz4-dictionary.ts";
@@ -58,25 +57,7 @@ describe("Node-API addon kernels", () => {
   });
 
   it("writes exact BZip2 members through the public Node-API encoder", async () => {
-    const native = createNodeNative(addon());
-    for (const name of ["empty", "binary", "multiblock", "long-run"]) {
-      const plain = decodeBase64(bzipFixture.fixtures.find((item) => item.name === name)!.body);
-      const source = createByteSource(plain);
-      const portable = createBzipEncoder(source);
-      const expected = new Uint8Array(await new Response(portable.stream).arrayBuffer());
-      const encode = createBzipEncoder(source, {
-        encoderBackend: "native",
-        native,
-        outputChunkBytes: 113,
-        maxOutputBytes: expected.length,
-      });
-      const body = new Uint8Array(await new Response(encode.stream).arrayBuffer());
-      expect(body).toEqual(expected);
-      const { memoryBytes, ...receipt } = await encode.finished;
-      const { memoryBytes: _, ...reference } = await portable.finished;
-      expect(receipt).toEqual(reference);
-      expect(memoryBytes).toBeLessThanOrEqual(8 * 1024 * 1024);
-    }
+    await bzipWriteEquivalence(createNodeNative(addon()));
   });
 
   it("rejects BZip2 write refusals and releases Node-API state", async () => {

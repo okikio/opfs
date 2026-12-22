@@ -2,6 +2,9 @@ import { join } from "node:path";
 import process from "node:process";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
+import { bzipWriteEquivalence } from "./bzip-write.ts";
+import { createBzipEncoder } from "#src/codec/bzip/write.ts";
+import { createByteSource } from "#src/source.ts";
 import { createFfiNative, type FfiHostType } from "#src/native/ffi.ts";
 import { lz4DictionaryEquivalence, lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
 import { lz4NativeDictionaries } from "./lz4-dictionary.ts";
@@ -68,6 +71,46 @@ describe("C ABI kernels through this runtime's FFI", () => {
   it("decodes complete BZip2 members with an opt-in C ABI replay pool", async () => {
     using native = createFfiNative(library, await host(), { bzipParallel: true });
     await bzipParallelEquivalence(native);
+  });
+
+  it("writes exact BZip2 members through the opt-in FFI encoder", async () => {
+    const runtime = await host();
+    using baseline = createFfiNative(library, runtime);
+    expect(baseline.createBzipWriter).toBeUndefined();
+    using native = createFfiNative(library, runtime, { bzipWrite: true });
+    await bzipWriteEquivalence(native);
+  });
+
+  it("rejects BZip2 write refusals and releases FFI sessions", async () => {
+    using native = createFfiNative(library, await host(), { bzipWrite: true });
+    const limits = {
+      maxSourceBytes: 0,
+      maxDecodedBytes: 0,
+      maxOutputBytes: 14,
+      maxBlocks: 0,
+      maxMemoryBytes: 65536,
+      maxSteps: 1000,
+      outputChunkBytes: 8,
+    };
+    using writer = native.createBzipWriter!(limits);
+    const empty = new Uint8Array();
+    expect(() => writer.step(empty, 9, true)).toThrow("admitted span");
+    const prefix = writer.step(empty, 8, true);
+    expect(prefix).toMatchObject({ status: "output", outputBytes: 8 });
+    expect(writer.step(empty, 8, true)).toMatchObject({ status: "done", outputBytes: 14 });
+    writer[Symbol.dispose]();
+    expect(prefix.bytes).toEqual(Uint8Array.of(66, 90, 104, 49, 23, 114, 69, 56));
+    expect(() => writer.step(empty, 8, true)).toThrow("closed");
+
+    const source = createByteSource(new Uint8Array(10));
+    const encode = createBzipEncoder(source, { encoderBackend: "native", native, maxOutputBytes: 1 });
+    await expect(encode.stream.getReader().read()).rejects.toMatchObject({ code: "budget-exceeded" });
+    await expect(encode.finished).rejects.toMatchObject({ code: "budget-exceeded" });
+
+    using open = native.createBzipWriter!(limits);
+    native[Symbol.dispose]();
+    expect(() => open.step(empty, 8, true)).toThrow("disposed");
+    expect(() => native.createBzipWriter!(limits)).toThrow("disposed");
   });
 
   it("verifies complete native LZ4 frames and receipts", async () => {
