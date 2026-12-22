@@ -1,4 +1,5 @@
 /** Private protocol for a dedicated BZip2 block verification Worker. @module */
+import { close } from "../../close.ts";
 import { FormatError } from "../../format/error.ts";
 import { type DedicatedWorkerType, requestWorker } from "../../worker/request.ts";
 import { verifyBzipBlock } from "./block.ts";
@@ -17,6 +18,8 @@ export interface BzipWorkerOptionsType {
   readonly createWorker: () => DedicatedWorkerType;
   /** Move the transformed table by default, or reuse one ordinary shared buffer. */
   readonly transport?: "transfer" | "shared";
+  /** Maximum verification Workers. Defaults to one, with a ceiling of four. */
+  readonly workers?: number;
   /** Deadline for each verification reply including startup. Default 30 seconds. */
   readonly replyTimeoutMs?: number;
 }
@@ -32,14 +35,14 @@ interface RequestType {
   readonly maxDecoded: number;
 }
 
-interface ResultType {
+export interface BzipVerificationType {
   readonly checksum: number;
   readonly expanded: number;
   readonly steps: number;
 }
 
 type ReplyType =
-  | { readonly sequence: number; readonly result: ResultType; readonly table?: Uint32Array }
+  | { readonly sequence: number; readonly result: BzipVerificationType; readonly table?: Uint32Array }
   | { readonly sequence: number; readonly error: { readonly code: string; readonly message: string } };
 
 function natural(value: number, maximum: number): boolean {
@@ -146,7 +149,7 @@ export function openBzipVerifier(
       maxSteps: number,
       maxDecoded: number,
       signal: AbortSignal,
-    ): Promise<ResultType & { table: Uint32Array }> {
+    ): Promise<BzipVerificationType & { table: Uint32Array }> {
       signal.throwIfAborted();
       worker ??= createWorker();
       const index = sequence++;
@@ -202,4 +205,55 @@ export function openBzipVerifier(
       });
     },
   };
+}
+
+/** Open bounded slots lazily. A returned table belongs to its replay until that replay ends. */
+export function openBzipPool(options: BzipWorkerOptionsType) {
+  if (typeof options.createWorker !== "function") throw new TypeError("BZip2 requires a Worker factory.");
+  const capacity = options.workers ?? 1;
+  if (!natural(capacity, 4) || capacity === 0) throw new RangeError("BZip2 requires one to four Worker slots.");
+  const endpoints = new Set<DedicatedWorkerType>();
+  const init = () =>
+    openBzipVerifier({
+      ...options,
+      createWorker() {
+        const worker = options.createWorker();
+        if (endpoints.has(worker)) throw new TypeError("Each BZip2 block slot requires a fresh Worker.");
+        endpoints.add(worker);
+        return worker;
+      },
+    });
+  // Validate the options without acquiring an endpoint.
+  const first = { verifier: init() };
+  const slots: BzipWorkerSlotType[] = [first];
+  const idle: BzipWorkerSlotType[] = [first];
+  return {
+    capacity,
+    controlBytes: first.verifier.controlBytes,
+    acquire(): BzipWorkerSlotType {
+      const spare = idle.pop();
+      if (spare) return spare;
+      if (slots.length === capacity) throw new TypeError("The BZip2 Worker slots are occupied.");
+      const slot = { verifier: init() };
+      slots.push(slot);
+      return slot;
+    },
+    release(slot: BzipWorkerSlotType, table?: Uint32Array) {
+      if (table) slot.table = table;
+      else delete slot.table;
+      idle.push(slot);
+    },
+    async close() {
+      const results = await Promise.allSettled(slots.map(({ verifier }) => verifier.close()));
+      const errors = results.flatMap((result) => result.status === "rejected" ? [result.reason] : []);
+      idle.length = slots.length = 0;
+      endpoints.clear();
+      await close([], errors);
+    },
+  };
+}
+
+export interface BzipWorkerSlotType {
+  readonly verifier: ReturnType<typeof openBzipVerifier>;
+  table?: Uint32Array;
 }

@@ -75,8 +75,9 @@ blocks on bounded native threads while one cursor parses the member. Before disp
 bounds expansion. The reader reserves work against the remaining limits and drains earlier blocks when the reservation
 would leave too little for the next parser step. The decoder commits the block CRCs and actual work in wire order, then
 admits the exact output span before replay. Malformed earlier blocks retain priority over later failures. The portable
-stream can move inverse BWT and CRC to a dedicated Worker using transfer or ordinary shared buffers. One Worker handles
-one block at a time. Multiple verification Workers and verification stages in private or shared Wasm remain open.
+stream can move inverse BWT and CRC to a bounded pool of dedicated Workers using transfer or ordinary shared buffers.
+Replies commit in wire order, and tight budgets keep one block in flight. Verification stages in private or shared Wasm
+remain open.
 
 The gzip reader also works without a host decompression stream. Its restricted TypeScript proof covers a single member
 with optional headers and checks CRC32 and ISIZE at EOF. The ar proof uses an independently produced package with a

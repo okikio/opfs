@@ -1227,7 +1227,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["ts_transfer_workers", "ts_sab_workers"],
     component: true,
     scope:
-      "Three browsers run inverse BWT and CRC in a dedicated Worker while the TypeScript cursor retains framing and output. Check table ownership, exact work, budget refusal, CRC failure and pending cancellation.",
+      "Three browsers run inverse BWT and CRC in dedicated Workers with transfer and SAB. Verify out-of-order replies, ordered output and errors, tight work and workspace fallback, and cancellation with pending lanes.",
     commands: [["mise", "run", "test:browser", "--", "bzip-block.spec.ts"]],
   },
   {

@@ -91,7 +91,9 @@ test("BZip2 rejects before publication and retires a Worker on cancellation", as
       const posted = new Promise<void>((resolve) => sent = resolve);
       const decoder = createBzipDecoder(createBlobSource(new Blob([bytes])), {
         ...(mode === "budget" ? { maxDecodedBytes: 120_000 } : {}),
+        ...(mode === "crc" ? { maxBlocks: 1 } : {}),
         verificationWorker: {
+          workers: mode === "crc" ? 3 : 1,
           createWorker() {
             const endpoint = new Worker("/tests/browser/fixtures/bzip-block.worker.ts", { type: "module" });
             return {
@@ -128,3 +130,108 @@ test("BZip2 rejects before publication and retires a Worker on cancellation", as
     { mode: "cancel", outcome: "eof", finished: "cancelled", retired: 1 },
   ]);
 });
+
+for (const transport of ["transfer", "shared"] as const) {
+  test(`BZip2 preserves order with several ${transport} blocks in flight`, async ({ page }) => {
+    await page.goto("/tests/browser/fixtures/xz.html");
+    const proof = await page.evaluate(async ({ packed, body, transport }) => {
+      const { createBzipDecoder } = await import(
+        "/src/codec/bzip/mod.ts" as string
+      ) as typeof import("../../src/codec/bzip/mod.ts");
+      const { createBlobSource } = await import("/src/source.ts" as string) as typeof import("../../src/source.ts");
+      const fromBase64 = (value: string) => Uint8Array.from(atob(value), (byte) => byte.charCodeAt(0));
+      const source = createBlobSource(new Blob([fromBase64(packed)]));
+      const expected = fromBase64(body);
+      const baseline = createBzipDecoder(source);
+      await new Response(baseline.stream).arrayBuffer();
+      const { memoryBytes, ...reference } = await baseline.finished;
+      const work = [];
+      for (const mode of ["parallel", "memory", "budget", "cancel"] as const) {
+        let opened = 0;
+        let retired = 0;
+        let posted = 0;
+        let releaseFirst!: () => void;
+        let onPosted!: () => void;
+        const firstMayReply = new Promise<void>((resolve) => releaseFirst = resolve);
+        const secondPosted = new Promise<void>((resolve) => onPosted = resolve);
+        const responses: number[] = [];
+        const decoder = createBzipDecoder(source, {
+          ...(mode === "memory" ? { maxMemoryBytes: memoryBytes + (transport === "shared" ? 4 : 0) } : {}),
+          ...(mode === "budget" ? { maxSteps: reference.steps, maxDecodedBytes: reference.work.decodedBytes } : {}),
+          verificationWorker: {
+            transport,
+            workers: 3,
+            replyTimeoutMs: 5000,
+            createWorker() {
+              const index = ++opened;
+              const endpoint = new Worker("/tests/browser/fixtures/bzip-block.worker.ts", { type: "module" });
+              const events = new EventTarget();
+              endpoint.addEventListener("message", async (event) => {
+                if (mode === "cancel") return;
+                if (mode === "parallel" && index === 1) await firstMayReply;
+                responses.push(index);
+                events.dispatchEvent(new MessageEvent("message", { data: event.data }));
+                if (mode === "parallel" && index === 2) releaseFirst();
+              });
+              for (const type of ["error", "messageerror"]) {
+                endpoint.addEventListener(type, () => events.dispatchEvent(new Event(type)));
+              }
+              return {
+                addEventListener: events.addEventListener.bind(events),
+                removeEventListener: events.removeEventListener.bind(events),
+                postMessage(job: unknown, options?: Transferable[] | StructuredSerializeOptions) {
+                  const transfer = Array.isArray(options) ? options : options?.transfer ?? [];
+                  endpoint.postMessage(job, transfer);
+                  if (++posted === 2) onPosted();
+                },
+                terminate() {
+                  retired++;
+                  endpoint.terminate();
+                },
+              };
+            },
+          },
+        });
+        if (mode === "cancel") {
+          const reader = decoder.stream.getReader();
+          const read = reader.read();
+          await secondPosted;
+          await reader.cancel();
+          const next = await read;
+          const receipt = await decoder.finished;
+          work.push({ mode, opened, retired, cancelled: next.done && receipt.status === "cancelled" });
+          continue;
+        }
+        const bytes = new Uint8Array(await new Response(decoder.stream).arrayBuffer());
+        const { memoryBytes: allocated, ...receipt } = await decoder.finished;
+        work.push({
+          mode,
+          opened,
+          retired,
+          firstReply: responses[0],
+          allocated,
+          receipt,
+          exact: bytes.length === expected.length && bytes.every((byte, i) => byte === expected[i]),
+        });
+      }
+      return { work, reference, memoryBytes };
+    }, { packed, body, transport });
+    const [parallel, memory, budget, cancelled] = proof.work;
+    expect(parallel).toMatchObject({ opened: 3, retired: 3, receipt: proof.reference, exact: true });
+    expect(parallel!.firstReply).not.toBe(1);
+    const control = transport === "shared" ? 4 : 0;
+    expect(parallel!.allocated).toBe(proof.memoryBytes + control + 2 * (400_000 + control));
+    for (const result of [memory, budget]) {
+      expect(result).toMatchObject({
+        opened: 1,
+        retired: 1,
+        receipt: proof.reference,
+        exact: true,
+        allocated: proof.memoryBytes + control,
+      });
+    }
+    expect(cancelled).toMatchObject({ cancelled: true });
+    expect(cancelled!.opened).toBeGreaterThanOrEqual(2);
+    expect(cancelled!.retired).toBe(cancelled!.opened);
+  });
+}

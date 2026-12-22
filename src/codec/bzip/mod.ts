@@ -4,7 +4,7 @@ import { assertInteger, createFormatLedger, FormatBudget } from "../../format/bu
 import { FormatError, invalid, unsupported } from "../../format/error.ts";
 import type { BzipDecoderType, BzipOptionsType, BzipResultType } from "./types.ts";
 import { verifyBzipBlock, Walker } from "./block.ts";
-import { openBzipVerifier } from "./worker.ts";
+import { type BzipVerificationType, type BzipWorkerSlotType, openBzipPool } from "./worker.ts";
 import { resolveKernels } from "../../native/mod.ts";
 import { bzipLimitBytes, bzipReceiptBytes, type BzipStreamSessionType } from "../../native/bzip.ts";
 import { BZIP_STATUS_BASE, type BzipState } from "../../native/types.ts";
@@ -182,7 +182,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
   if (verification && (options.native || nativeStream || options.ledger || options.yield)) {
     throw new TypeError("BZip2 block Workers require portable framing, local work limits and Worker scheduling.");
   }
-  const verifier = verification ? openBzipVerifier(verification) : undefined;
+  const pool = verification ? openBzipPool(verification) : undefined;
   for (
     const [name, value] of Object.entries({
       inputChunk,
@@ -199,7 +199,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
   ) throw new RangeError("BZip2 implementation policy ceiling exceeded.");
   const fixedMemory = nativeStream
     ? inputChunk + nativeSpan + outputChunk + bzipLimitBytes + bzipReceiptBytes
-    : inputChunk + 8 + outputChunk + 65536 + (verifier?.controlBytes ?? 0);
+    : inputChunk + 8 + outputChunk + 65536;
   if (fixedMemory > maximumMemory) {
     throw new FormatError("budget-exceeded", "BZip2 cursor/table/output scratch exceeds memory policy.");
   }
@@ -238,7 +238,21 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
   let verifiedBlocks = 0;
   let blockBytes: number | undefined;
   let memoryBytes = fixedMemory;
-  let table: Uint32Array = new Uint32Array(0);
+  const emptyTable = new Uint32Array(0);
+  let table: Uint32Array = emptyTable;
+  let replaySlot: BzipWorkerSlotType | undefined;
+  let allocated = 0;
+  let footer = false;
+  let deferred: { reason: unknown } | undefined;
+  const verifying: {
+    slot: BzipWorkerSlotType;
+    ready: Promise<BzipVerificationType & { table: Uint32Array }>;
+    expected: number;
+    position: number;
+    origin: number;
+    steps: number;
+    decoded: number;
+  }[] = [];
   let walker: Walker | undefined;
   let remaining = 0;
   let pending = 0;
@@ -336,11 +350,13 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
   };
   const retire = (reason?: unknown): Promise<void> | void => {
     options.signal?.removeEventListener("abort", onAbort);
-    table = new Uint32Array(0);
+    table = emptyTable;
+    verifying.length = 0;
+    replaySlot = undefined;
     walker = undefined;
     state?.[Symbol.dispose]?.();
     state = undefined;
-    return verifier ? verifier.close() : retireSession(reason);
+    return pool ? pool.close() : retireSession(reason);
   };
   const complete = async (status: "complete" | "cancelled"): Promise<void> => {
     if (settled) return;
@@ -357,6 +373,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
     if (settled) return;
     settled = true;
     stopped = true;
+    abort.abort(reason);
     controller.error(reason);
     try {
       await retire(reason);
@@ -383,19 +400,24 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
     }
   };
 
+  const finishMember = async (): Promise<void> => {
+    const expected = await cursor.field(32);
+    if (expected !== combined) throw new FormatError("checksum-mismatch", "BZip2 combined stream CRC mismatch.");
+    const pad = (8 - cursor.consumed % 8) % 8;
+    if (pad && await cursor.field(pad) !== 0) {
+      throw unsupported("BZip2 selected profile requires zero final padding bits.");
+    }
+    if (cursor.consumed / 8 !== size) throw unsupported("BZip2 concatenation and trailing bytes are not supported.");
+    check();
+  };
+
   /** Parse a whole transformed block without buffering its potentially much larger expanded plaintext. */
-  const block = async (): Promise<boolean> => {
+  const block = async (slot?: BzipWorkerSlotType): Promise<boolean> => {
     const first = await cursor.field(24);
     const last = await cursor.field(24);
     if (first === 0x177245 && last === 0x385090) {
-      const expected = await cursor.field(32);
-      if (expected !== combined) throw new FormatError("checksum-mismatch", "BZip2 combined stream CRC mismatch.");
-      const pad = (8 - cursor.consumed % 8) % 8;
-      if (pad && await cursor.field(pad) !== 0) {
-        throw unsupported("BZip2 selected profile requires zero final padding bits.");
-      }
-      if (cursor.consumed / 8 !== size) throw unsupported("BZip2 concatenation and trailing bytes are not supported.");
-      check();
+      if (slot) footer = true;
+      else await finishMember();
       return false;
     }
     if (first !== 0x314159 || last !== 0x265359) throw invalid("BZip2 block marker is invalid.");
@@ -405,13 +427,19 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
     if (await cursor.field(1)) throw unsupported("Randomized legacy BZip2 blocks are not supported.");
     const origin = await cursor.field(24);
     if (origin >= blockBytes!) throw invalid("BZip2 origin exceeds transformed block capacity.");
-    if (!table.length && !state) {
-      memoryBytes = fixedMemory + blockBytes! * 4;
-      if (memoryBytes > maximumMemory) {
+    if (slot?.table) {
+      table = slot.table;
+      delete slot.table;
+    } else if (!table.length && !state) {
+      const extent = blockBytes! * 4 + (pool?.controlBytes ?? 0);
+      const required = fixedMemory + (allocated + 1) * extent;
+      if (required > maximumMemory) {
         throw new FormatError("budget-exceeded", "BZip2 transformed block exceeds memory policy.");
       }
+      memoryBytes = required;
+      allocated++;
       if (kernel) state = kernel.open(blockBytes!);
-      else table = verifier?.allocate(blockBytes!) ?? new Uint32Array(blockBytes!);
+      else table = slot?.verifier.allocate(blockBytes!) ?? new Uint32Array(blockBytes!);
     }
     const groups = await cursor.field(16);
     const alphabet = new Uint8Array(256);
@@ -518,34 +546,101 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
       if (steps >= nextYield) await pause();
     }
     if (!position || origin >= position) throw invalid("BZip2 origin exceeds actual transformed block.");
-    let verified;
-    if (verifier) {
-      verified = await verifier.verify(
+    if (slot) {
+      const reserved = reservations();
+      const ready = slot.verifier.verify(
         table,
         position,
         origin,
         frequencies,
-        maximumSteps - steps,
-        budget.limits.maxDecodedBytes - local.inspect().decodedBytes,
+        maximumSteps - steps - reserved.steps,
+        budget.limits.maxDecodedBytes - local.inspect().decodedBytes - reserved.decoded,
         signal,
       );
-      step(verified.steps);
-      budget.decoded(verified.expanded);
-      table = verified.table;
+      // A later request can finish first. Keep its refusal observed until it reaches the head of the queue.
+      void ready.catch(() => {});
+      verifying.push({ slot, ready, expected: expectedCRC, position, origin, ...verificationGrant(position) });
+      table = emptyTable;
     } else {
-      verified = await verifyBzipBlock(table, position, origin, frequencies, verificationWork);
+      const verified = await verifyBzipBlock(table, position, origin, frequencies, verificationWork);
+      accept(verified, expectedCRC, position, origin);
     }
-    if (verified.checksum !== expectedCRC) {
-      throw new FormatError("checksum-mismatch", "BZip2 block CRC mismatch.");
-    }
+    return true;
+  };
+
+  function accept(
+    verified: Pick<BzipVerificationType, "checksum" | "expanded">,
+    expected: number,
+    position: number,
+    origin: number,
+  ): void {
+    if (verified.checksum !== expected) throw new FormatError("checksum-mismatch", "BZip2 block CRC mismatch.");
     verifiedBlocks++;
-    combined = (((combined << 1) | (combined >>> 31)) ^ expectedCRC) >>> 0;
+    combined = (((combined << 1) | (combined >>> 31)) ^ expected) >>> 0;
     walker = new Walker(table, position, origin, step);
     remaining = verified.expanded;
     pending = 0;
     check();
+  }
+
+  function verificationGrant(position: number) {
+    // Five transformed bytes can produce at most 259 plaintext bytes. Reserve both walks and output.
+    const expanded = 52 * position;
+    return { steps: 3 * position + 2 * expanded, decoded: 2 * expanded };
+  }
+
+  function reservations() {
+    return verifying.reduce(
+      (work, next) => ({ steps: work.steps + next.steps, decoded: work.decoded + next.decoded }),
+      { steps: 0, decoded: 0 },
+    );
+  }
+
+  /** Start read-ahead only when even the worst remaining block leaves room for all earlier output. */
+  function canReadAhead(): boolean {
+    const capacity = blockBytes!;
+    const reserved = reservations();
+    const next = verificationGrant(capacity);
+    // Parsing charges source bits, at most six MTF moves per selector, at most twenty construction
+    // steps per Huffman symbol, and at most 256 moves or run fills per transformed byte.
+    const bits = 8 * Math.min(size - Math.floor(cursor.consumed / 8), maximumSteps);
+    const parseSteps = bits + 6 * 32767 + 20 * 6 * 258 + 256 * capacity;
+    return reserved.steps + next.steps + parseSteps <= maximumSteps - steps &&
+      reserved.decoded + next.decoded + capacity <= budget.limits.maxDecodedBytes - local.inspect().decodedBytes;
+  }
+
+  /** Admit and publish a verified block in wire order, including when later work failed first. */
+  async function nextVerified(): Promise<boolean> {
+    if (replaySlot) {
+      walker = undefined;
+      pool!.release(replaySlot, table);
+      replaySlot = undefined;
+      table = emptyTable;
+    }
+    const extent = 4 * blockBytes! + pool!.controlBytes;
+    const capacity = Math.max(1, Math.min(pool!.capacity, Math.floor((maximumMemory - fixedMemory) / extent)));
+    while (!footer && !deferred && verifying.length < capacity && (!verifying.length || canReadAhead())) {
+      const slot = pool!.acquire();
+      try {
+        if (!await block(slot)) pool!.release(slot, slot.table);
+      } catch (reason) {
+        deferred = { reason };
+      }
+    }
+    const first = verifying.shift();
+    if (!first) {
+      if (deferred) throw deferred.reason;
+      await finishMember();
+      return false;
+    }
+    const verified = await first.ready;
+    step(verified.steps);
+    budget.decoded(verified.expanded);
+    table = verified.table;
+    replaySlot = first.slot;
+    accept(verified, first.expected, first.position, first.origin);
     return true;
-  };
+  }
 
   /** The rest of `block()` on the native kernel, from the code lengths to the verified block. */
   const native = async (
@@ -695,7 +790,7 @@ export function createBzipDecoder(source: ByteSource, options: BzipOptionsType =
           } else {
             if (blockBytes === undefined) await open();
             while (!remaining) {
-              if (!await block()) break;
+              if (!(pool ? await nextVerified() : await block())) break;
             }
             if (remaining) bytes = await emit();
           }
