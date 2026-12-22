@@ -1145,6 +1145,30 @@ export const proofs: readonly ProofType[] = [
     "Selected BZip2 stream framing and resumable block integrity.",
     "tests/codec/bzip.test.ts",
   ),
+  restricted(
+    "bzip2-write-ts",
+    ["compression-bzip2", "codec-bzip2"],
+    "The bounded BZh1 writer preserves byte output and exact work across chunking, exact budgets and cancellation.",
+    "tests/codec/bzip-write.test.ts",
+  ),
+  {
+    id: "bzip2-write-interoperability",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["ts_direct"],
+    component: true,
+    scope:
+      "Native bzip2 and 7-Zip decode complete output from the portable BZip2 writer against independent plaintext.",
+    commands: [["node", "tests/fixtures/bzip/check-writer.ts"]],
+  },
+  {
+    id: "bzip2-write-browser",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["ts_direct"],
+    component: true,
+    scope:
+      "Three browsers write a complete bounded BZh1 member and recover all original bytes through the portable reader.",
+    commands: [["mise", "run", "test:browser", "--", "bzip-write.spec.ts"]],
+  },
   {
     id: "bzip2-native-replay",
     records: ["compression-bzip2", "codec-bzip2"],

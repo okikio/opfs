@@ -62,6 +62,14 @@ function openCrc(): Uint32Array {
   return table;
 }
 
+/** Checksum the untransformed block bytes with the same CRC used by the verifier. */
+export function bzipChecksum(bytes: Uint8Array): number {
+  const crc = crcTable ??= openCrc();
+  let checksum = 0xffffffff;
+  for (const byte of bytes) checksum = ((checksum << 8) ^ crc[((checksum >>> 24) ^ byte) & 255]!) >>> 0;
+  return (checksum ^ 0xffffffff) >>> 0;
+}
+
 /** Turn frequencies into inverse BWT links in place, then walk the links to measure and checksum plaintext. */
 export async function verifyBzipBlock(
   table: Uint32Array,

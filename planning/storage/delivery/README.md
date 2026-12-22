@@ -80,6 +80,10 @@ Replies commit in wire order, and tight budgets keep one block in flight. The po
 and SIMD Wasm through raw and embedded delivery. Workers in imported shared Wasm memory link the caller's table in place
 and use separate stacks and receipts. Both memory models commit verification and replay in wire order.
 
+The BZip2 writer emits a single BZh1 member in restricted TypeScript, bounded by 64 KiB source blocks and the caller's
+work and output limits. Libbzip2 and 7-Zip verify its complete output for empty, binary, random multiblock, and
+high-expansion run inputs. Cargo, Worker encoding, and foreign delivery remain open for writing.
+
 The gzip reader also works without a host decompression stream. Its restricted TypeScript proof covers a single member
 with optional headers and checks CRC32 and ISIZE at EOF. The ar proof uses an independently produced package with a
 nested `control.tar.gz`. Concatenated gzip has separate evidence for restricted TypeScript, Cargo, WASI, C ABI,

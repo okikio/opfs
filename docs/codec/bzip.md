@@ -184,6 +184,27 @@ Rust builds with `native-simd` use NEON on AArch64 or SSE2 on x86-64 for move-to
 builds use the same short-rank operation with `simd128`. Longer moves use the scalar path. Both paths charge the same
 work before changing the table. This helps workloads such as text, where recently used bytes often have short ranks.
 
+## Write a bounded BZip2 member
+
+`createBzipEncoder` borrows a stable `ByteSource` and returns a stream of BZh1 bytes plus a `finished` receipt. It reads
+at most 64 KiB of source per block. This leaves room below the BZh1 transformed limit when four identical bytes grow to
+five during the first run-length transform. The writer sorts cyclic rotations with bounded typed arrays, emits canonical
+fixed-width Huffman tables, and carries unfinished bits across block boundaries. It writes the block CRCs, combined
+member CRC, and zero padding. Empty input produces a complete empty member.
+
+```ts
+import { createBzipEncoder } from "@okikio/opfs/codec/bzip";
+
+const encoded = createBzipEncoder(source, { outputChunkBytes: 4096 });
+await encoded.stream.pipeTo(destination);
+const receipt = await encoded.finished;
+```
+
+The writer's limits apply before acquisition, scratch allocation, or returning bytes. Fixed-width tables can expand
+incompressible data. With an output limit, a caller must observe `finished` before treating already returned bytes as a
+complete member. Cancel the stream or use an abort signal to stop. Cancellation joins an in-flight source read without
+closing the borrowed source. The writer runs in restricted TypeScript. Other writing lanes are separate catalog work.
+
 ## Supported framing and deliberate refusals
 
 The reader accepts one non-randomized `BZh1` through `BZh9` stream. It validates bit-aligned block markers, block CRCs,
@@ -195,7 +216,7 @@ and missing RLE count bytes fail without publishing partial block plaintext.
 
 After the combined CRC, the selected profile requires zero bits up to the next byte boundary and an exact match with the
 complete source extent. Concatenation, whole trailing bytes, BZip1 and legacy randomized BZip2 blocks are refused. There
-is no salvage mode, encryption, signature verification or compression writer in this subpath.
+is no salvage mode, encryption, or signature verification in this subpath.
 
 Zero padding is an explicit profile choice. The native bzip2 1.0.8 and Python decoders accept the retained diagnostic
 with nonzero unused padding bits; 7zz 26.02 returns all payload bytes but exits with a data error. Those receipts remain
