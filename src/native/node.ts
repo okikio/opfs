@@ -51,12 +51,15 @@ import {
   admitLz4Grant,
   admitLz4Parallel,
   admitLz4Sequence,
+  admitLz4Writer,
   type CreateLz4FrameDecoder,
   type CreateLz4SequenceSession,
+  type CreateLz4Writer,
   lz4FrameOffer,
   lz4FrameStep,
   lz4ParallelFrame,
   lz4SequenceOffer,
+  lz4WriteStep,
   type ReadLz4FrameParallel,
 } from "./lz4.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
@@ -107,6 +110,21 @@ export interface NodeAddon {
   };
   readonly Lz4Sequence?: new (source: number, output: number, blockBytes: number, blocks: number, frames: number) => {
     offer(source: ArrayBuffer, offset: number, length: number, capacity: number, final: boolean, grant?: number): {
+      status: number;
+      receipt: Uint8Array;
+      bytes: Uint8Array;
+    };
+    close(): void;
+  };
+  readonly Lz4Writer?: new (
+    source: number,
+    output: number,
+    blockBytes: number,
+    blocks: number,
+    flags: number,
+    size: number,
+  ) => {
+    step(source: ArrayBuffer, offset: number, length: number, capacity: number, final: boolean): {
       status: number;
       receipt: Uint8Array;
       bytes: Uint8Array;
@@ -404,10 +422,29 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     };
   });
 
+  const Writer = addon.Lz4Writer;
+  const createLz4Writer: CreateLz4Writer | undefined = Writer && ((limits) => {
+    const writer = new Writer(...admitLz4Writer(limits));
+    return {
+      step(input, capacity, final) {
+        const bytes = toRequestBytes(admitLz4FrameStep(input, capacity, final));
+        const result = writer.step(bytes.buffer, bytes.byteOffset, bytes.byteLength, capacity, final);
+        return lz4WriteStep(result.status, result.receipt, bytes.length, capacity, (written) => {
+          if (written !== result.bytes.length) throw new TypeError("Invalid native LZ4 writer output extent.");
+          return result.bytes;
+        });
+      },
+      [Symbol.dispose]() {
+        writer.close();
+      },
+    };
+  });
+
   return {
     backend: "node",
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
+    ...(createLz4Writer ? { createLz4Writer } : {}),
     ...(readLz4FrameParallel ? { readLz4FrameParallel } : {}),
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),

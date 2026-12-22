@@ -140,6 +140,8 @@ if (import.meta.main) {
         typeof exports.opfs_lz4_frame_offer !== "function" ||
         typeof exports.opfs_lz4_sequence_open !== "function" ||
         typeof exports.opfs_lz4_sequence_offer !== "function" ||
+        typeof exports.opfs_lz4_write_open !== "function" ||
+        typeof exports.opfs_lz4_write_step !== "function" ||
         typeof exports.opfs_deflate_fixed_prepare !== "function" ||
         typeof exports.opfs_deflate_fixed_dictionary_prepare !== "function" ||
         probe?.() !== Number(simd)

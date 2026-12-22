@@ -53,8 +53,10 @@ import {
   admitLz4Grant,
   admitLz4Parallel,
   admitLz4Sequence,
+  admitLz4Writer,
   type CreateLz4FrameDecoder,
   type CreateLz4SequenceSession,
+  type CreateLz4Writer,
   lz4FrameOffer,
   lz4FrameOfferBytes,
   lz4FrameReceiptBytes,
@@ -62,6 +64,8 @@ import {
   lz4ParallelFrame,
   lz4SequenceOffer,
   lz4SequenceOfferBytes,
+  lz4WriteReceiptBytes,
+  lz4WriteStep,
   type ReadLz4FrameParallel,
 } from "./lz4.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
@@ -213,6 +217,23 @@ export interface FfiSymbolsType {
     grant: number,
     receipt: Uint8Array,
   ): number;
+  opfs_lz4_write_open?(
+    source: number,
+    output: number,
+    blockBytes: number,
+    blocks: number,
+    flags: number,
+    size: number,
+  ): number;
+  opfs_lz4_write_step?(
+    handle: number,
+    input: Uint8Array,
+    length: number,
+    output: Uint8Array,
+    capacity: number,
+    final: number,
+    receipt: Uint8Array,
+  ): number;
   opfs_lz4_frame_read_parallel?(
     input: Uint8Array,
     length: number,
@@ -318,6 +339,7 @@ function definitions(
     readonly lz4FrameAdmission?: boolean;
     readonly lz4FrameParallel?: boolean;
     readonly lz4Sequence?: boolean;
+    readonly lz4Write?: boolean;
     readonly deflateGzipMembers?: boolean;
     readonly zlibDictionary?: boolean;
     readonly zlibDictionaryWrite?: boolean;
@@ -387,6 +409,12 @@ function definitions(
         opfs_lz4_sequence_offer: shape([u32, pointer, u32, pointer, u32, u32, u32, pointer], i32),
       }
       : {}),
+    ...(options.lz4Write
+      ? {
+        opfs_lz4_write_open: shape([u32, u32, u32, u32, u32, u32], u32),
+        opfs_lz4_write_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32),
+      }
+      : {}),
     ...(options.lz4FrameParallel
       ? { opfs_lz4_frame_read_parallel: shape([pointer, u32, pointer, u32, u32, u32, u32, pointer], i32) }
       : {}),
@@ -422,6 +450,7 @@ export function createFfiNative(
     readonly lz4FrameAdmission?: boolean;
     readonly lz4FrameParallel?: boolean;
     readonly lz4Sequence?: boolean;
+    readonly lz4Write?: boolean;
     readonly deflateGzipMembers?: boolean;
     readonly zlibDictionary?: boolean;
     readonly zlibDictionaryWrite?: boolean;
@@ -745,10 +774,52 @@ export function createFfiNative(
     return sequence;
   });
 
+  const openLz4Writer = symbols.opfs_lz4_write_open;
+  const stepLz4Writer = symbols.opfs_lz4_write_step;
+  const createLz4Writer: CreateLz4Writer | undefined = openLz4Writer && stepLz4Writer && ((limits) => {
+    live();
+    const handle = openLz4Writer(...admitLz4Writer(limits));
+    const { shut } = state(handle, 0);
+    let closed = false;
+    const writer: ReturnType<CreateLz4Writer> = {
+      step(input, capacity, final) {
+        live();
+        if (closed) throw new TypeError("The LZ4 writer is closed.");
+        const bytes = admitLz4FrameStep(input, capacity, final);
+        const output = new Uint8Array(capacity);
+        const receipt = new Uint8Array(lz4WriteReceiptBytes);
+        const code = stepLz4Writer(
+          handle,
+          toRequestBytes(bytes),
+          bytes.length,
+          output,
+          capacity,
+          Number(final),
+          receipt,
+        );
+        return lz4WriteStep(
+          code,
+          receipt,
+          bytes.length,
+          capacity,
+          (written) => written === capacity ? output : output.slice(0, written),
+        );
+      },
+      [Symbol.dispose]() {
+        closed = true;
+        collected.unregister(writer);
+        shut();
+      },
+    };
+    collected.register(writer, handle, writer);
+    return writer;
+  });
+
   return {
     backend: "ffi",
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
+    ...(createLz4Writer ? { createLz4Writer } : {}),
     ...(readLz4FrameParallel ? { readLz4FrameParallel } : {}),
     ...(createDeflateDecoder ? { createDeflateDecoder } : {}),
     ...(createGzipMembersDecoder ? { createGzipMembersDecoder } : {}),

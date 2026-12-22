@@ -18,10 +18,11 @@ import type {
   ZlibDictionaryParallelWrite,
 } from "./deflate.ts";
 
-import type { CreateLz4FrameDecoder, CreateLz4SequenceSession, ReadLz4FrameParallel } from "./lz4.ts";
+import type { CreateLz4FrameDecoder, CreateLz4SequenceSession, CreateLz4Writer, ReadLz4FrameParallel } from "./lz4.ts";
 export type {
   CreateLz4FrameDecoder,
   CreateLz4SequenceSession,
+  CreateLz4Writer,
   Lz4FrameDecoderType,
   Lz4FrameLimitsType,
   Lz4FrameOfferType,
@@ -31,6 +32,9 @@ export type {
   Lz4SequenceOfferType,
   Lz4SequenceSessionType,
   Lz4SequenceStepType,
+  Lz4WriterLimitsType,
+  Lz4WriterSessionType,
+  Lz4WriteStepType,
   ReadLz4FrameParallel,
 } from "./lz4.ts";
 
@@ -198,6 +202,8 @@ export interface Native {
   readonly createLz4FrameDecoder?: CreateLz4FrameDecoder;
   /** Open a governed reader for modern and skippable members when this backend provides it. */
   readonly createLz4SequenceSession?: CreateLz4SequenceSession;
+  /** Opens an independent modern LZ4 frame writer when this backend provides it. */
+  readonly createLz4Writer?: CreateLz4Writer;
   /** Reads a complete LZ4 frame with native scoped workers if the binding supports it. */
   readonly readLz4FrameParallel?: ReadLz4FrameParallel;
   /** The BZip2 block phases. Without it, `createBzipDecoder` runs its TypeScript loops. */

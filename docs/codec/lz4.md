@@ -184,15 +184,52 @@ encoded block boundaries. The writer includes both block and content checksums b
 exact total is known. A mismatch fails the stream before it emits a footer. On failure or cancellation, a destination
 may hold a prefix. Write to a temporary destination when consumers require a complete frame before it becomes visible.
 
-The encoder starts reading only after output demand reaches the first block. It retains an owned producer snapshot, one
-plaintext block, one compressed candidate at most as large as that block, a 64 KiB match table, and one encoded packet
-waiting for output demand. The encoder reserves a packet's complete output bytes before allocating it.
+The portable encoder starts reading only after output demand reaches the first block. It retains an owned producer
+snapshot, one plaintext block, one compressed candidate at most as large as that block, a 64 KiB match table, and one
+encoded packet waiting for output demand. The encoder reserves a packet's complete output bytes before allocating it.
 `work.sourceBytes` counts acquired plaintext, `work.decodedBytes` counts admitted block input, and `work.outputBytes`
 counts admitted encoded packets, including a packet only partially delivered when the caller cancels. `finished` settles
 after the source reader has been released.
 
-Both TypeScript and Cargo handle independent modern frames. Linked compression, dictionaries and foreign or Worker
-writer bindings are tracked separately.
+TypeScript, Cargo, Node-API, C ABI and private Wasm handle independent modern frames. Linked compression, dictionaries
+and Worker writers are tracked separately.
+
+### Select the native writer
+
+Set `encoderBackend: "native"` with a backend that exposes `createLz4Writer`. The stream owns the native session and
+releases it along with the source reader on EOF, cancellation or failure. It reserves input before submitting each span,
+then verifies and charges the cumulative encoded extent before publishing the returned bytes. A failed budget can leave
+earlier successful packets in the destination.
+
+```ts
+import { createLz4Encoder } from "@okikio/opfs/codec/lz4";
+import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
+
+export async function saveNativeLz4(
+  input: ReadableStream<Uint8Array>,
+  destination: WritableStream<Uint8Array>,
+) {
+  using native = await createEmbeddedWasmNative("simd");
+  const encoder = createLz4Encoder(input, { native, encoderBackend: "native" });
+  await encoder.stream.pipeTo(destination);
+  return await encoder.finished;
+}
+```
+
+The same writer is available from raw, inline and gzip-embedded private Wasm. Node-API detects the class when present. C
+ABI clients enable `{ lz4Write: true }` on `createFfiNative`, or use the raw ABI directly. Native limits and declared
+sizes fit in unsigned 32-bit fields.
+
+- `opfs_lz4_write_open(inputLimit, outputLimit, blockBytes, blockLimit, flags, contentSize)` returns a handle of type
+  `uint32_t`, or zero on refusal. All six arguments are `uint32_t`. Bits 0–3 of `flags` enable fast matching, block
+  checksum, content checksum and declared size, respectively. Supply a zero size when the size flag is clear.
+- `opfs_lz4_write_step(handle, input, length, output, capacity, final, receipt)` returns `int32_t`. The four scalar
+  arguments are `uint32_t`. The input and output spans are at most 64 KiB, and may be null at zero length or capacity.
+  The receipt is an exclusive, disjoint writable 24-byte span. Its six little-endian `uint32_t` words are input read,
+  output written, cumulative plaintext consumed, cumulative encoded bytes admitted, compressed blocks, and stored
+  blocks. Status 0 asks for input, 1 for output space, and 2 confirms the footer was written. Keep the final flag when
+  re-offering a suffix. Negative statuses leave both writable spans untouched.
+- `opfs_close(handle)` releases a completed or abandoned writer. Output owned by the caller remains valid.
 
 ### Write bounded spans from Rust
 

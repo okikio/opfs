@@ -1,5 +1,5 @@
 /**
- * Compare LZ4 decoding through the portable parser, native block kernels, and native frame readers.
+ * Compare LZ4 decoding and writing through portable and native frame paths.
  *
  * Each lane decodes the same independent liblz4 frames through `createLz4Decoder`, so the time includes the frame,
  * the work ledger and the output chunks that every backend shares. Three frames cover the shapes that matter:
@@ -12,7 +12,7 @@
  */
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createLz4Decoder, type Lz4OptionsType } from "#src/codec/lz4/mod.ts";
+import { createLz4Decoder, createLz4Encoder, type Lz4OptionsType } from "#src/codec/lz4/mod.ts";
 import type { Native } from "#src/native/types.ts";
 import fixtures from "#tests/fixtures/lz4/independent.json" with { type: "json" };
 import independent from "#tests/fixtures/lz4/parallel.json" with { type: "json" };
@@ -44,7 +44,7 @@ async function decode(
   return size;
 }
 
-const kernels = await backends({ lz4FrameAdmission: true, lz4FrameParallel: true });
+const kernels = await backends({ lz4FrameAdmission: true, lz4FrameParallel: true, lz4Write: true });
 const byName = new Map(kernels.map((native) => [native.backend, native]));
 const names = ["independent", "dependent", "block7"] as const;
 
@@ -103,6 +103,23 @@ if (threaded.length) {
     yield () => do_not_optimize(read(wire, independent.decoded, { workers }));
   }).args({ backend: threaded.map(({ backend }) => backend), workers: [1, 2, 4] });
 }
+
+// Writer lanes include real block framing, checksum, budget and streaming costs. The exact
+// wire and failure contract is checked separately in the native writer tests.
+const writers = kernels.filter(({ backend, createLz4Writer }) => backend === "pure" || createLz4Writer !== undefined);
+const writerProfiles = ["independent", "block7"] as const;
+bench("lz4 writer / $name $backend", function* (
+  state: BenchState<{ name: typeof writerProfiles[number]; backend: Native["backend"] }>,
+) {
+  const native = byName.get(state.get("backend"))!;
+  const plain = decodeBase64(fixtures.frames[state.get("name")].body);
+  const encoderBackend = native.createLz4Writer ? "native" : "portable";
+  yield async () => {
+    const writer = createLz4Encoder(input(plain), { native, encoderBackend, contentSize: plain.length });
+    for await (const chunk of writer.stream) do_not_optimize(chunk);
+    do_not_optimize(await writer.finished);
+  };
+}).args({ name: [...writerProfiles], backend: writers.map(({ backend }) => backend) });
 
 try {
   await report();

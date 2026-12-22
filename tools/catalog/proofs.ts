@@ -266,6 +266,41 @@ export const proofs: readonly ProofType[] = [
     env: { RUSTFLAGS: `-C target-feature=${target}` },
   })),
   {
+    id: "lz4-write-native",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["c_abi", "napi_rs"],
+    component: true,
+    scope:
+      "Opt-in C ABI and Node-API write independent modern frames from bounded spans. The managed facade verifies byte parity, aggregate receipts, shared budgets and retirement.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-ffi", "--lib", "lz4_writer_ffi"],
+      ["mise", "run", "build:native"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern",
+        "writes native LZ4 frames",
+        "tests/native/ffi.native.test.ts",
+        "tests/native/addon.native.test.ts",
+      ],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
+    id: "lz4-write-wasm",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
+    component: true,
+    scope:
+      "The private raw, inline and gzip Wasm writer matches portable wire bytes and receipts. Browser cases execute both instruction sets through the public native stream.",
+    commands: [
+      ["mise", "run", "check:wasm"],
+      ["node", "--test", "tests/native/lz4-write.test.ts"],
+      ["mise", "run", "test:browser", "--", "lz4-write.spec.ts"],
+    ],
+  },
+  {
     id: "lz4-frame-cargo",
     records: ["compression-lz4", "codec-lz4"],
     lanes: ["cargo_scalar"],

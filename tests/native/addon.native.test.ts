@@ -6,6 +6,7 @@ import { expect } from "@std/expect";
 import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
 import { lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
 import { lz4SequenceEquivalence } from "./lz4-sequence.ts";
+import { lz4WriteEquivalence } from "./lz4-write.ts";
 import { equivalence } from "./kernels.ts";
 import {
   deflateEquivalence,
@@ -44,6 +45,22 @@ describe("Node-API addon kernels", () => {
       expect(() => raw.offer(new SharedArrayBuffer(1) as unknown as ArrayBuffer, 0, 1, 1, true))
         .toThrow("ArrayBuffer");
       expect(raw.offer(new ArrayBuffer(1), 0.5, 1, 1, true).status).toBe(-2);
+    } finally {
+      raw.close();
+    }
+  });
+
+  it("writes native LZ4 frames and rejects raw shared memory spans", async () => {
+    const binding = addon();
+    await lz4WriteEquivalence(createNodeNative(binding));
+    const Writer = binding.Lz4Writer!;
+    expect(() => new Writer(40.5, 64, 65536, 4, 1, 0)).toThrow("refused limits");
+    expect(() => new Writer(40, 64, 65536, 4, 0, 1)).toThrow("refused limits");
+    const raw = new Writer(40, 64, 65536, 4, 1, 0);
+    try {
+      expect(() => raw.step(new SharedArrayBuffer(1) as unknown as ArrayBuffer, 0, 1, 1, true))
+        .toThrow("ArrayBuffer");
+      expect(raw.step(new ArrayBuffer(1), 0.5, 1, 1, true).status).toBe(-2);
     } finally {
       raw.close();
     }

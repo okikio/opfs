@@ -3,6 +3,7 @@ import { isBytes, toView } from "../../bytes.ts";
 import { close } from "../../close.ts";
 import { assertInteger, createFormatLedger, type FormatWorkType } from "../../format/budget.ts";
 import { FormatError, invalid } from "../../format/error.ts";
+import type { Lz4WriterSessionType, Lz4WriteStepType } from "../../native/lz4.ts";
 import { hash32, LZ4_BLOCK_MAXIMUM, XxHash32 } from "./block.ts";
 import { Lz4MatchTable } from "./encode.ts";
 import type { Lz4EncodeResultType, Lz4EncoderOptionsType, Lz4EncoderType } from "./types.ts";
@@ -14,6 +15,8 @@ export function createLz4Encoder(
 ): Lz4EncoderType {
   const {
     blockBytes = 65536,
+    encoderBackend = "portable",
+    native,
     strategy = "fast",
     blockChecksum = true,
     contentChecksum = true,
@@ -21,10 +24,17 @@ export function createLz4Encoder(
     maxBlocks = 100000,
     maxInputChunkBytes = 65536,
     outputChunkBytes = 65536,
+    maxSourceBytes = 64 * 1024 * 1024,
+    maxDecodedBytes = 64 * 1024 * 1024,
     maxOutputBytes = 64 * 1024 * 1024,
     ledger: shared,
     signal,
   } = options;
+  if (encoderBackend !== "native" && encoderBackend !== "portable") {
+    throw new TypeError("Invalid LZ4 encoder backend.");
+  }
+  const open = encoderBackend === "native" ? native?.createLz4Writer : undefined;
+  if (encoderBackend === "native" && !open) throw new TypeError("This backend has no native LZ4 writer.");
   const blockCode = [65536, 262144, 1048576, LZ4_BLOCK_MAXIMUM].indexOf(blockBytes);
   if (blockCode < 0) throw new RangeError("Invalid LZ4 encoder block size.");
   if (strategy !== "fast" && strategy !== "stored") throw new TypeError("Invalid LZ4 encoding strategy.");
@@ -40,7 +50,7 @@ export function createLz4Encoder(
   if (contentSize !== undefined) {
     assertInteger(contentSize, "LZ4 content size");
     if (
-      contentSize > Math.min(options.maxSourceBytes ?? 64 * 1024 * 1024, options.maxDecodedBytes ?? 64 * 1024 * 1024)
+      contentSize > Math.min(maxSourceBytes, maxDecodedBytes)
     ) {
       throw new FormatError("budget-exceeded", "LZ4 declared content size exceeds the input budget.");
     }
@@ -63,6 +73,12 @@ export function createLz4Encoder(
   const empty = new Uint8Array();
   let held = empty;
   let offset = 0;
+  let admittedOffset = 0;
+  let writer: Lz4WriterSessionType | undefined;
+  let nativeStatus: Lz4WriteStepType["status"] = "output";
+  let nativeConsumed = 0;
+  let nativeEmitted = 0;
+  let nativeAdmitted = 0;
   let block: Uint8Array | undefined;
   let candidate: Uint8Array | undefined;
   let matches: Lz4MatchTable | undefined;
@@ -88,11 +104,13 @@ export function createLz4Encoder(
       signal?.removeEventListener("abort", onAbort);
       try {
         await close([
+          () => writer?.[Symbol.dispose](),
           () => sourceDone || sourceFailed ? undefined : reader?.cancel(reason),
           () => reader?.releaseLock(),
         ]);
       } finally {
         reader = undefined;
+        writer = undefined;
         held = packet = empty;
         block =
           candidate =
@@ -122,7 +140,7 @@ export function createLz4Encoder(
       assertActive();
       if (sourceDone) return false;
       held = empty;
-      offset = 0;
+      offset = admittedOffset = 0;
       reader ??= source.getReader();
       reserve("requests", 1);
       let next: ReadableStreamReadResult<Uint8Array>;
@@ -206,6 +224,74 @@ export function createLz4Encoder(
     return out;
   }
 
+  /** Hand off an admitted input prefix once. Check the cumulative receipt before exposing any encoded bytes. */
+  async function pullNative(): Promise<Uint8Array | undefined> {
+    writer ??= open!.call(native, {
+      blockBytes,
+      strategy,
+      blockChecksum,
+      contentChecksum,
+      ...(contentSize === undefined ? {} : { contentSize }),
+      maxSourceBytes,
+      maxDecodedBytes,
+      maxOutputBytes,
+      maxBlocks,
+    });
+    while (nativeStatus !== "done") {
+      if (nativeStatus === "input") await more();
+      assertActive();
+      // Drain a completed packet before reserving bytes for the next block, even when a producer
+      // chunk holds multiple blocks. One native call can borrow at most a 64 KiB span.
+      const end = nativeStatus === "input"
+        ? Math.min(held.length, offset + 65536, offset + blockBytes - nativeConsumed % blockBytes)
+        : offset;
+      if (end > offset && compressedBlocks + storedBlocks >= maxBlocks) {
+        throw new FormatError("budget-exceeded", "LZ4 encoder exceeds its block limit.");
+      }
+      if (end > admittedOffset) {
+        reserve("decodedBytes", end - admittedOffset);
+        admittedOffset = end;
+      }
+      const span = held.subarray(offset, end);
+      const step = writer.step(span, outputChunkBytes, sourceDone);
+      const nextEmitted = nativeEmitted + step.bytes.length;
+      if (
+        !Number.isInteger(step.read) || step.read < 0 || step.read > span.length ||
+        step.bytes.length > outputChunkBytes ||
+        step.inputBytes !== nativeConsumed + step.read || step.outputBytes < nativeAdmitted ||
+        step.outputBytes < nextEmitted || step.compressedBlocks < compressedBlocks ||
+        step.storedBlocks < storedBlocks ||
+        step.compressedBlocks + step.storedBlocks > maxBlocks ||
+        (step.status === "input" && (sourceDone || step.read !== span.length)) ||
+        (step.status === "done" && (!sourceDone || step.outputBytes !== nextEmitted))
+      ) throw invalid("Native LZ4 writer returned inconsistent progress.");
+      if (step.outputBytes > nativeAdmitted) reserve("outputBytes", step.outputBytes - nativeAdmitted);
+      offset += step.read;
+      nativeConsumed = step.inputBytes;
+      nativeEmitted = nextEmitted;
+      nativeAdmitted = step.outputBytes;
+      nativeStatus = step.status;
+      ({ compressedBlocks, storedBlocks } = step);
+      if (step.bytes.length) return step.bytes;
+    }
+  }
+
+  async function finish(controller: ReadableStreamDefaultController<Uint8Array>): Promise<void> {
+    try {
+      await retire();
+    } catch (reason) {
+      if (stopped) return;
+      stopped = true;
+      controller.error(reason);
+      completion.reject(reason);
+      return;
+    }
+    if (stopped) return;
+    stopped = true;
+    controller.close();
+    completion.resolve(result("complete"));
+  }
+
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       control = controller;
@@ -214,21 +300,18 @@ export function createLz4Encoder(
     async pull(controller) {
       try {
         assertActive();
+        if (open) {
+          const bytes = await pullNative();
+          if (!bytes) await finish(controller);
+          else {
+            assertActive();
+            controller.enqueue(bytes);
+          }
+          return;
+        }
         if (emitted === packet.length) {
           if (phase === "end") {
-            try {
-              await retire();
-            } catch (reason) {
-              if (stopped) return;
-              stopped = true;
-              controller.error(reason);
-              completion.reject(reason);
-              return;
-            }
-            if (stopped) return;
-            stopped = true;
-            controller.close();
-            completion.resolve(result("complete"));
+            await finish(controller);
             return;
           }
           // Release a delivered packet before waiting on the producer for another block.

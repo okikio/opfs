@@ -101,7 +101,7 @@ pub enum EncodeError {
 
 /// One packet owns its header and checksum. The payload remains in its scratch span
 /// until all parts drain. A stored block never moves through a second block-sized buffer.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Packet {
     prefix: [u8; 15],
     prefix_len: usize,
@@ -397,6 +397,23 @@ impl<'a> FrameEncoder<'a> {
 
 #[cfg(feature = "alloc")]
 impl FrameEncoder<'static> {
+    pub(super) fn copy_owned(&self) -> Self {
+        Self {
+            options: self.options,
+            limits: self.limits,
+            progress: self.progress,
+            plain: Buffer::Owned(self.plain.view().to_vec()),
+            candidate: Buffer::Owned(self.candidate.view().to_vec()),
+            positions: Buffer::Owned(self.positions.view().to_vec()),
+            filled: self.filled,
+            pending: self.pending.clone(),
+            hash: self.hash.clone(),
+            final_remaining: self.final_remaining,
+            footer: self.footer,
+            failed: self.failed,
+        }
+    }
+
     /// Acquire scratch lazily. Stored encoding does not allocate a match table or candidate.
     /// # Errors
     /// Refuses the same descriptor, size, and header limits as the borrowed constructor.

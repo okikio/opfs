@@ -3,8 +3,8 @@
 use alloc::vec::Vec;
 
 use super::{
-    ERROR_BASE, FrameDecoder, FrameError, FrameLimits, FrameProgress, FrameStatus, FrameStep, SequenceDecoder,
-    SequenceLimits,
+    ERROR_BASE, EncodeError, EncodeLimits, EncodeOptions, EncodeStrategy, FrameDecoder, FrameEncoder, FrameError,
+    FrameLimits, FrameProgress, FrameStatus, FrameStep, SequenceDecoder, SequenceLimits,
 };
 
 /// Byte width of the little-endian step receipt.
@@ -105,7 +105,7 @@ impl StreamingFrame {
     }
 }
 
-/// Grow only the transactional span exposed in this call. Failed decode output stays private.
+/// Grow only the transactional span exposed in this call. Failed steps keep their output private.
 fn admit(staging: &mut Vec<u8>, input: usize, capacity: usize) -> Result<(), i32> {
     if input > QUANTUM || capacity > QUANTUM {
         return Err(-2);
@@ -205,6 +205,96 @@ impl StreamingSequence {
             span_status(step.status)
         };
         Ok((code, receipt, &self.staging[..step.written]))
+    }
+}
+
+/// Six little-endian u32s describing a successful writer step.
+pub const WRITE_RECEIPT_BYTES: usize = 24;
+
+/// Whole-frame LZ4 writer with a transactional buffer for foreign callers.
+#[derive(Debug)]
+pub struct StreamingEncoder {
+    writer: FrameEncoder<'static>,
+    staging: Vec<u8>,
+}
+
+impl Clone for StreamingEncoder {
+    fn clone(&self) -> Self {
+        Self {
+            writer: self.writer.copy_owned(),
+            staging: self.staging.clone(),
+        }
+    }
+}
+
+impl StreamingEncoder {
+    /// Create a writer with cumulative limits. Flags 0 through 3 select fast matching,
+    /// block checksum, content checksum, and exact size presence.
+    /// # Errors
+    /// Refuses unknown flags, a nonzero size without its flag, bad block sizes, or insufficient budgets.
+    pub fn new(input: u32, output: u32, block_bytes: u32, blocks: u32, flags: u32, size: u32) -> Result<Self, i32> {
+        if flags > 15 || (flags & 8 == 0 && size != 0) {
+            return Err(-2);
+        }
+        let options = EncodeOptions {
+            block_bytes: block_bytes as usize,
+            strategy: if flags & 1 == 0 {
+                EncodeStrategy::Stored
+            } else {
+                EncodeStrategy::Fast
+            },
+            block_checksum: flags & 2 != 0,
+            content_checksum: flags & 4 != 0,
+            content_size: (flags & 8 != 0).then_some(size as usize),
+        };
+        let limits = EncodeLimits {
+            input_bytes: input as usize,
+            output_bytes: output as usize,
+            blocks: blocks as usize,
+        };
+        let writer = FrameEncoder::owned(options, limits).map_err(encode_status)?;
+        Ok(Self {
+            writer,
+            staging: Vec::new(),
+        })
+    }
+
+    /// Encode one span, returning bytes only after the step succeeds.
+    /// # Errors
+    /// Refuses oversized spans, invalid final suffixes, insufficient budgets or staging allocation failure.
+    pub fn step(
+        &mut self,
+        input: &[u8],
+        capacity: u32,
+        final_input: bool,
+    ) -> Result<(i32, [u8; WRITE_RECEIPT_BYTES], &[u8]), i32> {
+        admit(&mut self.staging, input.len(), capacity as usize)?;
+        let step = self
+            .writer
+            .step(input, &mut self.staging[..capacity as usize], final_input)
+            .map_err(encode_status)?;
+        let work = self.writer.progress();
+        let words = [
+            step.read as u32,
+            step.written as u32,
+            work.input_bytes as u32,
+            work.output_bytes as u32,
+            work.compressed_blocks as u32,
+            work.stored_blocks as u32,
+        ];
+        let mut receipt = [0; WRITE_RECEIPT_BYTES];
+        for (chunk, word) in receipt.chunks_exact_mut(4).zip(words) {
+            chunk.copy_from_slice(&word.to_le_bytes());
+        }
+        Ok((span_status(step.status), receipt, &self.staging[..step.written]))
+    }
+}
+
+fn encode_status(error: EncodeError) -> i32 {
+    match error {
+        EncodeError::BlockSize => -2,
+        EncodeError::InputLimit | EncodeError::OutputLimit | EncodeError::BlockLimit | EncodeError::Scratch => -10,
+        EncodeError::ContentSize | EncodeError::FinalInput | EncodeError::Failed => -11,
     }
 }
 

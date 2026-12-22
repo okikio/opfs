@@ -87,7 +87,9 @@ export interface Lz4SequenceDecoderType {
 }
 
 /** One version-1 frame with independent blocks. All byte and request limits cover the complete stream. */
-export interface Lz4EncoderOptionsType extends FormatLimitsType {
+export interface Lz4EncoderOptionsType extends FormatLimitsType, NativeOptionsType {
+  /** Select a whole-frame native writer. The default encodes in portable TypeScript. */
+  readonly encoderBackend?: "portable" | "native";
   /** Declared maximum and target plaintext block size. Defaults to 64 KiB. */
   readonly blockBytes?: 65536 | 262144 | 1048576 | 4194304;
   /** Try a bounded match search by default. Select stored to skip compression. */

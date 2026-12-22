@@ -584,6 +584,67 @@ impl Lz4Sequence {
     }
 }
 
+/// An independent modern LZ4 writer with disposed-state detection.
+#[napi]
+pub struct Lz4Writer {
+    inner: Option<opfs_core::lz4::binding::StreamingEncoder>,
+}
+
+#[napi]
+impl Lz4Writer {
+    /// Open with cumulative limits and a validated descriptor.
+    #[napi(constructor)]
+    pub fn new(input: f64, output: f64, block_bytes: f64, blocks: f64, flags: f64, size: f64) -> napi::Result<Self> {
+        let open = || {
+            opfs_core::lz4::binding::StreamingEncoder::new(
+                native_u32(input)?,
+                native_u32(output)?,
+                native_u32(block_bytes)?,
+                native_u32(blocks)?,
+                native_u32(flags)?,
+                native_u32(size)?,
+            )
+        };
+        open()
+            .map(|state| Self { inner: Some(state) })
+            .map_err(|status| napi::Error::from_reason(format!("LZ4 writer refused limits ({status})")))
+    }
+
+    /// Encode an immutable, non-shared source span, returning an owned output prefix.
+    #[napi]
+    pub fn step(
+        &mut self,
+        #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+        offset: f64,
+        length: f64,
+        capacity: f64,
+        final_input: bool,
+    ) -> napi::Result<Lz4FrameStep> {
+        let source = borrow_array_buffer(source)?;
+        let result = (|| {
+            let span = buffer_extent(&source, offset, length)?;
+            let capacity = native_u32(capacity)?;
+            let (status, receipt, bytes) = self.inner.as_mut().ok_or(-1)?.step(span, capacity, final_input)?;
+            Ok(Lz4FrameStep {
+                status,
+                receipt: Uint8Array::new(receipt.to_vec()),
+                bytes: Uint8Array::new(bytes.to_vec()),
+            })
+        })();
+        Ok(result.unwrap_or_else(|status| Lz4FrameStep {
+            status,
+            receipt: Uint8Array::new(Vec::new()),
+            bytes: Uint8Array::new(Vec::new()),
+        }))
+    }
+
+    /// Release the owned scratch. Closing twice is harmless.
+    #[napi]
+    pub fn close(&mut self) {
+        self.inner = None;
+    }
+}
+
 /// An independent DEFLATE encoder. The adapter closes its state explicitly on disposal.
 #[napi]
 pub struct DeflateEncoder {

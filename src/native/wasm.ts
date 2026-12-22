@@ -49,14 +49,18 @@ import {
   admitLz4FrameStep,
   admitLz4Grant,
   admitLz4Sequence,
+  admitLz4Writer,
   type CreateLz4FrameDecoder,
   type CreateLz4SequenceSession,
+  type CreateLz4Writer,
   lz4FrameOffer,
   lz4FrameOfferBytes,
   lz4FrameReceiptBytes,
   lz4FrameStep,
   lz4SequenceOffer,
   lz4SequenceOfferBytes,
+  lz4WriteReceiptBytes,
+  lz4WriteStep,
 } from "./lz4.ts";
 import { admitXz, checkXzStatus } from "./xz.ts";
 import {
@@ -159,6 +163,23 @@ interface ExportsType {
     capacity: number,
     final: number,
     grant: number,
+    receipt: number,
+  ): number;
+  opfs_lz4_write_open?(
+    source: number,
+    output: number,
+    blockBytes: number,
+    blocks: number,
+    flags: number,
+    size: number,
+  ): number;
+  opfs_lz4_write_step?(
+    handle: number,
+    input: number,
+    length: number,
+    output: number,
+    capacity: number,
+    final: number,
     receipt: number,
   ): number;
   opfs_lz4_measure(pointer: number, length: number, history: number, maximum: number): number;
@@ -565,10 +586,54 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     return sequence;
   });
 
+  const openLz4Writer = exports.opfs_lz4_write_open;
+  const stepLz4Writer = exports.opfs_lz4_write_step;
+  const createLz4Writer: CreateLz4Writer | undefined = openLz4Writer && stepLz4Writer && ((limits) => {
+    live();
+    const handle = openLz4Writer(...admitLz4Writer(limits)) >>> 0;
+    const { shut } = state(handle, 0);
+    let closed = false;
+    const writer: ReturnType<CreateLz4Writer> = {
+      step(input, capacity, final) {
+        live();
+        if (closed) throw new TypeError("The LZ4 writer is closed.");
+        const bytes = admitLz4FrameStep(input, capacity, final);
+        return call([bytes], capacity + lz4WriteReceiptBytes, ([pointer], target) => {
+          const code = stepLz4Writer(
+            handle,
+            pointer!,
+            bytes.length,
+            target,
+            capacity,
+            Number(final),
+            target + capacity,
+          );
+          const memory = exports.memory.buffer;
+          const receipt = new Uint8Array(memory, target + capacity, lz4WriteReceiptBytes);
+          return lz4WriteStep(
+            code,
+            receipt,
+            bytes.length,
+            capacity,
+            (written) => new Uint8Array(memory, target, written).slice(),
+          );
+        });
+      },
+      [Symbol.dispose]() {
+        closed = true;
+        collected.unregister(writer);
+        shut();
+      },
+    };
+    collected.register(writer, handle, writer);
+    return writer;
+  });
+
   return {
     backend: "wasm",
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
+    ...(createLz4Writer ? { createLz4Writer } : {}),
     ...(prepare
       ? {
         prepareDeflateBatch: (source: Uint8Array, final: boolean, first: boolean) => prepareBatch(source, final, first),

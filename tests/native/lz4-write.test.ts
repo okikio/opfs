@@ -1,0 +1,14 @@
+import { describe, it } from "node:test";
+import { openWasm, wasmDeliveries, wasmVariants } from "#harness/native.ts";
+import { lz4WriteEquivalence } from "./lz4-write.ts";
+
+describe("native LZ4 writers in private Wasm", () => {
+  for (const delivery of wasmDeliveries) {
+    for (const variant of wasmVariants) {
+      it(`matches exact TypeScript writer bytes through ${delivery} ${variant} Wasm`, async () => {
+        using native = await openWasm(delivery, variant);
+        await lz4WriteEquivalence(native);
+      });
+    }
+  }
+});

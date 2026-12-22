@@ -1,7 +1,7 @@
 /** Admission and receipt parsing shared by the LZ4 frame adapters. @module */
 import { isBytes, toView } from "../bytes.ts";
 import { blockError, LZ4_BLOCK_MAXIMUM } from "../codec/lz4/block.ts";
-import type { Lz4HeaderType } from "../codec/lz4/types.ts";
+import type { Lz4EncoderOptionsType, Lz4HeaderType } from "../codec/lz4/types.ts";
 import { FormatError } from "../format/error.ts";
 import { LZ4_STATUS_BASE } from "./types.ts";
 
@@ -268,4 +268,97 @@ function assertStatus(code: number): void {
   if (code === -12) throw new FormatError("checksum-mismatch", "LZ4 frame checksum failed.");
   if (code === -13) throw new FormatError("unsupported-profile", "Unsupported LZ4 frame profile or trailing input.");
   if (code < 0) throw new TypeError("The LZ4 frame is closed or refused the supplied span.");
+}
+
+/** Descriptor and cumulative limits for the native independent-block writer. */
+export type Lz4WriterLimitsType = Pick<
+  Lz4EncoderOptionsType,
+  | "strategy"
+  | "blockBytes"
+  | "blockChecksum"
+  | "contentChecksum"
+  | "contentSize"
+  | "maxSourceBytes"
+  | "maxDecodedBytes"
+  | "maxOutputBytes"
+  | "maxBlocks"
+>;
+
+/** A successful span and cumulative work from the native writer. */
+export interface Lz4WriteStepType {
+  readonly read: number;
+  readonly bytes: Uint8Array;
+  readonly status: "input" | "output" | "done";
+  readonly inputBytes: number;
+  readonly outputBytes: number;
+  readonly compressedBlocks: number;
+  readonly storedBlocks: number;
+}
+
+/** An owned writer. Keep the final flag when resubmitting an unconsumed suffix. */
+export interface Lz4WriterSessionType extends Disposable {
+  step(input: Uint8Array, capacity: number, final: boolean): Lz4WriteStepType;
+}
+
+export type CreateLz4Writer = (limits?: Lz4WriterLimitsType) => Lz4WriterSessionType;
+
+export const lz4WriteReceiptBytes = 24;
+
+/** Convert writer options into the fixed C ABI arguments, without truncating counts. */
+export function admitLz4Writer(limits: Lz4WriterLimitsType = {}) {
+  const {
+    blockBytes = 65536,
+    strategy = "fast",
+    blockChecksum = true,
+    contentChecksum = true,
+    contentSize,
+    maxBlocks = 100000,
+    maxOutputBytes = 64 * 1024 * 1024,
+  } = limits;
+  const maxInput = Math.min(limits.maxSourceBytes ?? 64 * 1024 * 1024, limits.maxDecodedBytes ?? 64 * 1024 * 1024);
+  if (
+    [maxInput, maxOutputBytes, maxBlocks, contentSize ?? 0].some((n) =>
+      !Number.isInteger(n) || n < 0 || n > 0xffff_ffff
+    ) ||
+    ![65536, 262144, 1048576, LZ4_BLOCK_MAXIMUM].includes(blockBytes)
+  ) throw new RangeError("Invalid native LZ4 writer limit.");
+  if (
+    (strategy !== "fast" && strategy !== "stored") ||
+    typeof blockChecksum !== "boolean" || typeof contentChecksum !== "boolean"
+  ) {
+    throw new TypeError("Invalid native LZ4 writer options.");
+  }
+  if ((contentSize ?? 0) > maxInput || maxOutputBytes < (contentSize === undefined ? 7 : 15)) {
+    throw new FormatError("budget-exceeded", "Native LZ4 writer descriptor exceeds its work budget.");
+  }
+  const flags = Number(strategy === "fast") | Number(blockChecksum) << 1 | Number(contentChecksum) << 2 |
+    Number(contentSize !== undefined) << 3;
+  return [maxInput, maxOutputBytes, blockBytes, maxBlocks, flags, contentSize ?? 0] as const;
+}
+
+/** Validate receipt fields before copying or returning the encoded span. */
+export function lz4WriteStep(
+  code: number,
+  receipt: Uint8Array,
+  input: number,
+  capacity: number,
+  output: (length: number) => Uint8Array,
+): Lz4WriteStepType {
+  if (code === -10) throw new FormatError("budget-exceeded", "LZ4 writer exceeds its admitted work.");
+  if (code === -11) throw new FormatError("invalid-archive", "LZ4 writer refused the input length or final span.");
+  if (code < 0) throw new TypeError("The LZ4 writer is closed or refused the supplied span.");
+  const status = (["input", "output", "done"] as const)[code];
+  if (!status || receipt.length !== lz4WriteReceiptBytes) throw new TypeError("Invalid native LZ4 writer receipt.");
+  const view = new DataView(receipt.buffer, receipt.byteOffset, receipt.byteLength);
+  const read = view.getUint32(0, true);
+  const written = view.getUint32(4, true);
+  const inputBytes = view.getUint32(8, true);
+  const outputBytes = view.getUint32(12, true);
+  const compressedBlocks = view.getUint32(16, true);
+  const storedBlocks = view.getUint32(20, true);
+  if (
+    read > input || read > inputBytes || written > capacity || written > outputBytes ||
+    (status === "output" ? written !== capacity : read !== input)
+  ) throw new TypeError("Invalid native LZ4 writer progress.");
+  return { status, read, bytes: output(written), inputBytes, outputBytes, compressedBlocks, storedBlocks };
 }
