@@ -121,6 +121,12 @@ Missing stability evidence requires explicit `allowUnverifiedSource: true` and d
 
 ## Independent evidence and remaining scope
 
+Cargo's `opfs_core::xar::Header::read` validates the fixed header using the source length and the caller's TOC limits.
+Fetch `Header::toc_range`, allocate `Header::xml_bytes` bytes, and call `Header::decode_toc` with that buffer and a
+reusable 32 KiB history buffer. It validates the zlib frame and yields borrowed UTF-8 text. Cargo and WASI compare the
+complete text against the independently decoded Apple fixture. XML indexing, the heap-stored TOC digest, member reads,
+and foreign bindings are separate steps in the Rust delivery.
+
 [Fixture production](https://github.com/okikio/opfs/blob/54971ba/tests/fixtures/xar/README.md) retains seven complete
 unmodified archives: six produced by native Apple `xar 1.8dev` (stored/zlib with three SHA algorithms), plus a
 bsdtar-produced XAR. Python's independent zlib/hashlib checks every TOC/member checksum and compares each decoded file

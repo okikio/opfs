@@ -1861,6 +1861,23 @@ export const proofs: readonly ProofType[] = [
     ),
     component: true,
   },
+  {
+    id: "xar-toc-cargo",
+    records: ["archive-xar"],
+    lanes: ["cargo_scalar"],
+    component: true,
+    scope: "Apple XAR1 TOC framing, admission, and exact UTF-8 output from a native-produced archive.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "xar_toc"]],
+  },
+  ...([["scalar", "-simd128"], ["simd", "+simd128"]] as const).map(([profile, target]): ProofType => ({
+    id: `xar-toc-wasi-${profile}`,
+    records: ["archive-xar"],
+    lanes: ["wasi_host"],
+    component: true,
+    scope: `Node WASI Preview 1 executes the Apple XAR1 TOC framing checks with ${target}.`,
+    commands: [["node", "tools/catalog/wasi.ts", "alloc", "xar_toc"]],
+    env: { RUSTFLAGS: `-C target-feature=${target}` },
+  })),
   restricted(
     "cpio-ts",
     ["format-cpio", "archive-cpio"],
