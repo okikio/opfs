@@ -14,7 +14,8 @@ node tests/fixtures/snappy/check-writer.ts "$PWD/.tmp/snappy/write/read" --rust
 ```
 
 With `--rust`, the driver also obtains the Cargo writer's output, compares each complete frame with the TypeScript
-writer, and passes the Rust frames to libsnappy. Omit the flag for the TypeScript-only check.
+writer, and passes the Rust frames to libsnappy. Add `--threaded-addon` after `mise run build:native` to compare the
+same packets from a four-lane Node-API writer and decode its output with libsnappy. Both options may be used together.
 
 The corpus includes empty input, repeated patterns, noise, and sizes around raw literal, copy, and 64 KiB frame
 boundaries. The reference executable is used only for tests. The portable writer has no native runtime dependency.

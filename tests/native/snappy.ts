@@ -102,3 +102,27 @@ export async function snappyWriteEquivalence(native: Native): Promise<void> {
   padded.fill(0);
   expect(stored).toEqual(Uint8Array.of(1, 13, 0, 0, 229, 176, 138, 199, ...new TextEncoder().encode("123456789")));
 }
+
+/** Buffered native lanes must emit the same frames even with uneven input and a tight wire cap. */
+export async function snappyParallelWriteEquivalence(native: Native): Promise<void> {
+  const write = native.writeSnappyParallel?.bind(native);
+  if (!write) throw new Error("Missing threaded Snappy writer.");
+  const cases = snappyWriteCases();
+  const mixed = cases.find(({ name }) => name === "mixed")!.bytes;
+  const padded = new Uint8Array(2 * mixed.length + 17);
+  padded.set(mixed, 8);
+  padded.set(mixed, 8 + mixed.length);
+  const source = padded.subarray(8, -9);
+  for (const bytes of [cases[0]!.bytes, source]) {
+    for (const strategy of ["fast", "stored"] as const) {
+      const packets = await Array.fromAsync(writeSnappy(createByteSource(bytes), { strategy }));
+      const expected = new Uint8Array(await new Blob(packets).arrayBuffer());
+      const options = { strategy, maxChunks: packets.length, maxOutputBytes: expected.length };
+      for (const workers of [1, 2, 3, 4]) expect(write(bytes, { ...options, workers })).toEqual(expected);
+      expect(() => write(bytes, { ...options, maxOutputBytes: expected.length - 1 })).toThrow(RangeError);
+      expect(() => write(bytes, { ...options, maxChunks: packets.length - 1 })).toThrow();
+    }
+  }
+  expect(() => write(source, { workers: 0 })).toThrow(RangeError);
+  expect(() => write(source, { workers: 5 })).toThrow(RangeError);
+}

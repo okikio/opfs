@@ -1674,7 +1674,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["native_threads", "native_simd_threads", "c_abi", "napi_rs"],
     component: true,
     scope:
-      "Bounded complete-frame reads test disjoint output, serial parity and ordered CRC failure through the Cargo thread feature, C ABI and Node-API. The SIMD-enabled Cargo run uses the same frame and lane ordering with target-specific repeat copies.",
+      "Bounded native Snappy reads and writes exercise Cargo threads, C ABI and Node-API. Tests check ordered read failures, exact serial writer parity at one to four lanes, and destination preservation after a refused frame.",
     commands: [
       ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "threads", "snappy_parallel"],
       ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "threads,native-simd", "snappy_parallel"],
@@ -1684,7 +1684,7 @@ export const proofs: readonly ProofType[] = [
         "node",
         "--experimental-ffi",
         "--test",
-        "--test-name-pattern=reads threaded Snappy",
+        "--test-name-pattern=threaded Snappy",
         "tests/native/addon.native.test.ts",
         "tests/native/ffi.native.test.ts",
       ],

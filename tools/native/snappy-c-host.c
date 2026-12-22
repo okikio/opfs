@@ -53,6 +53,18 @@ int main(int argc, char **argv) {
     const uint8_t check[] = {1, 13, 0, 0, 229, 176, 138, 199, '1','2','3','4','5','6','7','8','9'};
     assert(opfs_snappy_write_chunk(1, complete + 65536, 9, packet, 17) == 17);
     assert(memcmp(packet, check, sizeof check) == 0);
-    puts("Snappy C ABI verified reads, native threaded frames, and bounded writes");
+    uint8_t full[65572];
+    memset(full, 0xa5, sizeof full);
+    assert(opfs_snappy_write_parallel(0, complete, 65545, full, 3114, 3, 4) == OPFS_SNAPPY_RANGE);
+    assert(opfs_snappy_write_parallel(0, complete, 65545, full, 3115, 2, 4) == OPFS_SNAPPY_LIMIT);
+    for (size_t i = 0; i < sizeof full; ++i) assert(full[i] == 0xa5);
+    assert(opfs_snappy_write_parallel(0, complete, 65545, full, 3115, 3, 4) == 3115);
+    assert(memcmp(full, frame, 3098) == 0 && memcmp(full + 3098, check, sizeof check) == 0);
+    assert(full[3115] == 0xa5);
+    assert(opfs_snappy_write_parallel(1, complete, 65545, full, 65571, 3, 2) == 65571 && full[65571] == 0xa5);
+    assert(memcmp(full + 18, complete, 65536) == 0);
+    assert(opfs_snappy_write_parallel(1, NULL, 0, full, 10, 1, 1) == 10);
+    assert(memcmp(full, frame, 10) == 0);
+    puts("Snappy C ABI verified reads, bounded packets, and threaded frames");
     return 0;
 }

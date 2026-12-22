@@ -261,5 +261,28 @@ includes admission, allocation, CRC32C, thread startup, and joining. Run it with
 after building the addon. Byte equivalence and failure tests run separately. The raw block tests compare repeated
 matches with byte-by-byte expansion across offsets and tails. The frame tests compare CRC32C with a bitwise oracle.
 
+## Write a complete buffered frame on native threads
+
+Use `encode_frame_parallel` from Cargo or `native.writeSnappyParallel` from TypeScript when the whole plaintext is
+available. The Node-API addon exposes the writer on threaded builds. Open FFI with `{ snappyWriteParallel: true }` for
+the matching C ABI.
+
+```ts
+import { createFfiNative, type FfiHostType } from "@okikio/opfs/native/ffi";
+
+export function compress(path: string, host: FfiHostType, plain: Uint8Array): Uint8Array {
+  using native = createFfiNative(path, host, { snappyWriteParallel: true });
+  const write = native.writeSnappyParallel;
+  if (!write) throw new TypeError("The native library has no threaded Snappy writer.");
+  return write(plain, { workers: 4, maxOutputBytes: 16 * 1024 * 1024 });
+}
+```
+
+Use one to four lanes and `strategy: "stored"` to skip match search. `maxChunks` counts the identifier, and
+`maxOutputBytes` includes the entire wire frame. Each lane uses a private scratch area and a disjoint part of staging
+bounded by the stored-frame size. The call joins all started lanes, then publishes the exact frame in input order. A
+capacity or budget failure preserves the caller's destination. Run
+`BENCH_NATIVE=1 node --experimental-ffi bench/native/snappy-write.bench.ts` to compare one, two and four lanes.
+
 [Snappy framing format](https://github.com/google/snappy/blob/1.2.2/framing_format.txt) ·
 [Raw Snappy format](https://github.com/google/snappy/blob/1.2.2/format_description.txt)

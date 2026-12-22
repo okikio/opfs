@@ -122,3 +122,30 @@ pub fn read_parallel(source: &[u8], capacity: u32, chunks: u32, workers: u32) ->
     plan.decode(&mut output).map_err(status_parallel)?;
     Ok(output)
 }
+
+/// Encode a complete frame privately so a foreign caller publishes only success.
+/// # Errors
+/// Enforces the binding limits, strategy, capacity, Worker count and lane status.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub fn write_parallel(strategy: u32, source: &[u8], capacity: u32, chunks: u32, workers: u32) -> Result<Vec<u8>, i32> {
+    use super::{ParallelWriteError, WriteLimits, WriteStrategy, write_parallel::encode_owned};
+    if source.len() > MAX_FRAME || capacity as usize > MAX_FRAME || chunks > MAX_CHUNKS {
+        return Err(LIMIT);
+    }
+    let strategy = match strategy {
+        0 => WriteStrategy::Fast,
+        1 => WriteStrategy::Stored,
+        _ => return Err(FORMAT),
+    };
+    let limits = WriteLimits {
+        plain_bytes: MAX_FRAME,
+        wire_bytes: MAX_FRAME,
+        chunks: chunks as usize,
+    };
+    encode_owned(source, capacity as usize, limits, strategy, workers as usize).map_err(|error| match error {
+        ParallelWriteError::Workers => RANGE,
+        ParallelWriteError::Frame(error) => status(error),
+        ParallelWriteError::Spawn(_) => SPAWN,
+        ParallelWriteError::Panic(_) => PANIC,
+    })
+}

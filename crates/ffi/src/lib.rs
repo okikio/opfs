@@ -1404,6 +1404,41 @@ pub unsafe extern "C" fn opfs_snappy_read_parallel(
     })
 }
 
+/// Write one complete Snappy frame using scoped native lanes. Returns the written extent.
+/// Failure preserves the destination.
+///
+/// # Safety
+/// Nonempty pointers describe live, disjoint regions of the given widths. The source is immutable for the call
+/// and the destination is exclusively owned until all scoped lanes are joined.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_snappy_write_parallel(
+    strategy: u32,
+    source: *const u8,
+    source_len: usize,
+    destination: *mut u8,
+    capacity: u32,
+    chunks: u32,
+    workers: u32,
+) -> i32 {
+    guard(|| {
+        use opfs_core::snappy::binding;
+        if source_len > binding::MAX_FRAME || capacity as usize > binding::MAX_FRAME {
+            return binding::LIMIT;
+        }
+        let (Some(source), false) = (input(source, source_len), capacity != 0 && destination.is_null()) else {
+            return RANGE;
+        };
+        let frame = match binding::write_parallel(strategy, source, capacity, chunks, workers) {
+            Ok(frame) => frame,
+            Err(error) => return error,
+        };
+        // SAFETY: successful admission proves the separate destination holds the complete staged frame.
+        unsafe { std::ptr::copy_nonoverlapping(frame.as_ptr(), destination, frame.len()) };
+        frame.len() as i32
+    })
+}
+
 /// Reads an exact verified BinHex fork range into caller-owned memory.
 ///
 /// Nonnegative results follow `opfs_core::binhex::binding::status`. Errors leave

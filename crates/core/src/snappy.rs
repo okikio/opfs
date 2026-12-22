@@ -13,6 +13,10 @@ use crc::masked_crc;
 pub use encode::Encoder;
 pub use write::{STREAM_IDENTIFIER, WriteLimits, Writer, write_chunk};
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+mod write_parallel;
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub use write_parallel::{ParallelWriteError, WriteStrategy, encode_frame_parallel};
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 mod parallel;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 pub use parallel::{ParallelError, decode_frame_parallel};

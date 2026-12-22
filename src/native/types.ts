@@ -15,7 +15,7 @@ import type {
   ReadBzipParallel,
   WriteBzipParallel,
 } from "./bzip.ts";
-import type { SnappyChunkRead, SnappyChunkWrite, SnappyParallelRead } from "./snappy.ts";
+import type { SnappyChunkRead, SnappyChunkWrite, SnappyParallelRead, SnappyParallelWrite } from "./snappy.ts";
 import type {
   CreateDeflateDecoder,
   CreateDeflateEncoder,
@@ -218,6 +218,8 @@ export interface Native {
   readonly writeSnappyChunk?: SnappyChunkWrite;
   /** Verifies one complete Snappy frame with scoped native lanes. */
   readonly readSnappyParallel?: SnappyParallelRead;
+  /** Writes a complete owned Snappy frame with scoped native lanes. */
+  readonly writeSnappyParallel?: SnappyParallelWrite;
   /** Admits a known-size S3 multipart transfer from a 27-byte frame into a 12-byte plan. */
   readonly planS3Multipart?: (frame: Uint8Array<ArrayBuffer>, result: Uint8Array<ArrayBuffer>) => number;
   /** Opens a bounded raw, zlib or gzip streaming decoder. */

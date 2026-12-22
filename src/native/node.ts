@@ -86,12 +86,14 @@ import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import {
   admitSnappyChunk,
   admitSnappyParallel,
+  admitSnappyParallelWrite,
   admitSnappyWrite,
   checkSnappyChunk,
   checkSnappyWrite,
   type SnappyChunkRead,
   type SnappyChunkWrite,
   type SnappyParallelRead,
+  type SnappyParallelWrite,
 } from "./snappy.ts";
 import {
   admitLegacyLz4ParallelWriter,
@@ -283,6 +285,15 @@ export interface NodeAddon {
     capacity: number,
     workers: number,
   ): Uint8Array;
+  snappyWriteParallel?(
+    strategy: number,
+    source: ArrayBuffer,
+    offset: number,
+    size: number,
+    capacity: number,
+    chunks: number,
+    workers: number,
+  ): { bytes: Uint8Array; status: number };
   snappyReadParallel?(
     source: ArrayBuffer,
     offset: number,
@@ -898,9 +909,28 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     return result.bytes;
   });
 
+  const snappyWriteParallel = addon.snappyWriteParallel?.bind(addon);
+  const writeSnappyParallel: SnappyParallelWrite | undefined = snappyWriteParallel && ((source, options) => {
+    const { bytes, capacity, maxChunks, workers, mode } = admitSnappyParallelWrite(source, options);
+    const input = toRequestBytes(bytes);
+    const result = snappyWriteParallel(
+      mode,
+      input.buffer,
+      input.byteOffset,
+      input.byteLength,
+      capacity,
+      maxChunks,
+      workers,
+    );
+    checkSnappyWrite(result.status === 0 ? result.bytes.length : result.status, capacity, 10);
+    if (result.status !== 0) throw new TypeError("Invalid native Snappy write status.");
+    return toRequestBytes(result.bytes);
+  });
+
   return {
     backend: "node",
     ...(readSnappyParallel ? { readSnappyParallel } : {}),
+    ...(writeSnappyParallel ? { writeSnappyParallel } : {}),
     ...(readSnappyChunk ? { readSnappyChunk } : {}),
     ...(writeSnappyChunk ? { writeSnappyChunk } : {}),
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),

@@ -5,7 +5,7 @@ use super::{CHUNK_BYTES, Encoder, Error, masked_crc};
 /// The first packet of every Snappy framed stream. It also represents empty input.
 pub const STREAM_IDENTIFIER: &[u8; 10] = b"\xff\x06\x00\x00sNaPpY";
 
-const HEADER_BYTES: usize = 8;
+pub(super) const HEADER_BYTES: usize = 8;
 
 /// Work ceilings for one complete framed write.
 #[derive(Clone, Copy, Debug)]

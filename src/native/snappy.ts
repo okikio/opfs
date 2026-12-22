@@ -82,10 +82,40 @@ export function admitSnappyWrite(strategy: "fast" | "stored", source: Uint8Array
 }
 
 /** Admit the foreign result before using it to size a view or copy. */
-export function checkSnappyWrite(written: number, capacity: number): void {
-  if (written === -2) throw new RangeError("Snappy packet exceeds the output capacity.");
+export function checkSnappyWrite(written: number, capacity: number, minimum = 9): void {
+  if (written === -2) throw new RangeError("Snappy write exceeded the output capacity.");
   if (written < 0) checkSnappyChunk(written);
-  if (!Number.isInteger(written) || written < 9 || written > capacity) {
-    throw new TypeError("Invalid native Snappy packet width.");
+  if (!Number.isInteger(written) || written < minimum || written > capacity) {
+    throw new TypeError("Invalid native Snappy wire width.");
   }
+}
+
+/** Limits for one complete native Snappy frame write. Output bytes include all framing. */
+export interface SnappyParallelWriteOptionsType extends SnappyParallelOptionsType {
+  /** Wire bytes including the identifier and CRCs. Defaults to 16 MiB, with a 64 MiB hard limit. */
+  readonly maxOutputBytes?: number;
+  /** All emitted packets including the identifier. Defaults to 4096, with a limit of 65536. */
+  readonly maxChunks?: number;
+  /** Fast compresses chunks when smaller. Stored only adds framing and CRCs. */
+  readonly strategy?: "fast" | "stored";
+}
+
+/** Write a complete buffered frame and join its native lanes before returning owned bytes. */
+export type SnappyParallelWrite = (
+  source: Uint8Array,
+  options?: SnappyParallelWriteOptionsType,
+) => Uint8Array<ArrayBuffer>;
+
+export function admitSnappyParallelWrite(source: Uint8Array, options: SnappyParallelWriteOptionsType = {}) {
+  const { strategy = "fast" } = options;
+  if (strategy !== "fast" && strategy !== "stored") throw new TypeError("Invalid Snappy write strategy.");
+  const { bytes, maxOutputBytes, maxChunks, workers } = admitSnappyParallel(source, options);
+  const storedWidth = 10 + bytes.length + 8 * Math.ceil(bytes.length / snappyChunkBytes);
+  return {
+    bytes,
+    capacity: Math.min(maxOutputBytes, storedWidth),
+    maxChunks,
+    workers,
+    mode: strategy === "fast" ? 0 : 1,
+  };
 }

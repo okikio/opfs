@@ -421,3 +421,66 @@ fn snappy_writer_interop_payloads() {
         }
     }
 }
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[test]
+fn snappy_parallel_writer_matches_serial_at_every_lane_count() {
+    let mut cases = snappy_writer_cases();
+    // Exercise unequal lane widths, both packed and stored packets, and a short tail.
+    let plain = cases.iter().find(|(name, _)| name == "mixed").unwrap().1.repeat(3);
+    cases.push(("unequal-lanes".into(), plain));
+    for (name, plain) in cases {
+        for strategy in [WriteStrategy::Fast, WriteStrategy::Stored] {
+            let expected = snappy_writer_wire(&plain, strategy == WriteStrategy::Fast);
+            for workers in 1..=4 {
+                let mut out = vec![0xa5; expected.len() + 1];
+                let length =
+                    encode_frame_parallel(&plain, &mut out, WriteLimits::default(), strategy, workers).unwrap();
+                assert_eq!(length, expected.len(), "{name}, {strategy:?}, {workers} lanes");
+                assert_eq!(&out[..length], expected, "{name}, {strategy:?}, {workers} lanes");
+                assert_eq!(out[length], 0xa5);
+            }
+        }
+    }
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[test]
+fn snappy_parallel_writer_refuses_budgets_without_publishing_a_prefix() {
+    let plain = b"opfs".repeat(3 * CHUNK_BYTES / 4);
+    let expected = snappy_writer_wire(&plain, true);
+    let mut output = vec![0xa5; expected.len()];
+    let strategy = WriteStrategy::Fast;
+    let default = WriteLimits::default();
+
+    assert_eq!(
+        encode_frame_parallel(&plain, &mut output, default, strategy, 5),
+        Err(ParallelWriteError::Workers)
+    );
+    for limits in [
+        WriteLimits {
+            plain_bytes: plain.len() - 1,
+            ..default
+        },
+        WriteLimits {
+            wire_bytes: expected.len() - 1,
+            ..default
+        },
+        WriteLimits { chunks: 3, ..default },
+    ] {
+        assert_eq!(
+            encode_frame_parallel(&plain, &mut output, limits, strategy, 4),
+            Err(ParallelWriteError::Frame(Error::Limit))
+        );
+    }
+    assert_eq!(
+        encode_frame_parallel(&plain, &mut output[..expected.len() - 1], default, strategy, 3),
+        Err(ParallelWriteError::Frame(Error::Capacity))
+    );
+    assert!(output.iter().all(|&byte| byte == 0xa5));
+    assert_eq!(
+        encode_frame_parallel(&plain, &mut output, default, strategy, 4),
+        Ok(expected.len())
+    );
+    assert_eq!(output, expected);
+}

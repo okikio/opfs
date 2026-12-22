@@ -49,3 +49,6 @@ Pass `{ native }` to `writeSnappy` to use the Node-API, C ABI or private Wasm pa
 
 Use `writeSnappyWorkers` for portable or private Wasm encoding in dedicated Workers. For shared Wasm use
 `writeSharedSnappy`. Both publish packets in source order and retire their Workers when the frame finishes or stops.
+
+Use `writeSnappyParallel` to encode a complete buffered frame with up to four native lanes. Open FFI with
+`{ snappyWriteParallel: true }`. The call joins the lanes and returns the frame only after all budgets pass.

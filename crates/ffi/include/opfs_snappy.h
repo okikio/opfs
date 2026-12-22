@@ -52,6 +52,19 @@ int32_t opfs_snappy_read_parallel(
     uint32_t chunks, uint32_t workers
 );
 
+/*
+ * Present on native builds with threads. Writes a complete Snappy frame,
+ * including its identifier. Strategy 0 uses match search; 1 stores plaintext.
+ * Header count includes the identifier. Workers must be in 1..4.
+ * Source and capacity may each be at most 64 MiB. Empty source may be NULL.
+ * The destination is caller-owned and disjoint. Returns the written width
+ * after joining every started lane, or a negative status without changing it.
+ */
+int32_t opfs_snappy_write_parallel(
+    uint32_t strategy, const uint8_t *source, size_t source_len, uint8_t *destination,
+    uint32_t capacity, uint32_t chunks, uint32_t workers
+);
+
 #ifdef __cplusplus
 }
 #endif

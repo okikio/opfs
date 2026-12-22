@@ -37,7 +37,12 @@ import {
   zlibDictionaryWriteEquivalence,
 } from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
-import { snappyEquivalence, snappyParallelEquivalence, snappyWriteEquivalence } from "#tests/native/snappy.ts";
+import {
+  snappyEquivalence,
+  snappyParallelEquivalence,
+  snappyParallelWriteEquivalence,
+  snappyWriteEquivalence,
+} from "#tests/native/snappy.ts";
 import {
   xarAtEquivalence,
   xarAttributeEquivalence,
@@ -370,6 +375,18 @@ describe("Node-API addon kernels", () => {
     expect(() => raw(0, new SharedArrayBuffer(1) as unknown as ArrayBuffer, 0, 1)).toThrow("ArrayBuffer");
     const { snappyWriteChunk: _, ...older } = binding;
     expect(createNodeNative(older).writeSnappyChunk).toBeUndefined();
+  });
+
+  it("writes threaded Snappy frames through addon", async () => {
+    const binding = addon();
+    await snappyParallelWriteEquivalence(createNodeNative(binding));
+    const raw = binding.snappyWriteParallel!;
+    expect(raw(2, new ArrayBuffer(1), 0, 1, 32, 8, 2)).toMatchObject({ status: -11, bytes: new Uint8Array() });
+    expect(raw(0, new ArrayBuffer(1), 1, 1, 32, 8, 2).status).toBe(-2);
+    expect(raw(0, new ArrayBuffer(1), 0, 1, 32, 8, 1.5).status).toBe(-2);
+    expect(() => raw(0, new SharedArrayBuffer(1) as unknown as ArrayBuffer, 0, 1, 32, 8, 2)).toThrow("ArrayBuffer");
+    const { snappyWriteParallel: _, ...older } = binding;
+    expect(createNodeNative(older).writeSnappyParallel).toBeUndefined();
   });
 
   it("reads a verified BinHex fork through the addon", async () => {
