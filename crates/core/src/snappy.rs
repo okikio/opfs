@@ -5,11 +5,15 @@ use core::ops::Range;
 #[cfg(feature = "alloc")]
 pub mod binding;
 mod block;
+mod crc;
 pub use block::{block_size, decode_block};
+use crc::masked_crc;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 mod parallel;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 pub use parallel::{ParallelError, decode_frame_parallel};
+
+mod repeat;
 
 #[cfg(test)]
 mod tests;
@@ -219,32 +223,4 @@ impl<'a> ChunkData<'a> {
         }
         Ok(())
     }
-}
-
-const CRC_TABLE: [u32; 256] = crc_table();
-
-const fn crc_table() -> [u32; 256] {
-    let mut table = [0; 256];
-    let mut index = 0;
-    while index < table.len() {
-        let mut state = index as u32;
-        let mut bit = 0;
-        while bit < 8 {
-            state = (state >> 1) ^ (0x82f6_3b78 & 0u32.wrapping_sub(state & 1));
-            bit += 1;
-        }
-        table[index] = state;
-        index += 1;
-    }
-    table
-}
-
-/// Mask the finalized Castagnoli checksum using the framing format's wrapping addition.
-fn masked_crc(bytes: &[u8]) -> u32 {
-    let mut state = u32::MAX;
-    for &byte in bytes {
-        let index = ((state as u8) ^ byte) as usize;
-        state = (state >> 8) ^ CRC_TABLE[index];
-    }
-    (!state).rotate_right(15).wrapping_add(0xa282_ead8)
 }

@@ -43,7 +43,12 @@ terminal marker, so a clean end at a chunk boundary cannot establish whether any
 
 `opfs_core::snappy::decode_block` is the separate raw decoder for container formats that carry their own framing. It
 checks the exact size and tag extents. The caller supplies any container-specific integrity check before publishing its
-output. The selected native Cargo and WASI profiles reuse the scalar algorithm.
+output. Builds with NEON, SSE2, or Wasm SIMD accelerate long matches that repeat a 1-, 2-, 4-, 8-, or 16-byte sequence.
+The scalar path handles all other matches and remains available without SIMD.
+
+The frame checksum uses hardware CRC32C when a native build enables the `native-simd` Cargo feature and targets AArch64
+with CRC or x86-64 with SSE4.2. Other builds, including Wasm SIMD, use the same portable checksum over eight-byte groups
+and a byte tail. CPU features are selected at build time.
 
 ## Use the Rust chunk decoder from TypeScript
 
@@ -138,8 +143,8 @@ preserves the caller's destination if the frame fails.
 
 The native benchmark uses Mitata to compare one, two, and four lanes on one fixture and 64 concatenated copies. It
 includes admission, allocation, CRC32C, thread startup, and joining. Run it with `node bench/native/snappy.bench.ts`
-after building the addon. Byte equivalence and failure tests run separately. Snappy-specific SIMD acceleration remains
-open.
+after building the addon. Byte equivalence and failure tests run separately. The raw block tests compare repeated
+matches with byte-by-byte expansion across offsets and tails. The frame tests compare CRC32C with a bitwise oracle.
 
 [Snappy framing format](https://github.com/google/snappy/blob/1.2.2/framing_format.txt) ·
 [Raw Snappy format](https://github.com/google/snappy/blob/1.2.2/format_description.txt)

@@ -210,3 +210,61 @@ fn snappy_parallel_preflights_budgets_and_reports_first_bad_chunk() {
         );
     }
 }
+
+#[test]
+fn snappy_checksum_matches_bitwise_oracle_across_lengths_and_alignments() {
+    let mut bytes = [0; 128];
+    for (index, byte) in bytes.iter_mut().enumerate() {
+        *byte = (index as u8).wrapping_mul(137).wrapping_add(91);
+    }
+    for start in 0..16 {
+        for width in 0..=97 {
+            let input = &bytes[start..start + width];
+            let mut state = u32::MAX;
+            for &byte in input {
+                state ^= u32::from(byte);
+                for _ in 0..8 {
+                    state = if state & 1 == 1 {
+                        (state >> 1) ^ 0x82f6_3b78
+                    } else {
+                        state >> 1
+                    };
+                }
+            }
+            assert_eq!(masked_crc(input), (!state).rotate_right(15).wrapping_add(0xa282_ead8));
+        }
+    }
+}
+
+#[test]
+fn snappy_repeat_copies_match_a_history_oracle_across_tails_and_alignments() {
+    for distance in 1..=32 {
+        for length in 1..=64 {
+            let history_len = distance + 3;
+            let decoded = history_len + length;
+            let mut wire = [0u8; 40];
+            wire[0] = decoded as u8;
+            wire[1] = ((history_len - 1) << 2) as u8;
+            for (index, byte) in wire[2..2 + history_len].iter_mut().enumerate() {
+                *byte = (index as u8).wrapping_mul(137).wrapping_add(91);
+            }
+            let copy = 2 + history_len;
+            wire[copy] = (((length - 1) << 2) | 2) as u8;
+            wire[copy + 1] = distance as u8;
+            for alignment in 0..16 {
+                let mut output = [0xa5; 116];
+                let end = alignment + decoded;
+                assert_eq!(
+                    decode_block(&wire[..copy + 3], &mut output[alignment..end]),
+                    Ok(decoded)
+                );
+                assert_eq!(&output[alignment..alignment + history_len], &wire[2..copy]);
+                for index in 0..length {
+                    assert_eq!(output[alignment + history_len + index], wire[5 + (index % distance)]);
+                }
+                assert!(output[..alignment].iter().all(|&byte| byte == 0xa5));
+                assert!(output[end..].iter().all(|&byte| byte == 0xa5));
+            }
+        }
+    }
+}

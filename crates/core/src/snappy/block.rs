@@ -58,14 +58,16 @@ pub(super) fn decode_payload(mut input: &[u8], output: &mut [u8]) -> Result<(), 
         if length > output.len() - written {
             return Err(Error::Size);
         }
-        // Seed at most one repeat from existing history. Each following copy can double the initialized window.
-        let copied = distance.min(length);
-        output.copy_within(written - distance..written - distance + copied, written);
-        let mut copied = copied;
-        while copied < length {
-            let next = copied.min(length - copied);
-            output.copy_within(written..written + next, written + copied);
-            copied += next;
+        let (history, tail) = output.split_at_mut(written);
+        if !super::repeat::fill(history, &mut tail[..length], distance) {
+            // Seed at most one repeat from history. Each following copy can double the initialized window.
+            let mut copied = distance.min(length);
+            tail[..copied].copy_from_slice(&history[written - distance..written - distance + copied]);
+            while copied < length {
+                let next = copied.min(length - copied);
+                tail.copy_within(..next, copied);
+                copied += next;
+            }
         }
         written += length;
     }

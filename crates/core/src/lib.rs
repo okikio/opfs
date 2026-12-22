@@ -48,16 +48,16 @@ pub mod xz;
 use sha2::Digest;
 
 /// Eight slice-by-8 CRC-32 tables. Table 0 is the byte table; table `k` advances `k` more zero bytes.
-const CRC32_TABLES: [[u32; 256]; 8] = crc32_tables();
+const CRC32_TABLES: [[u32; 256]; 8] = crc32_tables(0xedb8_8320);
 
-const fn crc32_tables() -> [[u32; 256]; 8] {
+const fn crc32_tables(polynomial: u32) -> [[u32; 256]; 8] {
     let mut tables = [[0u32; 256]; 8];
     let mut value = 0;
     while value < 256 {
         let mut state = value as u32;
         let mut bit = 0;
         while bit < 8 {
-            state = (state >> 1) ^ (0xedb8_8320 & 0u32.wrapping_sub(state & 1));
+            state = (state >> 1) ^ (polynomial & 0u32.wrapping_sub(state & 1));
             bit += 1;
         }
         tables[0][value] = state;
@@ -82,7 +82,12 @@ const fn crc32_tables() -> [[u32; 256]; 8] {
 /// across many chunks, as `crc32` in `src/hash.ts` does.
 #[must_use]
 pub fn crc32(bytes: &[u8], state: u32) -> u32 {
-    let t = &CRC32_TABLES;
+    crc32_slices(bytes, state, &CRC32_TABLES)
+}
+
+/// The reflected CRC-32 kernels share the slicing loop and select their own polynomial at compile time.
+#[inline]
+fn crc32_slices(bytes: &[u8], state: u32, t: &[[u32; 256]; 8]) -> u32 {
     let mut crc = state;
     let mut chunks = bytes.chunks_exact(8);
     for chunk in &mut chunks {

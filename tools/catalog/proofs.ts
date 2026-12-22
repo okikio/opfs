@@ -1664,7 +1664,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["native_threads", "native_simd_threads", "c_abi", "napi_rs"],
     component: true,
     scope:
-      "Bounded complete-frame reads test disjoint output, serial parity and ordered CRC failure through the Cargo thread feature, C ABI and Node-API. The SIMD-enabled Cargo run verifies compatibility with that feature set; the Snappy decoder itself is scalar.",
+      "Bounded complete-frame reads test disjoint output, serial parity and ordered CRC failure through the Cargo thread feature, C ABI and Node-API. The SIMD-enabled Cargo run uses the same frame and lane ordering with target-specific repeat copies.",
     commands: [
       ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "threads", "snappy_parallel"],
       ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "threads,native-simd", "snappy_parallel"],
@@ -1679,6 +1679,27 @@ export const proofs: readonly ProofType[] = [
         "tests/native/ffi.native.test.ts",
       ],
     ],
+  },
+  {
+    id: "snappy-native-simd",
+    records: ["codec-snappy-framed", "compression-snappy"],
+    lanes: ["native_simd", "native_simd_threads"],
+    component: true,
+    scope:
+      "Cargo checks short repeating copies with an independent byte-history oracle across offsets and tails, and CRC32C with a bitwise oracle. Native builds use NEON or SSE2 for supported repeats and hardware CRC32C when the target enables it.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "threads,native-simd", "snappy"],
+    ],
+  },
+  {
+    id: "snappy-wasi-simd",
+    records: ["codec-snappy-framed", "compression-snappy"],
+    lanes: ["wasi_host"],
+    component: true,
+    scope:
+      "WASI Preview 1 checks bounded Snappy raw and framed reads with Wasm SIMD repeat copies and the portable CRC32C checksum against independent byte and bitwise oracles.",
+    commands: [["node", "tools/catalog/wasi.ts", "-", "snappy"]],
+    env: { RUSTFLAGS: "-C target-feature=+simd128" },
   },
   restricted("lzip-ts", ["codec-lzip"], "Selected bounded lzip members and trailer integrity.", "tests/lzip.test.ts"),
   {

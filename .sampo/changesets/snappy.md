@@ -33,3 +33,6 @@ chunk at a time, while the range reader publishes verified chunks in frame order
 Use `readSnappyParallel` on a threaded Node-API or C ABI build for a complete buffered frame. It verifies independent
 chunks in up to four native lanes and exposes the output only after all started lanes join. The Cargo caller-buffer
 entrypoint is `decode_frame_parallel`.
+
+Native SIMD and Wasm SIMD builds accelerate long copies of short repeating byte sequences. Native builds use hardware
+CRC32C when the selected CPU target provides it. All builds verify the same frame checksum.

@@ -21,7 +21,8 @@ default = []
 alloc = []
 xar = ["alloc", "dep:roxmltree", "dep:sha1"]
 table = ["alloc"]
-# Use the target baseline instruction set for XZ padding, BZip2 move-to-front, and DEFLATE/LZ4 match search.
+# Enable target instructions for XZ padding, BZip2 move-to-front, and DEFLATE/LZ4 match search.
+# Snappy uses them for short repeating matches and CRC32C when the target enables those instructions.
 native-simd = ["alloc"]
 # Bounded native workers for XAR members, XZ ranges, Snappy and LZ4 frames, BZip2, and fixed DEFLATE.
 threads = ["alloc"]
