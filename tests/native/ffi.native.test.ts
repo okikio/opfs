@@ -34,6 +34,7 @@ import {
   zlibDictionaryWriteEquivalence,
 } from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
+import { lzipEquivalence } from "#tests/native/lzip.ts";
 import {
   snappyEquivalence,
   snappyParallelEquivalence,
@@ -72,6 +73,16 @@ describe("C ABI kernels through this runtime's FFI", () => {
     const native = createFfiNative(library, await host());
     opened.push(native);
     return native;
+  });
+
+  it("decodes a complete Lzip member through the opt-in C ABI", async () => {
+    const runtime = await host();
+    using baseline = createFfiNative(library, runtime);
+    expect(baseline.readLzipMember).toBeUndefined();
+    using native = createFfiNative(library, runtime, { lzip: true });
+    await lzipEquivalence(native);
+    native[Symbol.dispose]();
+    expect(() => native.readLzipMember!(new Uint8Array(), 0)).toThrow(TypeError);
   });
 
   it("decodes complete BZip2 members through the opt-in C ABI", async () => {

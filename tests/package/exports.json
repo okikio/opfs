@@ -534,11 +534,13 @@
     "reference FormatLedger",
     "reference FormatLimitsType",
     "reference FormatWorkType",
+    "interface LzipBufferedOptionsType",
     "interface LzipIndexType",
     "interface LzipMemberType",
     "interface LzmaLimitsType",
     "function openLzip",
     "function readLzip",
+    "function readLzipBuffered",
     "reference SourceReadOptionsType"
   ],
   "./archive/mbox": [

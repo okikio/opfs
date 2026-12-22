@@ -16,6 +16,7 @@ import type {
   WriteBzipParallel,
 } from "./bzip.ts";
 import type { SnappyChunkRead, SnappyChunkWrite, SnappyParallelRead, SnappyParallelWrite } from "./snappy.ts";
+import type { LzipMemberRead } from "./lzip.ts";
 import type {
   CreateDeflateDecoder,
   CreateDeflateEncoder,
@@ -212,6 +213,8 @@ export type NativeBackendType = "pure" | "wasm" | "node" | "ffi";
 export interface Native {
   /** Where the kernels run. */
   readonly backend: NativeBackendType;
+  /** Verifies one complete buffered Lzip member. */
+  readonly readLzipMember?: LzipMemberRead;
   /** Verifies and decodes one Snappy data chunk body. */
   readonly readSnappyChunk?: SnappyChunkRead;
   /** Writes one owned Snappy data packet before the caller publishes it. */

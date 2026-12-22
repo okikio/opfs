@@ -37,6 +37,7 @@ import {
   zlibDictionaryWriteEquivalence,
 } from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
+import { lzipEquivalence } from "#tests/native/lzip.ts";
 import {
   snappyEquivalence,
   snappyParallelEquivalence,
@@ -60,6 +61,13 @@ const addon = () => createRequire(import.meta.url)(join(folder, "opfs.node")) as
 
 describe("Node-API addon kernels", () => {
   equivalence(() => createNodeNative(addon()));
+
+  it("decodes a complete Lzip member through Node-API", async () => {
+    const raw = addon();
+    await lzipEquivalence(createNodeNative(raw));
+    const { lzipMember: _member, ...older } = raw;
+    expect(createNodeNative(older).readLzipMember).toBeUndefined();
+  });
 
   it("decodes complete BZip2 members through Node-API", async () => {
     const raw = addon();

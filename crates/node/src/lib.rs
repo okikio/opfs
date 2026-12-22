@@ -520,6 +520,38 @@ pub struct SnappyChunk {
     pub bytes: Uint8Array,
 }
 
+/// A verified Lzip member or a negative ABI status.
+#[napi(object)]
+pub struct LzipMember {
+    /// Zero on success.
+    pub status: i32,
+    /// Owned decoded bytes. An error returns an empty array.
+    pub bytes: Uint8Array,
+}
+
+/// Decode one exact Lzip member from a borrowed plain ArrayBuffer.
+#[napi]
+pub fn lzip_member(
+    #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+    offset: f64,
+    size: f64,
+    length: f64,
+) -> napi::Result<LzipMember> {
+    let source = borrow_array_buffer(source)?;
+    let decoded = buffer_extent(&source, offset, size)
+        .and_then(|member| opfs_core::lzip::binding::read(member, native_u32(length)?));
+    Ok(match decoded {
+        Ok(bytes) => LzipMember {
+            status: 0,
+            bytes: bytes.into(),
+        },
+        Err(status) => LzipMember {
+            status,
+            bytes: Vec::new().into(),
+        },
+    })
+}
+
 /// Verify a Snappy data chunk borrowed from a plain ArrayBuffer.
 #[napi(js_name = "snappyChunk")]
 pub fn snappy_chunk(

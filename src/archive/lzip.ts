@@ -5,13 +5,48 @@ import { crc32 } from "../hash.ts";
 import { FormatBudget } from "../format/budget.ts";
 import { FormatError, invalid, unsupported } from "../format/error.ts";
 import { createView } from "../format/field.ts";
-import type { ByteSource } from "../source.ts";
+import { type ByteSource, createByteSource } from "../source.ts";
+import { toRequestBytes } from "../bytes.ts";
+import { admitLzipBytes, checkLzipLength, lzipBufferedBytes } from "../native/lzip.ts";
+import type { NativeOptionsType } from "../native/types.ts";
 
 export { FormatError } from "../format/error.ts";
 export type { FormatErrorCodeType } from "../format/error.ts";
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../format/budget.ts";
 export type { LzmaLimitsType } from "../codec/lzma/mod.ts";
 export type { ByteSource, SourceReadOptionsType } from "../source.ts";
+
+/** Limits and optional backend for a complete member already in memory. */
+export interface LzipBufferedOptionsType extends NativeOptionsType {
+  /** Maximum decoded bytes. Defaults to 16 MiB. The buffered ceiling is 64 MiB. */
+  readonly maxOutputBytes?: number;
+}
+
+/** Verify one complete member and return its owned bytes. Use {@link readLzip} for a range source. */
+export async function readLzipBuffered(
+  source: Uint8Array,
+  { maxOutputBytes = 16 * 1024 * 1024, native }: LzipBufferedOptionsType = {},
+): Promise<Uint8Array> {
+  checkLzipLength(maxOutputBytes);
+  const bytes = toRequestBytes(admitLzipBytes(source));
+  if (!native?.readLzipMember) {
+    return await readLzip(createByteSource(bytes), {
+      maxSourceBytes: lzipBufferedBytes,
+      maxOutputBytes,
+      ...(native ? { native } : {}),
+    });
+  }
+  if (bytes.length < 36) throw invalid("Truncated Lzip member.");
+  const trailer = createView(bytes.subarray(bytes.length - 20));
+  if (trailer.getBigUint64(12, true) !== BigInt(bytes.length)) {
+    throw invalid("Lzip member extent differs from the source size.");
+  }
+  const decoded = trailer.getBigUint64(4, true);
+  if (decoded > BigInt(maxOutputBytes)) {
+    throw new FormatError("budget-exceeded", "Lzip decoded size exceeds the output policy.");
+  }
+  return native.readLzipMember(bytes, Number(decoded));
+}
 
 /**
  * Return owned decoded bytes after checking the LZMA end marker, member extent, size, and CRC32.

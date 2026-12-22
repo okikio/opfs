@@ -1299,6 +1299,40 @@ pub unsafe extern "C" fn opfs_xz_read(
     })
 }
 
+/// Decode one Lzip member into the exact destination extent.
+///
+/// Returns zero on success. Any error preserves the destination. A zero-length
+/// region may use a null pointer. The input is borrowed only for this call.
+/// # Safety
+/// The nonempty regions must be valid and disjoint. The caller keeps the
+/// input immutable and grants exclusive access to the destination.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lzip_member(
+    source: *const u8,
+    source_len: usize,
+    destination: *mut u8,
+    length: u32,
+) -> i32 {
+    guard(|| {
+        use opfs_core::lzip::binding;
+        if source_len > binding::MAX_BYTES || length as usize > binding::MAX_BYTES {
+            return binding::LIMIT;
+        }
+        let (Some(source), false) = (input(source, source_len), length != 0 && destination.is_null()) else {
+            return binding::RANGE;
+        };
+        let bytes = match binding::read(source, length) {
+            Ok(bytes) => bytes,
+            Err(error) => return error,
+        };
+        if !bytes.is_empty() {
+            // SAFETY: verified output is private staging, and the caller owns the exact destination.
+            unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), destination, bytes.len()) };
+        }
+        OK
+    })
+}
+
 /// Verify one stored or compressed Snappy chunk body before writing its exact decoded width.
 ///
 /// A chunk body starts with the masked CRC32C and excludes the four-byte frame header.

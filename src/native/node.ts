@@ -83,6 +83,7 @@ import {
   type ZlibDictionaryParallelWrite,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
+import { admitLzipBytes, checkLzipLength, checkLzipStatus, type LzipMemberRead } from "./lzip.ts";
 import {
   admitSnappyChunk,
   admitSnappyParallel,
@@ -315,6 +316,7 @@ export interface NodeAddon {
     size: number,
     length: number,
   ): { bytes: Uint8Array; status: number };
+  lzipMember?(source: ArrayBuffer, offset: number, size: number, length: number): { bytes: Uint8Array; status: number };
   binhexRead?(source: Uint8Array, offset: number, length: number, flags: number): { bytes: Uint8Array; status: number };
   xarBatch?(
     source: ArrayBuffer,
@@ -882,6 +884,16 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   const createLz4ThreadedWriter: CreateLz4ThreadedWriter | undefined = threaded &&
     ((limits, workers = 2) => bindLz4Writer(threaded(...admitLz4Writer(limits), admitLz4Threads(workers))));
 
+  const lzip = addon.lzipMember?.bind(addon);
+  const readLzipMember: LzipMemberRead | undefined = lzip && ((source, length) => {
+    checkLzipLength(length);
+    const bytes = toRequestBytes(admitLzipBytes(source));
+    const result = lzip(bytes.buffer, bytes.byteOffset, bytes.byteLength, length);
+    checkLzipStatus(result.status);
+    if (result.bytes.length !== length) throw new TypeError("Invalid native Lzip output width.");
+    return toRequestBytes(result.bytes);
+  });
+
   const snappy = addon.snappyChunk?.bind(addon);
   const readSnappyChunk: SnappyChunkRead | undefined = snappy && ((kind, body, length) => {
     const bytes = toRequestBytes(admitSnappyChunk(kind, body, length));
@@ -929,6 +941,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
 
   return {
     backend: "node",
+    ...(readLzipMember ? { readLzipMember } : {}),
     ...(readSnappyParallel ? { readSnappyParallel } : {}),
     ...(writeSnappyParallel ? { writeSnappyParallel } : {}),
     ...(readSnappyChunk ? { readSnappyChunk } : {}),

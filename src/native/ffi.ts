@@ -67,6 +67,7 @@ import {
   type ZlibDictionaryParallelWrite,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
+import { admitLzipBytes, checkLzipLength, checkLzipStatus, type LzipMemberRead } from "./lzip.ts";
 import {
   admitSnappyChunk,
   admitSnappyParallel,
@@ -253,6 +254,7 @@ export interface FfiSymbolsType {
     out: Uint8Array,
     capacity: number,
   ): number;
+  opfs_lzip_member?(source: Uint8Array, size: number, out: Uint8Array, length: number): number;
   opfs_snappy_chunk?(kind: number, body: Uint8Array, size: number, out: Uint8Array, length: number): number;
   opfs_binhex_read?(
     source: Uint8Array,
@@ -585,6 +587,7 @@ function definitions(
     readonly s3?: boolean;
     readonly s3Multipart?: boolean;
     readonly binhex?: boolean;
+    readonly lzip?: boolean;
     readonly snappy?: boolean;
     readonly snappyWrite?: boolean;
     readonly snappyParallel?: boolean;
@@ -671,6 +674,7 @@ function definitions(
       : {}),
     ...(options.snappyWrite ? { opfs_snappy_write_chunk: shape([u32, pointer, size, pointer, u32], i32) } : {}),
     ...(options.snappy ? { opfs_snappy_chunk: shape([u32, pointer, size, pointer, u32], i32) } : {}),
+    ...(options.lzip ? { opfs_lzip_member: shape([pointer, size, pointer, u32], i32) } : {}),
     ...(options.binhex ? { opfs_binhex_read: shape([pointer, size, u32, u32, pointer, u32], i32) } : {}),
     ...(options.xarBatch
       ? { opfs_xar_batch: shape([pointer, size, pointer, size, u32, u32, pointer, size], i32) }
@@ -808,6 +812,8 @@ export function createFfiNative(
     readonly s3?: boolean;
     readonly s3Multipart?: boolean;
     readonly binhex?: boolean;
+    /** Require the buffered Lzip member symbol. */
+    readonly lzip?: boolean;
     readonly snappy?: boolean;
     readonly snappyWrite?: boolean;
     readonly snappyParallel?: boolean;
@@ -1507,6 +1513,16 @@ export function createFfiNative(
       return bindLz4Writer(openLz4ThreadedWriter(...admitLz4Writer(limits), admitLz4Threads(workers)), stepLz4Writer);
     });
 
+  const lzip = symbols.opfs_lzip_member;
+  const readLzipMember: LzipMemberRead | undefined = lzip && ((source, length) => {
+    live();
+    checkLzipLength(length);
+    const bytes = toRequestBytes(admitLzipBytes(source));
+    const output = new Uint8Array(length);
+    checkLzipStatus(lzip(bytes, bytes.length, output, length));
+    return output;
+  });
+
   const snappy = symbols.opfs_snappy_chunk;
   const readSnappyChunk: SnappyChunkRead | undefined = snappy && ((kind, body, length) => {
     live();
@@ -1552,6 +1568,7 @@ export function createFfiNative(
 
   return {
     backend: "ffi",
+    ...(readLzipMember ? { readLzipMember } : {}),
     ...(readSnappyParallel ? { readSnappyParallel } : {}),
     ...(writeSnappyParallel ? { writeSnappyParallel } : {}),
     ...(readSnappyChunk ? { readSnappyChunk } : {}),

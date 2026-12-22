@@ -1746,6 +1746,26 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lzip-member-bindings",
+    records: ["codec-lzip"],
+    lanes: ["c_abi", "napi_rs"],
+    component: true,
+    scope:
+      "A C consumer reads a selected version 1 member with an exact destination and confirms CRC failures preserve it. The OPFS adapters check owned output, extent limits, empty members and behavior when the binding is omitted.",
+    prerequisite: ["mise", "run", "build:native"],
+    commands: [
+      ["node", "tools/native/lzip-c.ts"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern=Lzip",
+        "tests/native/addon.native.test.ts",
+        "tests/native/ffi.native.test.ts",
+      ],
+    ],
+  },
+  {
     ...restricted(
       "gzip-ts",
       ["codec-gzip", "compression-gzip"],

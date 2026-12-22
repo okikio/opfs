@@ -12,6 +12,8 @@ const MIN_MEMBER_BYTES: usize = 36;
 // Lzip fixes lc=3, lp=0, pb=2. LZMA packs those values into the property byte.
 const PROPERTIES: u8 = 93;
 
+pub mod binding;
+
 /// Why a Lzip index or selected member could not be read.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
@@ -80,20 +82,40 @@ pub fn index(input: &[u8], max_members: usize) -> Result<Vec<Member>, Error> {
 /// # Errors
 /// Reports invalid framing, mismatched sizes, exhausted limits, or a CRC mismatch.
 pub fn decode_member(input: &[u8], output: &mut [u8]) -> Result<(), Error> {
+    let payload = payload(input)?;
+    if payload.trailer.decoded_bytes != output.len() as u64 {
+        return Err(Error::OutputSize);
+    }
+    payload.decode(output)
+}
+
+struct Payload<'a> {
+    packed: &'a [u8],
+    dictionary: usize,
+    trailer: Trailer,
+}
+
+impl Payload<'_> {
+    /// The caller admits the exact decoded length before giving the decoder a buffer.
+    fn decode(self, output: &mut [u8]) -> Result<(), Error> {
+        decode_exact(self.packed, output, PROPERTIES, self.dictionary, None).map_err(Error::Decode)?;
+        if crc32(output, u32::MAX) ^ u32::MAX != self.trailer.crc {
+            return Err(Error::Checksum);
+        }
+        Ok(())
+    }
+}
+
+fn payload(input: &[u8]) -> Result<Payload<'_>, Error> {
     let (trailer, start) = locate(input)?;
     if start != 0 {
         return Err(Error::Framing);
     }
-    let dictionary = dictionary(&input[..HEADER_BYTES])?;
-    if trailer.decoded_bytes != output.len() as u64 {
-        return Err(Error::OutputSize);
-    }
-    let packed = &input[HEADER_BYTES..input.len() - TRAILER_BYTES];
-    decode_exact(packed, output, PROPERTIES, dictionary, None).map_err(Error::Decode)?;
-    if crc32(output, u32::MAX) ^ u32::MAX != trailer.crc {
-        return Err(Error::Checksum);
-    }
-    Ok(())
+    Ok(Payload {
+        packed: &input[HEADER_BYTES..input.len() - TRAILER_BYTES],
+        dictionary: dictionary(&input[..HEADER_BYTES])?,
+        trailer,
+    })
 }
 
 struct Trailer {

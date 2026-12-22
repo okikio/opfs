@@ -2,6 +2,8 @@
 
 use super::{Counters, DECISIONS, DECODED, Frame, Lzma, OUTPUT, OUTPUT_SIZE, STEPS, SYMBOL_SIZE, Status, Termination};
 
+pub(crate) const MAX_EXACT_DICTIONARY_BYTES: usize = 8 << 20;
+
 /// Why a complete LZMA-Alone frame could not be decoded.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AloneError {
@@ -56,7 +58,7 @@ pub(crate) fn decode_exact(
         return Err(AloneError::Profile);
     }
 
-    if dictionary > 8 << 20 {
+    if dictionary > MAX_EXACT_DICTIONARY_BYTES {
         return Err(AloneError::Limit);
     }
     let size = output.len() as u64;

@@ -1,7 +1,7 @@
 import { it } from "node:test";
 import { deepEqual, equal, rejects } from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { openLzip, readLzip } from "../src/archive/lzip.ts";
+import { openLzip, readLzip, readLzipBuffered } from "../src/archive/lzip.ts";
 import { createByteSource } from "../src/source.ts";
 
 const combined = Uint8Array.from(
@@ -16,6 +16,13 @@ it("returns only a complete independently decoded member", async () => {
   deepEqual(await readLzip(createByteSource(member)), first);
   await rejects(readLzip(createByteSource(member), { maxOutputBytes: 24 }), /output policy/u);
   await rejects(readLzip(createByteSource(member), { maxSourceBytes: member.length - 1 }), /limit/u);
+});
+
+it("verifies buffered members with the portable decoder", async () => {
+  deepEqual(await readLzipBuffered(combined.subarray(60)), second);
+  deepEqual(await readLzipBuffered(empty, { maxOutputBytes: 0 }), new Uint8Array());
+  await rejects(readLzipBuffered(member, { maxOutputBytes: 24 }), /output policy/u);
+  await rejects(readLzipBuffered(combined), /member extent/u);
 });
 
 it("rejects corrupt trailers and bytes beyond the member extent", async () => {
