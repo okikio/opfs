@@ -24,8 +24,11 @@ import {
   bzipReceiptBytes,
   bzipStreamOpenError,
   bzipStreamStep,
+  bzipWriteStep,
   type CreateBzipStreamSession,
+  type CreateBzipWriter,
   packBzipLimits,
+  packBzipWriterLimits,
   readBzipVerification,
   type VerifyBzipBlock,
 } from "./bzip.ts";
@@ -252,6 +255,16 @@ interface ExportsType {
   ): number;
   opfs_bzip_stream_open?(limits: number): number;
   opfs_bzip_stream_step?(
+    handle: number,
+    source: number,
+    length: number,
+    destination: number,
+    capacity: number,
+    final: number,
+    receipt: number,
+  ): number;
+  opfs_bzip_write_open?(limits: number): number;
+  opfs_bzip_write_step?(
     handle: number,
     source: number,
     length: number,
@@ -849,6 +862,56 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
       return stream;
     });
 
+  const openBzipWriter = exports.opfs_bzip_write_open;
+  const stepBzipWriter = exports.opfs_bzip_write_step;
+  const createBzipWriter: CreateBzipWriter | undefined = openBzipWriter && stepBzipWriter &&
+    ((limits) => {
+      live();
+      const handle = call([packBzipWriterLimits(limits)], 0, ([pointer]) => openBzipWriter(pointer!)) >>> 0;
+      if (!handle) throw bzipStreamOpenError();
+      const { shut } = state(handle, 0);
+      const outputChunkBytes = limits.outputChunkBytes;
+      let closed = false;
+      const writer: ReturnType<CreateBzipWriter> = {
+        step(input, capacity, final) {
+          live();
+          if (closed) throw new TypeError("The BZip2 writer is closed.");
+          if (capacity > outputChunkBytes) throw new RangeError("BZip2 output exceeds the admitted span.");
+          const bytes = admitBzipStep(input, capacity, final);
+          return call([bytes], capacity + bzipReceiptBytes, ([pointer], target) => {
+            const code = stepBzipWriter(
+              handle,
+              pointer!,
+              bytes.length,
+              target,
+              capacity,
+              Number(final),
+              target + capacity,
+            );
+            // The first nonempty write can grow linear memory. Obtain the views
+            // after stepping, and keep only the verified copy beyond this call.
+            const memory = exports.memory.buffer;
+            const receipt = new Uint8Array(memory, target + capacity, bzipReceiptBytes);
+            return bzipWriteStep(
+              code,
+              receipt,
+              bytes.length,
+              capacity,
+              final,
+              (written) => new Uint8Array(memory, target, written).slice(),
+            );
+          });
+        },
+        [Symbol.dispose]() {
+          closed = true;
+          collected.unregister(writer);
+          shut();
+        },
+      };
+      collected.register(writer, handle, writer);
+      return writer;
+    });
+
   const openLz4Writer = exports.opfs_lz4_write_open;
   const stepLz4Writer = exports.opfs_lz4_write_step;
   const bindLz4Writer = (handle: number, step: NonNullable<typeof stepLz4Writer>): ReturnType<CreateLz4Writer> => {
@@ -918,6 +981,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),
     ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),
     ...(createBzipStreamSession ? { createBzipStreamSession } : {}),
+    ...(createBzipWriter ? { createBzipWriter } : {}),
     ...(verifyBzipBlock ? { verifyBzipBlock } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),

@@ -1236,6 +1236,18 @@ export const proofs: readonly ProofType[] = [
     env: { OPFS_NATIVE_DIR: undefined },
   },
   {
+    id: "bzip2-write-private-wasm",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
+    component: true,
+    scope:
+      "The public BZip2 encoder writes the same BZh1 members and work from private scalar and SIMD Wasm delivered as a file, inline bytes, or gzip. Runtime tests also cover budget refusal and cursor disposal.",
+    commands: [
+      ["node", "--test", "tests/native/bzip-write.test.ts"],
+      ["mise", "run", "test:browser", "--", "bzip-write.spec.ts"],
+    ],
+  },
+  {
     id: "bzip2-native-replay",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: ["native_threads", "c_abi", "napi_rs"],

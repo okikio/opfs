@@ -230,7 +230,11 @@ and pass the result to the same encoder options. The explicit flag loads the wri
 to keep using other kernels. Keep the library open until the encoder's `finished` promise settles. Disposing the library
 also retires any open writer sessions.
 
-Wasm and Worker writer paths remain open.
+The same native encoder option accepts private Wasm from `createWasmNative`, `createRawEmbeddedWasmNative`, or
+`createEmbeddedWasmNative`. Each delivery can use the scalar or SIMD artifact supported by the host. The binding copies
+source spans into Wasm and returns owned output after the call. The encoder includes these copies in its memory budget.
+
+Worker writing remains open, including delivery through imported shared Wasm memory.
 
 ## Supported framing and deliberate refusals
 

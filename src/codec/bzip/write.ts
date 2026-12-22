@@ -3,6 +3,7 @@ import { assertInteger, FormatBudget, type FormatLimitsType, type FormatWorkType
 import { FormatError, unsupported } from "../../format/error.ts";
 import type { ByteSource } from "../../source.ts";
 import type { BzipWriterType, Native } from "../../native/types.ts";
+import { bzipReceiptBytes } from "../../native/bzip.ts";
 import { BzipBlocks, type BzipEncodedBlockType, bzipInputBlockBytes, bzipTransformCapacity } from "./encode.ts";
 
 export interface BzipEncoderOptionsType extends FormatLimitsType {
@@ -155,7 +156,9 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
   // BZip2 owns only one source extent, one preparation workspace and the current packet.
   // A native step can overlap a borrowed source span with its owned copy, and
   // the returned span with the Rust staging buffer.
-  const hostMemory = 2 * blockBytes + outputChunkBytes;
+  // Wasm also holds its output and receipt in linear memory while copying the returned span.
+  const wasmOutput = options.native?.backend === "wasm" ? outputChunkBytes + bzipReceiptBytes : 0;
+  const hostMemory = 2 * blockBytes + outputChunkBytes + wasmOutput;
   let memoryBytes = openNative ? hostMemory : packet + (size ? blockBytes + BzipBlocks.memory(capacity) + 1056 : 0) +
     Math.min(packet, outputChunkBytes);
   if (memoryBytes > maxMemoryBytes) {

@@ -85,7 +85,8 @@ work and output limits. Libbzip2 and 7-Zip verify its complete output for empty,
 high-expansion run inputs. Cargo and scalar and SIMD WASI produce the same wire bytes and work totals through bounded
 input and output spans. The reciprocal check sends freshly emitted Rust packets to both native consumers. The C ABI
 exposes bounded writer spans with caller-owned output and receipts. The public TypeScript encoder can use Node-API or
-opt-in FFI bindings, with byte and work parity and checked disposal. Wasm and Worker writing remain open.
+opt-in FFI bindings, with byte and work parity and checked disposal. Private scalar and SIMD Wasm deliver the same
+writer through file, raw embedded and gzip embedded loaders. Worker writing and shared Wasm writing remain open.
 
 The gzip reader also works without a host decompression stream. Its restricted TypeScript proof covers a single member
 with optional headers and checks CRC32 and ISIZE at EOF. The ar proof uses an independently produced package with a

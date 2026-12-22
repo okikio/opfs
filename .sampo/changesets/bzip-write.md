@@ -10,3 +10,6 @@ to `createBzipEncoder(source, { encoderBackend: "native", native })`. The same s
 completion, budget refusal and cancellation.
 
 A shared library can use the same encoder option through `createFfiNative(path, host, { bzipWrite: true })`.
+
+Use the same native encoder option with the scalar or SIMD private Wasm loader. The file, raw embedded, and gzip
+embedded loaders all expose the bounded Rust writer.
