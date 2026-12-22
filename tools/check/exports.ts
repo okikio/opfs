@@ -5,8 +5,8 @@
  *
  * Every subpath in `deno.jsonc` `exports` is a compatibility surface: a consumer imports `@okikio/opfs/archive/xz` and
  * expects `openXz` to be there. Moving a source file changes only the right side of that map, but renaming or dropping
- * a symbol breaks consumers. This check runs `deno doc --json` over every entry point and compares each subpath's
- * symbol names and kinds with `tests/package/exports.json`:
+ * a symbol breaks consumers. This check uses `deno doc --json` for TypeScript and inspects compiled Wasm exports
+ * directly. Shared Wasm's imported memory is supplied by the caller and does not need a JavaScript module to inspect.
  *
  * ```text
  *   deno.jsonc exports ─► deno doc --json ─► { "./archive/xz": ["function openXz", …] } ─► compare with the record
@@ -36,7 +36,7 @@ interface DocFileType {
 export function read(base = root): Record<string, string[]> {
   const map = (JSON.parse(readFileSync(`${base}deno.jsonc`, "utf8")) as { exports: Record<string, string> }).exports;
   const files = [...new Set(Object.values(map))].sort();
-  const output = execFileSync("deno", ["doc", "--json", ...files], {
+  const output = execFileSync("deno", ["doc", "--json", ...files.filter((file) => !file.endsWith(".wasm"))], {
     cwd: base,
     encoding: "utf8",
     maxBuffer: 256 * 1024 * 1024,
@@ -45,8 +45,13 @@ export function read(base = root): Record<string, string[]> {
   const nodes = (JSON.parse(output) as { nodes: Record<string, DocFileType> }).nodes;
   return Object.fromEntries(
     Object.entries(map).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([subpath, file]) => {
-      const symbols = nodes[pathToFileURL(`${base}${file.replace(/^\.\//u, "")}`).href]?.symbols ?? [];
-      const names = symbols.map((symbol) => `${symbol.declarations[0]?.kind ?? "unknown"} ${symbol.name}`);
+      const path = `${base}${file.replace(/^\.\//u, "")}`;
+      const symbols = nodes[pathToFileURL(path).href]?.symbols ?? [];
+      const names = file.endsWith(".wasm")
+        ? WebAssembly.Module.exports(new WebAssembly.Module(readFileSync(path))).map(({ name, kind }) =>
+          `${kind === "function" ? "function" : "variable"} ${name}`
+        )
+        : symbols.map((symbol) => `${symbol.declarations[0]?.kind ?? "unknown"} ${symbol.name}`);
       return [subpath, names.sort((a, b) => a.split(" ")[1]!.localeCompare(b.split(" ")[1]!))];
     }),
   );
