@@ -11,7 +11,8 @@ use crate::deflate;
 mod index;
 #[cfg(feature = "xar")]
 pub use index::{
-    Attribute, ChecksumStatus, Data, Digest, Encoding, Entry, Index, IndexError, IndexLimits, ReadLimits, Receipt,
+    Attribute, ChecksumStatus, Data, Digest, Encoding, Entry, Index, IndexError, IndexLimits, RangeIndex, ReadLimits,
+    Receipt, SourceError,
 };
 
 /// Width of the fixed Apple-profile header.

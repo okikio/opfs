@@ -138,7 +138,15 @@ The opt-in feature uses roxmltree 0.21.3 with its defaults disabled for XML synt
 SHA-1 0.11 with defaults disabled for legacy checksum interoperability. The XML preflight limits tags to 30,000, nesting
 to 64 levels, and attributes to 128 per tag before tree construction. DTDs and namespaces are outside the profile. The
 preflight bounds work separately from the parser's node limit and the retained-index budget. Indexing and selected reads
-are covered in Cargo and WASI. Foreign bindings and ranged sources remain separate delivery steps.
+are covered in Cargo and WASI.
+
+For a file or remote snapshot, use `opfs_core::xar::RangeIndex::open` with the source length and an exact positional
+callback. Keep the callback tied to the same snapshot until the index is dropped. Opening requests just the header,
+compressed TOC, and declared digest, in spans of at most 64 KiB. A stored preview with verification disabled requests
+only the chosen bytes. Verified or compressed reads collect the selected member within the same byte limits as the slice
+reader. The callback owns short-read retries and cancellation. An error from the callback is returned as
+`SourceError::Read`, and the caller's destination remains unchanged. This callback is synchronous. Browser and
+asynchronous host adapters require their own delivery entry points.
 
 [Fixture production](https://github.com/okikio/opfs/blob/54971ba/tests/fixtures/xar/README.md) retains seven complete
 unmodified archives: six produced by native Apple `xar 1.8dev` (stored/zlib with three SHA algorithms), plus a

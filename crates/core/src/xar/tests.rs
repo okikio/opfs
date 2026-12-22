@@ -133,10 +133,132 @@ fn xar_toc_refuses_non_utf8_and_trailing_zlib_bytes() {
 #[cfg(feature = "xar")]
 mod index {
     use super::*;
-    use std::{format, string::String, vec::Vec};
+    use std::{cell::RefCell, format, string::String, vec::Vec};
 
     const SHA1: &[u8] = include_bytes!("../../tests/fixtures/xar/apple-stored-sha1.xar");
     const SHA512: &[u8] = include_bytes!("../../tests/fixtures/xar/apple-stored-sha512.xar");
+
+    #[test]
+    fn xar_range_reads_only_header_toc_digest_then_selected_bytes() {
+        for archive in [SHA1, ARCHIVE, SHA512] {
+            let requests = RefCell::new(Vec::new());
+            let mut history = vec![0; 32768];
+            let mut index = RangeIndex::open(
+                archive.len() as u64,
+                |offset, output: &mut [u8]| -> Result<(), ()> {
+                    requests.borrow_mut().push((offset, output.len()));
+                    let start = offset as usize;
+                    output.copy_from_slice(archive.get(start..start + output.len()).ok_or(())?);
+                    Ok(())
+                },
+                &mut history,
+                IndexLimits::default(),
+            )
+            .unwrap();
+            let heap = index.heap_offset() as u64;
+            let digest = match index.checksum() {
+                Checksum::Sha1 => 20,
+                Checksum::Sha256 => 32,
+                Checksum::Sha512 => 64,
+                Checksum::None => unreachable!(),
+            };
+            assert_eq!(
+                &*requests.borrow(),
+                &[(0, HEADER_BYTES), (28, (heap - 28) as usize), (heap, digest)]
+            );
+            let native = Index::open(archive, &mut history, IndexLimits::default()).unwrap();
+            assert_eq!(index.entries(), native.entries());
+            let data = native.entries()[3].data.as_ref().unwrap();
+            let stored = data.encoding == Encoding::Stored;
+            let size = (data.range.end - data.range.start) as usize;
+            let member = heap + data.range.start;
+            let limits = ReadLimits {
+                verify_checksums: false,
+                ..ReadLimits::default()
+            };
+            requests.borrow_mut().clear();
+            let mut preview = [0; 7];
+            let received = index.read(3, 9..16, &mut preview, &mut history, limits).unwrap();
+            assert_eq!(&preview, b"XAR ora");
+            assert_eq!(
+                &*requests.borrow(),
+                &[if stored { (member + 9, 7) } else { (member, size) }]
+            );
+            let mut expected = [0; 7];
+            assert_eq!(
+                received,
+                native.read(3, 9..16, &mut expected, &mut history, limits).unwrap()
+            );
+            assert_eq!(preview, expected);
+
+            requests.borrow_mut().clear();
+            let tight = ReadLimits { packed: 0, ..limits };
+            assert_eq!(
+                index.read(3, 9..16, &mut preview, &mut history, tight),
+                Err(IndexError::Limit.into())
+            );
+            assert!(requests.borrow().is_empty());
+            index
+                .read(3, 9..16, &mut preview, &mut history, ReadLimits::default())
+                .unwrap();
+            assert_eq!(&*requests.borrow(), &[(member, size)]);
+        }
+    }
+
+    #[test]
+    fn xar_range_preserves_wide_offsets_and_transport_failure() {
+        const OFFSET: u64 = (1u64 << 32) + 123;
+        const CHUNK: usize = 64 * 1024;
+        const LENGTH: usize = CHUNK + 17;
+        let archive = unsigned(&format!(
+            "<xar><toc><file id='1'><name>sparse</name><type>file</type><data><offset>{OFFSET}</offset><length>{LENGTH}</length><size>{LENGTH}</size></data></file></toc></xar>"
+        ));
+        let member = archive.len() as u64 + OFFSET;
+        let requests = RefCell::new(Vec::new());
+        let mut history = vec![0; 32768];
+        let mut index = RangeIndex::open(
+            member + LENGTH as u64,
+            |offset, output: &mut [u8]| -> Result<(), &'static str> {
+                requests.borrow_mut().push((offset, output.len()));
+                if offset < archive.len() as u64 {
+                    let start = offset as usize;
+                    output.copy_from_slice(archive.get(start..start + output.len()).ok_or("metadata range")?);
+                } else if offset == member + CHUNK as u64 {
+                    return Err("disconnected");
+                } else if offset >= member {
+                    output.fill(b'A');
+                } else {
+                    return Err("read a hole");
+                }
+                Ok(())
+            },
+            &mut history,
+            IndexLimits::default(),
+        )
+        .unwrap();
+        requests.borrow_mut().clear();
+        let mut preview = [0; 4];
+        index
+            .read(0, 8..12, &mut preview, &mut history, ReadLimits::default())
+            .unwrap();
+        assert_eq!(preview, *b"AAAA");
+        assert_eq!(&*requests.borrow(), &[(member + 8, 4)]);
+
+        requests.borrow_mut().clear();
+        let mut destination = vec![7; LENGTH];
+        assert_eq!(
+            index.read(
+                0,
+                0..LENGTH as u64,
+                &mut destination,
+                &mut history,
+                ReadLimits::default()
+            ),
+            Err(SourceError::Read("disconnected"))
+        );
+        assert_eq!(&*requests.borrow(), &[(member, CHUNK), (member + CHUNK as u64, 17)]);
+        assert!(destination.iter().all(|&byte| byte == 7));
+    }
 
     #[test]
     fn xar_index_verifies_native_toc_and_reads_selected_members() {

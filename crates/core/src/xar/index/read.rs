@@ -1,10 +1,11 @@
 //! Read a selected regular file with separate stored and decoded checksums.
 
+use alloc::borrow::Cow;
 use core::ops::Range;
 
 use crate::deflate;
 
-use super::{Digest, Encoding, Error, Index, IndexError, matches_digest, xml::extent};
+use super::{Catalog, Digest, Encoding, Error, Index, IndexError, SourceError, matches_digest, source, xml::extent};
 
 /// Bounds for a selected read. Complete work is admitted before allocation.
 #[derive(Clone, Copy, Debug)]
@@ -79,14 +80,31 @@ impl Index<'_> {
         history: &mut [u8],
         limits: ReadLimits,
     ) -> Result<Receipt, IndexError> {
+        self.data
+            .read(entry, range, output, history, limits, source::slice(self.archive))
+            .map_err(SourceError::format_only)
+    }
+}
+
+impl Catalog {
+    /// Admit all source and decoded work, then read the selected physical extent.
+    pub(super) fn read<'src, E>(
+        &self,
+        entry: usize,
+        range: Range<u64>,
+        output: &mut [u8],
+        history: &mut [u8],
+        limits: ReadLimits,
+        mut read: impl FnMut(u64, usize) -> Result<Cow<'src, [u8]>, SourceError<E>>,
+    ) -> Result<Receipt, SourceError<E>> {
         let entry = self.entries.get(entry).ok_or(IndexError::Extent)?;
         if entry.kind != "file" {
-            return Err(IndexError::Profile);
+            return Err(IndexError::Profile.into());
         }
         let length = range.end.checked_sub(range.start).ok_or(IndexError::Extent)?;
         let length = usize::try_from(length).map_err(|_| IndexError::Extent)?;
         if length != output.len() {
-            return Err(IndexError::Frame(Error::Size));
+            return Err(IndexError::Frame(Error::Size).into());
         }
         let Some(data) = &entry.data else {
             extent(range.start, length as u64, 0)?;
@@ -94,7 +112,7 @@ impl Index<'_> {
         };
         extent(range.start, length as u64, data.size)?;
         if matches!(data.encoding, Encoding::Other(_)) {
-            return Err(IndexError::Profile);
+            return Err(IndexError::Profile.into());
         }
         let verify = limits.verify_checksums;
         let archived = pending(data.archived.as_ref());
@@ -106,21 +124,25 @@ impl Index<'_> {
         } else {
             data.range.start + range.start..data.range.start + range.end
         };
-        // Stored ranges are checked against the immutable heap when indexing.
-        let packed = &self.heap[stored_range.start as usize..stored_range.end as usize];
+        let packed_len = usize::try_from(stored_range.end - stored_range.start).map_err(|_| IndexError::Limit)?;
         let decoded = if complete {
             usize::try_from(data.size).map_err(|_| IndexError::Limit)?
         } else {
             length
         };
         let ceiling = 64 << 20;
-        if packed.len() > limits.packed.min(ceiling) || decoded > limits.decoded.min(ceiling) {
-            return Err(IndexError::Limit);
+        if packed_len > limits.packed.min(ceiling) || decoded > limits.decoded.min(ceiling) {
+            return Err(IndexError::Limit.into());
         }
         if verify {
-            admit_digest(data.archived.as_ref(), packed.len(), limits.verify)?;
+            admit_digest(data.archived.as_ref(), packed_len, limits.verify)?;
             admit_digest(data.extracted.as_ref(), decoded, limits.verify)?;
-            check(data.archived.as_ref(), packed)?;
+        }
+        // Indexing checked the heap extent against the declared source length.
+        // The selected subrange fits that extent even when its offset exceeds usize.
+        let packed = read(self.heap_offset as u64 + stored_range.start, packed_len)?;
+        if verify {
+            check(data.archived.as_ref(), &packed)?;
         }
 
         let mut scratch;
@@ -128,7 +150,7 @@ impl Index<'_> {
             scratch = alloc::vec![0; decoded];
             let written = deflate::decode(
                 deflate::Format::Zlib,
-                packed,
+                &packed,
                 &mut scratch,
                 history,
                 deflate::Limits {
@@ -139,11 +161,11 @@ impl Index<'_> {
             )
             .map_err(|error| IndexError::Frame(Error::Deflate(error)))?;
             if written != decoded {
-                return Err(IndexError::Frame(Error::Size));
+                return Err(IndexError::Frame(Error::Size).into());
             }
             scratch.as_slice()
         } else {
-            packed
+            packed.as_ref()
         };
         if verify {
             check(data.extracted.as_ref(), bytes)?;

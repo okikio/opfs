@@ -1,14 +1,16 @@
-//! An owned file index admitted from one immutable Apple XAR1 byte slice.
+//! An owned file index admitted from one stable Apple XAR1 source.
 
-use alloc::{collections::BTreeSet, string::String, vec::Vec};
+use alloc::{borrow::Cow, collections::BTreeSet, string::String, vec::Vec};
 use core::ops::Range;
 use roxmltree::{Document, Node, ParsingOptions};
 
 use super::{Checksum, Error, Header, Limits};
 
 mod read;
+mod source;
 mod xml;
 pub use read::{ChecksumStatus, ReadLimits, Receipt};
+pub use source::{RangeIndex, SourceError};
 use xml::{element, elements, extent, integer, scalar, text};
 
 /// Limits for opening one archive. Extents use heap-relative offsets.
@@ -130,9 +132,15 @@ pub struct Entry {
 /// File metadata for an immutable XAR byte slice after checking the TOC digest when provided.
 #[derive(Debug)]
 pub struct Index<'a> {
+    data: Catalog,
+    archive: &'a [u8],
+}
+
+/// Parsed metadata shared by slice and positional readers.
+#[derive(Debug)]
+struct Catalog {
     entries: Vec<Entry>,
     checksum: Checksum,
-    heap: &'a [u8],
     heap_offset: usize,
 }
 
@@ -145,21 +153,60 @@ impl<'a> Index<'a> {
     /// Refuses unsupported profiles, invalid metadata, budget excesses, and
     /// integrity failures. An error returns no index or partial entries.
     pub fn open(archive: &'a [u8], history: &mut [u8], limits: IndexLimits) -> Result<Self, IndexError> {
-        let header = Header::read(archive, archive.len() as u64, limits.toc)?;
+        let data = Catalog::open(archive.len() as u64, history, limits, source::slice(archive))
+            .map_err(SourceError::format_only)?;
+        Ok(Self { data, archive })
+    }
+
+    /// Entries in TOC document order.
+    #[must_use]
+    pub fn entries(&self) -> &[Entry] {
+        &self.data.entries
+    }
+
+    /// Algorithm of the verified compressed TOC digest, or none if absent.
+    #[must_use]
+    pub fn checksum(&self) -> Checksum {
+        self.data.checksum
+    }
+
+    /// Archive offset from which all entry and attribute ranges are measured.
+    #[must_use]
+    pub fn heap_offset(&self) -> usize {
+        self.data.heap_offset
+    }
+}
+
+impl Catalog {
+    /// Read the framing, XML, and digest as separate extents of the same stable source.
+    fn open<'src, E>(
+        source_bytes: u64,
+        history: &mut [u8],
+        limits: IndexLimits,
+        mut read: impl FnMut(u64, usize) -> Result<Cow<'src, [u8]>, SourceError<E>>,
+    ) -> Result<Self, SourceError<E>> {
+        if source_bytes < super::HEADER_BYTES as u64 {
+            return Err(IndexError::Frame(Error::Truncated).into());
+        }
+        let prefix = read(0, super::HEADER_BYTES)?;
+        let header = Header::read(&prefix, source_bytes, limits.toc).map_err(IndexError::from)?;
+        drop(prefix);
         let range = header.toc_range();
-        let packed = &archive[range.clone()];
-        let heap = &archive[range.end..];
+        let heap_bytes = source_bytes - range.end as u64;
         let checksum = header.checksum();
         if header.xml_bytes() > limits.metadata
             || limits.tags > 30_000
             || limits.verify > 16 << 20
-            || (checksum != Checksum::None && packed.len() > limits.verify)
+            || (checksum != Checksum::None && range.len() > limits.verify)
         {
-            return Err(IndexError::Limit);
+            return Err(IndexError::Limit.into());
         }
 
+        let packed = read(range.start as u64, range.len())?;
         let mut output = alloc::vec![0; header.xml_bytes()];
-        let xml = header.decode_toc(packed, &mut output, history)?;
+        let xml = header
+            .decode_toc(&packed, &mut output, history)
+            .map_err(IndexError::from)?;
         xml::admit(xml, limits.tags)?;
         let doc = Document::parse_with_options(
             xml,
@@ -178,7 +225,7 @@ impl<'a> Index<'a> {
 
         let root = doc.root_element();
         if !root.has_tag_name("xar") {
-            return Err(IndexError::Xml);
+            return Err(IndexError::Xml.into());
         }
         xml::validate_tree(root)?;
         let toc = element(root, "toc").ok_or(IndexError::Xml)?;
@@ -186,13 +233,25 @@ impl<'a> Index<'a> {
             .into_iter()
             .any(|kind| element(toc, kind).is_some())
         {
-            return Err(IndexError::Profile);
+            return Err(IndexError::Profile.into());
         }
-        let digest = toc_digest(toc, checksum, packed, heap)?;
+        let digest = if let Some((name, range)) = toc_digest(toc, checksum, heap_bytes)? {
+            let expected = read(
+                header.toc_range().end as u64 + range.start,
+                (range.end - range.start) as usize,
+            )?;
+            if !matches_digest(name, &packed, &expected)? {
+                return Err(IndexError::Checksum.into());
+            }
+            Some(range)
+        } else {
+            None
+        };
+        drop(packed);
         let mut index = Builder {
             limits,
             retained: xml.len(),
-            heap_bytes: heap.len() as u64,
+            heap_bytes,
             digest,
             entries: Vec::new(),
             ids: BTreeSet::new(),
@@ -202,37 +261,17 @@ impl<'a> Index<'a> {
         Ok(Self {
             entries: index.entries,
             checksum,
-            heap,
             heap_offset: range.end,
         })
     }
-
-    /// Entries in TOC document order.
-    #[must_use]
-    pub fn entries(&self) -> &[Entry] {
-        &self.entries
-    }
-
-    /// Algorithm of the verified compressed TOC digest, or none if absent.
-    #[must_use]
-    pub fn checksum(&self) -> Checksum {
-        self.checksum
-    }
-
-    /// Archive offset from which all entry and attribute ranges are measured.
-    #[must_use]
-    pub fn heap_offset(&self) -> usize {
-        self.heap_offset
-    }
 }
 
-/// Resolve the digest location from direct TOC fields, then verify the compressed bytes.
+/// Resolve the digest location from direct TOC fields before reading it.
 fn toc_digest(
     toc: Node<'_, '_>,
     checksum: Checksum,
-    packed: &[u8],
-    heap: &[u8],
-) -> Result<Option<Range<u64>>, IndexError> {
+    heap_bytes: u64,
+) -> Result<Option<(&'static str, Range<u64>)>, IndexError> {
     let declaration = element(toc, "checksum");
     let (name, width) = match checksum {
         Checksum::None => {
@@ -249,12 +288,10 @@ fn toc_digest(
     if declaration.attribute("style") != Some(name) || integer(declaration, "size")? != width {
         return Err(IndexError::Xml);
     }
-    let range = extent(integer(declaration, "offset")?, width, heap.len() as u64)?;
-    let expected = &heap[range.start as usize..range.end as usize];
-    if !matches_digest(name, packed, expected)? {
-        return Err(IndexError::Checksum);
-    }
-    Ok(Some(range))
+    Ok(Some((
+        name,
+        extent(integer(declaration, "offset")?, width, heap_bytes)?,
+    )))
 }
 
 /// Reuse established digest implementations for XAR wire interoperability.
