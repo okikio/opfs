@@ -3,10 +3,10 @@ import { expect } from "@std/expect";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { once } from "node:events";
-import { close } from "../../../src/close.ts";
-import { createWebhdfsClient } from "../../../src/backend/webhdfs/client.ts";
-import { createWebhdfsDriver } from "../../../src/backend/webhdfs/driver.ts";
-import { createWebhdfsAdapter } from "../../../src/backend/webhdfs/adapter.ts";
+import { close } from "#src/close.ts";
+import { createWebhdfsClient } from "#src/backend/webhdfs/client.ts";
+import { createWebhdfsDriver } from "#src/backend/webhdfs/driver.ts";
+import { createWebhdfsAdapter } from "#src/backend/webhdfs/adapter.ts";
 import { createFileSystem } from "../../../mod.ts";
 
 /** A protocol fixture, not an HDFS emulator or proof of provider conformance. */

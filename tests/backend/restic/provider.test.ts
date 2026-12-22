@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { ResticClient, ResticError, ResticPublicationError } from "../../../src/backend/restic/client.ts";
+import { ResticClient, ResticError, ResticPublicationError } from "#src/backend/restic/client.ts";
 import { openRestic } from "./container.ts";
 import { withReleases } from "../../harness/close.ts";
 

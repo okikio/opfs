@@ -10,9 +10,9 @@ import {
   type DenoKvKeyType,
   type DenoKvListOptionsType,
   type DenoKvListSelectorType,
-} from "../../../src/backend/deno-kv/driver.ts";
-import { KvGeneration } from "../../../src/backend/deno-kv/generation.ts";
-import type { KvPin } from "../../../src/backend/deno-kv/generation.ts";
+} from "#src/backend/deno-kv/driver.ts";
+import { KvGeneration } from "#src/backend/deno-kv/generation.ts";
+import type { KvPin } from "#src/backend/deno-kv/generation.ts";
 import { withReleases } from "../../harness/close.ts";
 import { within } from "../../harness/gate.ts";
 

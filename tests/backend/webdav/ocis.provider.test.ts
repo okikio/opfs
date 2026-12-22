@@ -1,9 +1,9 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createWebdavClient } from "../../../src/backend/webdav/client.ts";
-import { createWebdavAdapter } from "../../../src/backend/webdav/adapter.ts";
-import { createWebdavDriver } from "../../../src/backend/webdav/driver.ts";
-import { createFileSystem } from "../../../src/filesystem/mod.ts";
+import { createWebdavClient } from "#src/backend/webdav/client.ts";
+import { createWebdavAdapter } from "#src/backend/webdav/adapter.ts";
+import { createWebdavDriver } from "#src/backend/webdav/driver.ts";
+import { createFileSystem } from "#src/filesystem/mod.ts";
 import { close } from "../../harness/close.ts";
 import { openOcis } from "./ocis.ts";
 

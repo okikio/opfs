@@ -1,8 +1,8 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { AzureCommitError, AzureError, createAzureClient } from "../../../src/backend/azure/client.ts";
-import { createAzureSession, createAzureUploadDestination } from "../../../src/backend/azure/transfer.ts";
-import { createTransferCheckpoint, resumeTransfer } from "../../../src/transfer/mod.ts";
+import { AzureCommitError, AzureError, createAzureClient } from "#src/backend/azure/client.ts";
+import { createAzureSession, createAzureUploadDestination } from "#src/backend/azure/transfer.ts";
+import { createTransferCheckpoint, resumeTransfer } from "#src/transfer/mod.ts";
 
 // Authored protocol fixture. Azure SDK/Azurite proof belongs to azure-transfer-provider.test.ts.
 function fixture() {

@@ -3,9 +3,9 @@ import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
 import { decodeBase64 } from "@std/encoding/base64";
 import native from "../../fixtures/geotiff/independent.json" with { type: "json" };
-import { createFormatLedger, openGeotiff } from "../../../src/dataset/geotiff/mod.ts";
-import type { ByteSource } from "../../../src/source.ts";
-import type { FormatLedger } from "../../../src/format/budget.ts";
+import { createFormatLedger, openGeotiff } from "#src/dataset/geotiff/mod.ts";
+import type { ByteSource } from "#src/source.ts";
+import type { FormatLedger } from "#src/format/budget.ts";
 import { expectDetached, expectShared } from "../../harness/prototype.ts";
 
 /** Authored TIFF6 byte grammar, independent of the candidate reader. No native producer claim. */

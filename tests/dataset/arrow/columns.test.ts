@@ -5,11 +5,11 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { FormatError } from "../../../src/format/error.ts";
-import { admitColumns, decodeColumn, decodeColumns } from "../../../src/dataset/arrow/columns.ts";
-import type { ArrowColumnType } from "../../../src/dataset/arrow/columns.ts";
-import { parseMessage } from "../../../src/dataset/arrow/schema.ts";
-import type { ArrowBatchType, ArrowPhysicalType, ArrowSchemaType } from "../../../src/dataset/arrow/schema.ts";
+import { FormatError } from "#src/format/error.ts";
+import { admitColumns, decodeColumn, decodeColumns } from "#src/dataset/arrow/columns.ts";
+import type { ArrowColumnType } from "#src/dataset/arrow/columns.ts";
+import { parseMessage } from "#src/dataset/arrow/schema.ts";
+import type { ArrowBatchType, ArrowPhysicalType, ArrowSchemaType } from "#src/dataset/arrow/schema.ts";
 
 interface BlobType {
   readonly bytes: number;

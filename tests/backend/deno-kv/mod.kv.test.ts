@@ -3,8 +3,8 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 
 import { createFileSystem } from "../../../mod.ts";
-import { createDenoKvAdapter } from "../../../src/backend/deno-kv/adapter.ts";
-import { createDenoKvDriver } from "../../../src/backend/deno-kv/driver.ts";
+import { createDenoKvAdapter } from "#src/backend/deno-kv/adapter.ts";
+import { createDenoKvDriver } from "#src/backend/deno-kv/driver.ts";
 import { withReleases } from "../../harness/close.ts";
 import { fixtureBytes, verifyBytes, verifyPendingAbort } from "../../harness/facade.ts";
 import { expectBytes } from "../../harness/bytes.ts";

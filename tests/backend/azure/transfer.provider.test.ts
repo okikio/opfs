@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BlobServiceClient, StorageSharedKeyCredential } from "@azure/storage-blob";
 import { withReleases } from "../../harness/close.ts";
-import { createAzureClient } from "../../../src/backend/azure/client.ts";
-import { createAzureSession, createAzureUploadDestination } from "../../../src/backend/azure/transfer.ts";
-import { createTransferCheckpoint } from "../../../src/transfer/mod.ts";
+import { createAzureClient } from "#src/backend/azure/client.ts";
+import { createAzureSession, createAzureUploadDestination } from "#src/backend/azure/transfer.ts";
+import { createTransferCheckpoint } from "#src/transfer/mod.ts";
 import { AZURE_ACCOUNT, AZURE_KEY, openProviders, STORAGE_NAME } from "../../provider/fixture.ts";
 
 /** Waits for an owned child; a timeout kills it and close confirms its retirement. */
@@ -77,12 +77,12 @@ describe("Azure continuation after process loss", () => {
       const code = `
         import { readFileSync, writeFileSync, renameSync } from "node:fs";
         import { createAzureClient } from ${
-        JSON.stringify(new URL("../../../src/backend/azure/client.ts", import.meta.url).href)
+        JSON.stringify(new URL("#src/backend/azure/client.ts", import.meta.url).href)
       };
         import { createAzureUploadDestination } from ${
-        JSON.stringify(new URL("../../../src/backend/azure/transfer.ts", import.meta.url).href)
+        JSON.stringify(new URL("#src/backend/azure/transfer.ts", import.meta.url).href)
       };
-        import { resumeTransfer } from ${JSON.stringify(new URL("../../../src/transfer/mod.ts", import.meta.url).href)};
+        import { resumeTransfer } from ${JSON.stringify(new URL("#src/transfer/mod.ts", import.meta.url).href)};
         const input = readFileSync(${JSON.stringify(inputPath)});
         const checkpointPath = ${JSON.stringify(checkpointPath)};
         const session = JSON.parse(readFileSync(${JSON.stringify(sessionPath)}, "utf8"));

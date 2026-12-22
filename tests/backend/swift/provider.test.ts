@@ -1,10 +1,10 @@
 import { after, before, describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createSwiftClient } from "../../../src/backend/swift/client.ts";
-import type { SwiftClient } from "../../../src/backend/swift/client.ts";
-import { createSwiftAdapter } from "../../../src/backend/swift/adapter.ts";
+import { createSwiftClient } from "#src/backend/swift/client.ts";
+import type { SwiftClient } from "#src/backend/swift/client.ts";
+import { createSwiftAdapter } from "#src/backend/swift/adapter.ts";
 import { createFileSystem } from "../../../mod.ts";
-import { openObjectSource } from "../../../src/source.ts";
+import { openObjectSource } from "#src/source.ts";
 import { openSwift, SWIFT_CONTAINER } from "./container.ts";
 import type { SwiftFixture } from "./container.ts";
 

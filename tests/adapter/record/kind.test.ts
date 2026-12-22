@@ -2,10 +2,10 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 
 import { createFileSystem } from "../../../mod.ts";
-import { createRecordAdapter } from "../../../src/adapter/record.ts";
-import { Db0Backend, type Db0Database, type Db0Statement } from "../../../src/backend/db0/driver.ts";
-import { defineRecordDriver } from "../../../src/driver/record.ts";
-import type { RecordDriver } from "../../../src/driver/record.ts";
+import { createRecordAdapter } from "#src/adapter/record.ts";
+import { Db0Backend, type Db0Database, type Db0Statement } from "#src/backend/db0/driver.ts";
+import { defineRecordDriver } from "#src/driver/record.ts";
+import type { RecordDriver } from "#src/driver/record.ts";
 import { withReleases } from "../../harness/close.ts";
 
 /** SQL connector input is independently authored, not a candidate round-trip. */

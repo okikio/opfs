@@ -4,8 +4,8 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect } from "@std/expect";
-import { FormatError } from "../../../src/format/error.ts";
-import { parseFooter, parseMessage, requireEligibleSchema, validateBatch } from "../../../src/dataset/arrow/schema.ts";
+import { FormatError } from "#src/format/error.ts";
+import { parseFooter, parseMessage, requireEligibleSchema, validateBatch } from "#src/dataset/arrow/schema.ts";
 
 interface BlobType {
   readonly bytes: number;

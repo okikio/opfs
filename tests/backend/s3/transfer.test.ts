@@ -1,8 +1,8 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createS3Client, S3Error } from "../../../src/backend/s3/client.ts";
-import { createS3Session, createS3UploadDestination, S3SessionSchema } from "../../../src/backend/s3/transfer.ts";
-import { createTransferCheckpoint, resumeTransfer } from "../../../src/transfer/mod.ts";
+import { createS3Client, S3Error } from "#src/backend/s3/client.ts";
+import { createS3Session, createS3UploadDestination, S3SessionSchema } from "#src/backend/s3/transfer.ts";
+import { createTransferCheckpoint, resumeTransfer } from "#src/transfer/mod.ts";
 
 const partBytes = 5 * 1024 * 1024;
 const token = "unique_session_token_123456789";

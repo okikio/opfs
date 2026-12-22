@@ -1,7 +1,7 @@
 import { it } from "node:test";
 import { expect } from "@std/expect";
-import { NatsClient, NatsError } from "../../../src/backend/nats/client.ts";
-import { close } from "../../../src/close.ts";
+import { NatsClient, NatsError } from "#src/backend/nats/client.ts";
+import { close } from "#src/close.ts";
 import { openNats } from "./container.ts";
 import { expectBytes } from "../../harness/bytes.ts";
 

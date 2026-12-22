@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createByteSource } from "../../../src/source.ts";
-import { openWarc } from "../../../src/archive/warc/mod.ts";
+import { createByteSource } from "#src/source.ts";
+import { openWarc } from "#src/archive/warc/mod.ts";
 import {
   createResponseRecord,
   createRevisitRecord,
@@ -9,9 +9,9 @@ import {
   getPayloadDigest,
   IDENTICAL_PAYLOAD_PROFILE,
   type WarcWrittenType,
-} from "../../../src/archive/warc/write.ts";
-import { type CdxjInputType, openWacz } from "../../../src/archive/wacz/mod.ts";
-import { createWaczStream } from "../../../src/archive/wacz/write.ts";
+} from "#src/archive/warc/write.ts";
+import { type CdxjInputType, openWacz } from "#src/archive/wacz/mod.ts";
+import { createWaczStream } from "#src/archive/wacz/write.ts";
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 const collect = async (stream: ReadableStream<Uint8Array>): Promise<Uint8Array> =>

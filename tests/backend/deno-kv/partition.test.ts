@@ -13,8 +13,8 @@ import {
   type DenoKvCheckType,
   type DenoKvCommitType,
   type DenoKvEntryType,
-} from "../../../src/backend/deno-kv/adapter.ts";
-import { createDenoKvDriver } from "../../../src/backend/deno-kv/driver.ts";
+} from "#src/backend/deno-kv/adapter.ts";
+import { createDenoKvDriver } from "#src/backend/deno-kv/driver.ts";
 import { withFileSystem, within } from "../../harness/facade.ts";
 
 /** Stable JSON-ish key string used only by the in-memory Deno KV contract double. */

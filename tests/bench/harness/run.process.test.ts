@@ -3,8 +3,8 @@ import { expect } from "@std/expect";
 import { mkdtemp, open, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runProgram } from "../../../bench/harness/process.ts";
-import { finish } from "../../../bench/harness/result.ts";
+import { runProgram } from "#bench/harness/process.ts";
+import { finish } from "#bench/harness/result.ts";
 import { withReleases } from "../../harness/close.ts";
 
 describe("benchmark program ownership", () => {

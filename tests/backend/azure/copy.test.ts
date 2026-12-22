@@ -1,7 +1,7 @@
 /** Azure: Server-side copies preserve source authorization, range conditions and failure evidence. */
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { AzureError, createAzureClient } from "../../../src/backend/azure/client.ts";
+import { AzureError, createAzureClient } from "#src/backend/azure/client.ts";
 
 describe("Azure Blob client", () => {
   it("keeps SAS authorization on the source URL during provider-side copy", async () => {

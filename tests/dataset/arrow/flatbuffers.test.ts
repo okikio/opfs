@@ -1,8 +1,8 @@
 /** Authored FlatBuffers grammar controls, independent of a candidate serializer. */
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { FlatBuffers } from "../../../src/dataset/arrow/flatbuffers.ts";
-import { FormatError } from "../../../src/format/error.ts";
+import { FlatBuffers } from "#src/dataset/arrow/flatbuffers.ts";
+import { FormatError } from "#src/format/error.ts";
 
 /** Fixed physical table grammar: root@0, vtable@8, object@16, scalar fields@20/24. */
 function table(): Uint8Array {

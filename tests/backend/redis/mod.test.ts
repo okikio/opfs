@@ -7,8 +7,8 @@ import {
   RedisExpirySchema,
   RedisProtocolError,
   RedisPublicationError,
-} from "../../../src/backend/redis/client.ts";
-import type { RedisChannel, RedisOptionsType, RedisPutType } from "../../../src/backend/redis/client.ts";
+} from "#src/backend/redis/client.ts";
+import type { RedisChannel, RedisOptionsType, RedisPutType } from "#src/backend/redis/client.ts";
 import { decodeBase64 } from "@std/encoding/base64";
 import native from "../../fixtures/redis/independent.json" with { type: "json" };
 

@@ -1,8 +1,8 @@
 /** Azure: Object metadata and borrowed client ownership remain explicit through wire operations. */
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { AzureError, createAzureClient } from "../../../src/backend/azure/client.ts";
-import { createAzureDriver } from "../../../src/backend/azure/driver.ts";
+import { AzureError, createAzureClient } from "#src/backend/azure/client.ts";
+import { createAzureDriver } from "#src/backend/azure/driver.ts";
 import { streamBytes } from "../../harness/stream.ts";
 import { xml } from "./fixture.ts";
 

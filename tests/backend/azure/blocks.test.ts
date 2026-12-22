@@ -1,7 +1,7 @@
 /** Azure: Block writes retain logical order, service limits and cancellation. */
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { AZURE_LIMITS, createAzureClient } from "../../../src/backend/azure/client.ts";
+import { AZURE_LIMITS, createAzureClient } from "#src/backend/azure/client.ts";
 import { streamBytes } from "../../harness/stream.ts";
 import { within } from "../../harness/gate.ts";
 import { withReleases } from "../../harness/close.ts";

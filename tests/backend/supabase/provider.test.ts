@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { SupabaseClient, SupabaseError, SupabasePublicationError } from "../../../src/backend/supabase/client.ts";
+import { SupabaseClient, SupabaseError, SupabasePublicationError } from "#src/backend/supabase/client.ts";
 import { openSupabase, SUPABASE_BYTES } from "./container.ts";
 import { withReleases } from "../../harness/close.ts";
 

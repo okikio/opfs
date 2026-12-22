@@ -1,9 +1,9 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createZipStream } from "../../../src/archive/zip/write.ts";
-import type { ZipWriteEntryType } from "../../../src/archive/zip/write.ts";
-import { openZip } from "../../../src/archive/zip/mod.ts";
-import { createByteSource } from "../../../src/source.ts";
+import { createZipStream } from "#src/archive/zip/write.ts";
+import type { ZipWriteEntryType } from "#src/archive/zip/write.ts";
+import { openZip } from "#src/archive/zip/mod.ts";
+import { createByteSource } from "#src/source.ts";
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const collect = async (stream: ReadableStream<Uint8Array>) => new Uint8Array(await new Response(stream).arrayBuffer());

@@ -1,16 +1,16 @@
 import { describe, it } from "node:test";
 import { gzipSync } from "node:zlib";
 import { expect } from "@std/expect";
-import { createByteSource } from "../../../src/source.ts";
-import { createZipStream } from "../../../src/archive/zip/write.ts";
+import { createByteSource } from "#src/source.ts";
+import { createZipStream } from "#src/archive/zip/write.ts";
 import {
   createResponseRecord,
   createSegments,
   createWarcStream,
   type WarcWriteRecordType,
-} from "../../../src/archive/warc/write.ts";
-import { type CdxjInputType, createCdxj, openWacz, parseCdxj, surt } from "../../../src/archive/wacz/mod.ts";
-import { createWaczStream } from "../../../src/archive/wacz/write.ts";
+} from "#src/archive/warc/write.ts";
+import { type CdxjInputType, createCdxj, openWacz, parseCdxj, surt } from "#src/archive/wacz/mod.ts";
+import { createWaczStream } from "#src/archive/wacz/write.ts";
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);

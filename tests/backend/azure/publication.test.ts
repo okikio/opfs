@@ -1,7 +1,7 @@
 /** Azure: Publications retain their own result, revision and failure disposition. */
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { AzureError, createAzureClient } from "../../../src/backend/azure/client.ts";
+import { AzureError, createAzureClient } from "#src/backend/azure/client.ts";
 import { streamBytes } from "../../harness/stream.ts";
 import { within } from "../../harness/gate.ts";
 import { withReleases } from "../../harness/close.ts";

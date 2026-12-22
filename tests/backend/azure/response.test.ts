@@ -1,7 +1,7 @@
 /** Azure: Response acknowledgement and retirement retain their own authority and failures. */
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { AZURE_LIMITS, AzureError, createAzureClient } from "../../../src/backend/azure/client.ts";
+import { AZURE_LIMITS, AzureError, createAzureClient } from "#src/backend/azure/client.ts";
 import { streamBytes } from "../../harness/stream.ts";
 import { rejectedResponse } from "./fixture.ts";
 

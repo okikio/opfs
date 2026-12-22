@@ -1,8 +1,8 @@
 import { it } from "node:test";
 import { expect } from "@std/expect";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { createS3Client } from "../../../src/backend/s3/client.ts";
-import { openObjectSource } from "../../../src/source.ts";
+import { createS3Client } from "#src/backend/s3/client.ts";
+import { openObjectSource } from "#src/source.ts";
 import { openSilo } from "./silo.ts";
 
 it("uses a disposable PGSTY Silo with independent SDK bytes and fenced range reads", async () => {

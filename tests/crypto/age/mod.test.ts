@@ -4,12 +4,12 @@ import { env, versions } from "node:process";
 import { createDenoAgeOracle } from "./oracle.ts";
 import { expect } from "@std/expect";
 import { decodeBase64, encodeBase64 } from "@std/encoding/base64";
-import { openZip } from "../../../src/archive/zip/mod.ts";
+import { openZip } from "#src/archive/zip/mod.ts";
 import zipFixture from "../../fixtures/arfs/zip.json" with { type: "json" };
-import { AgeError, createFormatLedger, openAge } from "../../../src/crypto/age/mod.ts";
-import type { AgeAead, AgeOpened, AgeOpenOptionsType } from "../../../src/crypto/age/mod.ts";
-import { createNodeAgeAead } from "../../../src/crypto/age/node.ts";
-import type { ByteSource } from "../../../src/source.ts";
+import { AgeError, createFormatLedger, openAge } from "#src/crypto/age/mod.ts";
+import type { AgeAead, AgeOpened, AgeOpenOptionsType } from "#src/crypto/age/mod.ts";
+import { createNodeAgeAead } from "#src/crypto/age/node.ts";
+import type { ByteSource } from "#src/source.ts";
 import native from "../../fixtures/age/independent.json" with { type: "json" };
 import cctv from "../../fixtures/age/cctv.json" with { type: "json" };
 

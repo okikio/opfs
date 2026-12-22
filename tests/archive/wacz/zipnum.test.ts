@@ -2,12 +2,12 @@ import { describe, it } from "node:test";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { expect } from "@std/expect";
-import { createByteSource } from "../../../src/source.ts";
-import { openZip } from "../../../src/archive/zip/mod.ts";
-import { createResponseRecord, createWarcStream } from "../../../src/archive/warc/write.ts";
-import { type CdxjInputType, createCdxj, openWacz, surt } from "../../../src/archive/wacz/mod.ts";
-import { checkZipnum } from "../../../src/archive/wacz/verify.ts";
-import { createWaczStream } from "../../../src/archive/wacz/write.ts";
+import { createByteSource } from "#src/source.ts";
+import { openZip } from "#src/archive/zip/mod.ts";
+import { createResponseRecord, createWarcStream } from "#src/archive/warc/write.ts";
+import { type CdxjInputType, createCdxj, openWacz, surt } from "#src/archive/wacz/mod.ts";
+import { checkZipnum } from "#src/archive/wacz/verify.ts";
+import { createWaczStream } from "#src/archive/wacz/write.ts";
 import {
   createZipnum,
   findBlocks,
@@ -15,7 +15,7 @@ import {
   ZIPNUM_FORMAT,
   ZIPNUM_MIN_BYTES,
   type ZipnumBlockType,
-} from "../../../src/archive/wacz/zipnum.ts";
+} from "#src/archive/wacz/zipnum.ts";
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 const collect = async (stream: ReadableStream<Uint8Array>): Promise<Uint8Array> =>

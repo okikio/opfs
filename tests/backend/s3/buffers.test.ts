@@ -2,8 +2,8 @@
 import { it } from "node:test";
 import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
-import { createS3Client } from "../../../src/backend/s3/client.ts";
-import { isBuffer, toRequestBuffer, toRequestBytes } from "../../../src/bytes.ts";
+import { createS3Client } from "#src/backend/s3/client.ts";
+import { isBuffer, toRequestBuffer, toRequestBytes } from "#src/bytes.ts";
 import { credentials } from "./fixture.ts";
 
 it("retains raw BodyInit view kinds while ignoring borrowed range metadata", async () => {

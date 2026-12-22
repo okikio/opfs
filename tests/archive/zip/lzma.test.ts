@@ -1,8 +1,8 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createFormatLedger, openZip } from "../../../src/archive/zip/mod.ts";
-import type { ByteSource } from "../../../src/source.ts";
+import { createFormatLedger, openZip } from "#src/archive/zip/mod.ts";
+import type { ByteSource } from "#src/source.ts";
 import fixtures from "../../fixtures/zip-lzma/independent.json" with { type: "json" };
 
 function source(bytes: Uint8Array): ByteSource & { requests: number; bytes: number } {

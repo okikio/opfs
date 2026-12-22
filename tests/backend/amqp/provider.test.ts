@@ -1,7 +1,7 @@
 import { it } from "node:test";
 import { Buffer } from "node:buffer";
 import { expect } from "@std/expect";
-import { AmqpClient, AmqpError, AmqpOutcomeError } from "../../../src/backend/amqp/client.ts";
+import { AmqpClient, AmqpError, AmqpOutcomeError } from "#src/backend/amqp/client.ts";
 import { expectBytes } from "../../harness/bytes.ts";
 import { withAmqp } from "./container.ts";
 

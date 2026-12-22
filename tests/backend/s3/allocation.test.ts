@@ -1,7 +1,7 @@
 /** S3: Multipart allocation remains owned until transfer or joined cleanup. */
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createS3Client, S3_LIMITS } from "../../../src/backend/s3/client.ts";
+import { createS3Client, S3_LIMITS } from "#src/backend/s3/client.ts";
 import { within } from "../../harness/gate.ts";
 import { withReleases } from "../../harness/close.ts";
 import { credentials, xml } from "./fixture.ts";

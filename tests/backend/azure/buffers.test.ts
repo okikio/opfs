@@ -2,8 +2,8 @@
 import { it } from "node:test";
 import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
-import { createAzureClient } from "../../../src/backend/azure/client.ts";
-import { isBuffer, toRequestBuffer, toRequestBytes } from "../../../src/bytes.ts";
+import { createAzureClient } from "#src/backend/azure/client.ts";
+import { isBuffer, toRequestBuffer, toRequestBytes } from "#src/bytes.ts";
 
 it("retains raw BodyInit view kinds while ignoring borrowed range metadata", async () => {
   for (const kind of ["DataView", "Uint16Array"] as const) {

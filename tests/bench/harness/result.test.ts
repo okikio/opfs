@@ -1,11 +1,11 @@
 import { describe, it } from "node:test";
 import { Buffer } from "node:buffer";
 import { expect } from "@std/expect";
-import { expectBytes, finish } from "../../../bench/harness/result.ts";
-import { validateLifecycle, validateMitata } from "../../../bench/harness/validate.ts";
+import { expectBytes, finish } from "#bench/harness/result.ts";
+import { validateLifecycle, validateMitata } from "#bench/harness/validate.ts";
 import { close, withReleases } from "../../harness/close.ts";
-import { inputs, openInputGuard, verifyInputs } from "../../../bench/harness/input.ts";
-import type { InputFilesType, InputKindType, InputReceiptType } from "../../../bench/harness/input.ts";
+import { inputs, openInputGuard, verifyInputs } from "#bench/harness/input.ts";
+import type { InputFilesType, InputKindType, InputReceiptType } from "#bench/harness/input.ts";
 import { relative, resolve } from "node:path";
 
 describe("Exact benchmark byte oracles", () => {

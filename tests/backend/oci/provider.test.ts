@@ -1,6 +1,6 @@
 import { after, before, describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { OciClient } from "../../../src/backend/oci/client.ts";
+import { OciClient } from "#src/backend/oci/client.ts";
 import { close } from "../../harness/close.ts";
 import { OCI_BLOB, OCI_REPOSITORY, openOci } from "./container.ts";
 import type { OciFixture } from "./container.ts";

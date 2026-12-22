@@ -1,6 +1,6 @@
 import { after, before, describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { openFtpClient } from "../../../src/backend/ftp/client.ts";
+import { openFtpClient } from "#src/backend/ftp/client.ts";
 import { FTP_BYTES, openFtp } from "./container.ts";
 import type { FtpFixture } from "./container.ts";
 import { withReleases } from "../../harness/close.ts";

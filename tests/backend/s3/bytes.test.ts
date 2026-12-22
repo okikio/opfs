@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { Buffer } from "node:buffer";
 import { runInNewContext } from "node:vm";
-import { createS3Client } from "../../../src/backend/s3/client.ts";
+import { createS3Client } from "#src/backend/s3/client.ts";
 import { credentials } from "./fixture.ts";
 
 describe("S3 materialized put byte admission", () => {

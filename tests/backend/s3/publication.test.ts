@@ -1,7 +1,7 @@
 /** S3: Publications retain their own result, revision and failure disposition. */
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createS3Client, S3_LIMITS, S3CommitError, S3Error } from "../../../src/backend/s3/client.ts";
+import { createS3Client, S3_LIMITS, S3CommitError, S3Error } from "#src/backend/s3/client.ts";
 import { streamBytes } from "../../harness/stream.ts";
 import { within } from "../../harness/gate.ts";
 import { withReleases } from "../../harness/close.ts";

@@ -1,10 +1,10 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createRecordAdapter } from "../../../src/adapter/record.ts";
-import { defineRecordDriver } from "../../../src/driver/record.ts";
-import type { RecordDriver } from "../../../src/driver/record.ts";
-import type { FileRecordType } from "../../../src/schema/mod.ts";
-import { FileSystemError } from "../../../src/error.ts";
+import { createRecordAdapter } from "#src/adapter/record.ts";
+import { defineRecordDriver } from "#src/driver/record.ts";
+import type { RecordDriver } from "#src/driver/record.ts";
+import type { FileRecordType } from "#src/schema/mod.ts";
+import { FileSystemError } from "#src/error.ts";
 
 const record: FileRecordType = {
   version: 1,

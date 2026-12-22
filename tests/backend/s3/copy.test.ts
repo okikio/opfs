@@ -1,7 +1,7 @@
 /** S3: Server-side copies preserve source authorization, range conditions and failure evidence. */
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createS3Client, S3_LIMITS, S3Error } from "../../../src/backend/s3/client.ts";
+import { createS3Client, S3_LIMITS, S3Error } from "#src/backend/s3/client.ts";
 import { credentials, xml } from "./fixture.ts";
 
 describe("S3 client", () => {

@@ -5,10 +5,10 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { openArrow, readArrow } from "../../../src/dataset/arrow/mod.ts";
-import type { ArrowColumnType } from "../../../src/dataset/arrow/mod.ts";
-import { FormatError } from "../../../src/format/error.ts";
-import type { ByteSource } from "../../../src/source.ts";
+import { openArrow, readArrow } from "#src/dataset/arrow/mod.ts";
+import type { ArrowColumnType } from "#src/dataset/arrow/mod.ts";
+import { FormatError } from "#src/format/error.ts";
+import type { ByteSource } from "#src/source.ts";
 
 interface BlobType {
   readonly bytes: number;

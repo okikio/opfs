@@ -1,5 +1,5 @@
-import { createBunDriver } from "../../../src/backend/bun/driver.ts";
-import { HOST_PROFILES } from "../../../src/driver/host.ts";
+import { createBunDriver } from "#src/backend/bun/driver.ts";
+import { HOST_PROFILES } from "#src/driver/host.ts";
 import type { FileHandle as NodeFileHandle } from "node:fs/promises";
 import {
   mkdtemp,
@@ -18,15 +18,15 @@ import { withReleases } from "../../harness/close.ts";
 import { within } from "../../harness/gate.ts";
 import { expect } from "@std/expect";
 import { createFileSystem, FileSystemError, toFileSystemError } from "../../../mod.ts";
-import { createNodeDriver } from "../../../src/backend/node/driver.ts";
-import { createDenoDriver, DenoRangeSource } from "../../../src/backend/deno/driver.ts";
+import { createNodeDriver } from "#src/backend/node/driver.ts";
+import { createDenoDriver, DenoRangeSource } from "#src/backend/deno/driver.ts";
 import { setImmediate } from "node:timers/promises";
-import { createFileAdapter } from "../../../src/adapter/file.ts";
-import { createMemoryAdapter } from "../../../src/backend/memory/adapter.ts";
-import { createLocalStorageAdapter } from "../../../src/backend/localstorage/adapter.ts";
-import { createKeyValueBridge } from "../../../src/bridge/kv.ts";
-import { QueuedWritableFile } from "../../../src/driver/writable.ts";
-import type { DriverSyncFile, DriverWritableFile, FileDriverWriteOptionsType } from "../../../src/driver/file/mod.ts";
+import { createFileAdapter } from "#src/adapter/file.ts";
+import { createMemoryAdapter } from "#src/backend/memory/adapter.ts";
+import { createLocalStorageAdapter } from "#src/backend/localstorage/adapter.ts";
+import { createKeyValueBridge } from "#src/bridge/kv.ts";
+import { QueuedWritableFile } from "#src/driver/writable.ts";
+import type { DriverSyncFile, DriverWritableFile, FileDriverWriteOptionsType } from "#src/driver/file/mod.ts";
 
 /** Enumerates authored fault events across ownership scopes without deduplicating equal reasons. */
 function faultsOf(reason: unknown): readonly unknown[] {

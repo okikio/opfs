@@ -1,7 +1,7 @@
 /** Azure: Authorization uses exact canonical bytes and request-local credentials. */
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createAzureClient } from "../../../src/backend/azure/client.ts";
+import { createAzureClient } from "#src/backend/azure/client.ts";
 import { RequestCapture } from "../../harness/http.ts";
 
 /** Refreshable bearer source used to prove per-request token resolution. */

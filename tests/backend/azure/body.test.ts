@@ -2,7 +2,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
-import { createAzureClient } from "../../../src/backend/azure/client.ts";
+import { createAzureClient } from "#src/backend/azure/client.ts";
 import { changeStreamPrototype } from "../../harness/stream.ts";
 import { within } from "../../harness/gate.ts";
 import { withReleases } from "../../harness/close.ts";

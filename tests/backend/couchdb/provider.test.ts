@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { CouchdbError, createCouchdbClient } from "../../../src/backend/couchdb/client.ts";
+import { CouchdbError, createCouchdbClient } from "#src/backend/couchdb/client.ts";
 import { close } from "../../harness/close.ts";
 import { openCouchdb } from "./container.ts";
 

@@ -2,9 +2,9 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { DatabaseSync } from "node:sqlite";
 import type { SQLInputValue } from "node:sqlite";
-import type { Db0PrimitiveType } from "../../../src/backend/db0/driver.ts";
-import { createSqliteDriver } from "../../../src/backend/sqlite/driver.ts";
-import { createRecordAdapter } from "../../../src/adapter/record.ts";
+import type { Db0PrimitiveType } from "#src/backend/db0/driver.ts";
+import { createSqliteDriver } from "#src/backend/sqlite/driver.ts";
+import { createRecordAdapter } from "#src/adapter/record.ts";
 import { createFileSystem } from "../../../mod.ts";
 import { withReleases } from "../../harness/close.ts";
 

@@ -4,8 +4,8 @@ import {
   NEXTCLOUD_MIN_CHUNK_BYTES,
   NextcloudClient,
   NextcloudPublicationError,
-} from "../../../src/backend/nextcloud/client.ts";
-import { createWebdavClient } from "../../../src/backend/webdav/client.ts";
+} from "#src/backend/nextcloud/client.ts";
+import { createWebdavClient } from "#src/backend/webdav/client.ts";
 import { NEXTCLOUD_ORACLE_BYTES, openNextcloud } from "./container.ts";
 import { withReleases } from "../../harness/close.ts";
 

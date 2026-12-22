@@ -1,8 +1,8 @@
 import { Buffer } from "node:buffer";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { SeafileClient, SeafileError } from "../../../src/backend/seafile/client.ts";
-import { close } from "../../../src/close.ts";
+import { SeafileClient, SeafileError } from "#src/backend/seafile/client.ts";
+import { close } from "#src/close.ts";
 import { openSeafile } from "./container.ts";
 
 function id(value: unknown): string {

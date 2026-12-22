@@ -1,10 +1,10 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createBlobSource } from "../../../src/source.ts";
-import type { ByteSource } from "../../../src/source.ts";
-import { createFormatLedger, openWim } from "../../../src/archive/wim/mod.ts";
-import type { WimOpenOptionsType } from "../../../src/archive/wim/mod.ts";
+import { createBlobSource } from "#src/source.ts";
+import type { ByteSource } from "#src/source.ts";
+import { createFormatLedger, openWim } from "#src/archive/wim/mod.ts";
+import type { WimOpenOptionsType } from "#src/archive/wim/mod.ts";
 import { expectDetached, expectShared } from "../../harness/prototype.ts";
 import fixture from "../../fixtures/wim/independent.json" with { type: "json" };
 const source = (bytes: Uint8Array): ByteSource => createBlobSource(new Blob([new Uint8Array(bytes).buffer]));

@@ -1,10 +1,10 @@
-import type { DriverPlanInputType } from "../../../src/driver/definition.ts";
+import type { DriverPlanInputType } from "#src/driver/definition.ts";
 import { withFileSystem } from "../../harness/facade.ts";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 
 import { createFileSystem, FileSystemError } from "../../../mod.ts";
-import { createObjectAdapter } from "../../../src/adapter/object/mod.ts";
+import { createObjectAdapter } from "#src/adapter/object/mod.ts";
 import {
   defineObjectDriver,
   type ObjectBackend,
@@ -15,7 +15,7 @@ import {
   type ObjectListType,
   type ObjectPutOptionsType,
   type ObjectStatType,
-} from "../../../src/driver/object.ts";
+} from "#src/driver/object.ts";
 
 /** Materialized object and metadata retained by the in-memory provider double. */
 interface StoredObjectType {

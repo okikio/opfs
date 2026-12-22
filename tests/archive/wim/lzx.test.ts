@@ -1,10 +1,10 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { decodeLzx } from "../../../src/codec/lzx.ts";
-import { createFormatLedger, openWim } from "../../../src/archive/wim/mod.ts";
-import { createBlobSource } from "../../../src/source.ts";
-import type { ByteSource } from "../../../src/source.ts";
+import { decodeLzx } from "#src/codec/lzx.ts";
+import { createFormatLedger, openWim } from "#src/archive/wim/mod.ts";
+import { createBlobSource } from "#src/source.ts";
+import type { ByteSource } from "#src/source.ts";
 import genuine from "../../fixtures/wim/lzx-independent.json" with { type: "json" };
 import authored from "../../fixtures/wim/lzx-authored.json" with { type: "json" };
 import tails from "../../fixtures/wim/lzx-tail-receipt.json" with { type: "json" };

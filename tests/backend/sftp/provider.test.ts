@@ -1,6 +1,6 @@
 import { after, before, describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { openSftpClient, SftpError } from "../../../src/backend/sftp/client.ts";
+import { openSftpClient, SftpError } from "#src/backend/sftp/client.ts";
 import { openSftp, SFTP_BYTES, SFTP_ROOT } from "./container.ts";
 import type { SftpFixture } from "./container.ts";
 import { withReleases } from "../../harness/close.ts";

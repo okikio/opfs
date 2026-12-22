@@ -1,11 +1,11 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { openCar } from "../../../src/content/car.ts";
-import { createBlobSource } from "../../../src/source.ts";
-import { createFormatLedger, openUnixfs } from "../../../src/content/unixfs/mod.ts";
-import type { UnixfsBlockReaderType, UnixfsNodeType } from "../../../src/content/unixfs/mod.ts";
-import { parseCid } from "../../../src/content/cid.ts";
+import { openCar } from "#src/content/car.ts";
+import { createBlobSource } from "#src/source.ts";
+import { createFormatLedger, openUnixfs } from "#src/content/unixfs/mod.ts";
+import type { UnixfsBlockReaderType, UnixfsNodeType } from "#src/content/unixfs/mod.ts";
+import { parseCid } from "#src/content/cid.ts";
 import adapted from "../../fixtures/unixfs/authored.json" with { type: "json" };
 import inlineFailure from "../../fixtures/unixfs/inline-failure.json" with { type: "json" };
 import fixture from "../../fixtures/unixfs/independent.json" with { type: "json" };

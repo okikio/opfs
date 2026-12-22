@@ -8,11 +8,11 @@ import {
   GcsError,
   GcsPublicationError,
   GcsStorageClassSchema,
-} from "../../../src/backend/gcs/client.ts";
-import type { GcsHeadOptionsType } from "../../../src/backend/gcs/client.ts";
-import { createGcsDriver } from "../../../src/backend/gcs/driver.ts";
-import { createGcsAdapter } from "../../../src/backend/gcs/adapter.ts";
-import { FileSystemError } from "../../../src/error.ts";
+} from "#src/backend/gcs/client.ts";
+import type { GcsHeadOptionsType } from "#src/backend/gcs/client.ts";
+import { createGcsDriver } from "#src/backend/gcs/driver.ts";
+import { createGcsAdapter } from "#src/backend/gcs/adapter.ts";
+import { FileSystemError } from "#src/error.ts";
 
 const origin = "https://storage.example.test";
 const key = "archive/a?b.zip";

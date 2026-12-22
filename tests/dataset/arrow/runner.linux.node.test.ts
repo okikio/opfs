@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { kill, platform } from "node:process";
-import { close } from "../../../src/close.ts";
+import { close } from "#src/close.ts";
 import { supervise } from "../../fixtures/arrow/runner.ts";
 
 /** Absence is terminal; a PID's group is checked before any cleanup signal can reach it. */

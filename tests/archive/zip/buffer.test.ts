@@ -1,8 +1,8 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { openZip } from "../../../src/archive/zip/mod.ts";
-import type { ByteSource } from "../../../src/source.ts";
+import { openZip } from "#src/archive/zip/mod.ts";
+import type { ByteSource } from "#src/source.ts";
 import legacy from "../../fixtures/password/independent.json" with { type: "json" };
 import aes from "../../fixtures/aes/independent.json" with { type: "json" };
 

@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { openMemcachedClient } from "../../../src/backend/memcached/client.ts";
+import { openMemcachedClient } from "#src/backend/memcached/client.ts";
 import { openMemcached } from "./container.ts";
 import { close } from "../../harness/close.ts";
 

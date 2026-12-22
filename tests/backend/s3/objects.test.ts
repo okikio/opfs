@@ -1,8 +1,8 @@
 /** S3: Object metadata and borrowed client ownership remain explicit through wire operations. */
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createS3Client, S3Error } from "../../../src/backend/s3/client.ts";
-import { createS3Driver } from "../../../src/backend/s3/driver.ts";
+import { createS3Client, S3Error } from "#src/backend/s3/client.ts";
+import { createS3Driver } from "#src/backend/s3/driver.ts";
 import { credentials, xml } from "./fixture.ts";
 
 describe("S3 client", () => {

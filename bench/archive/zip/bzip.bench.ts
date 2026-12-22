@@ -1,10 +1,10 @@
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
-import { openZip } from "../../../src/archive/zip/mod.ts";
-import { createBzipDecoder } from "../../../src/codec/bzip/mod.ts";
-import { createBlobSource } from "../../../src/source.ts";
+import { openZip } from "#src/archive/zip/mod.ts";
+import { createBzipDecoder } from "#src/codec/bzip/mod.ts";
+import { createBlobSource } from "#src/source.ts";
 import { expectBytes, report } from "../../harness/result.ts";
-import fixtures from "../../../tests/fixtures/zip-bzip/independent.json" with { type: "json" };
+import fixtures from "#tests/fixtures/zip-bzip/independent.json" with { type: "json" };
 
 /** Drain the pure codec without retaining plaintext; callers observe its terminal checks and release the reader. */
 async function decode(source: ReturnType<typeof createBlobSource>): Promise<number> {

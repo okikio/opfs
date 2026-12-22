@@ -1,7 +1,7 @@
 /** S3: Authorization uses exact canonical bytes and request-local credentials. */
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { createS3Client } from "../../../src/backend/s3/client.ts";
+import { createS3Client } from "#src/backend/s3/client.ts";
 import { RequestCapture } from "../../harness/http.ts";
 import { streamBytes } from "../../harness/stream.ts";
 import { credentials, S3CredentialSource } from "./fixture.ts";

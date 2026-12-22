@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { Buffer } from "node:buffer";
 import { runInNewContext } from "node:vm";
-import { createAzureClient } from "../../../src/backend/azure/client.ts";
+import { createAzureClient } from "#src/backend/azure/client.ts";
 
 describe("Azure materialized put byte admission", () => {
   const positive = [

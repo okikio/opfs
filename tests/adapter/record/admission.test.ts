@@ -2,17 +2,12 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 
 import { createFileSystem } from "../../../mod.ts";
-import { createRecordAdapter } from "../../../src/adapter/record.ts";
-import { createCacheDriver } from "../../../src/backend/cache/driver.ts";
-import {
-  Db0Backend,
-  type Db0Database,
-  type Db0PrimitiveType,
-  type Db0Statement,
-} from "../../../src/backend/db0/driver.ts";
-import { createLocalStorageDriver, type LocalStorage } from "../../../src/backend/localstorage/driver.ts";
-import type { RecordDriver } from "../../../src/driver/record.ts";
-import type { FileRecordType } from "../../../src/schema/mod.ts";
+import { createRecordAdapter } from "#src/adapter/record.ts";
+import { createCacheDriver } from "#src/backend/cache/driver.ts";
+import { Db0Backend, type Db0Database, type Db0PrimitiveType, type Db0Statement } from "#src/backend/db0/driver.ts";
+import { createLocalStorageDriver, type LocalStorage } from "#src/backend/localstorage/driver.ts";
+import type { RecordDriver } from "#src/driver/record.ts";
+import type { FileRecordType } from "#src/schema/mod.ts";
 
 /** Authored three-byte record; expected decoded bytes do not come from a candidate read. */
 function record(path: string): FileRecordType {

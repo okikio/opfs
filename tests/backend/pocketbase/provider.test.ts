@@ -1,10 +1,6 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import {
-  PocketbaseClient,
-  PocketbaseError,
-  PocketbasePublicationError,
-} from "../../../src/backend/pocketbase/client.ts";
+import { PocketbaseClient, PocketbaseError, PocketbasePublicationError } from "#src/backend/pocketbase/client.ts";
 import { openPocketbase, POCKETBASE_BYTES } from "./container.ts";
 import { withReleases } from "../../harness/close.ts";
 

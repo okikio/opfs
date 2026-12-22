@@ -3,12 +3,12 @@ import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
 import native from "../../fixtures/parquet/independent.json" with { type: "json" };
 import snappy from "../../fixtures/parquet/snappy-pages.json" with { type: "json" };
-import type { ParquetValuesType } from "../../../src/dataset/parquet/mod.ts";
+import type { ParquetValuesType } from "#src/dataset/parquet/mod.ts";
 import { runInNewContext } from "node:vm";
-import { Compact, Meter } from "../../../src/dataset/parquet/compact.ts";
-import { page } from "../../../src/dataset/parquet/metadata.ts";
-import { createFormatLedger, FormatError, openParquet } from "../../../src/dataset/parquet/mod.ts";
-import type { ByteSource } from "../../../src/source.ts";
+import { Compact, Meter } from "#src/dataset/parquet/compact.ts";
+import { page } from "#src/dataset/parquet/metadata.ts";
+import { createFormatLedger, FormatError, openParquet } from "#src/dataset/parquet/mod.ts";
+import type { ByteSource } from "#src/source.ts";
 import { expectDetached, expectShared } from "../../harness/prototype.ts";
 
 // Authored wire controls exercise the pinned grammar. They are not native

@@ -2,7 +2,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { runInNewContext } from "node:vm";
-import { createS3Client } from "../../../src/backend/s3/client.ts";
+import { createS3Client } from "#src/backend/s3/client.ts";
 import { changeStreamPrototype } from "../../harness/stream.ts";
 import { credentials, S3CredentialSource } from "./fixture.ts";
 

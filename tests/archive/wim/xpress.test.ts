@@ -1,10 +1,10 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { decodeXpress } from "../../../src/codec/xpress.ts";
-import { createFormatLedger, openWim } from "../../../src/archive/wim/mod.ts";
-import { createBlobSource } from "../../../src/source.ts";
-import type { ByteSource } from "../../../src/source.ts";
+import { decodeXpress } from "#src/codec/xpress.ts";
+import { createFormatLedger, openWim } from "#src/archive/wim/mod.ts";
+import { createBlobSource } from "#src/source.ts";
+import type { ByteSource } from "#src/source.ts";
 import fixture from "../../fixtures/wim/xpress-independent.json" with { type: "json" };
 import tails from "../../fixtures/wim/xpress-tail-receipt.json" with { type: "json" };
 

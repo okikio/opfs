@@ -1,12 +1,12 @@
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createBlobSource } from "../../../src/source.ts";
-import type { ByteSource } from "../../../src/source.ts";
-import { createFormatLedger, openTar } from "../../../src/archive/tar/mod.ts";
-import { scanTar } from "../../../src/archive/tar/stream.ts";
-import { createTarAdapter } from "../../../src/view/tar.ts";
-import { createFileSystem } from "../../../src/filesystem/mod.ts";
+import { createBlobSource } from "#src/source.ts";
+import type { ByteSource } from "#src/source.ts";
+import { createFormatLedger, openTar } from "#src/archive/tar/mod.ts";
+import { scanTar } from "#src/archive/tar/stream.ts";
+import { createTarAdapter } from "#src/view/tar.ts";
+import { createFileSystem } from "#src/filesystem/mod.ts";
 import ordinary from "../../fixtures/tar/independent.json" with { type: "json" };
 import nativeFixture from "../../fixtures/tar-sparse/independent.json" with { type: "json" };
 
