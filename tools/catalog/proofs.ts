@@ -268,6 +268,18 @@ export const proofs: readonly ProofType[] = [
       ["mise", "run", "test:browser", "--", "shared-lz4-write.spec.ts"],
     ],
   },
+  ...([
+    ["native_threads", "threads"],
+    ["native_simd_threads", "threads,native-simd"],
+  ] as const).map(([lane, features]): ProofType => ({
+    id: `lz4-write-${lane.replaceAll("_", "-")}`,
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: [lane],
+    component: true,
+    scope:
+      "Cargo writes buffered frames with one candidate per Worker and exact output charging. The tests compare independent fixtures and repeated lanes against the sequential writer and cover late output refusal, size checks and Worker bounds.",
+    commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", features, "lz4_writer_parallel"]],
+  })),
   {
     id: "lz4-write-cargo",
     records: ["compression-lz4", "codec-lz4"],

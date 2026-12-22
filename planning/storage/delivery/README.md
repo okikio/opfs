@@ -88,7 +88,9 @@ ordered dedicated Workers with transferable buffers or ordinary shared buffers. 
 Wasm matchers run in these Workers. Raw, inline and gzip-embedded private Wasm support both transports. The caller owns
 frame order, checksums and aggregate admission. The shared Wasm writer runs independent blocks in one imported linear
 memory with disjoint Worker spans and match tables. Raw, inline and gzip-embedded scalar and SIMD artifacts all use that
-path. Cargo native writer threads and other frame profiles remain open.
+path. Cargo now writes buffered frames with bounded native threads, with or without SIMD. The writer reuses the
+descriptor and packet builders and charges encoded bytes in order. Incremental native writer threads, threaded writer
+bindings, and other frame profiles remain open.
 
 Restricted WARC reads index exact gzip member boundaries in one pass. The WACZ check finds one target in a ZipNum block,
 reads the complete compressed index, and opens the referenced capture. The package uses DEFLATED manifest and lookup

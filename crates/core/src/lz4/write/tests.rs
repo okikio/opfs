@@ -209,3 +209,124 @@ fn lz4_writer_block_comparisons_are_independent_of_alignment_and_tail_width() {
         }
     }
 }
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+mod parallel {
+    use super::*;
+    use crate::lz4::{FrameDecoder, FrameLimits, ParallelEncodeError, encode_frame_parallel};
+
+    #[test]
+    fn lz4_writer_parallel_matches_fixtures() {
+        for (options, plain, expected) in fixtures() {
+            let limits = EncodeLimits {
+                input_bytes: plain.len(),
+                output_bytes: expected.len(),
+                blocks: plain.len().div_ceil(options.block_bytes),
+            };
+            for workers in [1, 2, 4] {
+                let mut target = vec![0xab; expected.len() + 7];
+                let written = encode_frame_parallel(&plain, &mut target, options, limits, workers).unwrap();
+                assert_eq!(written.output_bytes, expected.len());
+                assert_eq!(&target[..written.output_bytes], expected);
+                assert_eq!(&target[written.output_bytes..], &[0xab; 7]);
+            }
+        }
+    }
+
+    #[test]
+    fn lz4_writer_parallel_recycles_lanes_and_refuses_cumulative_limits() {
+        let block = 65536;
+        let mut seed = 0x93_a5_9f_aeu32;
+        let plain: Vec<u8> = (0..(block * 11 + 13))
+            .map(|index| {
+                if index / block % 3 != 1 {
+                    return (index % 31) as u8;
+                }
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                seed as u8
+            })
+            .collect();
+        let options = EncodeOptions {
+            content_size: Some(plain.len()),
+            ..EncodeOptions::default()
+        };
+        let limits = EncodeLimits {
+            input_bytes: plain.len(),
+            output_bytes: plain.len() + 128,
+            blocks: 12,
+        };
+        let mut local = FrameEncoder::owned(options, limits).unwrap();
+        let expected = collect(&mut local, &plain, 317, 2057);
+        assert_eq!(local.progress().stored_blocks, 5);
+        assert_eq!(local.progress().compressed_blocks, 7);
+        for workers in [2, 3, 4] {
+            let mut output = vec![0xab; limits.output_bytes];
+            let receipt = encode_frame_parallel(&plain, &mut output, options, limits, workers).unwrap();
+            assert_eq!(receipt, local.progress());
+            assert_eq!(&output[..receipt.output_bytes], expected);
+            assert!(output[receipt.output_bytes..].iter().all(|&byte| byte == 0xab));
+            let mut decoder = FrameDecoder::owned(FrameLimits {
+                input_bytes: receipt.output_bytes,
+                decoded_bytes: plain.len(),
+                block_bytes: block,
+                blocks: 12,
+            });
+            let mut decoded = vec![0; plain.len()];
+            let step = decoder
+                .step(&output[..receipt.output_bytes], &mut decoded, true)
+                .unwrap();
+            assert_eq!(step.status, FrameStatus::Done);
+            assert_eq!(decoded, plain);
+        }
+
+        let mut output = vec![0; limits.output_bytes];
+        for (options, limits, count, error) in [
+            (options, limits, 0, ParallelEncodeError::WorkerCount),
+            (options, limits, 5, ParallelEncodeError::WorkerCount),
+            (
+                options,
+                EncodeLimits { blocks: 11, ..limits },
+                4,
+                EncodeError::BlockLimit.into(),
+            ),
+            (
+                options,
+                EncodeLimits {
+                    input_bytes: plain.len() - 1,
+                    ..limits
+                },
+                4,
+                EncodeError::InputLimit.into(),
+            ),
+            (
+                options,
+                EncodeLimits {
+                    output_bytes: expected.len() - 1,
+                    ..limits
+                },
+                4,
+                EncodeError::OutputLimit.into(),
+            ),
+            (
+                EncodeOptions {
+                    content_size: Some(plain.len() - 1),
+                    ..options
+                },
+                limits,
+                4,
+                EncodeError::ContentSize.into(),
+            ),
+        ] {
+            assert_eq!(
+                encode_frame_parallel(&plain, &mut output, options, limits, count),
+                Err(error)
+            );
+        }
+        assert_eq!(
+            encode_frame_parallel(&plain, &mut output[..expected.len() - 10], options, limits, 4),
+            Err(EncodeError::OutputLimit.into()),
+        );
+    }
+}

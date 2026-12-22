@@ -125,6 +125,20 @@ impl Packet {
         }
     }
 
+    fn block(bytes: &[u8], compressed: bool, checksum: bool) -> Self {
+        let mut prefix = [0u8; 15];
+        let stored = if compressed { 0 } else { 0x8000_0000u32 };
+        prefix[..4].copy_from_slice(&(stored | bytes.len() as u32).to_le_bytes());
+        let mut packet = Self::prefix(prefix, 4);
+        packet.compressed = compressed;
+        packet.payload_len = bytes.len();
+        if checksum {
+            packet.suffix = xxh32(bytes).to_le_bytes();
+            packet.suffix_len = 4;
+        }
+        packet
+    }
+
     const fn len(&self) -> usize {
         self.prefix_len + self.payload_len + self.suffix_len
     }
@@ -147,6 +161,43 @@ impl Packet {
         self.emitted += written;
         written
     }
+}
+
+/// Build the same descriptor for borrowed streams and buffered writers.
+fn header(options: EncodeOptions, input_limit: usize) -> Result<Packet, EncodeError> {
+    let code = match options.block_bytes {
+        65536 => 4,
+        262144 => 5,
+        1048576 => 6,
+        MAX_BLOCK_BYTES => 7,
+        _ => return Err(EncodeError::BlockSize),
+    };
+    let mut header = [0u8; 15];
+    header[..4].copy_from_slice(&MAGIC);
+    header[4] = 0x60 | (u8::from(options.block_checksum) << 4) | (u8::from(options.content_checksum) << 2);
+    header[5] = code << 4;
+    let mut length = 7;
+    if let Some(declared) = options.content_size {
+        if declared > input_limit {
+            return Err(EncodeError::InputLimit);
+        }
+        header[4] |= 8;
+        header[6..14].copy_from_slice(&(declared as u64).to_le_bytes());
+        length = 15;
+    }
+    header[length - 1] = (xxh32(&header[4..length - 1]) >> 8) as u8;
+    Ok(Packet::prefix(header, length))
+}
+
+fn footer(content_checksum: bool, hash: &XxHash32) -> Packet {
+    let mut prefix = [0u8; 15];
+    let length = if content_checksum {
+        prefix[4..8].copy_from_slice(&hash.digest().to_le_bytes());
+        8
+    } else {
+        4
+    };
+    Packet::prefix(prefix, length)
 }
 
 /// One independent frame with a reusable plaintext block, compressed candidate, and match table.
@@ -196,27 +247,8 @@ impl<'a> FrameEncoder<'a> {
         candidate: Buffer<'a>,
         positions: Buffer<'a, u32>,
     ) -> Result<Self, EncodeError> {
-        let code = match options.block_bytes {
-            65536 => 4,
-            262144 => 5,
-            1048576 => 6,
-            MAX_BLOCK_BYTES => 7,
-            _ => return Err(EncodeError::BlockSize),
-        };
-        let mut header = [0u8; 15];
-        header[..4].copy_from_slice(&MAGIC);
-        header[4] = 0x60 | (u8::from(options.block_checksum) << 4) | (u8::from(options.content_checksum) << 2);
-        header[5] = code << 4;
-        let mut length = 7;
-        if let Some(declared) = options.content_size {
-            if declared > limits.input_bytes {
-                return Err(EncodeError::InputLimit);
-            }
-            header[4] |= 8;
-            header[6..14].copy_from_slice(&(declared as u64).to_le_bytes());
-            length = 15;
-        }
-        header[length - 1] = (xxh32(&header[4..length - 1]) >> 8) as u8;
+        let packet = header(options, limits.input_bytes)?;
+        let length = packet.len();
         if length > limits.output_bytes {
             return Err(EncodeError::OutputLimit);
         }
@@ -231,7 +263,7 @@ impl<'a> FrameEncoder<'a> {
             candidate,
             positions,
             filled: 0,
-            pending: Some(Packet::prefix(header, length)),
+            pending: Some(packet),
             hash: XxHash32::new(),
             final_remaining: None,
             footer: false,
@@ -359,20 +391,11 @@ impl<'a> FrameEncoder<'a> {
         } else {
             None
         };
-        let (bytes, stored) = match compressed {
-            Some(length) => (&self.candidate.view()[..length], 0),
-            None => (plain, 0x8000_0000u32),
+        let bytes = match compressed {
+            Some(length) => &self.candidate.view()[..length],
+            None => plain,
         };
-        let mut prefix = [0u8; 15];
-        prefix[..4].copy_from_slice(&(stored | bytes.len() as u32).to_le_bytes());
-        let mut packet = Packet::prefix(prefix, 4);
-        packet.compressed = compressed.is_some();
-        packet.payload_len = bytes.len();
-        if self.options.block_checksum {
-            packet.suffix = xxh32(bytes).to_le_bytes();
-            packet.suffix_len = 4;
-        }
-        self.admit(packet)?;
+        self.admit(Packet::block(bytes, compressed.is_some(), self.options.block_checksum))?;
         if compressed.is_some() {
             self.progress.compressed_blocks += 1;
         } else {
@@ -382,14 +405,7 @@ impl<'a> FrameEncoder<'a> {
     }
 
     fn end(&mut self) -> Result<(), EncodeError> {
-        let mut prefix = [0u8; 15];
-        let length = if self.options.content_checksum {
-            prefix[4..8].copy_from_slice(&self.hash.digest().to_le_bytes());
-            8
-        } else {
-            4
-        };
-        self.admit(Packet::prefix(prefix, length))?;
+        self.admit(footer(self.options.content_checksum, &self.hash))?;
         self.footer = true;
         Ok(())
     }
@@ -427,6 +443,11 @@ impl FrameEncoder<'static> {
         )
     }
 }
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+mod parallel;
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub use parallel::{ParallelEncodeError, encode_frame_parallel};
 
 #[cfg(test)]
 mod tests;
