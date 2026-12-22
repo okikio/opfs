@@ -1,9 +1,10 @@
 /** Cross-runtime checks for the Snappy chunk adapter and its public range reader. @module */
 import { readFile } from "node:fs/promises";
 import { expect } from "@std/expect";
-import { readSnappy } from "#src/archive/snappy.ts";
+import { readSnappy, writeSnappy } from "#src/archive/snappy.ts";
 import type { Native } from "#src/native/types.ts";
 import { createByteSource } from "#src/source.ts";
+import { snappyWriteCases } from "../fixtures/snappy/cases.ts";
 
 export async function snappyEquivalence(native: Native): Promise<void> {
   const read = native.readSnappyChunk?.bind(native);
@@ -64,4 +65,40 @@ export async function snappyParallelEquivalence(native: Native): Promise<void> {
   expect(() => read(wire, { ...options, maxOutputBytes: expected.length - 1 })).toThrow("limit");
   wire[3119] = wire[3119]! ^ 1;
   expect(() => read(wire, { ...options, workers: 4 })).toThrow("CRC32C");
+}
+
+/** Compare the exact portable frame and verify which plaintext chunks the backend receives. */
+export async function snappyWriteEquivalence(native: Native): Promise<void> {
+  const write = native.writeSnappyChunk?.bind(native);
+  if (!write) throw new Error("Missing Snappy packet writer.");
+  const calls: number[] = [];
+  const tracked: Pick<Native, "writeSnappyChunk"> = {
+    writeSnappyChunk(strategy, bytes) {
+      calls.push(bytes.length);
+      return write(strategy, bytes);
+    },
+  };
+  for (const { bytes, name } of snappyWriteCases()) {
+    for (const strategy of ["fast", "stored"] as const) {
+      const source = createByteSource(bytes);
+      const expected = await Array.fromAsync(writeSnappy(source, { strategy }));
+      const packets = await Array.fromAsync(writeSnappy(source, { strategy, native: tracked }));
+      if (packets.length !== expected.length) throw new Error("Packet count differs: " + name);
+      for (let index = 0; index < packets.length; index++) {
+        expect(packets[index]).toEqual(expected[index]);
+      }
+      expect(calls.splice(0)).toEqual(
+        Array.from(
+          { length: Math.ceil(bytes.length / 65536) },
+          (_, index) => Math.min(65536, bytes.length - index * 65536),
+        ),
+      );
+    }
+  }
+  expect(() => write("fast", new Uint8Array())).toThrow(RangeError);
+  expect(() => write("stored", new Uint8Array(65537))).toThrow(RangeError);
+  const padded = new TextEncoder().encode("_123456789_");
+  const stored = write("stored", padded.subarray(1, -1));
+  padded.fill(0);
+  expect(stored).toEqual(Uint8Array.of(1, 13, 0, 0, 229, 176, 138, 199, ...new TextEncoder().encode("123456789")));
 }

@@ -1,6 +1,7 @@
 /** Admission and status mapping for a verified foreign Snappy chunk. @module */
 import { isBytes, toView } from "../bytes.ts";
 import { FormatError, invalid } from "../format/error.ts";
+import { snappyChunkBytes } from "../archive/snappy/frame.ts";
 
 /** Decode one chunk body including its leading masked CRC32C. The decoded width must be exact. */
 export type SnappyChunkRead = (kind: 0 | 1, body: Uint8Array, length: number) => Uint8Array;
@@ -27,7 +28,7 @@ export function checkSnappyChunk(status: number): void {
     case -3:
       throw new Error("A native Snappy lane failed.");
     case -10:
-      throw new FormatError("budget-exceeded", "Snappy read exceeded the binding limit.");
+      throw new FormatError("budget-exceeded", "Snappy call exceeded the binding limit.");
     case -11:
       throw invalid("Invalid Snappy chunk or block.");
     case -12:
@@ -67,4 +68,24 @@ export function admitSnappyParallel(
   const bytes = toView(source);
   if (bytes.length > 64 * 1024 * 1024) throw new FormatError("budget-exceeded", "Snappy frame exceeds the input cap.");
   return { bytes, maxOutputBytes, maxChunks, workers };
+}
+
+/** Writes a complete data packet into owned bytes. Stream identification stays with the frame writer. */
+export type SnappyChunkWrite = (strategy: "fast" | "stored", source: Uint8Array) => Uint8Array<ArrayBuffer>;
+
+export function admitSnappyWrite(strategy: "fast" | "stored", source: Uint8Array) {
+  if (strategy !== "fast" && strategy !== "stored") throw new TypeError("Invalid Snappy write strategy.");
+  if (!isBytes(source)) throw new TypeError("Snappy plaintext must be readable bytes.");
+  const bytes = toView(source);
+  if (bytes.length === 0 || bytes.length > snappyChunkBytes) throw new RangeError("Invalid Snappy plaintext width.");
+  return { bytes, mode: strategy === "fast" ? 0 : 1, capacity: bytes.length + 8 };
+}
+
+/** Admit the foreign result before using it to size a view or copy. */
+export function checkSnappyWrite(written: number, capacity: number): void {
+  if (written === -2) throw new RangeError("Snappy packet exceeds the output capacity.");
+  if (written < 0) checkSnappyChunk(written);
+  if (!Number.isInteger(written) || written < 9 || written > capacity) {
+    throw new TypeError("Invalid native Snappy packet width.");
+  }
 }

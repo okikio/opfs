@@ -43,3 +43,6 @@ Set `strategy: "stored"` to skip match search while retaining the same checksums
 
 Cargo consumers can use `opfs_core::snappy::Writer` with caller-owned buffers or `write_chunk` when they already own
 stream chunking. A short buffer leaves the packet destination and cursor intact so the consumer can retry.
+
+Pass `{ native }` to `writeSnappy` to use the Node-API, C ABI or private Wasm packet writer. The C ABI option is
+`{ snappyWrite: true }`. The Rust and portable paths emit the same packets for both strategies.

@@ -34,7 +34,7 @@ import {
   zlibDictionaryWriteEquivalence,
 } from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
-import { snappyEquivalence, snappyParallelEquivalence } from "#tests/native/snappy.ts";
+import { snappyEquivalence, snappyParallelEquivalence, snappyWriteEquivalence } from "#tests/native/snappy.ts";
 import {
   xarAtEquivalence,
   xarAttributeEquivalence,
@@ -328,6 +328,18 @@ describe("C ABI kernels through this runtime's FFI", () => {
     expect(baseline.readSnappyChunk).toBeUndefined();
     using native = createFfiNative(library, ffi, { snappy: true });
     await snappyEquivalence(native);
+  });
+
+  it("writes bounded Snappy packets through ffi", async () => {
+    const ffi = await host();
+    using baseline = createFfiNative(library, ffi, { snappy: true });
+    expect(baseline.writeSnappyChunk).toBeUndefined();
+    using native = createFfiNative(library, ffi, { snappyWrite: true });
+    expect(native.readSnappyChunk).toBeUndefined();
+    await snappyWriteEquivalence(native);
+    const write = native.writeSnappyChunk!;
+    native[Symbol.dispose]();
+    expect(() => write("fast", Uint8Array.of(1))).toThrow(TypeError);
   });
 
   it("reads a verified BinHex fork through the C ABI", async () => {

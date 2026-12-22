@@ -1603,10 +1603,10 @@ export const proofs: readonly ProofType[] = [
   {
     id: "snappy-framed-browser",
     records: ["compression-snappy", "codec-snappy-framed"],
-    lanes: ["ts_direct"],
+    lanes: ["ts_direct", ...wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"])],
     component: true,
     scope:
-      "Chromium, Firefox and WebKit check the libsnappy fixture, reject its corrupt second checksum, and write owned compressed and stored packets.",
+      "Chromium, Firefox and WebKit check the libsnappy fixture and its checksum refusal. Portable TypeScript and private scalar/SIMD Wasm write matching owned packets through raw, inline and gzip delivery.",
     commands: [["mise", "run", "test:browser", "--", "snappy.spec.ts"]],
   },
   {
@@ -1627,7 +1627,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["c_abi", "napi_rs", ...wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"])],
     component: true,
     scope:
-      "Public range reads verify Snappy chunks through C ABI, Node-API and private scalar or SIMD Wasm. The C consumer verifies the exact destination contract and checks that failures preserve its bytes.",
+      "Public reads and writes exercise C ABI, Node-API and private scalar or SIMD Wasm. The writer matches portable packets across all three Wasm deliveries. The C consumer checks the exact written extent and that failures preserve the destination.",
     commands: [
       ["mise", "run", "build:native"],
       ["node", "tools/native/snappy-c.ts"],
@@ -1635,7 +1635,7 @@ export const proofs: readonly ProofType[] = [
         "node",
         "--experimental-ffi",
         "--test",
-        "--test-name-pattern=reads verified Snappy",
+        "--test-name-pattern=verified Snappy|bounded Snappy",
         "tests/native/addon.native.test.ts",
         "tests/native/ffi.native.test.ts",
       ],

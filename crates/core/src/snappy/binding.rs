@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use super::{CHUNK_BYTES, ChunkData, Error};
+use super::{CHUNK_BYTES, ChunkData, Encoder, Error, write_chunk};
 
 /// Largest chunk body allowed by the framing format's 24-bit length field.
 pub const MAX_INPUT: usize = (1 << 24) - 1;
@@ -36,6 +36,42 @@ pub fn read(kind: u32, source: &[u8], length: u32) -> Result<Vec<u8>, i32> {
     bytes.resize(chunk.size, 0);
     chunk.verify(&mut bytes).map_err(status)?;
     Ok(bytes)
+}
+
+/// Largest output packet for a single framed chunk, including its header and CRC.
+pub const MAX_PACKET: usize = CHUNK_BYTES + 8;
+
+/// Encode one nonempty chunk into private staging. Strategy zero uses match
+/// search and strategy one stores plaintext. The frame owner writes the identifier.
+///
+/// # Errors
+/// Refuses unknown strategies, oversized input or capacity, and insufficient output storage.
+pub fn write(strategy: u32, source: &[u8], capacity: u32) -> Result<Vec<u8>, i32> {
+    if source.len() > CHUNK_BYTES || capacity as usize > MAX_PACKET {
+        return Err(LIMIT);
+    }
+    if source.is_empty() || strategy > 1 {
+        return Err(FORMAT);
+    }
+    if capacity < 9 {
+        return Err(RANGE);
+    }
+    let capacity = (capacity as usize).min(source.len() + 8);
+    let mut packet = Vec::new();
+    packet.try_reserve_exact(capacity).map_err(|_| LIMIT)?;
+    packet.resize(capacity, 0);
+    let written = if strategy == 0 && source.len() >= 8 {
+        let mut scratch = Vec::new();
+        scratch.try_reserve_exact(source.len()).map_err(|_| LIMIT)?;
+        scratch.resize(source.len(), 0);
+        write_chunk(source, &mut packet, Some(&mut Encoder::new(&mut scratch)))
+    } else {
+        write_chunk(source, &mut packet, None)
+    }
+    .map_err(status)?
+    .len();
+    packet.truncate(written);
+    Ok(packet)
 }
 
 /// Keep checksum and resource statuses distinct at every foreign boundary.

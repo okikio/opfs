@@ -86,8 +86,11 @@ import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import {
   admitSnappyChunk,
   admitSnappyParallel,
+  admitSnappyWrite,
   checkSnappyChunk,
+  checkSnappyWrite,
   type SnappyChunkRead,
+  type SnappyChunkWrite,
   type SnappyParallelRead,
 } from "./snappy.ts";
 import {
@@ -287,6 +290,12 @@ export interface NodeAddon {
     capacity: number,
     chunks: number,
     workers: number,
+  ): { bytes: Uint8Array; status: number };
+  snappyWriteChunk?(
+    strategy: number,
+    source: ArrayBuffer,
+    offset: number,
+    size: number,
   ): { bytes: Uint8Array; status: number };
   snappyChunk?(
     kind: number,
@@ -870,6 +879,16 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     return result.bytes;
   });
 
+  const snappyWrite = addon.snappyWriteChunk?.bind(addon);
+  const writeSnappyChunk: SnappyChunkWrite | undefined = snappyWrite && ((strategy, source) => {
+    const { bytes, mode, capacity } = admitSnappyWrite(strategy, source);
+    const input = toRequestBytes(bytes);
+    const result = snappyWrite(mode, input.buffer, input.byteOffset, input.byteLength);
+    checkSnappyWrite(result.status === 0 ? result.bytes.length : result.status, capacity);
+    if (result.status !== 0) throw new TypeError("Invalid native Snappy write status.");
+    return toRequestBytes(result.bytes);
+  });
+
   const snappyParallel = addon.snappyReadParallel?.bind(addon);
   const readSnappyParallel: SnappyParallelRead | undefined = snappyParallel && ((source, options) => {
     const { bytes, maxOutputBytes, maxChunks, workers } = admitSnappyParallel(source, options);
@@ -883,6 +902,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     backend: "node",
     ...(readSnappyParallel ? { readSnappyParallel } : {}),
     ...(readSnappyChunk ? { readSnappyChunk } : {}),
+    ...(writeSnappyChunk ? { writeSnappyChunk } : {}),
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),
     ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),

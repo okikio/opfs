@@ -65,7 +65,14 @@ import {
   GZIP_MEMBERS,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
-import { admitSnappyChunk, checkSnappyChunk, type SnappyChunkRead } from "./snappy.ts";
+import {
+  admitSnappyChunk,
+  admitSnappyWrite,
+  checkSnappyChunk,
+  checkSnappyWrite,
+  type SnappyChunkRead,
+  type SnappyChunkWrite,
+} from "./snappy.ts";
 import {
   admitXar,
   admitXarIndex,
@@ -164,6 +171,7 @@ interface ExportsType extends XarBatchExportsType {
     out: number,
     capacity: number,
   ): number;
+  opfs_snappy_write_chunk?(strategy: number, source: number, size: number, out: number, capacity: number): number;
   opfs_snappy_chunk?(kind: number, body: number, size: number, out: number, length: number): number;
   opfs_binhex_read?(source: number, size: number, offset: number, flags: number, out: number, length: number): number;
   opfs_xar_index?(source: number, size: number, out: number, capacity: number): number;
@@ -1047,9 +1055,21 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     });
   });
 
+  const snappyWrite = exports.opfs_snappy_write_chunk;
+  const writeSnappyChunk: SnappyChunkWrite | undefined = snappyWrite && ((strategy, source) => {
+    live();
+    const { bytes, mode, capacity } = admitSnappyWrite(strategy, source);
+    return call([bytes], capacity, ([input], output) => {
+      const written = snappyWrite(mode, input!, bytes.length, output, capacity);
+      checkSnappyWrite(written, capacity);
+      return new Uint8Array(exports.memory.buffer, output, written).slice();
+    });
+  });
+
   return {
     backend: "wasm",
     ...(readSnappyChunk ? { readSnappyChunk } : {}),
+    ...(writeSnappyChunk ? { writeSnappyChunk } : {}),
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),
     ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),

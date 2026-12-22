@@ -1,6 +1,7 @@
 /** Write independent packets for the portable Snappy framing format. @module */
 import { FormatBudget } from "../../format/budget.ts";
 import { createView } from "../../format/field.ts";
+import type { Native } from "../../native/types.ts";
 import type { ByteSource } from "../../source.ts";
 import { SnappyMatchTable } from "./encode.ts";
 import { maskedSnappyCrc, snappyChunkBytes, type SnappyFrameOptionsType } from "./frame.ts";
@@ -9,6 +10,8 @@ import { maskedSnappyCrc, snappyChunkBytes, type SnappyFrameOptionsType } from "
 export interface SnappyWriteOptionsType extends SnappyFrameOptionsType {
   /** Use `stored` to skip match search. The default chooses compression when it saves bytes. */
   readonly strategy?: "fast" | "stored";
+  /** When present, the native packet writer receives one borrowed plaintext chunk per call. */
+  readonly native?: Pick<Native, "writeSnappyChunk">;
 }
 
 /**
@@ -21,7 +24,8 @@ export async function* writeSnappy(
   source: ByteSource,
   options: SnappyWriteOptionsType = {},
 ): AsyncGenerator<Uint8Array<ArrayBuffer>> {
-  const { signal, strategy = "fast" } = options;
+  const { native, signal, strategy = "fast" } = options;
+  const encode = native?.writeSnappyChunk?.bind(native);
   signal?.throwIfAborted();
   if (strategy !== "fast" && strategy !== "stored") throw new TypeError("Invalid Snappy write strategy.");
   const { size, stability } = source;
@@ -32,13 +36,21 @@ export async function* writeSnappy(
   budget.output(10);
   yield Uint8Array.of(255, 6, 0, 0, 115, 78, 97, 80, 112, 89);
 
-  const matches = strategy === "fast" && size >= 8 ? new SnappyMatchTable() : undefined;
+  const matches = !encode && strategy === "fast" && size >= 8 ? new SnappyMatchTable() : undefined;
   const scratch = matches ? new Uint8Array(Math.min(size, snappyChunkBytes)) : undefined;
   for (let at = 0; at < size;) {
     const length = Math.min(snappyChunkBytes, size - at);
     signal?.throwIfAborted();
     budget.decoded(length);
     const input = await budget.read(at, length);
+    if (encode) {
+      const packet = encode(strategy, input);
+      signal?.throwIfAborted();
+      budget.output(packet.length);
+      at += length;
+      yield packet;
+      continue;
+    }
     const packed = matches && scratch ? matches.encode(input, scratch) : 0;
     const payload = packed && scratch ? scratch.subarray(0, packed) : input;
     const bodyBytes = 4 + payload.length;

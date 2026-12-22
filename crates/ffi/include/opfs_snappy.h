@@ -30,6 +30,17 @@ int32_t opfs_snappy_chunk(
 );
 
 /*
+ * Write one data packet without the stream identifier. Strategy 0 compresses
+ * when smaller, strategy 1 stores plaintext. Source length must be 1..65536.
+ * Capacity may be at most 65544 bytes. The result is bytes written or a negative
+ * status. The caller owns immutable input and exclusive disjoint destination
+ * storage. Failure and bytes beyond the written extent leave memory unchanged.
+ */
+int32_t opfs_snappy_write_chunk(
+    uint32_t strategy, const uint8_t *source, size_t source_len, uint8_t *destination, uint32_t capacity
+);
+
+/*
  * Present on native builds with threads. Verifies one complete framed stream
  * before publishing any bytes and returns the decoded width. Wire headers
  * (including skips and IDs) count toward chunks. Workers must be in 1..4.

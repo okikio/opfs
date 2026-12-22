@@ -511,7 +511,7 @@ pub fn xz_read(source: Uint8Array, offset: f64, length: f64) -> napi::Result<Uin
         .map_err(|error| napi::Error::from_reason(format!("XZ read failed ({})", error as i32)))
 }
 
-/// A Snappy chunk status and its verified output. A failed chunk returns no decoded bytes.
+/// A Snappy binding status and its owned output. A failed call returns no bytes.
 #[napi(object)]
 pub struct SnappyChunk {
     /// Zero means success, otherwise the common C ABI status.
@@ -533,6 +533,35 @@ pub fn snappy_chunk(
     let result = (|| {
         let body = buffer_extent(&source, offset, size)?;
         opfs_core::snappy::binding::read(native_u32(kind)?, body, native_u32(length)?)
+    })();
+    Ok(match result {
+        Ok(bytes) => SnappyChunk {
+            status: 0,
+            bytes: bytes.into(),
+        },
+        Err(status) => SnappyChunk {
+            status,
+            bytes: Vec::new().into(),
+        },
+    })
+}
+
+/// Write one complete Snappy data packet from a borrowed plain ArrayBuffer.
+#[napi(js_name = "snappyWriteChunk")]
+pub fn snappy_write_chunk(
+    strategy: f64,
+    #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+    offset: f64,
+    size: f64,
+) -> napi::Result<SnappyChunk> {
+    let source = borrow_array_buffer(source)?;
+    let result = (|| {
+        use opfs_core::snappy::{CHUNK_BYTES, binding};
+        let plain = buffer_extent(&source, offset, size)?;
+        if plain.len() > CHUNK_BYTES {
+            return Err(binding::LIMIT);
+        }
+        binding::write(native_u32(strategy)?, plain, (plain.len() + 8) as u32)
     })();
     Ok(match result {
         Ok(bytes) => SnappyChunk {

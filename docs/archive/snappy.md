@@ -73,6 +73,27 @@ plaintext read, `maxDecodedBytes` limits plaintext admitted for processing, and 
 bytes written. The identifier alone represents empty input. See the
 [libsnappy check](../../tests/fixtures/snappy/README.md) to reproduce the independent writer verification.
 
+Supply `{ native }` to choose the Rust packet writer in Node-API, C ABI or private Wasm. Open the C ABI with
+`{ snappyWrite: true }`. File-backed, raw embedded and gzip-embedded Wasm provide the same writer in scalar and SIMD
+variants. The TypeScript iterator still owns source reads, order, cancellation and aggregate budgets. A backend without
+the packet writer uses the portable encoder.
+
+```ts
+import { writeSnappy } from "@okikio/opfs/archive/snappy";
+import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
+import { createBlobSource } from "@okikio/opfs/source";
+
+export async function compress(file: Blob, signal: AbortSignal) {
+  using native = await createEmbeddedWasmNative("scalar");
+  const packets = await Array.fromAsync(writeSnappy(createBlobSource(file), { native, signal }));
+  return new Blob(packets);
+}
+```
+
+A C caller can emit the stream identifier and use [`opfs_snappy_write_chunk`](../../crates/ffi/include/opfs_snappy.h)
+with a separate input and output region. The return value is the exact packet size. Capacity and format failures
+preserve the destination.
+
 ## Write a Snappy frame from Cargo
 
 `opfs_core::snappy::Writer` borrows a plaintext slice. The caller supplies the destination for each packet and can reuse

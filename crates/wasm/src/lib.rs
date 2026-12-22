@@ -1331,6 +1331,35 @@ pub unsafe extern "C" fn opfs_snappy_chunk(
     OK
 }
 
+/// Write one Snappy packet, excluding the stream identifier. Returns the number of bytes written.
+/// Failure preserves the destination.
+///
+/// # Safety
+/// Nonempty pointers describe live, disjoint regions of the given widths. The input is immutable for the call,
+/// and the caller owns exclusive access to the destination.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_snappy_write_chunk(
+    strategy: u32,
+    source: *const u8,
+    source_len: usize,
+    destination: *mut u8,
+    capacity: u32,
+) -> i32 {
+    use opfs_core::snappy::{CHUNK_BYTES, binding};
+    if source_len > CHUNK_BYTES || capacity as usize > binding::MAX_PACKET {
+        return binding::LIMIT;
+    }
+    let (Some(source), false) = (input(source, source_len), capacity != 0 && destination.is_null()) else {
+        return RANGE;
+    };
+    let packet = match binding::write(strategy, source, capacity) {
+        Ok(packet) => packet,
+        Err(error) => return error,
+    };
+    let status = output(destination, &packet);
+    if status == OK { packet.len() as i32 } else { status }
+}
+
 /// Reads an exact verified BinHex fork range into caller-owned memory.
 ///
 /// Nonnegative results follow `opfs_core::binhex::binding::status`. Errors leave

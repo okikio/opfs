@@ -117,3 +117,59 @@ test("portable Snappy writes owned compressed and stored packets in a browser", 
   });
   expect(result).toEqual({ kinds: [255, 0, 1], owned: true, equal: true });
 });
+
+for (const variant of ["scalar", "simd"] as const) {
+  for (const delivery of ["file", "inline", "gzip"] as const) {
+    test(`Snappy writes matching owned packets through ${delivery} ${variant} Wasm`, async ({ page }) => {
+      await page.goto("/tests/browser/fixtures/xz.html");
+      const observed = await page.evaluate(async ({ variant, delivery }) => {
+        const { writeSnappy } = await import(
+          "/src/archive/snappy.ts" as string
+        ) as typeof import("../../src/archive/snappy.ts");
+        const { createByteSource } = await import("/src/source.ts" as string) as typeof import("../../src/source.ts");
+        const { createWasmNative } = await import(
+          "/src/native/wasm.ts" as string
+        ) as typeof import("../../src/native/wasm.ts");
+        const { createEmbeddedWasmNative } = await import(
+          "/src/native/embedded.ts" as string
+        ) as typeof import("../../src/native/embedded.ts");
+        const { createRawEmbeddedWasmNative } = await import(
+          "/src/native/embedded-raw.ts" as string
+        ) as typeof import("../../src/native/embedded-raw.ts");
+
+        using native = delivery === "gzip"
+          ? await createEmbeddedWasmNative(variant)
+          : delivery === "inline"
+          ? await createRawEmbeddedWasmNative(variant)
+          : await createWasmNative(
+            await fetch(variant === "simd" ? "/src/native/opfs-simd.wasm" : "/src/native/opfs.wasm"),
+          );
+        const write = native.writeSnappyChunk;
+        if (!write) throw new Error("Missing Wasm writer.");
+        const input = new Uint8Array(65545).fill(97);
+        input.set(new TextEncoder().encode("123456789"), 65536);
+        const source = createByteSource(input);
+        const expected = await Array.fromAsync(writeSnappy(source));
+        let calls = 0;
+        const packets = await Array.fromAsync(writeSnappy(source, {
+          native: {
+            writeSnappyChunk(strategy, bytes) {
+              calls += 1;
+              return write(strategy, bytes);
+            },
+          },
+        }));
+        return {
+          calls,
+          kinds: packets.map((packet) => packet[0]),
+          owned: packets.every((packet) => packet.buffer instanceof ArrayBuffer),
+          match: packets.length === expected.length && packets.every((packet, index) => {
+            const wanted = expected[index]!;
+            return packet.length === wanted.length && packet.every((byte, at) => byte === wanted[at]);
+          }),
+        };
+      }, { variant, delivery });
+      expect(observed).toEqual({ calls: 2, kinds: [255, 0, 1], owned: true, match: true });
+    });
+  }
+}

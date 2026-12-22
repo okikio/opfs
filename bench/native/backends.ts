@@ -38,6 +38,7 @@ export async function backends(
     | "bzipWriteParallel"
     | "bzipWriteThreaded"
     | "bzipParallel"
+    | "snappyWrite"
   >,
 ): Promise<Native[]> {
   const result: Native[] = [

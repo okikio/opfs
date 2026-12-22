@@ -70,8 +70,11 @@ import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import {
   admitSnappyChunk,
   admitSnappyParallel,
+  admitSnappyWrite,
   checkSnappyChunk,
+  checkSnappyWrite,
   type SnappyChunkRead,
+  type SnappyChunkWrite,
   type SnappyParallelRead,
 } from "./snappy.ts";
 import {
@@ -231,6 +234,13 @@ export interface FfiSymbolsType {
     capacity: number,
     chunks: number,
     workers: number,
+  ): number;
+  opfs_snappy_write_chunk?(
+    strategy: number,
+    source: Uint8Array,
+    size: number,
+    out: Uint8Array,
+    capacity: number,
   ): number;
   opfs_snappy_chunk?(kind: number, body: Uint8Array, size: number, out: Uint8Array, length: number): number;
   opfs_binhex_read?(
@@ -565,6 +575,7 @@ function definitions(
     readonly s3Multipart?: boolean;
     readonly binhex?: boolean;
     readonly snappy?: boolean;
+    readonly snappyWrite?: boolean;
     readonly snappyParallel?: boolean;
     readonly xar?: boolean;
     readonly xarIndex?: boolean;
@@ -643,6 +654,7 @@ function definitions(
     ...(options.snappyParallel
       ? { opfs_snappy_read_parallel: shape([pointer, size, pointer, u32, u32, u32], i32) }
       : {}),
+    ...(options.snappyWrite ? { opfs_snappy_write_chunk: shape([u32, pointer, size, pointer, u32], i32) } : {}),
     ...(options.snappy ? { opfs_snappy_chunk: shape([u32, pointer, size, pointer, u32], i32) } : {}),
     ...(options.binhex ? { opfs_binhex_read: shape([pointer, size, u32, u32, pointer, u32], i32) } : {}),
     ...(options.xarBatch
@@ -782,6 +794,7 @@ export function createFfiNative(
     readonly s3Multipart?: boolean;
     readonly binhex?: boolean;
     readonly snappy?: boolean;
+    readonly snappyWrite?: boolean;
     readonly snappyParallel?: boolean;
     readonly xar?: boolean;
     readonly xarIndex?: boolean;
@@ -1487,6 +1500,17 @@ export function createFfiNative(
     return output;
   });
 
+  const snappyWrite = symbols.opfs_snappy_write_chunk;
+  const writeSnappyChunk: SnappyChunkWrite | undefined = snappyWrite && ((strategy, source) => {
+    live();
+    const { bytes, mode, capacity } = admitSnappyWrite(strategy, source);
+    const input = toRequestBytes(bytes);
+    const output = new Uint8Array(capacity);
+    const written = snappyWrite(mode, input, input.length, output, capacity);
+    checkSnappyWrite(written, capacity);
+    return output.subarray(0, written);
+  });
+
   const snappyParallel = symbols.opfs_snappy_read_parallel;
   const readSnappyParallel: SnappyParallelRead | undefined = snappyParallel && ((source, options) => {
     live();
@@ -1503,6 +1527,7 @@ export function createFfiNative(
     backend: "ffi",
     ...(readSnappyParallel ? { readSnappyParallel } : {}),
     ...(readSnappyChunk ? { readSnappyChunk } : {}),
+    ...(writeSnappyChunk ? { writeSnappyChunk } : {}),
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),
     ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),

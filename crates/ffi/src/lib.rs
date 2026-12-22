@@ -1335,6 +1335,38 @@ pub unsafe extern "C" fn opfs_snappy_chunk(
     })
 }
 
+/// Write one Snappy packet, excluding the stream identifier. Returns the number of bytes written.
+/// Failure preserves the destination.
+///
+/// # Safety
+/// Nonempty pointers describe live, disjoint regions of the given widths. The input is immutable for the call,
+/// and the caller owns exclusive access to the destination.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_snappy_write_chunk(
+    strategy: u32,
+    source: *const u8,
+    source_len: usize,
+    destination: *mut u8,
+    capacity: u32,
+) -> i32 {
+    guard(|| {
+        use opfs_core::snappy::{CHUNK_BYTES, binding};
+        if source_len > CHUNK_BYTES || capacity as usize > binding::MAX_PACKET {
+            return binding::LIMIT;
+        }
+        let (Some(source), false) = (input(source, source_len), capacity != 0 && destination.is_null()) else {
+            return RANGE;
+        };
+        let packet = match binding::write(strategy, source, capacity) {
+            Ok(packet) => packet,
+            Err(error) => return error,
+        };
+        // SAFETY: the packet is private staging and the destination has room for every returned byte.
+        unsafe { std::ptr::copy_nonoverlapping(packet.as_ptr(), destination, packet.len()) };
+        packet.len() as i32
+    })
+}
+
 /// Verify a complete buffered Snappy frame using up to four native lanes.
 ///
 /// Returns the decoded byte count on success. Errors preserve the destination.
