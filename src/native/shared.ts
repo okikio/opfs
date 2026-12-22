@@ -7,18 +7,24 @@ export {
   type SharedDeflateReadOptionsType,
 } from "./shared/inflate.ts";
 export {
+  createSharedLegacyLz4Decoder,
   createSharedLz4Decoder,
   createSharedLz4SequenceDecoder,
   serveSharedLz4Worker,
+  type SharedLegacyLz4OptionsType,
   type SharedLz4OptionsType,
   type SharedLz4SequenceOptionsType,
 } from "./shared/lz4.ts";
 export {
+  createSharedParallelLegacyLz4Decoder,
+  createSharedParallelLegacyLz4Encoder,
   createSharedParallelLz4Decoder,
   createSharedParallelLz4Encoder,
   createSharedParallelLz4SequenceDecoder,
   serveSharedLz4BlockWorker,
   serveSharedLz4EncodeWorker,
+  type SharedParallelLegacyLz4EncoderOptionsType,
+  type SharedParallelLegacyLz4OptionsType,
   type SharedParallelLz4EncoderOptionsType,
   type SharedParallelLz4OptionsType,
   type SharedParallelLz4SequenceOptionsType,

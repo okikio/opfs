@@ -1,7 +1,9 @@
 /** Decode bounded LZ4 frames and sequences in a dedicated Worker with imported Wasm memory. @module */
+import { LZ4_LEGACY_BLOCK_BYTES } from "../../codec/lz4/block.ts";
 import { decodeLz4, type OpenLz4StreamType } from "../../codec/lz4/stream.ts";
 import type {
   Lz4DecoderType,
+  Lz4LegacyOptionsType,
   Lz4OptionsType,
   Lz4SequenceDecoderType,
   Lz4SequenceOptionsType,
@@ -47,12 +49,16 @@ interface SharedLz4WorkerOptionsType {
 export interface SharedLz4OptionsType
   extends Omit<Lz4OptionsType, "native" | "frameBackend">, SharedLz4WorkerOptionsType {}
 
+/** One legacy reader whose Rust state lives in a dedicated Worker with shared Wasm memory. */
+export interface SharedLegacyLz4OptionsType
+  extends Omit<Lz4LegacyOptionsType, "native" | "frameBackend">, SharedLz4WorkerOptionsType {}
+
 export interface SharedLz4SequenceOptionsType
   extends Omit<Lz4SequenceOptionsType, "native" | "sequenceBackend">, SharedLz4WorkerOptionsType {}
 
 type ProfileType =
-  | { readonly sequence?: false; readonly limits: ReturnType<typeof admitLz4Frame> }
-  | { readonly sequence: true; readonly limits: ReturnType<typeof admitLz4Sequence> };
+  | { readonly sequence?: false; readonly legacy?: true; readonly limits: ReturnType<typeof admitLz4Frame> }
+  | { readonly sequence: true; readonly legacy?: never; readonly limits: ReturnType<typeof admitLz4Sequence> };
 
 type LaneType = SharedStreamLaneType & ProfileType & { readonly dictionaries?: true };
 
@@ -69,6 +75,7 @@ type Offer = (
 
 interface ExportsType {
   opfs_lz4_frame_open(...limits: ReturnType<typeof admitLz4Frame>): number;
+  opfs_lz4_legacy_frame_open?(...limits: ReturnType<typeof admitLz4Frame>): number;
   opfs_lz4_sequence_open(...limits: ReturnType<typeof admitLz4Sequence>): number;
   opfs_lz4_frame_offer: Offer;
   opfs_lz4_sequence_offer: Offer;
@@ -85,6 +92,8 @@ export function serveSharedLz4Worker(scope: SharedStreamScopeType): () => void {
     if (lane.dictionaries && !dictionary) throw new TypeError("The shared Wasm decoder has no dictionary protocol.");
     const handle = lane.sequence
       ? wasm.opfs_lz4_sequence_open(...lane.limits)
+      : lane.legacy
+      ? wasm.opfs_lz4_legacy_frame_open?.(...lane.limits)
       : wasm.opfs_lz4_frame_open(...lane.limits);
     if (!handle) throw new TypeError("The shared Wasm decoder could not open an LZ4 reader.");
     if (lane.dictionaries && dictionary!(handle, 0, 0, 0) !== 0) {
@@ -101,7 +110,7 @@ export function serveSharedLz4Worker(scope: SharedStreamScopeType): () => void {
           lane.output,
           capacity,
           Number(final),
-          admitLz4Grant(grant),
+          admitLz4Grant(grant, lane.legacy ? LZ4_LEGACY_BLOCK_BYTES : undefined),
           lane.receipt,
         );
       },
@@ -139,6 +148,26 @@ export function createSharedLz4Decoder(
       lz4FrameOfferBytes,
       lz4FrameOffer,
     ),
+  );
+}
+
+/** Decode one complete legacy frame on demand in a dedicated shared-memory Wasm Worker. */
+export function createSharedLegacyLz4Decoder(
+  source: ReadableStream<Uint8Array>,
+  options: SharedLegacyLz4OptionsType,
+): Lz4DecoderType {
+  return decodeLz4(
+    source,
+    options,
+    openReader(
+      options,
+      (limits) => ({ legacy: true, limits: admitLz4Frame(limits, LZ4_LEGACY_BLOCK_BYTES) }),
+      lz4FrameOfferBytes,
+      (code, receipt, input, capacity, copy) => lz4FrameOffer(code, receipt, input, capacity, copy, true),
+    ),
+    undefined,
+    undefined,
+    true,
   );
 }
 
@@ -200,19 +229,23 @@ function openReader<Result extends Lz4FrameOfferType | Lz4SequenceOfferType>(
     return {
       offer: (input, output, final, grant) =>
         session.step(admitLz4FrameStep(input, output, final), output, final, grant),
-      dictionary: {
-        enable() {
-          dictionaries = true;
-        },
-        async provide(bytes) {
-          const status = await session.control(
-            bytes === undefined ? 1 : 2,
-            bytes === undefined ? empty : lz4DictionarySuffix(bytes),
-          );
-          checkLz4Status(status);
-          if (status !== 0) throw new TypeError("Invalid shared LZ4 dictionary reply.");
-        },
-      },
+      ...(!selected.legacy
+        ? {
+          dictionary: {
+            enable() {
+              dictionaries = true;
+            },
+            async provide(bytes) {
+              const status = await session.control(
+                bytes === undefined ? 1 : 2,
+                bytes === undefined ? empty : lz4DictionarySuffix(bytes),
+              );
+              checkLz4Status(status);
+              if (status !== 0) throw new TypeError("Invalid shared LZ4 dictionary reply.");
+            },
+          },
+        }
+        : {}),
       close: session.close,
     };
   };

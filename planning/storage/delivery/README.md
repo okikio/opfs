@@ -99,7 +99,8 @@ kernels. Cargo owns incremental legacy framing with borrowed or allocated buffer
 native threads. Scalar and SIMD WASI exercise the same incremental codec. C ABI, Node-API and private Wasm expose
 incremental whole-frame legacy sessions. C ABI and Node-API also read and write complete legacy buffers on native
 threads. Legacy dedicated Workers read and write with transfer or ordinary shared buffers using TypeScript or private
-scalar and SIMD Wasm. Legacy shared-linear-memory Wasm and sequence paths remain open.
+scalar and SIMD Wasm. Imported shared Wasm memory supports legacy block reader and writer pools and a single Worker that
+owns the entire Rust reader. Legacy sequence paths remain open.
 
 The first LZ4 writer produces interoperable modern frames with independent compressed or stored blocks, optional block
 and content checksums, and optional declared size. The portable TypeScript proof checks budgeted streaming and compares

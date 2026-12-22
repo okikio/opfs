@@ -1,8 +1,15 @@
 /** Read and write independent LZ4 blocks in disjoint Wasm lanes that borrow one shared linear memory. @module */
 import { close } from "../../close.ts";
-import { blockError, LZ4_BLOCK_MAXIMUM } from "../../codec/lz4/block.ts";
+import {
+  blockError,
+  LZ4_BLOCK_MAXIMUM,
+  LZ4_LEGACY_BLOCK_BYTES,
+  LZ4_LEGACY_PACKED_MAXIMUM,
+} from "../../codec/lz4/block.ts";
 import {
   admitLz4Workers,
+  type ParallelLegacyLz4EncoderOptionsType,
+  type ParallelLegacyLz4OptionsType,
   type ParallelLz4EncoderOptionsType,
   type ParallelLz4OptionsType,
 } from "../../codec/lz4/parallel.ts";
@@ -47,19 +54,28 @@ type Decode = (
 
 interface DecodeLaneType extends SharedStreamLaneType {
   /** A u32 extent followed by reserved bytes for the current preset. */
-  readonly history: number;
+  readonly history?: number;
 }
 
 /** Serve independent blocks on one dedicated Worker lane. Neither decoding nor the reply allocates in Wasm. */
 export function serveSharedLz4BlockWorker(scope: SharedStreamScopeType): () => void {
   return serveSharedStream<DecodeLaneType>(scope, kind, (lane) => {
     const decode = openSharedLane(lane, operation)[operation] as Decode;
-    const history = new DataView(sharedBuffer(lane.memory), lane.history, historyPrefix);
+    const history = lane.history === undefined
+      ? undefined
+      : new DataView(sharedBuffer(lane.memory), lane.history, historyPrefix);
     return {
       step({ length, capacity }) {
-        const size = history.getUint32(0, true);
+        const size = history?.getUint32(0, true) ?? 0;
         if (size > historyBytes) throw new TypeError("Invalid shared Wasm LZ4 history extent.");
-        return decode(lane.input, length, lane.history + historyPrefix, size, lane.output, capacity);
+        return decode(
+          lane.input,
+          length,
+          lane.history === undefined ? 0 : lane.history + historyPrefix,
+          size,
+          lane.output,
+          capacity,
+        );
       },
       close() {},
     };
@@ -110,20 +126,24 @@ function openDecoder(
   capacity: number,
   timeout: number,
   sequenceMaximum?: number,
+  legacy = false,
 ): Lz4BlockPoolType {
   const lanes = openLanes(createWorker, (maximum, fresh) => {
     const arena = createSharedArena(module, operation);
     const size = sequenceMaximum ?? maximum;
+    const inputSize = legacy ? LZ4_LEGACY_PACKED_MAXIMUM : size;
     const layout: DecodeLaneType[] = Array.from({ length: capacity }, () => ({
-      ...createStreamLane(arena, size, size, 0),
-      history: arena.allocate(historyPrefix + historyBytes, 4),
+      ...createStreamLane(arena, inputSize, size, 0),
+      ...(legacy ? {} : { history: arena.allocate(historyPrefix + historyBytes, 4) }),
     }));
     return layout.map((lane) => {
       const buffer = sharedBuffer(arena.memory);
-      const extent = new DataView(buffer, lane.history, historyPrefix);
-      const history = new Uint8Array(buffer, lane.history + historyPrefix, historyBytes);
+      const history = lane.history === undefined
+        ? undefined
+        : new Uint8Array(buffer, lane.history + historyPrefix, historyBytes);
+      const extent = lane.history === undefined ? undefined : new DataView(buffer, lane.history, historyPrefix);
       let active: Uint8Array<ArrayBuffer> | undefined;
-      extent.setUint32(0, 0, true);
+      extent?.setUint32(0, 0, true);
       const stream = openSharedStream(
         kind,
         "shared LZ4 block",
@@ -142,8 +162,11 @@ function openDecoder(
         step(bytes: Uint8Array, capacity: number, final: boolean, previous?: Uint8Array<ArrayBuffer>) {
           // The preceding reply has already been copied. Refresh the lane's preset only when changing members.
           if (previous !== active) {
-            if (previous?.length) history.set(previous);
-            extent.setUint32(0, previous?.length ?? 0, true);
+            if (previous?.length) {
+              if (!history) throw new TypeError("Legacy LZ4 blocks cannot carry a preset.");
+              history.set(previous);
+            }
+            extent?.setUint32(0, previous?.length ?? 0, true);
             active = previous;
           }
           // The stream publishes the ready flag after both input and preset are written.
@@ -165,6 +188,27 @@ export function createSharedParallelLz4Decoder(
 ): Lz4DecoderType {
   admitLz4Workers(workers, replyTimeoutMs);
   return decodeLz4(source, options, undefined, openDecoder(module, createWorker, workers, replyTimeoutMs));
+}
+
+/** Decode independent legacy blocks in lanes of one imported Wasm memory. */
+export interface SharedParallelLegacyLz4OptionsType extends Omit<ParallelLegacyLz4OptionsType, "native" | "transport"> {
+  readonly module: WebAssembly.Module;
+}
+
+export function createSharedParallelLegacyLz4Decoder(
+  source: ReadableStream<Uint8Array>,
+  { module, createWorker, workers = 2, replyTimeoutMs = 30_000, ...options }: SharedParallelLegacyLz4OptionsType,
+): Lz4DecoderType {
+  admitLz4Workers(workers, replyTimeoutMs);
+  const pool = openDecoder(
+    module,
+    createWorker,
+    workers,
+    replyTimeoutMs,
+    options.maxBlockBytes ?? LZ4_LEGACY_BLOCK_BYTES,
+    true,
+  );
+  return decodeLz4(source, options, undefined, pool, undefined, true);
 }
 
 /**
@@ -196,12 +240,14 @@ export function createSharedParallelLz4SequenceDecoder(
 
 const encodeKind = "lz4-shared-write-block";
 const encodeOperation = "opfs_lz4_encode_span";
+const encodeLegacyOperation = "opfs_lz4_legacy_encode_span";
 const encodeDictionaryOperation = "opfs_lz4_encode_dictionary_span";
 const scratchBytes = 65536; // MATCH_SLOTS u32 positions in Rust. The ABI validates this byte count.
 const receiptBytes = Uint32Array.BYTES_PER_ELEMENT;
 
 interface EncodeLaneType extends SharedStreamLaneType {
   readonly scratch: number;
+  readonly legacy?: true;
   readonly preset?: { readonly address: number; readonly bytes: number };
   /** A u32 extent followed by this lane's mutable linked history. */
   readonly linkedHistory?: number;
@@ -221,7 +267,11 @@ type Encode = (
 /** Run independent LZ4 match search directly over one lane of imported Wasm memory. */
 export function serveSharedLz4EncodeWorker(scope: SharedStreamScopeType): () => void {
   return serveSharedStream<EncodeLaneType>(scope, encodeKind, (lane) => {
-    const selected = lane.preset || lane.linkedHistory !== undefined ? encodeDictionaryOperation : encodeOperation;
+    const selected = lane.legacy
+      ? encodeLegacyOperation
+      : lane.preset || lane.linkedHistory !== undefined
+      ? encodeDictionaryOperation
+      : encodeOperation;
     const encode = openSharedLane(lane, selected)[selected] as Encode;
     const buffer = sharedBuffer(lane.memory);
     const receipt = new DataView(buffer, lane.receipt, receiptBytes);
@@ -263,15 +313,20 @@ function openEncoder(
   capacity: number,
   timeout: number,
   linked: boolean,
+  legacy = false,
 ): Lz4WritePoolType {
   let history: Uint8Array | undefined;
   const lanes = openLanes(createWorker, (maximum, fresh) => {
-    const arena = createSharedArena(module, linked || history ? encodeDictionaryOperation : encodeOperation);
+    const arena = createSharedArena(
+      module,
+      legacy ? encodeLegacyOperation : linked || history ? encodeDictionaryOperation : encodeOperation,
+    );
     // Every lane reads one immutable preset in the arena for the lifetime of the frame.
     const preset = history ? { address: arena.allocate(history.length, 16), bytes: history.length } : undefined;
     const layout: EncodeLaneType[] = Array.from({ length: capacity }, () => ({
       ...createStreamLane(arena, maximum, maximum, receiptBytes),
       scratch: arena.allocate(scratchBytes, Uint32Array.BYTES_PER_ELEMENT),
+      ...(legacy ? { legacy: true as const } : {}),
       ...(preset ? { preset } : {}),
       ...(linked ? { linkedHistory: arena.allocate(historyPrefix + historyBytes, 4) } : {}),
     }));
@@ -342,4 +397,19 @@ export function createSharedParallelLz4Encoder(
     ? openEncoder(module, createWorker, workers, replyTimeoutMs, options.blockMode === "linked")
     : undefined;
   return writeLz4(source, { ...options, encoderBackend: "portable" }, pool);
+}
+
+/** Write independent legacy blocks in lanes of one imported Wasm memory. */
+export interface SharedParallelLegacyLz4EncoderOptionsType
+  extends Omit<ParallelLegacyLz4EncoderOptionsType, "transport"> {
+  readonly module: WebAssembly.Module;
+}
+
+export function createSharedParallelLegacyLz4Encoder(
+  source: ReadableStream<Uint8Array>,
+  { module, createWorker, workers = 2, replyTimeoutMs = 30_000, ...options }: SharedParallelLegacyLz4EncoderOptionsType,
+): Lz4EncoderType {
+  admitLz4Workers(workers, replyTimeoutMs);
+  const pool = openEncoder(module, createWorker, workers, replyTimeoutMs, false, true);
+  return writeLz4(source, { ...options, encoderBackend: "portable" }, pool, true);
 }

@@ -591,13 +591,8 @@ pub unsafe extern "C" fn opfs_lz4_encode_dictionary_span(
     preset: *const u8,
     preset_len: u32,
 ) -> i32 {
-    use opfs_core::lz4::MATCH_SLOTS;
     if !valid_lz4_encode_spans(source, length, destination, capacity)
-        || scratch.is_null()
-        || !scratch.is_aligned()
-        || scratch_bytes as usize != size_of::<[u32; MATCH_SLOTS]>()
-        || !disjoint(source.addr(), length, scratch.addr(), scratch_bytes)
-        || !disjoint(destination.addr(), capacity, scratch.addr(), scratch_bytes)
+        || !valid_lz4_encode_scratch(source, length, destination, capacity, scratch, scratch_bytes)
         || preset_len as usize > opfs_core::lz4::binding::QUANTUM
         || !disjoint(preset.addr(), preset_len, destination.addr(), capacity)
         || !disjoint(preset.addr(), preset_len, scratch.addr(), scratch_bytes)
@@ -610,9 +605,53 @@ pub unsafe extern "C" fn opfs_lz4_encode_dictionary_span(
     // SAFETY: the caller supplies an initialized aligned table, exclusive for this call.
     // Numeric bounds above reject overlap with each of the borrowed byte ranges.
     unsafe {
-        let positions = &mut *scratch.cast::<[u32; MATCH_SLOTS]>();
+        let positions = &mut *scratch.cast::<[u32; opfs_core::lz4::MATCH_SLOTS]>();
         encode_lz4_spans(source, length, destination, capacity, positions, Some(history))
     }
+}
+
+/// Encode one legacy block with caller-owned scratch. A zero result requests a literal sequence.
+/// # Safety
+/// Uses the initialized, aligned, disjoint range contract of [opfs_lz4_encode_span].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_legacy_encode_span(
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    scratch: *mut u32,
+    scratch_bytes: u32,
+) -> i32 {
+    if !valid_lz4_encode_ranges(
+        source,
+        length,
+        destination,
+        capacity,
+        opfs_core::lz4::LEGACY_BLOCK_BYTES,
+    ) || !valid_lz4_encode_scratch(source, length, destination, capacity, scratch, scratch_bytes)
+    {
+        return RANGE;
+    }
+    // SAFETY: the caller supplies initialized spans. The checks exclude overlap and invalid scratch alignment.
+    unsafe {
+        let positions = &mut *scratch.cast::<[u32; opfs_core::lz4::MATCH_SLOTS]>();
+        encode_lz4_spans(source, length, destination, capacity, positions, None)
+    }
+}
+
+fn valid_lz4_encode_scratch(
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    scratch: *mut u32,
+    scratch_bytes: u32,
+) -> bool {
+    !scratch.is_null()
+        && scratch.is_aligned()
+        && scratch_bytes as usize == size_of::<[u32; opfs_core::lz4::MATCH_SLOTS]>()
+        && disjoint(source.addr(), length, scratch.addr(), scratch_bytes)
+        && disjoint(destination.addr(), capacity, scratch.addr(), scratch_bytes)
 }
 
 /// Validate sizes and guard against numerical address overlap before forming any references.
@@ -1515,6 +1554,55 @@ mod tests {
         assert_eq!(encode(handle, &input, &mut output), size);
         assert_eq!(opfs_close(handle), OK);
         assert_eq!(encode(handle, &input, &mut output), STALE);
+    }
+
+    #[test]
+    fn legacy_lz4_span_accepts_full_blocks_and_refuses_overlapping_scratch() {
+        use opfs_core::lz4::{LEGACY_BLOCK_BYTES, MATCH_SLOTS};
+        let input = vec![77; LEGACY_BLOCK_BYTES];
+        let mut output = vec![0; LEGACY_BLOCK_BYTES];
+        let mut positions = vec![0u32; MATCH_SLOTS];
+        let scratch = positions.as_mut_ptr();
+        let scratch_bytes = size_of::<[u32; MATCH_SLOTS]>() as u32;
+        // SAFETY: normal calls use disjoint vectors; the final call must refuse overlap before forming slices.
+        unsafe {
+            let length = input.len() as u32;
+            assert_eq!(
+                opfs_lz4_encode_span(
+                    input.as_ptr(),
+                    length,
+                    output.as_mut_ptr(),
+                    length,
+                    scratch,
+                    scratch_bytes
+                ),
+                RANGE
+            );
+            let written = opfs_lz4_legacy_encode_span(
+                input.as_ptr(),
+                length,
+                output.as_mut_ptr(),
+                length,
+                scratch,
+                scratch_bytes,
+            );
+            assert!(written > 0);
+            assert_eq!(
+                opfs_lz4_measure(output.as_ptr(), written as usize, 0, LEGACY_BLOCK_BYTES),
+                length as i32
+            );
+            assert_eq!(
+                opfs_lz4_legacy_encode_span(
+                    input.as_ptr(),
+                    length,
+                    scratch.cast(),
+                    scratch_bytes,
+                    scratch,
+                    scratch_bytes
+                ),
+                RANGE
+            );
+        }
     }
 
     #[test]

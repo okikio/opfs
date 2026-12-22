@@ -582,6 +582,19 @@ export const proofs: readonly ProofType[] = [
     env: { OPFS_NATIVE_DIR: undefined },
   },
   {
+    id: "lz4-legacy-shared-wasm",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: [...wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"])],
+    component: true,
+    scope:
+      "Imported shared Wasm memory supports legacy block writing and reading plus whole-frame reading. Browser tests cover disjoint lanes, literal payloads larger than 8 MiB, decoded admission, retirement, and portable wire parity for raw and embedded scalar and SIMD artifacts.",
+    commands: [
+      ["mise", "run", "check:wasm", "--", "--shared"],
+      ["cargo", "test", "--locked", "-p", "opfs-wasm", "--lib", "legacy_lz4_span"],
+      ["mise", "run", "test:browser", "--", "shared-lz4-legacy.spec.ts"],
+    ],
+  },
+  {
     id: "lz4-legacy-dedicated-workers",
     records: ["compression-lz4", "codec-lz4"],
     lanes: ["ts_transfer_workers", "ts_sab_workers", ...wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"])],

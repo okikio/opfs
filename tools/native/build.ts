@@ -150,6 +150,7 @@ if (import.meta.main) {
         typeof exports.opfs_lz4_encode_dictionary_open !== "function" ||
         typeof exports.opfs_lz4_encode !== "function" ||
         typeof exports.opfs_lz4_legacy_encode !== "function" ||
+        typeof exports.opfs_lz4_legacy_encode_span !== "function" ||
         typeof exports.opfs_lz4_write_open !== "function" ||
         typeof exports.opfs_lz4_write_dictionary_open !== "function" ||
         typeof exports.opfs_lz4_write_step !== "function" ||

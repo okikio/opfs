@@ -141,6 +141,13 @@ The default `transport: "transfer"` moves owned byte buffers. Select `transport:
 can decode it. A shared lane can reserve slightly more than 8 MiB for the compressed input because a legacy literal
 block carries length overhead. The Wasm instance itself uses private memory in either transport.
 
+For imported shared Wasm memory, use `createSharedParallelLegacyLz4Encoder` and `createSharedParallelLegacyLz4Decoder`
+from `@okikio/opfs/native/shared`. Supply a shared scalar or SIMD module and Workers running
+`serveSharedLz4EncodeWorker` or `serveSharedLz4BlockWorker`. The lanes share one memory and borrow separate input,
+output, and scratch ranges. The caller copies the reply before it can reuse those ranges. `createSharedLegacyLz4Decoder`
+instead runs the entire Rust reader in one Worker using `serveSharedLz4Worker`. Both reader paths admit decoded bytes
+against the caller's ledger, and all paths retire their memory with the Workers.
+
 ### Resolve an external dictionary
 
 Supply a resolver to read a frame that refers to preset bytes. The frame header checksum passes before the reader calls
