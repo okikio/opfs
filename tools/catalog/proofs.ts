@@ -1904,6 +1904,30 @@ export const proofs: readonly ProofType[] = [
       ],
     ],
   },
+  {
+    id: "xar-node-api",
+    records: ["archive-xar"],
+    lanes: ["napi_rs"],
+    component: true,
+    scope:
+      "The Node-API addon reads verified buffered XAR member ranges, including sliced input views and checksum refusals.",
+    commands: [
+      ["mise", "run", "build:native"],
+      ["node", "--test", "--test-name-pattern=reads XAR members", "tests/native/addon.native.test.ts"],
+    ],
+  },
+  {
+    id: "xar-private-wasm",
+    records: ["archive-xar"],
+    lanes: wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
+    component: true,
+    scope:
+      "Private scalar and SIMD Wasm read verified XAR ranges from file, inline and gzip-embedded artifacts in Node and browsers.",
+    commands: [
+      ["node", "--test", "tests/native/xar.test.ts"],
+      ["mise", "run", "test:browser", "--", "xar.spec.ts"],
+    ],
+  },
   ...([["scalar", "-simd128"], ["simd", "+simd128"]] as const).map(([profile, target]): ProofType => ({
     id: `xar-range-wasi-${profile}`,
     records: ["archive-xar"],

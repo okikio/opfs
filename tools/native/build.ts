@@ -130,7 +130,8 @@ if (import.meta.main) {
       }
       if (
         typeof exports.opfs_xz_read !== "function" || typeof exports.opfs_s3_check !== "function" ||
-        typeof exports.opfs_binhex_read !== "function" || typeof exports.opfs_deflate_write !== "function" ||
+        typeof exports.opfs_binhex_read !== "function" || typeof exports.opfs_xar_read !== "function" ||
+        typeof exports.opfs_deflate_write !== "function" ||
         typeof exports.opfs_deflate_write_open !== "function" ||
         typeof exports.opfs_deflate_fixed_open !== "function" ||
         typeof exports.opfs_zlib_dictionary_write_open !== "function" ||

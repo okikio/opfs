@@ -160,6 +160,11 @@ For the TypeScript FFI facade, pass `{ xar: true }` as the third argument to `cr
 `native.readXar(archive, "hello.txt", 9, 7)` to read seven decoded bytes and get the work and checksum receipt. Pass
 `{ verify: false }` as the fifth argument to leave member checksums pending. Dispose the native library when finished.
 
+`createNodeNative(addon)` and the private Wasm loaders expose the same `readXar` call and receipt. The addon borrows
+ordinary ArrayBuffer input while reading. The Wasm adapter copies the archive and path into linear memory and returns
+owned output bytes before freeing its allocations. File, inline, and gzip-embedded loaders use the same buffered
+contract. The scalar and SIMD artifact checks exercise equivalent XAR reads across those loader paths.
+
 [Fixture production](https://github.com/okikio/opfs/blob/54971ba/tests/fixtures/xar/README.md) retains seven complete
 unmodified archives: six produced by native Apple `xar 1.8dev` (stored/zlib with three SHA algorithms), plus a
 bsdtar-produced XAR. Python's independent zlib/hashlib checks every TOC/member checksum and compares each decoded file

@@ -35,6 +35,7 @@ import {
   type WriteBzipParallel,
 } from "./bzip.ts";
 import { isBytes, toRequestBytes } from "../bytes.ts";
+import { admitXar, checkXarStatus, type XarRead, xarSelection } from "./xar.ts";
 import { blockError, LZ4_LEGACY_BLOCK_BYTES } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
 import {
@@ -254,6 +255,15 @@ export interface NodeAddon {
     workers: number,
   ): Uint8Array;
   binhexRead?(source: Uint8Array, offset: number, length: number, flags: number): { bytes: Uint8Array; status: number };
+  xarRead?(
+    source: ArrayBuffer,
+    sourceOffset: number,
+    sourceLength: number,
+    path: ArrayBuffer,
+    offset: number,
+    length: number,
+    flags: number,
+  ): { bytes: Uint8Array<ArrayBuffer>; receipt: Uint8Array };
   xzRead?(source: Uint8Array, offset: number, length: number): Uint8Array;
   deflateFixedDictionaryWriteParallel?(
     source: ArrayBuffer,
@@ -317,6 +327,8 @@ export interface NodeNative extends Native {
   /** Reads a verified range from a buffered XZ stream with one LZMA2 filter. */
   /** Reads a verified buffered BinHex fork range. */
   readonly readBinHex: BinHexRead;
+  /** Reads a buffered XAR member range and returns its checksum receipt. */
+  readonly readXar: XarRead;
   /** Reads one exact, buffered raw DEFLATE, zlib or gzip stream. */
   readonly readDeflate: DeflateRead;
   /** Writes one bounded DEFLATE stream using stored blocks. */
@@ -815,6 +827,29 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
         if (error instanceof Error) {
           const status = /^BinHex read failed \((-\d+)\)$/.exec(error.message)?.[1];
           if (status) binHexEvidence(Number(status));
+        }
+        throw error;
+      }
+    },
+    readXar(archive, path, offset, length, options) {
+      if (!addon.xarRead) throw new TypeError("This addon build does not expose XAR.");
+      const request = admitXar(archive, path, offset, length);
+      const bytes = toRequestBytes(request.bytes);
+      try {
+        const result = addon.xarRead(
+          bytes.buffer,
+          bytes.byteOffset,
+          bytes.length,
+          request.key.buffer,
+          offset,
+          length,
+          Number(options?.verify === false),
+        );
+        return xarSelection(0, result.receipt, result.bytes);
+      } catch (error) {
+        if (error instanceof Error) {
+          const status = /^XAR read failed \((-\d+)\)$/.exec(error.message)?.[1];
+          if (status) checkXarStatus(Number(status));
         }
         throw error;
       }

@@ -1333,6 +1333,55 @@ pub unsafe extern "C" fn opfs_binhex_read(
     binding::status(&receipt)
 }
 
+/// Reads an exact XAR member range and writes its fixed-width receipt.
+///
+/// # Safety
+/// The host owns four live module ranges for the archive, path, output and
+/// receipt. No other agent may mutate either input or access either output
+/// until the call returns. The output may be null only when its length is zero.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_xar_read(
+    archive: *const u8,
+    archive_len: u32,
+    path: *const u8,
+    path_len: u32,
+    offset: u64,
+    destination: *mut u8,
+    length: u32,
+    flags: u32,
+    receipt: *mut u8,
+) -> i32 {
+    use opfs_core::xar::binding;
+    if archive_len as usize > binding::MAX_INPUT
+        || path_len as usize > binding::MAX_PATH
+        || length as usize > binding::MAX_OUTPUT
+    {
+        return binding::LIMIT;
+    }
+    let receipt_len = binding::RECEIPT_BYTES as u32;
+    if receipt.is_null()
+        || (length != 0 && destination.is_null())
+        || !disjoint(archive.addr(), archive_len, destination.addr(), length)
+        || !disjoint(path.addr(), path_len, destination.addr(), length)
+        || !disjoint(archive.addr(), archive_len, receipt.addr(), receipt_len)
+        || !disjoint(path.addr(), path_len, receipt.addr(), receipt_len)
+        || !disjoint(destination.addr(), length, receipt.addr(), receipt_len)
+    {
+        return RANGE;
+    }
+    let (Some(archive), Some(path)) = (input(archive, archive_len as usize), input(path, path_len as usize)) else {
+        return RANGE;
+    };
+    let (bytes, result) = match binding::read(archive, path, offset, length as usize, flags) {
+        Ok(selection) => selection,
+        Err(status) => return status,
+    };
+    if length != 0 {
+        output(destination, &bytes);
+    }
+    output(receipt, &binding::encode_receipt(&result))
+}
+
 /// Returns the decoder-only selector for concatenated gzip supported by this binary.
 #[unsafe(no_mangle)]
 pub extern "C" fn opfs_deflate_gzip_members() -> u32 {

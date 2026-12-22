@@ -43,11 +43,11 @@ export function admitXar(archive: Uint8Array, path: string, offset: number, leng
 /** Size of the fixed little-endian foreign receipt. */
 export const xarReceiptBytes = 16;
 
-/** Verify the receipt shape before exposing successful bytes. */
-export function xarSelection(status: number, record: Uint8Array, bytes: Uint8Array<ArrayBuffer>): XarSelectionType {
+/** Translate foreign statuses without wrapping other host failures. */
+export function checkXarStatus(status: number): void {
   switch (status) {
     case 0:
-      break;
+      return;
     case -2:
       throw new RangeError("XAR range lies outside the selected member.");
     case -4:
@@ -63,6 +63,11 @@ export function xarSelection(status: number, record: Uint8Array, bytes: Uint8Arr
     default:
       throw new Error(`XAR binding returned unexpected status ${status}.`);
   }
+}
+
+/** Verify the receipt shape before exposing successful bytes. */
+export function xarSelection(status: number, record: Uint8Array, bytes: Uint8Array<ArrayBuffer>): XarSelectionType {
+  checkXarStatus(status);
   const view = new DataView(record.buffer, record.byteOffset, record.byteLength);
   if (record.length !== xarReceiptBytes || view.getUint32(8, true) !== bytes.length || view.getUint16(14) !== 0) {
     throw new Error("XAR binding returned an invalid receipt.");

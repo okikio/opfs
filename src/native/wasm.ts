@@ -63,6 +63,7 @@ import {
   GZIP_MEMBERS,
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
+import { admitXar, checkXarStatus, type XarRead, xarReceiptBytes, xarSelection } from "./xar.ts";
 import {
   admitLegacyLz4Writer,
   admitLz4DictionaryWriter,
@@ -150,6 +151,17 @@ interface ExportsType {
     capacity: number,
   ): number;
   opfs_binhex_read?(source: number, size: number, offset: number, flags: number, out: number, length: number): number;
+  opfs_xar_read?(
+    source: number,
+    size: number,
+    path: number,
+    pathSize: number,
+    offset: bigint,
+    out: number,
+    length: number,
+    flags: number,
+    receipt: number,
+  ): number;
   opfs_xz_read?(source: number, size: number, offset: bigint, out: number, length: number): number;
   opfs_alloc(length: number): number;
   opfs_free(pointer: number, length: number): void;
@@ -338,6 +350,8 @@ export interface WasmNative extends Native, Disposable {
   readonly xzSimd: boolean;
   /** Reads a verified buffered BinHex fork range. */
   readonly readBinHex: BinHexRead;
+  /** Reads a buffered XAR member range and returns its checksum receipt. */
+  readonly readXar: XarRead;
   /** Reads one exact, buffered raw DEFLATE, zlib or gzip stream. */
   readonly readDeflate: DeflateRead;
   /** Writes one bounded DEFLATE stream using stored blocks. */
@@ -1120,6 +1134,33 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
       return call([bytes], length, ([input], out) => {
         const evidence = binHexEvidence(read(input!, bytes.length, offset, flags, out, length));
         return { bytes: new Uint8Array(exports.memory.buffer, out, length).slice(), ...evidence };
+      });
+    },
+    readXar(archive, path, offset, length, options) {
+      live();
+      const read = exports.opfs_xar_read;
+      if (!read) throw new TypeError("This Wasm build does not expose XAR.");
+      const { bytes, key } = admitXar(archive, path, offset, length);
+      return call([bytes, key], length + xarReceiptBytes, ([input, name], out) => {
+        const record = out + length;
+        const status = read(
+          input!,
+          bytes.length,
+          name!,
+          key.length,
+          BigInt(offset),
+          out,
+          length,
+          Number(options?.verify === false),
+          record,
+        );
+        checkXarStatus(status);
+        const memory = exports.memory.buffer;
+        return xarSelection(
+          status,
+          new Uint8Array(memory, record, xarReceiptBytes),
+          new Uint8Array(memory, out, length).slice(),
+        );
       });
     },
     readXz(source, offset, length) {

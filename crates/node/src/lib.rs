@@ -535,6 +535,45 @@ pub fn binhex_read(source: Uint8Array, offset: f64, length: f64, flags: u32) -> 
         .map_err(|error| napi::Error::from_reason(format!("BinHex read failed ({error})")))
 }
 
+/// A buffered XAR member and its fixed-width receipt.
+#[napi(object)]
+pub struct XarSelection {
+    /// Owned bytes from the decoded selection.
+    pub bytes: Uint8Array,
+    /// Little-endian work counts and separate checksum statuses.
+    pub receipt: Uint8Array,
+}
+
+/// Read an exact XAR member range from ordinary ArrayBuffer memory.
+#[napi]
+pub fn xar_read(
+    #[napi(ts_arg_type = "ArrayBuffer")] source: napi::bindgen_prelude::Unknown<'_>,
+    source_at: f64,
+    source_len: f64,
+    #[napi(ts_arg_type = "ArrayBuffer")] path: napi::bindgen_prelude::Unknown<'_>,
+    offset: f64,
+    length: f64,
+    flags: f64,
+) -> napi::Result<XarSelection> {
+    use opfs_core::xar::binding;
+    let source = borrow_array_buffer(source)?;
+    let path = borrow_array_buffer(path)?;
+    let selection = (|| {
+        let source = buffer_extent(&source, source_at, source_len)?;
+        let length = native_u32(length)? as usize;
+        if !(0.0..=9_007_199_254_740_991.0).contains(&offset) || offset.fract() != 0.0 {
+            return Err(binding::RANGE);
+        }
+        binding::read(source, &path, offset as u64, length, native_u32(flags)?)
+    })();
+    selection
+        .map(|(bytes, receipt)| XarSelection {
+            bytes: Uint8Array::new(bytes),
+            receipt: Uint8Array::new(binding::encode_receipt(&receipt).to_vec()),
+        })
+        .map_err(|status| napi::Error::from_reason(format!("XAR read failed ({status})")))
+}
+
 /// An incremental DEFLATE step with an owned output prefix.
 #[napi(object)]
 pub struct DeflateStep {

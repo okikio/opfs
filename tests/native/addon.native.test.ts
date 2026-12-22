@@ -35,6 +35,7 @@ import {
   zlibDictionaryWriteEquivalence,
 } from "#tests/native/deflate.ts";
 import { binHexEquivalence } from "#tests/native/binhex.ts";
+import { xarEquivalence } from "#tests/native/xar.ts";
 import { xzEquivalence } from "#tests/native/xz.ts";
 
 /** `mise run build:native` writes the addon here; CI sets `OPFS_NATIVE_DIR` to the downloaded build. */
@@ -332,6 +333,15 @@ describe("Node-API addon kernels", () => {
 
   it("reads a verified BinHex fork through the addon", async () => {
     await binHexEquivalence(createNodeNative(addon()).readBinHex);
+  });
+
+  it("reads XAR members through Node-API", async () => {
+    const raw = addon();
+    await xarEquivalence(createNodeNative(raw).readXar);
+    const path = new TextEncoder().encode("hello.txt").buffer;
+    expect(() => raw.xarRead!(new SharedArrayBuffer(4) as unknown as ArrayBuffer, 0, 4, path, 0, 0, 0))
+      .toThrow("ArrayBuffer");
+    expect(() => raw.xarRead!(new ArrayBuffer(4), 0, 4, path, 0.5, 0, 0)).toThrow("(-2)");
   });
 
   it("reads an indexed XZ range", async () => {
