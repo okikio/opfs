@@ -94,6 +94,43 @@ A C caller can emit the stream identifier and use [`opfs_snappy_write_chunk`](..
 with a separate input and output region. The return value is the exact packet size. Capacity and format failures
 preserve the destination.
 
+### Write with dedicated Workers
+
+Use `writeSnappyWorkers` when the caller wants up to four independent chunks encoded concurrently. Set `backend: "wasm"`
+to use private Wasm in each Worker. The default backend uses TypeScript. `transport: "shared"` uses an ordinary
+SharedArrayBuffer for input, and the default transfers an owned copy. Workers transfer their resulting packets back to
+the caller in both modes.
+
+```ts
+// snappy-writer.worker.ts
+import { serveSnappyWriteWorker } from "@okikio/opfs/archive/snappy";
+
+serveSnappyWriteWorker(globalThis);
+```
+
+```ts
+import { writeSnappyWorkers } from "@okikio/opfs/archive/snappy";
+import { createBlobSource } from "@okikio/opfs/source";
+
+export async function compress(file: Blob, signal: AbortSignal) {
+  const packets = writeSnappyWorkers(createBlobSource(file), {
+    createWorker: () => new Worker(new URL("./snappy-writer.worker.ts", import.meta.url), { type: "module" }),
+    workers: 2,
+    signal,
+  });
+  return new Blob(await Array.fromAsync(packets));
+}
+```
+
+For private Wasm, pass a function such as `() => createEmbeddedWasmNative("simd")` as the handler's second argument. For
+one imported shared Wasm memory, register `serveSharedSnappyWriteWorker(globalThis)` and call `writeSharedSnappy` with a
+module from `compileEmbeddedSharedWasm` or `compileSharedWasm`. The shared arena leases disjoint input and output spans
+and a stack per active slot. In a browser, both kinds of shared input require cross-origin isolation.
+
+The frame owner snapshots each source range into its Worker slot, then publishes owned packets in source order. It
+terminates its Workers on completion, failure, cancellation or early return. The reply deadline defaults to 30 seconds.
+The caller retains the source and should publish the completed frame only after iteration succeeds.
+
 ## Write a Snappy frame from Cargo
 
 `opfs_core::snappy::Writer` borrows a plaintext slice. The caller supplies the destination for each packet and can reuse

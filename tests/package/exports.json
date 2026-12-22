@@ -645,10 +645,13 @@
     "reference FormatLimitsType",
     "reference FormatWorkType",
     "function readSnappy",
+    "function serveSnappyWriteWorker",
     "interface SnappyOptionsType",
     "interface SnappyWriteOptionsType",
+    "interface SnappyWriteWorkerOptionsType",
     "reference SourceReadOptionsType",
-    "function writeSnappy"
+    "function writeSnappy",
+    "function writeSnappyWorkers"
   ],
   "./archive/stream": [
     "function createTarStream",
@@ -2714,6 +2717,7 @@
     "function serveSharedLz4EncodeWorker",
     "function serveSharedLz4Worker",
     "function serveSharedSnappyWorker",
+    "function serveSharedSnappyWriteWorker",
     "function serveSharedXarWorker",
     "function serveSharedXzWorker",
     "interface SharedBzipOptionsType",
@@ -2727,10 +2731,12 @@
     "interface SharedParallelLz4OptionsType",
     "interface SharedParallelLz4SequenceOptionsType",
     "interface SharedSnappyOptionsType",
+    "interface SharedSnappyWriteOptionsType",
     "interface SharedXarAtOptionsType",
     "interface SharedXarOptionsType",
     "interface SharedXarRangeType",
     "interface SharedXzOptionsType",
+    "function writeSharedSnappy",
     "interface XzRangeType"
   ],
   "./native/shared/opfs-simd.wasm": [

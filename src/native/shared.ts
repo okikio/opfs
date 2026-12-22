@@ -32,7 +32,14 @@ export {
   type SharedParallelLz4OptionsType,
   type SharedParallelLz4SequenceOptionsType,
 } from "./shared/lz4-block.ts";
-export { readSharedSnappy, serveSharedSnappyWorker, type SharedSnappyOptionsType } from "./shared/snappy.ts";
+export {
+  readSharedSnappy,
+  serveSharedSnappyWorker,
+  serveSharedSnappyWriteWorker,
+  type SharedSnappyOptionsType,
+  type SharedSnappyWriteOptionsType,
+  writeSharedSnappy,
+} from "./shared/snappy.ts";
 export { readSharedXz, serveSharedXzWorker, type SharedXzOptionsType, type XzRangeType } from "./shared/xz.ts";
 export { readSharedXarBatchAt, type SharedXarAtOptionsType } from "./shared/xar-positional.ts";
 export {

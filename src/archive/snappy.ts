@@ -6,6 +6,7 @@ import { createView } from "../format/field.ts";
 import type { NativeOptionsType } from "../native/types.ts";
 import { maskedSnappyCrc, scanSnappy, type SnappyFrameOptionsType } from "./snappy/frame.ts";
 
+export { serveSnappyWriteWorker, type SnappyWriteWorkerOptionsType, writeSnappyWorkers } from "./snappy/worker.ts";
 export { type SnappyWriteOptionsType, writeSnappy } from "./snappy/write.ts";
 export { FormatError } from "../format/error.ts";
 export type { FormatErrorCodeType } from "../format/error.ts";

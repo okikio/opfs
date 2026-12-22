@@ -17,6 +17,8 @@ export default defineConfig({
           request.url?.startsWith("/tests/browser/fixtures/xar.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/snappy.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/shared-snappy.worker.ts") ||
+          request.url?.startsWith("/tests/browser/fixtures/snappy-write.worker.ts") ||
+          request.url?.startsWith("/tests/browser/fixtures/shared-snappy-write.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/binhex.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/bzip.worker.ts") ||
           request.url?.startsWith("/tests/browser/fixtures/bzip-block.worker.ts") ||

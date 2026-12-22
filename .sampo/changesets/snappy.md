@@ -46,3 +46,6 @@ stream chunking. A short buffer leaves the packet destination and cursor intact 
 
 Pass `{ native }` to `writeSnappy` to use the Node-API, C ABI or private Wasm packet writer. The C ABI option is
 `{ snappyWrite: true }`. The Rust and portable paths emit the same packets for both strategies.
+
+Use `writeSnappyWorkers` for portable or private Wasm encoding in dedicated Workers. For shared Wasm use
+`writeSharedSnappy`. Both publish packets in source order and retire their Workers when the frame finishes or stops.

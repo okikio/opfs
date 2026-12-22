@@ -1648,8 +1648,8 @@ export const proofs: readonly ProofType[] = [
     lanes: ["ts_transfer_workers", "ts_sab_workers", ...wasm(["simd0_workers1_threads0", "simd1_workers1_threads0"])],
     component: true,
     scope:
-      "Dedicated Workers read the independent fixture through pure TypeScript or private scalar/SIMD Wasm using transferred or shared input. Verified outputs are transferred into caller-owned buffers.",
-    commands: [["mise", "run", "test:browser", "--", "snappy.spec.ts"]],
+      "Dedicated Workers read the independent fixture and write matching frames through pure TypeScript or private scalar/SIMD Wasm. Both use transferred or ordinary shared input and publish owned results. Tests force replies out of order and exercise abort, timeout and early return.",
+    commands: [["mise", "run", "test:browser", "--", "snappy.spec.ts", "snappy-write.spec.ts"]],
   },
   {
     id: "snappy-framed-shared-wasm",
@@ -1657,8 +1657,16 @@ export const proofs: readonly ProofType[] = [
     lanes: wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
     component: true,
     scope:
-      "Dedicated Workers import one Wasm memory and verify chunks in disjoint lanes. Chromium, Firefox and WebKit cover scalar/SIMD raw and both embedded deliveries, reordered replies, a maximum-sized body, budget refusal, CRC failure, abort and early return.",
-    commands: [["mise", "run", "test:browser", "--", "shared-snappy.spec.ts", "snappy.spec.ts"]],
+      "Dedicated Workers import one Wasm memory and read or write chunks in disjoint lanes. Chromium, Firefox and WebKit cover scalar/SIMD raw, inline and gzip delivery, reordered replies, budget refusals, cancellation and early return.",
+    commands: [[
+      "mise",
+      "run",
+      "test:browser",
+      "--",
+      "shared-snappy.spec.ts",
+      "snappy.spec.ts",
+      "snappy-write.spec.ts",
+    ]],
   },
   {
     id: "snappy-framed-native-threads",

@@ -1,10 +1,15 @@
 /** Verify independent Snappy chunks in disjoint Worker lanes of one imported Wasm memory. @module */
 import { scanSnappy, snappyChunkBytes, type SnappyFrameOptionsType } from "../../archive/snappy/frame.ts";
+import {
+  checkSnappyWorkerPacket,
+  type SnappyWorkerOptionsType,
+  writeOrderedSnappy,
+} from "../../archive/snappy/ordered.ts";
 import { close } from "../../close.ts";
 import { raceAbort } from "../../cancellation.ts";
 import type { ByteSource } from "../../source.ts";
 import type { DedicatedWorkerType } from "../../worker/request.ts";
-import { checkSnappyChunk } from "../snappy.ts";
+import { checkSnappyChunk, checkSnappyWrite } from "../snappy.ts";
 import { createSharedArena, openSharedLane } from "./arena.ts";
 import { createStreamLane, openSharedStream, serveSharedStream, type SharedStreamScopeType } from "./stream.ts";
 
@@ -25,12 +30,12 @@ export interface SharedSnappyOptionsType extends SnappyFrameOptionsType {
   readonly replyTimeoutMs?: number;
 }
 
-type Decode = (kind: number, input: number, size: number, output: number, length: number) => number;
+type ChunkCall = (kind: number, input: number, size: number, output: number, length: number) => number;
 
 /** Serve successive Snappy chunks in one initialized lane. The range reader owns the frame. */
 export function serveSharedSnappyWorker(scope: SharedStreamScopeType): () => void {
   return serveSharedStream(scope, kind, (lane) => {
-    const decode = openSharedLane(lane, operation)[operation] as Decode;
+    const decode = openSharedLane(lane, operation)[operation] as ChunkCall;
     return {
       step({ length, capacity, grant }) {
         if (grant !== 0 && grant !== 1) throw new TypeError("Invalid shared Snappy chunk type.");
@@ -149,4 +154,61 @@ export async function* readSharedSnappy(
     signal?.removeEventListener("abort", abort);
     await close([() => retire(primary[0])], primary);
   }
+}
+
+const writeKind = "snappy-shared-write-packet";
+const writeOperation = "opfs_snappy_write_chunk";
+
+/** A dedicated shared-Wasm writer uses this module to create one arena per frame. */
+export interface SharedSnappyWriteOptionsType extends SnappyWorkerOptionsType {
+  /** Compiled scalar or SIMD artifact that imports its linear memory. */
+  readonly module: WebAssembly.Module;
+}
+
+/** Serve one write slot inside a shared Wasm arena. */
+export function serveSharedSnappyWriteWorker(scope: SharedStreamScopeType): () => void {
+  return serveSharedStream(scope, writeKind, (lane) => {
+    const write = openSharedLane(lane, writeOperation)[writeOperation] as ChunkCall;
+    return {
+      step({ length, capacity, grant }) {
+        if ((grant !== 0 && grant !== 1) || length === 0 || capacity !== length + 8) {
+          throw new TypeError("Invalid shared Snappy write span.");
+        }
+        return write(grant, lane.input, length, lane.output, capacity);
+      },
+      close() {},
+    };
+  });
+}
+
+/** Yield framed packets in source order with isolated Worker spans in one shared Wasm memory. */
+export function writeSharedSnappy(
+  source: ByteSource,
+  { module, ...options }: SharedSnappyWriteOptionsType,
+): AsyncGenerator<Uint8Array<ArrayBuffer>> {
+  return writeOrderedSnappy(source, options, (create, workers, strategy, timeout) => {
+    const arena = createSharedArena(module, writeOperation);
+    const layout = Array.from(
+      { length: workers },
+      () => createStreamLane(arena, snappyChunkBytes, snappyChunkBytes + 8, 0),
+    );
+    return layout.map((lane) => {
+      const stream = openSharedStream(
+        writeKind,
+        "shared Snappy writer",
+        create,
+        timeout,
+        () => lane,
+        0,
+        (status, _, copy, length, capacity) => {
+          checkSnappyWrite(status, capacity);
+          return checkSnappyWorkerPacket(copy(status), length, strategy);
+        },
+      );
+      return {
+        step: (bytes) => stream.step(bytes, bytes.length + 8, false, strategy === "fast" ? 0 : 1),
+        close: stream.close,
+      };
+    });
+  });
 }

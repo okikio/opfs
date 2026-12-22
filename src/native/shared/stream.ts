@@ -182,6 +182,7 @@ export function openSharedStream<Lane extends SharedStreamLaneType, Result>(
 
   return {
     step(bytes: Uint8Array, capacity: number, final: boolean, grant?: number): Promise<Result> {
+      const length = bytes.length;
       return request(bytes, capacity, final, grant, undefined, (status, lane) => {
         // Rust can grow memory during a step. Reacquire it before reading the receipt and copying the output.
         const buffer = sharedBuffer(lane.memory);
@@ -190,7 +191,7 @@ export function openSharedStream<Lane extends SharedStreamLaneType, Result>(
           status,
           receipt,
           (written) => new Uint8Array(buffer, lane.output, written).slice(),
-          bytes.length,
+          length,
           capacity,
           final,
         );
