@@ -321,7 +321,7 @@ impl Clone for StreamingEncoder {
 
 impl StreamingEncoder {
     /// Create a writer with cumulative limits. Flags 0 through 3 select fast matching,
-    /// block checksum, content checksum, and exact size presence.
+    /// block checksum, content checksum, and exact size presence. Bit 5 selects linked blocks.
     /// # Errors
     /// Refuses unknown flags, a nonzero size without its flag, bad block sizes, or insufficient budgets.
     pub fn new(input: u32, output: u32, block_bytes: u32, blocks: u32, flags: u32, size: u32) -> Result<Self, i32> {
@@ -348,13 +348,18 @@ impl StreamingEncoder {
         size: u32,
         dictionary: EncodeDictionary<'_>,
     ) -> Result<Self, i32> {
-        let options = writer_options(block_bytes, flags, size)?;
+        let (options, linked) = writer_options(block_bytes, flags, size)?;
         let limits = EncodeLimits {
             input_bytes: input as usize,
             output_bytes: output as usize,
             blocks: blocks as usize,
         };
-        let writer = FrameEncoder::owned_with_dictionary(options, limits, dictionary).map_err(encode_status)?;
+        let writer = if linked {
+            FrameEncoder::owned_linked(options, limits, dictionary)
+        } else {
+            FrameEncoder::owned_with_dictionary(options, limits, dictionary)
+        }
+        .map_err(encode_status)?;
         Ok(Self {
             writer,
             staging: Vec::new(),
@@ -425,14 +430,18 @@ impl StreamingParallelEncoder {
         workers: u32,
         dictionary: EncodeDictionary<'_>,
     ) -> Result<Self, i32> {
-        let options = writer_options(block_bytes, flags, size)?;
+        let (options, linked) = writer_options(block_bytes, flags, size)?;
         let limits = EncodeLimits {
             input_bytes: input as usize,
             output_bytes: output as usize,
             blocks: blocks as usize,
         };
-        let writer = super::ParallelFrameEncoder::with_dictionary(options, limits, workers as usize, dictionary)
-            .map_err(parallel_encode_status)?;
+        let writer = if linked {
+            super::ParallelFrameEncoder::linked(options, limits, workers as usize, dictionary)
+        } else {
+            super::ParallelFrameEncoder::with_dictionary(options, limits, workers as usize, dictionary)
+        }
+        .map_err(parallel_encode_status)?;
         Ok(Self {
             writer,
             staging: Vec::new(),
@@ -473,11 +482,21 @@ fn write_span(
     ))
 }
 
-fn writer_options(block_bytes: u32, flags: u32, size: u32) -> Result<EncodeOptions, i32> {
-    if flags > 15 || (flags & 8 == 0 && size != 0) {
+/// Validate numeric writer options before the host allocates a buffered destination.
+/// # Errors
+/// Refuses unknown flags, invalid block sizes, and a nonzero size without its flag.
+pub fn admit_writer_options(block_bytes: u32, flags: u32, size: u32) -> Result<(), i32> {
+    writer_options(block_bytes, flags, size).map(|_| ())
+}
+
+fn writer_options(block_bytes: u32, flags: u32, size: u32) -> Result<(EncodeOptions, bool), i32> {
+    if flags & !(15 | 32) != 0
+        || (flags & 8 == 0 && size != 0)
+        || ![65536, 262144, 1048576, 4194304].contains(&block_bytes)
+    {
         return Err(-2);
     }
-    Ok(EncodeOptions {
+    let options = EncodeOptions {
         block_bytes: block_bytes as usize,
         strategy: if flags & 1 == 0 {
             EncodeStrategy::Stored
@@ -487,7 +506,8 @@ fn writer_options(block_bytes: u32, flags: u32, size: u32) -> Result<EncodeOptio
         block_checksum: flags & 2 != 0,
         content_checksum: flags & 4 != 0,
         content_size: (flags & 8 != 0).then_some(size as usize),
-    })
+    };
+    Ok((options, flags & 32 != 0))
 }
 
 fn write_receipt(step: super::EncodeStep, work: super::EncodeProgress) -> [u8; WRITE_RECEIPT_BYTES] {
@@ -524,14 +544,25 @@ pub fn write_parallel(
     if u32::try_from(input.len()).is_err() || u32::try_from(output.len()).is_err() {
         return Err(-2);
     }
-    let options = writer_options(block_bytes, flags, size)?;
+    let (options, linked) = writer_options(block_bytes, flags, size)?;
     let limits = EncodeLimits {
         input_bytes: input.len(),
         output_bytes: output.len(),
         blocks: blocks as usize,
     };
-    let work =
-        encode_frame_parallel(input, output, options, limits, workers as usize).map_err(parallel_encode_status)?;
+    let work = if linked {
+        super::encode_frame_parallel_linked(
+            input,
+            output,
+            options,
+            limits,
+            workers as usize,
+            EncodeDictionary { id: None, bytes: &[] },
+        )
+    } else {
+        encode_frame_parallel(input, output, options, limits, workers as usize)
+    }
+    .map_err(parallel_encode_status)?;
     let step = super::EncodeStep {
         read: input.len(),
         written: work.output_bytes,

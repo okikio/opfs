@@ -7,6 +7,7 @@ import { env } from "node:process";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createLz4Decoder, createLz4Encoder } from "#src/codec/lz4/mod.ts";
+import { linkedWritePlain } from "#tests/harness/lz4-linked-write.ts";
 import { expectBytes } from "#tests/harness/bytes.ts";
 import corpus from "#tests/fixtures/lz4/dictionary.json" with { type: "json" };
 
@@ -128,6 +129,41 @@ it("writes preset-dependent frames that liblz4 can read with the supplied dictio
       const without = createLz4Decoder(new Blob([wire]).stream());
       await expect(new Response(without.stream).arrayBuffer()).rejects.toThrow();
       await expect(without.finished).rejects.toThrow();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it("liblz4 reads linked blocks after a stored block and with a first-block preset", async () => {
+  const plain = linkedWritePlain();
+  const directory = await mkdtemp(join(tmpdir(), "opfs-lz4-linked-"));
+  try {
+    const bytes = plain.slice(3, 515);
+    const path = join(directory, "preset.bin");
+    await writeFile(path, bytes);
+    for (const dictionary of [undefined, { id: 0, bytes }]) {
+      const writer = createLz4Encoder(new Blob([plain]).stream(), {
+        blockMode: "linked",
+        ...(dictionary ? { dictionary } : {}),
+        maxInputChunkBytes: plain.length,
+        outputChunkBytes: 911,
+      });
+      const wire = new Uint8Array(await new Response(writer.stream).arrayBuffer());
+      expect(wire[4]! & 0x20).toBe(0);
+      expect(await writer.finished).toMatchObject({
+        status: "complete",
+        storedBlocks: dictionary ? 0 : 1,
+        compressedBlocks: dictionary ? 5 : 4,
+      });
+      const result = spawnSync(env.OPFS_LZ4 ?? "lz4", ["-qdc", ...(dictionary ? ["-D", path] : [])], {
+        input: wire,
+        maxBuffer: plain.length + 4096,
+        timeout: 10_000,
+      });
+      expect(result.error).toBeUndefined();
+      expect(result.status, result.stderr.toString()).toBe(0);
+      expectBytes(result.stdout, plain, "liblz4 linked writer");
     }
   } finally {
     await rm(directory, { recursive: true, force: true });

@@ -2,7 +2,8 @@
 
 use super::{
     EncodeDictionary, EncodeError, EncodeLimits, EncodeOptions, EncodeProgress, EncodeStep, EncodeStrategy,
-    FrameEncoder, FrameStatus, Packet, ParallelEncodeError, XxHash32, admit_packet, check_offer, footer, header,
+    FrameEncoder, FrameStatus, Packet, ParallelEncodeError, XxHash32, admit_packet, check_offer, dictionary_suffix,
+    footer, header,
     parallel::{MAX_WORKERS, Scratch},
     snapshot_history,
 };
@@ -41,13 +42,39 @@ impl ParallelFrameEncoder {
         workers: usize,
         dictionary: EncodeDictionary<'_>,
     ) -> Result<Self, ParallelEncodeError> {
+        Self::open_mode(options, limits, workers, dictionary, false)
+    }
+
+    /// Open a linked writer. Each batch borrows its previous plaintext before compressing in parallel.
+    /// # Errors
+    /// Refuses invalid worker counts, framing limits, or a history allocation failure.
+    pub fn linked(
+        options: EncodeOptions,
+        limits: EncodeLimits,
+        workers: usize,
+        dictionary: EncodeDictionary<'_>,
+    ) -> Result<Self, ParallelEncodeError> {
+        Self::open_mode(options, limits, workers, dictionary, true)
+    }
+
+    fn open_mode(
+        options: EncodeOptions,
+        limits: EncodeLimits,
+        workers: usize,
+        dictionary: EncodeDictionary<'_>,
+        linked: bool,
+    ) -> Result<Self, ParallelEncodeError> {
         if !(1..=MAX_WORKERS).contains(&workers) {
             return Err(ParallelEncodeError::WorkerCount);
         }
         let mode = if workers == 1 || options.strategy == EncodeStrategy::Stored {
-            Mode::Sequential(FrameEncoder::owned_with_dictionary(options, limits, dictionary)?)
+            Mode::Sequential(if linked {
+                FrameEncoder::owned_linked(options, limits, dictionary)?
+            } else {
+                FrameEncoder::owned_with_dictionary(options, limits, dictionary)?
+            })
         } else {
-            Mode::Parallel(Writer::open(options, limits, workers, dictionary)?)
+            Mode::Parallel(Writer::open(options, limits, workers, dictionary, linked)?)
         };
         Ok(Self { mode })
     }
@@ -121,6 +148,7 @@ struct Writer {
     workers: usize,
     batch: Vec<Block>,
     history: Vec<u8>,
+    linked: bool,
     staged: usize,
     cursor: usize,
     prepared: bool,
@@ -137,8 +165,9 @@ impl Writer {
         limits: EncodeLimits,
         workers: usize,
         dictionary: EncodeDictionary<'_>,
+        linked: bool,
     ) -> Result<Self, EncodeError> {
-        let packet = header(options, limits.input_bytes, dictionary.id)?;
+        let packet = header(options, limits.input_bytes, dictionary.id, linked)?;
         let mut progress = EncodeProgress::default();
         admit_packet(&mut progress, limits.output_bytes, &packet)?;
         let mut batch = Vec::new();
@@ -151,6 +180,7 @@ impl Writer {
             workers,
             batch,
             history: snapshot_history(dictionary.bytes)?,
+            linked,
             staged: 0,
             cursor: 0,
             prepared: false,
@@ -290,8 +320,22 @@ impl Writer {
         thread::scope(|scope| {
             let mut handles = [const { None }; MAX_WORKERS - 1];
             let mut result = Ok(());
+            let mut prior = &history[..];
             for (slot, block) in handles.iter_mut().zip(other) {
-                match thread::Builder::new().spawn_scoped(scope, || block.prepare(history)) {
+                // Borrow the preceding plaintext without aliasing the mutable candidate or receipt.
+                let Block {
+                    plain,
+                    scratch,
+                    compressed,
+                } = block;
+                let plain = plain.as_slice();
+                let window = prior;
+                if self.linked {
+                    prior = dictionary_suffix(plain);
+                }
+                match thread::Builder::new().spawn_scoped(scope, move || {
+                    *compressed = scratch.as_mut().and_then(|scratch| scratch.encode(plain, window));
+                }) {
                     Ok(worker) => *slot = Some(worker),
                     Err(_) => {
                         result = Err(ParallelEncodeError::Worker);
@@ -300,7 +344,7 @@ impl Writer {
                 }
             }
             if result.is_ok() {
-                last.prepare(history);
+                last.prepare(prior);
             }
             for worker in handles.into_iter().flatten() {
                 if worker.join().is_err() {
@@ -309,6 +353,15 @@ impl Writer {
             }
             result
         })?;
+        // All lanes are joined. Keep only the suffix that the next batch can reference.
+        if self.linked && last.plain.len() == self.options.block_bytes {
+            let suffix = dictionary_suffix(&last.plain);
+            self.history.clear();
+            self.history
+                .try_reserve_exact(suffix.len())
+                .map_err(|_| EncodeError::Scratch)?;
+            self.history.extend_from_slice(suffix);
+        }
         self.prepared = true;
         Ok(())
     }

@@ -460,6 +460,38 @@ pub unsafe extern "C" fn opfs_lz4_encode(
     })
 }
 
+/// Encode a block using this handle's match table but a fresh window of linked history.
+/// # Safety
+/// Source and history must be immutable initialized ranges. The destination must be an initialized
+/// exclusive range disjoint from both. Ranges cannot alias the handle's module-owned scratch.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_encode_history(
+    handle: u32,
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    previous: *const u8,
+    previous_len: u32,
+) -> i32 {
+    if !valid_lz4_encode_spans(source, length, destination, capacity)
+        || previous_len as usize > opfs_core::lz4::binding::QUANTUM
+        || !disjoint(previous.addr(), previous_len, destination.addr(), capacity)
+    {
+        return RANGE;
+    }
+    let Some(history) = input(previous, previous_len as usize) else {
+        return RANGE;
+    };
+    with_state(handle, |state| {
+        let State::Lz4BlockWriter { positions, .. } = state else {
+            return STALE;
+        };
+        // SAFETY: the caller supplies immutable inputs and a disjoint writable output.
+        unsafe { encode_lz4_spans(source, length, destination, capacity, positions, history) }
+    })
+}
+
 /// Encode one independent LZ4 block with caller-owned scratch. Returns a positive compressed
 /// length, zero to request a stored block, or RANGE for an invalid span. Zero leaves scratch
 /// data in the destination. No instance state or allocator is used.

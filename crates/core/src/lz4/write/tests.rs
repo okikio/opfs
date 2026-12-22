@@ -476,3 +476,161 @@ mod parallel {
         );
     }
 }
+
+fn linked_plain() -> Vec<u8> {
+    let block = 65536;
+    let mut state = 0x174d_e612u32;
+    let first: Vec<u8> = (0..block)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state as u8
+        })
+        .collect();
+    let mut bytes = first.clone();
+    for i in 1..4 {
+        bytes.extend_from_slice(&first[i..]);
+        bytes.extend_from_slice(&first[..i]);
+    }
+    bytes.extend_from_slice(&first[47..184]);
+    bytes
+}
+
+#[test]
+fn lz4_writer_linked_recovers_stored_block_history_in_borrowed_spans() {
+    use crate::lz4::{FrameDecoder, FrameLimits, Lz4Error, sequences};
+
+    let input = linked_plain();
+    let limits = EncodeLimits {
+        input_bytes: input.len(),
+        output_bytes: input.len() + 128,
+        blocks: 5,
+    };
+    let mut plain = vec![0; 65536];
+    let mut candidate = vec![0; 65536];
+    let mut positions = vec![0; MATCH_SLOTS];
+    let mut history = vec![0; 65536];
+    let mut writer = FrameEncoder::new_linked(
+        EncodeOptions::default(),
+        limits,
+        EncodeDictionary { id: None, bytes: &[] },
+        &mut plain,
+        &mut candidate,
+        &mut positions,
+        &mut history,
+    )
+    .unwrap();
+    let mut wire = Vec::new();
+    let mut offset = 0;
+    loop {
+        let end = (offset + 7931).min(input.len());
+        let mut out = [0; 317];
+        let step = writer.step(&input[offset..end], &mut out, end == input.len()).unwrap();
+        wire.extend_from_slice(&out[..step.written]);
+        offset += step.read;
+        if step.status == FrameStatus::Done {
+            break;
+        }
+        assert!(step.read != 0 || step.written != 0);
+    }
+    assert_eq!(writer.progress().stored_blocks, 1);
+    assert_eq!(writer.progress().compressed_blocks, 4);
+    assert_eq!(wire[4] & 32, 0);
+    assert_eq!(u32::from_le_bytes(wire[7..11].try_into().unwrap()), 0x8001_0000);
+    let second = 7 + 4 + 65536 + 4;
+    let length = u32::from_le_bytes(wire[second..second + 4].try_into().unwrap()) as usize;
+    let block = &wire[second + 4..second + 4 + length];
+    assert_eq!(sequences(block, 0, 65536, None), Err(Lz4Error::OffsetExceeds));
+
+    let mut encoded = vec![0; 65536];
+    let mut decoded = vec![0; 65536];
+    let mut output = vec![0; input.len()];
+    let mut reader = FrameDecoder::new(
+        FrameLimits {
+            input_bytes: wire.len(),
+            decoded_bytes: input.len(),
+            blocks: 5,
+            block_bytes: 65536,
+        },
+        &mut encoded,
+        &mut decoded,
+        &mut history,
+    );
+    assert_eq!(reader.step(&wire, &mut output, true).unwrap().status, FrameStatus::Done);
+    assert_eq!(output, input);
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[test]
+fn lz4_writer_linked_threads_match_serial_across_batch_boundaries() {
+    use crate::lz4::{FrameDecoder, FrameLimits};
+
+    let input = linked_plain();
+    let options = EncodeOptions {
+        content_size: Some(input.len()),
+        ..EncodeOptions::default()
+    };
+    let limits = EncodeLimits {
+        input_bytes: input.len(),
+        output_bytes: input.len() + 128,
+        blocks: 5,
+    };
+    for dictionary in [
+        EncodeDictionary { id: None, bytes: &[] },
+        EncodeDictionary {
+            id: Some(0),
+            bytes: &input[3..515],
+        },
+    ] {
+        let mut serial = FrameEncoder::owned_linked(options, limits, dictionary).unwrap();
+        let mut expected = vec![0; limits.output_bytes];
+        let step = serial.step(&input, &mut expected, true).unwrap();
+        assert_eq!(step.status, FrameStatus::Done);
+        expected.truncate(step.written);
+        assert_eq!(
+            serial.progress().compressed_blocks,
+            if dictionary.bytes.is_empty() { 4 } else { 5 }
+        );
+        let mut decoder = FrameDecoder::owned(FrameLimits {
+            input_bytes: expected.len(),
+            decoded_bytes: input.len(),
+            block_bytes: 65536,
+            blocks: 5,
+        });
+        let mut plaintext = vec![0; input.len()];
+        let read = decoder
+            .step_with_dictionary(&expected, &mut plaintext, true, |id| {
+                assert_eq!(id, dictionary.id);
+                Some(dictionary.bytes)
+            })
+            .unwrap();
+        assert_eq!(read.status, FrameStatus::Done);
+        assert_eq!(plaintext, input);
+
+        for workers in [1, 2, 4] {
+            let mut buffered = vec![0xa5; limits.output_bytes];
+            let progress =
+                encode_frame_parallel_linked(&input, &mut buffered, options, limits, workers, dictionary).unwrap();
+            assert_eq!(buffered[..progress.output_bytes], expected);
+            assert_eq!(buffered[progress.output_bytes], 0xa5);
+            let mut threaded = ParallelFrameEncoder::linked(options, limits, workers, dictionary).unwrap();
+            let mut wire = Vec::new();
+            let mut offset = 0;
+            loop {
+                let end = (offset + 17239).min(input.len());
+                let mut out = [0; 79];
+                let step = threaded
+                    .step(&input[offset..end], &mut out, end == input.len())
+                    .unwrap();
+                wire.extend_from_slice(&out[..step.written]);
+                offset += step.read;
+                if step.status == FrameStatus::Done {
+                    break;
+                }
+                assert!(step.read != 0 || step.written != 0);
+            }
+            assert_eq!(wire, expected, "workers {workers}, preset {:?}", dictionary.id);
+        }
+    }
+}

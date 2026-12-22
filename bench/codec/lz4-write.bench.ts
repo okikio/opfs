@@ -4,6 +4,7 @@ import { createLz4Encoder } from "#src/codec/lz4/mod.ts";
 import type { Lz4EncoderOptionsType } from "#src/codec/lz4/mod.ts";
 import dictionaries from "#tests/fixtures/lz4/dictionary.json" with { type: "json" };
 import corpus from "#tests/fixtures/lz4/independent.json" with { type: "json" };
+import { linkedWritePlain } from "#tests/harness/lz4-linked-write.ts";
 import { type BenchState, report } from "../harness/result.ts";
 
 const strategies = ["stored", "fast"] as const;
@@ -55,5 +56,18 @@ for (const length of [sample.length, 4 * 65536 + sample.length]) {
     },
   ).args({ preset: ["absent", "fixture", "window"] });
 }
+
+const linkedInput = new Blob([linkedWritePlain()]);
+bench(
+  `lz4 write repeated block boundaries ${linkedInput.size}B mode=$mode`,
+  function* (state: BenchState<{ mode: "independent" | "linked" }>) {
+    const blockMode = state.get("mode");
+    yield async () => {
+      const encoder = createLz4Encoder(linkedInput.stream(), { blockMode, maxInputChunkBytes: linkedInput.size });
+      for await (const part of encoder.stream) do_not_optimize(part);
+      do_not_optimize(await encoder.finished);
+    };
+  },
+).args({ mode: ["independent", "linked"] });
 
 await report();

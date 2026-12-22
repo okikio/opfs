@@ -203,6 +203,8 @@ const receiptBytes = Uint32Array.BYTES_PER_ELEMENT;
 interface EncodeLaneType extends SharedStreamLaneType {
   readonly scratch: number;
   readonly preset?: { readonly address: number; readonly bytes: number };
+  /** A u32 extent followed by this lane's mutable linked history. */
+  readonly linkedHistory?: number;
 }
 
 type Encode = (
@@ -219,23 +221,32 @@ type Encode = (
 /** Run independent LZ4 match search directly over one lane of imported Wasm memory. */
 export function serveSharedLz4EncodeWorker(scope: SharedStreamScopeType): () => void {
   return serveSharedStream<EncodeLaneType>(scope, encodeKind, (lane) => {
-    const selected = lane.preset ? encodeDictionaryOperation : encodeOperation;
+    const selected = lane.preset || lane.linkedHistory !== undefined ? encodeDictionaryOperation : encodeOperation;
     const encode = openSharedLane(lane, selected)[selected] as Encode;
-    const receipt = new DataView(sharedBuffer(lane.memory), lane.receipt, receiptBytes);
+    const buffer = sharedBuffer(lane.memory);
+    const receipt = new DataView(buffer, lane.receipt, receiptBytes);
+    const extent = lane.linkedHistory === undefined
+      ? undefined
+      : new DataView(buffer, lane.linkedHistory, historyPrefix);
     return {
       step({ length, capacity }) {
-        const written = lane.preset
-          ? encode(
+        const linkedLength = extent?.getUint32(0, true);
+        if (linkedLength !== undefined && linkedLength > historyBytes) {
+          throw new TypeError("Invalid shared Wasm LZ4 encoder history extent.");
+        }
+        const previous = lane.linkedHistory === undefined ? lane.preset?.address : lane.linkedHistory + historyPrefix;
+        const written = previous === undefined
+          ? encode(lane.input, length, lane.output, capacity, lane.scratch, scratchBytes)
+          : encode(
             lane.input,
             length,
             lane.output,
             capacity,
             lane.scratch,
             scratchBytes,
-            lane.preset.address,
-            lane.preset.bytes,
-          )
-          : encode(lane.input, length, lane.output, capacity, lane.scratch, scratchBytes);
+            previous,
+            linkedLength ?? lane.preset!.bytes,
+          );
         if (written < 0) return written;
         receipt.setUint32(0, written, true);
         // Status zero keeps the sequential lane open. The receipt carries the compressed extent.
@@ -251,16 +262,18 @@ function openEncoder(
   createWorker: () => DedicatedWorkerType,
   capacity: number,
   timeout: number,
+  linked: boolean,
 ): Lz4WritePoolType {
   let history: Uint8Array | undefined;
   const lanes = openLanes(createWorker, (maximum, fresh) => {
-    const arena = createSharedArena(module, history ? encodeDictionaryOperation : encodeOperation);
+    const arena = createSharedArena(module, linked || history ? encodeDictionaryOperation : encodeOperation);
     // Every lane reads one immutable preset in the arena for the lifetime of the frame.
     const preset = history ? { address: arena.allocate(history.length, 16), bytes: history.length } : undefined;
     const layout: EncodeLaneType[] = Array.from({ length: capacity }, () => ({
       ...createStreamLane(arena, maximum, maximum, receiptBytes),
       scratch: arena.allocate(scratchBytes, Uint32Array.BYTES_PER_ELEMENT),
       ...(preset ? { preset } : {}),
+      ...(linked ? { linkedHistory: arena.allocate(historyPrefix + historyBytes, 4) } : {}),
     }));
     const buffer = sharedBuffer(arena.memory);
     if (preset) new Uint8Array(buffer, preset.address, preset.bytes).set(history!);
@@ -268,7 +281,7 @@ function openEncoder(
       // Initialize both regions before Rust borrows them. All allocation finishes before the first job.
       new Uint8Array(buffer, lane.output, maximum).fill(0);
       new Uint8Array(buffer, lane.scratch, scratchBytes).fill(0);
-      return openSharedStream(
+      const stream = openSharedStream(
         encodeKind,
         "shared LZ4 encode block",
         fresh,
@@ -282,14 +295,28 @@ function openEncoder(
           return written ? copy(written) : undefined;
         },
       );
+      return {
+        close: stream.close,
+        step(bytes: Uint8Array, capacity: number, final: boolean, previous?: Uint8Array<ArrayBuffer>) {
+          const address = lane.linkedHistory;
+          if (address !== undefined) {
+            if (!previous || previous.length > historyBytes) throw new TypeError("Invalid linked LZ4 history.");
+            new Uint8Array(buffer, address + historyPrefix, previous.length).set(previous);
+            new DataView(buffer, address, historyPrefix).setUint32(0, previous.length, true);
+          }
+          // The ready flag publishes both the plaintext input and its history.
+          return stream.step(bytes, capacity, final);
+        },
+      };
     });
   });
   return {
     capacity,
     supportsDictionary: true,
+    supportsLinked: true,
     async encode(slot, input, maximum, dictionary): Promise<Lz4WriteBlockType> {
-      history ??= dictionary;
-      const output = await lanes.step(slot, input, input.length, maximum);
+      if (!linked) history ??= dictionary;
+      const output = await lanes.step(slot, input, input.length, maximum, linked ? dictionary : undefined);
       // When the candidate does not fit, the frame writer still owns the original plaintext.
       return output ? { bytes: output, stored: false } : { bytes: input, stored: true };
     },
@@ -311,6 +338,8 @@ export function createSharedParallelLz4Encoder(
   { module, createWorker, workers = 2, replyTimeoutMs = 30_000, ...options }: SharedParallelLz4EncoderOptionsType,
 ): Lz4EncoderType {
   admitLz4Workers(workers, replyTimeoutMs);
-  const pool = options.strategy !== "stored" ? openEncoder(module, createWorker, workers, replyTimeoutMs) : undefined;
+  const pool = options.strategy !== "stored"
+    ? openEncoder(module, createWorker, workers, replyTimeoutMs, options.blockMode === "linked")
+    : undefined;
   return writeLz4(source, { ...options, encoderBackend: "portable" }, pool);
 }

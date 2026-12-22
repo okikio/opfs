@@ -32,7 +32,8 @@ pub use write::{
 };
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 pub use write::{
-    ParallelEncodeError, ParallelFrameEncoder, encode_frame_parallel, encode_frame_parallel_with_dictionary,
+    ParallelEncodeError, ParallelFrameEncoder, encode_frame_parallel, encode_frame_parallel_linked,
+    encode_frame_parallel_with_dictionary,
 };
 
 /// Why a block is invalid. The value is the index of the message in `LZ4_ERRORS` in `src/codec/lz4/block.ts`.

@@ -9,6 +9,7 @@ import {
   type Lz4EncoderOptionsType,
 } from "#src/codec/lz4/mod.ts";
 import type { Native } from "#src/native/types.ts";
+import { linkedWritePlain } from "#tests/harness/lz4-linked-write.ts";
 import { expectBytes } from "#tests/harness/bytes.ts";
 
 function chunks(plain: Uint8Array, maximum: number): ReadableStream<Uint8Array> {
@@ -322,5 +323,45 @@ export async function lz4DictionaryWriteEquivalence(native: Native, nativeWorker
     });
     expectBytes(new Uint8Array(await new Response(reader.stream).arrayBuffer()), plain, "native dictionary plaintext");
     expect((await reader.finished).header?.dictionaryId).toBe(id);
+  }
+}
+
+/** Check output parity across stored-to-linked references, presets, and native batch boundaries. */
+export async function lz4LinkedWriteEquivalence(native: Native, nativeWorkers?: number) {
+  const plain = linkedWritePlain();
+  for (const dictionary of [undefined, { id: 0, bytes: plain.slice(3, 515) }]) {
+    const options: Lz4EncoderOptionsType = {
+      blockMode: "linked",
+      ...(dictionary ? { dictionary } : {}),
+      contentSize: plain.length,
+      outputChunkBytes: 773,
+    };
+    const reference = await encode(plain, 1831, options);
+    const actual = await encode(plain, 17009, {
+      ...options,
+      native,
+      encoderBackend: "native",
+      ...(nativeWorkers ? { nativeWorkers } : {}),
+    });
+    expectBytes(actual.wire, reference.wire, "native linked frame parity");
+    expect(actual.receipt).toMatchObject({ compressedBlocks: dictionary ? 5 : 4, storedBlocks: dictionary ? 0 : 1 });
+    const reader = createLz4Decoder(chunks(actual.wire, 4096), {
+      ...(dictionary ? { dictionary: () => dictionary.bytes } : {}),
+    });
+    expectBytes(
+      new Uint8Array(await new Response(reader.stream).arrayBuffer()),
+      plain,
+      "native linked frame plaintext",
+    );
+    expect((await reader.finished).header?.independent).toBe(false);
+
+    if (!dictionary && nativeWorkers && native.writeLz4FrameParallel) {
+      const buffered = native.writeLz4FrameParallel(plain, plain.length + 128, {
+        blockMode: "linked",
+        workers: nativeWorkers,
+        contentSize: plain.length,
+      });
+      expectBytes(buffered.bytes, reference.wire, "buffered native linked frame parity");
+    }
   }
 }

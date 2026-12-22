@@ -24,11 +24,13 @@ export interface Lz4WriteBlockType {
 export interface Lz4WritePoolType {
   readonly capacity: number;
   readonly supportsDictionary?: true;
+  readonly supportsLinked?: true;
   encode(
     slot: number,
     plain: Uint8Array<ArrayBuffer>,
     blockBytes: number,
     history?: Uint8Array<ArrayBuffer>,
+    linked?: boolean,
   ): Promise<Lz4WriteBlockType>;
   close(reason?: unknown): Promise<void>;
 }
@@ -48,6 +50,7 @@ export function writeLz4(
 ): Lz4EncoderType {
   const {
     blockBytes = 65536,
+    blockMode = "independent",
     encoderBackend = "portable",
     native,
     nativeWorkers,
@@ -74,6 +77,11 @@ export function writeLz4(
   }
   const blockCode = [65536, 262144, 1048576, LZ4_BLOCK_MAXIMUM].indexOf(blockBytes);
   if (blockCode < 0) throw new RangeError("Invalid LZ4 encoder block size.");
+  if (blockMode !== "linked" && blockMode !== "independent") throw new TypeError("Invalid LZ4 block mode.");
+  const linked = blockMode === "linked";
+  if (linked && workers && !workers.supportsLinked) {
+    throw new TypeError("This LZ4 Worker writer needs independent blocks.");
+  }
   if (strategy !== "fast" && strategy !== "stored") throw new TypeError("Invalid LZ4 encoding strategy.");
   if (typeof blockChecksum !== "boolean" || typeof contentChecksum !== "boolean") {
     throw new TypeError("Invalid LZ4 checksum option.");
@@ -247,7 +255,8 @@ export function writeLz4(
     const out = allocate(7 + sizeBytes + (dictionaryId === undefined ? 0 : 4));
     const view = new DataView(out.buffer);
     view.setUint32(0, 0x184d2204, true);
-    out[4] = 0x60 | (blockChecksum ? 0x10 : 0) | (contentSize !== undefined ? 8 : 0) | (contentChecksum ? 4 : 0) |
+    out[4] = (linked ? 0x40 : 0x60) | (blockChecksum ? 0x10 : 0) | (contentSize !== undefined ? 8 : 0) |
+      (contentChecksum ? 4 : 0) |
       (dictionaryId === undefined ? 0 : 1);
     out[5] = (blockCode + 4) << 4;
     if (contentSize !== undefined) view.setBigUint64(6, BigInt(contentSize), true);
@@ -315,18 +324,26 @@ export function writeLz4(
       const read = scan.then(async () => {
         if (scanEnded) return undefined;
         const plain = await readBlock(false);
-        if (!plain) scanEnded = true;
-        return plain;
+        if (!plain) {
+          scanEnded = true;
+          return;
+        }
+        const previous = linked || history.length ? history : undefined;
+        // The Worker may transfer its plaintext buffer. Keep the next window separately and
+        // capture it in source order before launching this block's match search.
+        if (linked && plain.length === blockBytes) history = plain.slice(-65536);
+        return { plain, previous };
       });
       scan = read.then(() => {}, () => {
         // The rejecting queue entry carries the failure after the preceding output.
         scanEnded = true;
       });
-      const encoded = read.then((plain) => {
+      const encoded = read.then((job) => {
         assertActive();
-        if (!plain) return undefined;
+        if (!job) return undefined;
+        const { plain, previous } = job;
         if (plain.length < 13) return { bytes: plain, stored: true };
-        return pool.encode(slot, plain, blockBytes, history.length ? history : undefined);
+        return pool.encode(slot, plain, blockBytes, previous, linked);
       });
       // Later workers can fail while earlier packets are still draining.
       void encoded.catch(() => {});
@@ -336,12 +353,23 @@ export function writeLz4(
   }
 
   async function nextBlock() {
-    const next = workers ? await nextParallelBlock(workers) : await readBlock(true).then((plain) => {
+    if (workers) {
+      const next = await nextParallelBlock(workers);
       assertActive();
-      return plain && localBlock(plain);
-    });
-    assertActive();
-    if (next) return blockPacket(next);
+      if (next) return blockPacket(next);
+    } else {
+      const plain = await readBlock(true);
+      assertActive();
+      if (plain) {
+        const packet = blockPacket(localBlock(plain));
+        // Only full blocks can have a successor. Their suffix replaces the entire history.
+        if (linked && strategy === "fast" && plain.length === blockBytes) {
+          if (history.length !== 65536) history = new Uint8Array(65536);
+          history.set(plain.subarray(blockBytes - history.length));
+        }
+        return packet;
+      }
+    }
     const out = allocate(contentChecksum ? 8 : 4);
     if (contentChecksum) new DataView(out.buffer).setUint32(4, (content ??= new XxHash32()).digest(), true);
     phase = "end";
@@ -352,6 +380,7 @@ export function writeLz4(
   async function pullNative(): Promise<Uint8Array | undefined> {
     writer ??= open!({
       blockBytes,
+      blockMode,
       strategy,
       blockChecksum,
       contentChecksum,

@@ -1,4 +1,4 @@
-//! Native workers search independent blocks. The caller commits the ordered frame.
+//! Native workers search blocks against known plaintext history. The caller commits the ordered frame.
 
 use super::{
     EncodeDictionary, EncodeError, EncodeLimits, EncodeOptions, EncodeProgress, EncodeStrategy, FrameEncoder, Packet,
@@ -66,10 +66,37 @@ pub fn encode_frame_parallel_with_dictionary(
     workers: usize,
     dictionary: EncodeDictionary<'_>,
 ) -> Result<EncodeProgress, ParallelEncodeError> {
+    encode_frame_parallel_mode(input, output, options, limits, workers, dictionary, false)
+}
+
+/// Encode a complete linked frame in scoped threads. Each lane borrows the previous plaintext
+/// window directly from the input. A preset is consulted only for the first block.
+/// # Errors
+/// Refuses the same limits and worker failures as [encode_frame_parallel].
+pub fn encode_frame_parallel_linked(
+    input: &[u8],
+    output: &mut [u8],
+    options: EncodeOptions,
+    limits: EncodeLimits,
+    workers: usize,
+    dictionary: EncodeDictionary<'_>,
+) -> Result<EncodeProgress, ParallelEncodeError> {
+    encode_frame_parallel_mode(input, output, options, limits, workers, dictionary, true)
+}
+
+fn encode_frame_parallel_mode(
+    input: &[u8],
+    output: &mut [u8],
+    options: EncodeOptions,
+    limits: EncodeLimits,
+    workers: usize,
+    dictionary: EncodeDictionary<'_>,
+    linked: bool,
+) -> Result<EncodeProgress, ParallelEncodeError> {
     if !(1..=MAX_WORKERS).contains(&workers) {
         return Err(ParallelEncodeError::WorkerCount);
     }
-    let packet = header(options, limits.input_bytes, dictionary.id)?;
+    let packet = header(options, limits.input_bytes, dictionary.id, linked)?;
     if input.len() > limits.input_bytes {
         return Err(EncodeError::InputLimit.into());
     }
@@ -91,7 +118,11 @@ pub fn encode_frame_parallel_with_dictionary(
     // A final short block does not justify adding a worker. Jobs remain evenly distributed.
     let workers = workers.min((input.len() / options.block_bytes).max(1));
     if options.strategy == EncodeStrategy::Stored || workers == 1 {
-        let mut encoder = FrameEncoder::owned_with_dictionary(options, limits, dictionary)?;
+        let mut encoder = if linked {
+            FrameEncoder::owned_linked(options, limits, dictionary)?
+        } else {
+            FrameEncoder::owned_with_dictionary(options, limits, dictionary)?
+        };
         if encoder.step(input, output, true)?.status != FrameStatus::Done {
             return Err(EncodeError::OutputLimit.into());
         }
@@ -107,10 +138,23 @@ pub fn encode_frame_parallel_with_dictionary(
                 let scratch = Scratch::new(options.block_bytes)?;
                 let (ready, completed) = sync_channel(0);
                 let (recycle, spare) = sync_channel(0);
-                let blocks = input.chunks(options.block_bytes).skip(index).step_by(workers);
+                let blocks = input
+                    .chunks(options.block_bytes)
+                    .enumerate()
+                    .skip(index)
+                    .step_by(workers)
+                    .map(|(block, plain)| {
+                        let previous = if linked && block > 0 {
+                            let start = block * options.block_bytes;
+                            &input[start - 65536..start]
+                        } else {
+                            history
+                        };
+                        (plain, previous)
+                    });
                 handles.push(
                     thread::Builder::new()
-                        .spawn_scoped(scope, move || prepare(blocks, scratch, ready, spare, history))
+                        .spawn_scoped(scope, move || prepare(blocks, scratch, ready, spare))
                         .map_err(|_| ParallelEncodeError::Worker)?,
                 );
                 lanes.push((completed, recycle));
@@ -161,17 +205,16 @@ type Candidate = (Vec<u8>, Option<usize>);
 type Lane = (Receiver<Candidate>, SyncSender<Vec<u8>>);
 
 fn prepare<'a>(
-    blocks: impl Iterator<Item = &'a [u8]>,
+    blocks: impl Iterator<Item = (&'a [u8], &'a [u8])>,
     Scratch {
         mut candidate,
         mut positions,
     }: Scratch,
     ready: SyncSender<Candidate>,
     spare: Receiver<Vec<u8>>,
-    history: &[u8],
 ) {
     let (positions, _) = positions.split_first_chunk_mut().expect("admitted positions");
-    for plain in blocks {
+    for (plain, history) in blocks {
         let written = encode_block_with_dictionary(plain, &mut candidate, positions, history);
         if ready.send((candidate, written)).is_err() {
             return;

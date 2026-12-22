@@ -295,6 +295,7 @@ interface EncodeRequestType {
   readonly sequence: number;
   readonly inputBytes: number;
   readonly history?: Uint8Array<ArrayBuffer>;
+  readonly linked?: true;
 }
 
 type EncodeJobType =
@@ -345,6 +346,12 @@ export function serveLz4EncodeWorker(
   let scratch = new Uint8Array();
   let history: Uint8Array | undefined;
   let started = false;
+  function encode(input: Uint8Array, output: Uint8Array, backend?: WasmLz4BlockWriterType, previous?: Uint8Array) {
+    if (!backend) return (matches ??= new Lz4MatchTable()).encode(input, output, previous ?? history);
+    if (!previous) return backend.encode(input, output);
+    if (!backend.encodeWithHistory) throw new TypeError("This Wasm LZ4 writer does not accept linked history.");
+    return backend.encodeWithHistory(input, output, previous);
+  }
   const receive = async ({ data }: MessageEvent<EncodeJobType>) => {
     if (data?.kind !== encodeOperation || stopped || busy) return;
     busy = true;
@@ -356,12 +363,13 @@ export function serveLz4EncodeWorker(
       const preset = data.history;
       if (preset !== undefined) {
         if (
-          started || !(preset instanceof Uint8Array) ||
+          (started && !data.linked) || !(preset instanceof Uint8Array) ||
           !(preset.buffer instanceof ArrayBuffer) || preset.length > 65536
         ) throw new TypeError("Invalid preset for this LZ4 encoder Worker.");
         // Structured clone gives the Worker its own snapshot on the first block only.
-        history = preset;
+        if (!data.linked) history = preset;
       }
+      if (data.linked && !preset) throw new TypeError("Missing linked LZ4 history.");
       started = true;
       const acknowledgement = preset === undefined ? {} : { acceptedHistory: true } as const;
       if ("buffer" in data) {
@@ -372,9 +380,7 @@ export function serveLz4EncodeWorker(
         }
         const backend = initialize ? await open() : undefined;
         if (stopped) return;
-        const written = backend
-          ? backend.encode(input, output)
-          : (matches ??= new Lz4MatchTable()).encode(input, output, history);
+        const written = encode(input, output, backend, data.linked ? preset : undefined);
         Atomics.store(state, 0, complete);
         scope.postMessage({ sequence, written, ...acknowledgement } satisfies EncodeReplyType);
         return;
@@ -386,9 +392,7 @@ export function serveLz4EncodeWorker(
       const backend = initialize ? await open() : undefined;
       if (stopped) return;
       if (scratch.length < inputBytes) scratch = new Uint8Array(inputBytes);
-      const written = backend
-        ? backend.encode(input, scratch)
-        : (matches ??= new Lz4MatchTable()).encode(input, scratch, history);
+      const written = encode(input, scratch, backend, data.linked ? preset : undefined);
       const bytes = written > 0
         ? scratch.slice(0, written)
         : input.byteOffset === 0 && input.length === input.buffer.byteLength
@@ -447,18 +451,20 @@ export function createParallelLz4Encoder(
   const configured = new Set<number>();
   const pool: Lz4WritePoolType = {
     supportsDictionary: true,
+    supportsLinked: true,
     capacity,
     close: workers.close,
-    async encode(slot, bytes, maximum, history) {
+    async encode(slot, bytes, maximum, history, linked) {
       const { worker, buffer, index } = workers.open(slot, maximum);
       const inputBytes = bytes.length;
-      const preset = !configured.has(slot) ? history : undefined;
+      const preset = linked || !configured.has(slot) ? history : undefined;
       configured.add(slot);
       const request = {
         kind: encodeOperation,
         sequence: index,
         inputBytes,
         ...(preset ? { history: preset } : {}),
+        ...(linked ? { linked: true as const } : {}),
       } as const;
       if (buffer) {
         const { state, input, output } = sharedSpans(buffer, inputBytes, inputBytes);

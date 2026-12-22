@@ -472,7 +472,7 @@ pub fn lz4_frame_write_parallel(
     size: f64,
     workers: f64,
 ) -> napi::Result<Lz4FrameStep> {
-    use opfs_core::lz4::binding::{MAX_BUFFERED_OUTPUT, write_parallel};
+    use opfs_core::lz4::binding::{MAX_BUFFERED_OUTPUT, admit_writer_options, write_parallel};
     let source = borrow_array_buffer(source)?;
     let result = (|| {
         let input = buffer_extent(&source, offset, length)?;
@@ -482,11 +482,8 @@ pub fn lz4_frame_write_parallel(
         let flags = native_u32(flags)?;
         let size = native_u32(size)?;
         let workers = native_u32(workers)?;
-        if !(1..=4).contains(&workers)
-            || ![65536, 262144, 1048576, 4194304].contains(&block_bytes)
-            || flags > 15
-            || (flags & 8 == 0 && size != 0)
-        {
+        admit_writer_options(block_bytes, flags, size)?;
+        if !(1..=4).contains(&workers) {
             return Err(-2);
         }
         if capacity > MAX_BUFFERED_OUTPUT {

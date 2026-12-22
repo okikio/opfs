@@ -8,6 +8,7 @@ import { lz4NativeDictionaries } from "./lz4-dictionary.ts";
 import { lz4SequenceEquivalence } from "./lz4-sequence.ts";
 import {
   lz4DictionaryWriteEquivalence,
+  lz4LinkedWriteEquivalence,
   lz4ParallelWriteEquivalence,
   lz4ThreadedWriteEquivalence,
   lz4WriteEquivalence,
@@ -84,6 +85,18 @@ describe("C ABI kernels through this runtime's FFI", () => {
     expect(baseline.createLz4SequenceSession).toBeUndefined();
     using native = createFfiNative(library, runtime, { lz4Sequence: true });
     await lz4SequenceEquivalence(native);
+  });
+
+  it("writes linked frames in serial and native threaded bindings", async () => {
+    using native = createFfiNative(library, await host(), {
+      lz4Write: true,
+      lz4WriteThreaded: true,
+      lz4WriteDictionary: true,
+      lz4WriteParallel: true,
+    });
+    await lz4LinkedWriteEquivalence(native);
+    await lz4LinkedWriteEquivalence(native, 2);
+    await lz4LinkedWriteEquivalence(native, 4);
   });
 
   it("writes dictionary frames in serial and native threaded bindings", async () => {

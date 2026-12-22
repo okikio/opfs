@@ -103,7 +103,9 @@ export interface Lz4WriteDictionaryType {
 }
 
 export interface Lz4EncoderOptionsType extends FormatLimitsType, NativeOptionsType {
-  /** Provide the preset shared by every independent block. The decoder needs the same bytes. */
+  /** Use independent blocks by default. Linked blocks reuse the preceding plaintext window. */
+  readonly blockMode?: "independent" | "linked";
+  /** Supply a preset for each independent block or for the start of a linked frame. */
   readonly dictionary?: Lz4WriteDictionaryType;
   /** Select a whole-frame native writer. The default encodes in portable TypeScript. */
   readonly encoderBackend?: "portable" | "native";

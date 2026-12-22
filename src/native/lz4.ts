@@ -339,6 +339,7 @@ export type Lz4WriterLimitsType = Pick<
   Lz4EncoderOptionsType,
   | "strategy"
   | "blockBytes"
+  | "blockMode"
   | "blockChecksum"
   | "contentChecksum"
   | "contentSize"
@@ -426,8 +427,10 @@ export function admitLz4Writer(limits: Lz4WriterLimitsType = {}) {
   if ((contentSize ?? 0) > maxInput || maxOutputBytes < (contentSize === undefined ? 7 : 15)) {
     throw new FormatError("budget-exceeded", "Native LZ4 writer descriptor exceeds its work budget.");
   }
+  const mode = limits.blockMode ?? "independent";
+  if (mode !== "independent" && mode !== "linked") throw new TypeError("Invalid LZ4 block mode.");
   const flags = Number(strategy === "fast") | Number(blockChecksum) << 1 | Number(contentChecksum) << 2 |
-    Number(contentSize !== undefined) << 3;
+    ((Number(contentSize !== undefined) << 3) | (Number(mode === "linked") << 5));
   return [maxInput, maxOutputBytes, blockBytes, maxBlocks, flags, contentSize ?? 0] as const;
 }
 

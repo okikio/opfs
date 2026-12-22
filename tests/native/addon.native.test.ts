@@ -9,6 +9,7 @@ import { lz4NativeDictionaries } from "./lz4-dictionary.ts";
 import { lz4SequenceEquivalence } from "./lz4-sequence.ts";
 import {
   lz4DictionaryWriteEquivalence,
+  lz4LinkedWriteEquivalence,
   lz4ParallelWriteEquivalence,
   lz4ThreadedWriteEquivalence,
   lz4WriteEquivalence,
@@ -62,6 +63,13 @@ describe("Node-API addon kernels", () => {
     } finally {
       raw.close();
     }
+  });
+
+  it("writes linked frames in serial and native threaded bindings", async () => {
+    const native = createNodeNative(addon());
+    await lz4LinkedWriteEquivalence(native);
+    await lz4LinkedWriteEquivalence(native, 2);
+    await lz4LinkedWriteEquivalence(native, 4);
   });
 
   it("writes dictionary frames in serial and native threaded bindings", async () => {

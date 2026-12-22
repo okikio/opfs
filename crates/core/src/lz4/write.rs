@@ -1,4 +1,4 @@
-//! Modern independent LZ4 frames written through bounded spans.
+//! Modern LZ4 frames written through bounded spans.
 
 use super::{
     FrameStatus, MATCH_SLOTS, MAX_BLOCK_BYTES, XxHash32,
@@ -44,7 +44,7 @@ impl Default for EncodeOptions {
     }
 }
 
-/// Initial history for every independent block and an optional wire identifier.
+/// Initial history and an optional wire identifier.
 #[derive(Clone, Copy, Debug)]
 pub struct EncodeDictionary<'a> {
     /// The Dict-ID written into the descriptor. Zero is distinct from an absent ID.
@@ -56,6 +56,10 @@ pub struct EncodeDictionary<'a> {
 #[derive(Debug)]
 enum History<'a> {
     Borrowed(&'a [u8]),
+    Linked {
+        buffer: Buffer<'a>,
+        length: usize,
+    },
     #[cfg(feature = "alloc")]
     Owned(alloc::vec::Vec<u8>),
 }
@@ -64,9 +68,20 @@ impl History<'_> {
     fn bytes(&self) -> &[u8] {
         match self {
             Self::Borrowed(bytes) => bytes,
+            Self::Linked { buffer, length } => &buffer.view()[..*length],
             #[cfg(feature = "alloc")]
             Self::Owned(bytes) => bytes,
         }
+    }
+
+    fn set_linked(&mut self, bytes: &[u8]) -> Result<(), EncodeError> {
+        if let Self::Linked { buffer, length } = self {
+            let suffix = dictionary_suffix(bytes);
+            buffer.reserve(suffix.len()).map_err(|_| EncodeError::Scratch)?;
+            buffer.view_mut()[..suffix.len()].copy_from_slice(suffix);
+            *length = suffix.len();
+        }
+        Ok(())
     }
 }
 
@@ -202,7 +217,12 @@ impl Packet {
 }
 
 /// Build the same descriptor for borrowed streams and buffered writers.
-fn header(options: EncodeOptions, input_limit: usize, dictionary_id: Option<u32>) -> Result<Packet, EncodeError> {
+fn header(
+    options: EncodeOptions,
+    input_limit: usize,
+    dictionary_id: Option<u32>,
+    linked: bool,
+) -> Result<Packet, EncodeError> {
     let code = match options.block_bytes {
         65536 => 4,
         262144 => 5,
@@ -212,7 +232,10 @@ fn header(options: EncodeOptions, input_limit: usize, dictionary_id: Option<u32>
     };
     let mut header = [0u8; 19];
     header[..4].copy_from_slice(&MAGIC);
-    header[4] = 0x60 | (u8::from(options.block_checksum) << 4) | (u8::from(options.content_checksum) << 2);
+    header[4] = 0x40
+        | (u8::from(!linked) << 5)
+        | (u8::from(options.block_checksum) << 4)
+        | (u8::from(options.content_checksum) << 2);
     header[5] = code << 4;
     let mut length = 7;
     if let Some(declared) = options.content_size {
@@ -276,7 +299,7 @@ fn admit_packet(progress: &mut EncodeProgress, limit: usize, packet: &Packet) ->
     Ok(())
 }
 
-/// One independent frame with a reusable plaintext block, compressed candidate, and match table.
+/// One modern frame with a reusable plaintext block, compressed candidate, and match table.
 /// Input and output steps borrow spans only for the duration of the call.
 #[derive(Debug)]
 pub struct FrameEncoder<'a> {
@@ -342,6 +365,39 @@ impl<'a> FrameEncoder<'a> {
         )
     }
 
+    /// Encode linked blocks using caller-owned storage for the previous block's last 64 KiB.
+    ///
+    /// A preset seeds only the first block. The encoder copies its suffix into history scratch before
+    /// reading plaintext. Supply up to 64 KiB of history scratch for full compressed blocks.
+    /// # Errors
+    /// Refuses invalid framing, exceeded limits, or insufficient history scratch.
+    pub fn new_linked(
+        options: EncodeOptions,
+        limits: EncodeLimits,
+        dictionary: EncodeDictionary<'_>,
+        plaintext: &'a mut [u8],
+        candidate: &'a mut [u8],
+        positions: &'a mut [u32],
+        history: &'a mut [u8],
+    ) -> Result<Self, EncodeError> {
+        let mut writer = Self::open(
+            options,
+            limits,
+            Buffer::Borrowed(plaintext),
+            Buffer::Borrowed(candidate),
+            Buffer::Borrowed(positions),
+            dictionary.id,
+            History::Linked {
+                buffer: Buffer::Borrowed(history),
+                length: 0,
+            },
+        )?;
+        if options.strategy == EncodeStrategy::Fast {
+            writer.history.set_linked(dictionary.bytes)?;
+        }
+        Ok(writer)
+    }
+
     fn open(
         options: EncodeOptions,
         limits: EncodeLimits,
@@ -351,7 +407,12 @@ impl<'a> FrameEncoder<'a> {
         dictionary_id: Option<u32>,
         history: History<'a>,
     ) -> Result<Self, EncodeError> {
-        let packet = header(options, limits.input_bytes, dictionary_id)?;
+        let packet = header(
+            options,
+            limits.input_bytes,
+            dictionary_id,
+            matches!(history, History::Linked { .. }),
+        )?;
         let length = packet.len();
         if length > limits.output_bytes {
             return Err(EncodeError::OutputLimit);
@@ -492,6 +553,11 @@ impl<'a> FrameEncoder<'a> {
             None => plain,
         };
         self.admit(Packet::block(bytes, compressed.is_some(), self.options.block_checksum))?;
+        // Another block can follow only a full one. Its suffix entirely replaces the old window,
+        // including when the current packet stores plaintext.
+        if self.options.strategy == EncodeStrategy::Fast && self.filled == self.options.block_bytes {
+            self.history.set_linked(&self.plain.view()[..self.filled])?;
+        }
         if compressed.is_some() {
             self.progress.compressed_blocks += 1;
         } else {
@@ -517,7 +583,13 @@ impl FrameEncoder<'static> {
             plain: Buffer::Owned(self.plain.view().to_vec()),
             candidate: Buffer::Owned(self.candidate.view().to_vec()),
             positions: Buffer::Owned(self.positions.view().to_vec()),
-            history: History::Owned(self.history.bytes().to_vec()),
+            history: match self.history {
+                History::Linked { length, .. } => History::Linked {
+                    buffer: Buffer::Owned(self.history.bytes().to_vec()),
+                    length,
+                },
+                _ => History::Owned(self.history.bytes().to_vec()),
+            },
             filled: self.filled,
             pending: self.pending.clone(),
             hash: self.hash.clone(),
@@ -532,6 +604,32 @@ impl FrameEncoder<'static> {
     /// Refuses the same descriptor, size, and header limits as the borrowed constructor.
     pub fn owned(options: EncodeOptions, limits: EncodeLimits) -> Result<Self, EncodeError> {
         Self::owned_with_dictionary(options, limits, EncodeDictionary { id: None, bytes: &[] })
+    }
+
+    /// Open an owned linked writer with an optional preset for its first block.
+    /// # Errors
+    /// Refuses invalid framing, exceeded limits, or a history allocation failure.
+    pub fn owned_linked(
+        options: EncodeOptions,
+        limits: EncodeLimits,
+        dictionary: EncodeDictionary<'_>,
+    ) -> Result<Self, EncodeError> {
+        let mut writer = Self::open(
+            options,
+            limits,
+            Buffer::Owned(alloc::vec::Vec::new()),
+            Buffer::Owned(alloc::vec::Vec::new()),
+            Buffer::Owned(alloc::vec::Vec::new()),
+            dictionary.id,
+            History::Linked {
+                buffer: Buffer::Owned(alloc::vec::Vec::new()),
+                length: 0,
+            },
+        )?;
+        if options.strategy == EncodeStrategy::Fast {
+            writer.history.set_linked(dictionary.bytes)?;
+        }
+        Ok(writer)
     }
 
     /// Copy the preset suffix and acquire other scratch lazily.
@@ -559,7 +657,9 @@ impl FrameEncoder<'static> {
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 mod parallel;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
-pub use parallel::{ParallelEncodeError, encode_frame_parallel, encode_frame_parallel_with_dictionary};
+pub use parallel::{
+    ParallelEncodeError, encode_frame_parallel, encode_frame_parallel_linked, encode_frame_parallel_with_dictionary,
+};
 
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 mod threaded;

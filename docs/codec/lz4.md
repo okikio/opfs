@@ -624,6 +624,22 @@ Set bit 4 of `flags` to include the Dict-ID. When the bit is clear, pass zero fo
 preset at most. Use zero for `workers` for the serial writer, or one to four with a threaded C build. The open call
 copies the preset. Use the existing `opfs_lz4_write_step` and `opfs_close` calls on the returned handle.
 
+## Write linked blocks
+
+Set `blockMode: "linked"` when the input repeats across block boundaries. The default remains independent blocks. The
+first block starts with the supplied preset, if any. Each later block starts with the final 64 KiB of the previous
+plaintext block, including when that block was stored. The preset ID still describes the first block's history.
+
+The portable, native, and Wasm Worker writers support this option. Parallel writers acquire plaintext in order, so they
+can search blocks concurrently while committing packets in frame order. Native buffered writers borrow preceding
+plaintext directly. Incremental native writers retain the last block's suffix between batches. Worker writers reserve a
+separate window for each active job before transferring or copying its plaintext. A linked reader follows the references
+in order.
+
+In Rust, use `FrameEncoder::new_linked` with caller-owned history scratch or `FrameEncoder::owned_linked` with owned
+scratch. `ParallelFrameEncoder::linked` and `encode_frame_parallel_linked` support native threads. Direct C and Wasm
+callers set bit 5 of the writer flags. Bit 4 still marks the presence of a dictionary ID on the preset open call.
+
 ## Choose where a stream decodes
 
 `createLz4Decoder` uses the portable frame parser by default. To run the frame parser locally in Rust, pass
