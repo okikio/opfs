@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { createByteSource } from "#src/source.ts";
 import { createBzipEncoder } from "#src/codec/bzip/write.ts";
-import { bzipParallelWriteEquivalence, bzipWriteEquivalence } from "./bzip-write.ts";
+import { bzipParallelWriteEquivalence, bzipThreadedWriteEquivalence, bzipWriteEquivalence } from "./bzip-write.ts";
 import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
 import { lz4DictionaryEquivalence, lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
 import { lz4NativeDictionaries } from "./lz4-dictionary.ts";
@@ -131,6 +131,20 @@ describe("Node-API addon kernels", () => {
     expect(await reading).toMatchObject({ done: true });
     expect(await encoder.finished).toMatchObject({ status: "cancelled", blocks: 0, work: { outputBytes: 0 } });
     expect(closed).toBe(1);
+  });
+
+  it("streams a threaded BZip2 member through Node-API", async () => {
+    const raw = addon();
+    expect(raw.createBzipThreadedWriter!(new ArrayBuffer(64), 5)).toBeFalsy();
+    await bzipThreadedWriteEquivalence(createNodeNative(raw));
+    const older = createNodeNative({ ...raw, createBzipThreadedWriter: undefined });
+    expect(() =>
+      createBzipEncoder(createByteSource(new Uint8Array()), {
+        encoderBackend: "native",
+        native: older,
+        nativeWorkers: 2,
+      })
+    ).toThrow("no threaded BZip2 writer");
   });
 
   it("writes a buffered BZip2 member with the Node-API thread pool", async () => {

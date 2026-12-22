@@ -171,13 +171,30 @@ pub unsafe extern "C" fn opfs_bzip_write_open(limits: *const u8) -> u32 {
     }
 }
 
+/// Open a BZh1 cursor with one to four native lanes, using the normal writer-step and close functions.
+/// # Safety
+/// The limits pointer must address a live, immutable 64-byte limit record.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_bzip_write_threaded_open(limits: *const u8, workers: u32) -> u32 {
+    use opfs_core::bzip::binding::{LIMIT_BYTES, Writing};
+    let Some(bytes) = input(limits, LIMIT_BYTES) else {
+        return 0;
+    };
+    match Writing::threaded(bytes, workers) {
+        Ok(writer) => open(State::BzipThreadWriter(std::sync::Arc::new(Mutex::new(writer)))),
+        Err(_) => 0,
+    }
+}
+
 /// Encode a bounded BZh1 span. Negative statuses leave the output and receipt untouched.
 ///
 /// A nonnegative status means input needed (0), output pending (1), complete (2), or yield (3).
 /// Any successful status can carry output. Re-offer unconsumed input; once a span is marked
 /// final, re-offer only its unconsumed suffix and keep the final flag set.
 /// The receipt has nine little-endian u64 words: input consumed, output written, total input,
-/// steps, workspace bytes, plaintext block size, completed blocks, total output, and zero.
+/// steps, workspace bytes, plaintext block size, completed blocks, total output, and peak threaded lanes.
+/// The last word is zero for a writer opened with opfs_bzip_write_open.
 /// # Safety
 /// The source, destination and 72-byte receipt must be live disjoint ranges. Input is
 /// immutable for the call. Source and destination may be null only with an empty span.
@@ -203,11 +220,8 @@ pub unsafe extern "C" fn opfs_bzip_write_step(
     let Some(bytes) = input(source, length as usize) else {
         return RANGE;
     };
-    let encode = |state: &mut State| {
-        let State::BzipWriter(writer) = state else {
-            return STALE;
-        };
-        let (status, info, output) = match writer.step(bytes, capacity as usize, final_input != 0) {
+    let publish = |result: Result<(i32, [u8; RECEIPT_BYTES], &[u8]), i32>| {
+        let (status, info, output) = match result {
             Ok(result) => result,
             Err(code) => return code,
         };
@@ -220,7 +234,22 @@ pub unsafe extern "C" fn opfs_bzip_write_step(
         }
         status
     };
-    guard(|| with_state(handle, encode))
+    guard(|| {
+        let mut table = STATES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        match table.get(handle) {
+            Some(State::BzipWriter(writer)) => publish(writer.step(bytes, capacity as usize, final_input != 0)),
+            #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+            Some(State::BzipThreadWriter(writer)) => {
+                let writer = std::sync::Arc::clone(writer);
+                drop(table);
+                let Ok(mut writer) = writer.lock() else {
+                    return PANIC;
+                };
+                publish(writer.step(bytes, capacity as usize, final_input != 0))
+            }
+            _ => STALE,
+        }
+    })
 }
 
 /// Decode one complete BZip2 member with a bounded pool for native replay.
@@ -1874,6 +1903,60 @@ mod tests {
         assert_eq!(&output[..4], b"BZh1");
         assert!(output[written..].iter().all(|&byte| byte == 0xa5));
         assert_eq!(receipt[RECEIPT_BYTES], 0x5a);
+    }
+
+    #[test]
+    #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+    fn bzip_threaded_write_ffi_reports_lanes_and_preserves_failed_spans() {
+        use opfs_core::bzip::binding::{LIMIT_BYTES, RECEIPT_BYTES, SPAN};
+        let plain = vec![65; SPAN];
+        let mut packed = [0; LIMIT_BYTES];
+        for (word, value) in packed
+            .chunks_exact_mut(8)
+            .zip([262144u64, 262144, 1024, 65536, 4, 16 << 20, 1 << 28, 8])
+        {
+            word.copy_from_slice(&value.to_le_bytes());
+        }
+        let mut receipt = [0x5a; RECEIPT_BYTES];
+        let mut output = [0xa5; 8];
+        // SAFETY: the limit, input, output and receipt spans are live and disjoint for each call.
+        unsafe {
+            assert_eq!(opfs_bzip_write_threaded_open(packed.as_ptr(), 5), 0);
+            let handle = opfs_bzip_write_threaded_open(packed.as_ptr(), 4);
+            assert_ne!(handle, 0);
+            for offered in 0..4 {
+                let final_input = u32::from(offered == 3);
+                let status = opfs_bzip_write_step(
+                    handle,
+                    plain.as_ptr(),
+                    SPAN as u32,
+                    output.as_mut_ptr(),
+                    8,
+                    final_input,
+                    receipt.as_mut_ptr(),
+                );
+                assert_eq!(status, final_input as i32);
+                assert_eq!(receipt[64], if final_input == 0 { 0 } else { 4 });
+            }
+            assert_eq!(&output[..4], b"BZh1");
+            let previous = receipt;
+            output.fill(0xa5);
+            assert_eq!(
+                opfs_bzip_write_step(
+                    handle,
+                    core::ptr::null(),
+                    0,
+                    output.as_mut_ptr(),
+                    8,
+                    0,
+                    receipt.as_mut_ptr()
+                ),
+                RANGE
+            );
+            assert_eq!(receipt, previous);
+            assert_eq!(output, [0xa5; 8]);
+            assert_eq!(opfs_close(handle), 0);
+        }
     }
 
     #[test]

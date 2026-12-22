@@ -48,6 +48,11 @@ pub enum State {
     BzipStream(Box<crate::bzip::binding::Streaming>),
     /// A bounded whole-member BZh1 writer.
     BzipWriter(Box<crate::bzip::binding::Writing>),
+    /// A BZh1 writer that can lend its state without holding the FFI registry lock.
+    #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+    BzipThreadWriter(
+        std::sync::Arc<std::sync::Mutex<crate::bzip::binding::Writing<crate::bzip::write::ParallelWriter>>>,
+    ),
     /// A BZh1 block preparation slot for a Worker.
     BzipPreparation(Box<crate::bzip::write::Preparation>),
     /// An LZMA or LZMA2 decoder.

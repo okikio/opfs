@@ -43,3 +43,8 @@ const result = native.writeBzipParallel(input, 16 * 1024 * 1024, {
 });
 await writeFile(new URL("./input.bz2", import.meta.url), result.bytes);
 ```
+
+For fragmented sources with the same thread-enabled addon, use
+`createBzipEncoder(source, { encoderBackend: "native", native, nativeWorkers: 4 })`. Read its stream normally. The
+completion receipt reports `lanes` alongside the existing work counts. FFI consumers can load the incremental thread
+symbol with `bzipWriteThreaded: true`.

@@ -98,6 +98,8 @@ export interface BzipWriteStepType {
   readonly steps: number;
   readonly memoryBytes: number;
   readonly blocks: number;
+  /** Peak simultaneous native preparations, when a threaded cursor supplied the step. */
+  readonly lanes?: number;
 }
 
 /** Owns one Rust writer. Dispose after completion or early stop. */
@@ -106,6 +108,14 @@ export interface BzipWriterType extends Disposable {
 }
 
 export type CreateBzipWriter = (limits: BzipWriterLimitsType) => BzipWriterType;
+export type CreateBzipThreadedWriter = (limits: BzipWriterLimitsType, workers: number) => BzipWriterType;
+
+export function admitBzipWorkers(workers: number): number {
+  if (!Number.isInteger(workers) || workers < 1 || workers > 4) {
+    throw new RangeError("BZip2 native writing requires one to four lanes.");
+  }
+  return workers;
+}
 
 /** Limits for one buffered native read. The caller bounds the returned output span. */
 export interface BzipParallelOptionsType extends Omit<FormatLimitsType, "ledger" | "maxRequests"> {
@@ -330,6 +340,7 @@ export function bzipWriteStep(
   capacity: number,
   final: boolean,
   copy: (written: number) => Uint8Array,
+  workers = 0,
 ): BzipWriteStepType {
   if (code < 0) throw bzipStreamError(code);
   const status = (["input", "output", "done", "yield"] as const)[code];
@@ -348,7 +359,8 @@ export function bzipWriteStep(
   } = readReceipt(receipt);
   if (
     read > input || read > inputBytes || written > capacity || written > outputBytes ||
-    blockBytes !== extent || lastWord !== 0 ||
+    blockBytes !== extent || lastWord > Math.min(workers, blocks) ||
+    (workers > 0 && blocks > 0 && lastWord === 0) ||
     (status === "output" && written !== capacity) ||
     (status === "input" && (read !== input || final)) ||
     (status === "done" && (read !== input || !final))
@@ -357,7 +369,17 @@ export function bzipWriteStep(
   }
   const bytes = copy(written);
   if (bytes.length !== written) throw new TypeError("Invalid BZip2 writer output extent.");
-  return { status, read, bytes, inputBytes, outputBytes, steps, memoryBytes, blocks };
+  return {
+    status,
+    read,
+    bytes,
+    inputBytes,
+    outputBytes,
+    steps,
+    memoryBytes,
+    blocks,
+    ...(workers ? { lanes: lastWord } : {}),
+  };
 }
 
 /** A validated open can fail when the logical workspace does not fit the caller's memory budget. */

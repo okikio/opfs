@@ -8,7 +8,13 @@
  * @module
  */
 
-import type { CreateBzipStreamSession, CreateBzipWriter, ReadBzipParallel, WriteBzipParallel } from "./bzip.ts";
+import type {
+  CreateBzipStreamSession,
+  CreateBzipThreadedWriter,
+  CreateBzipWriter,
+  ReadBzipParallel,
+  WriteBzipParallel,
+} from "./bzip.ts";
 import type {
   CreateDeflateDecoder,
   CreateDeflateEncoder,
@@ -36,6 +42,7 @@ export type {
   BzipWriterLimitsType,
   BzipWriterType,
   BzipWriteStepType,
+  CreateBzipThreadedWriter,
   CreateBzipWriter,
   WriteBzipParallel,
 } from "./bzip.ts";
@@ -258,6 +265,8 @@ export interface Native {
   readonly createBzipStreamSession?: CreateBzipStreamSession;
   /** Optional bounded BZh1 member writer. */
   readonly createBzipWriter?: CreateBzipWriter;
+  /** Optional incremental writer with bounded native block preparation lanes. */
+  readonly createBzipThreadedWriter?: CreateBzipThreadedWriter;
   /** Decodes a buffered BZip2 member with scoped native workers for verification and replay. */
   readonly readBzipParallel?: ReadBzipParallel;
   /** Optional bounded complete-member writer with native block preparation threads. */

@@ -1262,6 +1262,28 @@ export const proofs: readonly ProofType[] = [
     ]],
   },
   {
+    id: "bzip2-write-incremental-thread-bindings",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["c_abi", "napi_rs", "native_threads"],
+    component: true,
+    scope:
+      "The public stream writes incremental native-threaded BZh1 through FFI and Node-API. Check portable bytes and work, normal and tight lane counts, optional-symbol compatibility, and refusal without publishing C ABI spans.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-ffi", "bzip_threaded_write_ffi"],
+      ["mise", "run", "build:native"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern",
+        "streams a threaded BZip2",
+        "tests/native/ffi.native.test.ts",
+        "tests/native/addon.native.test.ts",
+      ],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
     id: "bzip2-write-incremental-native-threads",
     records: ["compression-bzip2", "codec-bzip2"],
     lanes: ["native_threads"],

@@ -4,7 +4,7 @@ import { close } from "../../close.ts";
 import { FormatError, unsupported } from "../../format/error.ts";
 import type { ByteSource } from "../../source.ts";
 import type { BzipWriterType, Native } from "../../native/types.ts";
-import { bzipReceiptBytes } from "../../native/bzip.ts";
+import { admitBzipWorkers, bzipReceiptBytes, type CreateBzipWriter } from "../../native/bzip.ts";
 import { createSharedBzipWriteSlots } from "../../native/shared/bzip-write.ts";
 import {
   BzipBlocks,
@@ -22,6 +22,8 @@ export interface BzipEncoderOptionsType extends FormatLimitsType {
   readonly encoderBackend?: "portable" | "native";
   /** Binding used when the native writer is selected. */
   readonly native?: Native;
+  /** Select one to four native lanes when using the incremental threaded binding. */
+  readonly nativeWorkers?: number;
   /** Offload portable block preparation to an explicitly configured Worker pool. */
   readonly worker?: BzipWriteWorkerOptionsType;
   /** Accept a source without stability evidence. Defaults to false. */
@@ -42,6 +44,8 @@ export interface BzipEncodeResultType {
   readonly status: "complete" | "cancelled";
   readonly blocks: number;
   readonly steps: number;
+  /** Peak simultaneous native preparations when nativeWorkers is selected. */
+  readonly lanes?: number;
   /** Admitted typed scratch for the member, including the current source and output spans. */
   readonly memoryBytes: number;
   readonly work: FormatWorkType;
@@ -146,6 +150,7 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
     maxMemoryBytes = 8 * 1024 * 1024,
     maxSteps = 256 * 1024 * 1024,
     encoderBackend = "portable",
+    nativeWorkers,
     signal: external,
     yield: schedule,
   } = options;
@@ -160,8 +165,21 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
   if (encoderBackend === "native" && options.worker) {
     throw new TypeError("Select either the native BZip2 writer or a BZip2 writer Worker.");
   }
-  const openNative = encoderBackend === "native" ? options.native?.createBzipWriter : undefined;
-  if (encoderBackend === "native" && !openNative) throw unsupported("The binding cannot write BZip2.");
+  if (nativeWorkers !== undefined) {
+    if (encoderBackend !== "native") throw new TypeError("BZip2 nativeWorkers requires the native writer.");
+    admitBzipWorkers(nativeWorkers);
+  }
+  const threaded = options.native?.createBzipThreadedWriter;
+  const openNative: CreateBzipWriter | undefined = encoderBackend === "native"
+    ? nativeWorkers === undefined
+      ? options.native?.createBzipWriter
+      : threaded && ((limits) => threaded(limits, nativeWorkers))
+    : undefined;
+  if (encoderBackend === "native" && !openNative) {
+    throw unsupported(
+      nativeWorkers === undefined ? "The binding cannot write BZip2." : "The binding has no threaded BZip2 writer.",
+    );
+  }
   const abort = new AbortController();
   const signal = external ? AbortSignal.any([external, abort.signal]) : abort.signal;
   const budget = new FormatBudget({ size, read: source.read.bind(source) }, options, signal);
@@ -231,6 +249,7 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
   let inputBytes = 0;
   let outputBytes = 0;
   let nativeDone = false;
+  let lanes = 0;
   let needsInput = true;
   let cancelled = false;
   let settled = false;
@@ -283,7 +302,14 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
       closeWriter();
       if (firstSlot) await closeWorkers();
       if (!cancelled) signal.throwIfAborted();
-      resolve({ status: cancelled ? "cancelled" : status, blocks, steps, memoryBytes, work: budget.inspect() });
+      resolve({
+        status: cancelled ? "cancelled" : status,
+        blocks,
+        steps,
+        memoryBytes,
+        work: budget.inspect(),
+        ...(nativeWorkers === undefined ? {} : { lanes }),
+      });
       return !cancelled;
     } catch (reason) {
       controller.error(reason);
@@ -413,6 +439,8 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
         result.bytes.length > outputChunkBytes || result.outputBytes !== outputBytes + result.bytes.length ||
         result.steps < steps || result.steps > maxSteps || result.blocks < blocks || result.blocks > maxBlocks ||
         result.memoryBytes > workspace ||
+        (nativeWorkers !== undefined &&
+          (result.lanes === undefined || result.lanes < lanes || result.lanes > nativeWorkers)) ||
         (result.status === "done" && result.inputBytes !== size) ||
         (result.status !== "done" && !result.read && !result.bytes.length && result.steps === steps)
       ) {
@@ -423,6 +451,7 @@ export function createBzipEncoder(source: ByteSource, options: BzipEncoderOption
       outputBytes = result.outputBytes;
       blocks = result.blocks;
       steps = result.steps;
+      lanes = result.lanes ?? 0;
       memoryBytes = Math.max(memoryBytes, hostMemory + result.memoryBytes);
       if (result.bytes.length) budget.output(result.bytes.length);
       needsInput = result.status === "input";

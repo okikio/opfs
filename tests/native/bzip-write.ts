@@ -69,3 +69,39 @@ export async function bzipParallelWriteEquivalence(native: Native): Promise<void
   }
   expect(() => write(new Uint8Array(), 14, { workers: 5 })).toThrow(RangeError);
 }
+
+/** Drive the public threaded stream with several bounded input reads and many small output chunks. */
+export async function bzipThreadedWriteEquivalence(native: Native): Promise<void> {
+  for (const name of ["empty", "multiblock"]) {
+    const plain = decodeBase64(fixture.fixtures.find((item) => item.name === name)!.body);
+    const source = createByteSource(plain);
+    const reference = createBzipEncoder(source);
+    const expected = new Uint8Array(await new Response(reference.stream).arrayBuffer());
+    const proof = await reference.finished;
+    const options = {
+      encoderBackend: "native" as const,
+      native,
+      nativeWorkers: 4,
+      outputChunkBytes: 107,
+      maxOutputBytes: expected.length,
+      maxMemoryBytes: 16 * 1024 * 1024,
+    };
+    for (const tight of [false, true]) {
+      const writer = createBzipEncoder(source, tight ? { ...options, maxSteps: proof.steps } : options);
+      const actual = new Uint8Array(await new Response(writer.stream).arrayBuffer());
+      const receipt = await writer.finished;
+      expect(actual).toEqual(expected);
+      expect(receipt).toMatchObject({
+        status: "complete",
+        steps: proof.steps,
+        blocks: proof.blocks,
+        work: proof.work,
+        lanes: plain.length ? (tight ? 1 : 4) : 0,
+      });
+      expect(receipt.memoryBytes).toBeLessThanOrEqual(options.maxMemoryBytes);
+    }
+    const refused = createBzipEncoder(source, { ...options, maxOutputBytes: expected.length - 1 });
+    await expect(new Response(refused.stream).arrayBuffer()).rejects.toMatchObject({ code: "budget-exceeded" });
+    await expect(refused.finished).rejects.toMatchObject({ code: "budget-exceeded" });
+  }
+}

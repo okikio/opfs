@@ -259,6 +259,12 @@ and pass the result to the same encoder options. The explicit flag loads the wri
 to keep using other kernels. Keep the library open until the encoder's `finished` promise settles. Disposing the library
 also retires any open writer sessions.
 
+Thread-enabled Node-API and FFI bindings can prepare incremental batches. Pass
+`{ encoderBackend: "native", native, nativeWorkers: 4 }` to the same encoder. The FFI loader needs
+`bzipWriteThreaded: true`. The completion receipt adds `lanes`, the actual peak number of native preparations. Your work
+and memory limits can reduce that count. C callers can open this cursor with `opfs_bzip_write_threaded_open` and use the
+regular writer-step and close functions. The last word of the step receipt reports peak lanes.
+
 The same native encoder option accepts private Wasm from `createWasmNative`, `createRawEmbeddedWasmNative`, or
 `createEmbeddedWasmNative`. Each delivery can use the scalar or SIMD artifact supported by the host. The binding copies
 source spans into Wasm and returns owned output after the call. The encoder includes these copies in its memory budget.

@@ -2,7 +2,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
-import { bzipParallelWriteEquivalence, bzipWriteEquivalence } from "./bzip-write.ts";
+import { bzipParallelWriteEquivalence, bzipThreadedWriteEquivalence, bzipWriteEquivalence } from "./bzip-write.ts";
 import { createBzipEncoder } from "#src/codec/bzip/write.ts";
 import { createByteSource } from "#src/source.ts";
 import { createFfiNative, type FfiHostType } from "#src/native/ffi.ts";
@@ -111,6 +111,15 @@ describe("C ABI kernels through this runtime's FFI", () => {
     native[Symbol.dispose]();
     expect(() => open.step(empty, 8, true)).toThrow("disposed");
     expect(() => native.createBzipWriter!(limits)).toThrow("disposed");
+  });
+
+  it("streams a threaded BZip2 member through opt-in FFI", async () => {
+    const runtime = await host();
+    using baseline = createFfiNative(library, runtime, { bzipWrite: true });
+    expect(baseline.createBzipThreadedWriter).toBeUndefined();
+    using native = createFfiNative(library, runtime, { bzipWriteThreaded: true });
+    expect(native.createBzipWriter).toBeUndefined();
+    await bzipThreadedWriteEquivalence(native);
   });
 
   it("writes a buffered BZip2 member with the opt-in FFI thread pool", async () => {

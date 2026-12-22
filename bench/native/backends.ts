@@ -36,6 +36,7 @@ export async function backends(
     | "bzipStream"
     | "bzipWrite"
     | "bzipWriteParallel"
+    | "bzipWriteThreaded"
     | "bzipParallel"
   >,
 ): Promise<Native[]> {

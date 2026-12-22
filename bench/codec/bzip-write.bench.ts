@@ -6,14 +6,16 @@ import { bench, do_not_optimize } from "mitata";
 import { env } from "node:process";
 import { decodeBase64 } from "@std/encoding/base64";
 import { type BzipEncoderOptionsType, createBzipEncoder } from "#src/codec/bzip/mod.ts";
-import type { WriteBzipParallel } from "#src/native/types.ts";
+import type { Native, WriteBzipParallel } from "#src/native/types.ts";
 import { createByteSource } from "#src/source.ts";
 import corpus from "#tests/fixtures/bzip/independent.json" with { type: "json" };
 import { type BenchState, report } from "#bench/harness/result.ts";
 import { backends } from "../native/backends.ts";
 
 const names = ["multiblock", "run-boundaries", "long-run"] as const;
-const kernels = env.BENCH_NATIVE === "1" ? await backends({ bzipWrite: true, bzipWriteParallel: true }) : [];
+const kernels = env.BENCH_NATIVE === "1"
+  ? await backends({ bzipWrite: true, bzipWriteParallel: true, bzipWriteThreaded: true })
+  : [];
 const writers = new Map<string, BzipEncoderOptionsType>([["portable", {}]]);
 for (const native of kernels) {
   if (native.createBzipWriter) writers.set(native.backend, { encoderBackend: "native", native });
@@ -43,6 +45,29 @@ if (buffered.size) {
     const workers = state.get("workers");
     yield () => do_not_optimize(write(input, capacity, { workers, maxMemoryBytes: 16 * 1024 * 1024 }));
   }).args({ backend: [...buffered.keys()], workers: [1, 2, 4] });
+}
+
+const threaded = new Map(
+  kernels.filter((native) => native.createBzipThreadedWriter).map((native) => [native.backend, native]),
+);
+if (threaded.size) {
+  const source = createByteSource(decodeBase64(corpus.fixtures.find(({ name }) => name === "multiblock")!.body));
+  bench("bzip threaded stream / $backend $workers", function* (
+    state: BenchState<{ backend: Native["backend"]; workers: number }>,
+  ) {
+    const native = threaded.get(state.get("backend"))!;
+    const workers = state.get("workers");
+    yield async () => {
+      const encoder = createBzipEncoder(source, {
+        encoderBackend: "native",
+        native,
+        nativeWorkers: workers,
+        maxMemoryBytes: 16 * 1024 * 1024,
+      });
+      for await (const chunk of encoder.stream) do_not_optimize(chunk);
+      do_not_optimize(await encoder.finished);
+    };
+  }).args({ backend: [...threaded.keys()], workers: [1, 4] });
 }
 
 try {

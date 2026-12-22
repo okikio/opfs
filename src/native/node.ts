@@ -20,12 +20,14 @@ import {
   admitBzipParallel,
   admitBzipParallelWrite,
   admitBzipStep,
+  admitBzipWorkers,
   bzipParallelReceipt,
   bzipParallelWriteReceipt,
   bzipStreamOpenError,
   bzipStreamStep,
   bzipWriteStep,
   type CreateBzipStreamSession,
+  type CreateBzipThreadedWriter,
   type CreateBzipWriter,
   packBzipLimits,
   packBzipWriterLimits,
@@ -293,6 +295,7 @@ export interface NodeAddon {
   ): { status: number; receipt: Uint8Array; bytes: Uint8Array };
   createBzipStream?(limits: ArrayBuffer): NodeBzipSessionType | null;
   createBzipWriter?(limits: ArrayBuffer): NodeBzipSessionType | null;
+  createBzipThreadedWriter?(limits: ArrayBuffer, workers: number): NodeBzipSessionType | null;
   readonly Bzip: new (blockBytes: number) => {
     start(alphabet: Uint8Array, selectors: Uint8Array, lengths: Uint8Array, trees: number, origin: number): boolean;
     run(op: number, window: Uint8Array, bit: number, numbers: Float64Array, outLength: number): Float64Array;
@@ -682,21 +685,29 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     };
   });
 
-  const openBzipWriter = addon.createBzipWriter;
-  const createBzipWriter: CreateBzipWriter | undefined = openBzipWriter && ((limits) => {
-    const writer = openBzipWriter.call(addon, packBzipWriterLimits(limits).buffer);
+  function bindBzipWriter(writer: NodeBzipSessionType | null, workers = 0): ReturnType<CreateBzipWriter> {
     if (!writer) throw bzipStreamOpenError();
     return {
       step(input, capacity, final) {
         const bytes = toRequestBytes(admitBzipStep(input, capacity, final));
         const result = writer.step(bytes.buffer, bytes.byteOffset, bytes.length, capacity, final);
-        return bzipWriteStep(result.status, result.receipt, bytes.length, capacity, final, () => result.bytes);
+        return bzipWriteStep(result.status, result.receipt, bytes.length, capacity, final, () => result.bytes, workers);
       },
       [Symbol.dispose]() {
         writer.close();
       },
     };
-  });
+  }
+  const openBzipWriter = addon.createBzipWriter;
+  const createBzipWriter: CreateBzipWriter | undefined = openBzipWriter &&
+    ((limits) => bindBzipWriter(openBzipWriter.call(addon, packBzipWriterLimits(limits).buffer)));
+  const openBzipThreadedWriter = addon.createBzipThreadedWriter;
+  const createBzipThreadedWriter: CreateBzipThreadedWriter | undefined = openBzipThreadedWriter &&
+    ((limits, workers) =>
+      bindBzipWriter(
+        openBzipThreadedWriter.call(addon, packBzipWriterLimits(limits).buffer, admitBzipWorkers(workers)),
+        workers,
+      ));
 
   const Writer = addon.Lz4Writer;
   function bindLz4Writer(writer: NodeLz4WriterType): ReturnType<CreateLz4Writer> {
@@ -745,6 +756,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     ...(writeBzipParallel ? { writeBzipParallel } : {}),
     ...(createBzipStreamSession ? { createBzipStreamSession } : {}),
     ...(createBzipWriter ? { createBzipWriter } : {}),
+    ...(createBzipThreadedWriter ? { createBzipThreadedWriter } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
     ...(createLz4DictionaryWriter ? { createLz4DictionaryWriter } : {}),

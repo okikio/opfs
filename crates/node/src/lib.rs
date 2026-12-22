@@ -355,7 +355,13 @@ impl BzipStream {
 /// A bounded BZh1 member writer with explicit workspace release.
 #[napi]
 pub struct BzipWriter {
-    inner: Option<Box<opfs_core::bzip::binding::Writing>>,
+    inner: Option<BzipWriteCursor>,
+}
+
+enum BzipWriteCursor {
+    Serial(Box<opfs_core::bzip::binding::Writing>),
+    #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+    Threaded(Box<opfs_core::bzip::binding::Writing<opfs_core::bzip::write::ParallelWriter>>),
 }
 
 /// Open a BZh1 writer using the same limit record as the C ABI.
@@ -367,7 +373,23 @@ pub fn create_bzip_writer(
     Ok(opfs_core::bzip::binding::Writing::new(&limits)
         .ok()
         .map(|state| BzipWriter {
-            inner: Some(Box::new(state)),
+            inner: Some(BzipWriteCursor::Serial(Box::new(state))),
+        }))
+}
+
+/// Open a bounded BZh1 cursor with one to four scoped native lanes.
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[napi]
+pub fn create_bzip_threaded_writer(
+    #[napi(ts_arg_type = "ArrayBuffer")] limits: napi::bindgen_prelude::Unknown<'_>,
+    workers: f64,
+) -> napi::Result<Option<BzipWriter>> {
+    let limits = borrow_array_buffer(limits)?;
+    Ok(native_u32(workers)
+        .and_then(|count| opfs_core::bzip::binding::Writing::threaded(&limits, count))
+        .ok()
+        .map(|state| BzipWriter {
+            inner: Some(BzipWriteCursor::Threaded(Box::new(state))),
         }))
 }
 
@@ -387,7 +409,11 @@ impl BzipWriter {
         let result = (|| {
             let span = buffer_extent(&source, offset, length)?;
             let capacity = native_u32(capacity)? as usize;
-            let (status, receipt, bytes) = self.inner.as_mut().ok_or(-1)?.step(span, capacity, final_input)?;
+            let (status, receipt, bytes) = match self.inner.as_mut().ok_or(-1)? {
+                BzipWriteCursor::Serial(writer) => writer.step(span, capacity, final_input),
+                #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+                BzipWriteCursor::Threaded(writer) => writer.step(span, capacity, final_input),
+            }?;
             Ok(BzipStreamStep {
                 status,
                 receipt: Uint8Array::new(receipt.to_vec()),
