@@ -27,7 +27,7 @@ mod write;
 pub use encode::{MATCH_SLOTS, MAX_BLOCK_BYTES, encode_block};
 pub use write::{EncodeError, EncodeLimits, EncodeOptions, EncodeProgress, EncodeStep, EncodeStrategy, FrameEncoder};
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
-pub use write::{ParallelEncodeError, encode_frame_parallel};
+pub use write::{ParallelEncodeError, ParallelFrameEncoder, encode_frame_parallel};
 
 /// Why a block is invalid. The value is the index of the message in `LZ4_ERRORS` in `src/codec/lz4/block.ts`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

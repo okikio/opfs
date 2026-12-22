@@ -10,9 +10,9 @@ use std::{
     vec::Vec,
 };
 
-const MAX_WORKERS: usize = 4;
+pub(super) const MAX_WORKERS: usize = 4;
 
-/// A buffered frame refusal or failure of its native workers.
+/// A frame refusal or failure of its native workers.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ParallelEncodeError {
     /// A descriptor, scratch or cumulative work refusal.
@@ -108,13 +108,14 @@ pub fn encode_frame_parallel(
 
 /// Scratch is allocated before spawning. A candidate is loaned to the caller while the worker
 /// waits to reuse it, so neither a growing queue nor a second candidate allocation is needed.
-struct Scratch {
-    candidate: Vec<u8>,
+#[derive(Debug)]
+pub(super) struct Scratch {
+    pub(super) candidate: Vec<u8>,
     positions: Vec<u32>,
 }
 
 impl Scratch {
-    fn new(block_bytes: usize) -> Result<Self, EncodeError> {
+    pub(super) fn new(block_bytes: usize) -> Result<Self, EncodeError> {
         let mut candidate = Vec::new();
         candidate
             .try_reserve_exact(block_bytes - 1)
@@ -126,6 +127,10 @@ impl Scratch {
             .map_err(|_| EncodeError::Scratch)?;
         positions.resize(MATCH_SLOTS, 0);
         Ok(Self { candidate, positions })
+    }
+    pub(super) fn encode(&mut self, plain: &[u8]) -> Option<usize> {
+        let (positions, _) = self.positions.split_first_chunk_mut().expect("admitted positions");
+        encode_block(plain, &mut self.candidate, positions)
     }
 }
 

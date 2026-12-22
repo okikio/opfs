@@ -200,6 +200,39 @@ fn footer(content_checksum: bool, hash: &XxHash32) -> Packet {
     Packet::prefix(prefix, length)
 }
 
+/// Check an offered transport extent before touching staged blocks or caller output.
+fn check_offer(
+    options: EncodeOptions,
+    limits: EncodeLimits,
+    progress: EncodeProgress,
+    final_remaining: Option<usize>,
+    length: usize,
+    final_input: bool,
+) -> Result<(), EncodeError> {
+    if final_remaining.is_some_and(|remaining| !final_input || remaining != length) {
+        return Err(EncodeError::FinalInput);
+    }
+    if length > limits.input_bytes - progress.input_bytes {
+        return Err(EncodeError::InputLimit);
+    }
+    if options.content_size.is_some_and(|size| {
+        let remaining = size - progress.input_bytes;
+        length > remaining || (final_input && length != remaining)
+    }) {
+        return Err(EncodeError::ContentSize);
+    }
+    Ok(())
+}
+
+/// Reserve exactly one complete packet, even if the next write can only drain part of it.
+fn admit_packet(progress: &mut EncodeProgress, limit: usize, packet: &Packet) -> Result<(), EncodeError> {
+    if packet.len() > limit - progress.output_bytes {
+        return Err(EncodeError::OutputLimit);
+    }
+    progress.output_bytes += packet.len();
+    Ok(())
+}
+
 /// One independent frame with a reusable plaintext block, compressed candidate, and match table.
 /// Input and output steps borrow spans only for the duration of the call.
 #[derive(Debug)]
@@ -286,21 +319,15 @@ impl<'a> FrameEncoder<'a> {
         if self.failed {
             return Err(EncodeError::Failed);
         }
-        let result = if self
-            .final_remaining
-            .is_some_and(|length| !final_input || length != input.len())
-        {
-            Err(EncodeError::FinalInput)
-        } else if input.len() > self.limits.input_bytes - self.progress.input_bytes {
-            Err(EncodeError::InputLimit)
-        } else if self.options.content_size.is_some_and(|size| {
-            let remaining = size - self.progress.input_bytes;
-            input.len() > remaining || (final_input && input.len() != remaining)
-        }) {
-            Err(EncodeError::ContentSize)
-        } else {
-            self.drive(input, output, final_input)
-        };
+        let result = check_offer(
+            self.options,
+            self.limits,
+            self.progress,
+            self.final_remaining,
+            input.len(),
+            final_input,
+        )
+        .and_then(|()| self.drive(input, output, final_input));
         match result {
             Ok(step) => {
                 self.progress.input_bytes += step.read;
@@ -364,10 +391,7 @@ impl<'a> FrameEncoder<'a> {
     }
 
     fn admit(&mut self, packet: Packet) -> Result<(), EncodeError> {
-        if packet.len() > self.limits.output_bytes - self.progress.output_bytes {
-            return Err(EncodeError::OutputLimit);
-        }
-        self.progress.output_bytes += packet.len();
+        admit_packet(&mut self.progress, self.limits.output_bytes, &packet)?;
         self.pending = Some(packet);
         Ok(())
     }
@@ -448,6 +472,11 @@ impl FrameEncoder<'static> {
 mod parallel;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 pub use parallel::{ParallelEncodeError, encode_frame_parallel};
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+mod threaded;
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+pub use threaded::ParallelFrameEncoder;
 
 #[cfg(test)]
 mod tests;

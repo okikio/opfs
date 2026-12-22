@@ -280,6 +280,27 @@ export const proofs: readonly ProofType[] = [
       "Cargo writes buffered frames with one candidate per Worker and exact output charging. The tests compare independent fixtures and repeated lanes against the sequential writer and cover late output refusal, size checks and Worker bounds.",
     commands: [["cargo", "test", "--locked", "-p", "opfs-core", "--features", features, "lz4_writer_parallel"]],
   })),
+  ...([
+    ["native_threads", "threads"],
+    ["native_simd_threads", "threads,native-simd"],
+  ] as const).map(([lane, features]): ProofType => ({
+    id: `lz4-write-incremental-${lane.replaceAll("_", "-")}`,
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: [lane],
+    component: true,
+    scope:
+      "Cargo stages up to one independent batch across bounded read and write spans. Fixtures check exact frame bytes, scope-local joins, repeated lane reuse, empty offers, withheld output capacity, terminal EOF mismatches and cumulative packet limits.",
+    commands: [[
+      "cargo",
+      "test",
+      "--locked",
+      "-p",
+      "opfs-core",
+      "--features",
+      features,
+      "lz4_writer_parallel_incremental",
+    ]],
+  })),
   {
     id: "lz4-write-cargo",
     records: ["compression-lz4", "codec-lz4"],

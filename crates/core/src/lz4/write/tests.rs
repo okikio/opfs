@@ -329,4 +329,149 @@ mod parallel {
             Err(EncodeError::OutputLimit.into()),
         );
     }
+    fn collect_threaded(
+        writer: &mut crate::lz4::ParallelFrameEncoder,
+        plain: &[u8],
+        partition: usize,
+        output_size: usize,
+    ) -> Vec<u8> {
+        let mut input_boundary = partition.min(plain.len());
+        let mut consumed = 0;
+        let mut output = Vec::new();
+        let mut span = vec![0xab; output_size];
+        loop {
+            let final_input = input_boundary == plain.len();
+            let progress = writer
+                .step(&plain[consumed..input_boundary], &mut span, final_input)
+                .unwrap();
+            consumed += progress.read;
+            output.extend_from_slice(&span[..progress.written]);
+            assert!(span[progress.written..].iter().all(|&byte| byte == 0xab));
+            span.fill(0xab);
+            match progress.status {
+                FrameStatus::Input => {
+                    assert_eq!(consumed, input_boundary);
+                    assert!(!final_input);
+                    // An empty offer between producer chunks must neither add a block nor mark EOF.
+                    let empty = writer.step(&[], &mut span, false).unwrap();
+                    assert_eq!(
+                        empty,
+                        EncodeStep {
+                            read: 0,
+                            written: 0,
+                            status: FrameStatus::Input
+                        }
+                    );
+                    input_boundary = (input_boundary + partition).min(plain.len());
+                }
+                FrameStatus::Output => assert_eq!(progress.written, output_size),
+                FrameStatus::Done => break,
+            }
+        }
+        assert_eq!(consumed, plain.len());
+        output
+    }
+
+    #[test]
+    fn lz4_writer_parallel_incremental_matches_independent_fixtures_and_split_spans() {
+        use crate::lz4::ParallelFrameEncoder;
+
+        for (options, plain, expected) in fixtures() {
+            let limit = EncodeLimits {
+                input_bytes: plain.len(),
+                output_bytes: expected.len(),
+                blocks: plain.len().div_ceil(options.block_bytes),
+            };
+            for (workers, input, output) in [(1, 8191, 247), (2, 197, 13), (4, 65536, 32768)] {
+                let mut writer = ParallelFrameEncoder::new(options, limit, workers).unwrap();
+                assert_eq!(collect_threaded(&mut writer, &plain, input, output), expected);
+                let progress = writer.progress();
+                assert_eq!(progress.input_bytes, plain.len());
+                assert_eq!(progress.output_bytes, expected.len());
+                assert_eq!(progress.compressed_blocks + progress.stored_blocks, limit.blocks);
+            }
+        }
+    }
+
+    #[test]
+    fn lz4_writer_parallel_incremental_reuses_batches_and_preserves_budget_and_eof() {
+        use crate::lz4::ParallelFrameEncoder;
+
+        let block = 65536;
+        let plain: Vec<u8> = (0..(9 * block + 7)).map(|i| (i % 31) as u8).collect();
+        let options = EncodeOptions {
+            content_size: Some(plain.len()),
+            ..EncodeOptions::default()
+        };
+        let limits = EncodeLimits {
+            input_bytes: plain.len(),
+            output_bytes: plain.len() + 200,
+            blocks: 10,
+        };
+        let mut local = FrameEncoder::owned(options, limits).unwrap();
+        let expected = collect(&mut local, &plain, 4267, 19);
+        for (input, output) in [(137, 31), (2 * block + 5, 113), (plain.len(), 113)] {
+            let mut writer = ParallelFrameEncoder::new(options, limits, 4).unwrap();
+            assert_eq!(collect_threaded(&mut writer, &plain, input, output), expected);
+            assert_eq!(writer.progress(), local.progress());
+        }
+
+        let mut writer = ParallelFrameEncoder::new(options, limits, 2).unwrap();
+        let first = writer.step(&plain[..block], &mut [0; 64], false).unwrap();
+        assert_eq!(
+            first,
+            EncodeStep {
+                read: block,
+                written: 15,
+                status: FrameStatus::Input
+            }
+        );
+        let partial = writer.step(&plain[block..], &mut [], true).unwrap();
+        assert_eq!(
+            partial,
+            EncodeStep {
+                read: block,
+                written: 0,
+                status: FrameStatus::Output
+            }
+        );
+        assert_eq!(
+            writer.step(&plain[2 * block..], &mut [], false),
+            Err(EncodeError::FinalInput.into()),
+        );
+        assert_eq!(
+            writer.step(&plain[2 * block..], &mut [0; 128], true),
+            Err(EncodeError::Failed.into()),
+        );
+
+        // The batch can consume all of its admitted input before the encoded extent is known.
+        // If the destination budget only fits the descriptor, no block packet can escape.
+        let mut budgeted = ParallelFrameEncoder::new(
+            options,
+            EncodeLimits {
+                output_bytes: 15,
+                ..limits
+            },
+            4,
+        )
+        .unwrap();
+        assert_eq!(budgeted.step(&[], &mut [0; 15], false).unwrap().written, 15);
+        let mut rejected = [0xab; 128];
+        assert_eq!(
+            budgeted.step(&plain, &mut rejected, true),
+            Err(EncodeError::OutputLimit.into()),
+        );
+        assert_eq!(rejected, [0xab; 128]);
+
+        let mut limited = ParallelFrameEncoder::new(options, EncodeLimits { blocks: 1, ..limits }, 4).unwrap();
+        assert_eq!(limited.step(&[], &mut [0; 15], false).unwrap().written, 15);
+        let mut packet = vec![0; 65536];
+        let accepted = limited.step(&plain[..block], &mut packet, false).unwrap();
+        assert_eq!(accepted.read, block);
+        assert_eq!(&packet[..accepted.written], &expected[15..15 + accepted.written]);
+        assert_eq!(
+            limited.step(&plain[block..], &mut packet, true),
+            Err(EncodeError::BlockLimit.into())
+        );
+    }
 }
