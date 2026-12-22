@@ -9,28 +9,52 @@ test("legacy LZ4 crosses an 8 MiB block boundary in the browser", async ({ page 
     const { createEmbeddedWasmNative } = await import(
       "/src/native/embedded.ts" as string
     ) as typeof import("../../src/native/embedded.ts");
+    const { createRawEmbeddedWasmNative } = await import(
+      "/src/native/embedded-raw.ts" as string
+    ) as typeof import("../../src/native/embedded-raw.ts");
+    const { createWasmNative } = await import(
+      "/src/native/wasm.ts" as string
+    ) as typeof import("../../src/native/wasm.ts");
     const plain = new Uint8Array(8 * 1024 * 1024 + 17).fill(77);
     const source = new Blob([plain]).stream();
     const writer = createLegacyLz4Encoder(source, { maxInputChunkBytes: plain.length });
     const wire = await new Response(writer.stream).arrayBuffer();
     await writer.finished;
-    using native = await createEmbeddedWasmNative("simd");
     const observed = [];
-    for (const backend of [undefined, native]) {
-      const reader = createLegacyLz4Decoder(new Blob([wire]).stream(), backend ? { native: backend } : {});
-      const decoded = new Uint8Array(await new Response(reader.stream).arrayBuffer());
-      observed.push({
-        exact: decoded.length === plain.length && decoded.every((byte, index) => byte === plain[index]),
-        blocks: (await reader.finished).blocks,
-        integrity: (await reader.finished).integrity,
-      });
+    for (const variant of ["scalar", "simd"] as const) {
+      for (const delivery of ["file", "inline", "gzip"] as const) {
+        const file = variant === "scalar" ? "opfs.wasm" : "opfs-simd.wasm";
+        using native = delivery === "file"
+          ? await createWasmNative(await fetch(`/src/native/${file}`))
+          : delivery === "inline"
+          ? await createRawEmbeddedWasmNative(variant)
+          : await createEmbeddedWasmNative(variant);
+        const writer = createLegacyLz4Encoder(new Blob([plain]).stream(), {
+          native,
+          encoderBackend: "native",
+          maxInputChunkBytes: plain.length,
+        });
+        const nativeWire = new Uint8Array(await new Response(writer.stream).arrayBuffer());
+        await writer.finished;
+        const expected = new Uint8Array(wire);
+        const reader = createLegacyLz4Decoder(new Blob([nativeWire]).stream(), { native, frameBackend: "native" });
+        const decoded = new Uint8Array(await new Response(reader.stream).arrayBuffer());
+        observed.push({
+          wire: nativeWire.length === expected.length && nativeWire.every((byte, index) => byte === expected[index]),
+          exact: decoded.length === plain.length && decoded.every((byte, index) => byte === plain[index]),
+          blocks: (await reader.finished).blocks,
+          integrity: (await reader.finished).integrity,
+        });
+      }
     }
     return observed;
   });
-  expect(result).toEqual([
-    { exact: true, blocks: 2, integrity: "not-provided" },
-    { exact: true, blocks: 2, integrity: "not-provided" },
-  ]);
+  expect(result).toEqual(Array.from({ length: 6 }, () => ({
+    wire: true,
+    exact: true,
+    blocks: 2,
+    integrity: "not-provided",
+  })));
 });
 
 test("the portable writer emits verified LZ4 frames without a host compressor", async ({ page }) => {

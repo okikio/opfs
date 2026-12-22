@@ -94,7 +94,7 @@ export function writeLz4(
   if (legacy) {
     if (
       options.blockBytes !== undefined || blockMode !== "independent" || dictionary !== undefined ||
-      blockChecksum || contentChecksum || contentSize !== undefined || encoderBackend !== "portable" || workers
+      blockChecksum || contentChecksum || contentSize !== undefined || nativeWorkers !== undefined || workers
     ) throw new TypeError("Legacy LZ4 uses fixed independent blocks without checksums, presets, or a size field.");
   } else if (blockCode < 0) throw new RangeError("Invalid LZ4 encoder block size.");
   if (blockMode !== "linked" && blockMode !== "independent") throw new TypeError("Invalid LZ4 block mode.");
@@ -136,7 +136,11 @@ export function writeLz4(
   let history = dictionary ? lz4DictionarySuffix(dictionary.bytes).slice() : new Uint8Array();
   let open: CreateLz4Writer | undefined;
   if (encoderBackend === "native") {
-    if (dictionary) {
+    if (legacy) {
+      const create = native?.createLegacyLz4Writer;
+      if (!create) throw new TypeError("This backend has no native legacy LZ4 writer.");
+      open = (limits) => create.call(native, limits);
+    } else if (dictionary) {
       const create = native?.createLz4DictionaryWriter;
       if (!create) throw new TypeError("This backend has no native LZ4 dictionary writer.");
       open = (limits = {}) =>
@@ -450,6 +454,7 @@ export function writeLz4(
         step.inputBytes !== nativeConsumed + step.read || step.outputBytes < nativeAdmitted ||
         step.outputBytes < nextEmitted || step.compressedBlocks < compressedBlocks ||
         step.storedBlocks < storedBlocks ||
+        (legacy && step.storedBlocks !== 0) ||
         step.compressedBlocks + step.storedBlocks > maxBlocks ||
         (step.status === "input" && (sourceDone || step.read !== span.length)) ||
         (step.status === "done" && (!sourceDone || step.outputBytes !== nextEmitted))

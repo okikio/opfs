@@ -24,7 +24,7 @@ export interface Lz4OptionsType extends FormatLimitsType, NativeOptionsType {
 }
 
 /** One legacy frame with the usual stream budgets and optional raw block kernels. */
-export interface Lz4LegacyOptionsType extends Omit<Lz4OptionsType, "frameBackend" | "dictionary" | "maxBlockBytes"> {
+export interface Lz4LegacyOptionsType extends Omit<Lz4OptionsType, "dictionary" | "maxBlockBytes"> {
   /** Maximum decoded bytes per block. Defaults to the legacy format ceiling of 8 MiB. */
   readonly maxBlockBytes?: number;
 }
@@ -140,7 +140,13 @@ export interface Lz4EncoderOptionsType extends FormatLimitsType, NativeOptionsTy
 /** Legacy framing fixes the block size and carries no dictionary, checksum or content size. */
 export type Lz4LegacyEncoderOptionsType = Pick<
   Lz4EncoderOptionsType,
-  keyof FormatLimitsType | "signal" | "maxInputChunkBytes" | "maxBlocks" | "outputChunkBytes"
+  | keyof FormatLimitsType
+  | "signal"
+  | "maxInputChunkBytes"
+  | "maxBlocks"
+  | "outputChunkBytes"
+  | "native"
+  | "encoderBackend"
 >;
 
 /** Work charged and blocks admitted to output before normal completion or consumer cancellation. */

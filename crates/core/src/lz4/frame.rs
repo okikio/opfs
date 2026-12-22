@@ -243,6 +243,11 @@ impl<'a> FrameDecoder<'a> {
         reader
     }
 
+    #[cfg(feature = "alloc")]
+    pub(super) const fn is_legacy(&self) -> bool {
+        self.legacy
+    }
+
     fn with_buffers(limits: FrameLimits, encoded: Buffer<'a>, decoded: Buffer<'a>, history: Buffer<'a>) -> Self {
         Self {
             limits,

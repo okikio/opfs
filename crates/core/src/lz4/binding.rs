@@ -4,8 +4,8 @@ use alloc::vec::Vec;
 
 use super::{
     DictionaryRequest, ERROR_BASE, EncodeDictionary, EncodeError, EncodeLimits, EncodeOptions, EncodeStrategy,
-    FrameDecoder, FrameEncoder, FrameError, FrameLimits, FrameProgress, FrameStatus, FrameStep, SequenceDecoder,
-    SequenceLimits,
+    FrameDecoder, FrameEncoder, FrameError, FrameLimits, FrameProgress, FrameStatus, FrameStep, LEGACY_BLOCK_BYTES,
+    SequenceDecoder, SequenceLimits,
 };
 
 /// Byte width of the little-endian step receipt.
@@ -49,16 +49,37 @@ impl StreamingFrame {
     /// # Errors
     /// Refuses an invalid block-size limit.
     pub fn new(input: u32, decoded: u32, block_bytes: u32, blocks: u32) -> Result<Self, i32> {
-        if block_bytes == 0 || block_bytes > 4 * 1024 * 1024 {
+        Self::open(input, decoded, block_bytes, blocks, false)
+    }
+
+    /// Open one legacy reader, using the same transactional step protocol.
+    /// # Errors
+    /// Refuses a block-size limit outside 1 through 8 MiB.
+    pub fn new_legacy(input: u32, decoded: u32, block_bytes: u32, blocks: u32) -> Result<Self, i32> {
+        Self::open(input, decoded, block_bytes, blocks, true)
+    }
+
+    fn open(input: u32, decoded: u32, block_bytes: u32, blocks: u32, legacy: bool) -> Result<Self, i32> {
+        let ceiling = if legacy {
+            LEGACY_BLOCK_BYTES
+        } else {
+            super::MAX_BLOCK_BYTES
+        };
+        if block_bytes == 0 || block_bytes as usize > ceiling {
             return Err(-2);
         }
+        let limits = FrameLimits {
+            input_bytes: input as usize,
+            decoded_bytes: decoded as usize,
+            block_bytes: block_bytes as usize,
+            blocks: blocks as usize,
+        };
         Ok(Self {
-            frame: FrameDecoder::owned(FrameLimits {
-                input_bytes: input as usize,
-                decoded_bytes: decoded as usize,
-                block_bytes: block_bytes as usize,
-                blocks: blocks as usize,
-            }),
+            frame: if legacy {
+                FrameDecoder::owned_legacy(limits)
+            } else {
+                FrameDecoder::owned(limits)
+            },
             staging: Vec::new(),
             dictionary_requests: false,
             started: false,
@@ -69,7 +90,7 @@ impl StreamingFrame {
     /// # Errors
     /// Refuses changing the protocol after work has begun.
     pub fn enable_dictionaries(&mut self) -> Result<(), i32> {
-        if self.started {
+        if self.started || self.frame.is_legacy() {
             return Err(-2);
         }
         self.dictionary_requests = true;
@@ -320,6 +341,22 @@ impl Clone for StreamingEncoder {
 }
 
 impl StreamingEncoder {
+    /// Open one legacy writer, with normal writer receipts and an implicit EOF terminator.
+    /// # Errors
+    /// Refuses an output budget smaller than the four-byte magic.
+    pub fn new_legacy(input: u32, output: u32, blocks: u32) -> Result<Self, i32> {
+        let writer = FrameEncoder::owned_legacy(EncodeLimits {
+            input_bytes: input as usize,
+            output_bytes: output as usize,
+            blocks: blocks as usize,
+        })
+        .map_err(encode_status)?;
+        Ok(Self {
+            writer,
+            staging: Vec::new(),
+        })
+    }
+
     /// Create a writer with cumulative limits. Flags 0 through 3 select fast matching,
     /// block checksum, content checksum, and exact size presence. Bit 5 selects linked blocks.
     /// # Errors

@@ -565,6 +565,22 @@ pub struct Lz4Frame {
     inner: Option<opfs_core::lz4::binding::StreamingFrame>,
 }
 
+/// Open a legacy reader that uses the regular frame step and offer protocol.
+#[napi]
+pub fn create_legacy_lz4_frame(input: f64, decoded: f64, block_bytes: f64, blocks: f64) -> napi::Result<Lz4Frame> {
+    let open = || {
+        opfs_core::lz4::binding::StreamingFrame::new_legacy(
+            native_u32(input)?,
+            native_u32(decoded)?,
+            native_u32(block_bytes)?,
+            native_u32(blocks)?,
+        )
+    };
+    open()
+        .map(|state| Lz4Frame { inner: Some(state) })
+        .map_err(|status| napi::Error::from_reason(format!("Legacy LZ4 reader refused limits ({status})")))
+}
+
 #[napi]
 impl Lz4Frame {
     /// Open a bounded frame decoder.
@@ -744,6 +760,23 @@ impl Lz4Sequence {
 #[napi]
 pub struct Lz4Writer {
     inner: Option<Lz4StreamWriter>,
+}
+
+/// Open a legacy writer that uses the regular writer step protocol.
+#[napi]
+pub fn create_legacy_lz4_writer(input: f64, output: f64, blocks: f64) -> napi::Result<Lz4Writer> {
+    let open = || {
+        opfs_core::lz4::binding::StreamingEncoder::new_legacy(
+            native_u32(input)?,
+            native_u32(output)?,
+            native_u32(blocks)?,
+        )
+    };
+    open()
+        .map(|state| Lz4Writer {
+            inner: Some(Lz4StreamWriter::Serial(state)),
+        })
+        .map_err(|status| napi::Error::from_reason(format!("Legacy LZ4 writer refused limits ({status})")))
 }
 
 enum Lz4StreamWriter {

@@ -19,7 +19,7 @@
  * @module
  */
 import { toRequestBytes } from "../bytes.ts";
-import { blockError } from "../codec/lz4/block.ts";
+import { blockError, LZ4_LEGACY_BLOCK_BYTES } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
 import {
   admitDeflate,
@@ -48,6 +48,7 @@ import {
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import {
+  admitLegacyLz4Writer,
   admitLz4DictionaryWriter,
   admitLz4Frame,
   admitLz4FrameStep,
@@ -58,6 +59,7 @@ import {
   admitLz4Threads,
   admitLz4Writer,
   bindLz4Dictionary,
+  type CreateLegacyLz4Writer,
   type CreateLz4DictionaryWriter,
   type CreateLz4FrameDecoder,
   type CreateLz4SequenceSession,
@@ -195,6 +197,8 @@ export interface FfiSymbolsType {
   opfs_xxh32_open(): number;
   /** Measures one LZ4 block: its decoded size, or a negative status. */
   opfs_lz4_dictionary?(handle: number, operation: number, input: Uint8Array, length: number): number;
+  opfs_lz4_legacy_frame_open?(source: number, output: number, blockBytes: number, blocks: number): number;
+  opfs_lz4_legacy_write_open?(source: number, output: number, blocks: number): number;
   opfs_lz4_frame_open?(source: number, output: number, blockBytes: number, blocks: number): number;
   opfs_lz4_frame_step?(
     handle: number,
@@ -394,6 +398,7 @@ function definitions(
     readonly deflateStreaming?: boolean;
     readonly lz4Frame?: boolean;
     readonly lz4FrameAdmission?: boolean;
+    readonly lz4Legacy?: boolean;
     readonly lz4Dictionary?: boolean;
     readonly lz4FrameParallel?: boolean;
     readonly lz4WriteParallel?: boolean;
@@ -459,11 +464,19 @@ function definitions(
     ...(options.lz4Frame || options.lz4FrameAdmission
       ? {
         opfs_lz4_frame_open: shape([u32, u32, u32, u32], u32),
-        opfs_lz4_frame_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32),
       }
       : {}),
+    ...(options.lz4Legacy
+      ? {
+        opfs_lz4_legacy_frame_open: shape([u32, u32, u32, u32], u32),
+        opfs_lz4_legacy_write_open: shape([u32, u32, u32], u32),
+      }
+      : {}),
+    ...(options.lz4Frame || options.lz4FrameAdmission || options.lz4Legacy
+      ? { opfs_lz4_frame_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32) }
+      : {}),
     ...(options.lz4Dictionary ? { opfs_lz4_dictionary: shape([u32, u32, pointer, u32], i32) } : {}),
-    ...(options.lz4FrameAdmission
+    ...(options.lz4FrameAdmission || options.lz4Legacy
       ? { opfs_lz4_frame_offer: shape([u32, pointer, u32, pointer, u32, u32, u32, pointer], i32) }
       : {}),
     ...(options.lz4Sequence
@@ -479,7 +492,7 @@ function definitions(
     ...(options.lz4WriteThreaded
       ? { opfs_lz4_write_threaded_open: shape([u32, u32, u32, u32, u32, u32, u32], u32) }
       : {}),
-    ...(options.lz4Write || options.lz4WriteDictionary || options.lz4WriteThreaded
+    ...(options.lz4Write || options.lz4WriteDictionary || options.lz4WriteThreaded || options.lz4Legacy
       ? { opfs_lz4_write_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32) }
       : {}),
     ...(options.lz4FrameParallel
@@ -529,6 +542,7 @@ export function createFfiNative(
     readonly deflateStreaming?: boolean;
     readonly lz4Frame?: boolean;
     readonly lz4FrameAdmission?: boolean;
+    readonly lz4Legacy?: boolean;
     readonly lz4Dictionary?: boolean;
     readonly lz4FrameParallel?: boolean;
     readonly lz4WriteParallel?: boolean;
@@ -805,28 +819,28 @@ export function createFfiNative(
         dictionaryControl(handle, op, bytes ? toRequestBytes(bytes) : new Uint8Array(), bytes?.length ?? 0)
       ));
   const openFrame = symbols.opfs_lz4_frame_open;
+  const openLegacyFrame = symbols.opfs_lz4_legacy_frame_open;
   const stepFrame = symbols.opfs_lz4_frame_step;
   const offerFrame = symbols.opfs_lz4_frame_offer;
-  const createLz4FrameDecoder: CreateLz4FrameDecoder | undefined = openFrame && stepFrame && ((limits) => {
-    live();
-    const handle = openFrame(...admitLz4Frame(limits));
+  const bindLz4Frame = (handle: number, step: NonNullable<typeof stepFrame>, legacy: boolean) => {
     const { shut } = state(handle, 0);
     let closed = false;
     const frame = {
-      ...(dictionaryFor ? { dictionary: dictionaryFor(handle) } : {}),
+      ...(!legacy && dictionaryFor ? { dictionary: dictionaryFor(handle) } : {}),
       step(input: Uint8Array, capacity: number, final = false) {
         live();
         if (closed) throw new TypeError("The LZ4 frame is closed.");
         const bytes = admitLz4FrameStep(input, capacity, final);
         const target = new Uint8Array(capacity);
         const receipt = new Uint8Array(lz4FrameReceiptBytes);
-        const code = stepFrame(handle, toRequestBytes(bytes), bytes.length, target, capacity, Number(final), receipt);
+        const code = step(handle, toRequestBytes(bytes), bytes.length, target, capacity, Number(final), receipt);
         return lz4FrameStep(
           code,
           receipt,
           bytes.length,
           capacity,
           (length) => length === capacity ? target : target.slice(0, length),
+          legacy,
         );
       },
       ...(offerFrame
@@ -835,7 +849,7 @@ export function createFfiNative(
             live();
             if (closed) throw new TypeError("The LZ4 frame is closed.");
             const bytes = admitLz4FrameStep(input, capacity, final);
-            const admitted = admitLz4Grant(grant);
+            const admitted = admitLz4Grant(grant, legacy ? LZ4_LEGACY_BLOCK_BYTES : undefined);
             const target = new Uint8Array(capacity);
             const receipt = new Uint8Array(lz4FrameOfferBytes);
             const code = offerFrame(
@@ -848,8 +862,14 @@ export function createFfiNative(
               admitted,
               receipt,
             );
-            return lz4FrameOffer(code, receipt, bytes.length, capacity, (length) =>
-              length === capacity ? target : target.slice(0, length));
+            return lz4FrameOffer(
+              code,
+              receipt,
+              bytes.length,
+              capacity,
+              (length) => length === capacity ? target : target.slice(0, length),
+              legacy,
+            );
           },
         }
         : {}),
@@ -861,7 +881,17 @@ export function createFfiNative(
     };
     collected.register(frame, handle, frame);
     return frame;
+  };
+  const createLz4FrameDecoder: CreateLz4FrameDecoder | undefined = openFrame && stepFrame && ((limits) => {
+    live();
+    return bindLz4Frame(openFrame(...admitLz4Frame(limits)) >>> 0, stepFrame, false);
   });
+  const createLegacyLz4FrameDecoder: CreateLz4FrameDecoder | undefined = openLegacyFrame && stepFrame && offerFrame &&
+    ((limits) => {
+      live();
+      const handle = openLegacyFrame(...admitLz4Frame(limits, LZ4_LEGACY_BLOCK_BYTES)) >>> 0;
+      return bindLz4Frame(handle, stepFrame, true);
+    });
 
   const openSequence = symbols.opfs_lz4_sequence_open;
   const offerSequence = symbols.opfs_lz4_sequence_offer;
@@ -950,6 +980,11 @@ export function createFfiNative(
     live();
     return bindLz4Writer(openLz4Writer(...admitLz4Writer(limits)), stepLz4Writer);
   });
+  const openLegacyWriter = symbols.opfs_lz4_legacy_write_open;
+  const createLegacyLz4Writer: CreateLegacyLz4Writer | undefined = openLegacyWriter && stepLz4Writer && ((limits) => {
+    live();
+    return bindLz4Writer(openLegacyWriter(...admitLegacyLz4Writer(limits)) >>> 0, stepLz4Writer);
+  });
   const openLz4Dictionary = symbols.opfs_lz4_write_dictionary_open;
   const createLz4DictionaryWriter: CreateLz4DictionaryWriter | undefined = openLz4Dictionary && stepLz4Writer &&
     ((limits, dictionary, workers) => {
@@ -973,6 +1008,8 @@ export function createFfiNative(
   return {
     backend: "ffi",
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
+    ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),
+    ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
     ...(createLz4DictionaryWriter ? { createLz4DictionaryWriter } : {}),

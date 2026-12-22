@@ -69,7 +69,18 @@ export function createLegacyLz4Decoder(
   source: ReadableStream<Uint8Array>,
   options: Lz4LegacyOptionsType = {},
 ): Lz4DecoderType {
-  return decodeLz4(source, options, undefined, undefined, undefined, true);
+  const native = options.native;
+  const open: OpenLz4StreamType | undefined = options.frameBackend === "native"
+    ? (limits) => {
+      const frame = native?.createLegacyLz4FrameDecoder?.(limits);
+      if (!frame?.offer) {
+        frame?.[Symbol.dispose]();
+        throw new TypeError("This backend has no native legacy LZ4 reader with block admission.");
+      }
+      return { offer: frame.offer.bind(frame), close: () => frame[Symbol.dispose]() };
+    }
+    : undefined;
+  return decodeLz4(source, options, open, undefined, undefined, true);
 }
 
 /** Decode successive modern frames and discard skippable payloads under one aggregate budget. */

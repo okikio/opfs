@@ -17,7 +17,7 @@
  * @module
  */
 import { isBytes, toRequestBytes } from "../bytes.ts";
-import { blockError } from "../codec/lz4/block.ts";
+import { blockError, LZ4_LEGACY_BLOCK_BYTES } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
 import {
   admitDeflate,
@@ -46,6 +46,7 @@ import {
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import {
+  admitLegacyLz4Writer,
   admitLz4DictionaryWriter,
   admitLz4Frame,
   admitLz4FrameStep,
@@ -56,6 +57,7 @@ import {
   admitLz4Threads,
   admitLz4Writer,
   bindLz4Dictionary,
+  type CreateLegacyLz4Writer,
   type CreateLz4DictionaryWriter,
   type CreateLz4FrameDecoder,
   type CreateLz4SequenceSession,
@@ -153,6 +155,8 @@ export interface NodeAddon {
     provideDictionary?(offset: number, length: number, source?: ArrayBuffer): number;
     close(): void;
   };
+  createLegacyLz4Frame?(...limits: ReturnType<typeof admitLz4Frame>): InstanceType<NonNullable<NodeAddon["Lz4Frame"]>>;
+  createLegacyLz4Writer?(...limits: ReturnType<typeof admitLegacyLz4Writer>): NodeLz4WriterType;
   readonly Lz4Sequence?: new (source: number, output: number, blockBytes: number, blocks: number, frames: number) => {
     offer(source: ArrayBuffer, offset: number, length: number, capacity: number, final: boolean, grant?: number): {
       status: number;
@@ -454,11 +458,12 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     });
   });
 
-  const Frame = addon.Lz4Frame;
-  const createLz4FrameDecoder: CreateLz4FrameDecoder | undefined = Frame && ((limits) => {
-    const frame = new Frame(...admitLz4Frame(limits));
+  function bindLz4Frame(
+    frame: InstanceType<NonNullable<NodeAddon["Lz4Frame"]>>,
+    legacy: boolean,
+  ): ReturnType<CreateLz4FrameDecoder> {
     return {
-      ...(frame.enableDictionaries && frame.provideDictionary
+      ...(!legacy && frame.enableDictionaries && frame.provideDictionary
         ? {
           dictionary: bindLz4Dictionary((op, bytes) => {
             if (op === 0) return frame.enableDictionaries!();
@@ -473,20 +478,20 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
         return lz4FrameStep(result.status, result.receipt, bytes.length, capacity, (written) => {
           if (result.bytes.length !== written) throw new TypeError("The LZ4 addon returned an invalid output extent.");
           return result.bytes;
-        });
+        }, legacy);
       },
       ...(frame.offer
         ? {
           offer(input: Uint8Array, capacity: number, final: boolean, grant?: number) {
             const bytes = admitLz4FrameStep(input, capacity, final);
-            admitLz4Grant(grant);
+            admitLz4Grant(grant, legacy ? LZ4_LEGACY_BLOCK_BYTES : undefined);
             const result = frame.offer!(toRequestBytes(bytes), capacity, final, grant);
             return lz4FrameOffer(result.status, result.receipt, bytes.length, capacity, (written) => {
               if (result.bytes.length !== written) {
                 throw new TypeError("The LZ4 addon returned an invalid output extent.");
               }
               return result.bytes;
-            });
+            }, legacy);
           },
         }
         : {}),
@@ -494,6 +499,14 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
         frame.close();
       },
     };
+  }
+  const Frame = addon.Lz4Frame;
+  const createLz4FrameDecoder: CreateLz4FrameDecoder | undefined = Frame &&
+    ((limits) => bindLz4Frame(new Frame(...admitLz4Frame(limits)), false));
+  const openLegacyFrame = addon.createLegacyLz4Frame;
+  const createLegacyLz4FrameDecoder: CreateLz4FrameDecoder | undefined = openLegacyFrame && ((limits) => {
+    const frame = openLegacyFrame.call(addon, ...admitLz4Frame(limits, LZ4_LEGACY_BLOCK_BYTES));
+    return bindLz4Frame(frame, true);
   });
 
   const Sequence = addon.Lz4Sequence;
@@ -543,6 +556,9 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   }
   const createLz4Writer: CreateLz4Writer | undefined = Writer &&
     ((limits) => bindLz4Writer(new Writer(...admitLz4Writer(limits))));
+  const openLegacyWriter = addon.createLegacyLz4Writer;
+  const createLegacyLz4Writer: CreateLegacyLz4Writer | undefined = openLegacyWriter &&
+    ((limits) => bindLz4Writer(openLegacyWriter.call(addon, ...admitLegacyLz4Writer(limits))));
   const openLz4Dictionary = addon.createLz4DictionaryWriter;
   const createLz4DictionaryWriter: CreateLz4DictionaryWriter | undefined = openLz4Dictionary &&
     ((limits, dictionary, workers) => {
@@ -563,6 +579,8 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   return {
     backend: "node",
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
+    ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),
+    ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
     ...(createLz4DictionaryWriter ? { createLz4DictionaryWriter } : {}),

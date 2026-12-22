@@ -413,3 +413,49 @@ export async function lz4LegacyReadEquivalence(native: Native): Promise<void> {
   expect(await writer.finished).toMatchObject({ compressedBlocks: 2, storedBlocks: 0 });
   expect(await reader.finished).toMatchObject({ blocks: 2, integrity: "not-provided" });
 }
+
+/** The whole-frame session must admit an 8 MiB block and report an exact native receipt. */
+export async function lz4LegacyFrameEquivalence(native: Native): Promise<void> {
+  const plain = new Uint8Array(8 * 1024 * 1024 + 17).fill(77);
+  plain.set(new TextEncoder().encode("ending short tail"), plain.length - 17);
+  const reference = createLegacyLz4Encoder(chunks(plain, 31337));
+  const expected = new Uint8Array(await new Response(reference.stream).arrayBuffer());
+  await reference.finished;
+
+  const source = chunks(plain, 17003);
+  const writer = createLegacyLz4Encoder(source, { native, encoderBackend: "native", outputChunkBytes: 131 });
+  const wire = new Uint8Array(await new Response(writer.stream).arrayBuffer());
+  expectBytes(wire, expected, "whole native legacy frame parity");
+  expect(await writer.finished).toMatchObject({ status: "complete", compressedBlocks: 2, storedBlocks: 0 });
+  expect(source.locked).toBe(false);
+
+  const encoded = chunks(wire, 213);
+  const reader = createLegacyLz4Decoder(encoded, { native, frameBackend: "native" });
+  expectBytes(new Uint8Array(await new Response(reader.stream).arrayBuffer()), plain, "whole native legacy plaintext");
+  expect(await reader.finished).toMatchObject({
+    status: "complete",
+    blocks: 2,
+    verifiedBlocks: 0,
+    integrity: "not-provided",
+    work: { decodedBytes: plain.length },
+  });
+  expect(encoded.locked).toBe(false);
+
+  const limited = createLegacyLz4Decoder(chunks(wire, 653), {
+    native,
+    frameBackend: "native",
+    maxBlockBytes: 8 * 1024 * 1024 - 1,
+  });
+  await expect(new Response(limited.stream).arrayBuffer()).rejects.toThrow("admitted work");
+  await expect(limited.finished).rejects.toThrow("admitted work");
+  const ledger = createFormatLedger({ maxDecodedBytes: 8 * 1024 * 1024 - 1 });
+  const governed = createLegacyLz4Decoder(chunks(wire, 653), { native, frameBackend: "native", ledger });
+  await expect(new Response(governed.stream).arrayBuffer()).rejects.toThrow("limit");
+  await expect(governed.finished).rejects.toThrow("limit");
+  expect(ledger.inspect().outputBytes).toBe(0);
+
+  using frame = native.createLegacyLz4FrameDecoder!();
+  expect(() => frame.step(wire.subarray(0, 3), 9, true)).toThrow("frame or span is invalid");
+  using empty = native.createLegacyLz4Writer!();
+  expectBytes(empty.step(new Uint8Array(), 4, true).bytes, Uint8Array.of(2, 33, 76, 24), "native empty legacy frame");
+}

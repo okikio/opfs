@@ -1,6 +1,6 @@
 /** Admission and receipt parsing shared by the LZ4 frame adapters. @module */
 import { isBytes, toView } from "../bytes.ts";
-import { blockError, LZ4_BLOCK_MAXIMUM } from "../codec/lz4/block.ts";
+import { blockError, LZ4_BLOCK_MAXIMUM, LZ4_LEGACY_BLOCK_BYTES } from "../codec/lz4/block.ts";
 import type { Lz4EncoderOptionsType, Lz4HeaderType, Lz4WriteDictionaryType } from "../codec/lz4/types.ts";
 import { FormatError } from "../format/error.ts";
 import { LZ4_STATUS_BASE } from "./types.ts";
@@ -133,23 +133,23 @@ export const lz4FrameReceiptBytes = 32;
 export const lz4FrameOfferBytes = 36;
 export const lz4NoGrant = 0xffff_ffff;
 
-export function admitLz4Grant(grant: number | undefined) {
-  if (grant !== undefined && (!Number.isInteger(grant) || grant < 0 || grant > LZ4_BLOCK_MAXIMUM)) {
+export function admitLz4Grant(grant: number | undefined, maximum = LZ4_BLOCK_MAXIMUM) {
+  if (grant !== undefined && (!Number.isInteger(grant) || grant < 0 || grant > maximum)) {
     throw new RangeError("Invalid LZ4 block grant.");
   }
   return grant ?? lz4NoGrant;
 }
 
-export function admitLz4Frame(limits: Lz4FrameLimitsType = {}) {
+export function admitLz4Frame(limits: Lz4FrameLimitsType = {}, maximum = LZ4_BLOCK_MAXIMUM) {
   const counts = [
     limits.maxSourceBytes ?? 64 * 1024 * 1024,
     limits.maxDecodedBytes ?? 64 * 1024 * 1024,
-    limits.maxBlockBytes ?? LZ4_BLOCK_MAXIMUM,
+    limits.maxBlockBytes ?? maximum,
     limits.maxBlocks ?? 100000,
   ] as const;
   if (
     counts.some((value) => !Number.isInteger(value) || value < 0 || value > 0xffff_ffff) ||
-    counts[2] === 0 || counts[2] > LZ4_BLOCK_MAXIMUM
+    counts[2] === 0 || counts[2] > maximum
   ) throw new RangeError("Invalid LZ4 frame limit.");
   return counts;
 }
@@ -202,8 +202,9 @@ export function lz4FrameStep(
   input: number,
   capacity: number,
   output: (length: number) => Uint8Array,
+  legacy = false,
 ): Lz4FrameStepType {
-  return parseReceipt(code, receipt, input, capacity, output);
+  return parseReceipt(code, receipt, input, capacity, output, false, legacy);
 }
 
 export function lz4FrameOffer(
@@ -212,6 +213,7 @@ export function lz4FrameOffer(
   input: number,
   capacity: number,
   output: (length: number) => Uint8Array,
+  legacy = false,
 ): Lz4FrameOfferType {
   if (code >= 0 && receipt.length !== lz4FrameOfferBytes) {
     throw new TypeError("The LZ4 binding returned an invalid admission receipt.");
@@ -223,12 +225,13 @@ export function lz4FrameOffer(
     capacity,
     output,
     code >= 3 && code <= 5,
+    legacy,
   );
   if (code < 3) return result;
   const decodedBlockBytes = new DataView(receipt.buffer, receipt.byteOffset, receipt.byteLength)
     .getUint32(lz4FrameReceiptBytes, true);
   if (code === 4 || code === 5) {
-    if (result.header || result.decodedBytes || result.blocks || (code === 4 && decodedBlockBytes !== 0)) {
+    if (legacy || result.header || result.decodedBytes || result.blocks || (code === 4 && decodedBlockBytes !== 0)) {
       throw new TypeError("The LZ4 binding returned an invalid dictionary request.");
     }
     return { ...result, status: "dictionary", ...(code === 5 ? { dictionaryId: decodedBlockBytes } : {}) };
@@ -294,6 +297,7 @@ function parseReceipt(
   capacity: number,
   output: (length: number) => Uint8Array,
   paused = false,
+  legacy = false,
 ): Lz4FrameStepType {
   checkLz4Status(code);
   if (receipt.length !== lz4FrameReceiptBytes) throw new TypeError("The LZ4 binding returned an invalid receipt.");
@@ -307,10 +311,14 @@ function parseReceipt(
   const blockBytes = view.getUint32(24, true);
   const contentSize = view.getUint32(28, true);
   const status = (["input", "output", "done"] as const)[paused ? 0 : code];
+  const validHeader = legacy
+    ? verifiedBlocks === 0 && contentSize === 0 &&
+      (flags === 0 ? blockBytes === 0 : flags === 3 && blockBytes === LZ4_LEGACY_BLOCK_BYTES)
+    : flags <= 31 && (flags === 0 || Boolean(flags & 1) && [65536, 262144, 1048576, 4194304].includes(blockBytes));
   if (
     status === undefined || read > input || written > capacity || written > decodedBytes || verifiedBlocks > blocks ||
     (!paused && (status === "output" ? written !== capacity : read !== input)) ||
-    flags > 31 || (flags !== 0 && !(flags & 1)) || (flags && ![65536, 262144, 1048576, 4194304].includes(blockBytes))
+    !validHeader
   ) throw new TypeError("The LZ4 binding returned invalid frame progress.");
   const header = flags & 1
     ? {
@@ -367,6 +375,29 @@ export interface Lz4WriterSessionType extends Disposable {
 
 export type CreateLz4Writer = (limits?: Lz4WriterLimitsType) => Lz4WriterSessionType;
 
+/** Legacy framing accepts cumulative limits and uses the format's fixed block size. */
+export type Lz4LegacyWriterLimitsType = Pick<
+  Lz4WriterLimitsType,
+  "maxSourceBytes" | "maxDecodedBytes" | "maxOutputBytes" | "maxBlocks"
+>;
+export type CreateLegacyLz4Writer = (limits?: Lz4LegacyWriterLimitsType) => Lz4WriterSessionType;
+
+/** Admit the fixed legacy magic and the limits sent to each host. */
+export function admitLegacyLz4Writer(limits: Lz4LegacyWriterLimitsType = {}) {
+  const counts = lz4WriterBudgets(limits);
+  if (counts[1] < 4) throw new FormatError("budget-exceeded", "Legacy LZ4 magic exceeds its work budget.");
+  return counts;
+}
+
+function lz4WriterBudgets(limits: Lz4LegacyWriterLimitsType) {
+  const input = Math.min(limits.maxSourceBytes ?? 64 * 1024 * 1024, limits.maxDecodedBytes ?? 64 * 1024 * 1024);
+  const counts = [input, limits.maxOutputBytes ?? 64 * 1024 * 1024, limits.maxBlocks ?? 100000] as const;
+  if (counts.some((n) => !Number.isInteger(n) || n < 0 || n > 0xffff_ffff)) {
+    throw new RangeError("Invalid native LZ4 writer limit.");
+  }
+  return counts;
+}
+
 /** Open a writer that copies the preset before returning. Omit workers for serial encoding. */
 export type CreateLz4DictionaryWriter = (
   limits: Lz4WriterLimitsType,
@@ -418,14 +449,10 @@ export function admitLz4Writer(limits: Lz4WriterLimitsType = {}) {
     blockChecksum = true,
     contentChecksum = true,
     contentSize,
-    maxBlocks = 100000,
-    maxOutputBytes = 64 * 1024 * 1024,
   } = limits;
-  const maxInput = Math.min(limits.maxSourceBytes ?? 64 * 1024 * 1024, limits.maxDecodedBytes ?? 64 * 1024 * 1024);
+  const [maxInput, maxOutputBytes, maxBlocks] = lz4WriterBudgets(limits);
   if (
-    [maxInput, maxOutputBytes, maxBlocks, contentSize ?? 0].some((n) =>
-      !Number.isInteger(n) || n < 0 || n > 0xffff_ffff
-    ) ||
+    (contentSize !== undefined && (!Number.isInteger(contentSize) || contentSize < 0 || contentSize > 0xffff_ffff)) ||
     ![65536, 262144, 1048576, LZ4_BLOCK_MAXIMUM].includes(blockBytes)
   ) throw new RangeError("Invalid native LZ4 writer limit.");
   if (

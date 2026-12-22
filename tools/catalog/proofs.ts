@@ -582,6 +582,30 @@ export const proofs: readonly ProofType[] = [
     env: { OPFS_NATIVE_DIR: undefined },
   },
   {
+    id: "lz4-legacy-whole-frame-bindings",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["c_abi", "napi_rs", ...wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"])],
+    component: true,
+    scope:
+      "Native legacy stream sessions own framing, emit portable-equivalent bytes, admit a full 8 MiB block and reject a smaller local or shared limit before publishing output. Tests cover Node-API, C ABI and all private scalar and SIMD Wasm deliveries.",
+    commands: [
+      ["mise", "run", "build:native"],
+      ["mise", "run", "check:wasm"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern",
+        "uses native legacy LZ4 whole-frame",
+        "tests/native/addon.native.test.ts",
+        "tests/native/ffi.native.test.ts",
+        "tests/native/lz4-write.test.ts",
+      ],
+      ["mise", "run", "test:browser", "--", "lz4-write.spec.ts", "--grep", "legacy LZ4"],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
     id: "lz4-preset-write-buffered-native",
     records: ["compression-lz4", "codec-lz4"],
     lanes: ["c_abi", "napi_rs"],

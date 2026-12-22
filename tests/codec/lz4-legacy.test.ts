@@ -64,4 +64,13 @@ describe("legacy LZ4 frame boundaries", () => {
     expect(cancelled).toBe(true);
     expect(input.locked).toBe(false);
   });
+
+  it("refuses native framing when the requested binding has no legacy session", async () => {
+    const source = new Blob([literal]).stream();
+    expect(() => createLegacyLz4Encoder(source, { encoderBackend: "native" })).toThrow("no native legacy");
+    const decoder = createLegacyLz4Decoder(source, { frameBackend: "native" });
+    await expect(new Response(decoder.stream).arrayBuffer()).rejects.toThrow("no native legacy");
+    await expect(decoder.finished).rejects.toThrow("no native legacy");
+    expect(source.locked).toBe(false);
+  });
 });

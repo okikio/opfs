@@ -94,8 +94,20 @@ export async function readLegacy(source: ReadableStream<Uint8Array>, destination
 `createLegacyLz4Encoder(source, options)` ends at EOF and encodes incompressible blocks as literal sequences.
 `createLegacyLz4Decoder` accepts EOF at a block boundary or a final Linux zero word. It reads exactly one frame and
 reports `integrity: "not-provided"`. A short nonterminal block, partial size word, or truncated payload rejects
-`finished`. The reader can use an optional C ABI, Node-API, or private Wasm block kernel through `native`. The writer
-uses portable TypeScript.
+`finished`. The default reader and writer own framing in TypeScript. Supplying `native` alone gives the reader access to
+that binding's block kernel.
+
+To let Rust own the entire frame, pass `{ native, frameBackend: "native" }` to the reader or
+`{ native, encoderBackend: "native" }` to the writer. Node-API and private scalar or SIMD Wasm expose these sessions
+when the artifact supports them. For C ABI, open the library with `createFfiNative(library, host, { lz4Legacy: true })`.
+Older artifacts report unavailable capability when a native session is requested. Reader limits and the shared ledger
+still admit the decoded extent before Rust expands each block.
+
+Direct C and Wasm callers open the reader with `opfs_lz4_legacy_frame_open(input, decoded, blockBytes, blocks)` and the
+writer with `opfs_lz4_legacy_write_open(input, output, blocks)`. The arguments use `uint32_t`. Use the existing frame
+step or offer functions and the existing writer step, then close each nonzero handle with `opfs_close`. The per-call
+input and output spans remain bounded to 64 KiB. A governed reader can request up to 8 MiB of decoded work in one
+admission receipt before it expands the block and returns it in bounded spans.
 
 Rust callers can use `FrameDecoder::new_legacy` and `FrameEncoder::new_legacy` with borrowed scratch, or the
 `owned_legacy` constructors with Cargo's `alloc` feature. Drive `step` until `FrameStatus::Done`. Pass

@@ -327,6 +327,15 @@ pub extern "C" fn opfs_lz4_frame_open(input: u32, decoded: u32, block_bytes: u32
     }
 }
 
+/// Open a legacy single-frame reader. Use the regular LZ4 frame step, offer, and close functions.
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_lz4_legacy_frame_open(input: u32, decoded: u32, block_bytes: u32, blocks: u32) -> u32 {
+    match opfs_core::lz4::binding::StreamingFrame::new_legacy(input, decoded, block_bytes, blocks) {
+        Ok(state) => open(State::Lz4Frame(Box::new(state))),
+        Err(_) => 0,
+    }
+}
+
 /// Advance one bounded LZ4 frame span. Negative statuses leave both destination spans untouched.
 /// # Safety
 /// The immutable source, writable destination and writable 32-byte receipt must be valid disjoint ranges.
@@ -505,6 +514,15 @@ pub unsafe extern "C" fn opfs_lz4_sequence_offer(
             status
         })
     })
+}
+
+/// Open a legacy writer. Use the regular LZ4 writer step and close functions.
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_lz4_legacy_write_open(input: u32, output: u32, blocks: u32) -> u32 {
+    match opfs_core::lz4::binding::StreamingEncoder::new_legacy(input, output, blocks) {
+        Ok(state) => open(State::Lz4Writer(Box::new(state))),
+        Err(_) => 0,
+    }
 }
 
 /// Open an independent modern LZ4 writer. Close a nonzero handle with opfs_close.

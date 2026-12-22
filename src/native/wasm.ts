@@ -21,6 +21,7 @@
 import { isBytes, toView } from "../bytes.ts";
 import { blockBytes, fixedBatchBlocks, type FixedCandidateType, fixedCapacity, fixedRecords } from "../codec/match.ts";
 import { blockError, LZ4_BLOCK_MAXIMUM } from "../codec/lz4/block.ts";
+import { LZ4_LEGACY_BLOCK_BYTES } from "../codec/lz4/block.ts";
 import { toHex } from "./mod.ts";
 import {
   admitDeflate,
@@ -45,6 +46,7 @@ import {
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import {
+  admitLegacyLz4Writer,
   admitLz4DictionaryWriter,
   admitLz4Frame,
   admitLz4FrameStep,
@@ -52,6 +54,7 @@ import {
   admitLz4Sequence,
   admitLz4Writer,
   bindLz4Dictionary,
+  type CreateLegacyLz4Writer,
   type CreateLz4DictionaryWriter,
   type CreateLz4FrameDecoder,
   type CreateLz4SequenceSession,
@@ -139,6 +142,8 @@ interface ExportsType {
   opfs_close(handle: number): number;
   opfs_xxh32_open(): number;
   opfs_lz4_dictionary?(handle: number, operation: number, input: number, length: number): number;
+  opfs_lz4_legacy_frame_open?(source: number, output: number, blockBytes: number, blocks: number): number;
+  opfs_lz4_legacy_write_open?(source: number, output: number, blocks: number): number;
   opfs_lz4_frame_open?(source: number, output: number, blockBytes: number, blocks: number): number;
   opfs_lz4_frame_step?(
     handle: number,
@@ -531,26 +536,30 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
         call(bytes ? [bytes] : [], 0, ([source]) => dictionaryControl(handle, op, source ?? 0, bytes?.length ?? 0))
       ));
   const openFrame = exports.opfs_lz4_frame_open;
+  const openLegacyFrame = exports.opfs_lz4_legacy_frame_open;
   const stepFrame = exports.opfs_lz4_frame_step;
   const offerFrame = exports.opfs_lz4_frame_offer;
-  const createLz4FrameDecoder: CreateLz4FrameDecoder | undefined = openFrame && stepFrame && ((limits) => {
-    live();
-    const handle = openFrame(...admitLz4Frame(limits));
+  const bindLz4Frame = (handle: number, step: NonNullable<typeof stepFrame>, legacy: boolean) => {
     const { shut } = state(handle, 0);
     let closed = false;
     const frame = {
-      ...(dictionaryFor ? { dictionary: dictionaryFor(handle) } : {}),
+      ...(!legacy && dictionaryFor ? { dictionary: dictionaryFor(handle) } : {}),
       step(input: Uint8Array, capacity: number, final = false) {
         live();
         if (closed) throw new TypeError("The LZ4 frame is closed.");
         const bytes = admitLz4FrameStep(input, capacity, final);
         return call([bytes], capacity + lz4FrameReceiptBytes, ([pointer], target) => {
-          const code = stepFrame(handle, pointer!, bytes.length, target, capacity, Number(final), target + capacity);
+          const code = step(handle, pointer!, bytes.length, target, capacity, Number(final), target + capacity);
           const memory = exports.memory.buffer;
           const receipt = new Uint8Array(memory, target + capacity, lz4FrameReceiptBytes);
-          return lz4FrameStep(code, receipt, bytes.length, capacity, (length) => {
-            return new Uint8Array(memory, target, length).slice();
-          });
+          return lz4FrameStep(
+            code,
+            receipt,
+            bytes.length,
+            capacity,
+            (length) => new Uint8Array(memory, target, length).slice(),
+            legacy,
+          );
         });
       },
       ...(offerFrame
@@ -559,7 +568,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
             live();
             if (closed) throw new TypeError("The LZ4 frame is closed.");
             const bytes = admitLz4FrameStep(input, capacity, final);
-            const admitted = admitLz4Grant(grant);
+            const admitted = admitLz4Grant(grant, legacy ? LZ4_LEGACY_BLOCK_BYTES : undefined);
             return call([bytes], capacity + lz4FrameOfferBytes, ([pointer], target) => {
               const code = offerFrame(
                 handle,
@@ -574,7 +583,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
               const memory = exports.memory.buffer;
               const receipt = new Uint8Array(memory, target + capacity, lz4FrameOfferBytes);
               return lz4FrameOffer(code, receipt, bytes.length, capacity, (length) =>
-                new Uint8Array(memory, target, length).slice());
+                new Uint8Array(memory, target, length).slice(), legacy);
             });
           },
         }
@@ -587,7 +596,17 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     };
     collected.register(frame, handle, frame);
     return frame;
+  };
+  const createLz4FrameDecoder: CreateLz4FrameDecoder | undefined = openFrame && stepFrame && ((limits) => {
+    live();
+    return bindLz4Frame(openFrame(...admitLz4Frame(limits)) >>> 0, stepFrame, false);
   });
+  const createLegacyLz4FrameDecoder: CreateLz4FrameDecoder | undefined = openLegacyFrame && stepFrame && offerFrame &&
+    ((limits) => {
+      live();
+      const handle = openLegacyFrame(...admitLz4Frame(limits, LZ4_LEGACY_BLOCK_BYTES)) >>> 0;
+      return bindLz4Frame(handle, stepFrame, true);
+    });
 
   const openSequence = exports.opfs_lz4_sequence_open;
   const offerSequence = exports.opfs_lz4_sequence_offer;
@@ -742,6 +761,11 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     live();
     return bindLz4Writer(openLz4Writer(...admitLz4Writer(limits)) >>> 0, stepLz4Writer);
   });
+  const openLegacyWriter = exports.opfs_lz4_legacy_write_open;
+  const createLegacyLz4Writer: CreateLegacyLz4Writer | undefined = openLegacyWriter && stepLz4Writer && ((limits) => {
+    live();
+    return bindLz4Writer(openLegacyWriter(...admitLegacyLz4Writer(limits)) >>> 0, stepLz4Writer);
+  });
   const openLz4Dictionary = exports.opfs_lz4_write_dictionary_open;
   const createLz4DictionaryWriter: CreateLz4DictionaryWriter | undefined = openLz4Dictionary && stepLz4Writer &&
     ((limits, dictionary, workers) => {
@@ -759,6 +783,8 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
   return {
     backend: "wasm",
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
+    ...(createLegacyLz4FrameDecoder ? { createLegacyLz4FrameDecoder } : {}),
+    ...(createLegacyLz4Writer ? { createLegacyLz4Writer } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
     ...(createLz4DictionaryWriter ? { createLz4DictionaryWriter } : {}),

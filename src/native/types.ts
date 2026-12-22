@@ -19,6 +19,7 @@ import type {
 } from "./deflate.ts";
 
 import type {
+  CreateLegacyLz4Writer,
   CreateLz4DictionaryWriter,
   CreateLz4FrameDecoder,
   CreateLz4SequenceSession,
@@ -28,6 +29,7 @@ import type {
   WriteLz4FrameParallel,
 } from "./lz4.ts";
 export type {
+  CreateLegacyLz4Writer,
   CreateLz4DictionaryWriter,
   CreateLz4FrameDecoder,
   CreateLz4SequenceSession,
@@ -38,6 +40,7 @@ export type {
   Lz4FrameLimitsType,
   Lz4FrameOfferType,
   Lz4FrameStepType,
+  Lz4LegacyWriterLimitsType,
   Lz4ParallelFrameOptionsType,
   Lz4ParallelWriterOptionsType,
   Lz4SequenceLimitsType,
@@ -213,10 +216,14 @@ export interface Native {
   readonly lz4?: Lz4Kernel;
   /** Opens a bounded native modern LZ4 frame reader, when the artifact exposes it. */
   readonly createLz4FrameDecoder?: CreateLz4FrameDecoder;
+  /** Opens an opt-in bounded native legacy frame reader. */
+  readonly createLegacyLz4FrameDecoder?: CreateLz4FrameDecoder;
   /** Open a governed reader for modern and skippable members when this backend provides it. */
   readonly createLz4SequenceSession?: CreateLz4SequenceSession;
   /** Opens an independent modern LZ4 frame writer when this backend provides it. */
   readonly createLz4Writer?: CreateLz4Writer;
+  /** Opens an opt-in bounded native legacy frame writer. */
+  readonly createLegacyLz4Writer?: CreateLegacyLz4Writer;
   /** Opens an independent frame writer with an external preset. Older binary artifacts omit it. */
   readonly createLz4DictionaryWriter?: CreateLz4DictionaryWriter;
   /** Creates an incremental frame writer with scoped native threads. */

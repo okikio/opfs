@@ -12,7 +12,13 @@
  */
 import { bench, do_not_optimize } from "mitata";
 import { decodeBase64 } from "@std/encoding/base64";
-import { createLz4Decoder, createLz4Encoder, type Lz4OptionsType } from "#src/codec/lz4/mod.ts";
+import {
+  createLegacyLz4Decoder,
+  createLegacyLz4Encoder,
+  createLz4Decoder,
+  createLz4Encoder,
+  type Lz4OptionsType,
+} from "#src/codec/lz4/mod.ts";
 import type { Native } from "#src/native/types.ts";
 import fixtures from "#tests/fixtures/lz4/independent.json" with { type: "json" };
 import dictionaryFixture from "#tests/fixtures/lz4/dictionary.json" with { type: "json" };
@@ -51,6 +57,7 @@ const kernels = await backends({
   lz4Write: true,
   lz4WriteDictionary: true,
   lz4WriteDictionaryParallel: true,
+  lz4Legacy: true,
 });
 const byName = new Map(kernels.map((native) => [native.backend, native]));
 const names = ["independent", "dependent", "block7"] as const;
@@ -163,6 +170,32 @@ if (bufferedWriters.length) {
     yield () => do_not_optimize(write(dictionaryPlain, dictionaryPlain.length + 128, options));
   }).args({ backend: bufferedWriters.map(({ backend }) => backend), mode: ["independent", "linked"], workers: [1, 4] });
 }
+
+const legacyBackends = kernels.filter(({ backend, createLegacyLz4FrameDecoder, createLegacyLz4Writer }) =>
+  backend === "pure" || (createLegacyLz4FrameDecoder && createLegacyLz4Writer)
+);
+const legacyPlain = new Uint8Array(8 * 1024 * 1024 + 17).fill(77);
+const legacyReference = createLegacyLz4Encoder(input(legacyPlain));
+const legacyWire = new Uint8Array(await new Response(legacyReference.stream).arrayBuffer());
+await legacyReference.finished;
+bench("lz4 legacy write / $backend", function* (state: BenchState<{ backend: Native["backend"] }>) {
+  const native = byName.get(state.get("backend"))!;
+  const encoderBackend = native.createLegacyLz4Writer ? "native" : "portable";
+  yield async () => {
+    const writer = createLegacyLz4Encoder(input(legacyPlain), { native, encoderBackend });
+    for await (const part of writer.stream) do_not_optimize(part);
+    do_not_optimize(await writer.finished);
+  };
+}).args({ backend: legacyBackends.map(({ backend }) => backend) });
+bench("lz4 legacy read / $backend", function* (state: BenchState<{ backend: Native["backend"] }>) {
+  const native = byName.get(state.get("backend"))!;
+  const frameBackend = native.createLegacyLz4FrameDecoder ? "native" : "portable";
+  yield async () => {
+    const reader = createLegacyLz4Decoder(input(legacyWire), { native, frameBackend });
+    for await (const part of reader.stream) do_not_optimize(part);
+    do_not_optimize(await reader.finished);
+  };
+}).args({ backend: legacyBackends.map(({ backend }) => backend) });
 
 try {
   await report();
