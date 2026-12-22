@@ -1154,6 +1154,7 @@ export const proofs: readonly ProofType[] = [
       "A bounded scoped pool replays CRC-verified BZip2 blocks into disjoint output spans. Native tests verify exact output and work at one, two and four lanes, workspace fallback, and rejection of a later corrupt block.",
     commands: [
       ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "threads", "bzip_threaded_replay"],
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "threads", "bzip_buffered_boundary"],
       ["mise", "run", "build:native"],
       [
         "node",

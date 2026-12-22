@@ -71,7 +71,14 @@ successful completion. C ABI, Node-API and private and shared Wasm expose the sa
 Workers exercise private Wasm with transfer and ordinary shared buffers and exercise imported Wasm linear memory
 separately. Cargo, C ABI and Node-API can replay verified blocks on bounded native threads while one cursor parses and
 verifies in order. Huffman prefixes and repeated-byte CRC updates use bounded lookup tables on scalar and Wasm builds.
-BZip2 also uses native and Wasm SIMD for short move-to-front ranks. Parallel block verification remains open.
+BZip2 also uses native and Wasm SIMD for short move-to-front ranks. The buffered reader now stops after entropy
+decoding, so inverse BWT and CRC can take ownership of one block without the compressed bit cursor. They still run on
+the caller thread. Before dispatching a block to the pool, reserve work from its transformed length. Each group of five
+transformed bytes can produce at most 259 plaintext bytes, so 52 times the transformed length bounds expansion.
+Inversion and CRC verification charge up to two transformed visits per byte plus the expanded length. Reserve replay
+separately. Join in wire order, commit actual counts, then admit the exact output span before replay. Drain earlier
+blocks when remaining budget cannot cover both their reservations and the next parser step. That preserves the first
+refusal and lets exact budgets use the ordered path.
 
 The gzip reader also works without a host decompression stream. Its restricted TypeScript proof covers a single member
 with optional headers and checks CRC32 and ISIZE at EOF. The ar proof uses an independently produced package with a

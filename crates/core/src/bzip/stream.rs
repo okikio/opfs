@@ -298,6 +298,15 @@ impl Decoder {
     /// Rejects malformed framing, checksum failures, exceeded budgets and inconsistent final input.
     /// The call's output is scratch on error. Earlier verified-block output stays valid.
     pub fn step(&mut self, input: &[u8], output: &mut [u8], final_input: bool) -> Result<Step, Error> {
+        self.step_mode::<false>(input, output, final_input)
+    }
+
+    fn step_mode<const BEFORE_INVERT: bool>(
+        &mut self,
+        input: &[u8],
+        output: &mut [u8],
+        final_input: bool,
+    ) -> Result<Step, Error> {
         if self.failed {
             return Err(Error::Failed);
         }
@@ -310,7 +319,7 @@ impl Decoder {
         } else if input.len() as u64 > self.limits.input_bytes - self.progress.input_bytes {
             Err(Error::Budget)
         } else {
-            self.drive(input, output, final_input)
+            self.drive::<BEFORE_INVERT>(input, output, final_input)
         };
         match result {
             Ok(step) => {
@@ -353,7 +362,12 @@ impl Decoder {
         Ok(())
     }
 
-    fn drive(&mut self, input: &[u8], output: &mut [u8], final_input: bool) -> Result<Step, Error> {
+    fn drive<const BEFORE_INVERT: bool>(
+        &mut self,
+        input: &[u8],
+        output: &mut [u8],
+        final_input: bool,
+    ) -> Result<Step, Error> {
         let mut read = 0;
         let mut written = 0;
         let checkpoint = self.progress.steps.saturating_add(QUANTUM);
@@ -528,17 +542,16 @@ impl Decoder {
                             if self.origin >= block.position() {
                                 return Err(Error::Origin);
                             }
+                            if BEFORE_INVERT {
+                                // The buffered native driver owns this internal stop before any plaintext exists.
+                                self.phase = Phase::Invert;
+                                break Need::Block { bytes: 0 };
+                            }
                             Phase::Invert
                         }
                         Phase::Invert => Phase::Verify,
                         Phase::Verify => {
-                            if block.checksum() != self.crc {
-                                return Err(Error::BlockChecksum);
-                            }
-                            self.progress.verified_blocks += 1;
-                            self.combined = self.combined.rotate_left(1) ^ self.crc;
-                            self.remaining = block.expanded();
-                            self.phase = Phase::Emit;
+                            self.finish_verification()?;
                             break Need::Block { bytes: self.remaining };
                         }
                         _ => unreachable!("only block phases run the block kernel"),
@@ -580,6 +593,19 @@ impl Decoder {
             return Err(Error::Truncated);
         }
         Ok(Step { read, written, need })
+    }
+
+    /// Commit a verified transform to the member checksum before admitting any output.
+    fn finish_verification(&mut self) -> Result<(), Error> {
+        let block = self.block.as_ref().expect("admitted block");
+        if block.checksum() != self.crc {
+            return Err(Error::BlockChecksum);
+        }
+        self.progress.verified_blocks += 1;
+        self.combined = self.combined.rotate_left(1) ^ self.crc;
+        self.remaining = block.expanded();
+        self.phase = Phase::Emit;
+        Ok(())
     }
 
     fn counters(&self, checkpoint: u64, yield_on: bool) -> Counters {

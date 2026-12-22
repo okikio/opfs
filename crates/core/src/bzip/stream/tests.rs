@@ -234,6 +234,51 @@ fn bzip_stream_admits_work_before_publication_and_refuses_changed_final_offers()
 
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 #[test]
+fn bzip_buffered_boundary_retains_bit_cursor_and_defers_verification() {
+    let wire = hex(MULTI);
+    let mut buffered = Decoder::new(Limits::default()).unwrap();
+    let mut offered = wire.as_slice();
+    loop {
+        let step = buffered.step_mode::<true>(offered, &mut [], true).unwrap();
+        offered = &offered[step.read..];
+        assert_eq!(step.written, 0);
+        match step.need {
+            Need::Yield => {}
+            Need::Block { bytes: 0 } => break,
+            other => panic!("expected the transform boundary, got {other:?}"),
+        }
+    }
+
+    assert!(matches!(buffered.phase, Phase::Invert));
+    assert_eq!(buffered.progress.blocks, 1);
+    assert_eq!(buffered.progress.verified_blocks, 0);
+    assert_eq!(buffered.progress.output_bytes, 0);
+    assert_eq!(buffered.combined, 0);
+    let mut streaming = Decoder::new(Limits::default()).unwrap();
+    let mut first = wire.as_slice();
+    loop {
+        let step = streaming.step(first, &mut [], true).unwrap();
+        first = &first[step.read..];
+        if matches!(step.need, Need::Block { .. }) {
+            break;
+        }
+    }
+    loop {
+        let step = buffered.step(offered, &mut [], true).unwrap();
+        offered = &offered[step.read..];
+        if matches!(step.need, Need::Block { .. }) {
+            break;
+        }
+    }
+    assert_eq!(buffered.progress(), streaming.progress());
+    assert_eq!(buffered.combined, streaming.combined);
+    assert_eq!(offered, first);
+    assert_eq!(buffered.window.bit, streaming.window.bit);
+    assert_eq!(buffered.remaining, 99_981);
+}
+
+#[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+#[test]
 fn bzip_threaded_replay_preserves_order_and_exact_work_across_workspace_widths() {
     let wire = hex(MULTI);
     let (expected, bytes, _) = read(&wire, Limits::default(), 1, 1, 617);

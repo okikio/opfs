@@ -84,7 +84,7 @@ pub fn decode_parallel(
         let mut next_lane = 0;
         let result = (|| {
             loop {
-                let step = decoder.step(input, &mut [], true)?;
+                let step = decoder.step_mode::<true>(input, &mut [], true)?;
                 input = &input[step.read..];
                 match step.need {
                     Need::Yield => {}
@@ -99,7 +99,8 @@ pub fn decode_parallel(
                             },
                         });
                     }
-                    Need::Block { bytes } => {
+                    Need::Block { .. } => {
+                        let bytes = decoder.prepare_block()?;
                         let size = usize::try_from(bytes).map_err(|_| ParallelError::Destination)?;
                         if size > output.len() {
                             return Err(ParallelError::Destination);
@@ -160,6 +161,18 @@ pub fn decode_parallel(
 }
 
 impl Decoder {
+    /// Finish the transform of one entropy-decoded block with the remaining member budget.
+    fn prepare_block(&mut self) -> Result<u64, Error> {
+        debug_assert!(matches!(self.phase, super::Phase::Invert));
+        let mut counters = self.counters(u64::MAX, false);
+        let block = self.block.as_mut().expect("admitted block");
+        prepare(block, &mut counters)?;
+        self.progress.steps = counters.steps;
+        self.progress.decoded_bytes += counters.decoded;
+        self.finish_verification()?;
+        Ok(self.remaining)
+    }
+
     /// Reserve the exact work before moving a verified block to another thread. The reader will
     /// start the next marker on the same bit cursor while replay borrows its distinct output span.
     fn admit_replay(&mut self, bytes: u64) -> Result<(Bzip, u64), Error> {
@@ -176,6 +189,18 @@ impl Decoder {
         self.phase = super::Phase::Magic;
         Ok((self.block.take().expect("verified block"), visits))
     }
+}
+
+/// Inverse transform and CRC only touch the selected block. The caller merges the
+/// checksum and counters in wire order before this block can borrow an output span.
+fn prepare(block: &mut Bzip, counters: &mut Counters) -> Result<(), Error> {
+    let inverted = block.invert(counters);
+    check_kernel(inverted)?;
+    debug_assert_eq!(inverted, Status::Done);
+    let verified = block.verify(counters);
+    check_kernel(verified)?;
+    debug_assert_eq!(verified, Status::Done);
+    Ok(())
 }
 
 fn replay(mut block: Bzip, out: &mut [u8], visits: u64) -> Result<Bzip, ParallelError> {
