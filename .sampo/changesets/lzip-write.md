@@ -10,3 +10,7 @@ Set `memberBytes` to control how much plaintext one member holds. The default is
 can index the output and decode each member independently. An empty source produces one valid empty member. An
 interrupted write can leave a valid prefix of the intended file, so publish the destination only after iteration
 finishes.
+
+Native C consumers can write one member with `opfs_lzip_write_member` from `opfs_lzip.h`. Pass caller-owned output
+storage and use the positive return value as the exact member length. A negative status leaves the destination
+untouched. The caller can retry with a larger buffer when the input and output bounds permit it.

@@ -1809,6 +1809,16 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lzip-write-c-abi",
+    records: ["codec-lzip"],
+    lanes: ["c_abi"],
+    component: true,
+    scope:
+      "A C consumer writes a version 1 member byte-identical to the XZ-verified fixture, decodes an empty member, and checks that a short destination stays untouched and a successful call leaves its unused suffix intact.",
+    prerequisite: ["mise", "run", "build:native"],
+    commands: [["node", "tools/native/lzip-c.ts"]],
+  },
+  {
     id: "lzip-member-private-wasm",
     records: ["codec-lzip"],
     lanes: [

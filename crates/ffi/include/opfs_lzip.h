@@ -26,6 +26,15 @@ enum {
  */
 int32_t opfs_lzip_member(const uint8_t *source, size_t source_len, uint8_t *destination, uint32_t length);
 
+/*
+ * Encode one complete version 1 member and return its byte length.
+ * Input may be at most 8 MiB and destination capacity at most 64 MiB.
+ * The caller lends immutable input and disjoint, exclusive output for the call.
+ * A zero-length region may be NULL. Empty input writes a valid empty member.
+ * A negative status leaves output untouched. Success changes only the returned prefix.
+ */
+int32_t opfs_lzip_write_member(const uint8_t *source, size_t source_len, uint8_t *destination, uint32_t capacity);
+
 #ifdef __cplusplus
 }
 #endif

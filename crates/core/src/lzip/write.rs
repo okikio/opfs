@@ -1,8 +1,10 @@
 //! Complete Lzip version 1 members in caller-owned output storage.
 
+use alloc::vec::Vec;
+
 use super::{HEADER_BYTES, MIN_MEMBER_BYTES, TRAILER_BYTES};
 use crate::crc32;
-use crate::lzma::{EncodeError, Encoder};
+use crate::lzma::{EncodeError, EncodeOutput, Encoder};
 
 /// Largest plaintext extent admitted to one member by this writer.
 pub const MAX_MEMBER_INPUT: usize = 8 << 20;
@@ -57,17 +59,66 @@ impl Writer {
         let packed = self
             .encoder
             .write(input, &mut output[HEADER_BYTES..end])
-            .map_err(|error| match error {
-                EncodeError::Output => WriteError::Output,
-                EncodeError::Allocation => WriteError::Allocation,
-            })?;
-        let trailer = HEADER_BYTES + packed;
-        let extent = trailer + TRAILER_BYTES;
-        output[..HEADER_BYTES].copy_from_slice(b"LZIP\x01\x10");
-        output[trailer..trailer + 4].copy_from_slice(&(crc32(input, u32::MAX) ^ u32::MAX).to_le_bytes());
-        output[trailer + 4..trailer + 12].copy_from_slice(&(input.len() as u64).to_le_bytes());
-        output[trailer + 12..extent].copy_from_slice(&(extent as u64).to_le_bytes());
-        Ok(extent)
+            .map_err(write_error)?;
+        Ok(frame(input, output, packed))
+    }
+
+    /// Keep the foreign destination private until its exact extent is known.
+    pub(super) fn write_owned(&mut self, input: &[u8], capacity: usize) -> Result<Vec<u8>, WriteError> {
+        if input.len() > MAX_MEMBER_INPUT {
+            return Err(WriteError::Input);
+        }
+        if capacity < MIN_MEMBER_BYTES {
+            return Err(WriteError::Output);
+        }
+        let mut output = Staging {
+            bytes: Vec::new(),
+            capacity,
+        };
+        let packed = self.encoder.write(input, &mut output).map_err(write_error)?;
+        frame(input, &mut output.bytes, packed);
+        Ok(output.bytes)
+    }
+}
+
+fn write_error(error: EncodeError) -> WriteError {
+    match error {
+        EncodeError::Output => WriteError::Output,
+        EncodeError::Allocation => WriteError::Allocation,
+    }
+}
+
+/// Complete the frame around an already encoded payload.
+fn frame(input: &[u8], output: &mut [u8], packed: usize) -> usize {
+    let trailer = HEADER_BYTES + packed;
+    let extent = trailer + TRAILER_BYTES;
+    output[..HEADER_BYTES].copy_from_slice(b"LZIP\x01\x10");
+    output[trailer..trailer + 4].copy_from_slice(&(crc32(input, u32::MAX) ^ u32::MAX).to_le_bytes());
+    output[trailer + 4..trailer + 12].copy_from_slice(&(input.len() as u64).to_le_bytes());
+    output[trailer + 12..extent].copy_from_slice(&(extent as u64).to_le_bytes());
+    extent
+}
+
+/// Grow with the encoded bytes while reserving room for the header and trailer.
+struct Staging {
+    bytes: Vec<u8>,
+    capacity: usize,
+}
+
+impl EncodeOutput for Staging {
+    fn span(&mut self, at: usize, end: usize) -> Result<&mut [u8], EncodeError> {
+        let extent = HEADER_BYTES + end + TRAILER_BYTES;
+        if extent > self.capacity {
+            return Err(EncodeError::Output);
+        }
+        if extent > self.bytes.capacity() {
+            let next = extent.max(self.bytes.capacity() * 2).min(self.capacity);
+            self.bytes
+                .try_reserve_exact(next - self.bytes.len())
+                .map_err(|_| EncodeError::Allocation)?;
+        }
+        self.bytes.resize(extent, 0);
+        Ok(&mut self.bytes[HEADER_BYTES + at..HEADER_BYTES + end])
     }
 }
 
@@ -123,6 +174,9 @@ mod tests {
             assert_eq!(extent, wire.len());
             assert_eq!(&output[..extent], wire);
             assert_eq!(&output[extent..], &[0xa5; 4]);
+            assert_eq!(writer.write_owned(input, wire.len() - 1), Err(WriteError::Output));
+            assert_eq!(writer.write_owned(input, wire.len()).unwrap(), wire);
+            assert_eq!(writer.write_owned(input, wire.len() + 4).unwrap(), wire);
             let mut decoded = vec![0; input.len()];
             assert_eq!(decode_member(&output[..extent], &mut decoded), Ok(()));
             assert_eq!(&decoded, input);

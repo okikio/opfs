@@ -18,6 +18,17 @@ pub(crate) enum EncodeError {
     Allocation,
 }
 
+/// Expose a writable span for the next resolved range-coder bytes.
+pub(crate) trait EncodeOutput {
+    fn span(&mut self, at: usize, end: usize) -> Result<&mut [u8], EncodeError>;
+}
+
+impl EncodeOutput for [u8] {
+    fn span(&mut self, at: usize, end: usize) -> Result<&mut [u8], EncodeError> {
+        self.get_mut(at..end).ok_or(EncodeError::Output)
+    }
+}
+
 /// Model and match scratch can be reset between independent members.
 #[derive(Default)]
 pub(crate) struct Encoder {
@@ -26,7 +37,11 @@ pub(crate) struct Encoder {
 }
 
 impl Encoder {
-    pub(crate) fn write(&mut self, input: &[u8], output: &mut [u8]) -> Result<usize, EncodeError> {
+    pub(crate) fn write<Output: EncodeOutput + ?Sized>(
+        &mut self,
+        input: &[u8],
+        output: &mut Output,
+    ) -> Result<usize, EncodeError> {
         let hash_bits = (usize::BITS - input.len().leading_zeros()).clamp(2, 14);
         reset(&mut self.recent, 1 << hash_bits, NONE)?;
         reset(&mut self.probs, LITERAL_BASE + 8 * 768, (PROBABILITY_SCALE / 2) as u16)?;
@@ -119,17 +134,17 @@ fn remember(recent: &mut [u32], hash_bits: u32, input: &[u8], at: usize) -> u32 
 }
 
 /// Keep a low word and its pending carry separately from published output.
-struct Range<'a> {
+struct Range<'a, Output: ?Sized> {
     low: u64,
     width: u32,
     cache: u8,
     pending: usize,
     probs: &'a mut [u16],
-    output: &'a mut [u8],
+    output: &'a mut Output,
     written: usize,
 }
 
-impl Range<'_> {
+impl<Output: EncodeOutput + ?Sized> Range<'_, Output> {
     fn bit(&mut self, at: usize, bit: bool) -> Result<(), EncodeError> {
         let probability = u32::from(self.probs[at]);
         let bound = (self.width >> 11) * probability;
@@ -187,7 +202,7 @@ impl Range<'_> {
         // A run of 0xff bytes waits for the following byte to resolve its carry.
         if word < 0xff00_0000 || carry != 0 {
             let end = self.written + self.pending;
-            let run = self.output.get_mut(self.written..end).ok_or(EncodeError::Output)?;
+            let run = self.output.span(self.written, end)?;
             let (first, rest) = run.split_first_mut().expect("pending run includes its first byte");
             *first = self.cache.wrapping_add(carry);
             rest.fill(u8::MAX.wrapping_add(carry));
@@ -202,7 +217,12 @@ impl Range<'_> {
 }
 
 /// Emit the packed length minus two in one of the three length trees.
-fn length_code(range: &mut Range<'_>, base: usize, position: usize, length: usize) -> Result<(), EncodeError> {
+fn length_code<Output: EncodeOutput + ?Sized>(
+    range: &mut Range<'_, Output>,
+    base: usize,
+    position: usize,
+    length: usize,
+) -> Result<(), EncodeError> {
     let value = (length - 2) as u32;
     range.bit(base, value >= 8)?;
     if value < 8 {
@@ -217,7 +237,11 @@ fn length_code(range: &mut Range<'_>, base: usize, position: usize, length: usiz
 }
 
 /// Wire distances are zero-based. The all-ones distance terminates the stream.
-fn distance_code(range: &mut Range<'_>, length: usize, distance: u32) -> Result<(), EncodeError> {
+fn distance_code<Output: EncodeOutput + ?Sized>(
+    range: &mut Range<'_, Output>,
+    length: usize,
+    distance: u32,
+) -> Result<(), EncodeError> {
     let slot = if distance < 4 {
         distance
     } else {
@@ -240,8 +264,8 @@ fn distance_code(range: &mut Range<'_>, length: usize, distance: u32) -> Result<
 }
 
 /// After a match, a literal can reuse the matched-byte context up to its first differing bit.
-fn literal(
-    range: &mut Range<'_>,
+fn literal<Output: EncodeOutput + ?Sized>(
+    range: &mut Range<'_, Output>,
     input: &[u8],
     at: usize,
     distance: usize,

@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use super::{AloneError, Error, payload};
+use super::{AloneError, Error, WriteError, Writer, payload};
 use crate::lzma::MAX_EXACT_DICTIONARY_BYTES;
 
 /// Maximum compressed or decoded bytes per foreign call.
@@ -40,6 +40,21 @@ pub fn read(source: &[u8], length: u32) -> Result<Vec<u8>, i32> {
     decoded.resize(length, 0);
     payload.decode(&mut decoded).map_err(status)?;
     Ok(decoded)
+}
+
+/// Encode one complete member in private staging within the caller's capacity.
+///
+/// # Errors
+/// Returns the limit status for refused input, capacity or allocation.
+pub fn write(source: &[u8], capacity: u32) -> Result<Vec<u8>, i32> {
+    if capacity as usize > MAX_BYTES {
+        return Err(LIMIT);
+    }
+    Writer::default()
+        .write_owned(source, capacity as usize)
+        .map_err(|error| match error {
+            WriteError::Input | WriteError::Output | WriteError::Allocation => LIMIT,
+        })
 }
 
 fn status(error: Error) -> i32 {

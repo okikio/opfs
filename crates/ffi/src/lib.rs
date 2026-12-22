@@ -1333,6 +1333,41 @@ pub unsafe extern "C" fn opfs_lzip_member(
     })
 }
 
+/// Write one complete Lzip member and return its byte length.
+///
+/// The input may be at most 8 MiB and the destination capacity at most 64 MiB.
+/// Empty input is valid. A zero-length region may use a null pointer.
+/// Negative statuses leave the destination untouched, as does the unused suffix on success.
+///
+/// # Safety
+/// The nonempty regions must be valid and disjoint. The caller keeps the
+/// input immutable and grants exclusive access to the destination for the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lzip_write_member(
+    source: *const u8,
+    source_len: usize,
+    destination: *mut u8,
+    capacity: u32,
+) -> i32 {
+    guard(|| {
+        use opfs_core::lzip::{MAX_MEMBER_INPUT, binding};
+        if source_len > MAX_MEMBER_INPUT || capacity as usize > binding::MAX_BYTES {
+            return binding::LIMIT;
+        }
+        let (Some(source), false) = (input(source, source_len), capacity != 0 && destination.is_null()) else {
+            return binding::RANGE;
+        };
+        let bytes = match binding::write(source, capacity) {
+            Ok(bytes) => bytes,
+            Err(error) => return error,
+        };
+        // SAFETY: a complete member fits in the caller's exclusive destination.
+        // The private staging allocation remains live and disjoint during the copy.
+        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), destination, bytes.len()) };
+        bytes.len() as i32
+    })
+}
+
 /// Verify one stored or compressed Snappy chunk body before writing its exact decoded width.
 ///
 /// A chunk body starts with the masked CRC32C and excludes the four-byte frame header.

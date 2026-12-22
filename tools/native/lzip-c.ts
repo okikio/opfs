@@ -1,4 +1,4 @@
-/** Compile and run a C consumer against the locally built Lzip symbol. @module */
+/** Compile and run a C consumer against the locally built Lzip symbols. @module */
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { env } from "node:process";
@@ -30,4 +30,4 @@ spawn(env.CC ?? "cc", [
   "-o",
   executable,
 ]);
-spawn(executable, [join(fixtures, "concatenated.lz"), join(fixtures, "empty.lz")]);
+spawn(executable, [join(fixtures, "concatenated.lz"), join(fixtures, "empty.lz"), join(fixtures, "writer.lz")]);
