@@ -79,6 +79,10 @@ linear memory. The shared Wasm proof checks arena reuse, a larger later block, a
 while a later block is pending. C ABI, Node-API and raw, inline and gzip-embedded private Wasm also execute the Rust
 sequence reader with governed spans, transactional receipts, aggregate work and close-on-cancellation.
 
+The first LZ4 writer produces interoperable modern frames with independent compressed or stored blocks, optional block
+and content checksums, and optional declared size. The portable TypeScript proof checks budgeted streaming and compares
+output with liblz4. Rust, foreign and Worker writer lanes remain open.
+
 Restricted WARC reads index exact gzip member boundaries in one pass. The WACZ check finds one target in a ZipNum block,
 reads the complete compressed index, and opens the referenced capture. The package uses DEFLATED manifest and lookup
 entries and STORED WARC and gzip index data. A separate ZIP proof covers method-8 reads, exact prefix budgets and the

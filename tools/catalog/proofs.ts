@@ -199,6 +199,25 @@ export const proofs: readonly ProofType[] = [
     "Selected LZ4 frames and modern/skippable sequences with block, history and aggregate work checks.",
     "tests/codec/lz4.test.ts",
   ),
+  restricted(
+    "lz4-write-ts",
+    ["compression-lz4", "codec-lz4"],
+    "The modern writer emits deterministic independent compressed or stored blocks and applies cumulative admission.",
+    "tests/codec/lz4-write.test.ts",
+  ),
+  {
+    id: "lz4-write-interop",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["ts_direct"],
+    component: true,
+    scope:
+      "The pure TypeScript writer produces independent compressed and stored modern LZ4 blocks. The host-free cases check deterministic boundaries and work admission; liblz4 separately decodes every header block extent and both encoding strategies.",
+    commands: [
+      ["mise", "run", "test:node", "--", "tests/codec/lz4-write.test.ts"],
+      ["mise", "run", "test:interop", "--", "tests/codec/lz4-write.consumer.test.ts"],
+      ["mise", "run", "test:browser", "--", "lz4-write.spec.ts"],
+    ],
+  },
   {
     id: "lz4-frame-cargo",
     records: ["compression-lz4", "codec-lz4"],

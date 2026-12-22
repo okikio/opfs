@@ -85,3 +85,39 @@ export interface Lz4SequenceDecoderType {
   readonly stream: ReadableStream<Uint8Array>;
   readonly finished: Promise<Lz4SequenceResultType>;
 }
+
+/** One version-1 frame with independent blocks. All byte and request limits cover the complete stream. */
+export interface Lz4EncoderOptionsType extends FormatLimitsType {
+  /** Declared maximum and target plaintext block size. Defaults to 64 KiB. */
+  readonly blockBytes?: 65536 | 262144 | 1048576 | 4194304;
+  /** Try a bounded match search by default. Select stored to skip compression. */
+  readonly strategy?: "fast" | "stored";
+  /** Append the checksum of each encoded block. Defaults to true. */
+  readonly blockChecksum?: boolean;
+  /** Append the checksum of the complete plaintext. Defaults to true. */
+  readonly contentChecksum?: boolean;
+  /** Declare the exact plaintext size up front. Completion rejects if the source length differs. */
+  readonly contentSize?: number;
+  /** Maximum admitted upstream chunk before making an owned snapshot. Defaults to 64 KiB. */
+  readonly maxInputChunkBytes?: number;
+  /** Maximum number of blocks written. Defaults to 100000. */
+  readonly maxBlocks?: number;
+  /** Maximum output chunk size. Defaults to 64 KiB. */
+  readonly outputChunkBytes?: number;
+  /** Cancels the operation and releases the source reader. The caller owns the signal. */
+  readonly signal?: AbortSignal;
+}
+
+/** Work charged and blocks admitted to output before normal completion or consumer cancellation. */
+export interface Lz4EncodeResultType {
+  readonly status: "complete" | "cancelled";
+  readonly compressedBlocks: number;
+  readonly storedBlocks: number;
+  readonly work: FormatWorkType;
+}
+
+/** Read one modern LZ4 frame and observe when its footer and cleanup are complete. */
+export interface Lz4EncoderType {
+  readonly stream: ReadableStream<Uint8Array>;
+  readonly finished: Promise<Lz4EncodeResultType>;
+}

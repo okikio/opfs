@@ -2,6 +2,7 @@
 import { decodeLz4, type OpenLz4StreamType } from "./stream.ts";
 import type { Lz4SequenceOfferType } from "../../native/lz4.ts";
 import type { Lz4DecoderType, Lz4OptionsType, Lz4SequenceDecoderType, Lz4SequenceOptionsType } from "./types.ts";
+export { createLz4Encoder } from "./write.ts";
 export { FormatError } from "../../format/error.ts";
 export { createFormatLedger } from "../../format/budget.ts";
 export {
@@ -14,6 +15,9 @@ export {
 export type { FormatLedger, FormatLimitsType, FormatWorkType } from "../../format/budget.ts";
 export type {
   Lz4DecoderType,
+  Lz4EncodeResultType,
+  Lz4EncoderOptionsType,
+  Lz4EncoderType,
   Lz4HeaderType,
   Lz4OptionsType,
   Lz4ResultType,

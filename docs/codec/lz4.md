@@ -1,4 +1,4 @@
-# Decode LZ4 frames incrementally
+# Read and write LZ4 frames incrementally
 
 Use the decoder when an LZ4-compressed file is larger than the preview or output you want to keep. It validates each
 block without retaining the entire file. Blocks can reach the caller before the complete frame checksum is known.
@@ -156,6 +156,43 @@ receipt contains little-endian `uint32_t` values in this order:
 
 Close the handle with `opfs_close` on completion or abandonment. An older backend can still use the portable sequence
 reader with its existing block kernels.
+
+## Write a modern LZ4 frame
+
+Use `createLz4Encoder` to write one version-1 frame from a plaintext stream. The portable writer uses independent
+blocks. Its default match search stores a block directly when the compressed block would be equal in size or larger.
+Choose `strategy: "stored"` to skip match search.
+
+```ts
+import { createLz4Encoder } from "@okikio/opfs/codec/lz4";
+
+export async function saveLz4(
+  source: ReadableStream<Uint8Array>,
+  destination: WritableStream<Uint8Array>,
+  contentSize: number,
+) {
+  const writer = createLz4Encoder(source, { contentSize, blockBytes: 65536 });
+  await writer.stream.pipeTo(destination);
+  const receipt = await writer.finished;
+  if (receipt.status !== "complete") throw new Error("LZ4 output stopped before the footer.");
+  return receipt;
+}
+```
+
+Each frame can declare a 64 KiB, 256 KiB, 1 MiB, or 4 MiB block maximum. Producer chunk boundaries do not change the
+encoded block boundaries. The writer includes both block and content checksums by default. Set `contentSize` when the
+exact total is known. A mismatch fails the stream before it emits a footer. On failure or cancellation, a destination
+may hold a prefix. Write to a temporary destination when consumers require a complete frame before it becomes visible.
+
+The encoder starts reading only after output demand reaches the first block. It retains an owned producer snapshot, one
+plaintext block, one compressed candidate at most as large as that block, a 64 KiB match table, and one encoded packet
+waiting for output demand. The encoder reserves a packet's complete output bytes before allocating it.
+`work.sourceBytes` counts acquired plaintext, `work.decodedBytes` counts admitted block input, and `work.outputBytes`
+counts admitted encoded packets, including a packet only partially delivered when the caller cancels. `finished` settles
+after the source reader has been released.
+
+The portable writer handles independent modern frames. Linked compression, dictionaries and accelerated writer bindings
+are tracked separately.
 
 ## Memory, work and cancellation
 

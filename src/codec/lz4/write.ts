@@ -1,0 +1,268 @@
+/** Produces one ordered modern LZ4 frame from a bounded plaintext stream. @module */
+import { isBytes, toView } from "../../bytes.ts";
+import { close } from "../../close.ts";
+import { assertInteger, createFormatLedger, type FormatWorkType } from "../../format/budget.ts";
+import { FormatError, invalid } from "../../format/error.ts";
+import { hash32, LZ4_BLOCK_MAXIMUM, XxHash32 } from "./block.ts";
+import { Lz4MatchTable } from "./encode.ts";
+import type { Lz4EncodeResultType, Lz4EncoderOptionsType, Lz4EncoderType } from "./types.ts";
+
+/** A writer owns at most one upstream snapshot, one plaintext block and one packet waiting to drain. */
+export function createLz4Encoder(
+  source: ReadableStream<Uint8Array>,
+  options: Lz4EncoderOptionsType = {},
+): Lz4EncoderType {
+  const {
+    blockBytes = 65536,
+    strategy = "fast",
+    blockChecksum = true,
+    contentChecksum = true,
+    contentSize,
+    maxBlocks = 100000,
+    maxInputChunkBytes = 65536,
+    outputChunkBytes = 65536,
+    maxOutputBytes = 64 * 1024 * 1024,
+    ledger: shared,
+    signal,
+  } = options;
+  const blockCode = [65536, 262144, 1048576, LZ4_BLOCK_MAXIMUM].indexOf(blockBytes);
+  if (blockCode < 0) throw new RangeError("Invalid LZ4 encoder block size.");
+  if (strategy !== "fast" && strategy !== "stored") throw new TypeError("Invalid LZ4 encoding strategy.");
+  if (typeof blockChecksum !== "boolean" || typeof contentChecksum !== "boolean") {
+    throw new TypeError("Invalid LZ4 checksum option.");
+  }
+  assertInteger(maxBlocks, "LZ4 maximum blocks");
+  assertInteger(maxInputChunkBytes, "LZ4 input chunk limit");
+  assertInteger(outputChunkBytes, "LZ4 output chunk size");
+  if (!maxInputChunkBytes || !outputChunkBytes || outputChunkBytes > 65536) {
+    throw new RangeError("LZ4 chunk limits must be positive and the output chunk cannot exceed 64 KiB.");
+  }
+  if (contentSize !== undefined) {
+    assertInteger(contentSize, "LZ4 content size");
+    if (
+      contentSize > Math.min(options.maxSourceBytes ?? 64 * 1024 * 1024, options.maxDecodedBytes ?? 64 * 1024 * 1024)
+    ) {
+      throw new FormatError("budget-exceeded", "LZ4 declared content size exceeds the input budget.");
+    }
+  }
+  signal?.throwIfAborted();
+  const ledger = createFormatLedger({ ...options, maxOutputBytes });
+  const reserve = (kind: keyof FormatWorkType, count: number) => {
+    ledger.reserve(kind, count);
+    shared?.reserve(kind, count);
+  };
+  const completion = Promise.withResolvers<Lz4EncodeResultType>();
+  void completion.promise.catch(() => {});
+  const stoppedReason = new Error("The LZ4 encoder has stopped.");
+  let phase: "header" | "blocks" | "end" = "header";
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let sourceDone = false;
+  let sourceFailed = false;
+  let stopped = false;
+  let retirement: Promise<void> | undefined;
+  const empty = new Uint8Array();
+  let held = empty;
+  let offset = 0;
+  let block: Uint8Array | undefined;
+  let candidate: Uint8Array | undefined;
+  let matches: Lz4MatchTable | undefined;
+  let content: XxHash32 | undefined;
+  let packet = empty;
+  let emitted = 0;
+  let compressedBlocks = 0;
+  let storedBlocks = 0;
+  let control: ReadableStreamDefaultController<Uint8Array>;
+
+  const assertActive = () => {
+    signal?.throwIfAborted();
+    if (stopped) throw stoppedReason;
+  };
+  const result = (status: Lz4EncodeResultType["status"]): Lz4EncodeResultType => ({
+    status,
+    compressedBlocks,
+    storedBlocks,
+    work: ledger.inspect(),
+  });
+  const retire = (reason?: unknown): Promise<void> =>
+    retirement ??= Promise.resolve().then(async () => {
+      signal?.removeEventListener("abort", onAbort);
+      try {
+        await close([
+          () => sourceDone || sourceFailed ? undefined : reader?.cancel(reason),
+          () => reader?.releaseLock(),
+        ]);
+      } finally {
+        reader = undefined;
+        held = packet = empty;
+        block =
+          candidate =
+          matches =
+          content =
+            undefined;
+      }
+    });
+  const fail = async (reason: unknown) => {
+    try {
+      await close([() => retire(reason)], [reason]);
+    } catch (error) {
+      control.error(error);
+      completion.reject(error);
+    }
+  };
+  const onAbort = () => {
+    if (stopped) return;
+    stopped = true;
+    control.error(signal?.reason);
+    void fail(signal?.reason);
+  };
+
+  /** Keep producer chunk boundaries out of the encoded format, charging each acquisition once. */
+  const more = async () => {
+    while (offset === held.length) {
+      assertActive();
+      if (sourceDone) return false;
+      held = empty;
+      offset = 0;
+      reader ??= source.getReader();
+      reserve("requests", 1);
+      let next: ReadableStreamReadResult<Uint8Array>;
+      try {
+        next = await reader.read();
+      } catch (reason) {
+        sourceFailed = true;
+        throw reason;
+      }
+      assertActive();
+      if (next.done) {
+        sourceDone = true;
+        return false;
+      }
+      if (!isBytes(next.value)) throw invalid("LZ4 encoder source returned a non-byte chunk.");
+      const bytes = toView(next.value);
+      if (bytes.length > maxInputChunkBytes) {
+        throw new FormatError("budget-exceeded", "LZ4 encoder source chunk exceeds its limit.");
+      }
+      if (contentSize !== undefined && bytes.length > contentSize - ledger.inspect().sourceBytes) {
+        throw invalid("LZ4 input exceeds its declared content size.");
+      }
+      reserve("sourceBytes", bytes.length);
+      held = new Uint8Array(bytes);
+    }
+    return true;
+  };
+
+  /** Charge the entire packet before allocation, so no part of a refused packet reaches the caller. */
+  function allocate(length: number) {
+    reserve("outputBytes", length);
+    return new Uint8Array(length);
+  }
+  function header() {
+    const out = allocate(contentSize === undefined ? 7 : 15);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, 0x184d2204, true);
+    out[4] = 0x60 | (blockChecksum ? 0x10 : 0) | (contentSize !== undefined ? 8 : 0) | (contentChecksum ? 4 : 0);
+    out[5] = (blockCode + 4) << 4;
+    if (contentSize !== undefined) view.setBigUint64(6, BigInt(contentSize), true);
+    out[out.length - 1] = (hash32(out.subarray(4, -1)) >>> 8) & 255;
+    phase = "blocks";
+    return out;
+  }
+  async function nextBlock() {
+    let length = 0;
+    while (length < blockBytes && await more()) {
+      if (storedBlocks + compressedBlocks >= maxBlocks) {
+        throw new FormatError("budget-exceeded", "LZ4 encoder exceeds its block limit.");
+      }
+      const take = Math.min(blockBytes - length, held.length - offset);
+      reserve("decodedBytes", take);
+      block ??= new Uint8Array(Math.min(blockBytes, contentSize ?? blockBytes));
+      block.set(held.subarray(offset, offset + take), length);
+      offset += take;
+      length += take;
+    }
+    assertActive();
+    if (sourceDone && contentSize !== undefined && ledger.inspect().sourceBytes !== contentSize) {
+      throw invalid("LZ4 input ended before its declared content size.");
+    }
+    if (length) {
+      const plain = block!.subarray(0, length);
+      if (contentChecksum) (content ??= new XxHash32()).update(plain);
+      const packed = strategy === "fast" && length >= 13
+        ? (matches ??= new Lz4MatchTable()).encode(plain, candidate ??= new Uint8Array(length))
+        : 0;
+      const payload = packed ? candidate!.subarray(0, packed) : plain;
+      const out = allocate(4 + payload.length + (blockChecksum ? 4 : 0));
+      const view = new DataView(out.buffer);
+      view.setUint32(0, payload.length + (packed ? 0 : 0x80000000), true);
+      out.set(payload, 4);
+      if (blockChecksum) view.setUint32(4 + payload.length, hash32(payload), true);
+      if (packed) compressedBlocks++;
+      else storedBlocks++;
+      return out;
+    }
+    const out = allocate(contentChecksum ? 8 : 4);
+    if (contentChecksum) new DataView(out.buffer).setUint32(4, (content ??= new XxHash32()).digest(), true);
+    phase = "end";
+    return out;
+  }
+
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      control = controller;
+      signal?.addEventListener("abort", onAbort, { once: true });
+    },
+    async pull(controller) {
+      try {
+        assertActive();
+        if (emitted === packet.length) {
+          if (phase === "end") {
+            try {
+              await retire();
+            } catch (reason) {
+              if (stopped) return;
+              stopped = true;
+              controller.error(reason);
+              completion.reject(reason);
+              return;
+            }
+            if (stopped) return;
+            stopped = true;
+            controller.close();
+            completion.resolve(result("complete"));
+            return;
+          }
+          // Release a delivered packet before waiting on the producer for another block.
+          packet = empty;
+          emitted = 0;
+          const next = phase === "header" ? header() : await nextBlock();
+          assertActive();
+          packet = next;
+        }
+        assertActive();
+        const end = Math.min(emitted + outputChunkBytes, packet.length);
+        // A complete packet is already owned. Split packets copy so later producer progress cannot mutate a chunk.
+        controller.enqueue(emitted === 0 && end === packet.length ? packet : packet.slice(emitted, end));
+        emitted = end;
+      } catch (reason) {
+        if (stopped) return;
+        stopped = true;
+        await fail(reason);
+      }
+    },
+    async cancel(reason) {
+      if (stopped) {
+        await retirement;
+        return;
+      }
+      stopped = true;
+      try {
+        await retire(reason);
+        completion.resolve(result("cancelled"));
+      } catch (error) {
+        completion.reject(error);
+        throw error;
+      }
+    },
+  }, { highWaterMark: 0 });
+  return Object.freeze({ stream, finished: completion.promise });
+}
