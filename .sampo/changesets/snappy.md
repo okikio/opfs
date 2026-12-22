@@ -40,3 +40,6 @@ CRC32C when the selected CPU target provides it. All builds verify the same fram
 Write framed Snappy from a stable Blob or byte-range source with `writeSnappy`. The iterator yields owned wire packets.
 Set `strategy: "stored"` to skip match search while retaining the same checksums and chunk boundaries. The
 [writer example](docs/archive/snappy.md#write-a-snappy-frame-from-typescript) shows how to write packets to a file.
+
+Cargo consumers can use `opfs_core::snappy::Writer` with caller-owned buffers or `write_chunk` when they already own
+stream chunking. A short buffer leaves the packet destination and cursor intact so the consumer can retry.

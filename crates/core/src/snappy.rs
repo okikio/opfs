@@ -1,4 +1,4 @@
-//! Raw Snappy blocks and verified chunks of a borrowed Snappy framed stream.
+//! Raw Snappy blocks and verified reads and writes of borrowed Snappy framed streams.
 
 use core::ops::Range;
 
@@ -6,8 +6,12 @@ use core::ops::Range;
 pub mod binding;
 mod block;
 mod crc;
+mod encode;
+mod write;
 pub use block::{block_size, decode_block};
 use crc::masked_crc;
+pub use encode::Encoder;
+pub use write::{STREAM_IDENTIFIER, WriteLimits, Writer, write_chunk};
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
 mod parallel;
 #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
@@ -57,7 +61,7 @@ pub enum Error {
     Distance,
     /// The wire, decoded work or chunk count exceeds the configured budget.
     Limit,
-    /// The caller's destination cannot hold the declared decoded chunk.
+    /// The caller's destination or scratch cannot hold the required bytes.
     Capacity,
     /// The masked CRC32C does not match the decoded chunk.
     Checksum,

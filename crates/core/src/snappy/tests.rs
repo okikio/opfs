@@ -5,7 +5,7 @@ use std::vec;
 use super::*;
 
 const WIRE: &[u8] = include_bytes!("../../tests/fixtures/snappy/libsnappy.sz");
-const IDENTIFIER: &[u8] = b"\xff\x06\x00\x00sNaPpY";
+const IDENTIFIER: &[u8] = STREAM_IDENTIFIER;
 const STORED: &[u8] = b"\x01\x0d\x00\x00\xe5\xb0\x8a\xc7123456789";
 
 #[test]
@@ -265,6 +265,159 @@ fn snappy_repeat_copies_match_a_history_oracle_across_tails_and_alignments() {
                 assert!(output[..alignment].iter().all(|&byte| byte == 0xa5));
                 assert!(output[end..].iter().all(|&byte| byte == 0xa5));
             }
+        }
+    }
+}
+
+#[test]
+fn snappy_writer_matches_libsnappy_and_stored_wire() {
+    let plain = b"opfs".repeat(CHUNK_BYTES / 4);
+    let mut scratch = vec![0; CHUNK_BYTES];
+    let mut encoder = Encoder::new(&mut scratch);
+    let mut output = vec![0xa5; CHUNK_BYTES + 8];
+    assert_eq!(
+        write_chunk(&plain, &mut output, Some(&mut encoder)).unwrap(),
+        &WIRE[10..3098]
+    );
+    let stored = write_chunk(b"123456789", &mut output, None).unwrap();
+    assert_eq!(stored, STORED);
+    assert_eq!(output[CHUNK_BYTES + 7], 0xa5);
+
+    let mut empty = Writer::new(&[], WriteLimits::default()).unwrap();
+    assert_eq!(empty.next(&mut output, None), Ok(Some(IDENTIFIER)));
+    assert_eq!(empty.next(&mut [], None), Ok(None));
+}
+
+#[test]
+fn snappy_writer_retries_capacity_and_preserves_rejected_output() {
+    let mut output = [0xa5; 17];
+    let mut writer = Writer::new(
+        b"123456789",
+        WriteLimits {
+            plain_bytes: 9,
+            wire_bytes: 27,
+            chunks: 2,
+        },
+    )
+    .unwrap();
+    assert_eq!(writer.next(&mut output[..9], None), Err(Error::Capacity));
+    assert_eq!(output, [0xa5; 17]);
+    assert_eq!(writer.next(&mut output, None), Ok(Some(IDENTIFIER)));
+    output.fill(0xa5);
+    let mut short_storage = [0; 8];
+    let mut short = Encoder::new(&mut short_storage);
+    assert_eq!(writer.next(&mut output, Some(&mut short)), Err(Error::Capacity));
+    assert_eq!(writer.next(&mut output[..16], None), Err(Error::Capacity));
+    assert_eq!(output, [0xa5; 17]);
+    assert_eq!(writer.next(&mut output, None), Ok(Some(STORED)));
+    assert_eq!(writer.next(&mut [], None), Ok(None));
+
+    for limits in [
+        WriteLimits {
+            chunks: 1,
+            ..WriteLimits::default()
+        },
+        WriteLimits {
+            wire_bytes: 26,
+            ..WriteLimits::default()
+        },
+    ] {
+        let mut refused = Writer::new(b"123456789", limits).unwrap();
+        assert_eq!(refused.next(&mut output, None), Ok(Some(IDENTIFIER)));
+        output.fill(0xa5);
+        assert_eq!(refused.next(&mut output, None), Err(Error::Limit));
+        assert_eq!(output, [0xa5; 17]);
+        assert_eq!(refused.next(&mut output, None), Err(Error::Limit));
+    }
+    assert!(matches!(
+        Writer::new(
+            b"12",
+            WriteLimits {
+                plain_bytes: 1,
+                ..WriteLimits::default()
+            }
+        ),
+        Err(Error::Limit)
+    ));
+    assert_eq!(write_chunk(&[], &mut output, None), Err(Error::Size));
+    assert_eq!(
+        write_chunk(&vec![0; CHUNK_BYTES + 1], &mut output, None),
+        Err(Error::Size)
+    );
+}
+
+fn snappy_writer_cases() -> std::vec::Vec<(std::string::String, std::vec::Vec<u8>)> {
+    fn pattern(size: usize) -> std::vec::Vec<u8> {
+        (0..size).map(|index| b'a' + (index % 3) as u8).collect()
+    }
+
+    // Match the seed and corpus definitions in tests/fixtures/snappy/cases.ts.
+    fn noise(size: usize, mut seed: u32) -> std::vec::Vec<u8> {
+        (0..size)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                seed as u8
+            })
+            .collect()
+    }
+
+    let mut mixed = pattern(CHUNK_BYTES);
+    mixed.extend(noise(CHUNK_BYTES, 1029));
+    mixed.extend(b"123456789");
+    let mut cases = vec![("empty".into(), vec![]), ("mixed".into(), mixed)];
+    for size in [7, 8, 11, 64, 65, 67, 68, 127, 128, 255, 256, 65535, 65536, 65537] {
+        cases.push((std::format!("repeat-{size}"), pattern(size)));
+    }
+    for size in [59, 60, 61, 255, 256, 257, 8193] {
+        let mut plain = noise(size, 1091);
+        plain.resize(size + 2048, 0);
+        cases.push((std::format!("prefix-{size}"), plain));
+    }
+    cases
+}
+
+fn snappy_writer_wire(input: &[u8], fast: bool) -> std::vec::Vec<u8> {
+    let mut writer = Writer::new(input, WriteLimits::default()).unwrap();
+    let mut scratch = vec![0; CHUNK_BYTES];
+    let mut encoder = Encoder::new(&mut scratch);
+    let mut output = vec![0; CHUNK_BYTES + 8];
+    let mut wire = vec![];
+    while let Some(packet) = writer.next(&mut output, fast.then_some(&mut encoder)).unwrap() {
+        wire.extend_from_slice(packet);
+    }
+    wire
+}
+
+#[test]
+fn snappy_writer_preserves_plaintext_across_literal_copy_and_chunk_boundaries() {
+    for (name, plain) in snappy_writer_cases() {
+        for fast in [false, true] {
+            let wire = snappy_writer_wire(&plain, fast);
+            let mut frame = Frame::new(&wire, Limits::default()).unwrap();
+            let mut scratch = vec![0; CHUNK_BYTES];
+            let mut expected = plain.chunks(CHUNK_BYTES);
+            while let Some(chunk) = frame.next(&mut scratch).unwrap() {
+                assert_eq!(Some(chunk.bytes), expected.next(), "{name}");
+            }
+            assert_eq!(expected.next(), None, "{name}");
+        }
+    }
+}
+
+#[test]
+#[ignore = "external libsnappy and portable writer parity use the emitted packets"]
+fn snappy_writer_interop_payloads() {
+    use std::fmt::Write as _;
+    for (name, plain) in snappy_writer_cases() {
+        for (strategy, fast) in [("stored", false), ("fast", true)] {
+            let wire = snappy_writer_wire(&plain, fast);
+            let mut encoded = std::string::String::with_capacity(wire.len() * 2);
+            for byte in wire {
+                write!(&mut encoded, "{byte:02x}").unwrap();
+            }
+            std::println!("SNAPPY_WRITE {name} {strategy} {encoded}");
         }
     }
 }

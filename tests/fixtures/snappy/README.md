@@ -10,8 +10,11 @@ mkdir -p .tmp/snappy/write
 snappy_prefix="$(brew --prefix snappy)"
 cc -std=c17 -Wall -Wextra -Werror -O2 -I"$snappy_prefix/include" \
   tests/fixtures/snappy/read.c -L"$snappy_prefix/lib" -lsnappy -o .tmp/snappy/write/read
-node tests/fixtures/snappy/check-writer.ts "$PWD/.tmp/snappy/write/read"
+node tests/fixtures/snappy/check-writer.ts "$PWD/.tmp/snappy/write/read" --rust
 ```
+
+With `--rust`, the driver also obtains the Cargo writer's output, compares each complete frame with the TypeScript
+writer, and passes the Rust frames to libsnappy. Omit the flag for the TypeScript-only check.
 
 The corpus includes empty input, repeated patterns, noise, and sizes around raw literal, copy, and 64 KiB frame
 boundaries. The reference executable is used only for tests. The portable writer has no native runtime dependency.

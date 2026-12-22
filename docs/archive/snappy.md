@@ -73,6 +73,40 @@ plaintext read, `maxDecodedBytes` limits plaintext admitted for processing, and 
 bytes written. The identifier alone represents empty input. See the
 [libsnappy check](../../tests/fixtures/snappy/README.md) to reproduce the independent writer verification.
 
+## Write a Snappy frame from Cargo
+
+`opfs_core::snappy::Writer` borrows a plaintext slice. The caller supplies the destination for each packet and can reuse
+it after consuming the returned bytes. An `Encoder` borrows compression scratch and retains an 8 KiB match table. Pass
+`None` to write stored packets without that scratch. Both strategies match the TypeScript writer's wire bytes.
+
+```rust
+use opfs_core::snappy::{Encoder, Error, WriteLimits, Writer};
+
+pub fn write_frame(
+    input: &[u8],
+    scratch: &mut [u8],
+    packet: &mut [u8],
+    mut emit: impl FnMut(&[u8]),
+) -> Result<(), Error> {
+    let mut writer = Writer::new(input, WriteLimits::default())?;
+    let mut fast = Encoder::new(scratch);
+    while let Some(bytes) = writer.next(packet, Some(&mut fast))? {
+        emit(bytes);
+    }
+    Ok(())
+}
+```
+
+Reuse up to 64 KiB of compression scratch and a 64 KiB plus eight-byte packet destination. Short destinations or
+compression scratch can return `Error::Capacity` without advancing the cursor or changing the packet destination.
+`WriteLimits` counts plaintext, wire bytes, and packets including the identifier. Callers that already own stream
+chunking can emit `STREAM_IDENTIFIER` and then call `write_chunk` on each nonempty plaintext chunk. Count aggregate work
+in the caller when using that packet API.
+
+The same writer runs without heap allocation in scalar Cargo and WASI Preview 1 builds. Native NEON and SSE2 builds and
+Wasm SIMD builds use the existing vector prefix comparison to search for the end of a repeated sequence. The checksum
+follows the target's CRC32C feature selection described above.
+
 ## Use the Rust chunk decoder from TypeScript
 
 Pass a native backend to `readSnappy` to decode and verify each data chunk in Rust. The TypeScript reader still owns the

@@ -1615,7 +1615,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["cargo_scalar", "wasi_host"],
     component: true,
     scope:
-      "The allocation-free Cargo cursor verifies chunks from libsnappy and a stored CRC32C oracle. It checks raw copy widths, exact limits, truncation, retries and optional framing on native and WASI Preview 1.",
+      "Allocation-free Cargo cursors read and write Snappy frames on native and WASI Preview 1. Tests compare libsnappy and stored wire bytes, check copy widths and frame boundaries, and verify limits and retryable capacity refusals.",
     commands: [
       ["cargo", "test", "--locked", "-p", "opfs-core", "--no-default-features", "snappy"],
       ["node", "tools/catalog/wasi.ts", "-", "snappy"],
@@ -1688,7 +1688,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["native_simd", "native_simd_threads"],
     component: true,
     scope:
-      "Cargo checks short repeating copies with an independent byte-history oracle across offsets and tails, and CRC32C with a bitwise oracle. Native builds use NEON or SSE2 for supported repeats and hardware CRC32C when the target enables it.",
+      "Cargo checks short repeating copies against an independent byte-history oracle, CRC32C against a bitwise oracle, and the bounded writer against libsnappy and stored wire bytes. NEON or SSE2 accelerate prefix comparison when available.",
     commands: [
       ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "threads,native-simd", "snappy"],
     ],
@@ -1699,7 +1699,7 @@ export const proofs: readonly ProofType[] = [
     lanes: ["wasi_host"],
     component: true,
     scope:
-      "WASI Preview 1 checks bounded Snappy raw and framed reads with Wasm SIMD repeat copies and the portable CRC32C checksum against independent byte and bitwise oracles.",
+      "WASI Preview 1 checks bounded Snappy reads and writes with Wasm SIMD repeat copies and prefix comparison. It tests known wire bytes, capacity retries and the portable CRC32C against independent oracles.",
     commands: [["node", "tools/catalog/wasi.ts", "-", "snappy"]],
     env: { RUSTFLAGS: "-C target-feature=+simd128" },
   },
