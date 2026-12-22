@@ -1669,6 +1669,22 @@ export const proofs: readonly ProofType[] = [
     ]],
   },
   {
+    id: "snappy-framed-installed-npm",
+    records: ["codec-snappy-framed", "compression-snappy"],
+    lanes: [
+      "ts_direct",
+      "wasm_inline_simd0_workers0_threads0",
+      "wasm_inline_simd1_workers0_threads0",
+      "wasm_gzip_simd0_workers0_threads0",
+      "wasm_gzip_simd1_workers0_threads0",
+      ...wasm(["simd0_workers1_threads1", "simd1_workers1_threads1"]),
+    ],
+    component: true,
+    scope:
+      "A clean npm installation reads and writes independent libsnappy packets on Node, Deno and Bun. The shared Wasm cases exercise two Workers with raw, inline and gzip scalar/SIMD artifacts and verify retirement after a CRC refusal.",
+    commands: [["mise", "run", "check:package"]],
+  },
+  {
     id: "snappy-framed-native-threads",
     records: ["codec-snappy-framed", "compression-snappy"],
     lanes: ["native_threads", "native_simd_threads", "c_abi", "napi_rs"],

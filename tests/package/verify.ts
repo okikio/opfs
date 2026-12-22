@@ -43,6 +43,17 @@ try {
   });
   await command("bun", ["test", "./runtime"], { cwd: consumer });
 
+  // These consumers need file access to compile the Wasm exported as a raw package asset.
+  await command("node", ["--test", "./workers"], { cwd: consumer });
+  await command(
+    "deno",
+    ["test", "--no-check", "--no-config", "--node-modules-dir=manual", "--allow-read", "./workers"],
+    {
+      cwd: consumer,
+    },
+  );
+  await command("bun", ["test", "./workers"], { cwd: consumer });
+
   await command("node", ["native.mjs"], { cwd: consumer });
   await command("deno", [
     "run",

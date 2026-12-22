@@ -32,6 +32,7 @@ published package includes this guide.
 | `fixtures/{archive,content,crypto,dataset,image,messaging,provider}.ts` | Selects the existing independent producer bytes and expected values. Arrow and BAM retain their exact corpus extent and SHA-256 admission.      |
 | `exports.json`                                                          | Records the reviewed public subpaths and symbols. `build:exports` owns changes to this record.                                                  |
 | `consumer/runtime/`                                                     | Native `.test.mjs` scenarios grouped by archive, content, crypto, dataset, filesystem, image, messaging and provider responsibility.            |
+| `consumer/workers/`                                                     | Dedicated Workers read and write independent Snappy packets with the installed raw and embedded shared Wasm assets.                             |
 | `consumer/bytes.mjs`                                                    | Deterministic read-only inputs and exact byte comparisons, independent of candidate codecs.                                                     |
 | `consumer/finish.mjs`                                                   | Reverse-order release that preserves the primary failure and all cleanup failures.                                                              |
 | `consumer/native.mjs`                                                   | Actual host filesystem operations through the installed Node, Deno and Bun adapters.                                                            |
@@ -54,6 +55,15 @@ The runtime runners discover files directly:
 node --test --test-concurrency=1 runtime
 deno test --no-check --no-config --node-modules-dir=manual runtime
 bun test ./runtime
+```
+
+Run the installed Worker cases from the same temporary install. Deno needs read permission to open the raw Wasm files
+resolved through the package exports.
+
+```sh
+node --test ./workers
+deno test --no-check --no-config --node-modules-dir=manual --allow-read ./workers
+bun test ./workers
 ```
 
 Each case keeps its state transitions together. The memory filesystem, active writable handle, TAR view and CPIO view
