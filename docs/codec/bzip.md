@@ -29,6 +29,24 @@ Both promises are observed. A block checksum can pass while the later combined c
 the operation as complete only when `finished` resolves with `status: "complete"` and `integrity: "checksum-verified"`.
 These CRCs detect corruption; they do not authenticate a publisher, filename or archive.
 
+## Read a member in Cargo
+
+With the `alloc` feature, `opfs_core::bzip::stream::Decoder` reads the same single-member profile through caller-owned
+input and output spans. It retains a bounded bit window, selectors, Huffman tables and one transformed block.
+
+- Advance the source by `Step::read`. Keep the unconsumed suffix and its final flag when a call pauses.
+- On `Need::Block { bytes }`, the block CRC has passed. The receipt gives the expanded size before any plaintext from
+  that block is written. A caller can stop at this point if a shared output policy would refuse the whole block.
+- On `Need::Output`, consume `Step::written` bytes and supply another output span. Provide fresh input only when
+  `Need::Input` reports that the offered span was consumed. `Need::Yield` is a work checkpoint.
+- Treat `Need::Done` as the completion receipt. It requires a matching combined CRC, zero terminal padding and physical
+  EOF. A later footer error can follow bytes from earlier verified blocks.
+
+Source, decoded-work, output, transformed block size, memory, block count and CPU-step limits are cumulative where
+applicable. The Rust memory limit covers logical decoder workspace. The caller manages I/O and output lifetime. The
+Cargo tests also run under WASI Preview 1. The JavaScript entry point continues to own its stream framing, including
+when it delegates block work to a native kernel.
+
 ## A verified prefix still decodes its complete block
 
 The stream releases bytes only after their complete block CRC passes. It does not buffer all expanded block output.

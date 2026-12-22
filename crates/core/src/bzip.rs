@@ -17,9 +17,12 @@
 //! stopped. So the steps, the decoded bytes, the yields and the first error are the same on every backend.
 //!
 //! The kernel does not check a cancellation signal; the caller checks it each time the kernel returns.
+//! [stream] owns complete member framing for Rust callers.
 
 use alloc::vec;
 use alloc::vec::Vec;
+
+pub mod stream;
 
 /// The first status of a block error: error `e` is reported as `ERROR_BASE - e`. It matches `BZIP_STATUS_BASE` in
 /// `src/native/types.ts`.
@@ -118,7 +121,7 @@ impl Counters {
         if self.yield_on {
             return true;
         }
-        self.next_yield = self.steps + 4096;
+        self.next_yield = self.steps.saturating_add(4096);
         false
     }
 }
@@ -134,12 +137,15 @@ struct Tree {
 }
 
 impl Tree {
-    /// Builds the table. The caller has already checked the lengths with the TypeScript `tree()`.
-    fn new(lengths: &[u8]) -> Self {
+    /// Build a bounded canonical table, rejecting lengths that overfill the available codes.
+    fn new(lengths: &[u8]) -> Option<Self> {
         let mut counts = [0u16; 21];
         let mut width = 0;
         for &length in lengths {
-            let length = usize::from(length).min(20);
+            if !(1..=20).contains(&length) {
+                return None;
+            }
+            let length = usize::from(length);
             counts[length] += 1;
             width = width.max(length);
         }
@@ -147,11 +153,16 @@ impl Tree {
         let mut starts = [0u16; 21];
         let mut code = 0u32;
         let mut used = 0u16;
+        let mut left = 1i32;
         for length in 1..=20 {
+            left = left * 2 - i32::from(counts[length]);
+            if left < 0 {
+                return None;
+            }
             code = (code + u32::from(counts[length - 1])) * 2;
             first[length] = code;
             starts[length] = used;
-            used = used.wrapping_add(counts[length]);
+            used += counts[length];
         }
         let mut symbols = vec![0u16; lengths.len()];
         let mut at = 0;
@@ -163,13 +174,13 @@ impl Tree {
                 }
             }
         }
-        Self {
+        Some(Self {
             counts,
             first,
             starts,
             symbols,
             width,
-        }
+        })
     }
 }
 
@@ -291,14 +302,25 @@ impl Bzip {
     /// Returns `false` when the shapes do not agree.
     pub fn start(&mut self, alphabet: &[u8], selectors: &[u8], lengths: &[u8], trees: usize, origin: u32) -> bool {
         let symbols = alphabet.len() + 2;
-        if alphabet.is_empty() || trees == 0 || lengths.len() != symbols * trees {
+        if alphabet.is_empty()
+            || alphabet.len() > 256
+            || !(1..=6).contains(&trees)
+            || selectors.is_empty()
+            || selectors.len() > 32767
+            || lengths.len() != symbols * trees
+        {
             return false;
         }
         if selectors.iter().any(|&selector| usize::from(selector) >= trees) {
             return false;
         }
-        self.trees = lengths.chunks_exact(symbols).map(Tree::new).collect();
-        self.selectors = selectors.to_vec();
+        let Some(tables) = lengths.chunks_exact(symbols).map(Tree::new).collect() else {
+            return false;
+        };
+        self.trees = tables;
+        self.selectors.clear();
+        self.selectors.reserve_exact(selectors.len());
+        self.selectors.extend_from_slice(selectors);
         self.mtf = [0; 256];
         self.mtf[..alphabet.len()].copy_from_slice(alphabet);
         self.frequencies = [0; 256];

@@ -65,6 +65,11 @@ and a write confirmed.
 | XAR                                                                | Restricted TypeScript covers bounded zlib TOCs and compressed members, including input and output beyond 64 KiB.   | Cargo and foreign delivery qualification remain open.                                                                                 |
 | CPIO, ARJ, LHA, ISO9660, UDF, WIM and numeric/dataset formats      | Restricted TypeScript has scoped checks for each registered profile.                                               | Follow the mapped operation and oracle for each Cargo port.                                                                           |
 
+Cargo and WASI now decode the selected single-member BZip2 profile through bounded input and output spans. The reader
+publishes plaintext after block CRC verification and checks the combined CRC, zero padding and physical EOF before
+successful completion. Whole-member C ABI, Node-API, private and shared Wasm bindings, and native optimization still
+need their own implementation and evidence.
+
 The gzip reader also works without a host decompression stream. Its restricted TypeScript proof covers a single member
 with optional headers and checks CRC32 and ISIZE at EOF. The ar proof uses an independently produced package with a
 nested `control.tar.gz`. Concatenated gzip has separate evidence for restricted TypeScript, Cargo, WASI, C ABI,

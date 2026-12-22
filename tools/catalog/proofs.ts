@@ -1145,6 +1145,18 @@ export const proofs: readonly ProofType[] = [
     "Selected BZip2 stream framing and resumable block integrity.",
     "tests/codec/bzip.test.ts",
   ),
+  {
+    id: "bzip2-stream-cargo",
+    records: ["compression-bzip2", "codec-bzip2"],
+    lanes: ["cargo_scalar", "wasi_host"],
+    component: true,
+    scope:
+      "Rust owns single-member non-randomized BZip2 framing, verifies each block before replay, and checks the combined CRC and physical EOF. Cargo and WASI tests exercise split input, high expansion, corruption, padding and work admission.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-core", "--features", "alloc", "bzip_stream"],
+      ["node", "tools/catalog/wasi.ts", "alloc", "bzip_stream"],
+    ],
+  },
   restricted(
     "lzma-ts",
     ["codec-lzma-alone"],
