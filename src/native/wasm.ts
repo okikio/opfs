@@ -64,6 +64,7 @@ import {
   lz4FrameOfferBytes,
   lz4FrameReceiptBytes,
   lz4FrameStep,
+  lz4MixedSequenceOfferBytes,
   lz4SequenceOffer,
   lz4SequenceOfferBytes,
   lz4WriteReceiptBytes,
@@ -175,6 +176,8 @@ interface ExportsType {
     grant: number,
     receipt: number,
   ): number;
+  opfs_lz4_mixed_sequence_open?: ExportsType["opfs_lz4_sequence_open"];
+  opfs_lz4_mixed_sequence_offer?: ExportsType["opfs_lz4_sequence_offer"];
   opfs_lz4_encode_open?(): number;
   opfs_lz4_encode_dictionary_open?(preset: number, length: number): number;
   opfs_lz4_encode_history?(
@@ -613,49 +616,58 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
 
   const openSequence = exports.opfs_lz4_sequence_open;
   const offerSequence = exports.opfs_lz4_sequence_offer;
-  const createLz4SequenceSession: CreateLz4SequenceSession | undefined = openSequence && offerSequence && ((limits) => {
-    live();
-    const handle = openSequence(...admitLz4Sequence(limits)) >>> 0;
-    const { shut } = state(handle, 0);
-    let closed = false;
-    const sequence: ReturnType<CreateLz4SequenceSession> = {
-      ...(dictionaryFor ? { dictionary: dictionaryFor(handle) } : {}),
-      offer(input, capacity, final, grant) {
-        live();
-        if (closed) throw new TypeError("The LZ4 sequence is closed.");
-        const bytes = admitLz4FrameStep(input, capacity, final);
-        const admitted = admitLz4Grant(grant);
-        return call([bytes], capacity + lz4SequenceOfferBytes, ([pointer], target) => {
-          const code = offerSequence(
-            handle,
-            pointer!,
-            bytes.length,
-            target,
-            capacity,
-            Number(final),
-            admitted,
-            target + capacity,
-          );
-          const memory = exports.memory.buffer;
-          const receipt = new Uint8Array(memory, target + capacity, lz4SequenceOfferBytes);
-          return lz4SequenceOffer(
-            code,
-            receipt,
-            bytes.length,
-            capacity,
-            (written) => new Uint8Array(memory, target, written).slice(),
-          );
-        });
-      },
-      [Symbol.dispose]() {
-        closed = true;
-        collected.unregister(sequence);
-        shut();
-      },
-    };
-    collected.register(sequence, handle, sequence);
-    return sequence;
-  });
+  const openMixedSequence = exports.opfs_lz4_mixed_sequence_open;
+  const offerMixedSequence = exports.opfs_lz4_mixed_sequence_offer;
+  const createLz4SequenceSession: CreateLz4SequenceSession | undefined =
+    ((openSequence && offerSequence) || (openMixedSequence && offerMixedSequence)) && ((limits) => {
+      const mixed = limits?.allowLegacy === true;
+      const open = mixed ? openMixedSequence : openSequence;
+      const offer = mixed ? offerMixedSequence : offerSequence;
+      if (!open || !offer) throw new TypeError("The backend does not support the requested LZ4 sequence profile.");
+      const receiptBytes = mixed ? lz4MixedSequenceOfferBytes : lz4SequenceOfferBytes;
+      live();
+      const handle = open(...admitLz4Sequence(limits)) >>> 0;
+      const { shut } = state(handle, 0);
+      let closed = false;
+      const sequence: ReturnType<CreateLz4SequenceSession> = {
+        ...(dictionaryFor ? { dictionary: dictionaryFor(handle) } : {}),
+        offer(input, capacity, final, grant) {
+          live();
+          if (closed) throw new TypeError("The LZ4 sequence is closed.");
+          const bytes = admitLz4FrameStep(input, capacity, final);
+          const admitted = admitLz4Grant(grant, mixed ? LZ4_LEGACY_BLOCK_BYTES : undefined);
+          return call([bytes], capacity + receiptBytes, ([pointer], target) => {
+            const code = offer(
+              handle,
+              pointer!,
+              bytes.length,
+              target,
+              capacity,
+              Number(final),
+              admitted,
+              target + capacity,
+            );
+            const memory = exports.memory.buffer;
+            const receipt = new Uint8Array(memory, target + capacity, receiptBytes);
+            return lz4SequenceOffer(
+              code,
+              receipt,
+              bytes.length,
+              capacity,
+              (written) => new Uint8Array(memory, target, written).slice(),
+              mixed,
+            );
+          });
+        },
+        [Symbol.dispose]() {
+          closed = true;
+          collected.unregister(sequence);
+          shut();
+        },
+      };
+      collected.register(sequence, handle, sequence);
+      return sequence;
+    });
 
   const openLz4BlockWriter = exports.opfs_lz4_encode_open;
   const encodeLz4Block = exports.opfs_lz4_encode;

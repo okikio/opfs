@@ -70,11 +70,13 @@ describe("legacy LZ4 members in a mixed sequence", () => {
     }
   });
 
-  it("leaves source ownership with the caller when native mixed framing is requested", () => {
+  it("releases source ownership when the requested mixed sequence backend is absent", async () => {
     const source = new Blob([literal]).stream();
-    expect(() => createLz4SequenceDecoder(source, { allowLegacy: true, sequenceBackend: "native" })).toThrow(
-      "Legacy members require the portable LZ4 sequence cursor.",
+    const decoder = createLz4SequenceDecoder(source, { allowLegacy: true, sequenceBackend: "native" });
+    await expect(new Response(decoder.stream).arrayBuffer()).rejects.toThrow(
+      "This backend has no native LZ4 sequence reader.",
     );
+    await expect(decoder.finished).rejects.toThrow("This backend has no native LZ4 sequence reader.");
     expect(source.locked).toBe(false);
   });
 });

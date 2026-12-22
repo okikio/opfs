@@ -17,4 +17,5 @@ export async function decode(input: ReadableStream<Uint8Array>): Promise<Uint8Ar
 ```
 
 Transfer Workers, ordinary shared-buffer Workers and Workers sharing Wasm linear memory can reuse their block lanes
-across legacy and modern members. The whole-sequence native JavaScript session requires modern or skippable members.
+across legacy and modern members. `sequenceBackend: "native"` can also read legacy members through Node-API and
+supported Wasm and C ABI builds. Use `lz4MixedSequence: true` when loading a C ABI library with `createFfiNative`.

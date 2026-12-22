@@ -185,6 +185,8 @@ fn admit(staging: &mut Vec<u8>, input: usize, capacity: usize) -> Result<(), i32
 
 /// Ten little-endian u32s describing a governed sequence step.
 pub const SEQUENCE_OFFER_BYTES: usize = 40;
+/// The sequence receipt with one trailing word counting complete legacy members.
+pub const MIXED_SEQUENCE_OFFER_BYTES: usize = SEQUENCE_OFFER_BYTES + size_of::<u32>();
 
 /// A governed sequence decoder with transactional foreign output staging.
 #[derive(Debug)]
@@ -193,6 +195,7 @@ pub struct StreamingSequence {
     staging: Vec<u8>,
     dictionary_requests: bool,
     started: bool,
+    mixed: bool,
 }
 
 impl Clone for StreamingSequence {
@@ -202,6 +205,7 @@ impl Clone for StreamingSequence {
             staging: self.staging.clone(),
             dictionary_requests: self.dictionary_requests,
             started: self.started,
+            mixed: self.mixed,
         }
     }
 }
@@ -211,10 +215,26 @@ impl StreamingSequence {
     /// # Errors
     /// Refuses an invalid block-size limit.
     pub fn new(input: u32, decoded: u32, block_bytes: u32, blocks: u32, frames: u32) -> Result<Self, i32> {
-        if !(1..=4 * 1024 * 1024).contains(&block_bytes) {
+        Self::open(input, decoded, block_bytes, blocks, frames, false)
+    }
+
+    /// Open a sequence that accepts legacy members and counts them separately.
+    /// # Errors
+    /// Refuses an invalid block-size limit.
+    pub fn new_mixed(input: u32, decoded: u32, block_bytes: u32, blocks: u32, frames: u32) -> Result<Self, i32> {
+        Self::open(input, decoded, block_bytes, blocks, frames, true)
+    }
+
+    fn open(input: u32, decoded: u32, block_bytes: u32, blocks: u32, frames: u32, mixed: bool) -> Result<Self, i32> {
+        let maximum = if mixed {
+            super::LEGACY_BLOCK_BYTES as u32
+        } else {
+            4 * 1024 * 1024
+        };
+        if !(1..=maximum).contains(&block_bytes) {
             return Err(-2);
         }
-        let sequence = SequenceDecoder::owned(SequenceLimits {
+        let limits = SequenceLimits {
             work: FrameLimits {
                 input_bytes: input as usize,
                 decoded_bytes: decoded as usize,
@@ -222,13 +242,24 @@ impl StreamingSequence {
                 blocks: blocks as usize,
             },
             frames: frames as usize,
-        });
+        };
+        let sequence = if mixed {
+            SequenceDecoder::owned_mixed(limits)
+        } else {
+            SequenceDecoder::owned(limits)
+        };
         Ok(Self {
             sequence,
             staging: Vec::new(),
             dictionary_requests: false,
             started: false,
+            mixed,
         })
+    }
+
+    /// Whether the handle accepts legacy members and returns their count.
+    pub const fn is_mixed(&self) -> bool {
+        self.mixed
     }
 
     /// Opt in to descriptor-level dictionary requests before the first call to offer.
@@ -263,6 +294,23 @@ impl StreamingSequence {
         final_input: bool,
         grant: Option<u32>,
     ) -> Result<(i32, [u8; SEQUENCE_OFFER_BYTES], &[u8]), i32> {
+        if self.mixed {
+            return Err(-2);
+        }
+        let (code, receipt, output) = self.offer_extended(input, capacity, final_input, grant)?;
+        Ok((code, *receipt.first_chunk().expect("modern receipt prefix"), output))
+    }
+
+    /// Publish a step with an extra receipt word for completed legacy members.
+    /// # Errors
+    /// Refuses an invalid span, wrong grant, exceeded limits or any failed member.
+    pub fn offer_extended(
+        &mut self,
+        input: &[u8],
+        capacity: u32,
+        final_input: bool,
+        grant: Option<u32>,
+    ) -> Result<(i32, [u8; MIXED_SEQUENCE_OFFER_BYTES], &[u8]), i32> {
         admit(&mut self.staging, input.len(), capacity as usize)?;
         self.started = true;
         let output = &mut self.staging[..capacity as usize];
@@ -295,8 +343,9 @@ impl StreamingSequence {
             progress.skipped_frames as u32,
             progress.skipped_bytes as u32,
             word,
+            progress.legacy_frames as u32,
         ];
-        let mut receipt = [0; SEQUENCE_OFFER_BYTES];
+        let mut receipt = [0; MIXED_SEQUENCE_OFFER_BYTES];
         for (chunk, word) in receipt.chunks_exact_mut(4).zip(words) {
             chunk.copy_from_slice(&word.to_le_bytes());
         }

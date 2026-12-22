@@ -178,6 +178,9 @@ export interface NodeAddon {
     provideDictionary?(offset: number, length: number, source?: ArrayBuffer): number;
     close(): void;
   };
+  createMixedLz4Sequence?(
+    ...limits: ReturnType<typeof admitLz4Sequence>
+  ): InstanceType<NonNullable<NodeAddon["Lz4Sequence"]>>;
   readonly Lz4Writer?: {
     new (...limits: ReturnType<typeof admitLz4Writer>): NodeLz4WriterType;
   };
@@ -552,33 +555,40 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   });
 
   const Sequence = addon.Lz4Sequence;
-  const createLz4SequenceSession: CreateLz4SequenceSession | undefined = Sequence && ((limits) => {
-    const sequence = new Sequence(...admitLz4Sequence(limits));
-    return {
-      ...(sequence.enableDictionaries && sequence.provideDictionary
-        ? {
-          dictionary: bindLz4Dictionary((op, bytes) => {
-            if (op === 0) return sequence.enableDictionaries!();
-            const input = bytes && toRequestBytes(bytes);
-            return sequence.provideDictionary!(input?.byteOffset ?? 0, input?.byteLength ?? 0, input?.buffer);
-          }),
-        }
-        : {}),
-      offer(input, capacity, final, grant) {
-        const bytes = admitLz4FrameStep(input, capacity, final);
-        admitLz4Grant(grant);
-        const owned = toRequestBytes(bytes);
-        const result = sequence.offer(owned.buffer, owned.byteOffset, owned.byteLength, capacity, final, grant);
-        return lz4SequenceOffer(result.status, result.receipt, bytes.length, capacity, (written) => {
-          if (written !== result.bytes.length) throw new TypeError("Invalid native LZ4 sequence output extent.");
-          return result.bytes;
-        });
-      },
-      [Symbol.dispose]() {
-        sequence.close();
-      },
-    };
-  });
+  const openMixedSequence = addon.createMixedLz4Sequence;
+  const createLz4SequenceSession: CreateLz4SequenceSession | undefined = (Sequence || openMixedSequence) &&
+    ((limits) => {
+      const mixed = limits?.allowLegacy === true;
+      const admittedLimits = admitLz4Sequence(limits);
+      const sequence = mixed
+        ? openMixedSequence?.call(addon, ...admittedLimits)
+        : Sequence && new Sequence(...admittedLimits);
+      if (!sequence) throw new TypeError("The addon does not support the requested LZ4 sequence profile.");
+      return {
+        ...(sequence.enableDictionaries && sequence.provideDictionary
+          ? {
+            dictionary: bindLz4Dictionary((op, bytes) => {
+              if (op === 0) return sequence.enableDictionaries!();
+              const input = bytes && toRequestBytes(bytes);
+              return sequence.provideDictionary!(input?.byteOffset ?? 0, input?.byteLength ?? 0, input?.buffer);
+            }),
+          }
+          : {}),
+        offer(input, capacity, final, grant) {
+          const bytes = admitLz4FrameStep(input, capacity, final);
+          admitLz4Grant(grant, mixed ? LZ4_LEGACY_BLOCK_BYTES : undefined);
+          const owned = toRequestBytes(bytes);
+          const result = sequence.offer(owned.buffer, owned.byteOffset, owned.byteLength, capacity, final, grant);
+          return lz4SequenceOffer(result.status, result.receipt, bytes.length, capacity, (written) => {
+            if (written !== result.bytes.length) throw new TypeError("Invalid native LZ4 sequence output extent.");
+            return result.bytes;
+          }, mixed);
+        },
+        [Symbol.dispose]() {
+          sequence.close();
+        },
+      };
+    });
 
   const Writer = addon.Lz4Writer;
   function bindLz4Writer(writer: NodeLz4WriterType): ReturnType<CreateLz4Writer> {

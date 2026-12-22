@@ -232,8 +232,7 @@ Set `allowLegacy: true` to admit legacy members with the TypeScript sequence cur
 recognized next magic word, or the Linux zero word. The sequence counts those members in `legacyFrames` and charges them
 to `maxFrames`, `maxBlocks`, and the same byte budgets as modern members. The default block ceiling rises to 8 MiB in
 this mode. Set `maxBlockBytes` explicitly to keep a lower decoded-block limit. A shared Wasm lane still reserves room
-for a legacy literal packet and retains a separate preset area for modern members. Native whole-sequence framing
-currently accepts modern and skippable members through the TypeScript bindings. In Cargo,
+for a legacy literal packet and retains a separate preset area for modern members. In Cargo,
 `opfs_core::lz4::SequenceDecoder::new_mixed` borrows scratch and `SequenceDecoder::owned_mixed` owns its scratch. Both
 report completed legacy frames in `legacy_frames`.
 
@@ -250,8 +249,9 @@ exposes `opfs_core::lz4::SequenceDecoder` for borrowed and owned scratch with ex
 ### Select the Rust sequence reader
 
 Set `sequenceBackend: "native"` and provide a native backend that exposes `createLz4SequenceSession`. Raw, inline and
-gzip-embedded private Wasm modules have the same sequence protocol. A C ABI consumer opts into the symbols by passing
-`{ lz4Sequence: true }` to `createFfiNative`. Node-API detects the sequence class when present.
+gzip-embedded private Wasm modules have the same sequence protocol. To admit legacy members, pass `allowLegacy: true`.
+Node-API and Wasm detect the mixed protocol separately. When opening a C ABI library with `createFfiNative`, pass
+`lz4MixedSequence: true` to load the mixed entry points and `lz4Sequence: true` if you also need modern-only sessions.
 
 ```ts
 import { createLz4SequenceDecoder } from "@okikio/opfs/codec/lz4";
@@ -259,7 +259,12 @@ import { createEmbeddedWasmNative } from "@okikio/opfs/native/embedded";
 
 export async function readWithWasm(input: ReadableStream<Uint8Array>): Promise<Uint8Array> {
   using native = await createEmbeddedWasmNative();
-  const reader = createLz4SequenceDecoder(input, { native, sequenceBackend: "native", maxFrames: 32 });
+  const reader = createLz4SequenceDecoder(input, {
+    native,
+    sequenceBackend: "native",
+    allowLegacy: true,
+    maxFrames: 32,
+  });
   const out = new Uint8Array(await new Response(reader.stream).arrayBuffer());
   if ((await reader.finished).status !== "complete") throw new Error("LZ4 decoding stopped before EOF.");
   return out;
@@ -286,6 +291,10 @@ receipt contains little-endian `uint32_t` values in this order:
 |   5–6 | Complete modern frames and modern frames with verified content checksums |
 |   7–8 | Complete skippable members and their payload bytes                       |
 |     9 | Exact decoded bytes requested when status is 3                           |
+
+For mixed sessions, use `opfs_lz4_mixed_sequence_open` and `opfs_lz4_mixed_sequence_offer` with the same arguments and a
+writable 44-byte receipt. Word 10 counts completed legacy members. Each offer entry point checks that the handle uses
+its receipt layout before writing to either span.
 
 Close the handle with `opfs_close` on completion or abandonment. An older backend can still use the portable sequence
 reader with its existing block kernels.
@@ -774,12 +783,13 @@ ledger grants the exact decoded extent of each block before the Worker expands i
 buffers. Cancellation, abort, a failed reply, or expiry of `replyTimeoutMs` retires that Worker and arena. Linked blocks
 decode in order so they can reference earlier plaintext.
 
-Use `createSharedLz4SequenceDecoder` with the same Worker service for streams that contain multiple modern or skippable
-members. It accepts `maxFrames` and reports cumulative counts on `finished`. Both shared readers accept the usual
-`dictionary(id)` resolver. The calling thread picks a preset after the Worker verifies the descriptor. The transport
-copies at most the last 64 KiB into the shared input span and waits for the Worker to copy it into decoder history
-before reusing the span. This transfer does not count as compressed source input. When a later member's resolver
-declines a required preset, output already returned for earlier members remains available and `finished` rejects.
+Use `createSharedLz4SequenceDecoder` with the same Worker service for streams that contain multiple modern, skippable or
+opt-in legacy members. It accepts `allowLegacy` and `maxFrames` and reports cumulative counts on `finished`. Both shared
+readers accept the usual `dictionary(id)` resolver. The calling thread picks a preset after the Worker verifies the
+descriptor. The transport copies at most the last 64 KiB into the shared input span and waits for the Worker to copy it
+into decoder history before reusing the span. This transfer does not count as compressed source input. When a later
+member's resolver declines a required preset, output already returned for earlier members remains available and
+`finished` rejects.
 
 ## Decode independent blocks with several Workers
 

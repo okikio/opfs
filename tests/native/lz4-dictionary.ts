@@ -62,6 +62,16 @@ export async function lz4NativeDictionaries(native: Native) {
   expect(ids).toEqual([fixture.id, undefined]);
   expect(await sequence.finished).toMatchObject({ frames: 2, verifiedFrames: 2, skippedFrames: 1 });
 
+  ids.length = 0;
+  const legacy = Uint8Array.of(2, 33, 76, 24, 2, 0, 0, 0, 16, 97);
+  const mixed = createLz4SequenceDecoder(
+    new Blob([legacy, decodeBase64(fixture.independent), legacy, skippable, decodeBase64(fixture.untagged)]).stream(),
+    { native, sequenceBackend: "native", allowLegacy: true, dictionary: resolve },
+  );
+  expect(await collect(mixed.stream)).toEqual(new Uint8Array([97, ...plain, 97, ...plain]));
+  expect(ids).toEqual([fixture.id, undefined]);
+  expect(await mixed.finished).toMatchObject({ frames: 2, verifiedFrames: 2, legacyFrames: 2, skippedFrames: 1 });
+
   const bad = decodeBase64(fixture.independent);
   const headerEnd = 7 + (bad[4]! & 8 ? 8 : 0) + 4;
   const headerOnlyLast = bad[headerEnd - 1]!;

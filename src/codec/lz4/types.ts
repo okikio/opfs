@@ -73,7 +73,7 @@ export interface Lz4DecoderType {
 export interface Lz4SequenceOptionsType extends Omit<Lz4OptionsType, "frameBackend"> {
   /** Select a whole-sequence native session. The default keeps the sequence cursor in TypeScript. */
   readonly sequenceBackend?: "portable" | "native";
-  /** Admit legacy members in the portable sequence cursor. Defaults to false. */
+  /** Admit legacy members and return separate legacy counts. Defaults to false. */
   readonly allowLegacy?: boolean;
   /** Total number of modern, skippable and admitted legacy frames. Defaults to 4096. */
   readonly maxFrames?: number;

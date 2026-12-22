@@ -1,7 +1,7 @@
 /** The same complete sequence and failure tests run through each foreign delivery. @module */
 import { readFile } from "node:fs/promises";
 import { expect } from "@std/expect";
-import { createFormatLedger, createLz4SequenceDecoder } from "#src/codec/lz4/mod.ts";
+import { createFormatLedger, createLegacyLz4Encoder, createLz4SequenceDecoder } from "#src/codec/lz4/mod.ts";
 import type { Native } from "#src/native/types.ts";
 import { expectBytes } from "#tests/harness/bytes.ts";
 import { lz4Frames } from "#tests/harness/lz4-frame.ts";
@@ -98,4 +98,57 @@ export async function lz4SequenceEquivalence(native: Native): Promise<void> {
   reader.releaseLock();
   expect(await decoder.finished).toMatchObject({ status: "cancelled", frames: 0, verifiedFrames: 0 });
   expect(source.locked).toBe(false);
+}
+
+/** Check that foreign grants can admit a full 8 MiB legacy block and resume the next member. */
+export async function lz4MixedSequenceEquivalence(native: Native): Promise<void> {
+  const open = native.createLz4SequenceSession;
+  if (!open) throw new Error("Expected a mixed LZ4 sequence backend.");
+  const plain = new Uint8Array(8 * 1024 * 1024).fill(97);
+  const writer = createLegacyLz4Encoder(new Blob([plain]).stream(), { maxInputChunkBytes: plain.length });
+  const legacy = new Uint8Array(await new Response(writer.stream).arrayBuffer());
+  await writer.finished;
+  const modern = Uint8Array.of(4, 34, 77, 24, 96, 64, 130, 1, 0, 0, 128, 98, 0, 0, 0, 0);
+  const skip = Uint8Array.of(95, 42, 77, 24, 1, 0, 0, 0, 99);
+  const tail = Uint8Array.of(2, 33, 76, 24, 2, 0, 0, 0, 16, 99);
+  const wire = join([legacy, modern, skip, tail]);
+  const limits = { allowLegacy: true, maxFrames: 4, maxSourceBytes: wire.length, maxDecodedBytes: plain.length + 2 };
+
+  using grant = open(limits);
+  const first = grant.offer(wire, 31, true);
+  expect(first).toMatchObject({ status: "admit", decodedBlockBytes: plain.length, decodedBytes: 0, legacyFrames: 0 });
+  expect(first.bytes.length).toBe(0);
+  expect(() => grant.offer(wire.subarray(first.read), 31, true, plain.length - 1)).toThrow("work");
+
+  const source = chunks(wire, 8191);
+  const decoder = createLz4SequenceDecoder(source, { ...limits, native, sequenceBackend: "native" });
+  const expected = join([plain, Uint8Array.of(98, 99)]);
+  expectBytes(new Uint8Array(await new Response(decoder.stream).arrayBuffer()), expected, "mixed native sequence");
+  expect(await decoder.finished).toMatchObject({
+    status: "complete",
+    frames: 1,
+    verifiedFrames: 0,
+    legacyFrames: 2,
+    skippedFrames: 1,
+    skippedBytes: 1,
+    blocks: 3,
+    work: { sourceBytes: wire.length, decodedBytes: expected.length, outputBytes: expected.length },
+  });
+  expect(source.locked).toBe(false);
+
+  const denied = chunks(wire, 8191);
+  const limited = createLz4SequenceDecoder(denied, {
+    ...limits,
+    native,
+    sequenceBackend: "native",
+    ledger: createFormatLedger({ maxDecodedBytes: plain.length - 1 }),
+  });
+  const reader = limited.stream.getReader();
+  try {
+    await expect(reader.read()).rejects.toMatchObject({ code: "budget-exceeded" });
+    await expect(limited.finished).rejects.toMatchObject({ code: "budget-exceeded" });
+    expect(denied.locked).toBe(false);
+  } finally {
+    reader.releaseLock();
+  }
 }

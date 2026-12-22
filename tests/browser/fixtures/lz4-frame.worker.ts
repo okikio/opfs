@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 
-import { createLz4Decoder } from "#src/codec/lz4/mod.ts";
+import { createLz4Decoder, createLz4SequenceDecoder, type Lz4SequenceResultType } from "#src/codec/lz4/mod.ts";
 import { createEmbeddedWasmNative, type WasmVariantType } from "#src/native/embedded.ts";
 import { createRawEmbeddedWasmNative } from "#src/native/embedded-raw.ts";
 import { createWasmNative } from "#src/native/wasm.ts";
@@ -11,9 +11,15 @@ export interface Lz4RequestType {
   readonly length: number;
   readonly variant: WasmVariantType | "typescript";
   readonly delivery: "raw" | "inline" | "gzip";
+  readonly mixed?: true;
 }
 
-async function decode(request: Lz4RequestType): Promise<Uint8Array<ArrayBuffer>> {
+interface DecodedType {
+  readonly output: Uint8Array<ArrayBuffer>;
+  readonly receipt?: Lz4SequenceResultType;
+}
+
+async function decode(request: Lz4RequestType): Promise<DecodedType> {
   const input = new Uint8Array(request.input);
   if (request.variant === "typescript") {
     const frame = createLz4Decoder(new Blob([input.slice()]).stream(), {
@@ -22,7 +28,7 @@ async function decode(request: Lz4RequestType): Promise<Uint8Array<ArrayBuffer>>
     });
     const output = new Uint8Array(await new Response(frame.stream).arrayBuffer());
     await frame.finished;
-    return output;
+    return { output };
   }
   const variant = request.variant;
   using native = request.delivery === "inline"
@@ -30,6 +36,17 @@ async function decode(request: Lz4RequestType): Promise<Uint8Array<ArrayBuffer>>
     : request.delivery === "gzip"
     ? await createEmbeddedWasmNative(variant)
     : await createWasmNative(await fetch(variant === "simd" ? "/src/native/opfs-simd.wasm" : "/src/native/opfs.wasm"));
+  if (request.mixed) {
+    const sequence = createLz4SequenceDecoder(new Blob([input.slice()]).stream(), {
+      native,
+      sequenceBackend: "native",
+      allowLegacy: true,
+      maxSourceBytes: input.length,
+      maxDecodedBytes: request.length,
+    });
+    const output = new Uint8Array(await new Response(sequence.stream).arrayBuffer());
+    return { output, receipt: await sequence.finished };
+  }
   if (!native.createLz4FrameDecoder) throw new TypeError("Missing native LZ4 frame reader.");
   using frame = native.createLz4FrameDecoder({
     maxSourceBytes: input.length,
@@ -47,7 +64,7 @@ async function decode(request: Lz4RequestType): Promise<Uint8Array<ArrayBuffer>>
     written += next.bytes.length;
     if (next.status === "done") {
       if (written !== request.length || read !== input.length) throw new Error("LZ4 frame completion was short.");
-      return output;
+      return { output };
     }
     if (!next.read && !next.bytes.length) throw new Error("LZ4 decoder did not advance.");
   }
@@ -55,12 +72,12 @@ async function decode(request: Lz4RequestType): Promise<Uint8Array<ArrayBuffer>>
 
 globalThis.addEventListener("message", async ({ data }: MessageEvent<Lz4RequestType>) => {
   try {
-    const output = await decode(data);
+    const { output, receipt } = await decode(data);
     if (data.output) {
       new Uint8Array(data.output).set(output);
-      globalThis.postMessage({ done: true });
+      globalThis.postMessage({ done: true, receipt });
     } else {
-      globalThis.postMessage({ output }, { transfer: [output.buffer] });
+      globalThis.postMessage({ output, receipt }, { transfer: [output.buffer] });
     }
   } catch (error) {
     globalThis.postMessage({ error: String(error) });

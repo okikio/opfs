@@ -95,12 +95,15 @@ export type ReadLz4FrameParallel = (
 /** Limits across every member of one foreign LZ4 sequence. */
 export interface Lz4SequenceLimitsType extends Lz4FrameLimitsType {
   readonly maxFrames?: number;
+  /** Admit legacy members and use receipts with a separate legacy frame count. */
+  readonly allowLegacy?: boolean;
 }
 
 /** Progress in one successful span and counts from complete sequence members. */
 export interface Lz4SequenceStepType extends Omit<Lz4FrameStepType, "header"> {
   readonly frames: number;
   readonly verifiedFrames: number;
+  readonly legacyFrames?: number;
   readonly skippedFrames: number;
   readonly skippedBytes: number;
 }
@@ -120,13 +123,14 @@ export interface Lz4SequenceSessionType extends Disposable {
 export type CreateLz4SequenceSession = (limits?: Lz4SequenceLimitsType) => Lz4SequenceSessionType;
 
 export const lz4SequenceOfferBytes = 40;
+export const lz4MixedSequenceOfferBytes = lz4SequenceOfferBytes + Uint32Array.BYTES_PER_ELEMENT;
 
 export function admitLz4Sequence(limits: Lz4SequenceLimitsType = {}) {
   const frames = limits.maxFrames ?? 4096;
   if (!Number.isInteger(frames) || frames < 0 || frames > 0xffff_ffff) {
     throw new RangeError("Invalid LZ4 sequence frame limit.");
   }
-  return [...admitLz4Frame(limits), frames] as const;
+  return [...admitLz4Frame(limits, limits.allowLegacy ? LZ4_LEGACY_BLOCK_BYTES : LZ4_BLOCK_MAXIMUM), frames] as const;
 }
 
 export const lz4FrameReceiptBytes = 32;
@@ -255,9 +259,12 @@ export function lz4SequenceOffer(
   input: number,
   capacity: number,
   output: (length: number) => Uint8Array,
+  mixed = false,
 ): Lz4SequenceOfferType {
   checkLz4Status(code);
-  if (receipt.length !== lz4SequenceOfferBytes) throw new TypeError("Invalid LZ4 sequence receipt.");
+  if (receipt.length !== (mixed ? lz4MixedSequenceOfferBytes : lz4SequenceOfferBytes)) {
+    throw new TypeError("Invalid LZ4 sequence receipt.");
+  }
   const view = new DataView(receipt.buffer, receipt.byteOffset, receipt.byteLength);
   const read = view.getUint32(0, true);
   const written = view.getUint32(4, true);
@@ -269,12 +276,13 @@ export function lz4SequenceOffer(
   const skippedFrames = view.getUint32(28, true);
   const skippedBytes = view.getUint32(32, true);
   const decodedBlockBytes = view.getUint32(36, true);
+  const legacyFrames = mixed ? view.getUint32(lz4SequenceOfferBytes, true) : undefined;
   const status = (["input", "output", "done", "admit", "dictionary", "dictionary"] as const)[code];
   if (
     status === undefined || read > input || written > capacity || written > decodedBytes ||
     verifiedBlocks > blocks || verifiedFrames > frames ||
     (status === "admit"
-      ? decodedBlockBytes > LZ4_BLOCK_MAXIMUM
+      ? decodedBlockBytes > (mixed ? LZ4_LEGACY_BLOCK_BYTES : LZ4_BLOCK_MAXIMUM)
       : status === "dictionary"
       ? code === 4 && decodedBlockBytes !== 0
       : decodedBlockBytes !== 0 || (status === "output" ? written !== capacity : read !== input))
@@ -289,6 +297,7 @@ export function lz4SequenceOffer(
     verifiedFrames,
     skippedFrames,
     skippedBytes,
+    ...(legacyFrames === undefined ? {} : { legacyFrames }),
   };
   if (status === "dictionary") {
     return { ...progress, status, ...(code === 5 ? { dictionaryId: decodedBlockBytes } : {}) };

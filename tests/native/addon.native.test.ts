@@ -6,7 +6,7 @@ import { expect } from "@std/expect";
 import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
 import { lz4DictionaryEquivalence, lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
 import { lz4NativeDictionaries } from "./lz4-dictionary.ts";
-import { lz4SequenceEquivalence } from "./lz4-sequence.ts";
+import { lz4MixedSequenceEquivalence, lz4SequenceEquivalence } from "./lz4-sequence.ts";
 import {
   lz4BufferedPresetEquivalence,
   lz4DictionaryWriteEquivalence,
@@ -67,6 +67,10 @@ describe("Node-API addon kernels", () => {
     } finally {
       raw.close();
     }
+  });
+
+  it("admits mixed LZ4 sequences through Node-API", async () => {
+    await lz4MixedSequenceEquivalence(createNodeNative(addon()));
   });
 
   it("writes linked frames in serial and native threaded bindings", async () => {

@@ -143,6 +143,8 @@ if (import.meta.main) {
         typeof exports.opfs_lz4_dictionary !== "function" ||
         typeof exports.opfs_lz4_sequence_open !== "function" ||
         typeof exports.opfs_lz4_sequence_offer !== "function" ||
+        typeof exports.opfs_lz4_mixed_sequence_open !== "function" ||
+        typeof exports.opfs_lz4_mixed_sequence_offer !== "function" ||
         typeof exports.opfs_lz4_encode_open !== "function" ||
         typeof exports.opfs_lz4_encode_span !== "function" ||
         typeof exports.opfs_lz4_encode_dictionary_span !== "function" ||

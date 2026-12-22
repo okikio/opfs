@@ -582,6 +582,50 @@ export const proofs: readonly ProofType[] = [
     env: { OPFS_NATIVE_DIR: undefined },
   },
   {
+    id: "lz4-mixed-sequence-native",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["c_abi", "napi_rs", ...wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"])],
+    component: true,
+    scope:
+      "Whole-sequence sessions admit an 8 MiB legacy block, preserve exact grants and separate counts, and resolve modern dictionary requests between legacy members. The C ABI test also checks old and mixed receipt widths.",
+    commands: [
+      ["cargo", "test", "--locked", "-p", "opfs-ffi", "lz4_sequence_ffi_checks_receipt_profile_before_writing"],
+      ["mise", "run", "build:native"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "tests/native/addon.native.test.ts",
+        "tests/native/ffi.native.test.ts",
+        "tests/native/lz4-frame.test.ts",
+      ],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
+    id: "lz4-mixed-sequence-worker-sessions",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: wasm([
+      "simd0_workers1_threads0",
+      "simd1_workers1_threads0",
+      "simd0_workers1_threads1",
+      "simd1_workers1_threads1",
+    ]),
+    component: true,
+    scope:
+      "Browser Workers own mixed Rust sequences in private Wasm using transfer or ordinary shared buffers, and in imported shared Wasm. The shared session admits a legacy block beyond the modern ceiling followed by a compressed modern member.",
+    commands: [[
+      "mise",
+      "run",
+      "test:browser",
+      "--",
+      "lz4-frame.spec.ts",
+      "shared-lz4-legacy.spec.ts",
+      "--grep",
+      "mixed LZ4",
+    ]],
+  },
+  {
     id: "lz4-mixed-sequence-ts",
     records: ["compression-lz4", "codec-lz4"],
     lanes: ["ts_direct"],

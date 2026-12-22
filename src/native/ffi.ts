@@ -70,6 +70,7 @@ import {
   lz4FrameOfferBytes,
   lz4FrameReceiptBytes,
   lz4FrameStep,
+  lz4MixedSequenceOfferBytes,
   lz4ParallelFrame,
   lz4ParallelWrite,
   lz4SequenceOffer,
@@ -232,6 +233,8 @@ export interface FfiSymbolsType {
     grant: number,
     receipt: Uint8Array,
   ): number;
+  opfs_lz4_mixed_sequence_open?: FfiSymbolsType["opfs_lz4_sequence_open"];
+  opfs_lz4_mixed_sequence_offer?: FfiSymbolsType["opfs_lz4_sequence_offer"];
   opfs_lz4_write_dictionary_open?(
     input: number,
     output: number,
@@ -417,6 +420,8 @@ function definitions(
     readonly lz4WriteParallel?: boolean;
     readonly lz4WriteDictionaryParallel?: boolean;
     readonly lz4Sequence?: boolean;
+    /** Load the mixed sequence entry points with the extended receipt. */
+    readonly lz4MixedSequence?: boolean;
     readonly lz4Write?: boolean;
     readonly lz4WriteDictionary?: boolean;
     readonly lz4WriteThreaded?: boolean;
@@ -498,6 +503,12 @@ function definitions(
         opfs_lz4_sequence_offer: shape([u32, pointer, u32, pointer, u32, u32, u32, pointer], i32),
       }
       : {}),
+    ...(options.lz4MixedSequence
+      ? {
+        opfs_lz4_mixed_sequence_open: shape([u32, u32, u32, u32, u32], u32),
+        opfs_lz4_mixed_sequence_offer: shape([u32, pointer, u32, pointer, u32, u32, u32, pointer], i32),
+      }
+      : {}),
     ...(options.lz4Write ? { opfs_lz4_write_open: shape([u32, u32, u32, u32, u32, u32], u32) } : {}),
     ...(options.lz4WriteDictionary
       ? { opfs_lz4_write_dictionary_open: shape([u32, u32, u32, u32, u32, u32, u32, pointer, u32, u32], u32) }
@@ -568,6 +579,8 @@ export function createFfiNative(
     readonly lz4WriteParallel?: boolean;
     readonly lz4WriteDictionaryParallel?: boolean;
     readonly lz4Sequence?: boolean;
+    /** Load the mixed sequence entry points with the extended receipt. */
+    readonly lz4MixedSequence?: boolean;
     readonly lz4Write?: boolean;
     readonly lz4WriteDictionary?: boolean;
     readonly lz4WriteThreaded?: boolean;
@@ -946,47 +959,56 @@ export function createFfiNative(
 
   const openSequence = symbols.opfs_lz4_sequence_open;
   const offerSequence = symbols.opfs_lz4_sequence_offer;
-  const createLz4SequenceSession: CreateLz4SequenceSession | undefined = openSequence && offerSequence && ((limits) => {
-    live();
-    const handle = openSequence(...admitLz4Sequence(limits));
-    const { shut } = state(handle, 0);
-    let closed = false;
-    const sequence: ReturnType<CreateLz4SequenceSession> = {
-      ...(dictionaryFor ? { dictionary: dictionaryFor(handle) } : {}),
-      offer(input, capacity, final, grant) {
-        live();
-        if (closed) throw new TypeError("The LZ4 sequence is closed.");
-        const bytes = admitLz4FrameStep(input, capacity, final);
-        const admitted = admitLz4Grant(grant);
-        const output = new Uint8Array(capacity);
-        const receipt = new Uint8Array(lz4SequenceOfferBytes);
-        const code = offerSequence(
-          handle,
-          toRequestBytes(bytes),
-          bytes.length,
-          output,
-          capacity,
-          Number(final),
-          admitted,
-          receipt,
-        );
-        return lz4SequenceOffer(
-          code,
-          receipt,
-          bytes.length,
-          capacity,
-          (written) => written === capacity ? output : output.slice(0, written),
-        );
-      },
-      [Symbol.dispose]() {
-        closed = true;
-        collected.unregister(sequence);
-        shut();
-      },
-    };
-    collected.register(sequence, handle, sequence);
-    return sequence;
-  });
+  const openMixedSequence = symbols.opfs_lz4_mixed_sequence_open;
+  const offerMixedSequence = symbols.opfs_lz4_mixed_sequence_offer;
+  const createLz4SequenceSession: CreateLz4SequenceSession | undefined =
+    ((openSequence && offerSequence) || (openMixedSequence && offerMixedSequence)) && ((limits) => {
+      const mixed = limits?.allowLegacy === true;
+      const open = mixed ? openMixedSequence : openSequence;
+      const offer = mixed ? offerMixedSequence : offerSequence;
+      if (!open || !offer) throw new TypeError("The backend does not support the requested LZ4 sequence profile.");
+      const receiptBytes = mixed ? lz4MixedSequenceOfferBytes : lz4SequenceOfferBytes;
+      live();
+      const handle = open(...admitLz4Sequence(limits));
+      const { shut } = state(handle, 0);
+      let closed = false;
+      const sequence: ReturnType<CreateLz4SequenceSession> = {
+        ...(dictionaryFor ? { dictionary: dictionaryFor(handle) } : {}),
+        offer(input, capacity, final, grant) {
+          live();
+          if (closed) throw new TypeError("The LZ4 sequence is closed.");
+          const bytes = admitLz4FrameStep(input, capacity, final);
+          const admitted = admitLz4Grant(grant, mixed ? LZ4_LEGACY_BLOCK_BYTES : undefined);
+          const output = new Uint8Array(capacity);
+          const receipt = new Uint8Array(receiptBytes);
+          const code = offer(
+            handle,
+            toRequestBytes(bytes),
+            bytes.length,
+            output,
+            capacity,
+            Number(final),
+            admitted,
+            receipt,
+          );
+          return lz4SequenceOffer(
+            code,
+            receipt,
+            bytes.length,
+            capacity,
+            (written) => written === capacity ? output : output.slice(0, written),
+            mixed,
+          );
+        },
+        [Symbol.dispose]() {
+          closed = true;
+          collected.unregister(sequence);
+          shut();
+        },
+      };
+      collected.register(sequence, handle, sequence);
+      return sequence;
+    });
 
   const openLz4Writer = symbols.opfs_lz4_write_open;
   const stepLz4Writer = symbols.opfs_lz4_write_step;

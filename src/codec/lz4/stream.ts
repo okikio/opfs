@@ -537,7 +537,7 @@ export function decodeLz4(
         maxDecodedBytes: options.maxDecodedBytes ?? 64 * 1024 * 1024,
         maxBlockBytes: blockMaximum,
         maxBlocks: blockCount,
-        ...(sequence ? { maxFrames: frameCount } : {}),
+        ...(sequence ? { maxFrames: frameCount, allowLegacy } : {}),
       }, { input: inputCapacity, output: outputChunk });
       if (options.dictionary) {
         if (!frame.dictionary) throw new TypeError("The native LZ4 decoder does not support dictionaries.");
@@ -577,12 +577,16 @@ export function decodeLz4(
       admission = next.status === "admit" ? next.decodedBlockBytes : undefined;
       if (next.status === "dictionary") nativeDictionaryId = next.dictionaryId;
       if ("frames" in next) {
+        const completedLegacy = next.legacyFrames ?? 0;
         if (
           !sequence || next.frames < frames || next.verifiedFrames < verifiedFrames ||
           next.skippedFrames < skippedFrames || next.skippedBytes < skippedBytes ||
-          next.frames + next.skippedFrames > frameCount || next.skippedBytes > ledger.inspect().sourceBytes
+          allowLegacy !== (next.legacyFrames !== undefined) || !Number.isInteger(completedLegacy) ||
+          completedLegacy < legacyFrames || next.frames + next.skippedFrames + completedLegacy > frameCount ||
+          next.skippedBytes > ledger.inspect().sourceBytes
         ) throw invalid("LZ4 native reader returned inconsistent sequence progress.");
         ({ frames, verifiedFrames, skippedFrames, skippedBytes } = next);
+        legacyFrames = completedLegacy;
       } else {
         if (sequence) throw invalid("LZ4 native reader returned a frame receipt for a sequence.");
         header ??= next.header && Object.freeze({

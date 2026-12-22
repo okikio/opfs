@@ -260,8 +260,23 @@ pub extern "C" fn opfs_lz4_sequence_open(input: u32, decoded: u32, block_bytes: 
     }
 }
 
-/// Run a governed LZ4 sequence step. Status 3 asks for exactly the decoded extent in the last
-/// receipt word. Supply u32::MAX when no grant is offered. Negative statuses leave both spans untouched.
+/// Open a reader for modern, skippable and legacy LZ4 members. Close a nonzero handle with opfs_close.
+#[unsafe(no_mangle)]
+pub extern "C" fn opfs_lz4_mixed_sequence_open(
+    input: u32,
+    decoded: u32,
+    block_bytes: u32,
+    blocks: u32,
+    frames: u32,
+) -> u32 {
+    match opfs_core::lz4::binding::StreamingSequence::new_mixed(input, decoded, block_bytes, blocks, frames) {
+        Ok(state) => STATES.with_borrow_mut(|table| table.open(State::Lz4Sequence(Box::new(state)))),
+        Err(_) => 0,
+    }
+}
+
+/// Run a governed LZ4 sequence step. Status 3 asks for exactly the decoded extent in
+/// receipt word 9 (zero-based). Supply u32::MAX when no grant is offered. Negative statuses leave both spans untouched.
 /// # Safety
 /// The immutable source, writable destination and writable 40-byte receipt must be valid disjoint ranges.
 /// The source can be null at zero length, and the destination can be null at zero capacity.
@@ -276,7 +291,67 @@ pub unsafe extern "C" fn opfs_lz4_sequence_offer(
     grant: u32,
     receipt: *mut u8,
 ) -> i32 {
-    use opfs_core::lz4::binding::{QUANTUM, SEQUENCE_OFFER_BYTES};
+    // SAFETY: the caller provides the spans and the receipt size required by this entry point.
+    unsafe {
+        lz4_sequence_offer(
+            handle,
+            (source, destination, receipt),
+            length,
+            capacity,
+            final_input,
+            grant,
+            false,
+        )
+    }
+}
+
+/// Run a governed LZ4 sequence step. Status 3 asks for exactly the decoded extent in
+/// receipt word 9 (zero-based). Supply u32::MAX when no grant is offered. Negative statuses leave both spans untouched.
+/// # Safety
+/// The immutable source, writable destination and writable 44-byte receipt must be valid disjoint ranges.
+/// The source can be null at zero length, and the destination can be null at zero capacity.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_mixed_sequence_offer(
+    handle: u32,
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    final_input: u32,
+    grant: u32,
+    receipt: *mut u8,
+) -> i32 {
+    // SAFETY: the caller provides the spans and the receipt size required by this entry point.
+    unsafe {
+        lz4_sequence_offer(
+            handle,
+            (source, destination, receipt),
+            length,
+            capacity,
+            final_input,
+            grant,
+            true,
+        )
+    }
+}
+
+/// Write only the receipt extent fixed by the caller's entry point after checking the handle's profile.
+unsafe fn lz4_sequence_offer(
+    handle: u32,
+    spans: (*const u8, *mut u8, *mut u8),
+    length: u32,
+    capacity: u32,
+    final_input: u32,
+    grant: u32,
+    mixed: bool,
+) -> i32 {
+    use opfs_core::lz4::binding::{MIXED_SEQUENCE_OFFER_BYTES, QUANTUM, SEQUENCE_OFFER_BYTES};
+    let (source, destination, receipt) = spans;
+    let receipt_bytes = if mixed {
+        MIXED_SEQUENCE_OFFER_BYTES
+    } else {
+        SEQUENCE_OFFER_BYTES
+    };
     if length as usize > QUANTUM
         || capacity as usize > QUANTUM
         || final_input > 1
@@ -292,14 +367,17 @@ pub unsafe extern "C" fn opfs_lz4_sequence_offer(
         let State::Lz4Sequence(sequence) = state else {
             return STALE;
         };
+        if sequence.is_mixed() != mixed {
+            return RANGE;
+        }
         let (status, info, output) =
-            match sequence.offer(bytes, capacity, final_input != 0, (grant != u32::MAX).then_some(grant)) {
+            match sequence.offer_extended(bytes, capacity, final_input != 0, (grant != u32::MAX).then_some(grant)) {
                 Ok(result) => result,
                 Err(code) => return code,
             };
         // SAFETY: the ABI requires an exclusive receipt and a disjoint destination of the stated size.
         unsafe {
-            core::ptr::copy_nonoverlapping(info.as_ptr(), receipt, SEQUENCE_OFFER_BYTES);
+            core::ptr::copy_nonoverlapping(info.as_ptr(), receipt, receipt_bytes);
             if !output.is_empty() {
                 core::ptr::copy_nonoverlapping(output.as_ptr(), destination, output.len());
             }

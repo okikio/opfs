@@ -5,7 +5,7 @@ import { expect } from "@std/expect";
 import { createFfiNative, type FfiHostType } from "#src/native/ffi.ts";
 import { lz4DictionaryEquivalence, lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
 import { lz4NativeDictionaries } from "./lz4-dictionary.ts";
-import { lz4SequenceEquivalence } from "./lz4-sequence.ts";
+import { lz4MixedSequenceEquivalence, lz4SequenceEquivalence } from "./lz4-sequence.ts";
 import {
   lz4BufferedPresetEquivalence,
   lz4DictionaryWriteEquivalence,
@@ -73,6 +73,7 @@ describe("C ABI kernels through this runtime's FFI", () => {
     using native = createFfiNative(library, await host(), {
       lz4FrameAdmission: true,
       lz4Sequence: true,
+      lz4MixedSequence: true,
       lz4Dictionary: true,
     });
     await lz4NativeDictionaries(native);
@@ -89,6 +90,12 @@ describe("C ABI kernels through this runtime's FFI", () => {
     expect(baseline.createLz4SequenceSession).toBeUndefined();
     using native = createFfiNative(library, runtime, { lz4Sequence: true });
     await lz4SequenceEquivalence(native);
+    expect(() => native.createLz4SequenceSession!({ allowLegacy: true })).toThrow("requested LZ4 sequence profile");
+  });
+
+  it("admits mixed LZ4 sequences through the opt-in C ABI symbols", async () => {
+    using native = createFfiNative(library, await host(), { lz4MixedSequence: true });
+    await lz4MixedSequenceEquivalence(native);
   });
 
   it("writes linked frames in serial and native threaded bindings", async () => {

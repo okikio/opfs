@@ -92,9 +92,6 @@ export function createLz4SequenceDecoder(
   source: ReadableStream<Uint8Array>,
   options: Lz4SequenceOptionsType = {},
 ): Lz4SequenceDecoderType {
-  if (options.allowLegacy && options.sequenceBackend === "native") {
-    throw new TypeError("Legacy members require the portable LZ4 sequence cursor.");
-  }
   const native = options.native;
   const open: OpenLz4StreamType<Lz4SequenceOfferType> | undefined = options.sequenceBackend === "native"
     ? (limits) => {

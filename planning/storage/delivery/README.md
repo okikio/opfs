@@ -101,8 +101,8 @@ incremental whole-frame legacy sessions. C ABI and Node-API also read and write 
 threads. Legacy dedicated Workers read and write with transfer or ordinary shared buffers using TypeScript or private
 scalar and SIMD Wasm. Imported shared Wasm memory supports legacy block reader and writer pools and a single Worker that
 owns the entire Rust reader. Legacy sequence admission works in portable TypeScript, transfer and ordinary shared-buffer
-Workers, imported shared Wasm lanes, Cargo and scalar and SIMD WASI. Whole-sequence C ABI, Node-API and private or
-shared Wasm session bindings still need legacy member admission and receipt support.
+Workers, imported shared Wasm lanes, Cargo and scalar and SIMD WASI. Whole-sequence C ABI, Node-API and private and
+shared Wasm sessions admit the same legacy members under an explicit opt-in and count their completed frames separately.
 
 The first LZ4 writer produces interoperable modern frames with independent compressed or stored blocks, optional block
 and content checksums, and optional declared size. The portable TypeScript proof checks budgeted streaming and compares

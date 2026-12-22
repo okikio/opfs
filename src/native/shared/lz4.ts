@@ -19,6 +19,7 @@ import {
   lz4FrameOffer,
   lz4FrameOfferBytes,
   type Lz4FrameOfferType,
+  lz4MixedSequenceOfferBytes,
   lz4SequenceOffer,
   lz4SequenceOfferBytes,
   type Lz4SequenceOfferType,
@@ -34,6 +35,7 @@ import {
 
 const frameOperation = "opfs_lz4_frame_offer";
 const sequenceOperation = "opfs_lz4_sequence_offer";
+const mixedSequenceOperation = "opfs_lz4_mixed_sequence_offer";
 const kind = "lz4-read";
 const empty = new Uint8Array();
 
@@ -58,7 +60,17 @@ export interface SharedLz4SequenceOptionsType
 
 type ProfileType =
   | { readonly sequence?: false; readonly legacy?: true; readonly limits: ReturnType<typeof admitLz4Frame> }
-  | { readonly sequence: true; readonly legacy?: never; readonly limits: ReturnType<typeof admitLz4Sequence> };
+  | {
+    readonly sequence: true;
+    readonly legacy?: never;
+    readonly mixed: boolean;
+    readonly limits: ReturnType<typeof admitLz4Sequence>;
+  };
+
+/** Choose the ABI before allocating a lane with its protocol's receipt size. */
+function operationFor(profile: ProfileType) {
+  return profile.sequence ? (profile.mixed ? mixedSequenceOperation : sequenceOperation) : frameOperation;
+}
 
 type LaneType = SharedStreamLaneType & ProfileType & { readonly dictionaries?: true };
 
@@ -77,8 +89,10 @@ interface ExportsType {
   opfs_lz4_frame_open(...limits: ReturnType<typeof admitLz4Frame>): number;
   opfs_lz4_legacy_frame_open?(...limits: ReturnType<typeof admitLz4Frame>): number;
   opfs_lz4_sequence_open(...limits: ReturnType<typeof admitLz4Sequence>): number;
+  opfs_lz4_mixed_sequence_open?(...limits: ReturnType<typeof admitLz4Sequence>): number;
   opfs_lz4_frame_offer: Offer;
   opfs_lz4_sequence_offer: Offer;
+  opfs_lz4_mixed_sequence_offer?: Offer;
   opfs_lz4_dictionary?(handle: number, operation: number, source: number, length: number): number;
   opfs_close(handle: number): number;
 }
@@ -86,12 +100,12 @@ interface ExportsType {
 /** Serve one frame or sequence. The lane owns its stack, TLS, history and output until the session ends. */
 export function serveSharedLz4Worker(scope: SharedStreamScopeType): () => void {
   return serveSharedStream(scope, kind, (lane: LaneType) => {
-    const operation = lane.sequence ? sequenceOperation : frameOperation;
+    const operation = operationFor(lane);
     const wasm = openSharedLane(lane, operation) as unknown as ExportsType;
     const dictionary = wasm.opfs_lz4_dictionary;
     if (lane.dictionaries && !dictionary) throw new TypeError("The shared Wasm decoder has no dictionary protocol.");
     const handle = lane.sequence
-      ? wasm.opfs_lz4_sequence_open(...lane.limits)
+      ? (lane.mixed ? wasm.opfs_lz4_mixed_sequence_open?.(...lane.limits) : wasm.opfs_lz4_sequence_open(...lane.limits))
       : lane.legacy
       ? wasm.opfs_lz4_legacy_frame_open?.(...lane.limits)
       : wasm.opfs_lz4_frame_open(...lane.limits);
@@ -100,7 +114,8 @@ export function serveSharedLz4Worker(scope: SharedStreamScopeType): () => void {
       wasm.opfs_close(handle);
       throw new TypeError("The shared Wasm decoder could not enable LZ4 dictionaries.");
     }
-    const offer = wasm[operation];
+    // openSharedLane verifies that the selected step export is callable before opening the state.
+    const offer = wasm[operation]!;
     return {
       step({ length, capacity, final, grant }) {
         return offer(
@@ -110,7 +125,7 @@ export function serveSharedLz4Worker(scope: SharedStreamScopeType): () => void {
           lane.output,
           capacity,
           Number(final),
-          admitLz4Grant(grant, lane.legacy ? LZ4_LEGACY_BLOCK_BYTES : undefined),
+          admitLz4Grant(grant, lane.legacy || (lane.sequence && lane.mixed) ? LZ4_LEGACY_BLOCK_BYTES : undefined),
           lane.receipt,
         );
       },
@@ -171,22 +186,23 @@ export function createSharedLegacyLz4Decoder(
   );
 }
 
-/** Decode modern and skippable members in one dedicated Worker under cumulative limits. */
+/** Decode modern, skippable and opt-in legacy members in one dedicated Worker under cumulative limits. */
 export function createSharedLz4SequenceDecoder(
   source: ReadableStream<Uint8Array>,
   options: SharedLz4SequenceOptionsType,
 ): Lz4SequenceDecoderType {
+  const mixed = options.allowLegacy === true;
   return decodeLz4(
     source,
     options,
     openReader(
       options,
-      (limits) => ({ sequence: true, limits: admitLz4Sequence(limits) }),
-      lz4SequenceOfferBytes,
-      lz4SequenceOffer,
+      (limits) => ({ sequence: true, mixed, limits: admitLz4Sequence(limits) }),
+      mixed ? lz4MixedSequenceOfferBytes : lz4SequenceOfferBytes,
+      (code, receipt, input, capacity, copy) => lz4SequenceOffer(code, receipt, input, capacity, copy, mixed),
     ),
     undefined,
-    { maxFrames: options.maxFrames },
+    { maxFrames: options.maxFrames, allowLegacy: mixed },
   );
 }
 
@@ -215,7 +231,7 @@ function openReader<Result extends Lz4FrameOfferType | Lz4SequenceOfferType>(
       createWorker,
       replyTimeoutMs,
       () => {
-        const arena = createSharedArena(module, selected.sequence ? sequenceOperation : frameOperation);
+        const arena = createSharedArena(module, operationFor(selected));
         const input = dictionaries ? 65536 : capacity.input;
         return {
           ...createStreamLane(arena, input, capacity.output, receiptBytes),

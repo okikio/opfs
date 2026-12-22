@@ -1,5 +1,69 @@
 import { expect, test } from "@playwright/test";
+import type { Lz4SequenceResultType } from "../../src/codec/lz4/mod.ts";
 import type { Lz4RequestType } from "./fixtures/lz4-frame.worker.ts";
+
+test("mixed LZ4 whole-sequence sessions run in private Wasm Workers", async ({ page }) => {
+  await page.goto("/tests/browser/fixtures/xz.html");
+  const legacy = [2, 33, 76, 24, 2, 0, 0, 0, 16, 97];
+  const modern = [4, 34, 77, 24, 96, 64, 130, 2, 0, 0, 0, 16, 98, 0, 0, 0, 0];
+  const fixture = [...legacy, ...modern, ...legacy];
+  const results = await page.evaluate(async (fixture) => {
+    const wire = Uint8Array.from(fixture);
+    const results = [];
+    for (const variant of ["scalar", "simd"] as const) {
+      for (const delivery of ["raw", "inline", "gzip"] as const) {
+        for (const shared of [false, true]) {
+          const input = shared ? new SharedArrayBuffer(wire.length) : wire.slice().buffer;
+          const output = shared ? new SharedArrayBuffer(3) : undefined;
+          if (shared) new Uint8Array(input).set(wire);
+          const worker = new Worker("/tests/browser/fixtures/lz4-frame.worker.ts", { type: "module" });
+          try {
+            const reply = new Promise<{ output?: Uint8Array; receipt?: Lz4SequenceResultType; error?: string }>(
+              (resolve, reject) => {
+                worker.onmessage = ({ data }) => resolve(data);
+                worker.onerror = (event) => reject(new Error(event.message || "Could not load the LZ4 Worker."));
+              },
+            );
+            const job: Lz4RequestType = {
+              input,
+              variant,
+              delivery,
+              length: 3,
+              mixed: true,
+              ...(output ? { output } : {}),
+            };
+            worker.postMessage(job, shared ? [] : [input as ArrayBuffer]);
+            const received = await reply;
+            if (received.error) throw new Error(received.error);
+            const bytes = output ? new Uint8Array(output) : received.output;
+            results.push({
+              shared,
+              ownership: shared ? input.byteLength === wire.length : input.byteLength === 0,
+              bytes: bytes && Array.from(bytes),
+              frames: received.receipt?.frames,
+              legacyFrames: received.receipt?.legacyFrames,
+              sourceBytes: received.receipt?.work.sourceBytes,
+            });
+          } finally {
+            worker.terminate();
+          }
+        }
+      }
+    }
+    return results;
+  }, fixture);
+  expect(results).toHaveLength(12);
+  for (const result of results) {
+    expect(result).toEqual({
+      ...result,
+      ownership: true,
+      bytes: [97, 98, 97],
+      frames: 1,
+      legacyFrames: 2,
+      sourceBytes: fixture.length,
+    });
+  }
+});
 
 test("LZ4 frame readers agree across transfers and shared buffers", async ({ page }) => {
   await page.goto("/tests/browser/fixtures/xz.html");

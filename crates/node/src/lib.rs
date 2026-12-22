@@ -740,8 +740,18 @@ impl Lz4Sequence {
     /// Open with cumulative limits covering modern and skippable members.
     #[napi(constructor)]
     pub fn new(input: f64, decoded: f64, block_bytes: f64, blocks: f64, frames: f64) -> napi::Result<Self> {
+        Self::open(input, decoded, block_bytes, blocks, frames, false)
+    }
+
+    fn open(input: f64, decoded: f64, block_bytes: f64, blocks: f64, frames: f64, mixed: bool) -> napi::Result<Self> {
+        use opfs_core::lz4::binding::StreamingSequence;
+        let open = if mixed {
+            StreamingSequence::new_mixed
+        } else {
+            StreamingSequence::new
+        };
         let limits = || {
-            opfs_core::lz4::binding::StreamingSequence::new(
+            open(
                 native_u32(input)?,
                 native_u32(decoded)?,
                 native_u32(block_bytes)?,
@@ -770,14 +780,16 @@ impl Lz4Sequence {
             let span = buffer_extent(&source, offset, length)?;
             let capacity = native_u32(capacity)?;
             let grant = grant.map(native_u32).transpose()?;
-            let (status, receipt, bytes) = self
-                .inner
-                .as_mut()
-                .ok_or(-1)?
-                .offer(span, capacity, final_input, grant)?;
+            let state = self.inner.as_mut().ok_or(-1)?;
+            let receipt_bytes = if state.is_mixed() {
+                opfs_core::lz4::binding::MIXED_SEQUENCE_OFFER_BYTES
+            } else {
+                opfs_core::lz4::binding::SEQUENCE_OFFER_BYTES
+            };
+            let (status, receipt, bytes) = state.offer_extended(span, capacity, final_input, grant)?;
             Ok(Lz4FrameStep {
                 status,
-                receipt: Uint8Array::new(receipt.to_vec()),
+                receipt: Uint8Array::new(receipt[..receipt_bytes].to_vec()),
                 bytes: Uint8Array::new(bytes.to_vec()),
             })
         })();
@@ -817,6 +829,18 @@ impl Lz4Sequence {
     pub fn close(&mut self) {
         self.inner = None;
     }
+}
+
+/// Open one sequence that admits legacy members and reports their completion separately.
+#[napi]
+pub fn create_mixed_lz4_sequence(
+    input: f64,
+    decoded: f64,
+    block_bytes: f64,
+    blocks: f64,
+    frames: f64,
+) -> napi::Result<Lz4Sequence> {
+    Lz4Sequence::open(input, decoded, block_bytes, blocks, frames, true)
 }
 
 /// An independent modern LZ4 writer with disposed-state detection.
