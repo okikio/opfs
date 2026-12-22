@@ -248,3 +248,98 @@ test("shared LZ4 writing retires pending lanes and refuses work above the budget
   ]);
   expect(observed[0]!.opened).toBeGreaterThan(0);
 });
+
+for (const variant of ["scalar", "simd"] as const) {
+  for (const delivery of ["raw", "inline", "gzip"] as const) {
+    test(`shared ${variant} ${delivery} Wasm writer uses one immutable LZ4 dictionary`, async ({ page }) => {
+      await page.goto("/tests/browser/fixtures/xz.html");
+      const observed = await page.evaluate(async ({ variant, delivery }) => {
+        const { createLz4Encoder, createLz4Decoder } = await import(
+          "/src/codec/lz4/mod.ts" as string
+        ) as typeof import("../../src/codec/lz4/mod.ts");
+        const { compileEmbeddedSharedWasm, compileSharedWasm, createSharedParallelLz4Encoder } = await import(
+          "/src/native/shared.ts" as string
+        ) as typeof import("../../src/native/shared.ts");
+        const asset = variant === "simd" ? "opfs-simd.wasm" : "opfs.wasm";
+        const module = delivery === "raw"
+          ? await compileSharedWasm(await fetch(`/src/native/shared/${asset}`))
+          : await compileEmbeddedSharedWasm(variant, delivery);
+        const corpus: typeof import("../fixtures/lz4/dictionary.json")["default"] = await (
+          await fetch("/tests/fixtures/lz4/dictionary.json")
+        ).json();
+        const decode = (value: string) => Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+        const dictionary = decode(corpus.dictionary);
+        const sample = decode(corpus.plain);
+        const plain = Uint8Array.from({ length: 4 * 65536 + sample.length }, (_, i) => sample[i % sample.length]!);
+        const options = {
+          dictionary: { bytes: dictionary, id: 0 },
+          contentSize: plain.length,
+          maxInputChunkBytes: plain.length,
+        };
+        const baseline = createLz4Encoder(new Blob([plain]).stream(), options);
+        const expected = new Uint8Array(await new Response(baseline.stream).arrayBuffer());
+        type Lane = {
+          readonly memory: WebAssembly.Memory;
+          readonly input: number;
+          readonly output: number;
+          readonly scratch: number;
+          readonly preset: { readonly address: number; readonly bytes: number };
+        };
+        const lanes: Lane[] = [];
+        let retired = 0;
+        const writer = createSharedParallelLz4Encoder(new Blob([plain]).stream(), {
+          ...options,
+          module,
+          createWorker() {
+            const worker = new Worker("/tests/browser/fixtures/shared-lz4-write.worker.ts", { type: "module" });
+            return {
+              addEventListener: worker.addEventListener.bind(worker),
+              removeEventListener: worker.removeEventListener.bind(worker),
+              postMessage(message) {
+                const { lane } = message as { lane?: Lane };
+                if (lane) lanes.push(lane);
+                worker.postMessage(message);
+              },
+              terminate() {
+                retired++;
+                worker.terminate();
+              },
+            };
+          },
+        });
+        const packets = [];
+        for await (const part of writer.stream) packets.push(new Uint8Array(part));
+        const wire = new Uint8Array(await new Blob(packets).arrayBuffer());
+        const before = lanes[0]!;
+        const preset = new Uint8Array(before.memory.buffer, before.preset.address, before.preset.bytes);
+        const reader = createLz4Decoder(new Blob([wire]).stream(), { dictionary: () => dictionary });
+        const actual = new Uint8Array(await new Response(reader.stream).arrayBuffer());
+        return {
+          retired,
+          onePreset: lanes.length === 2 &&
+            lanes.every((lane) =>
+              lane.memory === before.memory && lane.preset.address === before.preset.address &&
+              lane.preset.bytes === dictionary.length &&
+              [lane.input, lane.output, lane.scratch].every((start) =>
+                start >= lane.preset.address + lane.preset.bytes || start + 65536 <= lane.preset.address
+              )
+            ),
+          intact: preset.every((value, i) => value === dictionary[i]),
+          parity: expected.length === wire.length && expected.every((value, i) => value === wire[i]),
+          exact: plain.length === actual.length && actual.every((value, i) => value === plain[i]),
+          blocks: (await writer.finished).compressedBlocks,
+          dictionaryId: (await reader.finished).header?.dictionaryId,
+        };
+      }, { variant, delivery });
+      expect(observed).toEqual({
+        retired: 2,
+        onePreset: true,
+        intact: true,
+        parity: true,
+        exact: true,
+        blocks: 5,
+        dictionaryId: 0,
+      });
+    });
+  }
+}

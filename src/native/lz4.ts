@@ -1,7 +1,7 @@
 /** Admission and receipt parsing shared by the LZ4 frame adapters. @module */
 import { isBytes, toView } from "../bytes.ts";
 import { blockError, LZ4_BLOCK_MAXIMUM } from "../codec/lz4/block.ts";
-import type { Lz4EncoderOptionsType, Lz4HeaderType } from "../codec/lz4/types.ts";
+import type { Lz4EncoderOptionsType, Lz4HeaderType, Lz4WriteDictionaryType } from "../codec/lz4/types.ts";
 import { FormatError } from "../format/error.ts";
 import { LZ4_STATUS_BASE } from "./types.ts";
 
@@ -365,6 +365,26 @@ export interface Lz4WriterSessionType extends Disposable {
 }
 
 export type CreateLz4Writer = (limits?: Lz4WriterLimitsType) => Lz4WriterSessionType;
+
+/** Open a writer that copies the preset before returning. Omit workers for serial encoding. */
+export type CreateLz4DictionaryWriter = (
+  limits: Lz4WriterLimitsType,
+  dictionary: Lz4WriteDictionaryType,
+  workers?: number,
+) => Lz4WriterSessionType;
+
+/** Encode the optional ID separately from the preset bytes. A present ID may be zero. */
+export function admitLz4DictionaryWriter(limits: Lz4WriterLimitsType, dictionary: Lz4WriteDictionaryType) {
+  const [input, output, block, blocks, flags, size] = admitLz4Writer(limits);
+  const id = dictionary.id;
+  if (id !== undefined && (!Number.isInteger(id) || id < 0 || id > 0xffffffff)) {
+    throw new RangeError("The LZ4 dictionary ID must be an unsigned 32-bit integer.");
+  }
+  return {
+    limits: [input, output, block, blocks, flags | (id === undefined ? 0 : 16), size, id ?? 0] as const,
+    bytes: lz4DictionarySuffix(dictionary.bytes),
+  };
+}
 
 /** Open an incremental frame writer with scoped native threads. Workers default to two. */
 export type CreateLz4ThreadedWriter = (limits?: Lz4WriterLimitsType, workers?: number) => Lz4WriterSessionType;

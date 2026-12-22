@@ -315,6 +315,45 @@ pub extern "C" fn opfs_lz4_write_open(
     }
 }
 
+/// Open an independent LZ4 writer with external history. Bit 4 flags a present Dict-ID, including zero.
+/// Use zero workers for the serial core module.
+/// Use the normal writer-step and close functions. Zero indicates an invalid request or failed allocation.
+/// # Safety
+/// The preset range must be valid immutable input for this call, at most 64 KiB. Null is valid at zero
+/// length. The writer copies the preset and does not retain this pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_write_dictionary_open(
+    source: u32,
+    output: u32,
+    block_bytes: u32,
+    blocks: u32,
+    flags: u32,
+    size: u32,
+    id: u32,
+    preset: *const u8,
+    length: u32,
+    workers: u32,
+) -> u32 {
+    use opfs_core::lz4::binding::{QUANTUM, StreamingEncoder, writer_dictionary};
+    if length as usize > QUANTUM {
+        return 0;
+    }
+    let Some(bytes) = input(preset, length as usize) else {
+        return 0;
+    };
+    let Ok((flags, dictionary)) = writer_dictionary(flags, id, bytes) else {
+        return 0;
+    };
+
+    if workers != 0 {
+        return 0;
+    }
+    match StreamingEncoder::with_dictionary(source, output, block_bytes, blocks, flags, size, dictionary) {
+        Ok(writer) => STATES.with_borrow_mut(|table| table.open(State::Lz4Writer(Box::new(writer)))),
+        Err(_) => 0,
+    }
+}
+
 /// Run one writer step. Negative statuses leave both writable ranges untouched.
 /// # Safety
 /// The immutable source, writable destination and writable 24-byte receipt must be valid disjoint ranges.
@@ -363,6 +402,26 @@ pub unsafe extern "C" fn opfs_lz4_write_step(
 /// Open scratch for successive independent block encodes. Close the handle with opfs_close.
 #[unsafe(no_mangle)]
 pub extern "C" fn opfs_lz4_encode_open() -> u32 {
+    open_lz4_block_writer(&[])
+}
+
+/// Open reusable LZ4 scratch and copy the independent block preset.
+/// # Safety
+/// Preset must point to immutable, initialized module memory for the call. Null is valid at zero length.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_encode_dictionary_open(preset: *const u8, length: u32) -> u32 {
+    if length as usize > opfs_core::lz4::binding::QUANTUM {
+        return 0;
+    }
+    input(preset, length as usize).map_or(0, open_lz4_block_writer)
+}
+
+fn open_lz4_block_writer(preset: &[u8]) -> u32 {
+    let mut history = Vec::new();
+    if history.try_reserve_exact(preset.len()).is_err() {
+        return 0;
+    }
+    history.extend_from_slice(preset);
     let mut positions = Vec::new();
     if positions.try_reserve_exact(opfs_core::lz4::MATCH_SLOTS).is_err() {
         return 0;
@@ -371,7 +430,7 @@ pub extern "C" fn opfs_lz4_encode_open() -> u32 {
     let Ok(positions) = positions.into_boxed_slice().try_into() else {
         return 0;
     };
-    STATES.with_borrow_mut(|table| table.open(State::Lz4BlockWriter(positions)))
+    STATES.with_borrow_mut(|table| table.open(State::Lz4BlockWriter { positions, history }))
 }
 
 /// Encode one LZ4 block. A positive result is the compressed length. Zero asks the caller to store the input.
@@ -393,11 +452,11 @@ pub unsafe extern "C" fn opfs_lz4_encode(
         return RANGE;
     }
     with_state(handle, |state| {
-        let State::Lz4BlockWriter(positions) = state else {
+        let State::Lz4BlockWriter { positions, history } = state else {
             return STALE;
         };
         // SAFETY: the caller owns the initialized byte ranges; the state owns disjoint match positions.
-        unsafe { encode_lz4_spans(source, length, destination, capacity, positions) }
+        unsafe { encode_lz4_spans(source, length, destination, capacity, positions, history) }
     })
 }
 
@@ -418,6 +477,37 @@ pub unsafe extern "C" fn opfs_lz4_encode_span(
     scratch: *mut u32,
     scratch_bytes: u32,
 ) -> i32 {
+    // SAFETY: the empty preset borrows no bytes and the other ranges retain their contracts.
+    unsafe {
+        opfs_lz4_encode_dictionary_span(
+            source,
+            length,
+            destination,
+            capacity,
+            scratch,
+            scratch_bytes,
+            std::ptr::null(),
+            0,
+        )
+    }
+}
+
+/// Encode an independent block using caller scratch and an immutable preset in shared Wasm memory.
+/// # Safety
+/// The source and preset are immutable initialized ranges. The destination and aligned scratch are
+/// initialized exclusive ranges, disjoint from each other and both immutable ranges for the call.
+/// An empty preset or destination may be null. Preset length is at most 64 KiB.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_encode_dictionary_span(
+    source: *const u8,
+    length: u32,
+    destination: *mut u8,
+    capacity: u32,
+    scratch: *mut u32,
+    scratch_bytes: u32,
+    preset: *const u8,
+    preset_len: u32,
+) -> i32 {
     use opfs_core::lz4::MATCH_SLOTS;
     if !valid_lz4_encode_spans(source, length, destination, capacity)
         || scratch.is_null()
@@ -425,14 +515,20 @@ pub unsafe extern "C" fn opfs_lz4_encode_span(
         || scratch_bytes as usize != size_of::<[u32; MATCH_SLOTS]>()
         || !disjoint(source.addr(), length, scratch.addr(), scratch_bytes)
         || !disjoint(destination.addr(), capacity, scratch.addr(), scratch_bytes)
+        || preset_len as usize > opfs_core::lz4::binding::QUANTUM
+        || !disjoint(preset.addr(), preset_len, destination.addr(), capacity)
+        || !disjoint(preset.addr(), preset_len, scratch.addr(), scratch_bytes)
     {
         return RANGE;
     }
+    let Some(history) = input(preset, preset_len as usize) else {
+        return RANGE;
+    };
     // SAFETY: the caller supplies an initialized aligned table, exclusive for this call.
-    // Numeric bounds above reject any overlap between the three borrowed ranges.
+    // Numeric bounds above reject overlap with each of the borrowed byte ranges.
     unsafe {
         let positions = &mut *scratch.cast::<[u32; MATCH_SLOTS]>();
-        encode_lz4_spans(source, length, destination, capacity, positions)
+        encode_lz4_spans(source, length, destination, capacity, positions, history)
     }
 }
 
@@ -461,6 +557,7 @@ unsafe fn encode_lz4_spans(
     destination: *mut u8,
     capacity: u32,
     positions: &mut [u32; opfs_core::lz4::MATCH_SLOTS],
+    history: &[u8],
 ) -> i32 {
     // SAFETY: the caller provides initialized, disjoint byte ranges that cannot alias positions.
     let bytes = unsafe { std::slice::from_raw_parts(source, length as usize) };
@@ -470,7 +567,7 @@ unsafe fn encode_lz4_spans(
         // SAFETY: the destination is non-null and only this call can access its initialized range.
         unsafe { std::slice::from_raw_parts_mut(destination, capacity as usize) }
     };
-    opfs_core::lz4::encode_block(bytes, output, positions).map_or(0, |written| written as i32)
+    opfs_core::lz4::encode_block_with_dictionary(bytes, output, positions, history).map_or(0, |written| written as i32)
 }
 
 /// Measures one LZ4 block at `ptr` that follows `history` bytes of earlier output, without writing it.

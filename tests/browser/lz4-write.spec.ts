@@ -213,72 +213,83 @@ for (const options of writeCases) {
   });
 }
 
-for (const transport of ["transfer", "shared"] as const) {
-  test(`portable LZ4 writer Workers install preset history once per ${transport} lane`, async ({ page }) => {
-    await page.goto("/tests/browser/fixtures/xz.html");
-    const result = await page.evaluate(async (transport) => {
-      const { createLz4Decoder, createLz4Encoder, createParallelLz4Encoder } = await import(
-        "/src/codec/lz4/mod.ts" as string
-      ) as typeof import("../../src/codec/lz4/mod.ts");
-      const corpus: typeof import("../fixtures/lz4/dictionary.json")["default"] = await (
-        await fetch("/tests/fixtures/lz4/dictionary.json")
-      ).json();
-      const decode = (value: string) => Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
-      const dictionary = decode(corpus.dictionary);
-      const sample = decode(corpus.plain);
-      const plain = Uint8Array.from({ length: 4 * 65536 + 900 }, (_, i) => sample[i % sample.length]!);
-      const options = {
-        dictionary: { bytes: dictionary, id: corpus.id },
-        contentSize: plain.length,
-        maxInputChunkBytes: plain.length,
-      };
-      const expected = createLz4Encoder(new Blob([plain]).stream(), options);
-      const baseline = new Uint8Array(await new Response(expected.stream).arrayBuffer());
-      const sent: number[] = [];
-      let retired = 0;
-      const writer = createParallelLz4Encoder(new Blob([plain]).stream(), {
-        ...options,
-        transport,
-        workers: 2,
-        createWorker() {
-          const worker = new Worker("/tests/browser/fixtures/lz4-write.worker.ts", { type: "module" });
-          return {
-            addEventListener: worker.addEventListener.bind(worker),
-            removeEventListener: worker.removeEventListener.bind(worker),
-            postMessage(message, transfer) {
-              const job = message as { history?: Uint8Array };
-              if (job.history) sent.push(job.history.length);
-              worker.postMessage(message, transfer ?? []);
-            },
-            terminate() {
-              retired++;
-              worker.terminate();
-            },
-          };
-        },
+const dictionaryWriters = [
+  { variant: "portable", delivery: "portable" },
+  ...(["scalar", "simd"] as const).flatMap((variant) =>
+    (["raw", "inline", "gzip"] as const).map((delivery) => ({ variant, delivery }))
+  ),
+] as const;
+for (const { variant, delivery } of dictionaryWriters) {
+  for (const transport of ["transfer", "shared"] as const) {
+    test(`LZ4 ${variant} ${delivery} Workers install preset history once per ${transport} lane`, async ({ page }) => {
+      await page.goto("/tests/browser/fixtures/xz.html");
+      const result = await page.evaluate(async ({ transport, variant, delivery }) => {
+        const { createLz4Decoder, createLz4Encoder, createParallelLz4Encoder } = await import(
+          "/src/codec/lz4/mod.ts" as string
+        ) as typeof import("../../src/codec/lz4/mod.ts");
+        const corpus: typeof import("../fixtures/lz4/dictionary.json")["default"] = await (
+          await fetch("/tests/fixtures/lz4/dictionary.json")
+        ).json();
+        const decode = (value: string) => Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+        const dictionary = decode(corpus.dictionary);
+        const sample = decode(corpus.plain);
+        const plain = Uint8Array.from({ length: 4 * 65536 + 900 }, (_, i) => sample[i % sample.length]!);
+        const options = {
+          dictionary: { bytes: dictionary, id: corpus.id },
+          contentSize: plain.length,
+          maxInputChunkBytes: plain.length,
+        };
+        const expected = createLz4Encoder(new Blob([plain]).stream(), options);
+        const baseline = new Uint8Array(await new Response(expected.stream).arrayBuffer());
+        const sent: number[] = [];
+        let retired = 0;
+        const writer = createParallelLz4Encoder(new Blob([plain]).stream(), {
+          ...options,
+          transport,
+          workers: 2,
+          createWorker() {
+            const worker = new Worker(
+              `/tests/browser/fixtures/lz4-write.worker.ts?variant=${variant}&delivery=${delivery}`,
+              { type: "module" },
+            );
+            return {
+              addEventListener: worker.addEventListener.bind(worker),
+              removeEventListener: worker.removeEventListener.bind(worker),
+              postMessage(message, transfer) {
+                const job = message as { history?: Uint8Array };
+                if (job.history) sent.push(job.history.length);
+                worker.postMessage(message, transfer ?? []);
+              },
+              terminate() {
+                retired++;
+                worker.terminate();
+              },
+            };
+          },
+        });
+        const wire = new Uint8Array(await new Response(writer.stream).arrayBuffer());
+        const reader = createLz4Decoder(new Blob([wire]).stream(), { dictionary: () => dictionary });
+        const restored = new Uint8Array(await new Response(reader.stream).arrayBuffer());
+        const receipt = await reader.finished;
+        return {
+          id: receipt.header?.dictionaryId,
+          expectedId: corpus.id,
+          retired,
+          sent,
+          historyLength: dictionary.length,
+          wireParity: wire.length === baseline.length && wire.every((byte, i) => byte === baseline[i]),
+          exact: restored.length === plain.length && restored.every((byte, i) => byte === plain[i]),
+          blocks: (await writer.finished).compressedBlocks,
+        };
+      }, { transport, variant, delivery });
+      expect(result).toMatchObject({
+        id: result.expectedId,
+        retired: 2,
+        sent: [result.historyLength, result.historyLength],
+        wireParity: true,
+        exact: true,
+        blocks: 5,
       });
-      const wire = new Uint8Array(await new Response(writer.stream).arrayBuffer());
-      const reader = createLz4Decoder(new Blob([wire]).stream(), { dictionary: () => dictionary });
-      const restored = new Uint8Array(await new Response(reader.stream).arrayBuffer());
-      const receipt = await reader.finished;
-      return {
-        id: receipt.header?.dictionaryId,
-        expectedId: corpus.id,
-        retired,
-        sent,
-        historyLength: dictionary.length,
-        wireParity: wire.length === baseline.length && wire.every((byte, i) => byte === baseline[i]),
-        exact: restored.length === plain.length && restored.every((byte, i) => byte === plain[i]),
-        blocks: (await writer.finished).compressedBlocks,
-      };
-    }, transport);
-    expect(result).toMatchObject({
-      id: result.expectedId,
-      retired: 2,
-      sent: [result.historyLength, result.historyLength],
-      wireParity: true,
-      exact: true,
-      blocks: 5,
     });
-  });
+  }
 }

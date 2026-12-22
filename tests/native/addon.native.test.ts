@@ -7,7 +7,12 @@ import { createNodeNative, type NodeAddon } from "#src/native/node.ts";
 import { lz4DictionaryEquivalence, lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
 import { lz4NativeDictionaries } from "./lz4-dictionary.ts";
 import { lz4SequenceEquivalence } from "./lz4-sequence.ts";
-import { lz4ParallelWriteEquivalence, lz4ThreadedWriteEquivalence, lz4WriteEquivalence } from "./lz4-write.ts";
+import {
+  lz4DictionaryWriteEquivalence,
+  lz4ParallelWriteEquivalence,
+  lz4ThreadedWriteEquivalence,
+  lz4WriteEquivalence,
+} from "./lz4-write.ts";
 import { equivalence } from "./kernels.ts";
 import {
   deflateEquivalence,
@@ -57,6 +62,13 @@ describe("Node-API addon kernels", () => {
     } finally {
       raw.close();
     }
+  });
+
+  it("writes dictionary frames in serial and native threaded bindings", async () => {
+    const native = createNodeNative(addon());
+    await lz4DictionaryWriteEquivalence(native);
+    await lz4DictionaryWriteEquivalence(native, 2);
+    await lz4DictionaryWriteEquivalence(native, 4);
   });
 
   it("writes native LZ4 frames and rejects raw shared memory spans", async () => {

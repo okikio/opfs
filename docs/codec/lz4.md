@@ -604,14 +604,25 @@ block. The frame still stores a block when its compressed packet would be larger
 unsigned value, including zero. Omit it if the decoder selects the preset out of band. A tagged frame requires the named
 dictionary even when a block was stored.
 
-The portable Worker writer accepts the same option with a Worker that calls `serveLz4EncodeWorker(globalThis)`. It
-copies the preset once to each active Worker in transfer or shared-buffer mode. A decoder uses the existing
-`dictionary(id)` resolver to supply the same bytes.
+The Worker writer copies the preset once to each active Worker in transfer or shared-buffer mode. Use
+`serveLz4EncodeWorker` with the portable matcher or a private Wasm initializer. With `createSharedParallelLz4Encoder`,
+every lane reads one immutable preset in the shared arena. A decoder uses the existing `dictionary(id)` resolver to
+supply the same bytes.
 
 In Rust, pass `EncodeDictionary { id, bytes }` to `FrameEncoder::new_with_dictionary` for borrowed scratch or
 `FrameEncoder::owned_with_dictionary` for owned scratch. Use `encode_frame_parallel_with_dictionary` for a complete
-buffer or `ParallelFrameEncoder::with_dictionary` for incremental native threads. The C ABI, Node-API and browser Wasm
-writers currently support dictionary-free encoding.
+buffer or `ParallelFrameEncoder::with_dictionary` for incremental native threads.
+
+Set `encoderBackend: "native"` with a compatible Node-API, C ABI, or private Wasm artifact to run the whole-frame writer
+in Rust. Enable `lz4WriteDictionary: true` when opening the C ABI library. Node-API and the thread-enabled C ABI also
+accept `nativeWorkers` with a preset. The private Wasm writer works serially. An older binary without dictionary entry
+points needs a rebuild before accepting these options.
+
+Direct C and Wasm callers open with
+`opfs_lz4_write_dictionary_open(sourceLimit, outputLimit, blockLimit, blocks, flags, size, id, preset, length, workers)`.
+Set bit 4 of `flags` to include the Dict-ID. When the bit is clear, pass zero for `id`. Pass the final 64 KiB of the
+preset at most. Use zero for `workers` for the serial writer, or one to four with a threaded C build. The open call
+copies the preset. Use the existing `opfs_lz4_write_step` and `opfs_close` calls on the returned handle.
 
 ## Choose where a stream decodes
 

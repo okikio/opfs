@@ -36,7 +36,12 @@ pub enum State {
     #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
     Lz4ParallelWriter(std::sync::Arc<std::sync::Mutex<crate::lz4::binding::StreamingParallelEncoder>>),
     /// Match positions reused by independent block jobs.
-    Lz4BlockWriter(Box<[u32; crate::lz4::MATCH_SLOTS]>),
+    Lz4BlockWriter {
+        /// Scratch positions are reset for each independent block.
+        positions: Box<[u32; crate::lz4::MATCH_SLOTS]>,
+        /// Preset bytes that the host supplied when opening the writer.
+        history: Vec<u8>,
+    },
     /// A BZip2 block decoder.
     Bzip(Box<Bzip>),
     /// An LZMA or LZMA2 decoder.

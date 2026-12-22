@@ -19,6 +19,7 @@ import type {
 } from "./deflate.ts";
 
 import type {
+  CreateLz4DictionaryWriter,
   CreateLz4FrameDecoder,
   CreateLz4SequenceSession,
   CreateLz4ThreadedWriter,
@@ -27,6 +28,7 @@ import type {
   WriteLz4FrameParallel,
 } from "./lz4.ts";
 export type {
+  CreateLz4DictionaryWriter,
   CreateLz4FrameDecoder,
   CreateLz4SequenceSession,
   CreateLz4ThreadedWriter,
@@ -215,6 +217,8 @@ export interface Native {
   readonly createLz4SequenceSession?: CreateLz4SequenceSession;
   /** Opens an independent modern LZ4 frame writer when this backend provides it. */
   readonly createLz4Writer?: CreateLz4Writer;
+  /** Opens an independent frame writer with an external preset. Older binary artifacts omit it. */
+  readonly createLz4DictionaryWriter?: CreateLz4DictionaryWriter;
   /** Creates an incremental frame writer with scoped native threads. */
   readonly createLz4ThreadedWriter?: CreateLz4ThreadedWriter;
   /** Reads a complete LZ4 frame with native scoped workers if the binding supports it. */

@@ -1,6 +1,13 @@
 /** Shared writer contract exercised by actual addons, C libraries and Wasm artifacts. @module */
+import { decodeBase64 } from "@std/encoding/base64";
 import { expect } from "@std/expect";
-import { createFormatLedger, createLz4Encoder, type Lz4EncoderOptionsType } from "#src/codec/lz4/mod.ts";
+import corpus from "#tests/fixtures/lz4/dictionary.json" with { type: "json" };
+import {
+  createFormatLedger,
+  createLz4Decoder,
+  createLz4Encoder,
+  type Lz4EncoderOptionsType,
+} from "#src/codec/lz4/mod.ts";
 import type { Native } from "#src/native/types.ts";
 import { expectBytes } from "#tests/harness/bytes.ts";
 
@@ -275,4 +282,45 @@ export async function lz4ThreadedWriteEquivalence(native: Native): Promise<void>
   }
   expect(() => createLz4Encoder(chunks(plain, 64), { nativeWorkers: 4 })).toThrow("backend");
   expect(() => open({}, 5)).toThrow("worker count");
+}
+
+/** Compare native frames to the same preset through the portable writer, including ordered native batches. */
+export async function lz4DictionaryWriteEquivalence(native: Native, nativeWorkers?: number) {
+  const sample = decodeBase64(corpus.plain);
+  const preset = decodeBase64(corpus.dictionary);
+  const plain = nativeWorkers === undefined ? sample : Uint8Array.from(
+    { length: 4 * 65536 + sample.length },
+    (_, i) => sample[i % sample.length]!,
+  );
+  for (const id of [corpus.id, 0, undefined]) {
+    const bytes = new Uint8Array(70 * 1024);
+    bytes.fill(0xa5);
+    bytes.set(preset, bytes.length - preset.length);
+    const options = {
+      dictionary: { bytes, ...(id === undefined ? {} : { id }) },
+      ...(id === 0 ? {} : { contentSize: plain.length }),
+      outputChunkBytes: 83,
+    };
+    const reference = await encode(plain, 113, options);
+    const source = chunks(plain, 2791);
+    const writer = createLz4Encoder(source, {
+      ...options,
+      native,
+      encoderBackend: "native",
+      ...(nativeWorkers === undefined ? {} : { nativeWorkers }),
+    });
+    bytes.fill(0);
+    const wire = new Uint8Array(await new Response(writer.stream).arrayBuffer());
+    expectBytes(wire, reference.wire, "native dictionary frame parity");
+    expect((await writer.finished).compressedBlocks).toBe(nativeWorkers === undefined ? 1 : 5);
+    expect(source.locked).toBe(false);
+    const reader = createLz4Decoder(chunks(wire, 19), {
+      dictionary: (requested) => {
+        expect(requested).toBe(id);
+        return preset;
+      },
+    });
+    expectBytes(new Uint8Array(await new Response(reader.stream).arrayBuffer()), plain, "native dictionary plaintext");
+    expect((await reader.finished).header?.dictionaryId).toBe(id);
+  }
 }

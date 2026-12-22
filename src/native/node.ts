@@ -46,6 +46,7 @@ import {
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import {
+  admitLz4DictionaryWriter,
   admitLz4Frame,
   admitLz4FrameStep,
   admitLz4Grant,
@@ -55,6 +56,7 @@ import {
   admitLz4Threads,
   admitLz4Writer,
   bindLz4Dictionary,
+  type CreateLz4DictionaryWriter,
   type CreateLz4FrameDecoder,
   type CreateLz4SequenceSession,
   type CreateLz4ThreadedWriter,
@@ -149,6 +151,15 @@ export interface NodeAddon {
   readonly Lz4Writer?: {
     new (...limits: ReturnType<typeof admitLz4Writer>): NodeLz4WriterType;
   };
+  createLz4DictionaryWriter?(
+    ...parameters: [
+      ...ReturnType<typeof admitLz4DictionaryWriter>["limits"],
+      offset: number,
+      length: number,
+      workers: number,
+      preset: ArrayBuffer,
+    ]
+  ): NodeLz4WriterType;
   createLz4ThreadedWriter?(...limits: [...ReturnType<typeof admitLz4Writer>, workers: number]): NodeLz4WriterType;
   readonly DeflateStream?: new (format: number, input: number, output: number, blocks: number) => {
     step(input: Uint8Array, capacity: number, finalInput: boolean): { read: number; status: number; bytes: Uint8Array };
@@ -503,6 +514,19 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
   }
   const createLz4Writer: CreateLz4Writer | undefined = Writer &&
     ((limits) => bindLz4Writer(new Writer(...admitLz4Writer(limits))));
+  const openLz4Dictionary = addon.createLz4DictionaryWriter;
+  const createLz4DictionaryWriter: CreateLz4DictionaryWriter | undefined = openLz4Dictionary &&
+    ((limits, dictionary, workers) => {
+      const preset = admitLz4DictionaryWriter(limits, dictionary);
+      const input = toRequestBytes(preset.bytes);
+      return bindLz4Writer(openLz4Dictionary(
+        ...preset.limits,
+        input.byteOffset,
+        input.byteLength,
+        workers === undefined ? 0 : admitLz4Threads(workers),
+        input.buffer,
+      ));
+    });
   const threaded = addon.createLz4ThreadedWriter;
   const createLz4ThreadedWriter: CreateLz4ThreadedWriter | undefined = threaded &&
     ((limits, workers = 2) => bindLz4Writer(threaded(...admitLz4Writer(limits), admitLz4Threads(workers))));
@@ -512,6 +536,7 @@ export function createNodeNative(addon: NodeAddon): NodeNative {
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
+    ...(createLz4DictionaryWriter ? { createLz4DictionaryWriter } : {}),
     ...(createLz4ThreadedWriter ? { createLz4ThreadedWriter } : {}),
     ...(readLz4FrameParallel ? { readLz4FrameParallel } : {}),
     ...(writeLz4FrameParallel ? { writeLz4FrameParallel } : {}),

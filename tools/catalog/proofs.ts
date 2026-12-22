@@ -459,6 +459,49 @@ export const proofs: readonly ProofType[] = [
     ],
   },
   {
+    id: "lz4-dictionary-write-native",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: ["c_abi", "napi_rs"],
+    component: true,
+    scope:
+      "The C ABI and Node-API use preset history in serial and native-threaded independent frames. Tagged, zero and untagged streams match portable bytes after the caller overwrites its original preset.",
+    commands: [
+      ["mise", "run", "build:native"],
+      [
+        "node",
+        "--experimental-ffi",
+        "--test",
+        "--test-name-pattern",
+        "writes dictionary frames",
+        "tests/native/ffi.native.test.ts",
+        "tests/native/addon.native.test.ts",
+      ],
+    ],
+    env: { OPFS_NATIVE_DIR: undefined },
+  },
+  {
+    id: "lz4-dictionary-write-wasm-bindings",
+    records: ["compression-lz4", "codec-lz4"],
+    lanes: [
+      ...wasm(["simd0_workers0_threads0", "simd1_workers0_threads0"]),
+      ...wasm([
+        "simd0_workers1_threads0",
+        "simd1_workers1_threads0",
+        "simd0_workers1_threads1",
+        "simd1_workers1_threads1",
+      ]),
+    ],
+    component: true,
+    scope:
+      "Independent dictionary frames match portable output through private whole-frame Wasm, private Wasm Workers and shared Wasm Workers. Browser tests verify that shared lanes use one intact preset outside all writable ranges.",
+    commands: [
+      ["mise", "run", "check:wasm"],
+      ["mise", "run", "check:wasm", "--", "--shared"],
+      ["node", "--test", "--test-name-pattern", "writes dictionary frames", "tests/native/lz4-write.test.ts"],
+      ["mise", "run", "test:browser", "--", "lz4-write.spec.ts", "shared-lz4-write.spec.ts"],
+    ],
+  },
+  {
     id: "lz4-frame-cargo",
     records: ["compression-lz4", "codec-lz4"],
     lanes: ["cargo_scalar"],

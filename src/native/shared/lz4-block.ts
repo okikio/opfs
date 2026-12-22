@@ -196,11 +196,13 @@ export function createSharedParallelLz4SequenceDecoder(
 
 const encodeKind = "lz4-shared-write-block";
 const encodeOperation = "opfs_lz4_encode_span";
+const encodeDictionaryOperation = "opfs_lz4_encode_dictionary_span";
 const scratchBytes = 65536; // MATCH_SLOTS u32 positions in Rust. The ABI validates this byte count.
 const receiptBytes = Uint32Array.BYTES_PER_ELEMENT;
 
 interface EncodeLaneType extends SharedStreamLaneType {
   readonly scratch: number;
+  readonly preset?: { readonly address: number; readonly bytes: number };
 }
 
 type Encode = (
@@ -210,16 +212,30 @@ type Encode = (
   capacity: number,
   scratch: number,
   bytes: number,
+  preset?: number,
+  presetBytes?: number,
 ) => number;
 
 /** Run independent LZ4 match search directly over one lane of imported Wasm memory. */
 export function serveSharedLz4EncodeWorker(scope: SharedStreamScopeType): () => void {
   return serveSharedStream<EncodeLaneType>(scope, encodeKind, (lane) => {
-    const encode = openSharedLane(lane, encodeOperation)[encodeOperation] as Encode;
+    const selected = lane.preset ? encodeDictionaryOperation : encodeOperation;
+    const encode = openSharedLane(lane, selected)[selected] as Encode;
     const receipt = new DataView(sharedBuffer(lane.memory), lane.receipt, receiptBytes);
     return {
       step({ length, capacity }) {
-        const written = encode(lane.input, length, lane.output, capacity, lane.scratch, scratchBytes);
+        const written = lane.preset
+          ? encode(
+            lane.input,
+            length,
+            lane.output,
+            capacity,
+            lane.scratch,
+            scratchBytes,
+            lane.preset.address,
+            lane.preset.bytes,
+          )
+          : encode(lane.input, length, lane.output, capacity, lane.scratch, scratchBytes);
         if (written < 0) return written;
         receipt.setUint32(0, written, true);
         // Status zero keeps the sequential lane open. The receipt carries the compressed extent.
@@ -236,13 +252,18 @@ function openEncoder(
   capacity: number,
   timeout: number,
 ): Lz4WritePoolType {
+  let history: Uint8Array | undefined;
   const lanes = openLanes(createWorker, (maximum, fresh) => {
-    const arena = createSharedArena(module, encodeOperation);
+    const arena = createSharedArena(module, history ? encodeDictionaryOperation : encodeOperation);
+    // Every lane reads one immutable preset in the arena for the lifetime of the frame.
+    const preset = history ? { address: arena.allocate(history.length, 16), bytes: history.length } : undefined;
     const layout: EncodeLaneType[] = Array.from({ length: capacity }, () => ({
       ...createStreamLane(arena, maximum, maximum, receiptBytes),
       scratch: arena.allocate(scratchBytes, Uint32Array.BYTES_PER_ELEMENT),
+      ...(preset ? { preset } : {}),
     }));
     const buffer = sharedBuffer(arena.memory);
+    if (preset) new Uint8Array(buffer, preset.address, preset.bytes).set(history!);
     return layout.map((lane) => {
       // Initialize both regions before Rust borrows them. All allocation finishes before the first job.
       new Uint8Array(buffer, lane.output, maximum).fill(0);
@@ -265,7 +286,9 @@ function openEncoder(
   });
   return {
     capacity,
-    async encode(slot, input, maximum): Promise<Lz4WriteBlockType> {
+    supportsDictionary: true,
+    async encode(slot, input, maximum, dictionary): Promise<Lz4WriteBlockType> {
+      history ??= dictionary;
       const output = await lanes.step(slot, input, input.length, maximum);
       // When the candidate does not fit, the frame writer still owns the original plaintext.
       return output ? { bytes: output, stored: false } : { bytes: input, stored: true };
@@ -275,8 +298,7 @@ function openEncoder(
 }
 
 /** A dedicated Worker factory and the shared scalar or SIMD Wasm module it will use. */
-export interface SharedParallelLz4EncoderOptionsType
-  extends Omit<ParallelLz4EncoderOptionsType, "transport" | "dictionary"> {
+export interface SharedParallelLz4EncoderOptionsType extends Omit<ParallelLz4EncoderOptionsType, "transport"> {
   readonly module: WebAssembly.Module;
 }
 

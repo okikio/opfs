@@ -48,6 +48,7 @@ import {
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import {
+  admitLz4DictionaryWriter,
   admitLz4Frame,
   admitLz4FrameStep,
   admitLz4Grant,
@@ -57,6 +58,7 @@ import {
   admitLz4Threads,
   admitLz4Writer,
   bindLz4Dictionary,
+  type CreateLz4DictionaryWriter,
   type CreateLz4FrameDecoder,
   type CreateLz4SequenceSession,
   type CreateLz4ThreadedWriter,
@@ -224,6 +226,18 @@ export interface FfiSymbolsType {
     grant: number,
     receipt: Uint8Array,
   ): number;
+  opfs_lz4_write_dictionary_open?(
+    input: number,
+    output: number,
+    blockBytes: number,
+    blocks: number,
+    flags: number,
+    size: number,
+    id: number,
+    preset: Uint8Array,
+    length: number,
+    workers: number,
+  ): number;
   opfs_lz4_write_open?(
     source: number,
     output: number,
@@ -370,6 +384,7 @@ function definitions(
     readonly lz4WriteParallel?: boolean;
     readonly lz4Sequence?: boolean;
     readonly lz4Write?: boolean;
+    readonly lz4WriteDictionary?: boolean;
     readonly lz4WriteThreaded?: boolean;
     readonly deflateGzipMembers?: boolean;
     readonly zlibDictionary?: boolean;
@@ -442,10 +457,13 @@ function definitions(
       }
       : {}),
     ...(options.lz4Write ? { opfs_lz4_write_open: shape([u32, u32, u32, u32, u32, u32], u32) } : {}),
+    ...(options.lz4WriteDictionary
+      ? { opfs_lz4_write_dictionary_open: shape([u32, u32, u32, u32, u32, u32, u32, pointer, u32, u32], u32) }
+      : {}),
     ...(options.lz4WriteThreaded
       ? { opfs_lz4_write_threaded_open: shape([u32, u32, u32, u32, u32, u32, u32], u32) }
       : {}),
-    ...(options.lz4Write || options.lz4WriteThreaded
+    ...(options.lz4Write || options.lz4WriteDictionary || options.lz4WriteThreaded
       ? { opfs_lz4_write_step: shape([u32, pointer, u32, pointer, u32, u32, pointer], i32) }
       : {}),
     ...(options.lz4FrameParallel
@@ -471,6 +489,7 @@ function definitions(
  * Add `lz4Dictionary` to enable external dictionary lookup for governed frame or sequence readers.
  * Use `lz4FrameParallel` or `lz4WriteParallel` for complete-frame reads or writes with scoped native workers.
  * Use `lz4WriteThreaded` to select the incremental native threaded writer.
+ * Use `lz4WriteDictionary` to open preset writers, including threaded preset writers on a thread-enabled build.
  * `lz4Frame` also works with libraries that only expose the original frame reader.
  */
 export function createFfiNative(
@@ -491,6 +510,7 @@ export function createFfiNative(
     readonly lz4WriteParallel?: boolean;
     readonly lz4Sequence?: boolean;
     readonly lz4Write?: boolean;
+    readonly lz4WriteDictionary?: boolean;
     readonly lz4WriteThreaded?: boolean;
     readonly deflateGzipMembers?: boolean;
     readonly zlibDictionary?: boolean;
@@ -898,6 +918,20 @@ export function createFfiNative(
     live();
     return bindLz4Writer(openLz4Writer(...admitLz4Writer(limits)), stepLz4Writer);
   });
+  const openLz4Dictionary = symbols.opfs_lz4_write_dictionary_open;
+  const createLz4DictionaryWriter: CreateLz4DictionaryWriter | undefined = openLz4Dictionary && stepLz4Writer &&
+    ((limits, dictionary, workers) => {
+      live();
+      const preset = admitLz4DictionaryWriter(limits, dictionary);
+      const handle = openLz4Dictionary(
+        ...preset.limits,
+        toRequestBytes(preset.bytes),
+        preset.bytes.length,
+        workers === undefined ? 0 : admitLz4Threads(workers),
+      );
+      return bindLz4Writer(handle, stepLz4Writer);
+    });
+
   const createLz4ThreadedWriter: CreateLz4ThreadedWriter | undefined = openLz4ThreadedWriter && stepLz4Writer &&
     ((limits, workers = 2) => {
       live();
@@ -909,6 +943,7 @@ export function createFfiNative(
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
+    ...(createLz4DictionaryWriter ? { createLz4DictionaryWriter } : {}),
     ...(createLz4ThreadedWriter ? { createLz4ThreadedWriter } : {}),
     ...(readLz4FrameParallel ? { readLz4FrameParallel } : {}),
     ...(writeLz4FrameParallel ? { writeLz4FrameParallel } : {}),

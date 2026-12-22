@@ -3,8 +3,9 @@
 use alloc::vec::Vec;
 
 use super::{
-    DictionaryRequest, ERROR_BASE, EncodeError, EncodeLimits, EncodeOptions, EncodeStrategy, FrameDecoder,
-    FrameEncoder, FrameError, FrameLimits, FrameProgress, FrameStatus, FrameStep, SequenceDecoder, SequenceLimits,
+    DictionaryRequest, ERROR_BASE, EncodeDictionary, EncodeError, EncodeLimits, EncodeOptions, EncodeStrategy,
+    FrameDecoder, FrameEncoder, FrameError, FrameLimits, FrameProgress, FrameStatus, FrameStep, SequenceDecoder,
+    SequenceLimits,
 };
 
 /// Byte width of the little-endian step receipt.
@@ -285,6 +286,23 @@ impl StreamingSequence {
 /// Six little-endian u32s describing a successful writer step.
 pub const WRITE_RECEIPT_BYTES: usize = 24;
 
+/// Separate the dictionary-presence flag from the writer flags and validate the preset extent.
+/// # Errors
+/// Refuses history above 64 KiB or a nonzero ID without the ID-presence flag.
+pub fn writer_dictionary(flags: u32, id: u32, bytes: &[u8]) -> Result<(u32, EncodeDictionary<'_>), i32> {
+    let tagged = flags & 16 != 0;
+    if bytes.len() > QUANTUM || (!tagged && id != 0) {
+        return Err(-2);
+    }
+    Ok((
+        flags & !16,
+        EncodeDictionary {
+            id: tagged.then_some(id),
+            bytes,
+        },
+    ))
+}
+
 /// Whole-frame LZ4 writer with a transactional buffer for foreign callers.
 #[derive(Debug)]
 pub struct StreamingEncoder {
@@ -307,13 +325,36 @@ impl StreamingEncoder {
     /// # Errors
     /// Refuses unknown flags, a nonzero size without its flag, bad block sizes, or insufficient budgets.
     pub fn new(input: u32, output: u32, block_bytes: u32, blocks: u32, flags: u32, size: u32) -> Result<Self, i32> {
+        Self::with_dictionary(
+            input,
+            output,
+            block_bytes,
+            blocks,
+            flags,
+            size,
+            EncodeDictionary { id: None, bytes: &[] },
+        )
+    }
+
+    /// Open with a preset that is copied into owned writer history before returning.
+    /// # Errors
+    /// Refuses the same invalid flags and limits as the dictionary-free writer.
+    pub fn with_dictionary(
+        input: u32,
+        output: u32,
+        block_bytes: u32,
+        blocks: u32,
+        flags: u32,
+        size: u32,
+        dictionary: EncodeDictionary<'_>,
+    ) -> Result<Self, i32> {
         let options = writer_options(block_bytes, flags, size)?;
         let limits = EncodeLimits {
             input_bytes: input as usize,
             output_bytes: output as usize,
             blocks: blocks as usize,
         };
-        let writer = FrameEncoder::owned(options, limits).map_err(encode_status)?;
+        let writer = FrameEncoder::owned_with_dictionary(options, limits, dictionary).map_err(encode_status)?;
         Ok(Self {
             writer,
             staging: Vec::new(),
@@ -358,14 +399,40 @@ impl StreamingParallelEncoder {
         size: u32,
         workers: u32,
     ) -> Result<Self, i32> {
+        Self::with_dictionary(
+            input,
+            output,
+            block_bytes,
+            blocks,
+            flags,
+            size,
+            workers,
+            EncodeDictionary { id: None, bytes: &[] },
+        )
+    }
+
+    /// Open a threaded writer that shares one owned preset across its independent block lanes.
+    /// # Errors
+    /// Refuses invalid flags, limits, worker counts and failed preset allocation.
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_dictionary(
+        input: u32,
+        output: u32,
+        block_bytes: u32,
+        blocks: u32,
+        flags: u32,
+        size: u32,
+        workers: u32,
+        dictionary: EncodeDictionary<'_>,
+    ) -> Result<Self, i32> {
         let options = writer_options(block_bytes, flags, size)?;
         let limits = EncodeLimits {
             input_bytes: input as usize,
             output_bytes: output as usize,
             blocks: blocks as usize,
         };
-        let writer =
-            super::ParallelFrameEncoder::new(options, limits, workers as usize).map_err(parallel_encode_status)?;
+        let writer = super::ParallelFrameEncoder::with_dictionary(options, limits, workers as usize, dictionary)
+            .map_err(parallel_encode_status)?;
         Ok(Self {
             writer,
             staging: Vec::new(),

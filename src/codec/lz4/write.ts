@@ -5,6 +5,7 @@ import { assertInteger, createFormatLedger, type FormatWorkType } from "../../fo
 import { FormatError, invalid } from "../../format/error.ts";
 import {
   admitLz4Threads,
+  type CreateLz4Writer,
   lz4DictionarySuffix,
   type Lz4WriterSessionType,
   type Lz4WriteStepType,
@@ -69,14 +70,8 @@ export function writeLz4(
   }
   if (nativeWorkers !== undefined) {
     admitLz4Threads(nativeWorkers);
-    if (encoderBackend !== "native" || !native?.createLz4ThreadedWriter) {
-      throw new TypeError("Native LZ4 threads require a backend with an incremental threaded writer.");
-    }
+    if (encoderBackend !== "native") throw new TypeError("LZ4 native threads require the native writer backend.");
   }
-  const open = encoderBackend === "native"
-    ? nativeWorkers === undefined ? native?.createLz4Writer : native?.createLz4ThreadedWriter
-    : undefined;
-  if (encoderBackend === "native" && !open) throw new TypeError("This backend has no native LZ4 writer.");
   const blockCode = [65536, 262144, 1048576, LZ4_BLOCK_MAXIMUM].indexOf(blockBytes);
   if (blockCode < 0) throw new RangeError("Invalid LZ4 encoder block size.");
   if (strategy !== "fast" && strategy !== "stored") throw new TypeError("Invalid LZ4 encoding strategy.");
@@ -107,10 +102,26 @@ export function writeLz4(
   ) {
     throw new RangeError("The LZ4 dictionary ID must be an unsigned 32-bit integer.");
   }
-  if (dictionary && (open || (workers && !workers.supportsDictionary))) {
+  if (dictionary && workers && !workers.supportsDictionary) {
     throw new TypeError("This LZ4 writer cannot encode with a preset dictionary.");
   }
   let history = dictionary ? lz4DictionarySuffix(dictionary.bytes).slice() : new Uint8Array();
+  let open: CreateLz4Writer | undefined;
+  if (encoderBackend === "native") {
+    if (dictionary) {
+      const create = native?.createLz4DictionaryWriter;
+      if (!create) throw new TypeError("This backend has no native LZ4 dictionary writer.");
+      open = (limits = {}) =>
+        create.call(native, limits, {
+          bytes: history,
+          ...(dictionaryId === undefined ? {} : { id: dictionaryId }),
+        }, nativeWorkers);
+    } else {
+      const create = nativeWorkers === undefined ? native?.createLz4Writer : native?.createLz4ThreadedWriter;
+      if (!create) throw new TypeError("This backend has no matching native LZ4 writer.");
+      open = (limits) => create.call(native, limits, nativeWorkers);
+    }
+  }
   const ledger = createFormatLedger({ ...options, maxOutputBytes });
   const reserve = (kind: keyof FormatWorkType, count: number) => {
     ledger.reserve(kind, count);
@@ -339,7 +350,7 @@ export function writeLz4(
 
   /** Hand off an admitted input prefix once. Check the cumulative receipt before exposing any encoded bytes. */
   async function pullNative(): Promise<Uint8Array | undefined> {
-    writer ??= open!.call(native, {
+    writer ??= open!({
       blockBytes,
       strategy,
       blockChecksum,
@@ -349,7 +360,8 @@ export function writeLz4(
       maxDecodedBytes,
       maxOutputBytes,
       maxBlocks,
-    }, nativeWorkers);
+    });
+    history = empty;
     while (nativeStatus !== "done") {
       if (nativeStatus === "input") await more();
       assertActive();

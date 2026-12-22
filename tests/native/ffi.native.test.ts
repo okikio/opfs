@@ -6,7 +6,12 @@ import { createFfiNative, type FfiHostType } from "#src/native/ffi.ts";
 import { lz4DictionaryEquivalence, lz4FrameAdmission, lz4FrameEquivalence, lz4FrameParallel } from "./lz4-frame.ts";
 import { lz4NativeDictionaries } from "./lz4-dictionary.ts";
 import { lz4SequenceEquivalence } from "./lz4-sequence.ts";
-import { lz4ParallelWriteEquivalence, lz4ThreadedWriteEquivalence, lz4WriteEquivalence } from "./lz4-write.ts";
+import {
+  lz4DictionaryWriteEquivalence,
+  lz4ParallelWriteEquivalence,
+  lz4ThreadedWriteEquivalence,
+  lz4WriteEquivalence,
+} from "./lz4-write.ts";
 import { equivalence } from "./kernels.ts";
 import {
   deflateEquivalence,
@@ -79,6 +84,13 @@ describe("C ABI kernels through this runtime's FFI", () => {
     expect(baseline.createLz4SequenceSession).toBeUndefined();
     using native = createFfiNative(library, runtime, { lz4Sequence: true });
     await lz4SequenceEquivalence(native);
+  });
+
+  it("writes dictionary frames in serial and native threaded bindings", async () => {
+    using native = createFfiNative(library, await host(), { lz4WriteDictionary: true });
+    await lz4DictionaryWriteEquivalence(native);
+    await lz4DictionaryWriteEquivalence(native, 2);
+    await lz4DictionaryWriteEquivalence(native, 4);
   });
 
   it("writes native LZ4 frames through the opted-in C ABI", async () => {

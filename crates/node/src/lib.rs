@@ -787,6 +787,58 @@ pub fn create_lz4_threaded_writer(
         .map_err(|status| napi::Error::from_reason(format!("LZ4 writer refused limits ({status})")))
 }
 
+/// Open a serial or scoped threaded LZ4 writer and copy the preset from ordinary ArrayBuffer memory.
+#[napi]
+#[allow(clippy::too_many_arguments)]
+pub fn create_lz4_dictionary_writer(
+    input: f64,
+    output: f64,
+    block_bytes: f64,
+    blocks: f64,
+    flags: f64,
+    size: f64,
+    id: f64,
+    offset: f64,
+    length: f64,
+    workers: f64,
+    #[napi(ts_arg_type = "ArrayBuffer")] preset: napi::bindgen_prelude::Unknown<'_>,
+) -> napi::Result<Lz4Writer> {
+    use opfs_core::lz4::binding::{StreamingEncoder, writer_dictionary};
+    let storage = borrow_array_buffer(preset)?;
+    let open = || {
+        let bytes = buffer_extent(&storage, offset, length)?;
+        let (flags, dictionary) = writer_dictionary(native_u32(flags)?, native_u32(id)?, bytes)?;
+        let input = native_u32(input)?;
+        let output = native_u32(output)?;
+        let block_bytes = native_u32(block_bytes)?;
+        let blocks = native_u32(blocks)?;
+        let size = native_u32(size)?;
+        let workers = native_u32(workers)?;
+        #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+        if workers != 0 {
+            return opfs_core::lz4::binding::StreamingParallelEncoder::with_dictionary(
+                input,
+                output,
+                block_bytes,
+                blocks,
+                flags,
+                size,
+                workers,
+                dictionary,
+            )
+            .map(Lz4StreamWriter::Threaded);
+        }
+        if workers != 0 {
+            return Err(-2);
+        }
+        StreamingEncoder::with_dictionary(input, output, block_bytes, blocks, flags, size, dictionary)
+            .map(Lz4StreamWriter::Serial)
+    };
+    open()
+        .map(|writer| Lz4Writer { inner: Some(writer) })
+        .map_err(|status| napi::Error::from_reason(format!("LZ4 dictionary writer refused limits ({status})")))
+}
+
 /// An independent DEFLATE encoder. The adapter closes its state explicitly on disposal.
 #[napi]
 pub struct DeflateEncoder {

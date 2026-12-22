@@ -45,15 +45,18 @@ import {
 } from "./deflate.ts";
 import { admitBinHex, binHexEvidence, type BinHexRead } from "./binhex.ts";
 import {
+  admitLz4DictionaryWriter,
   admitLz4Frame,
   admitLz4FrameStep,
   admitLz4Grant,
   admitLz4Sequence,
   admitLz4Writer,
   bindLz4Dictionary,
+  type CreateLz4DictionaryWriter,
   type CreateLz4FrameDecoder,
   type CreateLz4SequenceSession,
   type CreateLz4Writer,
+  lz4DictionarySuffix,
   lz4FrameOffer,
   lz4FrameOfferBytes,
   lz4FrameReceiptBytes,
@@ -168,7 +171,20 @@ interface ExportsType {
     receipt: number,
   ): number;
   opfs_lz4_encode_open?(): number;
+  opfs_lz4_encode_dictionary_open?(preset: number, length: number): number;
   opfs_lz4_encode?(handle: number, input: number, length: number, output: number, capacity: number): number;
+  opfs_lz4_write_dictionary_open?(
+    input: number,
+    output: number,
+    blockBytes: number,
+    blocks: number,
+    flags: number,
+    size: number,
+    id: number,
+    preset: number,
+    length: number,
+    workers: number,
+  ): number;
   opfs_lz4_write_open?(
     source: number,
     output: number,
@@ -273,6 +289,8 @@ export interface WasmNative extends Native, Disposable {
   readonly createSha256: () => Sha256Digest;
   /** Open reusable match scratch when this artifact provides independent block encoding. */
   readonly createLz4BlockWriter?: () => WasmLz4BlockWriterType;
+  /** Open block scratch with an owned copy of the preset suffix. */
+  readonly createLz4DictionaryBlockWriter?: (history: Uint8Array) => WasmLz4BlockWriterType;
   /** The LZ4 block decoder and XXH32. */
   readonly lz4: Lz4Kernel;
   /** The BZip2 block phases. */
@@ -608,9 +626,10 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
 
   const openLz4BlockWriter = exports.opfs_lz4_encode_open;
   const encodeLz4Block = exports.opfs_lz4_encode;
-  const createLz4BlockWriter = openLz4BlockWriter && encodeLz4Block && (() => {
-    live();
-    const handle = openLz4BlockWriter() >>> 0;
+  function bindLz4BlockWriter(
+    handle: number,
+    encode: NonNullable<typeof encodeLz4Block>,
+  ): WasmLz4BlockWriterType {
     const { shut } = state(handle, 0);
     let closed = false;
     const writer: WasmLz4BlockWriterType = {
@@ -628,7 +647,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
           // Initialize the output range before Rust borrows it as a byte slice.
           const output = new Uint8Array(memory, target, destination.length);
           output.fill(0);
-          const written = status(encodeLz4Block(handle, pointer!, source.length, target, output.length));
+          const written = status(encode(handle, pointer!, source.length, target, output.length));
           if (written >= source.length || written > output.length) throw new TypeError("Invalid LZ4 block extent.");
           if (written) destination.set(output.subarray(0, written));
           return written;
@@ -642,13 +661,22 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     };
     collected.register(writer, handle, writer);
     return writer;
+  }
+  const createLz4BlockWriter = openLz4BlockWriter && encodeLz4Block && (() => {
+    live();
+    return bindLz4BlockWriter(openLz4BlockWriter() >>> 0, encodeLz4Block);
+  });
+  const openLz4DictionaryBlock = exports.opfs_lz4_encode_dictionary_open;
+  const createLz4DictionaryBlockWriter = openLz4DictionaryBlock && encodeLz4Block && ((history: Uint8Array) => {
+    live();
+    const bytes = lz4DictionarySuffix(history);
+    const handle = call([bytes], 0, ([ptr]) => openLz4DictionaryBlock(ptr!, bytes.length) >>> 0);
+    return bindLz4BlockWriter(handle, encodeLz4Block);
   });
 
   const openLz4Writer = exports.opfs_lz4_write_open;
   const stepLz4Writer = exports.opfs_lz4_write_step;
-  const createLz4Writer: CreateLz4Writer | undefined = openLz4Writer && stepLz4Writer && ((limits) => {
-    live();
-    const handle = openLz4Writer(...admitLz4Writer(limits)) >>> 0;
+  const bindLz4Writer = (handle: number, step: NonNullable<typeof stepLz4Writer>): ReturnType<CreateLz4Writer> => {
     const { shut } = state(handle, 0);
     let closed = false;
     const writer: ReturnType<CreateLz4Writer> = {
@@ -657,7 +685,7 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
         if (closed) throw new TypeError("The LZ4 writer is closed.");
         const bytes = admitLz4FrameStep(input, capacity, final);
         return call([bytes], capacity + lz4WriteReceiptBytes, ([pointer], target) => {
-          const code = stepLz4Writer(
+          const code = step(
             handle,
             pointer!,
             bytes.length,
@@ -685,14 +713,33 @@ export async function createWasmNative(source: WasmSourceType): Promise<WasmNati
     };
     collected.register(writer, handle, writer);
     return writer;
+  };
+  const createLz4Writer: CreateLz4Writer | undefined = openLz4Writer && stepLz4Writer && ((limits) => {
+    live();
+    return bindLz4Writer(openLz4Writer(...admitLz4Writer(limits)) >>> 0, stepLz4Writer);
   });
+  const openLz4Dictionary = exports.opfs_lz4_write_dictionary_open;
+  const createLz4DictionaryWriter: CreateLz4DictionaryWriter | undefined = openLz4Dictionary && stepLz4Writer &&
+    ((limits, dictionary, workers) => {
+      live();
+      if (workers !== undefined) throw new TypeError("The Wasm LZ4 writer runs without native threads.");
+      const preset = admitLz4DictionaryWriter(limits, dictionary);
+      const handle = call(
+        [preset.bytes],
+        0,
+        ([pointer]) => openLz4Dictionary(...preset.limits, pointer!, preset.bytes.length, 0) >>> 0,
+      );
+      return bindLz4Writer(handle, stepLz4Writer);
+    });
 
   return {
     backend: "wasm",
     ...(createLz4FrameDecoder ? { createLz4FrameDecoder } : {}),
     ...(createLz4SequenceSession ? { createLz4SequenceSession } : {}),
     ...(createLz4Writer ? { createLz4Writer } : {}),
+    ...(createLz4DictionaryWriter ? { createLz4DictionaryWriter } : {}),
     ...(createLz4BlockWriter ? { createLz4BlockWriter } : {}),
+    ...(createLz4DictionaryBlockWriter ? { createLz4DictionaryBlockWriter } : {}),
     ...(prepare
       ? {
         prepareDeflateBatch: (source: Uint8Array, final: boolean, first: boolean) => prepareBatch(source, final, first),

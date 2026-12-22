@@ -332,7 +332,7 @@ export function serveLz4EncodeWorker(
       return undefined;
     }
     try {
-      writer = loaded.createLz4BlockWriter?.();
+      writer = history ? loaded.createLz4DictionaryBlockWriter?.(history) : loaded.createLz4BlockWriter?.();
       if (!writer) throw new TypeError("This Wasm module has no LZ4 block writer.");
       native = loaded;
       return writer;
@@ -356,7 +356,7 @@ export function serveLz4EncodeWorker(
       const preset = data.history;
       if (preset !== undefined) {
         if (
-          started || initialize || !(preset instanceof Uint8Array) ||
+          started || !(preset instanceof Uint8Array) ||
           !(preset.buffer instanceof ArrayBuffer) || preset.length > 65536
         ) throw new TypeError("Invalid preset for this LZ4 encoder Worker.");
         // Structured clone gives the Worker its own snapshot on the first block only.

@@ -15,6 +15,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { createLz4Decoder, createLz4Encoder, type Lz4OptionsType } from "#src/codec/lz4/mod.ts";
 import type { Native } from "#src/native/types.ts";
 import fixtures from "#tests/fixtures/lz4/independent.json" with { type: "json" };
+import dictionaryFixture from "#tests/fixtures/lz4/dictionary.json" with { type: "json" };
 import independent from "#tests/fixtures/lz4/parallel.json" with { type: "json" };
 import { type BenchState, report } from "#bench/harness/result.ts";
 import { backends } from "./backends.ts";
@@ -44,7 +45,12 @@ async function decode(
   return size;
 }
 
-const kernels = await backends({ lz4FrameAdmission: true, lz4FrameParallel: true, lz4Write: true });
+const kernels = await backends({
+  lz4FrameAdmission: true,
+  lz4FrameParallel: true,
+  lz4Write: true,
+  lz4WriteDictionary: true,
+});
 const byName = new Map(kernels.map((native) => [native.backend, native]));
 const names = ["independent", "dependent", "block7"] as const;
 
@@ -120,6 +126,31 @@ bench("lz4 writer / $name $backend", function* (
     do_not_optimize(await writer.finished);
   };
 }).args({ name: [...writerProfiles], backend: writers.map(({ backend }) => backend) });
+
+const dictionaryWriters = kernels.filter(({ backend, createLz4DictionaryWriter }) =>
+  backend === "pure" || createLz4DictionaryWriter !== undefined
+);
+const dictionary = { id: dictionaryFixture.id, bytes: decodeBase64(dictionaryFixture.dictionary) };
+const dictionarySample = decodeBase64(dictionaryFixture.plain);
+const dictionaryPlain = Uint8Array.from(
+  { length: 4 * 65536 + dictionarySample.length },
+  (_, index) => dictionarySample[index % dictionarySample.length]!,
+);
+// Include preset copying, frame admission and all output spans. Correctness lives in the native writer suite.
+bench("lz4 preset writer / $backend", function* (state: BenchState<{ backend: Native["backend"] }>) {
+  const native = byName.get(state.get("backend"))!;
+  const encoderBackend = native.createLz4DictionaryWriter ? "native" : "portable";
+  yield async () => {
+    const writer = createLz4Encoder(input(dictionaryPlain), {
+      native,
+      encoderBackend,
+      dictionary,
+      contentSize: dictionaryPlain.length,
+    });
+    for await (const chunk of writer.stream) do_not_optimize(chunk);
+    do_not_optimize(await writer.finished);
+  };
+}).args({ backend: dictionaryWriters.map(({ backend }) => backend) });
 
 try {
   await report();

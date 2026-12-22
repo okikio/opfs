@@ -549,6 +549,62 @@ pub extern "C" fn opfs_lz4_write_threaded_open(
     }
 }
 
+/// Open an independent LZ4 writer with external history. Bit 4 flags a present Dict-ID, including zero.
+/// Use zero workers for a serial writer, or one to four for a thread-enabled build.
+/// Use the normal writer-step and close functions. Zero indicates an invalid request or failed allocation.
+/// # Safety
+/// The preset range must be valid immutable input for this call, at most 64 KiB. Null is valid at zero
+/// length. The writer copies the preset and does not retain this pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn opfs_lz4_write_dictionary_open(
+    source: u32,
+    output: u32,
+    block_bytes: u32,
+    blocks: u32,
+    flags: u32,
+    size: u32,
+    id: u32,
+    preset: *const u8,
+    length: u32,
+    workers: u32,
+) -> u32 {
+    use opfs_core::lz4::binding::{QUANTUM, StreamingEncoder, writer_dictionary};
+    if length as usize > QUANTUM {
+        return 0;
+    }
+    let Some(bytes) = input(preset, length as usize) else {
+        return 0;
+    };
+    let Ok((flags, dictionary)) = writer_dictionary(flags, id, bytes) else {
+        return 0;
+    };
+
+    #[cfg(all(feature = "threads", not(target_family = "wasm"), not(miri)))]
+    if workers != 0 {
+        return match opfs_core::lz4::binding::StreamingParallelEncoder::with_dictionary(
+            source,
+            output,
+            block_bytes,
+            blocks,
+            flags,
+            size,
+            workers,
+            dictionary,
+        ) {
+            Ok(writer) => open(State::Lz4ParallelWriter(std::sync::Arc::new(Mutex::new(writer)))),
+            Err(_) => 0,
+        };
+    }
+
+    if workers != 0 {
+        return 0;
+    }
+    match StreamingEncoder::with_dictionary(source, output, block_bytes, blocks, flags, size, dictionary) {
+        Ok(writer) => open(State::Lz4Writer(Box::new(writer))),
+        Err(_) => 0,
+    }
+}
+
 /// Run one writer step. Negative statuses leave both writable ranges untouched.
 /// # Safety
 /// The immutable source, writable destination and writable 24-byte receipt must be valid disjoint ranges.

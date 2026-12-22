@@ -88,8 +88,10 @@ reader for linked frames. Governed C ABI, Node-API and private raw or embedded W
 pause for the host's dictionary lookup. The dedicated shared Wasm Worker serves the same whole-frame and sequence
 operations. Browser checks verify serialized dictionary transfer, output admission and termination during a preset
 request. The portable TypeScript writer, transfer and shared-buffer Workers, Cargo, WASI and native threaded Rust
-writers now encode independent blocks with the same preset. Liblz4 verifies tagged, zero-ID and out-of-band outputs.
-Dictionary writes through the foreign bindings and linked-block encoding remain open.
+writers now encode independent blocks with the same preset. Liblz4 verifies tagged, zero-ID and out-of-band outputs. C
+ABI, Node-API and private Wasm also accept independent preset frames. Private Wasm Workers cache one preset per lane,
+and shared Wasm Workers read a single immutable copy across the arena. Linked encoding and the one-call buffered
+dictionary wrappers for C ABI and Node-API remain open.
 
 The first LZ4 writer produces interoperable modern frames with independent compressed or stored blocks, optional block
 and content checksums, and optional declared size. The portable TypeScript proof checks budgeted streaming and compares

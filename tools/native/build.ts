@@ -143,8 +143,11 @@ if (import.meta.main) {
         typeof exports.opfs_lz4_sequence_offer !== "function" ||
         typeof exports.opfs_lz4_encode_open !== "function" ||
         typeof exports.opfs_lz4_encode_span !== "function" ||
+        typeof exports.opfs_lz4_encode_dictionary_span !== "function" ||
+        typeof exports.opfs_lz4_encode_dictionary_open !== "function" ||
         typeof exports.opfs_lz4_encode !== "function" ||
         typeof exports.opfs_lz4_write_open !== "function" ||
+        typeof exports.opfs_lz4_write_dictionary_open !== "function" ||
         typeof exports.opfs_lz4_write_step !== "function" ||
         typeof exports.opfs_deflate_fixed_prepare !== "function" ||
         typeof exports.opfs_deflate_fixed_dictionary_prepare !== "function" ||
