@@ -27,6 +27,11 @@ it("rejects failed, cancelled, skipped or missing selected work on the top candi
   expect(() => result.check(missing)).toThrow();
 });
 
+it("rejects a failed job that belongs to a lane and is not one itself", () => {
+  expect(() => result.check({ ...documentation(), "addon-arm": { result: "skipped" } })).not.toThrow();
+  expect(() => result.check({ ...documentation(), "addon-arm": { result: "failure" } })).toThrow("addon-arm");
+});
+
 it("cannot turn a lower layer or an unsuccessful plan into top-candidate success", () => {
   const jobs = documentation();
   expect(() => result.check({ ...jobs, plan: { ...jobs.plan, outputs: { ...jobs.plan.outputs, selected: "false" } } }))

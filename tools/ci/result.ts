@@ -41,6 +41,10 @@ export function check(jobs: Readonly<Record<string, JobResultType>>): void {
       );
     }
   }
+  // A lane can have a second job, such as `addon-arm`, that the plan does not name.
+  for (const [name, { result }] of Object.entries(jobs)) {
+    if (!["success", "skipped"].includes(result)) throw new Error(`${name}: received ${result}.`);
+  }
 }
 
 if (import.meta.main) {
