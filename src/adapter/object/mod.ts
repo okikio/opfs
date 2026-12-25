@@ -523,7 +523,8 @@ class ObjectAdapter<Backend extends ObjectBackend = ObjectBackend> implements Ad
     }
     throwIfAborted(options.signal, "copy", destination);
     await this.driver.copy(fileKey(this.#prefix, source), fileKey(this.#prefix, destination), {
-      ...(options.overwrite ? {} : { ifNoneMatch: "*" }),
+      // Without conditions the check above is the only one, so another writer can get in between. `exclusive` refuses that.
+      ...(options.overwrite || !this.driver.capabilities.conditionalWrite ? {} : { ifNoneMatch: "*" }),
       ...(sourceStat.revision === undefined
         ? sourceStat.etag === undefined ? {} : { sourceIfMatch: sourceStat.etag }
         : { sourceRevision: { ...sourceStat.revision } }),
