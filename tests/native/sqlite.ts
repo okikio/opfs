@@ -12,13 +12,24 @@ import {
 /** Whether the connection can copy its database. The host's engine cannot. */
 const copies = (connection: SqliteConnection): connection is SqliteEngineConnection => "save" in connection;
 
+/** Closes `resource` after `body`, also when `body` fails. Node.js 22 cannot parse a `using` declaration. */
+export async function use<Resource extends Disposable, Result>(
+  resource: Resource,
+  body: (resource: Resource) => Result | Promise<Result>,
+): Promise<Result> {
+  try {
+    return await body(resource);
+  } finally {
+    resource[Symbol.dispose]();
+  }
+}
+
 /** Registers every case for one engine. */
 export function engineCases(start: () => SqliteEngine | Promise<SqliteEngine>): void {
   const test = (name: string, body: (database: SqliteConnection, engine: SqliteEngine) => void | Promise<void>) =>
     it(name, async () => {
       const engine = await start();
-      using database = engine.open(":memory:");
-      await body(database, engine);
+      await use(engine.open(":memory:"), (database) => body(database, engine));
     });
 
   test("returns every kind of value as it was given", (database) => {
@@ -92,11 +103,12 @@ export function engineCases(start: () => SqliteEngine | Promise<SqliteEngine>): 
     if (!copies(database)) return;
     database.prepare("CREATE TABLE t AS SELECT 7 AS a").run();
     const bytes = database.save();
-    using second = engine.open(":memory:") as SqliteEngineConnection;
-    second.restore(bytes);
-    database.prepare("DROP TABLE t").run();
-    expect(second.prepare("SELECT a FROM t").get()!.a).toBe(7);
-    expect(() => second.restore(new Uint8Array(600).fill(1))).toThrow();
+    return use(engine.open(":memory:") as SqliteEngineConnection, (second) => {
+      second.restore(bytes);
+      database.prepare("DROP TABLE t").run();
+      expect(second.prepare("SELECT a FROM t").get()!.a).toBe(7);
+      expect(() => second.restore(new Uint8Array(600).fill(1))).toThrow();
+    });
   });
 
   test("holds files for createSqliteAdapter()", async (database) => {

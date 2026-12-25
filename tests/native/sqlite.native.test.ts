@@ -8,7 +8,7 @@ import { expect } from "@std/expect";
 import type { FfiHostType } from "#src/native/ffi.ts";
 import { createFfiSqlite } from "#src/backend/sqlite/engine/ffi.ts";
 import { createNodeSqlite, type SqliteAddon, type SqliteNativeEngine } from "#src/backend/sqlite/engine/node.ts";
-import { engineCases } from "./sqlite.ts";
+import { engineCases, use } from "./sqlite.ts";
 
 /** `mise run build:native` writes both files here; CI sets `OPFS_NATIVE_DIR` to the downloaded build. */
 const folder = process.env.OPFS_NATIVE_DIR ?? join(process.cwd(), ".tmp", "native");
@@ -31,13 +31,11 @@ async function fileCase(engine: SqliteNativeEngine): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), "opfs-sqlite-"));
   try {
     const path = join(directory, "é.sqlite");
-    {
-      using database = engine.open(path);
-      database.prepare("CREATE TABLE t AS SELECT 7 AS a").run();
-    }
-    using again = engine.open(path, { readOnly: true });
-    expect(again.prepare("SELECT a FROM t").get()!.a).toBe(7);
-    expect(() => again.prepare("DROP TABLE t").run()).toThrow("readonly");
+    await use(engine.open(path), (database) => database.prepare("CREATE TABLE t AS SELECT 7 AS a").run());
+    await use(engine.open(path, { readOnly: true }), (again) => {
+      expect(again.prepare("SELECT a FROM t").get()!.a).toBe(7);
+      expect(() => again.prepare("DROP TABLE t").run()).toThrow("readonly");
+    });
     expect(() => engine.open(join(directory, "missing", "x.sqlite"))).toThrow("unable to open");
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -61,8 +59,7 @@ describe("SQLite through this runtime's FFI", () => {
     return engine;
   });
   it("keeps a file on disk", async () => {
-    using engine = createFfiSqlite(library, await host());
-    await fileCase(engine);
+    await use(createFfiSqlite(library, await host()), fileCase);
   });
   it("refuses calls after the library is unloaded", async () => {
     const engine = createFfiSqlite(library, await host());
