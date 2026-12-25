@@ -15,6 +15,9 @@
  * const engine = await createWasmSqlite(module);
  * ```
  *
+ * `@okikio/opfs/sqlite/sqlite-simd.wasm` is the same engine with SIMD instructions. A host without SIMD refuses it, so
+ * name the plain module after it in `openSqlite()`. SQLite was not faster with SIMD in our tests: measure your own work.
+ *
  * When a separate file is not possible, use `@okikio/opfs/sqlite/embedded`.
  *
  * Each engine has its own memory, and its databases live there. Use `save()` and `restore()` to keep one. The module
@@ -29,7 +32,7 @@ export { SQLITE_ABI_VERSION, type SqliteMemoryEngine } from "./memory.ts";
 /** What {@link createWasmSqlite} accepts: a compiled module, module bytes, or a response that holds them. */
 export type SqliteWasmSourceType = WebAssembly.Module | BufferSource | Response;
 
-/** Starts SQLite from a Wasm module. Your own build works too, such as one with SIMD. */
+/** Starts SQLite from a Wasm module. Your own build works too. */
 export async function createWasmSqlite(source: SqliteWasmSourceType): Promise<SqliteMemoryEngine> {
   if (source instanceof Response && !source.ok) {
     throw new TypeError(`The SQLite module did not load: HTTP ${source.status}.`);

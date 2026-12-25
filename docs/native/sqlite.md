@@ -26,9 +26,10 @@ A bundle holds only the engines that you import. Importing an entry starts nothi
 | Node.js, Deno, Bun                      | `getHostSqlite` from `sqlite`                 | nothing          | yes         |
 | WebAssembly, with a separate file       | `createWasmSqlite` from `sqlite/wasm`         | a 1.06 MB file   | no          |
 | WebAssembly, and everything in one file | `createEmbeddedSqlite` from `sqlite/embedded` | 590 KB of text   | no          |
+| The same, on a host that reads Brotli   | `createBrotliSqlite` from `sqlite/brotli`     | 464 KB of text   | no          |
 | No WebAssembly and no native code       | `createScriptSqlite` from `sqlite/script`     | 1.8 MB of code   | no          |
-| Only Node-API, such as Electron         | `createNodeSqlite` from `sqlite/node`         | a native addon   | yes         |
-| Only FFI                                | `createFfiSqlite` from `sqlite/ffi`           | a native library | yes         |
+| Only Node-API, such as Electron         | `loadNodeSqlite` from `sqlite/load`           | a native addon   | yes         |
+| Only FFI                                | `loadFfiSqlite` from `sqlite/load`            | a native library | yes         |
 | Cloudflare Workers                      | `sqlite/cloudflare`, or `sqlite/wasm`         | nothing          | no          |
 
 All of them except the first and the last are the same SQLite, 3.55.0, from `crates/sqlite`. The host's engine has the
@@ -59,24 +60,44 @@ console.log(second.prepare("SELECT title FROM notes").get()); // { title: "Saved
 Save the bytes with any `FileSystem` of this package. Each `save()` copies everything, so this suits small databases. An
 engine that writes each page to browser OPFS needs a SQLite VFS, and this package does not have one yet.
 
+## Install the native files
+
+Add `@okikio/opfs-native` to your project. npm, pnpm, Bun and Deno then install one package with the files for your
+platform: Linux with glibc 2.34 or later, Linux with musl (Alpine), macOS and Windows, each on x64 and arm64.
+
+```ts ignore
+import { openSqlite } from "@okikio/opfs/sqlite";
+import { loadFfiSqlite, loadNodeSqlite } from "@okikio/opfs/sqlite/load";
+
+using database = await openSqlite("jobs.sqlite", [loadNodeSqlite, loadFfiSqlite]);
+```
+
+For your own build, give the path: `loadNodeSqlite("/opt/sqlite.node")`. Node-API is stable. FFI is experimental in
+Node.js and Bun, so put it after Node-API. When you load the files another way, such as inside an Electron archive, pass
+the addon to `createNodeSqlite()` or the path to `createFfiSqlite()`.
+
+React Native has neither Node-API nor these files. Use the SQLite module of your app there, or `sqlite/script`.
+
 ## Load the Wasm module your way
 
 `createWasmSqlite()` takes a compiled `WebAssembly.Module`, the bytes, or a `Response`. The module imports nothing.
 
 - **Cloudflare Workers** needs the module as a separate file: `import module from "@okikio/opfs/sqlite/sqlite.wasm"`.
 - **A bundler** can copy the file: `fetch(new URL(import.meta.resolve("@okikio/opfs/sqlite/sqlite.wasm")))`.
-- **One file for everything** is `sqlite/embedded`: gzip, then Base64. You can pack `sqlite.wasm` another way and pass
-  the unpacked bytes. These are the sizes of the same module as text:
+- **One file for everything** is text in your bundle. The same module has these sizes:
 
-  | Compression | Base64 | Ascii85 |
-  | ----------- | ------ | ------- |
-  | gzip        | 591 KB | 554 KB  |
-  | Brotli      | 495 KB | 464 KB  |
+  | Entry             | Format            | Size   | The host needs                  |
+  | ----------------- | ----------------- | ------ | ------------------------------- |
+  | `sqlite/embedded` | gzip, then Base64 | 590 KB | `DecompressionStream("gzip")`   |
+  | `sqlite/brotli`   | Brotli, then Z85  | 464 KB | `DecompressionStream("brotli")` |
 
-  The package ships gzip with Base64, because every host with `DecompressionStream` can read gzip and has a Base64
-  decoder. A web server usually compresses the bundle again, which removes most of the difference.
-- **SIMD** is not shipped. In our tests, SQLite was not faster with it on inserts, an index, a text search, a grouped
-  sum or single reads. To try it with your own work, run `mise run build:sqlite -- --simd` and pass the file.
+  Node.js, Deno and Bun read Brotli this way. Chrome 159 does not, so use `sqlite/embedded` for the browser.
+
+  Z85 is an Ascii85 alphabet that needs no escapes in a JavaScript string. A web server usually compresses the bundle
+  again, which removes most of the difference. Choose one: two entries put the module in your bundle two times.
+- **SIMD** is the separate file `@okikio/opfs/sqlite/sqlite-simd.wasm`. A host without SIMD refuses it, so name the
+  plain file after it in `openSqlite()`. In our tests, SQLite was not faster with it on inserts, an index, a text
+  search, a grouped sum or single reads. Measure your own work before you choose it.
 
 Plain JavaScript gives the same answers about ten times slower. Use it as the last choice.
 
@@ -109,11 +130,13 @@ The connection has the `prepare()` contract of `node:sqlite`: `all()`, `get()` a
 - An error has `errcode`, SQLite's extended result code. Its low byte is the primary code, such as 5 for a busy file.
 - `localtime` is UTC in the Wasm and JavaScript engines.
 - Deno's built-in engine ends a text value at its first NUL character. The package's engines keep it.
-- No prebuilt native addon or library is on npm yet. `mise run build:native` builds both.
 
 ## Change the engine
 
-`mise run build:sqlite` compiles `crates/sqlite` and writes `sqlite.wasm`, `bytes.ts` and `module.js`. It needs `clang`
-with a WebAssembly target. `mise run check:sqlite` fails when the source changed after the last build, or when the three
-files do not match. It compiles the source again and runs a statement, but it does not compare the new bytes with the
-shipped ones: each version of `clang` writes different code.
+`mise run build:sqlite` compiles `crates/sqlite` and writes both Wasm files, `bytes/` and `module.js`. It needs `clang`
+with a WebAssembly target. `mise run check:sqlite` fails when the source changed after the last build, or when the
+shipped files do not match. It compiles the source again and runs a statement, but it does not compare the new bytes
+with the shipped ones: each version of `clang` writes different code.
+
+`mise run build:native` builds the addon and the library for your machine. `mise run build:addon` builds their npm
+packages. On Linux it also needs Docker, because the Alpine files are built and tested in an Alpine container.
