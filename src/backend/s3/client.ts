@@ -272,6 +272,19 @@ class Client implements S3Client {
     return size;
   }
 
+  /**
+   * Refuses a condition on the destination when the service does not enforce conditions.
+   *
+   * Such a service ignores the header and answers with success. The caller would then believe that no other writer was
+   * overwritten. Refuse before the first request, and before the body is read.
+   */
+  #checkCondition(options: { readonly ifMatch?: string; readonly ifNoneMatch?: string }): void {
+    if (this.capabilities.conditionalWrite) return;
+    if (options.ifMatch !== undefined || options.ifNoneMatch !== undefined) {
+      throw new TypeError("This S3 client has conditionalWrite: false, so the service cannot hold a write condition.");
+    }
+  }
+
   /** Adds S3 source and destination copy preconditions to one request. */
   #getCopyHeaders(source: string, options: ObjectCopyOptionsType, version?: string): Headers {
     const address = `/${encode(this.#bucket)}/${encodePath(source)}${
@@ -725,6 +738,7 @@ class Client implements S3Client {
     parts: readonly S3PartType[],
     options: S3CompleteOptionsType = {},
   ): Promise<S3CommitType> {
+    this.#checkCondition(options);
     return await this.#completeUpload(upload, parts, options);
   }
 
@@ -804,6 +818,7 @@ class Client implements S3Client {
     options: ObjectPutOptionsType = {},
   ): Promise<ObjectReceiptType> {
     options = resolveETagPut(options);
+    this.#checkCondition(options);
     const properties = parseStat(this.#getPropertyHeaders(options));
     options = applyProperties(options, properties);
     this.#address(key);
@@ -921,6 +936,7 @@ class Client implements S3Client {
   /** Removes one exact object. A missing object is treated as already removed. */
   async delete(key: string, options?: ObjectDeleteOptionsType): Promise<void> {
     const ifMatch = resolveETag(options?.revision);
+    this.#checkCondition(ifMatch === undefined ? {} : { ifMatch });
     const response = await this.request({
       method: "DELETE",
       key,
@@ -973,6 +989,7 @@ class Client implements S3Client {
    */
   async copy(source: string, destination: string, options: ObjectCopyOptionsType = {}): Promise<ObjectReceiptType> {
     options = resolveETagCopy(options);
+    this.#checkCondition(options);
     if (!this.capabilities.copy) throw new TypeError("S3 server-side copy is disabled for this client.");
     this.#address(destination);
     const sourceHeaders = new Headers();

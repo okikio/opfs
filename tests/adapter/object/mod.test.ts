@@ -1,6 +1,7 @@
 import type { DriverPlanInputType } from "../../../src/driver/definition.ts";
 import { withFileSystem } from "../../harness/facade.ts";
 import { describe, it } from "node:test";
+import { normalizePath } from "../../../src/path.ts";
 import { expect } from "@std/expect";
 
 import { createFileSystem, FileSystemError } from "../../../mod.ts";
@@ -752,6 +753,28 @@ describe("object revisions", () => {
       };
       await expect(fileSystem.writeFile("/counter", "2", { ifRevision: stat.revision })).rejects.toThrow();
       expect(await fileSystem.readText("/counter")).toBe("other");
+    });
+  });
+
+  it("copies without a condition where the backend cannot hold one, and refuses an exclusive copy", async () => {
+    const store = new MemoryObjectBackend();
+    Object.assign(store, { capabilities: { ...store.capabilities, conditionalWrite: false } });
+    const sent: unknown[] = [];
+    const copy = store.copy.bind(store);
+    store.copy = async (source, destination, options) => {
+      sent.push(options?.ifNoneMatch);
+      return await copy(source, destination, options);
+    };
+    const { driver, fileSystem } = createObjectFileSystem(store);
+    const adapter = createObjectAdapter(driver);
+    await withFileSystem(fileSystem, async () => {
+      await fileSystem.writeFile("/a", "one");
+      await adapter.copy!(normalizePath("/a"), normalizePath("/b"), { overwrite: false });
+      expect(await fileSystem.readText("/b")).toBe("one");
+      expect(sent).toEqual([undefined]);
+      await expect(
+        adapter.copy!(normalizePath("/a"), normalizePath("/c"), { overwrite: false, exclusive: true }),
+      ).rejects.toMatchObject({ code: "not-supported" });
     });
   });
 

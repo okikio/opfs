@@ -2813,6 +2813,11 @@
     "reference S3StoredPartType",
     "reference S3UploadType"
   ],
+  "./s3/probe": [
+    "interface ConditionalWritesProbeOptionsType",
+    "interface ConditionalWritesType",
+    "function probeConditionalWrites"
+  ],
   "./s3/rust": [
     "function readS3Range",
     "class S3RangeError",

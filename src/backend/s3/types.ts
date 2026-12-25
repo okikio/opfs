@@ -84,7 +84,11 @@ export interface S3ClientOptionsType {
   readonly headers?: HeadersInit;
   /** Disables provider-side copy when a compatible service does not implement it correctly. */
   readonly copy?: boolean;
-  /** Disables conditional writes when a compatible service ignores S3 preconditions. */
+  /**
+   * Set `false` when a compatible service ignores `If-Match` and `If-None-Match` on writes. The client then refuses a
+   * write that has a condition, because the service would accept it and could overwrite another writer. Use
+   * `probeConditionalWrites()` from `@okikio/opfs/s3/probe` to find out. Defaults to true.
+   */
   readonly conditionalWrite?: boolean;
   /** Maximum time allowed for owned multipart abort cleanup after a failed streamed write. Defaults to 30 seconds. */
   readonly abortTimeoutMs?: number;
