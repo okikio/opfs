@@ -62,18 +62,22 @@ const xz = await openXz(source, { native: loaded.native });
 
 The addon comes from npm as `@okikio/opfs-native`. That package lists one prebuilt package per platform in
 `optionalDependencies`, and each one declares its `os`, `cpu` and `libc`, so npm, pnpm, Bun and Deno install only the
-binary that matches:
+files that match. Each one has the kernels and [SQLite](sqlite.md), as an addon and as a library for FFI:
 
-| Package                               | Platform               |
-| ------------------------------------- | ---------------------- |
-| `@okikio/opfs-native-linux-x64-gnu`   | Linux x64, glibc       |
-| `@okikio/opfs-native-linux-arm64-gnu` | Linux arm64, glibc     |
-| `@okikio/opfs-native-darwin-arm64`    | macOS on Apple silicon |
-| `@okikio/opfs-native-darwin-x64`      | macOS on Intel         |
-| `@okikio/opfs-native-win32-x64-msvc`  | Windows x64            |
+| Package                                | Platform               |
+| -------------------------------------- | ---------------------- |
+| `@okikio/opfs-native-linux-x64-gnu`    | Linux x64, glibc       |
+| `@okikio/opfs-native-linux-arm64-gnu`  | Linux arm64, glibc     |
+| `@okikio/opfs-native-linux-x64-musl`   | Linux x64, musl        |
+| `@okikio/opfs-native-linux-arm64-musl` | Linux arm64, musl      |
+| `@okikio/opfs-native-darwin-arm64`     | macOS on Apple silicon |
+| `@okikio/opfs-native-darwin-x64`       | macOS on Intel         |
+| `@okikio/opfs-native-win32-x64-msvc`   | Windows x64            |
+| `@okikio/opfs-native-win32-arm64-msvc` | Windows on Arm         |
 
-Other platforms, musl Linux included, have no prebuilt addon yet. `loadNative()` uses the Wasm module there. Pass
-`backends: ["wasm"]` to skip the addon, or `backends: []` for the TypeScript kernels.
+Other platforms have no prebuilt files. `loadNative()` uses the Wasm module there. For FFI, read the library path from
+`@okikio/opfs-native/library`. Pass `backends: ["wasm"]` to skip the addon, or `backends: []` for the TypeScript
+kernels.
 
 ## Fallback and inspection
 

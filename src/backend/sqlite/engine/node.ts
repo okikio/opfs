@@ -10,7 +10,7 @@
  * const engine = createNodeSqlite(createRequire(import.meta.url)("./sqlite.node"));
  * ```
  *
- * No prebuilt addon is on npm yet. `mise run build:native` builds one from `crates/sqlite-node`.
+ * `loadNodeSqlite()` in `@okikio/opfs/sqlite/load` finds the prebuilt addon in `@okikio/opfs-native`.
  *
  * @module
  */

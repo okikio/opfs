@@ -7,6 +7,7 @@ import { after, describe, it } from "node:test";
 import { expect } from "@std/expect";
 import type { FfiHostType } from "#src/native/ffi.ts";
 import { createFfiSqlite } from "#src/backend/sqlite/engine/ffi.ts";
+import { loadFfiSqlite, loadNodeSqlite } from "#src/backend/sqlite/engine/load.ts";
 import { createNodeSqlite, type SqliteAddon, type SqliteNativeEngine } from "#src/backend/sqlite/engine/node.ts";
 import { engineCases, use } from "./sqlite.ts";
 
@@ -45,6 +46,7 @@ async function fileCase(engine: SqliteNativeEngine): Promise<void> {
 describe("SQLite as a Node-API addon", () => {
   engineCases(() => createNodeSqlite(addon()));
   it("keeps a file on disk", () => fileCase(createNodeSqlite(addon())));
+  it("loads an addon by its path", () => fileCase(loadNodeSqlite(join(folder, "sqlite.node"))));
   it("refuses an addon with another protocol version", () => {
     expect(() => createNodeSqlite({ ...addon(), ABI_VERSION: 2 })).toThrow("protocol 2");
   });
@@ -61,6 +63,7 @@ describe("SQLite through this runtime's FFI", () => {
   it("keeps a file on disk", async () => {
     await use(createFfiSqlite(library, await host()), fileCase);
   });
+  it("finds the FFI of this runtime", () => use(loadFfiSqlite(library), fileCase));
   it("refuses calls after the library is unloaded", async () => {
     const engine = createFfiSqlite(library, await host());
     const database = engine.open(":memory:");

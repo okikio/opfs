@@ -23,9 +23,10 @@
  * | Node.js, Deno, Bun                       | `getHostSqlite` from this entry                 |
  * | Browser, or any host with WebAssembly    | `@okikio/opfs/sqlite/wasm`, a separate file     |
  * | The same, when files cannot be separate  | `@okikio/opfs/sqlite/embedded`                  |
+ * | The same, smaller, on a newer host       | `@okikio/opfs/sqlite/brotli`                    |
  * | No WebAssembly and no native code        | `@okikio/opfs/sqlite/script`, plain JavaScript  |
- * | Only Node-API                            | `@okikio/opfs/sqlite/node`                      |
- * | Only FFI                                 | `@okikio/opfs/sqlite/ffi`                       |
+ * | Only Node-API, or only FFI               | `@okikio/opfs/sqlite/load`, prebuilt files      |
+ * | The same, with your own files            | `@okikio/opfs/sqlite/node` and `sqlite/ffi`     |
  * | Cloudflare Workers                       | `@okikio/opfs/sqlite/cloudflare`                 |
  *
  * @module
