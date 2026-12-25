@@ -38,6 +38,9 @@ export function addonName(platform: string = process.platform, name = "opfs_node
 }
 
 if (import.meta.main) {
+  // `test:silo` runs both kinds at the same time. When two Cargo commands create this folder together, one can fail
+  // with "No such file or directory".
+  mkdirSync(target, { recursive: true });
   const [kind, flag] = process.argv.slice(2);
   if (kind === "wasm") {
     const shared = flag === "--shared";
