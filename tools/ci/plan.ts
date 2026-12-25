@@ -56,9 +56,8 @@ export type PlanType = Readonly<Record<LaneType, boolean>>;
 export const isNative = (path: string) =>
   ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rustfmt.toml", "src/hash.ts", "mise.toml", "mise.lock"]
     .includes(path) ||
-  ["crates/", ".cargo/", "src/native/", "tests/native/", "tools/native/", "bench/native/"].some((prefix) =>
-    path.startsWith(prefix)
-  ) ||
+  ["crates/", ".cargo/", "src/native/", "src/backend/sqlite/engine/", "tests/native/", "tools/native/", "bench/native/"]
+    .some((prefix) => path.startsWith(prefix)) ||
   path === "tools/ci/plan.ts" || path === "tools/ci/lane.ts" || path === ".github/workflows/quality.yml";
 
 /** Paths whose change never affects runtime behavior: prose and planning records. */

@@ -14,7 +14,15 @@ describe("CI lane plan", () => {
     expect(lanes.filter((lane) => !result[lane])).toEqual(["rust", "native", "silo", "addon"]);
   });
   it("runs the Rust lanes when a crate, the toolchain or an adapter changes", () => {
-    for (const path of ["crates/core/src/lib.rs", "Cargo.lock", "rust-toolchain.toml", "src/native/wasm.ts"]) {
+    for (
+      const path of [
+        "crates/core/src/lib.rs",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "src/native/wasm.ts",
+        "src/backend/sqlite/engine/wasm.ts",
+      ]
+    ) {
       const result = plan([path], families);
       expect([result.rust, result.native]).toEqual([true, true]);
     }

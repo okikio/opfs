@@ -177,7 +177,8 @@ transactions, dialects, schema metadata, or connector behavior.
 The current SQLite driver is intentionally direct and small. It consumes an injected connected SQLite database that can
 prepare and run statements.
 
-Use it when the application already has a SQLite database and wants to store a virtual filesystem in rows.
+Use it when the application already has a SQLite database and wants to store a virtual filesystem in rows. When the host
+has no SQLite, [open one with this package](native/sqlite.md).
 
 Do not use it as evidence that arbitrary SQLite WASM engines can already store their database file on this package. That
 second capability is future VFS work.
