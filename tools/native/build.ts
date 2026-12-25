@@ -37,6 +37,25 @@ export function addonName(platform: string = process.platform, name = "opfs_node
   return libraryName(platform, name);
 }
 
+/** The crates of the native build. Each gives one file. */
+export const nativeCrates = ["opfs-node", "opfs-ffi", "opfs-sqlite", "opfs-sqlite-node"];
+
+/** The files that the native build ships for `platform`, each with the name that Cargo gave it. */
+export function nativeFiles(platform: string = process.platform): Readonly<Record<string, string>> {
+  return {
+    "opfs.node": addonName(platform),
+    "sqlite.node": addonName(platform, "opfs_sqlite_node"),
+    [libraryName(platform)]: libraryName(platform),
+    [libraryName(platform, "opfs_sqlite")]: libraryName(platform, "opfs_sqlite"),
+  };
+}
+
+/** Copies the native files from a Cargo output folder into `out`. */
+export function copyNative(from: string, out: string, platform: string = process.platform): void {
+  mkdirSync(out, { recursive: true });
+  for (const [name, built] of Object.entries(nativeFiles(platform))) copyFileSync(join(from, built), join(out, name));
+}
+
 if (import.meta.main) {
   // `test:silo` runs both kinds at the same time. When two Cargo commands create this folder together, one can fail
   // with "No such file or directory".
@@ -148,17 +167,10 @@ if (import.meta.main) {
       "--locked",
       "--profile",
       "native",
-      ...["opfs-node", "opfs-ffi", "opfs-sqlite", "opfs-sqlite-node"].flatMap((name) => ["-p", name]),
+      ...nativeCrates.flatMap((name) => ["-p", name]),
     ]);
     const out = process.env.OPFS_NATIVE_DIR ?? join(root, ".tmp", "native");
-    mkdirSync(out, { recursive: true });
-    copyFileSync(join(target, "native", addonName()), join(out, "opfs.node"));
-    copyFileSync(join(target, "native", libraryName()), join(out, libraryName()));
-    copyFileSync(join(target, "native", addonName(process.platform, "opfs_sqlite_node")), join(out, "sqlite.node"));
-    copyFileSync(
-      join(target, "native", libraryName(process.platform, "opfs_sqlite")),
-      join(out, libraryName(process.platform, "opfs_sqlite")),
-    );
+    copyNative(join(target, "native"), out);
     console.log(`Wrote the native kernels and SQLite to ${out}.`);
   } else {
     console.error("Usage: build.ts wasm [--check | --shared] | native");

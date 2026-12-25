@@ -962,10 +962,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One runner per platform package in tools/native/packages.ts. Each builds its own addon; none cross-compiles.
+        # Each runner builds the files of its own platform. Linux also builds musl in a container, and Windows x64 also
+        # cross-compiles arm64, which addon-arm tests.
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       MISE_DISABLE_TOOLS: ''
     steps:
@@ -973,7 +974,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      # Release runs always build, so the upload below holds this revision's addon.
+      # Release runs always build, so the upload below holds this revision's files. Windows does too, for addon-arm.
       - name: Skip when these inputs already passed
         id: passed
         uses: $/.github/actions/cache/result
@@ -981,7 +982,7 @@ jobs:
           mode: check
           lane: addon-${{ matrix.os }}
           selection: ''
-          bypass: ${{ inputs.fresh || inputs.full }}
+          bypass: ${{ inputs.fresh || inputs.full || matrix.os == 'windows-latest' }}
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         if: steps.passed.outputs.hit != 'true'
         with:
@@ -995,7 +996,7 @@ jobs:
           path: |
             ~/.cargo/registry
             .tmp/cargo
-          key: opfs-cargo-addon-v1-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          key: opfs-cargo-addon-v2-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
       - uses: $/.github/actions/cache/dependency
         if: steps.passed.outputs.hit != 'true'
       - run: mise run ci:lane -- addon
@@ -1018,6 +1019,24 @@ jobs:
           lane: addon-${{ matrix.os }}
           selection: ''
           bypass: ${{ inputs.fresh }}
+
+  addon-arm:
+    # The locked tools have no Windows on Arm builds, so this uses the Node.js of the runner image.
+    needs: [plan, addon]
+    if: needs.plan.outputs.selected == 'true' && needs.plan.outputs.addon == 'true'
+    name: Node-API addon package on windows-11-arm
+    runs-on: windows-11-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: addon-windows-latest
+          path: .tmp/native/packages
+      - run: node tools/native/packages.ts verify .tmp/native/packages node
 
   advisory:
     name: Dependency advisories
@@ -1042,7 +1061,7 @@ jobs:
     name: Required checks
     # Lower stack layers skip this aggregate; the selected top must prove its own combined checks.
     if: always() && (needs.plan.result != 'success' || needs.plan.outputs.selected != 'false')
-    needs: [plan, source, runtimes, platforms, browser, providers, interop, netlify, package, bench, stress, rust, native, silo, addon]
+    needs: [plan, source, runtimes, platforms, browser, providers, interop, netlify, package, bench, stress, rust, native, silo, addon, addon-arm]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
