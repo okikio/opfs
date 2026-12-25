@@ -1,0 +1,27 @@
+[package]
+name = "opfs-sqlite"
+description = "SQLite behind a small C ABI, as a wasm32-unknown-unknown module and as a native library."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Both crates carry the same SQLite release. Update them together, and check `SQLITE_VERSION` in each `sqlite3.h`.
+[target.'cfg(target_family = "wasm")'.dependencies]
+sqlite-wasm-rs = { version = "=0.7.1", default-features = false, features = ["bindings"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+libsqlite3-sys = { version = "=0.41.0", features = ["bundled"] }
+
+[lints.rust]
+# The crate calls SQLite's C API and reads the caller's memory. Each unsafe block states its invariant.
+unsafe_code = "allow"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
