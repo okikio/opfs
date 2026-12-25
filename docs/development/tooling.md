@@ -83,6 +83,7 @@ because the Node and Deno release and packaging scripts both read it. Browser te
 | `test:ecosystems`                          | unstorage, db0 and RxDB installed fresh at pinned versions                                                   |
 | `bench:local`                              | Every container-free benchmark once, as a correctness check; reports in `.tmp/reports/bench/`                |
 | `bench:providers`, `bench:browser`         | Provider baselines and browser OPFS benchmarks                                                               |
+| `build:sqlite`, `check:sqlite`             | Build or check every form of SQLite. See [SQLite engines](../native/sqlite.md#change-the-engine).            |
 | `build:wasm`, `check:wasm`, `build:native` | Build or check the Rust kernels. See the [native kernel guide](../native/README.md).                         |
 | `check:rust`, `test:rust`, `test:native`   | Run Rust lint, Rust tests, and the native equivalence tests.                                                 |
 | `bench:native`                             | Compare TypeScript, Wasm, Node-API, and C ABI hash kernels on Node.js.                                       |

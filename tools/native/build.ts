@@ -9,7 +9,8 @@
  *   Rust change cannot ship without its module.
  * - `node tools/native/build.ts native` builds the Node-API addon and the C ABI library with the `native` profile
  *   and copies them to `.tmp/native/` (`opfs.node` and `libopfs.so`, `libopfs.dylib` or `opfs.dll`), where the
- *   `native` test family loads them. `OPFS_NATIVE_DIR` names another folder.
+ *   `native` test family loads them. It also builds SQLite as
+ *   `sqlite.node` and as the library `opfs_sqlite`. `OPFS_NATIVE_DIR` names another folder.
  *
  * Cargo writes to `.tmp/cargo` (`.cargo/config.toml`), and the toolchain comes from `rust-toolchain.toml`.
  *
@@ -26,14 +27,14 @@ import { spawn } from "../spawn.ts";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const target = join(root, ".tmp", "cargo");
 
-/** The C ABI library's file name on this platform. */
-export function libraryName(platform: string = process.platform): string {
-  return platform === "win32" ? "opfs.dll" : platform === "darwin" ? "libopfs.dylib" : "libopfs.so";
+/** The file name of a C ABI library on this platform. */
+export function libraryName(platform: string = process.platform, name = "opfs"): string {
+  return platform === "win32" ? `${name}.dll` : `lib${name}.${platform === "darwin" ? "dylib" : "so"}`;
 }
 
-/** The Node-API addon's file name as Cargo writes it on this platform. */
-export function addonName(platform: string = process.platform): string {
-  return platform === "win32" ? "opfs_node.dll" : platform === "darwin" ? "libopfs_node.dylib" : "libopfs_node.so";
+/** The file name of a Node-API addon as Cargo writes it on this platform. */
+export function addonName(platform: string = process.platform, name = "opfs_node"): string {
+  return libraryName(platform, name);
 }
 
 if (import.meta.main) {
@@ -139,12 +140,23 @@ if (import.meta.main) {
     }
     if (flag === "--check") console.log("Raw and embedded Wasm match both builds.");
   } else if (kind === "native") {
-    spawn("cargo", ["build", "--locked", "--profile", "native", "-p", "opfs-node", "-p", "opfs-ffi"]);
+    spawn("cargo", [
+      "build",
+      "--locked",
+      "--profile",
+      "native",
+      ...["opfs-node", "opfs-ffi", "opfs-sqlite", "opfs-sqlite-node"].flatMap((name) => ["-p", name]),
+    ]);
     const out = process.env.OPFS_NATIVE_DIR ?? join(root, ".tmp", "native");
     mkdirSync(out, { recursive: true });
     copyFileSync(join(target, "native", addonName()), join(out, "opfs.node"));
     copyFileSync(join(target, "native", libraryName()), join(out, libraryName()));
-    console.log(`Wrote opfs.node and ${libraryName()} to ${out}.`);
+    copyFileSync(join(target, "native", addonName(process.platform, "opfs_sqlite_node")), join(out, "sqlite.node"));
+    copyFileSync(
+      join(target, "native", libraryName(process.platform, "opfs_sqlite")),
+      join(out, libraryName(process.platform, "opfs_sqlite")),
+    );
+    console.log(`Wrote the native kernels and SQLite to ${out}.`);
   } else {
     console.error("Usage: build.ts wasm [--check | --shared] | native");
     process.exitCode = 2;

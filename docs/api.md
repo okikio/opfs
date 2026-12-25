@@ -668,6 +668,11 @@ createSqliteDriver
 
 `adapter/sqlite` exports `createSqliteAdapter()`.
 
+To open a database on a host that has no SQLite, see [SQLite engines](native/sqlite.md). `sqlite` exports
+`openSqlite()`, `getHostSqlite()` and `SqliteError`. The entries `sqlite/wasm`, `sqlite/embedded`, `sqlite/script`,
+`sqlite/node`, `sqlite/ffi` and `sqlite/cloudflare` each export the function that creates one engine or adapts one
+binding.
+
 ## Object clients and drivers
 
 ### S3 client

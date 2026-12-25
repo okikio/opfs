@@ -17,6 +17,8 @@ const xz = await openXz(createBlobSource(file), { native });
 const { bytes, checks } = await xz.read(); // CRC-32, CRC-64 and SHA-256 checks run in the Wasm module
 ```
 
+For SQLite in the same forms, see [Open SQLite on any host](sqlite.md).
+
 For direct Rust-backed XZ reads, see [the buffered range profile](xz.md).
 
 ## Choose a backend

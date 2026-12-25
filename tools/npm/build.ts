@@ -165,6 +165,9 @@ await build({
     // File exports, such as the Wasm kernels, ship beside the module that documents them, so
     // `new URL("./opfs.wasm", import.meta.url)` works, and the exports map names them too.
     await exportAssets(root, output, assets);
+    // The compiler prints this minified engine again, and makes it four times larger. Ship the checked file.
+    const engine = "src/backend/sqlite/engine/module.js";
+    await Deno.copyFile(join(root, engine), join(output, "esm", engine));
     // Ship the documents referenced by the installed README, in their folders, with the images they embed.
     await copyDocs(join(root, "docs"), join(output, "docs"));
     await assertNoJsrDependencies(join(output, "package.json"));

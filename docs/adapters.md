@@ -391,6 +391,8 @@ unless `disposeDatabase` is true.
 `createSqliteDriver(database)` stores filesystem rows inside an already connected SQLite database. This is the
 **database-backed filesystem** direction.
 
+The host may not have SQLite. [Open SQLite on any host](native/sqlite.md) shows how to get a connection there.
+
 It is not a SQLite VFS and does not make SQLite store its database file on `FileSystem`. See `ecosystems.md` for that
 opposite direction.
 
