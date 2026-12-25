@@ -32,7 +32,7 @@ A bundle holds only the engines that you import. Importing an entry starts nothi
 | Cloudflare Workers                      | `sqlite/cloudflare`, or `sqlite/wasm`         | nothing          | no          |
 
 All of them except the first and the last are the same SQLite, 3.55.0, from `crates/sqlite`. The host's engine has the
-host's version.
+host's version. On Node.js, FFI needs 26.1 or later; the other engines run on Node.js 22 too.
 
 `openSqlite()` moves on when an engine is not there, does not start, or has no files while your path names one. It does
 not move on when an engine starts and then cannot open the path. Another engine would only hide a wrong path or a
