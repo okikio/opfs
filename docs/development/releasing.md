@@ -87,14 +87,29 @@ loader match the selected version, then publishes the platforms before the loade
 entries for those packages use this workflow and the `publish` environment. The npm job can be retried after a partial
 addon publication because the task checks the exact registered versions first.
 
-npm accepts a trusted publisher only for a package that exists. Do these steps once, before the first native release:
+## Claim a new package name
 
-1. Own the npm organization `opfs`. Do not merge or publish anything that names `@opfs` before this. Another owner of
-   the scope could publish code that `loadNative()` and `loadNodeSqlite()` run.
-2. Run `npm login`, then `mise run release:reserve`. It publishes an empty `0.0.0` for each missing name.
-3. In the settings of each package, add the trusted publisher: this repository, `publish.yml`, the `publish`
-   environment, and the right to use `npm publish`. npm deletes a new entry that has no successful release within two
-   days.
+npm accepts a trusted publisher only for a package that exists, and JSR accepts a release only for a package that
+exists. [Fledgling](https://github.com/dmno-dev/fledgling) creates the names and lets `publish.yml` release them without
+a token. Its settings are in the `fledgling` block of `package.json`. A test fails when that list misses a native
+package.
+
+Each command shows a plan. Add `--yes` to apply it.
+
+```sh
+npm login                                                  # with 2FA
+mise run release:claim -- --target npm                     # every name in package.json
+JSR_TOKEN=... mise run release:claim -- --target jsr       # @okikio/opfs
+JSR_TOKEN=... mise run release:claim -- --target jsr @opfs/name  # and another name
+```
+
+- **Own the npm organization `opfs` first.** Do not merge or publish anything that names `@opfs` before this. Another
+  owner of the scope could publish code that `loadNative()` and `loadNodeSqlite()` run.
+- **Release within two days.** npm deletes a trusted publisher that has no successful release in that time. Run
+  `node_modules/.bin/fledgling sync` to add it again, or after you rename the workflow or its environment.
+- **Create a JSR scope by hand** at [jsr.io/new](https://jsr.io/new). Fledgling creates packages, not scopes. The JSR
+  token needs full access. It stays on your machine and does not go into CI.
+- GitHub Packages needs no claim. The first release creates the package.
 
 ## JSR constraints
 
