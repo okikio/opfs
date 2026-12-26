@@ -11,8 +11,8 @@ on:
       target:
         description: Registry to publish, or to retry after a partial failure
         type: choice
-        options: [both, npm, jsr]
-        default: both
+        options: [all, npm, github, jsr]
+        default: all
       native_addons:
         description: Publish the verified Node-API loader and platform packages with npm
         type: boolean
@@ -72,7 +72,7 @@ jobs:
       fresh: ${{ inputs.fresh || false }}
 
   npm:
-    if: inputs.operation == 'publish' && inputs.target != 'jsr'
+    if: inputs.operation == 'publish' && (inputs.target == 'all' || inputs.target == 'npm')
     needs: [evidence, tested]
     runs-on: ubuntu-latest
     environment: publish
@@ -110,8 +110,40 @@ jobs:
         if: inputs.native_addons
         run: mise run release:addon -- .tmp/addon/*
 
+  github:
+    name: GitHub Packages
+    if: inputs.operation == 'publish' && (inputs.target == 'all' || inputs.target == 'github')
+    needs: [evidence, tested]
+    runs-on: ubuntu-latest
+    environment: publish
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: 2026.12.8
+          cache: true
+      - uses: $/.github/actions/cache/dependency
+      - run: mise run prepare:deps
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: opfs-npm-candidate
+          path: .tmp/release-candidate
+      - name: Publish the archive that npm receives
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          mise run release:publish -- --target github --archive ".tmp/release-candidate/okikio-opfs-$version.tgz"
+
   jsr:
-    if: inputs.operation == 'publish' && inputs.target != 'npm'
+    if: inputs.operation == 'publish' && (inputs.target == 'all' || inputs.target == 'jsr')
     needs: [evidence, tested]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -135,8 +167,8 @@ jobs:
 
   verify:
     name: Verify exact public registry packages
-    needs: [npm, jsr]
-    if: always() && (needs.npm.result == 'success' || needs.jsr.result == 'success') && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    needs: [npm, github, jsr]
+    if: always() && (needs.npm.result == 'success' || needs.github.result == 'success' || needs.jsr.result == 'success') && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
