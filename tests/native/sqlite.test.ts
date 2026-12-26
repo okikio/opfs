@@ -4,14 +4,17 @@ import { join } from "node:path";
 import process from "node:process";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
+import { createBrotliSqlite } from "#src/backend/sqlite/engine/brotli.ts";
 import { createD1Database, createObjectDatabase } from "#src/backend/sqlite/engine/cloudflare.ts";
 import { createEmbeddedSqlite } from "#src/backend/sqlite/engine/embedded.ts";
+import { loadFfiSqlite, loadNodeSqlite } from "#src/backend/sqlite/engine/load.ts";
 import { getHostSqlite, openSqlite, type SqliteEngine } from "#src/backend/sqlite/engine/mod.ts";
 import { createScriptSqlite } from "#src/backend/sqlite/engine/script.ts";
 import { createWasmSqlite } from "#src/backend/sqlite/engine/wasm.ts";
 import { engineCases, use } from "./sqlite.ts";
 
 const module = () => readFile(new URL(import.meta.resolve("#src/backend/sqlite/engine/sqlite.wasm")));
+const simd = () => readFile(new URL(import.meta.resolve("#src/backend/sqlite/engine/sqlite-simd.wasm")));
 
 /** Replaces a property of `target` while `body` runs. */
 async function replace<Value>(target: object, name: string, value: unknown, body: () => Value | Promise<Value>) {
@@ -59,8 +62,43 @@ describe("SQLite as a Wasm module", () => {
   });
 });
 
+describe("SQLite as a Wasm module with SIMD", () => {
+  engineCases(async () => await createWasmSqlite(await simd()));
+});
+
 describe("SQLite embedded as text", () => {
   engineCases(createEmbeddedSqlite);
+});
+
+describe("SQLite embedded as Brotli text", () => {
+  engineCases(createBrotliSqlite);
+
+  it("moves on when the host cannot read Brotli", async () => {
+    const native = DecompressionStream;
+    const old = function (format: CompressionFormat) {
+      if (format !== "gzip") throw new TypeError(`Unsupported format: ${format}`);
+      return new native(format);
+    };
+    await replace(globalThis, "DecompressionStream", old, async () => {
+      await expect(createBrotliSqlite()).rejects.toThrow("Unsupported format");
+      const database = await openSqlite(":memory:", [createBrotliSqlite, createEmbeddedSqlite]);
+      await use(database, () => expect(database.prepare("SELECT 1 AS a").get()!.a).toBe(1));
+    });
+  });
+});
+
+describe("SQLite from @okikio/opfs-native", () => {
+  it("throws when the package or the host's modules are missing, so openSqlite() moves on", async () => {
+    // This repository does not install the package.
+    expect(() => loadNodeSqlite()).toThrow("@okikio/opfs-native");
+    const engines = [loadNodeSqlite, loadFfiSqlite, createScriptSqlite].map((load) => () => load());
+    await use(await openSqlite(":memory:", engines), (database) => {
+      expect(database.prepare("SELECT 1 AS a").get()!.a).toBe(1);
+    });
+    await replace(globalThis, "process", undefined, () => {
+      expect(() => loadNodeSqlite()).toThrow("no require()");
+    });
+  });
 });
 
 describe("SQLite as plain JavaScript", () => {

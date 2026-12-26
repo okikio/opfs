@@ -12,7 +12,7 @@
  * ```
  *
  * FFI is experimental in Bun and Node.js. Native code has the full access of the process, outside any permission
- * sandbox. `mise run build:native` builds the library from `crates/sqlite`.
+ * sandbox. `loadFfiSqlite()` in `@okikio/opfs/sqlite/load` finds the prebuilt library in `@okikio/opfs-native`.
  *
  * @module
  */
