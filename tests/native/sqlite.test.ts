@@ -87,10 +87,10 @@ describe("SQLite embedded as Brotli text", () => {
   });
 });
 
-describe("SQLite from @okikio/opfs-native", () => {
+describe("SQLite from @opfs/native", () => {
   it("throws when the package or the host's modules are missing, so openSqlite() moves on", async () => {
     // This repository does not install the package.
-    expect(() => loadNodeSqlite()).toThrow("@okikio/opfs-native");
+    expect(() => loadNodeSqlite()).toThrow("@opfs/native");
     const engines = [loadNodeSqlite, loadFfiSqlite, createScriptSqlite].map((load) => () => load());
     await use(await openSqlite(":memory:", engines), (database) => {
       expect(database.prepare("SELECT 1 AS a").get()!.a).toBe(1);

@@ -88,7 +88,8 @@ because the Node and Deno release and packaging scripts both read it. Browser te
 | `check:rust`, `test:rust`, `test:native`   | Run Rust lint, Rust tests, and the native equivalence tests.                                                 |
 | `bench:native`                             | Compare TypeScript, Wasm, Node-API, and C ABI hash kernels on Node.js.                                       |
 | `release:plan`, `release:version`          | Preview, then write, the next version from Sampo changesets; see [releasing](releasing.md)                   |
-| `release:publish`, `release:verify`        | Publish to one registry (`--target npm\|jsr`); install it back in a fresh consumer                           |
+| `release:publish`, `release:verify`        | Publish to one registry (`--target npm\|github\|jsr`); install it back in a fresh consumer                   |
+| `release:reserve`                          | Create the `@opfs/*` names on npm once, before the first native release                                      |
 | `ci:plan`, `ci:lane`                       | Select the lanes a change needs; run one lane's tasks in order                                               |
 | `test:secrets`                             | The pinned Gitleaks scanner against disposable native Git repositories                                       |
 

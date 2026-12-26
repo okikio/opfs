@@ -12,7 +12,7 @@ const input = new TextEncoder().encode("123456789");
 
 describe("loadNative", () => {
   it("falls back to the Wasm module when the addon is not installed, and says why", async () => {
-    const loaded = await loadNative({ addon: "@okikio/opfs-native-missing", wasm: await wasm() });
+    const loaded = await loadNative({ addon: "@opfs/native-missing", wasm: await wasm() });
     try {
       expect(loaded.backend).toBe("wasm");
       expect(loaded.skipped).toHaveLength(1);

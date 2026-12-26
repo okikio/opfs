@@ -28,7 +28,7 @@ describe("addon packages", () => {
     for (const target of targets) {
       const shipped = platformManifest(target, "1.2.3").files as string[];
       const named = [files["index.cjs"]!, files["sqlite.cjs"]!, files["library.cjs"]!].flatMap((source) =>
-        [...source.matchAll(/"(@okikio[^"]+)\/([^"/]+)"/g)].filter(([, name]) => name === packageName(target))
+        [...source.matchAll(/"(@opfs[^"]+)\/([^"/]+)"/g)].filter(([, name]) => name === packageName(target))
       ).map(([, , file]) => file);
       expect(named.sort()).toEqual([...shipped].sort());
     }
