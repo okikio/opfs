@@ -27,9 +27,6 @@
  *   runtime (default `node bun deno`). A Linux host also loads the musl package on Node.js in an Alpine container.
  * - `publish <folder...>` publishes each package folder that npm does not have at this version, platform packages
  *   first and the loader last, so the loader never names a package that is missing.
- * - `reserve` publishes an empty `0.0.0` of each name that npm does not have, with your own npm login
- *   (`--dry-run` shows what it would do). npm accepts a
- *   trusted publisher only for a package that exists, so run this once before the first release.
  *
  * The version is the library version from `deno.jsonc`, so `@okikio/opfs` and its addon release together.
  *
@@ -432,28 +429,6 @@ function publish(folders: readonly string[]): void {
   }
 }
 
-/** Creates each missing name on npm, so that its settings can name the publish workflow. */
-function reserve(dry: boolean): void {
-  for (const name of [loader, ...targets.map(packageName)]) {
-    if (isPublished(name, "0.0.0")) {
-      console.log(`${name} is on npm.`);
-      continue;
-    }
-    const folder = mkdtempSync(join(tmpdir(), "opfs-reserve-"));
-    try {
-      const { license, repository } = common("0.0.0");
-      const description = `A placeholder. The first release of ${name} replaces it.`;
-      writeFileSync(
-        join(folder, "package.json"),
-        JSON.stringify({ name, version: "0.0.0", description, license, repository }, null, 2) + "\n",
-      );
-      spawn(...npmArgs(["publish", folder, "--access", "public", ...(dry ? ["--dry-run"] : [])]));
-    } finally {
-      rmSync(folder, { recursive: true, force: true });
-    }
-  }
-}
-
 /** Every package folder under `folder`, one level down. */
 function packageFolders(folder: string): string[] {
   return readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) =>
@@ -473,10 +448,9 @@ if (import.meta.main) {
   if (command === "build") build(out);
   else if (command === "verify") verify(out, rest.length > 1 ? rest.slice(1) : Object.keys(runtimes));
   else if (command === "publish") publish(rest.flatMap((folder) => packageFolders(resolve(folder))));
-  else if (command === "reserve") reserve(rest.includes("--dry-run"));
   else {
     console.error(
-      "Usage: packages.ts build [out] | verify [out] [runtime...] | publish <folder...> | reserve [--dry-run]",
+      "Usage: packages.ts build [out] | verify [out] [runtime...] | publish <folder...>",
     );
     process.exitCode = 2;
   }
