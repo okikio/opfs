@@ -2,17 +2,17 @@
  * Build, check and publish the npm packages of the native files: the kernels and SQLite, each as a Node-API addon and as
  * a C ABI library for FFI.
  *
- * npm installs a native addon by platform. `@okikio/opfs-native` is a small loader package. It lists one package per
+ * npm installs a native addon by platform. `@opfs/native` is a small loader package. It lists one package per
  * target in `optionalDependencies`, and each of those declares its `os`, `cpu` and `libc`, so a package manager
  * installs only the matching binary:
  *
  * ```text
- * @okikio/opfs-native                 the loader; picks the package for this process
+ * @opfs/native                 the loader; picks the package for this process
  *   ├─ index.cjs                        the kernels' addon
  *   ├─ sqlite.cjs                       SQLite's addon
  *   └─ library.cjs                      the paths of both C ABI libraries
- * @okikio/opfs-native-linux-x64-gnu   opfs.node, sqlite.node, libopfs.so, libopfs_sqlite.so
- * @okikio/opfs-native-<target>        the same for each entry of `targets`
+ * @opfs/native-linux-x64-gnu   opfs.node, sqlite.node, libopfs.so, libopfs_sqlite.so
+ * @opfs/native-<target>        the same for each entry of `targets`
  * ```
  *
  * `loadNative()` in `src/native/load.ts` requires the loader and falls back to the Wasm module, then to TypeScript,
@@ -27,6 +27,9 @@
  *   runtime (default `node bun deno`). A Linux host also loads the musl package on Node.js in an Alpine container.
  * - `publish <folder...>` publishes each package folder that npm does not have at this version, platform packages
  *   first and the loader last, so the loader never names a package that is missing.
+ * - `reserve` publishes an empty `0.0.0` of each name that npm does not have, with your own npm login
+ *   (`--dry-run` shows what it would do). npm accepts a
+ *   trusted publisher only for a package that exists, so run this once before the first release.
  *
  * The version is the library version from `deno.jsonc`, so `@okikio/opfs` and its addon release together.
  *
@@ -71,7 +74,7 @@ export const targets: readonly TargetType[] = [
 ];
 
 /** The loader package name. */
-export const loader = "@okikio/opfs-native";
+export const loader = "@opfs/native";
 
 /** The platform package name of `target`. */
 export function packageName(target: TargetType): string {
@@ -429,6 +432,28 @@ function publish(folders: readonly string[]): void {
   }
 }
 
+/** Creates each missing name on npm, so that its settings can name the publish workflow. */
+function reserve(dry: boolean): void {
+  for (const name of [loader, ...targets.map(packageName)]) {
+    if (isPublished(name, "0.0.0")) {
+      console.log(`${name} is on npm.`);
+      continue;
+    }
+    const folder = mkdtempSync(join(tmpdir(), "opfs-reserve-"));
+    try {
+      const { license, repository } = common("0.0.0");
+      const description = `A placeholder. The first release of ${name} replaces it.`;
+      writeFileSync(
+        join(folder, "package.json"),
+        JSON.stringify({ name, version: "0.0.0", description, license, repository }, null, 2) + "\n",
+      );
+      spawn(...npmArgs(["publish", folder, "--access", "public", ...(dry ? ["--dry-run"] : [])]));
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }
+}
+
 /** Every package folder under `folder`, one level down. */
 function packageFolders(folder: string): string[] {
   return readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) =>
@@ -448,8 +473,11 @@ if (import.meta.main) {
   if (command === "build") build(out);
   else if (command === "verify") verify(out, rest.length > 1 ? rest.slice(1) : Object.keys(runtimes));
   else if (command === "publish") publish(rest.flatMap((folder) => packageFolders(resolve(folder))));
+  else if (command === "reserve") reserve(rest.includes("--dry-run"));
   else {
-    console.error("Usage: packages.ts build [out] | verify [out] [runtime...] | publish <folder...>");
+    console.error(
+      "Usage: packages.ts build [out] | verify [out] [runtime...] | publish <folder...> | reserve [--dry-run]",
+    );
     process.exitCode = 2;
   }
 }

@@ -14,7 +14,7 @@
  *
  * The order is fixed: `node`, then `wasm`, then `pure`.
  *
- * - **`node`** requires `@okikio/opfs-native`. That package selects the prebuilt addon for this platform through its
+ * - **`node`** requires `@opfs/native`. That package selects the prebuilt addon for this platform through its
  *   `optionalDependencies`, so a package manager installs only the matching binary. Node.js, Bun and Deno (with a
  *   `node_modules` folder) can load it. A browser, a worker, a host without `require`, an uninstalled package, a
  *   platform without a prebuilt addon, or an addon with another protocol version moves on to `wasm`.
@@ -50,7 +50,7 @@ export interface LoadOptionsType {
   readonly backends?: readonly LoadBackendType[];
   /**
    * The module to `require` for the `node` backend: a package name or an absolute path to an `.node` file. Default
-   * `@okikio/opfs-native`. Tests point this at a local build.
+   * `@opfs/native`. Tests point this at a local build.
    */
   readonly addon?: string;
   /** The Wasm module for the `wasm` backend. Default: `@okikio/opfs/native/opfs.wasm` read from `node_modules`. */
@@ -105,7 +105,7 @@ function message(error: unknown): string {
  * rules. Never throws for a missing backend; check `backend` and `skipped`.
  */
 export async function loadNative(options: LoadOptionsType = {}): Promise<LoadedType> {
-  const { backends = ["node", "wasm"], addon = "@okikio/opfs-native", signal } = options;
+  const { backends = ["node", "wasm"], addon = "@opfs/native", signal } = options;
   signal?.throwIfAborted();
   const skipped: SkippedType[] = [];
   const done = (native: Native & Partial<Disposable>): LoadedType => ({

@@ -1,7 +1,7 @@
 /**
  * Load the prebuilt native SQLite from npm, for a host that has only Node-API or only FFI.
  *
- * Install `@okikio/opfs-native` beside this package. It brings one package with the files for your platform: Linux
+ * Install `@opfs/native` beside this package. It brings one package with the files for your platform: Linux
  * (glibc and musl), macOS and Windows, on x64 and arm64.
  *
  * ```ts ignore
@@ -27,7 +27,7 @@ import { createNodeSqlite, type SqliteAddon, type SqliteNativeEngine } from "./n
  *
  * @param addon A package name, or the absolute path of your own `sqlite.node`.
  */
-export function loadNodeSqlite(addon = "@okikio/opfs-native/sqlite"): SqliteNativeEngine {
+export function loadNodeSqlite(addon = "@opfs/native/sqlite"): SqliteNativeEngine {
   return createNodeSqlite(requireFromHere()(addon) as SqliteAddon);
 }
 
@@ -45,10 +45,10 @@ function hostFfi(): FfiHostType {
 /**
  * Loads SQLite as a native library through this host's FFI. Dispose the engine to unload it.
  *
- * @param library The absolute path of your own library. Default: the one in `@okikio/opfs-native`.
+ * @param library The absolute path of your own library. Default: the one in `@opfs/native`.
  */
 export function loadFfiSqlite(library?: string): SqliteNativeEngine & Disposable {
   const host = hostFfi();
-  const path = library ?? (requireFromHere()("@okikio/opfs-native/library") as { readonly sqlite: string }).sqlite;
+  const path = library ?? (requireFromHere()("@opfs/native/library") as { readonly sqlite: string }).sqlite;
   return createFfiSqlite(path, host);
 }

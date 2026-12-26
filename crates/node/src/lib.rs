@@ -1,4 +1,4 @@
-//! The `@okikio/opfs` kernels as a Node-API addon (`@okikio/opfs-native`).
+//! The `@okikio/opfs` kernels as a Node-API addon (`@opfs/native`).
 //!
 //! `src/native/node.ts` adapts the loaded module. Inputs are borrowed only for the call, and outputs are new
 //! buffers. A panic turns into a JavaScript error, because the `native` profile unwinds.
