@@ -51,7 +51,7 @@ describe("addon packages", () => {
     expect([...fledgling.include].sort()).toEqual([name, loader, ...targets.map(packageName)].sort());
     // npm accepts a release only from the workflow and the environment that the claim names.
     const workflow = readFileSync(new URL(`../../.github/workflows/${fledgling.workflow}`, import.meta.url), "utf8");
-    expect(workflow).toContain(`environment: ${fledgling.environment}\n`);
+    expect(workflow.split(/\r?\n/)).toContain(`    environment: ${fledgling.environment}`);
   });
 
   it("has no target for a platform without a prebuilt addon", () => {
