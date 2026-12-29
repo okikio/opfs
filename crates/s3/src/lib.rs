@@ -264,6 +264,7 @@ impl<'etag> Body<'etag> {
     }
 }
 
+pub mod put;
 pub mod transport;
 pub mod upload;
 pub mod wire;
