@@ -9,12 +9,7 @@
 import { resolve, SEPARATOR } from "@std/path";
 import { normalizePath } from "../path.ts";
 
-interface HostPathType {
-  readonly resolve: typeof resolve;
-  readonly separator: string;
-}
-
-const standardPath: HostPathType = { resolve, separator: SEPARATOR };
+const standardPath = { resolve, separator: SEPARATOR };
 
 /**
  * Maps canonical virtual paths below one configured host directory.
@@ -31,10 +26,13 @@ export class LocalPath {
   readonly #root: string;
   /** Root plus the native path separator, used for descendant checks. */
   readonly #prefix: string;
-  readonly #host: HostPathType;
+  readonly #host: { readonly resolve: typeof resolve; readonly separator: string };
 
   /** Resolves the configured host root once for all later mappings. */
-  constructor(root: string, host = standardPath) {
+  constructor(
+    root: string,
+    host: { readonly resolve: typeof resolve; readonly separator: string } = standardPath,
+  ) {
     this.#host = host;
     this.#root = host.resolve(root);
     this.#prefix = this.#root.endsWith(host.separator) ? this.#root : `${this.#root}${host.separator}`;
@@ -87,7 +85,10 @@ export class LocalPath {
  * const path = getHostPath("/cache/result.bin");
  * ```
  */
-export function createLocalPath(root: string, host?: HostPathType): (path: string) => string {
+export function createLocalPath(
+  root: string,
+  host?: ConstructorParameters<typeof LocalPath>[1],
+): (path: string) => string {
   const mapper = new LocalPath(root, host);
   return mapper.get.bind(mapper);
 }
