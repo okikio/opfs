@@ -193,3 +193,35 @@ stream. Rebuilding existing archive metadata and mounting an archive for transpa
 support.
 
 [7z format specification](https://github.com/ip7z/7zip/blob/main/DOC/7zFormat.txt)
+
+## Replace a nested member in S3
+
+Open the selected plaintext as a file. In this example, `bundle.7z` contains `inner.7z`, which contains `note.gz`. The
+mounted path is `/note.txt`.
+
+```ts
+import { openS3Nested } from "@okikio/opfs/s3/nested";
+import type { S3Client } from "@okikio/opfs/s3";
+
+export async function replaceNote(client: S3Client, note: string) {
+  await using files = await openS3Nested(client, "bundle.7z", [
+    { format: "7z", member: "inner.7z" },
+    { format: "7z", member: "note.gz" },
+    { format: "gzip" },
+  ], { name: "note.txt" });
+  await files.writeFile("/note.txt", note);
+  return await files.readText("/note.txt");
+}
+```
+
+The mount replaces one existing file. It buffers the selected stack and preserves inline 7z archive and file properties,
+including timestamps and attributes. Each edited 7z parent needs a plain header, independent COPY streams and a nonempty
+stored member. Replacement computes new stream sizes and checksums and carries the original gzip header, including its
+filename and timestamp. The gzip writer admits one member with ordinary header fields. Gzip extra fields can encode
+offsets, so the mount refuses them before accepting a replacement.
+
+Write completion is the conditional S3 PUT receipt. A provider precondition failure means the mount's snapshot is stale.
+Reopen it before deciding whether to replay the edit. If the provider outcome is unknown, reconcile the intended
+contents before retrying. A later HEAD only describes the object that is current at that time. Open and write admit at
+most 16 MiB per layer and 64 MiB of selected and rebuilt bytes per operation by default. Supply `maxBytes` and
+`maxWorkBytes` to choose tighter bounds or admit a larger snapshot.

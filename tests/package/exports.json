@@ -1510,7 +1510,8 @@
     "interface CryptomatorReadOptionsType",
     "interface CryptomatorReadType",
     "interface CryptomatorSource",
-    "interface CryptomatorVault",
+    "reference CryptomatorVault",
+    "interface CryptomatorWriteOptionsType",
     "function openCryptomator"
   ],
   "./crypto/jwe": [
@@ -3378,6 +3379,15 @@
     "reference S3RequestOptionsType",
     "reference S3StoredPartType",
     "reference S3UploadType"
+  ],
+  "./s3/nested": [
+    "interface CryptomatorVault",
+    "reference FileSystem",
+    "typeAlias NestedLayerType",
+    "interface NestedLimitsType",
+    "function openS3Nested",
+    "reference S3Client",
+    "interface S3NestedOptionsType"
   ],
   "./s3/rust": [
     "function planS3Multipart",

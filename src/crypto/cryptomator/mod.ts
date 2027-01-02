@@ -83,7 +83,9 @@ export async function openCryptomator(
       "Shortening threshold",
     );
     if (threshold < 28) fail("profile", "Shortening threshold is too small for ordinary names.");
-    keys.gcm = await native(() => crypto.importKey("raw", raw.subarray(0, 32), "AES-GCM", false, ["decrypt"]));
+    keys.gcm = await native(() =>
+      crypto.importKey("raw", raw.subarray(0, 32), "AES-GCM", false, ["decrypt", "encrypt"])
+    );
     keys.cbc = await native(() => crypto.importKey("raw", raw.subarray(32), "AES-CBC", false, ["encrypt"]));
     keys.ctr = await native(() => crypto.importKey("raw", raw.subarray(0, 32), "AES-CTR", false, ["decrypt"]));
     keys.equality = await native(() =>
@@ -103,4 +105,5 @@ export type {
   CryptomatorReadType,
   CryptomatorSource,
   CryptomatorVault,
+  CryptomatorWriteOptionsType,
 } from "./types.ts";

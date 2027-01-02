@@ -8,9 +8,11 @@ import type {
   CryptomatorReadOptionsType,
   CryptomatorSource,
   CryptomatorVault,
+  CryptomatorWriteOptionsType,
 } from "./types.ts";
 import type { Engine } from "./engine.ts";
 import { extent, Plaintext } from "./plain.ts";
+import { encryptContents } from "./write.ts";
 import { accounting, copy, fail, narrow, owner, signals, unbase64 } from "./work.ts";
 
 /** The value `openCryptomator` returns. Methods live on the prototype and state is in private fields. */
@@ -168,6 +170,10 @@ export class Vault implements CryptomatorVault {
         engine.releases.delete(pendingSlot);
       }
     });
+  }
+
+  encrypt(bytes: Uint8Array, options: CryptomatorWriteOptionsType): Promise<Uint8Array<ArrayBuffer>> {
+    return encryptContents(this.#engine, this.#options, bytes, options);
   }
 
   async [Symbol.asyncDispose](): Promise<void> {

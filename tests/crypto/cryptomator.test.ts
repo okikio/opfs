@@ -1,4 +1,5 @@
 import { describe, it } from "node:test";
+import { createDecipheriv } from "node:crypto";
 import { withReleases } from "../harness/close.ts";
 import { expect } from "@std/expect";
 import { expectBytes } from "../harness/bytes.ts";
@@ -500,4 +501,43 @@ describe("Cryptomator selected format 8 preview", () => {
       expect(calls.every((item) => item.offset === 0 || item.offset >= 68 + firstTailChunk * 32796)).toBe(true);
     },
   );
+});
+
+it("writes empty and multichunk files that a separate AES-GCM implementation can read", async () => {
+  await using vault = await openCryptomator(config(), key(), { subtle: globalThis.crypto.subtle });
+  for (const length of [0, 1, 32768, 32769]) {
+    const clear = Uint8Array.from({ length }, (_, index) => index % 251);
+    const bytes = await vault.encrypt(clear, { random: globalThis.crypto });
+    const decrypt = (secret: Uint8Array, nonce: Uint8Array, body: Uint8Array, aad?: Uint8Array) => {
+      const cipher = createDecipheriv("aes-256-gcm", secret, nonce);
+      cipher.setAuthTag(body.subarray(body.length - 16));
+      if (aad) cipher.setAAD(aad);
+      const plaintext = new Uint8Array(body.length - 16);
+      const head = cipher.update(body.subarray(0, body.length - 16));
+      plaintext.set(head);
+      plaintext.set(cipher.final(), head.length);
+      return plaintext;
+    };
+    const nonce = bytes.subarray(0, 12);
+    const header = decrypt(key().subarray(0, 32), nonce, bytes.subarray(12, 68));
+    expect(header.subarray(0, 8)).toEqual(new Uint8Array(8).fill(255));
+    const reconstructed = new Uint8Array(length);
+    for (let offset = 68, index = 0; offset < bytes.length; offset += 32796, index++) {
+      const aad = new Uint8Array(20);
+      aad.set(nonce, 8);
+      new DataView(aad.buffer).setBigUint64(0, BigInt(index));
+      const plain = decrypt(
+        header.subarray(8),
+        bytes.subarray(offset, offset + 12),
+        bytes.subarray(offset + 12, offset + 32796),
+        aad,
+      );
+      reconstructed.set(plain, index * 32768);
+    }
+    expectBytes(reconstructed, clear, "independent GCM reader");
+    await using reopened = await vault.open(source(bytes));
+    expectBytes(await reopened.read(0, length), clear, "OPFS GCM reader");
+  }
+  await expect(vault.encrypt(Uint8Array.of(7), { random: globalThis.crypto, maxOutputBytes: 68 })).rejects
+    .toMatchObject({ code: "budget-exceeded" });
 });

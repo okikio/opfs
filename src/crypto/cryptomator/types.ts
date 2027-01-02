@@ -66,6 +66,12 @@ export interface CryptomatorSource extends ByteSource, AsyncDisposable {
   }>;
 }
 
+/** Trusted randomness, cancellation and byte limits for producing a new content file. */
+export interface CryptomatorWriteOptionsType extends CryptomatorReadOptionsType {
+  /** Secure Web Crypto random source. Supply the host Crypto object. */
+  readonly random: Pick<Crypto, "getRandomValues">;
+}
+
 /** A key-owning capability for one verified configuration; sources and cancellation signals remain borrowed. */
 export interface CryptomatorVault extends AsyncDisposable {
   /** Vault format. */
@@ -86,4 +92,6 @@ export interface CryptomatorVault extends AsyncDisposable {
    * @param options Limits and cancellation.
    */
   open(source: ByteSource, options?: CryptomatorOpenOptionsType): Promise<CryptomatorSource>;
+  /** Produce one complete encrypted content file. Keep input bytes stable until the call settles. */
+  encrypt(bytes: Uint8Array, options: CryptomatorWriteOptionsType): Promise<Uint8Array<ArrayBuffer>>;
 }

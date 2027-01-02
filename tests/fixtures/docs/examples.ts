@@ -15,7 +15,7 @@ import type { TusClientOptionsType } from "../../../src/transfer/tus.ts";
 import type { TransferCheckpointType } from "../../../src/transfer/mod.ts";
 import { decodeBase64 } from "@std/encoding/base64";
 import { createS3Client, type S3Client } from "#src/backend/s3/client.ts";
-import type { FileSystem } from "#src/filesystem/mod.ts";
+import type { FileSystem } from "#src/filesystem/types.ts";
 import seven from "../seven/independent.json" with { type: "json" };
 
 /** Frozen Python-stdlib ZIP is an independent container oracle, not a candidate-writer round trip. */

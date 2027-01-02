@@ -19,11 +19,10 @@ admitted layers and the bytes those layers need to inspect or rewrite.
 | Cryptomator | [Authenticated selected reads](../../docs/crypto/cryptomator.md) through an explicitly opened vault profile.                                            | Format-compatible encryption of replacement contents, then filename and directory changes through a vault-aware writer. Existing-vault updates and multi-entry vault operations need different publication capabilities. |
 | ZIP and TAR | [ZIP32 and ZIP64 STORED/DEFLATE creation](../../docs/archive/zip/write.md) and [ustar/PAX streaming creation](../../docs/archive/tar.md).               | Every writable profile must state which extensions it can preserve across an edit. The ability to create an archive does not establish lossless editing of all archives its reader can open.                             |
 
-OPFS creates COPY archives with `writeSeven`. The archive interop test checks exact extracted bytes with independent
-7-Zip. The nested replacement regression uses OPFS for both encoding and decoding and directs real S3 client requests to
-an injected HTTP transport. It reopens the new payload, verifies an unchanged member, and checks that stale replacement
-and stale range reads both return HTTP 412. Persistent staging, a mounted editing API, multipart composition, and live
-provider checks are still pending.
+The selected-file mount now publishes conditional replacements against disposable Silo. The tests cover two nested COPY
+archives and a gzip member, as well as a resolved Cryptomator content object inside 7z. Independent 7-Zip verifies
+preserved archive metadata, and an independent AES-GCM implementation reads the new encrypted contents. Persistent
+staging, structural edits, compressed 7z and multipart composition remain open.
 
 ## Follow the file down and publish the change back up
 

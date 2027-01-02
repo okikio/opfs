@@ -2,6 +2,7 @@
 import { it } from "node:test";
 import { expect } from "@std/expect";
 import { openSeven } from "#src/archive/seven/mod.ts";
+import { type NestedLayerType, openNested } from "#src/archive/nested.ts";
 import { writeSeven } from "#src/archive/seven/write.ts";
 import { createS3Client } from "#src/backend/s3/client.ts";
 import { compressStream, decompressStream } from "#src/codec/native.ts";
@@ -87,4 +88,19 @@ it("replaces a gzip member inside nested 7z archives and refuses a stale publica
   expect(publications).toBe(1);
   await expect(read(before.source)).rejects.toMatchObject({ status: 412 });
   expect(await read((await snapshot()).source)).toBe("after");
+});
+
+it("rebuilds a deep stack iteratively within a cumulative budget", async () => {
+  const layers: NestedLayerType[] = Array.from({ length: 40 }, () => ({ format: "gzip" }));
+  const original = new Uint8Array([1, 2, 3]);
+  const changed = new Uint8Array([9, 8, 7, 6]);
+  let packed: Uint8Array = original;
+  for (const _ of layers) packed = await zip(packed);
+  const limits = { maxBytes: 64 * 1024, maxWorkBytes: 1024 * 1024 };
+  const mounted = await openNested(packed, layers, limits);
+  expect(mounted.bytes).toEqual(original);
+  const rebuilt = await mounted.replace(changed);
+  expect((await openNested(rebuilt, layers, limits)).bytes).toEqual(changed);
+  await expect(openNested(packed, layers, { ...limits, maxWorkBytes: packed.length })).rejects
+    .toMatchObject({ code: "budget-exceeded" });
 });

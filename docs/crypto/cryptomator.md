@@ -141,8 +141,8 @@ active work; foreign source callbacks must not await disposal of their own enclo
 dependency cycle.
 
 Password unlocking is excluded: the vault uses scrypt and AES-KW, and WebCrypto has no native scrypt. SIV_CTRMAC,
-Hub/JWE unlocking, writes, whole-vault mounts, name/content mapping recovery and transparent storage lookup are separate
-work.
+Hub/JWE unlocking, vault directory mutations, whole-vault mounts, name/content mapping recovery and transparent storage
+lookup are separate work.
 
 Primary references are the pinned official
 [Cryptomator vault format](https://github.com/cryptomator/docs/blob/e10cef2459fa320042ac426a9a1f4bf844648071/docs/security/vault.mdx),
@@ -159,3 +159,17 @@ authenticated names and a nested ZIP preview. Each lane checks the retained inde
 37-byte full-chunk prefix still costs 32796 physical and 32768 decoded bytes; three bytes across a chunk boundary cost
 65592 physical and 65536 decoded bytes. A native preselected-key lane omits metadata/key setup and admission. The
 retained one-CPU, one-GiB sample does not establish a universal speed advantage.
+
+## Replace the contents of an existing vault file
+
+After the application locates the encrypted file in a verified vault, use `vault.encrypt(bytes, { random })` to create
+its replacement ciphertext. Pass the host's Web Crypto object as `random`. The writer generates a fresh content key and
+fresh nonces and returns one complete, authenticated format 8 content file. The caller owns any provider write and must
+keep the input stable until encryption completes.
+
+For an encrypted file inside an S3 archive, put a `{ format: "cryptomator", vault, random }` layer after the selector
+for its ciphertext. The [nested S3 mount](../archive/seven.md#replace-a-nested-member-in-s3) reads its plaintext and
+uses the vault to encrypt replacement bytes before rebuilding its parents. The mount borrows the open vault. Close it
+after mounting operations finish. Vault naming and directory layout remain the application's responsibility.
+
+[Cryptomator content format](https://docs.cryptomator.org/security/vault/#file-content-encryption)

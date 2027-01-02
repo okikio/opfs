@@ -99,6 +99,7 @@
     "./driver/s3": "./src/backend/s3/driver.ts",
     "./driver/azure": "./src/backend/azure/driver.ts",
     "./s3": "./src/backend/s3/client.ts",
+    "./s3/nested": "./src/backend/s3/nested.ts",
     "./azure": "./src/backend/azure/client.ts",
     "./iframe": "./src/browser/iframe.ts",
     "./path": "./src/path.ts",
