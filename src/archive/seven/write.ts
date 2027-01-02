@@ -3,6 +3,7 @@ import { isBytes, toView } from "../../bytes.ts";
 import { assertInteger } from "../../format/budget.ts";
 import { FormatError } from "../../format/error.ts";
 import { checksum } from "./cursor.ts";
+import { mask, writeNumber } from "./field.ts";
 
 /** A file with borrowed bytes or an explicit directory. Names are relative to the archive root. */
 export type SevenWriteEntryType =
@@ -94,8 +95,10 @@ export function writeSeven(
   }
 
   const sizes = entries.flatMap(({ bytes }) => bytes?.length ? [bytes.length] : []);
-  const emptyStreams = mask(entries.map(({ bytes }) => !bytes?.length));
-  const emptyFiles = mask(entries.filter(({ bytes }) => !bytes?.length).map(({ bytes }) => bytes !== undefined));
+  const streamFlags = entries.map(({ bytes }) => !bytes?.length);
+  const fileFlags = entries.filter(({ bytes }) => !bytes?.length).map(({ bytes }) => bytes !== undefined);
+  const emptyStreams = streamFlags.some(Boolean) ? mask(streamFlags) : empty;
+  const emptyFiles = fileFlags.some(Boolean) ? mask(fileFlags) : empty;
   const layout = { entries, sizes, names, emptyStreams, emptyFiles };
   const headerBytes = header(layout);
   if (headerBytes > maxHeaderBytes || headerBytes > maxArchiveBytes - 32 - packed) throw budget();
@@ -151,16 +154,6 @@ function budget(): FormatError {
   return new FormatError("budget-exceeded", "7z writer limit exceeded.");
 }
 
-/** Pack flags from the high bit down. No bytes are needed when no flag is set. */
-function mask(flags: readonly boolean[]): Uint8Array {
-  if (!flags.some(Boolean)) return empty;
-  const bytes = new Uint8Array(Math.ceil(flags.length / 8));
-  for (const [index, flag] of flags.entries()) {
-    if (flag) bytes[index >>> 3] = bytes[index >>> 3]! | (0x80 >>> (index & 7));
-  }
-  return bytes;
-}
-
 interface HeaderType {
   readonly entries: readonly EntryType[];
   readonly sizes: readonly number[];
@@ -181,19 +174,7 @@ function header(
     if (output) output[at] = value;
     at++;
   };
-  const number = (value: number) => {
-    const wide = BigInt(value);
-    let mask = 0x80;
-    let prefix = 0;
-    let count = 0;
-    while (count < 8 && wide >= 1n << BigInt(7 * (count + 1))) {
-      prefix |= mask;
-      mask >>>= 1;
-      count++;
-    }
-    byte(prefix | Number(wide >> BigInt(count * 8)));
-    for (let index = 0; index < count; index++) byte(Number((wide >> BigInt(index * 8)) & 255n));
-  };
+  const number = (value: number) => writeNumber(value, byte);
   const flags = (property: number, value: Uint8Array) => {
     if (value.length === 0) return;
     byte(property);

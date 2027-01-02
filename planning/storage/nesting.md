@@ -21,8 +21,9 @@ admitted layers and the bytes those layers need to inspect or rewrite.
 
 The selected-file mount now publishes conditional replacements against disposable Silo. The tests cover two nested COPY
 archives and a gzip member, as well as a resolved Cryptomator content object inside 7z. Independent 7-Zip verifies
-preserved archive metadata, and an independent AES-GCM implementation reads the new encrypted contents. Persistent
-staging, structural edits, compressed 7z and multipart composition remain open.
+preserved archive metadata, and an independent AES-GCM implementation reads the new encrypted contents. Plain-header
+archives can retain independent LZMA streams while the replacement uses COPY. Persistent staging, structural edits,
+re-encoding compressed members, solid archives, and multipart composition remain open.
 
 ## Follow the file down and publish the change back up
 

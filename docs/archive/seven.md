@@ -215,10 +215,11 @@ export async function replaceNote(client: S3Client, note: string) {
 ```
 
 The mount replaces one existing file. It buffers the selected stack and preserves inline 7z archive and file properties,
-including timestamps and attributes. Each edited 7z parent needs a plain header and independent COPY streams. Empty and
-nonempty members can replace each other. Replacement computes new stream sizes and checksums and carries the original
-gzip header, including its filename and timestamp. The gzip writer admits one member with ordinary header fields. Gzip
-extra fields can encode offsets, so the mount refuses them before accepting a replacement.
+including timestamps and attributes. Each edited 7z parent needs a plain header and independent COPY or supported LZMA
+streams. The replacement is stored as COPY. Untouched compressed members retain their packed bytes, coder properties,
+and checksum scopes. Empty and nonempty members can replace each other. The mount carries the original gzip header,
+including its filename and timestamp. The gzip writer admits one member with ordinary header fields. Gzip extra fields
+can encode offsets, so the mount refuses them before accepting a replacement.
 
 Write completion is the conditional S3 PUT receipt. A provider precondition failure means the mount's snapshot is stale.
 Reopen it before deciding whether to replay the edit. If the provider outcome is unknown, reconcile the intended

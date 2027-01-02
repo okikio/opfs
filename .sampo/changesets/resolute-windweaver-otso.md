@@ -18,5 +18,6 @@ export async function replace(client: S3Client, text: string) {
 }
 ```
 
-Each edited 7z parent uses independent COPY streams and inline metadata. The mount borrows the client and, for a
-Cryptomator content layer, the open vault. Concurrent writers publish only when their snapshot ETag still matches.
+Each edited 7z parent uses independent streams and inline metadata. Untouched COPY and supported LZMA streams keep their
+original packed bytes. Replacement members use COPY. The mount borrows the client and, for a Cryptomator content layer,
+the open vault. Concurrent writers publish only when their snapshot ETag still matches.

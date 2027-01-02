@@ -4,7 +4,8 @@ import { createByteSource } from "../../source.ts";
 import { Admission, checksum, Cursor } from "./cursor.ts";
 import { streams } from "./header.ts";
 import { openSeven } from "./mod.ts";
-import { type SevenWriteEntryType, writeSeven } from "./write.ts";
+import { mask, writeNumber } from "./field.ts";
+import { type PackedMemberType, writeStreams } from "./streams.ts";
 
 /** Find the raw metadata around MainStreamsInfo after the archive reader has validated it. */
 function metadata(bytes: Uint8Array) {
@@ -30,7 +31,6 @@ function metadata(bytes: Uint8Array) {
   return {
     start,
     prefix: header.subarray(0, left),
-    streams: header.subarray(left, filesAt),
     files: header.subarray(filesAt),
   };
 }
@@ -41,23 +41,33 @@ function fileProperties(bytes: Uint8Array) {
   cursor.expect(5);
   cursor.number(); // This replacement keeps the original file count and order.
   const head = bytes.subarray(0, bytes.length - cursor.remaining);
-  const flags: Uint8Array[] = [];
   const properties: Uint8Array[] = [];
   let at = head.length;
   while (true) {
     const tag = cursor.number();
-    if (tag === 0) return { head, flags, properties, tail: bytes.subarray(at) };
+    if (tag === 0) return { head, properties, tail: bytes.subarray(at) };
     cursor.take(cursor.number());
     const end = bytes.length - cursor.remaining;
     // Anti entries are already refused by preflight. Any legacy all-zero Anti bitmap
     // can be omitted when the empty-stream ordinal mapping changes.
-    if (tag === 14 || tag === 15) flags.push(bytes.subarray(at, end));
-    else if (tag !== 16) properties.push(bytes.subarray(at, end));
+    if (tag !== 14 && tag !== 15 && tag !== 16) properties.push(bytes.subarray(at, end));
     at = end;
   }
 }
 
-/** Preflight COPY, name, and extent assumptions before a mounted writer accepts input. */
+/** Emit an optional FilesInfo bitmap in front of the preserved inline properties. */
+function presence(tag: number, flags: readonly boolean[]): Uint8Array {
+  if (!flags.some(Boolean)) return new Uint8Array();
+  const body = mask(flags);
+  const prefix = [tag];
+  writeNumber(body.length, (byte) => prefix.push(byte));
+  const field = new Uint8Array(prefix.length + body.length);
+  field.set(prefix);
+  field.set(body, prefix.length);
+  return field;
+}
+
+/** Preflight independent streams, names, and extents before a mounted writer accepts input. */
 export async function openSevenReplacement(bytes: Uint8Array, name: string, maximum: number, signal?: AbortSignal) {
   const archive = await openSeven(createByteSource(bytes), {
     maxSourceBytes: maximum * 2,
@@ -70,12 +80,18 @@ export async function openSevenReplacement(bytes: Uint8Array, name: string, maxi
   if (
     matches.length !== 1 || !target || archive.headers.decoded ||
     archive.entries.some((entry) => entry.kind !== "file" && entry.kind !== "directory") ||
-    archive.folders.some((folder) => !folder.readable || folder.coders[0]?.method !== "00" || folder.size === 0)
-  ) throw unsupported("7z replacement requires one uniquely named file in a plain-header COPY archive.");
+    archive.folders.some((folder) => !folder.readable || folder.coders.length !== 1 || folder.size === 0)
+  ) {
+    throw unsupported(
+      "7z replacement requires one uniquely named file in a plain-header archive with independent supported streams.",
+    );
+  }
   const before = metadata(bytes);
   let end = 32;
   for (const pack of archive.packs) {
-    if (pack.offset !== end) throw unsupported("7z replacement cannot preserve bytes outside contiguous COPY streams.");
+    if (pack.offset !== end) {
+      throw unsupported("7z replacement cannot preserve bytes outside contiguous independent streams.");
+    }
     end += pack.size;
   }
   if (end !== before.start) throw unsupported("7z replacement cannot preserve trailing packed bytes.");
@@ -84,31 +100,57 @@ export async function openSevenReplacement(bytes: Uint8Array, name: string, maxi
     size: target.size,
     read: async () => (await archive.read(target.id)).bytes,
     async replace(replacement: Uint8Array, active?: AbortSignal) {
-      if (replacement.length > maximum - (before.start - 32 - target.size)) {
+      const oldPacked = target.folderId === undefined ? 0 : archive.packs[target.folderId]!.size;
+      const packedLength = before.start - 32 - oldPacked + replacement.length;
+      if (packedLength > maximum - 32) {
         throw new FormatError("budget-exceeded", "7z replacement exceeds the archive byte budget.");
       }
-      const entries: SevenWriteEntryType[] = [];
+      const members: PackedMemberType[] = [];
       for (const entry of archive.entries) {
         active?.throwIfAborted();
-        entries.push(
-          entry.kind === "directory" ? { kind: "directory", name: entry.name } : {
-            name: entry.name,
-            bytes: entry.id === target.id
-              ? replacement
-              : (await archive.read(entry.id, active ? { signal: active } : {})).bytes,
-          },
-        );
+        if (entry.id === target.id) {
+          if (replacement.length) {
+            members.push({
+              bytes: replacement,
+              decoded: replacement.length,
+              coder: { method: "00", properties: "" },
+              folderCrc: checksum(replacement),
+            });
+          }
+          continue;
+        }
+        if (entry.folderId === undefined) continue;
+        // Verify the untouched member before borrowing its original packed bytes.
+        // A supported LZMA stream remains compressed instead of being rewritten as COPY.
+        await archive.read(entry.id, active ? { signal: active } : {});
+        const pack = archive.packs[entry.folderId]!;
+        const folder = archive.folders[entry.folderId]!;
+        members.push({
+          bytes: bytes.subarray(pack.offset, pack.offset + pack.size),
+          decoded: folder.size,
+          coder: folder.coders[0]!,
+          ...(pack.crc === undefined ? {} : { packedCrc: pack.crc }),
+          ...(folder.crc === undefined ? {} : { folderCrc: folder.crc }),
+          ...(entry.crcSource === "substream" && entry.crc !== undefined ? { substreamCrc: entry.crc } : {}),
+        });
       }
-      const fresh = writeSeven(entries, { maxArchiveBytes: maximum });
-      const layout = metadata(fresh);
       let files = [before.files];
       if ((target.size === 0) !== (replacement.length === 0)) {
-        // A stream appears or disappears. Use the new ordinal bitmaps while retaining
-        // all other original properties, including fields the read API does not expose.
+        // A stream appears or disappears. Keep file ordinals and rewrite only the presence bitmaps.
+        const empty = archive.entries.map((entry) =>
+          entry.id === target.id ? replacement.length === 0 : entry.size === 0
+        );
+        const emptyFiles = archive.entries.filter((entry) => empty[entry.id]).map((entry) => entry.kind === "file");
         const original = fileProperties(before.files);
-        files = [original.head, ...fileProperties(layout.files).flags, ...original.properties, original.tail];
+        files = [original.head, presence(14, empty), presence(15, emptyFiles), ...original.properties, original.tail];
       }
-      const parts = [fresh.subarray(0, layout.start), before.prefix, layout.streams, ...files];
+      const parts = [
+        bytes.subarray(0, 32),
+        ...members.map(({ bytes }) => bytes),
+        before.prefix,
+        writeStreams(members),
+        ...files,
+      ];
       const size = parts.reduce((total, part) => total + part.length, 0);
       if (size > maximum) throw new FormatError("budget-exceeded", "Preserved 7z metadata exceeds the archive limit.");
       const result = new Uint8Array(size);
@@ -118,8 +160,9 @@ export async function openSevenReplacement(bytes: Uint8Array, name: string, maxi
         at += part.length;
       }
       const signature = new DataView(result.buffer);
-      signature.setBigUint64(20, BigInt(size - layout.start), true);
-      signature.setUint32(28, checksum(result.subarray(layout.start)), true);
+      signature.setBigUint64(12, BigInt(packedLength), true);
+      signature.setBigUint64(20, BigInt(size - 32 - packedLength), true);
+      signature.setUint32(28, checksum(result.subarray(32 + packedLength)), true);
       signature.setUint32(8, checksum(result.subarray(12, 32)), true);
       return result;
     },

@@ -7,6 +7,8 @@ import { env } from "node:process";
 import { it } from "node:test";
 import { expect } from "@std/expect";
 import { writeSeven } from "#src/archive/seven/write.ts";
+import { openSeven } from "#src/archive/seven/mod.ts";
+import { createByteSource } from "#src/source.ts";
 import { openSevenReplacement } from "#src/archive/seven/replace.ts";
 
 it("7-Zip reads the bytes written by OPFS", async () => {
@@ -71,6 +73,43 @@ it("preserves independently archived inline metadata and untouched file bytes", 
     await writeFile(restored, await reopened.replace(new TextEncoder().encode("restored")));
     expect(metadata(restored)).toEqual(recorded);
     expect(create(["x", "-so", restored, "note.txt"])).toBe("restored");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("replaces an independent LZMA2 member and retains its compressed sibling byte for byte", async () => {
+  const executable = env.OPFS_SEVEN ?? "7zz";
+  const root = await mkdtemp(join(tmpdir(), "opfs-seven-mixed-"));
+  try {
+    const archive = join(root, "before.7z");
+    const edited = join(root, "after.7z");
+    const sibling = "compressed sibling\n".repeat(900);
+    await writeFile(join(root, "edit.txt"), "old text\n".repeat(200));
+    await writeFile(join(root, "other.txt"), sibling);
+    const run = (args: string[]) => {
+      const result = spawnSync(executable, args, { cwd: root, encoding: "utf8", timeout: 10_000 });
+      expect(result.status, result.error?.message ?? result.stderr).toBe(0);
+      return result.stdout;
+    };
+    run(["a", "-t7z", "-m0=LZMA2", "-md=64k", "-ms=off", "-mhc=off", archive, "edit.txt", "other.txt"]);
+    const before = await readFile(archive);
+    const index = await openSeven(createByteSource(before));
+    expect(index.folders.map(({ coders }) => coders[0]?.method)).toEqual(["21", "21"]);
+    const update = await openSevenReplacement(before, "edit.txt", 1024 * 1024);
+    const after = await update.replace(new TextEncoder().encode("changed"));
+    const reread = await openSeven(createByteSource(after));
+    expect(reread.folders.map(({ coders }) => coders[0]?.method)).toEqual(["00", "21"]);
+    const first = index.packs[1]!;
+    const retained = reread.packs[1]!;
+    expect(after.subarray(retained.offset, retained.offset + retained.size)).toEqual(
+      new Uint8Array(before.subarray(first.offset, first.offset + first.size)),
+    );
+    expect(reread.entries[1]?.crc).toBe(index.entries[1]?.crc);
+    await writeFile(edited, after);
+    run(["t", edited]);
+    expect(run(["x", "-so", edited, "edit.txt"])).toBe("changed");
+    expect(run(["x", "-so", edited, "other.txt"])).toBe(sibling);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
