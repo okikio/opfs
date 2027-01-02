@@ -69,3 +69,20 @@ it("replaces the decoded contents of a resolved Cryptomator object inside a 7z o
   await using reopened = await openS3Nested(client, key, layers);
   expect(await reopened.readFile("/file")).toEqual(replacement);
 });
+
+it("publishes an emptied and subsequently restored COPY member on Silo", async () => {
+  await using fixture = await openSilo();
+  const client = createS3Client(fixture);
+  const key = "empty.7z";
+  const layers = [{ format: "7z", member: "notes" }] as const;
+  await client.put(key, writeSeven([{ name: "notes", bytes: Uint8Array.of(7) }]));
+  await using first = await openS3Nested(client, key, layers);
+  await using stale = await openS3Nested(client, key, layers);
+  await first.writeFile("/file", new Uint8Array());
+  await expect(stale.writeFile("/file", "stale")).rejects.toMatchObject({ cause: { status: 412 } });
+  await using emptied = await openS3Nested(client, key, layers);
+  expect(await emptied.readFile("/file")).toEqual(new Uint8Array());
+  await emptied.writeFile("/file", "restored");
+  await using reopened = await openS3Nested(client, key, layers);
+  expect(await reopened.readText("/file")).toBe("restored");
+});

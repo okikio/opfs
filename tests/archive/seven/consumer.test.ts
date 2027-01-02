@@ -59,6 +59,18 @@ it("preserves independently archived inline metadata and untouched file bytes", 
     expect(metadata(result)).toEqual(recorded);
     expect(create(["x", "-so", result, "note.txt"])).toBe("after replacement");
     expect(create(["x", "-so", result, "other.txt"])).toBe("untouched");
+    const emptied = join(root, "empty.7z");
+    const edit = await openSevenReplacement(await readFile(result), "note.txt", 65536);
+    await writeFile(emptied, await edit.replace(new Uint8Array()));
+    expect(metadata(emptied)).toEqual(recorded);
+    expect(create(["x", "-so", emptied, "note.txt"])).toBe("");
+    expect(create(["x", "-so", emptied, "other.txt"])).toBe("untouched");
+
+    const reopened = await openSevenReplacement(await readFile(emptied), "note.txt", 65536);
+    const restored = join(root, "restored.7z");
+    await writeFile(restored, await reopened.replace(new TextEncoder().encode("restored")));
+    expect(metadata(restored)).toEqual(recorded);
+    expect(create(["x", "-so", restored, "note.txt"])).toBe("restored");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

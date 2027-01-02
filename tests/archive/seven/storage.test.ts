@@ -104,3 +104,27 @@ it("rebuilds a deep stack iteratively within a cumulative budget", async () => {
   await expect(openNested(packed, layers, { ...limits, maxWorkBytes: packed.length })).rejects
     .toMatchObject({ code: "budget-exceeded" });
 });
+
+it("keeps an empty member addressable when the last COPY stream disappears and returns", async () => {
+  const layers = [{ format: "7z", member: "file" }] as const;
+  const limits = { maxBytes: 65536, maxWorkBytes: 262144 };
+  const original = Uint8Array.of(9, 13, 27);
+  const initial = writeSeven([
+    { name: "directory", kind: "directory" },
+    { name: "file", bytes: original },
+    { name: "other-empty", bytes: new Uint8Array() },
+  ]);
+  const opened = await openNested(initial, layers, limits);
+  const empty = await opened.replace(new Uint8Array());
+  const archive = await openSeven(createByteSource(empty));
+  expect(archive.packs).toEqual([]);
+  expect(archive.entries.map(({ name, kind, size }) => [name, kind, size])).toEqual([
+    ["directory", "directory", 0],
+    ["file", "file", 0],
+    ["other-empty", "file", 0],
+  ]);
+  const emptied = await openNested(empty, layers, limits);
+  expect(emptied.bytes).toEqual(new Uint8Array());
+  const restored = await emptied.replace(original);
+  expect((await openNested(restored, layers, limits)).bytes).toEqual(original);
+});
