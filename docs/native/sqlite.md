@@ -62,8 +62,10 @@ engine that writes each page to browser OPFS needs a SQLite VFS, and this packag
 
 ## Install the native files
 
-Add `@okikio/opfs-native` to your project. npm, pnpm, Bun and Deno then install one package with the files for your
-platform: Linux with glibc 2.34 or later, Linux with musl (Alpine), macOS and Windows, each on x64 and arm64.
+Add `@opfs/native` to your project, at the same version as `@okikio/opfs`. While both are in beta, that is
+`npm install @okikio/opfs@beta @opfs/native@beta`; without `@beta` you can get an empty placeholder. npm, pnpm, Bun and
+Deno then install one package with the files for your platform: Linux with glibc 2.34 or later, Linux with musl
+(Alpine), macOS and Windows, each on x64 and arm64.
 
 ```ts ignore
 import { openSqlite } from "@okikio/opfs/sqlite";

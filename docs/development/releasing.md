@@ -1,13 +1,26 @@
 # Publish a tested package release
 
-`@okikio/opfs` publishes the same revision to two registries: JSR receives the TypeScript source, and npm receives the
-ESM tarball that `tools/npm/pack.ts` builds with dnt. Sampo owns release intent, the version and `CHANGELOG.md`.
-Publication is a separate, manual step that only runs for a commit whose main-push CI already passed.
+`@okikio/opfs` is the one package that people install. The same revision goes to three registries: JSR receives the
+TypeScript source, and npm and GitHub Packages receive the same ESM tarball, which `tools/npm/pack.ts` builds with dnt.
+
+Parts that cannot be inside that package have the scope `@opfs`. Today these are the native files, because npm chooses
+them by platform:
+
+| Package          | npm | GitHub Packages | JSR |
+| ---------------- | --- | --------------- | --- |
+| `@okikio/opfs`   | yes | yes             | yes |
+| `@opfs/native`   | yes | no              | no  |
+| `@opfs/native-*` | yes | no              | no  |
+
+GitHub Packages accepts only the scope of the repository's owner, which is `okikio`. JSR has no packages by platform.
+
+Sampo owns release intent, the version and `CHANGELOG.md`. Publication is a separate, manual step that only runs for a
+commit whose main-push CI already passed.
 
 ```text
 changeset in a PR ─► merge to main ─► Release: prepare ─► release/versions PR ─► merge
                                                                                    │
-                   verify on registries ◄─ npm + JSR publish ◄─ Publish Registries: publish ◄─┘
+                   verify on registries ◄─ npm + GitHub + JSR ◄ Publish Registries: publish ◄─┘
                                                  (needs passing main CI on this exact commit)
 ```
 
@@ -45,7 +58,7 @@ opens a pull request. A pull request opened by the workflow token does not start
 
 ## Publish
 
-Dispatch **Publish Registries** on `main` with `operation: publish`. Three conditions gate both registry jobs:
+Dispatch **Publish Registries** on `main` with `operation: publish`. Three conditions gate every registry job:
 
 - **Recorded evidence.** The latest CI run for a push to `main` on this exact commit must have succeeded
   (`tools/ci/evidence.ts release`). An older pass does not count when a newer run on the same commit failed.
@@ -54,21 +67,49 @@ Dispatch **Publish Registries** on `main` with `operation: publish`. Three condi
 - **No pending changesets.** The version must already be prepared and merged.
 
 Quality builds the npm tarball at the manifest version, tests it in a clean consumer and retains it as
-`opfs-npm-candidate`. The npm job downloads those exact bytes and publishes them with provenance. The JSR job publishes
-the TypeScript source from the same commit. Both jobs authenticate through GitHub OIDC in `publish.yml`.
+`opfs-npm-candidate`. The npm job downloads those exact bytes and publishes them with provenance. The GitHub Packages
+job publishes the same bytes with the token of the workflow. The JSR job publishes the TypeScript source from the same
+commit. The npm and JSR jobs authenticate through GitHub OIDC in `publish.yml`.
 
-After a partial failure, retry the failed registry on the same commit using `target: npm` or `target: jsr`. If npm
-already has the requested version, its public integrity must match the tested archive. Before tagging the commit or
-creating the GitHub release, the workflow installs the exact version from npm, JSR and JSR's npm compatibility registry
-in clean consumers and retains their logs.
+GitHub makes a new package private. After the first release, open its settings on GitHub and make it public. Readers
+need a GitHub token even then, so npm stays the place that the documentation names.
+
+After a partial failure, retry the failed registry on the same commit using `target: npm`, `github` or `jsr`. If npm or
+GitHub already has the requested version, its public integrity must match the tested archive. Before tagging the commit
+or creating the GitHub release, the workflow installs the exact version from npm, JSR and JSR's npm compatibility
+registry in clean consumers and retains their logs.
 
 `operation: validate` runs the evidence and Quality checks without publishing.
 
 When the npm release should include native addons, enable **native_addons** in the same dispatch. Each platform job
-installs and loads the exact addon it uploads. The publish job validates that all five platform manifests and the loader
-match the selected version, then publishes the platforms before the loader. The registry's trusted-publisher entries for
-those packages use this workflow and the `publish` environment. The npm job can be retried after a partial addon
-publication because the task checks the exact registered versions first.
+installs and loads the exact addon it uploads. The publish job validates that all eight platform manifests and the
+loader match the selected version, then publishes the platforms before the loader. The registry's trusted-publisher
+entries for those packages use this workflow and the `publish` environment. The npm job can be retried after a partial
+addon publication because the task checks the exact registered versions first.
+
+## Claim a new package name
+
+npm accepts a trusted publisher only for a package that exists, and JSR accepts a release only for a package that
+exists. [Fledgling](https://github.com/dmno-dev/fledgling) creates the names and lets `publish.yml` release them without
+a token. Its settings are in the `fledgling` block of `package.json`. A test fails when that list misses a native
+package.
+
+Each command shows a plan. Add `--yes` to apply it.
+
+```sh
+npm login                                                  # with 2FA
+mise run release:claim -- --target npm                     # every name in package.json
+JSR_TOKEN=... mise run release:claim -- --target jsr       # @okikio/opfs
+JSR_TOKEN=... mise run release:claim -- --target jsr @opfs/name  # and another name
+```
+
+- **Own the npm organization `opfs` first.** Do not merge or publish anything that names `@opfs` before this. Another
+  owner of the scope could publish code that `loadNative()` and `loadNodeSqlite()` run.
+- **Release within two days.** npm deletes a trusted publisher that has no successful release in that time. Run
+  `node_modules/.bin/fledgling sync` to add it again, or after you rename the workflow or its environment.
+- **Create a JSR scope by hand** at [jsr.io/new](https://jsr.io/new). Fledgling creates packages, not scopes. The JSR
+  token needs full access. It stays on your machine and does not go into CI.
+- GitHub Packages needs no claim. The first release creates the package.
 
 ## JSR constraints
 

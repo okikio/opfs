@@ -2,17 +2,17 @@
  * Build, check and publish the npm packages of the native files: the kernels and SQLite, each as a Node-API addon and as
  * a C ABI library for FFI.
  *
- * npm installs a native addon by platform. `@okikio/opfs-native` is a small loader package. It lists one package per
+ * npm installs a native addon by platform. `@opfs/native` is a small loader package. It lists one package per
  * target in `optionalDependencies`, and each of those declares its `os`, `cpu` and `libc`, so a package manager
  * installs only the matching binary:
  *
  * ```text
- * @okikio/opfs-native                 the loader; picks the package for this process
+ * @opfs/native                 the loader; picks the package for this process
  *   ├─ index.cjs                        the kernels' addon
  *   ├─ sqlite.cjs                       SQLite's addon
  *   └─ library.cjs                      the paths of both C ABI libraries
- * @okikio/opfs-native-linux-x64-gnu   opfs.node, sqlite.node, libopfs.so, libopfs_sqlite.so
- * @okikio/opfs-native-<target>        the same for each entry of `targets`
+ * @opfs/native-linux-x64-gnu   opfs.node, sqlite.node, libopfs.so, libopfs_sqlite.so
+ * @opfs/native-<target>        the same for each entry of `targets`
  * ```
  *
  * `loadNative()` in `src/native/load.ts` requires the loader and falls back to the Wasm module, then to TypeScript,
@@ -71,7 +71,7 @@ export const targets: readonly TargetType[] = [
 ];
 
 /** The loader package name. */
-export const loader = "@okikio/opfs-native";
+export const loader = "@opfs/native";
 
 /** The platform package name of `target`. */
 export function packageName(target: TargetType): string {
@@ -449,7 +449,9 @@ if (import.meta.main) {
   else if (command === "verify") verify(out, rest.length > 1 ? rest.slice(1) : Object.keys(runtimes));
   else if (command === "publish") publish(rest.flatMap((folder) => packageFolders(resolve(folder))));
   else {
-    console.error("Usage: packages.ts build [out] | verify [out] [runtime...] | publish <folder...>");
+    console.error(
+      "Usage: packages.ts build [out] | verify [out] [runtime...] | publish <folder...>",
+    );
     process.exitCode = 2;
   }
 }

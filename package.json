@@ -341,5 +341,23 @@
     "source-map-js@1": "1.2.4",
     "undici@8": "8.13.1",
     "uuid": "11.1.1"
+  },
+  "fledgling": {
+    "provider": "github",
+    "workflow": "publish.yml",
+    "environment": "publish",
+    "publish": true,
+    "include": [
+      "@okikio/opfs",
+      "@opfs/native",
+      "@opfs/native-linux-x64-gnu",
+      "@opfs/native-linux-arm64-gnu",
+      "@opfs/native-linux-x64-musl",
+      "@opfs/native-linux-arm64-musl",
+      "@opfs/native-darwin-arm64",
+      "@opfs/native-darwin-x64",
+      "@opfs/native-win32-x64-msvc",
+      "@opfs/native-win32-arm64-msvc"
+    ]
   }
 }

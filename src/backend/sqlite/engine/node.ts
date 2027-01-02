@@ -10,7 +10,7 @@
  * const engine = createNodeSqlite(createRequire(import.meta.url)("./sqlite.node"));
  * ```
  *
- * `loadNodeSqlite()` in `@okikio/opfs/sqlite/load` finds the prebuilt addon in `@okikio/opfs-native`.
+ * `loadNodeSqlite()` in `@okikio/opfs/sqlite/load` finds the prebuilt addon in `@opfs/native`.
  *
  * @module
  */

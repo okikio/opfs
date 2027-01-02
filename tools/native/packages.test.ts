@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { expect } from "@std/expect";
 import { hostTarget, loader, loaderFiles, loaderManifest, packageName, platformManifest, targets } from "./packages.ts";
@@ -28,7 +29,7 @@ describe("addon packages", () => {
     for (const target of targets) {
       const shipped = platformManifest(target, "1.2.3").files as string[];
       const named = [files["index.cjs"]!, files["sqlite.cjs"]!, files["library.cjs"]!].flatMap((source) =>
-        [...source.matchAll(/"(@okikio[^"]+)\/([^"/]+)"/g)].filter(([, name]) => name === packageName(target))
+        [...source.matchAll(/"(@opfs[^"]+)\/([^"/]+)"/g)].filter(([, name]) => name === packageName(target))
       ).map(([, , file]) => file);
       expect(named.sort()).toEqual([...shipped].sort());
     }
@@ -40,6 +41,17 @@ describe("addon packages", () => {
       expect(manifest.files).toContain((path as string).slice(2));
     }
     expect(manifest.files).toContain("target.cjs");
+  });
+
+  it("claims every package name on npm, and no other", () => {
+    const { fledgling, name } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
+      fledgling: { include: string[]; workflow: string; environment: string };
+      name: string;
+    };
+    expect([...fledgling.include].sort()).toEqual([name, loader, ...targets.map(packageName)].sort());
+    // npm accepts a release only from the workflow and the environment that the claim names.
+    const workflow = readFileSync(new URL(`../../.github/workflows/${fledgling.workflow}`, import.meta.url), "utf8");
+    expect(workflow.split(/\r?\n/)).toContain(`    environment: ${fledgling.environment}`);
   });
 
   it("has no target for a platform without a prebuilt addon", () => {
